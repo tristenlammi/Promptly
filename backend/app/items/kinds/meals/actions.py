@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from app.items.kinds.meals import match, recipes, science
 from app.items.kinds.meals import search as food_search
 from app.items.kinds.meals.foods_db import builtin_foods
-from app.items.kinds.meals.models import DAY_RE, MACRO_KEYS, MAX_VISIBLE_SLOTS, MICROS, TIME_RE, WEEKDAYS, hydrate
+from app.items.kinds.meals.models import DAY_ENDS_AT, DAY_RE, MACRO_KEYS, MAX_VISIBLE_SLOTS, MICROS, TIME_RE, WEEKDAYS, hydrate
 from app.items.spec import ActionError, ActionOutcome, ItemAction, ItemContext
 
 LB = 0.45359237
@@ -105,7 +105,7 @@ def _slot_name(data: dict, sid: str) -> str:
 def _guess_slot(data: dict, ctx: ItemContext) -> str:
     ids = [s["id"] for s in _slots(data)]
     h = ctx.now.hour + ctx.now.minute / 60
-    want = "breakfast" if h < 10.5 else "lunch" if h < 15 else "snacks" if h < 17 else "dinner" if h < 21.5 else "snacks"
+    want = "snacks" if h < DAY_ENDS_AT else "breakfast" if h < 10.5 else "lunch" if h < 15 else "snacks" if h < 17 else "dinner" if h < 21.5 else "snacks"
     if want in ids:
         return want
     return ids[-1]

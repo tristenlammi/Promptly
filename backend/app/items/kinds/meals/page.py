@@ -19,7 +19,7 @@ from app.auth.models import User
 from app.database import get_db
 
 from . import guess, quick, reading, recipes, suggest
-from .models import DAY_ENDS_AT, hydrate
+from .models import DAY_ENDS_AT, DAY_RE, hydrate
 
 router = APIRouter()
 MOST_PHOTO = 25 * 1024 * 1024
@@ -57,13 +57,15 @@ class BoxIn(BaseModel):
     text: str = Field(max_length=600)
     # What was logged a moment ago, for "only one egg".
     just: str | None = Field(default=None, max_length=40)
+    # The day the page shows. Counts where the words name none.
+    day: str | None = Field(default=None, pattern=DAY_RE.pattern)
 
 
 @router.post("/box/{file_id}")
 async def box_endpoint(file_id: uuid.UUID, body: BoxIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     row, data, ctx = await _open(db, user, file_id)
     known = {f["id"]: f for f in await recipes.recipe_foods(db, user)} if row.user_id == user.id else {}
-    return reading.read(body.text, data, ctx, known, just=body.just)
+    return reading.read(body.text, data, ctx, known, just=body.just, page_day=body.day)
 
 
 class DoIn(BoxIn):
@@ -78,12 +80,12 @@ async def do_endpoint(file_id: uuid.UUID, body: DoIn, db: AsyncSession = Depends
     pending = None
     words = body.text
     if body.pick:
-        got = reading.read(body.text, data, (await _open(db, user, file_id))[2], {}, just=body.just)
+        got = reading.read(body.text, data, (await _open(db, user, file_id))[2], {}, just=body.just, page_day=body.day)
         meal = next((m for m in data["meals"] if m["id"] == body.pick), None)
         if got.get("kind") != "which" or meal is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That meal isn't there any more.")
         pending, words = {"choices": [{"id": meal["id"], "name": meal["name"]}], "then": got["then"]}, meal["name"]
-    said = await quick.do(db, user, words, loose=True, just=body.just, pending=pending, file_id=file_id)
+    said = await quick.do(db, user, words, loose=True, just=body.just, pending=pending, file_id=file_id, page_day=body.day)
     if said is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That changed in the meantime. Try it again.")
     if not said.ok:

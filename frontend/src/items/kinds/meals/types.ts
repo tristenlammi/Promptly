@@ -70,6 +70,8 @@ export interface Portion {
   grams: number | null;
   n: Nutrients;
   estimate: boolean;
+  /** What a guess assumed: "usual size". */
+  why?: string;
 }
 
 export type EntrySource = "food" | "quick" | "ai" | "meal" | "mealplan" | "copy" | "barcode" | "online";
@@ -80,6 +82,12 @@ export interface Entry extends Portion {
   source: EntrySource;
   time: string | null;
   note: string;
+  /** Logged in one go: one line of the day. */
+  group?: string | null;
+  /** The saved meal it was, by the name it had, and how much of it. */
+  meal_id?: string | null;
+  meal_name?: string;
+  meal_scale?: number;
 }
 
 export interface Day {
@@ -87,6 +95,8 @@ export interface Day {
   water_ml: number;
   note: string;
   complete: boolean;
+  /** Suggestions waved away that day. */
+  waved?: string[];
 }
 
 export interface SavedMeal {
@@ -95,6 +105,8 @@ export interface SavedMeal {
   slot: string | null;
   items: Portion[];
   created: string | null;
+  /** What they also call it: "my smoothie". */
+  nicknames?: string[];
 }
 
 export interface WeighIn {
@@ -165,6 +177,8 @@ export interface Settings {
   close_day_at: string | null;
   water_step_ml: number;
   show_micros: boolean;
+  /** Pencil in what they usually have, dinner from Recipes, a shake after training. */
+  suggestions?: boolean;
 }
 
 export interface MealsData {
@@ -176,6 +190,49 @@ export interface MealsData {
   favourites: string[];
   meals: SavedMeal[];
   weighins: WeighIn[];
+}
+
+/** Pencilled into today by the server (suggest.py); not eaten yet. */
+export interface Suggestion {
+  key: string;
+  name: string;
+  slot: string;
+  /** "Your usual lunch". */
+  why: string;
+  source: string;
+  time: string;
+  n: { kcal: number; protein: number; carbs: number; fat: number };
+  guess: boolean;
+  foods: string[];
+}
+
+/** One line of the box (reading.py): so many of ``one``. */
+export interface BoxLine {
+  name: string;
+  what: string;
+  one: Partial<Record<"kcal" | "protein" | "carbs" | "fat" | "fibre" | "sodium", number>> | null;
+  count: number;
+  step: number;
+  /** What ``log_lines`` is told; null when nobody knows this food. */
+  log: Record<string, unknown> | null;
+  source: string;
+  guess: boolean;
+  why: string;
+  per?: string;
+  said?: string;
+}
+
+export type BoxAnswer =
+  | { kind: "none" | "ask" }
+  | { kind: "foods"; lines: BoxLine[]; slot: string; time: string | null; date: string; day: string }
+  | { kind: "do"; text: string; fix?: boolean }
+  | { kind: "which"; choices: { id: string; name: string; kcal: number }[]; then: unknown; text: string }
+  | { kind: "says"; text: string };
+
+export interface PhotoAsk {
+  text: string;
+  name: string;
+  options: { label: string; one: BoxLine["one"] }[];
 }
 
 /** A food found online (Open Food Facts) — no id until it's saved. */

@@ -309,6 +309,19 @@ def read(text: str, data: dict, ctx: ItemContext, *, loose: bool = False, just: 
     return out
 
 
+def on_day(got: Read | None, day: str | None) -> Read | None:
+    """The day the page shows, for whoever named none: with yesterday open,
+    the box adds to yesterday."""
+    if got is None or not day:
+        return got
+    for a in got.acts:
+        if a.action in ("log_saved_meal", "log_usual", "log_water"):
+            a.args.setdefault("date", day)
+    if got.choices:
+        got.then.setdefault("date", day)
+    return got
+
+
 def _usual_of(s: str, data: dict, ctx: ItemContext, w: _When) -> Read | None:
     """"My usual lunch" when they never saved one: the lunch they nearly always have."""
     from . import suggest
@@ -464,7 +477,7 @@ async def means_food(db: Any, user: Any, text: str, *, just: str | None = None, 
 
 
 async def do(
-    db: Any, user: Any, text: str, *, loose: bool = False, just: str | None = None, pending: dict | None = None, file_id: Any = None
+    db: Any, user: Any, text: str, *, loose: bool = False, just: str | None = None, pending: dict | None = None, file_id: Any = None, page_day: str | None = None
 ) -> Said | None:
     """The whole thing for a person: their own Macros, today by their own
     clock. None: not for rules (nothing was touched)."""
@@ -493,7 +506,7 @@ async def do(
         if one is not None:
             got = Read([Act("log_saved_meal", {"meal": one["id"], **(pending.get("then") or {})})])
     if got is None:
-        got = read(text, data, ctx, loose=loose, just=just)
+        got = on_day(read(text, data, ctx, loose=loose, just=just), page_day)
     if got is None:
         return None
     if file_id is None:  # now for real: with the file locked, on what it holds then
@@ -501,4 +514,4 @@ async def do(
     return await run(db, user, row, doc, got)
 
 
-__all__ = ["Read", "Said", "amount", "ask_which", "do", "left_today", "means_food", "pick", "read", "run", "tidy"]
+__all__ = ["Read", "Said", "amount", "ask_which", "do", "left_today", "means_food", "on_day", "pick", "read", "run", "tidy"]
