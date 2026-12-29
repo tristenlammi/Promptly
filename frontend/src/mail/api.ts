@@ -6,6 +6,11 @@ export type NotifyAbout = "people" | "all" | "none";
 export interface MailAccount {
   id: string;
   email: string;
+  /** Your own short name for it, or empty. */
+  name: string;
+  /** What it's called where there's room for a word: your name for it, or one made
+   *  from its address that tells it apart from your others. */
+  short: string;
   display_name: string;
   color: string;
   provider: string;
@@ -436,7 +441,7 @@ export const mailApi = {
   async addAccount(body: Record<string, unknown>) {
     return (await apiClient.post<MailAccount>("/mail/accounts", body)).data;
   },
-  async editAccount(id: string, patch: Partial<Pick<MailAccount, "display_name" | "color" | "signature" | "notify_about">> & { password?: string }) {
+  async editAccount(id: string, patch: Partial<Pick<MailAccount, "name" | "display_name" | "color" | "signature" | "notify_about">> & { password?: string }) {
     return (await apiClient.patch<MailAccount>(`/mail/accounts/${id}`, patch)).data;
   },
   async removeAccount(id: string) {

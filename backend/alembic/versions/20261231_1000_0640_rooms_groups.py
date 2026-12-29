@@ -68,7 +68,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "0640_rooms_groups"
-down_revision = "0580_item_parts"
+down_revision = "0602_mail_box_name"
 branch_labels = None
 depends_on = None
 

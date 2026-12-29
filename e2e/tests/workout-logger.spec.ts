@@ -70,6 +70,8 @@ test("a workout on a phone: pick, hold to step, tick the sets, rest, finish", as
     await button("Done").click();
     await expect(page.getByRole("img", { name: /, done$/ }).or(page.getByRole("button", { name: /, done$/ })).first()).toBeVisible();
   } finally {
+    // The file too: a workout left half done would be there on the next run.
+    await page.request.delete(`/api/files/${fileId}`, { headers });
     await page.request.delete("/api/items/store/workout", { headers });
   }
 });

@@ -73,6 +73,7 @@ The in-app version tag (in the You menu) reads the injected
 - Mail: short ready answers to start from, and help to make your own words shorter or warmer. Nothing goes until you press Send.
 - Mail: on a phone, swipe right for Done, left for Later, further left to delete.
 - Mail: a notification from a person has Done, Later and Reply, also on Android.
+- Mail: give a mailbox a short name of your own, such as Work. You see it in Mail, in Ask and in the bell.
 - Mail: if you'd like AI to help sort, it asks you once and says what is read and by which model.
 - Workout: a new screen for in the gym. One exercise at a time, the weight and repetitions large, what you did last time beside it, and one big button that is always in the same place. All warm-ups are one tap.
 - Workout: train without a plan. Pick an exercise, say how many sets, do them, and it asks for the next one until you finish. If you like, keep it to do again.
@@ -285,6 +286,8 @@ The in-app version tag (in the You menu) reads the injected
 - Mail: the dot that says which mailbox an email is in has its own colour and place, so it's no longer mistaken for the one that says unread.
 - Mail: coloured parts of some newsletters were missing, so white words stood on white.
 - Mail: plain emails are easy to read in the dark.
+- Mail: two mailboxes with nearly the same address no longer have names that look the same, and the bell says which mailbox an email is in when you have several.
+- All apps: the button under what's new says how much more there is, instead of a lonely "Earlier".
 - Mail: when a mail server says no to an address, you hear it right away, and an email that's being tried again says so above your list.
 - Today never noticed that somebody was waiting for an answer to a real email, and missed bookings in them.
 - Macros: with years of days in the diary, logging by words is as quick as in the first month, and the app opens at once. Days from long ago are fetched when you go to them. Going back to an earlier version, undo and "Keep a copy" still have every day.

@@ -245,13 +245,15 @@ async def mail(db: AsyncSession, user: User) -> list[Line]:
     """Who waits for your answer, in all your mailboxes, and new email as each
     mailbox may tell you (Mail's settings): from people, or everything but
     newsletters and receipts. The same rules as Mail's own Inbox."""
-    from app.mail import lists, sorting
+    from app.mail import lists, names, sorting
     from app.mail.models import MailAccount
 
-    accounts = (await db.execute(select(MailAccount.id, MailAccount.notify_about).where(MailAccount.user_id == user.id))).all()
+    accounts = (await db.execute(select(MailAccount.id, MailAccount.notify_about, MailAccount.email, MailAccount.name).where(MailAccount.user_id == user.id).order_by(MailAccount.position))).all()
     if not accounts:
         return []
-    ids = [a for a, _ in accounts]
+    ids = [a.id for a in accounts]
+    # With several mailboxes a line says which.
+    box = names.short_names(accounts) if len(accounts) > 1 else {}
     folders = await lists.inbox_folders(db, ids)
     waits = set(await lists.waiting(db, ids, folders))
     rows = (await db.execute(text(
@@ -261,7 +263,7 @@ async def mail(db: AsyncSession, user: User) -> list[Line]:
         "WHERE t.thread_key = ANY(:waits) OR (NOT t.seen AND ((t.account_id = ANY(:people) AND coalesce(t.kind, 'person') = 'person') "
         "OR (t.account_id = ANY(:all) AND coalesce(t.kind, 'person') IN ('person', 'other')))) ORDER BY t.sent_at DESC LIMIT :most"
     ), {
-        "folders": folders, "waits": [k for _, k in waits], "people": [a for a, tell in accounts if tell == "people"], "all": [a for a, tell in accounts if tell == "all"], "most": MOST_MAIL,
+        "folders": folders, "waits": [k for _, k in waits], "people": [a.id for a in accounts if a.notify_about == "people"], "all": [a.id for a in accounts if a.notify_about == "all"], "most": MOST_MAIL,
     })).all()
     out: list[Line] = []
     for r in rows:
@@ -269,7 +271,7 @@ async def mail(db: AsyncSession, user: User) -> list[Line]:
         target = f"{r.account_id}/{r.thread_key}"
         out.append({
             "key": f"mail:{r.account_id}:{r.thread_key}"[:120], "app": "mail", "kind": "waits" if waiting else "email", "title": r.from_name or r.from_addr,
-            "body": ("Waits for your answer: " if waiting else "") + sorting.said(r.subject), "url": f"/mail?open={target}", "at": r.sent_at,
+            "body": ("Waits for your answer: " if waiting else "") + sorting.said(r.subject) + (f" ({box[r.account_id]})" if box else ""), "url": f"/mail?open={target}", "at": r.sent_at,
             # What waits is no news: it was new when it came.
             "quiet": bool(waiting and r.seen), "rank": 70 if waiting else None, "about": "mail" if waiting else None,
             "place": "mail:waits" if waiting else "mail:new", "all": "/mail", "tag": f"mail-{r.thread_key}", "do": [["mail_done", target], ["mail_later", target]],

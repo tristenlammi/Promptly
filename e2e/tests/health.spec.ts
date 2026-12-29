@@ -21,8 +21,8 @@ test("type it, see it, undo it, and find it in Records", async ({ alice: page })
   const log = page.getByRole("dialog", { name: "Log" });
   await page.getByRole("button", { name: "Log", exact: true }).first().click();
   await log.getByRole("textbox").first().fill("75.4, 128/82");
-  await expect(log.getByText("75.4 kg")).toBeVisible();
-  await expect(log.getByText("128/82")).toBeVisible();
+  await expect(log.getByText("75.4 kg", { exact: true })).toBeVisible();
+  await expect(log.getByText("128/82", { exact: true })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(log).toHaveCount(0);
   await expect(page.getByText("Saved: 75.4 kg. 128/82")).toBeVisible();
@@ -30,10 +30,14 @@ test("type it, see it, undo it, and find it in Records", async ({ alice: page })
   await page.getByRole("tab", { name: "Records" }).click();
   await page.getByRole("button", { name: /Everything written down/ }).click();
   await expect(page.getByRole("heading", { name: "Everything written down" })).toBeVisible();
-  await expect(page.getByText("128/82", { exact: true })).toBeVisible();
+  const lines = page.getByText("128/82", { exact: true });
+  await expect(lines.first()).toBeVisible();
+  const before = await lines.count(); // one, or more after an earlier run
 
+  const kept = page.waitForResponse((r) => r.request().method() !== "GET" && r.url().includes("/api/items/") && r.ok());
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByText("128/82", { exact: true })).toHaveCount(0);
+  await expect(lines).toHaveCount(before - 1);
+  await kept;
 });
 
 test("the ruler works with the keyboard, and an older address still opens", async ({ alice: page }) => {
