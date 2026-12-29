@@ -54,6 +54,9 @@ object ClockWords {
         else -> 2.75f
     }
 
+    /** Not the ones you've hidden, nor one that's over on another device. */
+    fun shown(timers: List<ClockTimer>, now: Long): List<ClockTimer> = timers.filterNot { it.hidden || (!it.ringsHere && it.over(now)) }
+
     /** Ringing ones first, then what runs out soonest; paused ones last. */
     fun order(timers: List<ClockTimer>): List<ClockTimer> =
         timers.sortedWith(compareBy({ if (it.ringing) 0 else if (it.paused) 2 else 1 }, { it.leftMs ?: it.endsAt }))
@@ -116,7 +119,7 @@ object ClockWords {
 
     /** When these widgets next need drawing again: an alarm's moment, a timer running out. */
     fun moments(state: ClockState, now: Long): List<Long> =
-        state.timers.filter { !it.paused && !it.ringing }.map { it.endsAt } + listOfNotNull(state.nextAlarm(now)?.second)
+        shown(state.timers, now).filter { !it.paused && !it.ringing }.map { it.endsAt } + listOfNotNull(state.nextAlarm(now)?.second)
 }
 
 /** The clock's faces, as saved in a widget's settings. */

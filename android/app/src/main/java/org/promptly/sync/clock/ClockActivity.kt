@@ -34,6 +34,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,8 +71,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +86,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -109,6 +114,8 @@ import org.promptly.sync.browser.ui.Type
 import org.promptly.sync.browser.ui.Words
 import org.promptly.sync.browser.ui.look
 import org.promptly.sync.talk.calm
+import org.promptly.sync.widgets.ClockWidgets
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
@@ -138,6 +145,8 @@ class ClockActivity : ComponentActivity() {
         /** Opens at the alarm with this id. */
         const val EXTRA_ALARM = "alarm"
         const val EXTRA_ROOM = "room"
+        /** "clock", "timers" or "alarms": the widgets open at the part they show. */
+        const val EXTRA_TAB = "tab"
     }
 }
 
@@ -149,12 +158,22 @@ private fun ClockScreen(asked: Intent?, taken: () -> Unit) {
     val now = rememberNow()
     var room by rememberSaveable { mutableStateOf(Room.CLOCK) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    var part by remember { mutableStateOf<Pair<String, Long>?>(null) }
 
     LaunchedEffect(asked) {
         val i = asked ?: return@LaunchedEffect
+        val at = i.getStringExtra(ClockActivity.EXTRA_TAB) ?: when (i.action) {
+            AlarmClock.ACTION_SHOW_ALARMS -> "alarms"
+            AlarmClock.ACTION_SHOW_TIMERS -> "timers"
+            else -> null
+        }
+        if (at != null) {
+            room = Room.CLOCK
+            open = null
+            part = at to System.nanoTime()
+        }
         i.getStringExtra(ClockActivity.EXTRA_ROOM)?.let { r -> Room.entries.firstOrNull { it.name.equals(r, true) } }?.let { room = it }
         i.getStringExtra(ClockActivity.EXTRA_ALARM)?.let { room = Room.CLOCK; open = it }
-        if (i.action == AlarmClock.ACTION_SHOW_ALARMS || i.action == AlarmClock.ACTION_SHOW_TIMERS) room = Room.CLOCK
         taken()
     }
     BackHandler(room != Room.CLOCK || open != null) { if (room != Room.CLOCK) room = Room.CLOCK else open = null }
@@ -174,13 +193,13 @@ private fun ClockScreen(asked: Intent?, taken: () -> Unit) {
                 (slideInHorizontally(move(still, 380)) { way * it / 5 } + fadeIn(move(still, 300))) togetherWith (slideOutHorizontally(move(still, 380)) { -way * it / 5 } + fadeOut(move(still, 200)))
             },
             label = "room",
-        ) { world -> if (world) WorldPage(now, s.cities, onBack = { room = Room.CLOCK }) else Main(s, now, room, { room = it }, open) { open = it } }
+        ) { world -> if (world) WorldPage(now, s.cities, onBack = { room = Room.CLOCK }) else Main(s, now, room, { room = it }, part, open) { open = it } }
     }
 }
 
 /** The way a page's two halves sit: under each other, or (on its side, on a tablet) beside. */
 @Composable
-private fun Main(s: ClockState, now: Now, room: Room, onRoom: (Room) -> Unit, open: String?, onOpen: (String?) -> Unit) {
+private fun Main(s: ClockState, now: Now, room: Room, onRoom: (Room) -> Unit, part: Pair<String, Long>?, open: String?, onOpen: (String?) -> Unit) {
     val context = LocalContext.current
     val timers = s.timers.filterNot { it.hidden }
     val tones = tones()
@@ -205,6 +224,14 @@ private fun Main(s: ClockState, now: Now, room: Room, onRoom: (Room) -> Unit, op
         val beside = maxWidth >= 600.dp && maxWidth > maxHeight || maxWidth >= 840.dp
         val low = maxHeight < 480.dp
         val scroll = rememberScrollState()
+        val tops = remember { IntArray(3) } // on the screen: the page's, the timers', the alarms'
+        val top = { i: Int -> Modifier.onGloballyPositioned { tops[i] = it.positionInRoot().y.toInt() } }
+        LaunchedEffect(part) {
+            val i = when (part?.first ?: return@LaunchedEffect) { "timers" -> 1; "alarms" -> 2; else -> 0 }
+            withFrameNanos { }
+            withFrameNanos { }
+            if (i == 0) scroll.animateScrollTo(0) else scroll.animateScrollBy((tops[i] - tops[0]).toFloat())
+        }
         val watch = room == Room.WATCH
         val still = calm()
         val wide = maxWidth
@@ -220,12 +247,12 @@ private fun Main(s: ClockState, now: Now, room: Room, onRoom: (Room) -> Unit, op
         }
         val lists: @Composable () -> Unit = {
             asking.Line()
-            Head("Timers")
+            Head("Timers", top(1))
             Timers(now, timers, colours)
             if (timers.isNotEmpty()) Spacer(Modifier.height(4.dp))
         }
         val alarms: @Composable () -> Unit = {
-            Head("Alarms", Modifier.padding(top = 14.dp))
+            Head("Alarms", top(2).padding(top = 14.dp))
             if (s.alarms.isEmpty()) Words("None yet. Type a time below, or press the plus.", Type.body, Modifier.padding(bottom = 12.dp), look.muted)
             Alarms(now, s.alarms, open, onOpen)
         }
@@ -247,7 +274,7 @@ private fun Main(s: ClockState, now: Now, room: Room, onRoom: (Room) -> Unit, op
                 }
                 Column(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxHeight()) {
                     if (low) header()
-                    Column(Modifier.weight(1f).under(scroll).verticalScroll(scroll).padding(horizontal = 20.dp)) {
+                    Column(Modifier.weight(1f).then(top(0)).under(scroll).verticalScroll(scroll).padding(horizontal = 20.dp)) {
                         lists()
                         Quick(s.recent, { start(it.ms, it.name) }, wrap = true, side = 0.dp)
                         alarms()
@@ -257,7 +284,7 @@ private fun Main(s: ClockState, now: Now, room: Room, onRoom: (Room) -> Unit, op
             }
         } else Column(Modifier.fillMaxSize()) {
             header()
-            Column(Modifier.weight(1f).under(scroll).verticalScroll(scroll)) {
+            Column(Modifier.weight(1f).then(top(0)).under(scroll).verticalScroll(scroll)) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Alignment.TopCenter) { face(min(wide - 40.dp, 360.dp)) }
                 Column(Modifier.padding(horizontal = 20.dp)) { lists() }
                 Quick(s.recent, { start(it.ms, it.name) }, wrap = false, side = 20.dp)
@@ -478,7 +505,13 @@ internal fun missing(context: Context): Missing? {
 private fun rememberAsking(): Asking {
     val context = LocalContext.current
     var now by remember { mutableStateOf(missing(context)) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { now = missing(context) }
+    val scope = rememberCoroutineScope()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        val was = now
+        now = missing(context)
+        // The Timers widget only starts a timer when it can ring.
+        if (was != now) scope.launch { ClockWidgets.redraw(context) }
+    }
     val settings = {
         val app = Uri.fromParts("package", context.packageName, null)
         val i = when (now) {
@@ -493,6 +526,7 @@ private fun rememberAsking(): Asking {
     var tried by rememberSaveable { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         now = missing(context)
+        scope.launch { ClockWidgets.redraw(context) }
         if (ok) Clock.change(context)
         else if (tried) settings()
         tried = true

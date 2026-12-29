@@ -15,6 +15,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import org.promptly.sync.R
+import org.promptly.sync.widgets.ClockWidgets
 import java.util.Calendar
 
 /**
@@ -27,9 +28,11 @@ object Ringer {
     const val CHANNEL_RING = "clock_ring"
     const val CHANNEL_TIMERS = "clock_timers"
     const val CHANNEL_MISSED = "clock_missed"
+    const val CHANNEL_SHARED = "clock_shared"
     const val NOTE_RING = 7401
     const val NOTE_TIMERS = 7402
     private const val NOTE_MISSED = 7403
+    private const val NOTE_SHARED = 7404
 
     const val RING = "org.promptly.clock.RING"
     const val STOP = "org.promptly.clock.STOP"
@@ -37,12 +40,14 @@ object Ringer {
     const val MORE = "org.promptly.clock.MORE"
     const val PAUSE = "org.promptly.clock.PAUSE"
     const val RESUME = "org.promptly.clock.RESUME"
+    const val HIDE = "org.promptly.clock.HIDE"
     const val ID = "id"
 
     /** At every start of the app, and before the phone's first unlock: cheap when there's nothing set. */
     fun init(context: Context) {
         Clock.ringer = ::apply
         Clock.missed = ::tellMissed
+        Clock.ended = ::tellEnded
         val s = Clock.load(context)
         if (s.timers.isNotEmpty() || s.alarms.isNotEmpty()) Clock.change(context)
     }
@@ -62,6 +67,7 @@ object Ringer {
     internal fun apply(context: Context, s: ClockState) {
         wakeUps(context, s)
         timers(context, s)
+        ClockWidgets.changed(context, s.version)
         val ringing = s.timers.any { it.ringing } || s.alarms.any { it.ringing }
         if (ringing) ring(context) else context.stopService(Intent(context, RingService::class.java))
     }
@@ -69,8 +75,9 @@ object Ringer {
     // ------------------------------------------------------------ waking up
     private fun wakeUps(context: Context, s: ClockState) {
         val alarms = context.getSystemService(AlarmManager::class.java)
-        val alarm = s.alarms.filter { it.on && !it.ringing }.mapNotNull { it.at }.minOrNull()
-        val timer = s.timers.filter { !it.paused && !it.ringing }.minOfOrNull { it.endsAt }
+        val alarm = s.alarms.filter { it.on && !it.ringing && it.ringsHere }.mapNotNull { it.at }.minOrNull()
+        // What rings on another device is that one's to wake for; one shared with you gets a quiet word.
+        val timer = s.timers.filter { !it.paused && !it.ringing && (it.ringsHere || !it.mine && !it.told && !it.hidden) }.minOfOrNull { it.endsAt }
         try {
             // An alarm clock to the phone: it rings on time in every power-saving mode, and
             // the phone shows it where it shows your next alarm.
@@ -113,6 +120,7 @@ object Ringer {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             },
             NotificationChannel(CHANNEL_MISSED, "Missed alarms", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(CHANNEL_SHARED, "Timers shared with you", NotificationManager.IMPORTANCE_DEFAULT),
         ))
     }
 
@@ -129,7 +137,7 @@ object Ringer {
     private fun timers(context: Context, s: ClockState) {
         val notes = context.getSystemService(NotificationManager::class.java)
         val now = System.currentTimeMillis()
-        val rest = s.timers.filterNot { it.ringing }.sortedWith(compareBy({ it.paused }, { it.left(now) }))
+        val rest = s.timers.filterNot { it.ringing || it.hidden || (!it.ringsHere && it.over(now)) }.sortedWith(compareBy({ it.paused }, { it.left(now) }))
         val first = rest.firstOrNull() ?: return notes.cancel(NOTE_TIMERS)
         channels(context)
         val b = NotificationCompat.Builder(context, CHANNEL_TIMERS)
@@ -137,22 +145,23 @@ object Ringer {
             .setColor(0xFFD97757.toInt())
             .setContentTitle(first.label.replaceFirstChar { it.uppercase() }.ifEmpty { "Timer" })
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            // Whose dinner it is stays off the lock screen if you keep things off it.
+            .setVisibility(if (first.mine) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE)
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(open(context))
         val more = if (rest.size > 1) "and ${rest.size - 1} more" else null
+        val where = if (!first.mine) " (${first.owner})" else if (!first.ringsHere) " on ${first.deviceName.ifEmpty { "your other device" }}" else ""
         if (first.paused) {
-            b.setShowWhen(false).setContentText(listOfNotNull("Paused, ${shown(first.left(now))} left", more).joinToString(" "))
-                .addAction(0, "Go on", press(context, RESUME, first.id))
+            b.setShowWhen(false).setContentText(listOfNotNull("Paused, ${shown(first.left(now))} left$where", more).joinToString(" "))
+            if (first.mine) b.addAction(0, "Go on", press(context, RESUME, first.id))
         } else {
             b.setWhen(first.endsAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
-                .setContentText(listOfNotNull("Rings at ${time(context, first.endsAt)}", more).joinToString(", "))
+                .setContentText(listOfNotNull("${if (first.mine) "Rings" else "Done"} at ${time(context, first.endsAt)}$where", more).joinToString(", "))
                 .setRequestPromotedOngoing(true)
-                .addAction(0, "Pause", press(context, PAUSE, first.id))
-                .addAction(0, "1 more minute", press(context, MORE, first.id))
+            if (first.mine) b.addAction(0, "Pause", press(context, PAUSE, first.id)).addAction(0, "1 more minute", press(context, MORE, first.id))
         }
-        b.addAction(0, "Stop", press(context, STOP, first.id))
+        if (first.mine) b.addAction(0, "Stop", press(context, STOP, first.id)) else b.addAction(0, "Hide", press(context, HIDE, first.id))
         notes.notify(NOTE_TIMERS, b.build())
     }
 
@@ -193,6 +202,21 @@ object Ringer {
         "Your phone was off",
     )
 
+    /** Somebody's timer you share is done: said once, with the phone's ordinary sound. */
+    private fun tellEnded(context: Context, timers: List<ClockTimer>) {
+        val shown = timers.filterNot { it.hidden }.ifEmpty { return }
+        channels(context)
+        val t = shown.last()
+        context.getSystemService(NotificationManager::class.java).notify(
+            NOTE_SHARED,
+            NotificationCompat.Builder(context, CHANNEL_SHARED)
+                .setSmallIcon(R.drawable.ic_promptly_status).setColor(0xFFD97757.toInt())
+                .setContentTitle(if (t.label.isEmpty()) "A shared timer is done" else "${t.label.replaceFirstChar { it.uppercase() }} is done")
+                .setContentText(t.owner).setTimeoutAfter(30 * 60_000L)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER).setAutoCancel(true).setContentIntent(open(context)).build(),
+        )
+    }
+
     internal fun missedNote(context: Context, lines: List<String>, why: String) {
         if (lines.isEmpty()) return
         channels(context)
@@ -227,6 +251,7 @@ class ClockEvents : BroadcastReceiver() {
             Ringer.SNOOZE -> id?.let { Clock.snooze(context, it) }
             Ringer.MORE -> id?.let { Clock.add(context, it, 60_000) }
             Ringer.PAUSE -> id?.let { Clock.pause(context, it) }
+            Ringer.HIDE -> id?.let { Clock.hide(context, it) }
             Ringer.RESUME -> id?.let { Clock.resume(context, it) }
             // RING, a restart, an update: whatever is due rings, and the rest is set again.
             else -> Clock.change(context)

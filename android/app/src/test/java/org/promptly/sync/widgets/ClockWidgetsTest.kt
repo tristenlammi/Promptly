@@ -73,6 +73,17 @@ class ClockWidgetsTest {
     }
 
     @Test
+    fun `somebody else's and the hidden ones`() {
+        val mine = ClockTimer("1", "Eggs", 60_000, 5_000)
+        val theirs = ClockTimer("2", "Dinner", 60_000, 9_000, owner = "Sam")
+        val tablet = ClockTimer("3", "Rice", 60_000, 1_000, device = "tablet")
+        // Hidden, or over on the device it rings on: not on the widget, and nothing to wake for.
+        assertEquals(listOf("1", "2"), ClockWords.shown(listOf(mine, theirs, theirs.copy(id = "4", hidden = true), tablet), 2_000).map { it.id })
+        assertEquals(listOf("1", "2", "3"), ClockWords.shown(listOf(mine, theirs, tablet), 500).map { it.id })
+        assertEquals(listOf(5_000L, 9_000L), ClockWords.moments(ClockState(timers = listOf(mine, theirs, tablet)), 2_000))
+    }
+
+    @Test
     fun `days, and the small am`() {
         assertEquals("Weekdays", ClockWords.days(DayOfWeek.entries.toSet() - setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY), Locale.UK))
         assertEquals("Mon, Wed", ClockWords.days(setOf(DayOfWeek.WEDNESDAY, DayOfWeek.MONDAY), Locale.UK))
