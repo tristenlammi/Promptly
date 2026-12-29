@@ -5,8 +5,9 @@ import { confirm } from "@/components/shared/ConfirmDialog";
 import { ItemButton, Sheet, TextInput, uid } from "@/items/ui";
 import { toast } from "@/store/toastStore";
 
+import type { Book } from "./book";
 import { AVATAR_COLORS, removeContacts } from "./model";
-import { downloadText, safeFilename, useHomeCountry, type Handle } from "./shared";
+import { downloadText, safeFilename, useHomeCountry } from "./shared";
 import { toVCards } from "./vcard";
 
 /*
@@ -16,14 +17,14 @@ import { toVCards } from "./vcard";
  */
 
 export function SelectionBar({
-  item,
+  book,
   title,
   picked,
   allIds,
   onPick,
   onDone,
 }: {
-  item: Handle;
+  book: Book;
   /** The file's name, for the export's filename. */
   title: string;
   picked: Set<string>;
@@ -32,14 +33,15 @@ export function SelectionBar({
   onPick: (next: Set<string>) => void;
   onDone: () => void;
 }) {
+  const { item } = book;
   const [grouping, setGrouping] = useState(false);
   const cc = useHomeCountry(item);
   const n = picked.size;
   const all = allIds.length > 0 && allIds.every((id) => picked.has(id));
-  const who = (k: number) => `${k.toLocaleString()} ${k === 1 ? "contact" : "contacts"}`;
+  const who = (k: number) => `${k.toLocaleString()} ${k === 1 ? "person" : "people"}`;
 
   const exportPicked = () => {
-    const data = item.data;
+    const data = book.data;
     const chosen = data.contacts.filter((c) => picked.has(c.id));
     if (!chosen.length) return;
     const byId = new Map(data.contacts.map((c) => [c.id, c]));
@@ -51,10 +53,11 @@ export function SelectionBar({
   const deletePicked = async () => {
     const ids = new Set(picked);
     const copies = structuredClone(item.data.contacts.filter((c) => ids.has(c.id)));
-    if (!copies.length) return;
+    // People in House you wrote nothing about are everybody's: not yours to delete here.
+    if (!copies.length) return void toast.error("These people are in House. Open someone to take them out.");
     const ok = await confirm({
       title: `Delete ${who(copies.length)}?`,
-      message: "Their details, notes and history go. They stay in the Trash for 30 days, so you can restore them.",
+      message: "What you wrote about them goes too. They stay in the Trash for 30 days, so you can bring them back.",
       confirmLabel: "Delete",
       danger: true,
     });
@@ -75,18 +78,18 @@ export function SelectionBar({
   return (
     <div
       role="toolbar"
-      aria-label="Selected contacts"
-      className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] px-3 pb-[max(0.5rem,var(--safe-b,env(safe-area-inset-bottom,0px)))] pt-2 shadow-[0_-4px_12px_-8px_rgba(0,0,0,0.25)]"
+      aria-label="Chosen people"
+      className="shrink-0 border-t border-[var(--border)] bg-[var(--sheet)] px-3 pb-[max(0.5rem,var(--dock-room,0px),env(safe-area-inset-bottom,0px))] pt-2 shadow-[0_-4px_12px_-8px_rgba(0,0,0,0.25)]"
     >
       <div className="flex items-center gap-1">
         <p className="min-w-0 flex-1 truncate px-1 text-sm font-semibold text-[var(--text)]" aria-live="polite">
-          {n === 0 ? "Pick people" : `${n.toLocaleString()} selected`}
+          {n === 0 ? "Pick people" : `${n.toLocaleString()} chosen`}
         </p>
         {allIds.length > 0 && (
           <button
             type="button"
             onClick={() => onPick(all ? new Set() : new Set(allIds))}
-            className="inline-flex h-10 items-center rounded-lg px-2.5 text-sm font-medium text-[var(--item-accent)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            className="inline-flex h-10 items-center rounded-lg px-2.5 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             {all ? "Select none" : "Select all"}
           </button>
@@ -103,11 +106,11 @@ export function SelectionBar({
       </div>
       <div className="mt-1 grid grid-flow-col auto-cols-fr gap-1.5">
         {item.canEdit && <BarButton icon={<FolderPlus className="h-4 w-4" />} label="Add to group" disabled={n === 0} onClick={() => setGrouping(true)} />}
-        <BarButton icon={<Download className="h-4 w-4" />} label="Export" disabled={n === 0} onClick={exportPicked} />
+        <BarButton icon={<Download className="h-4 w-4" />} label="Save a copy" disabled={n === 0} onClick={exportPicked} />
         {item.canEdit && <BarButton icon={<Trash2 className="h-4 w-4" />} label="Delete" danger disabled={n === 0} onClick={() => void deletePicked()} />}
       </div>
       <GroupPicker
-        item={item}
+        book={book}
         open={grouping}
         count={n}
         onClose={() => setGrouping(false)}
@@ -138,7 +141,8 @@ function BarButton({ icon, label, onClick, disabled, danger }: { icon: React.Rea
   );
 }
 
-function GroupPicker({ item, open, count, picked, onClose, onAdded }: { item: Handle; open: boolean; count: number; picked: Set<string>; onClose: () => void; onAdded: () => void }) {
+function GroupPicker({ book, open, count, picked, onClose, onAdded }: { book: Book; open: boolean; count: number; picked: Set<string>; onClose: () => void; onAdded: () => void }) {
+  const { item } = book;
   const [name, setName] = useState("");
   const groups = item.data.groups;
 
@@ -165,6 +169,14 @@ function GroupPicker({ item, open, count, picked, onClose, onAdded }: { item: Ha
         c.updated_at = now;
       }
     });
+    // House people you have written nothing about get a contact of yours for it.
+    const mine = new Set(item.data.contacts.map((c) => c.id));
+    for (const c of book.data.contacts)
+      if (ids.has(c.id) && !mine.has(c.id))
+        book.edit(c, (x, d) => {
+          const g = d.groups.find((y) => y.id === groupId || y.id === newId || (!groupId && y.name.toLowerCase() === fresh.toLowerCase()));
+          if (g && !x.groups.includes(g.id)) x.groups.push(g.id);
+        });
     setName("");
     toast.success(`Added ${count.toLocaleString()} ${count === 1 ? "person" : "people"} to ${groupId ? label : fresh}`);
     onAdded();

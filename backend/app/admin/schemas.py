@@ -44,6 +44,8 @@ class AdminUserResponse(BaseModel):
     can_reach_private_network: bool = False
     # Whether the user may use Automations (off unless an admin turns it on).
     can_use_automations: bool = False
+    # Part of the household: sees and changes what everybody at home shares.
+    lives_here: bool = True
     # Locked to ``allowed_models`` (groups can't widen it; no picker).
     model_locked: bool = False
     # Groups this user belongs to (role bundles — grant connectors + models).
@@ -474,6 +476,8 @@ class AdminUserUpdate(BaseModel):
     can_reach_private_network: bool | None = None
     # Omit to leave unchanged; send a bool to turn Automations on/off.
     can_use_automations: bool | None = None
+    # Omit to leave unchanged; send a bool: do they live here?
+    lives_here: bool | None = None
     # Omit to leave unchanged; send a bool to lock/unlock their model.
     model_locked: bool | None = None
     # Omit to leave membership unchanged; send a (possibly empty) list to

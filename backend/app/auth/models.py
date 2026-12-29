@@ -64,6 +64,13 @@ class User(UUIDPKMixin, CreatedAtMixin, Base):
         Boolean, nullable=False, default=False, server_default="false"
     )
 
+    # Part of the household: sees and changes what everybody at home shares.
+    # FALSE for people invited as a guest; only an admin changes it (0541).
+    # Ask ``app/people/home.py``, never this column.
+    lives_here: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+
     # Locked to the model(s) in ``allowed_models`` — groups can't widen the
     # set, and the chat picker shows the name with no dropdown (0241).
     model_locked: Mapped[bool] = mapped_column(

@@ -841,6 +841,12 @@ app.include_router(calendar_answer_router, prefix="/api/calendar", tags=["calend
 # One person, everywhere: the person page and the people picker (app/people).
 from app.people.router import router as person_hub_router  # noqa: E402
 
+# House, the people everybody at home shares, and when you were last in touch.
+from app.people.house import router as house_router  # noqa: E402
+from app.people.touch_router import router as touch_router  # noqa: E402
+
+app.include_router(house_router, prefix="/api/people/house", tags=["people"])
+app.include_router(touch_router, prefix="/api/people", tags=["people"])
 app.include_router(person_hub_router, prefix="/api/people", tags=["people"])
 # Photos (Part E): the library over Files (WP-9.1).
 # The family library (PH-5).

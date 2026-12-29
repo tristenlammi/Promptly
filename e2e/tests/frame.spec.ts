@@ -45,8 +45,8 @@ test.describe("the frame", () => {
     await expect(page.locator(".fortune-name-box")).toBeVisible({ timeout: 20_000 });
     const handle = page.getByRole("button", { name: "Show the dock" });
     await expect(handle).toBeVisible();
-    // Off the screen: not there for a screen reader or the Tab key either.
-    await expect(dock(page)).toHaveCount(0);
+    // Out of sight it is out of the accessibility tree too, so look for it there as well.
+    await expect(page.getByRole("navigation", { name: "Dock", includeHidden: true })).toHaveAttribute("data-off", "true");
     await handle.focus();
     await page.keyboard.press("Enter");
     await expect(dock(page)).toBeInViewport();
@@ -61,13 +61,13 @@ test.describe("the frame", () => {
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/calendar/);
 
-    // A question: Enter asks it, in a new chat.
+    // A question: Enter asks it, in the Ask panel beside the page.
     const question = `what is a quokka ${stamp}?`;
     found = await box(page, question);
     await expect(found.getByRole("option", { name: /^Ask “/ })).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}/, { timeout: 20_000 });
-    await expect(page.locator(".promptly-message").filter({ hasText: question }).first()).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Ask", exact: true }).getByText(question).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL(/\/calendar/);
 
     // Escape closes it.
     await box(page, "x");

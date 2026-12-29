@@ -192,6 +192,7 @@ async def allowances(db: AsyncSession, kind: str) -> dict[str, Any]:
         out["study_level_lock"] = "child"
         out["daily_token_budget"] = _lower(CHILD_DAILY_TOKENS, daily)
     else:
+        out["lives_here"] = False
         out["daily_token_budget"] = _lower(GUEST_DAILY_TOKENS, daily)
         out["storage_cap_bytes"] = _lower(GUEST_STORAGE, cfg.default_storage_cap_bytes if cfg else None)
     return out

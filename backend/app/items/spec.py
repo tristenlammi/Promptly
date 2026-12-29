@@ -118,6 +118,8 @@ class ItemContext:
     # What the person wrote, when an assistant acts for them: it logs on another
     # day than today only when these words name one (``days.py``).
     said: str | None = None
+    # What ``reminder_facts`` found, for ``reminders``.
+    facts: dict = field(default_factory=dict)
 
     @property
     def today(self):  # noqa: ANN201 — datetime.date
@@ -189,6 +191,9 @@ class ItemSpec:
     version: int = 1
     migrate: Callable[[dict, int], dict] | None = None
     reminders: Callable[[dict, ItemContext], list[Reminder]] | None = None
+    # What ``reminders`` needs from other apps, looked up just before it
+    # (``ctx.facts``): when someone was last called, say.
+    reminder_facts: Callable[[AsyncSession, User, dict], Awaitable[dict]] | None = None
     periodic: Callable[[PeriodicContext], Awaitable[None]] | None = None
     periodic_minutes: int = 60
     router: APIRouter | None = None

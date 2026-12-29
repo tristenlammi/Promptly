@@ -26,7 +26,7 @@ const KINDS: { kind: InviteKind; label: string; icon: typeof Smile; what: string
     kind: "guest",
     label: "A guest",
     icon: DoorOpen,
-    what: "Messages with everyone, and a little of Ask. 5 GB of space.",
+    what: "Messages with everyone, and a little of Ask. 5 GB of space. What the house shares stays closed to them.",
   },
 ];
 

@@ -259,6 +259,9 @@ export interface User {
   can_reach_private_network?: boolean;
   /** May this user use Automations? Admins always may; off by default. */
   can_use_automations?: boolean;
+  /** Part of the household: what everybody at home shares is for them.
+   *  False for guests; only an admin changes it. The server checks too. */
+  lives_here?: boolean;
   /** Locked to one model: the chat picker shows its name, no dropdown. */
   model_locked?: boolean;
 }
@@ -280,6 +283,8 @@ export interface AdminUser {
   can_reach_private_network: boolean;
   /** Whether the user may use Automations. Admins are never gated. */
   can_use_automations: boolean;
+  /** Part of the household: sees and changes what everybody at home shares. */
+  lives_here: boolean;
   /** Locked to their allowed model — groups can't add more, no picker. */
   model_locked: boolean;
   /** Groups this user belongs to (role bundles — grant connectors + models). */

@@ -10,6 +10,8 @@ export interface EventPrefill {
   end?: Date;
   repeat?: Repeat | null;
   guests?: CalUser[];
+  /** Guests not on Promptly: invited by email once the event is saved. */
+  guestEmails?: string[];
   calendarId?: string;
   /** One of my labels. */
   labelId?: string;

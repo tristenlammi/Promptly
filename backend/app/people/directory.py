@@ -1,6 +1,10 @@
-"""Who's who for one viewer: their contacts, matched to Promptly accounts
-(by an email on the contact, else by name), with the Photos person linked
-to each contact and what they are to the viewer ("Wife").
+"""Who's who for one viewer: their contacts and the people everybody at home
+shares (``house.py``), matched to Promptly accounts (the one they chose, or an
+email on the contact), with the Photos person linked to each contact and what
+they are to the viewer ("Wife").
+
+A name is never enough: a contact Chris and an account "chris" may be two
+people. That's only a ``maybe``, for the person's page to ask about once.
 
 The same matching the calendar's people suggestions always used
 (:func:`app.calendars.sharing.contact_people` now calls this), shared by the
@@ -24,7 +28,7 @@ class Person:
     """One person as the viewer knows them — any of the three parts may be missing."""
 
     user: User | None = None
-    # How the account was found: "email" / "name" (from the contact), "me".
+    # How the account was found: "linked" / "email" (from the contact), "me".
     match: str | None = None
     file_id: uuid.UUID | None = None
     contact: dict | None = None
@@ -75,23 +79,19 @@ def _chosen(contact: dict) -> uuid.UUID | None:
 async def match_accounts(
     db: AsyncSession, viewer: User, contacts: list[dict], *, include_self: bool = False
 ) -> dict[str, tuple[User, str]]:
-    """Contact id → (the Promptly account they are, "linked" | "email" | "name").
+    """Contact id → (the Promptly account they are, "linked" | "email").
 
-    The account you chose on the contact wins; else an email on the contact;
-    else the contact's name, first name or nickname equal to a username, which
-    is a guess ("name"): never for two contacts at once, nor when the surnames
-    differ.
-    Disabled accounts never match."""
+    The account you chose on the contact wins; else an email on the contact,
+    unless you said it's somebody else. A name never decides
+    (:func:`maybe_accounts`). Disabled accounts never match."""
     emails = {e for c in contacts for e in _emails(c)}
-    names = {n for c in contacts for n in _names(c)}
     chosen = {_chosen(c) for c in contacts} - {None}
-    if not emails and not names and not chosen:
+    if not emails and not chosen:
         return {}
     q = select(User).where(
         User.disabled.is_(False),
         or_(
             func.lower(User.email).in_(sorted(emails) or [""]),
-            func.lower(User.username).in_(sorted(names) or [""]),
             User.id.in_(chosen),
         ),
     )
@@ -99,7 +99,6 @@ async def match_accounts(
         q = q.where(User.id != viewer.id)
     users = list((await db.execute(q)).scalars())
     by_email = {(u.email or "").lower(): u for u in users if u.email}
-    by_name = {(u.username or "").lower(): u for u in users}
     by_id = {u.id: u for u in users}
     out: dict[str, tuple[User, str]] = {}
     for c in contacts:
@@ -107,18 +106,41 @@ async def match_accounts(
         if linked is not None:
             out[c["id"]] = (linked, "linked")
             continue
-        u = next((by_email[e] for e in _emails(c) if e in by_email), None)
+        no = set(c.get("not_user_ids") or [])
+        u = next((by_email[e] for e in _emails(c) if e in by_email and str(by_email[e].id) not in no), None)
         if u is not None:
             out[c["id"]] = (u, "email")
-            continue
-        for n in _names(c):
-            if n in by_name and not _somebody_else(c, by_name[n]):
-                out[c["id"]] = (by_name[n], "name")
+    return out
+
+
+async def maybe_accounts(db: AsyncSession, viewer: User, contacts: list[dict], known: dict[str, tuple[User, str]]) -> dict[str, User]:
+    """Contact id → an account that goes by the same name, for people we don't
+    know the account of. Only ever a question: never one you answered already,
+    one that's somebody else in your contacts, nor when the surnames differ."""
+    asked = [c for c in contacts if c["id"] not in known and _names(c)]
+    if not asked:
+        return {}
+    taken = {u.id for u, _how in known.values()}
+    names = {n for c in asked for n in _names(c)}
+    shown = func.lower(User.settings["display_name"].astext)
+    users = (
+        await db.execute(
+            select(User).where(
+                User.disabled.is_(False), User.id != viewer.id,
+                or_(func.lower(User.username).in_(names), shown.in_(names), func.split_part(shown, " ", 1).in_(names)),
+            ).order_by(User.username).limit(200)
+        )
+    ).scalars()
+    users = [u for u in users if u.id not in taken]
+    out: dict[str, User] = {}
+    for c in asked:
+        mine, no = set(_names(c)), set(c.get("not_user_ids") or [])
+        for u in users:
+            theirs = str((u.settings or {}).get("display_name") or "").strip().lower()
+            if str(u.id) not in no and mine & {u.username.lower(), theirs, theirs.split(" ")[0]} - {""} and not _somebody_else(c, u):
+                out[c["id"]] = u
                 break
-    # Two Kates and one account "kate": it's a guess for both, so for neither.
-    guessed = [u.id for u, how in out.values() if how == "name"]
-    known = {u.id for u, how in out.values() if how != "name"}
-    return {k: (u, how) for k, (u, how) in out.items() if how != "name" or (guessed.count(u.id) == 1 and u.id not in known)}
+    return out
 
 
 _PEOPLE_SQL = (
@@ -141,20 +163,17 @@ def _attach(p: Person, row: Any) -> None:
     p.person_id = row.id
     p.person_name = row.name
     p.cover = row.cover
-    if row.label:
+    # Your own word on the contact ("Mum") before the one in Photos ("Mother").
+    if row.label and not (p.contact or {}).get("relation"):
         p.label = row.label
 
 
 async def directory(db: AsyncSession, viewer: User) -> list[Person]:
-    """Everyone in the viewer's Contacts (with their account when matched),
-    plus the named people in their Photos who aren't a contact."""
-    from app.items import service as items
+    """Everyone in the viewer's Contacts and the House ones (with their account
+    when known), plus the named people in their Photos who aren't a contact."""
+    from .house import contacts_of
 
-    out: list[Person] = []
-    for row, doc in await items.list_items(db, viewer, "contacts", archives=False):
-        for c in (doc.data or {}).get("contacts", []):
-            if c.get("id"):
-                out.append(Person(file_id=row.id, contact=c))
+    out = [Person(file_id=fid, contact=c, label=c.get("relation") or None) for fid, c in await contacts_of(db, viewer)]
     matched = await match_accounts(db, viewer, [p.contact for p in out if p.contact])
     for p in out:
         hit = matched.get(p.contact["id"]) if p.contact else None
@@ -178,10 +197,22 @@ async def directory(db: AsyncSession, viewer: User) -> list[Person]:
     return out
 
 
+async def ask_about(db: AsyncSession, viewer: User, p: Person) -> User | None:
+    """An account that may be this contact, for their page to ask about."""
+    from .house import contacts_of
+
+    if p.contact is None or p.user is not None:
+        return None
+    known = await match_accounts(db, viewer, [c for _f, c in await contacts_of(db, viewer)])
+    return (await maybe_accounts(db, viewer, [p.contact], known)).get(p.contact["id"])
+
+
 async def complete(db: AsyncSession, viewer: User, p: Person) -> Person:
     """Fill in what's missing of one person from what's known: the account a
     contact matches, the Photos person linked to the contact or account, and
     the viewer's contact for an account."""
+    if p.contact is not None and p.label is None:
+        p.label = p.contact.get("relation") or None
     if p.contact is not None and p.user is None:
         hit = (await match_accounts(db, viewer, [p.contact], include_self=True)).get(p.contact["id"])
         if hit:
@@ -190,7 +221,7 @@ async def complete(db: AsyncSession, viewer: User, p: Person) -> Person:
                 p.match = "me"
     if p.user is not None and p.contact is None and p.user.id != viewer.id:
         mine = [q for q in await directory(db, viewer) if q.user is not None and q.user.id == p.user.id and q.contact is not None]
-        mine.sort(key=lambda q: q.match != "email")
+        mine.sort(key=lambda q: q.match != "linked")
         if mine:
             q = mine[0]
             p.file_id, p.contact, p.match = q.file_id, q.contact, q.match

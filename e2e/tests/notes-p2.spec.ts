@@ -131,6 +131,7 @@ test.describe("notes phase 2", () => {
     await newNote(alice, auth, { title: mine, text: "secret" });
 
     await alice.goto(`/people/u/${run.users.bob.id}`);
+    await alice.getByRole("button", { name: /^Everything else with/ }).click();
     const section = alice.locator("section").filter({ has: alice.getByRole("heading", { name: "Notes", exact: true }) });
     await expect(section.getByRole("link", { name: new RegExp(title) })).toBeVisible({ timeout: 20_000 });
     await expect(section.getByRole("link", { name: new RegExp(title) })).toContainText("2 left · Yours");

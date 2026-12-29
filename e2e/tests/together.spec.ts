@@ -68,9 +68,10 @@ test("an event and a person have theirs, and Ctrl+K opens the pages", async ({ a
 
   const [file, contact] = ids.contact.split(":");
   await alice.goto(`/people/c/${file}/${contact}`);
-  await expect(alice.getByTestId("together-next")).toContainText("Give Sam Okafor the ladder back");
-  await expect(group(alice, "mail")).toContainText("Saturday football");
-  await expect(alice.getByTestId("together-next")).toContainText("Bali trip");
+  // The old address leads to their one page, in Contacts.
+  await expect(alice).toHaveURL(new RegExp(`/apps/contacts/${file}\\?c=`));
+  await expect(alice.getByText("Give Sam Okafor the ladder back").first()).toBeVisible();
+  await expect(alice.getByText("Bali trip").first()).toBeVisible();
 
   await alice.goto("/chat");
   await ready(alice);

@@ -58,22 +58,32 @@ async def item(db: AsyncSession, user: User, id: str) -> Look | None:
 
 @thing("contact")
 async def contact(db: AsyncSession, user: User, id: str) -> Look | None:
-    """One card in the person's own address book."""
+    """One card in the person's own address book, or somebody from House."""
     from app.items import service
     from app.items.ai import ai_view
     from app.items.registry import get_spec
+    from app.people import house
 
+    tools = ("find_person", "everything_about", "read_item", "use_item")
+    shared = "House, the people everybody at home shares"
     found = await service.primary_file(db, user, "contacts")
     if found is None:
         return None
     row, doc = found
     card: dict[str, Any] | None = next((c for c in (doc.data or {}).get("contacts", []) if c.get("id") == id), None)
-    if card is None or row.user_id != user.id:
+    if row.user_id != user.id:
         return None
+    if card is None:
+        # Known only from House: others at home wrote it, so it's named, not told.
+        if not id.startswith(house.PREFIX) or await house.find(db, user, row.id, id) is None:
+            return None
+        return Look(f"someone from {shared}. find_person with the name `{id}` shows who it is", tools=tools[:2])
+    in_house = bool(card.get("house_id")) and card["house_id"] in await house.cards(db, user)
     filled = {k: v for k, v in ai_view(get_spec("contacts"), card).items() if v not in (None, "", [], {}, False)}
     return Look(
         f"the card of {one_line(' '.join(str(card.get(k) or '') for k in ('first', 'last'))) or 'someone'} in their Contacts (contact id {id}):\n"
-        + json.dumps(filled, ensure_ascii=False)[:6000],
-        tools=("read_item", "use_item", "find_person", "everything_about"),
+        + json.dumps(filled, ensure_ascii=False)[:6000]
+        + (f"\nThey're in {shared}, too: find_person with the name `{id}` shows the numbers kept there." if in_house else ""),
+        tools=tools,
         item=row.id,
     )

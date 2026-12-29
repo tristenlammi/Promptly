@@ -92,6 +92,14 @@ The in-app version tag (in the You menu) reads the injected
 - Habits: a reminder has Done and Later on it. For something you count, Done adds one.
 - Tasks: a repeating task has one choice, what happens if you miss it: keep it waiting, or start fresh next time. Starting fresh makes it a habit and brings the days you've ticked along. It goes back the same way.
 - A habit you delete goes to the Trash.
+- Contacts: everything about a person on one page, whichever app you come from: what's coming up, what's worth remembering, your last calls, emails and plans, your photos together and their details. Only you see it, and you can hide any part.
+- Contacts: one Message and one Call button. Message opens a chat on Promptly if they're here, and otherwise a text or an email; it says which before anything is sent. Hold it for the other ways.
+- Contacts: add someone by typing or pasting a line, such as "Nina, 0412 555 777, met at swimming". On an Android phone you can pick people from your phone, and only those are brought in. Someone you already have is added to, not added twice.
+- Contacts: House, one group of people everybody at home sees and can add to, such as the plumber and the school. What you write about them stays yours. Guests don't see it.
+- Admin → Users: "Lives here", one switch per person. It opens what everybody at home shares, such as House in Contacts. Off for people invited as a guest.
+- Contacts: groups are tabs on the list, each with Message all and Plan something.
+- Contacts: "Priya is here twice" shows once at the top, with Join and an undo.
+- Chat: ask "what should I know before I see Sam?" and it looks at your calendar, your email and what you wrote about them.
 
 ### Changed
 - Windows app: Promptly, Projects and Browser look like one thing. The strip at the top is the same above all three and stays where it is when you switch, and the mark of the side you're on glides over.
@@ -141,6 +149,10 @@ The in-app version tag (in the You menu) reads the injected
 - Habits: what counts is how many of the last 30 days you did it. A missed day is one small gap; nothing goes back to zero, and part of the goal shows as part.
 - Habits: a day of something you're giving up counts when you've ticked it. The clean days you had before are ticked for you.
 - Habits: line pictures instead of emoji. Yours were matched where one fits, and kept where none does.
+- Contacts: what you want to remember, questions for next time, gift ideas and notes are one short list with one box to write in. Everything you had is in it. Gift ideas come up before a birthday, questions before you meet.
+- Contacts: calls, emails and plans together count as having been in touch by themselves, and so does the day of your last message in Rooms (only the day, and the assistant doesn't get it). You get a gentle line at the top, only for people you chose. The Keep in touch tab is gone.
+- Contacts: a first name is never enough to say someone is on Promptly. It asks once if it's them, and remembers your answer.
+- Contacts: people and their page are side by side on a computer, and the picture glides from the list onto the page.
 
 ### Fixed
 - **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today."

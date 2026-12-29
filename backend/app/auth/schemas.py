@@ -140,6 +140,9 @@ class UserResponse(BaseModel):
     # May the user use Automations? Admins always may; the sidebar entry and
     # "New automation" buttons hide otherwise. Server re-checks.
     can_use_automations: bool = False
+    # Part of the household (Admin → Users, "Lives here"): what everybody at
+    # home shares is hidden otherwise. Server re-checks.
+    lives_here: bool = True
     # Locked to one model: the chat picker shows its name, no dropdown.
     model_locked: bool = False
     settings: dict[str, Any]

@@ -86,7 +86,7 @@ export function contactNameScore(c: Contact, name: string | null | undefined): n
   return Math.max(0, ...names.filter(Boolean).map((n) => nameScore(n, name)));
 }
 
-/** ``line``: "Birthday · 12 Nov (turns 36)", "Birthday today (turns 36)";
+/** ``line``: "Birthday, 12 Nov (turns 36)", "Birthday today (turns 36)";
  *  ``short``: "Birthday 12 Nov", "Birthday today"; ``day``: "12 Nov". */
 export function birthdayLabel(birthday: string | null | undefined, today: string = todayISO()): { line: string; short: string; day: string } | null {
   if (!birthday) return null;
@@ -94,6 +94,6 @@ export function birthdayLabel(birthday: string | null | undefined, today: string
   const turns = yearsOn(birthday, next);
   const day = fmtDate(next, { year: false });
   const inDays = daysFrom(today, next);
-  const when = inDays === 0 ? "Birthday today" : inDays === 1 ? "Birthday tomorrow" : `Birthday · ${day}`;
-  return { line: `${when}${turns ? ` (turns ${turns})` : ""}`, short: when.replace(" · ", " "), day };
+  const when = inDays === 0 ? "Birthday today" : inDays === 1 ? "Birthday tomorrow" : `Birthday, ${day}`;
+  return { line: `${when}${turns ? ` (turns ${turns})` : ""}`, short: when.replace(", ", " "), day };
 }
