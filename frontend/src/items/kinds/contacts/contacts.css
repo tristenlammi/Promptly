@@ -24,7 +24,17 @@
 .ct[data-split] .ct-find { padding-top: 12px; }
 
 /* The people you're closest to */
-.ct-favs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 4px -18px 0; padding: 4px 12px 10px; }
+.ct-favwrap { position: relative; margin: 4px -18px 0; }
+.ct-favs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 4px 12px 10px; }
+.ct-favgo { display: none; }
+@media (hover: hover) {
+  .ct[data-split] .ct-favs { --from: 0px; --to: 0px; mask-image: linear-gradient(to right, transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent); }
+  .ct[data-split] .ct-favwrap[data-back] .ct-favs { --from: 64px; }
+  .ct[data-split] .ct-favwrap[data-on] .ct-favs { --to: 64px; }
+  .ct[data-split] .ct-favgo { position: absolute; top: 26px; right: 10px; display: grid; width: 32px; height: 32px; place-items: center; border-radius: 50%; border: 1px solid var(--border); background: var(--card); color: var(--text-muted); transition: background var(--motion-fast), color var(--motion-fast); }
+  .ct[data-split] .ct-favgo[data-back] { right: auto; left: 10px; }
+  .ct[data-split] .ct-favgo:hover { background: var(--inset-strong); color: var(--text); }
+}
 .ct-favs::-webkit-scrollbar, .ct-tabs::-webkit-scrollbar, .ct-fam::-webkit-scrollbar { display: none; }
 .ct-fav { flex: none; display: flex; width: 76px; flex-direction: column; align-items: center; gap: 7px; padding: 6px 0; border-radius: 18px; font-size: 13.5px; font-weight: 500; transition: transform var(--motion-fast); }
 .ct-fav:active { transform: scale(0.95); }

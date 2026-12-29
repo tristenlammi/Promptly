@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { apiClient } from "@/api/client";
+import { useAuthStore } from "@/store/authStore";
 
 import { blankContact, fold, phoneKey } from "./model";
 import type { Address, Contact, Labeled } from "./types";
@@ -10,7 +11,8 @@ import type { Address, Contact, Labeled } from "./types";
  * holds a name, numbers and addresses, and nothing anyone wrote: that stays
  * in each person's own contact, which carries the card's id (``house_id``).
  * What is on screen is put together here the way ``app/people/house.py``
- * does it for everything on the server.
+ * does it for everything on the server. Guests don't live here: for them
+ * there is no House.
  */
 
 const SCALARS = ["prefix", "first", "middle", "last", "suffix", "company", "title", "birthday", "photo", "promptly_user_id", "promptly_username"] as const;
@@ -32,7 +34,15 @@ export interface HouseCard {
 export const HOUSE_KEY = ["house", "people"] as const;
 
 export const houseApi = {
-  list: async () => (await apiClient.get<{ people: HouseCard[]; gone: HouseCard[] }>("/people/house")).data,
+  list: async (): Promise<{ people: HouseCard[]; gone: HouseCard[] }> => {
+    try {
+      return (await apiClient.get("/people/house")).data;
+    } catch (e) {
+      // Just stopped living here: nothing of it stays on the screen.
+      if ((e as { response?: { status?: number } }).response?.status === 403) return { people: [], gone: [] };
+      throw e;
+    }
+  },
   add: async (card: CardData) => (await apiClient.post<HouseCard & { joined: boolean }>("/people/house", { card })).data,
   change: async (id: string, card: CardData, rev?: number) => (await apiClient.put<HouseCard>(`/people/house/${id}`, { card, rev })).data,
   remove: async (id: string) => (await apiClient.delete<HouseCard>(`/people/house/${id}`)).data,
@@ -40,7 +50,9 @@ export const houseApi = {
 };
 
 export function useHouse() {
-  return useQuery({ queryKey: HOUSE_KEY, queryFn: houseApi.list, staleTime: 30_000, refetchOnWindowFocus: true, retry: 1 });
+  const home = useAuthStore((s) => s.user?.lives_here !== false);
+  const { data } = useQuery({ queryKey: HOUSE_KEY, queryFn: houseApi.list, enabled: home, staleTime: 30_000, refetchOnWindowFocus: true, retry: 1 });
+  return { home, data: home ? data : undefined };
 }
 
 /** The address of somebody in House you have no contact of your own for. */

@@ -52,7 +52,7 @@ async def nudges(db: AsyncSession = Depends(get_db), viewer: User = Depends(get_
     from .router import _user_out
 
     found = await items.primary_file(db, viewer, "contacts")
-    everyone = joined((found[1].data or {}).get("contacts", []) if found else [], await cards(db))
+    everyone = joined((found[1].data or {}).get("contacts", []) if found else [], await cards(db, viewer))
     users = {k: _user_out(u) for k, (u, _how) in (await match_accounts(db, viewer, everyone)).items()}
     contacts = [c for c in everyone if c.get("cadence_days")]
     who = await touch.who_of(db, viewer, contacts) if contacts else []

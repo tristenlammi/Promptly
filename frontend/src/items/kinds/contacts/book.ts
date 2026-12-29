@@ -151,6 +151,8 @@ export function useBook(item: Handle) {
       /** Everyone, as shown. */
       data,
       facts,
+      /** Do you live here? Without that there is no House. */
+      home: house.home,
       gone: house.data?.gone ?? [],
       find: (id: string | null | undefined) => (id ? byId.get(id) : undefined),
       /** Is this contact in House right now? */
@@ -159,7 +161,7 @@ export function useBook(item: Handle) {
       saveDetails,
       setHouse,
     }),
-    [item, data, facts, house.data, byId, cards, edit, saveDetails, setHouse],
+    [item, data, facts, house.home, house.data, byId, cards, edit, saveDetails, setHouse],
   );
 }
 

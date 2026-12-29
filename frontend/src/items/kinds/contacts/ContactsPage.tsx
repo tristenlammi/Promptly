@@ -85,8 +85,8 @@ export function ContactsPage({ item, isPhone, ask, doc, shell }: ItemViewProps<C
       const at = own.findIndex((g) => g.name.toLowerCase() === label.toLowerCase());
       return at < 0 ? { id: `${NEW}${label}`, label } : { id: own[at].id, label: own.splice(at, 1)[0].name };
     });
-    return [{ id: EVERYONE, label: "Everyone" }, ...usual, { id: HOUSE, label: "House" }, ...own.map((g) => ({ id: g.id, label: g.name }))];
-  }, [data.groups]);
+    return [{ id: EVERYONE, label: "Everyone" }, ...usual, ...(book.home ? [{ id: HOUSE, label: "House" }] : []), ...own.map((g) => ({ id: g.id, label: g.name }))];
+  }, [data.groups, book.home]);
   // A group that was made or taken away while its tab was open.
   const here = tabs.find((t) => t.id === tab) ?? tabs.find((t) => tab.startsWith(NEW) && t.label === tab.slice(NEW.length)) ?? tabs[0];
   const isIn = useCallback((c: Contact, id: string) => id === EVERYONE || (id === HOUSE ? book.inHouse(c) : c.groups.includes(id)), [book]);

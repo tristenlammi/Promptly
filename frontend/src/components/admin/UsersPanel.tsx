@@ -34,6 +34,7 @@ import {
   type UserFormValues,
 } from "@/components/admin/UserFormModal";
 import { Button } from "@/components/shared/Button";
+import { Toggle } from "@/components/shared/Toggle";
 import {
   useAdminModelPool,
   useAdminUsers,
@@ -416,6 +417,11 @@ export function UsersPanel() {
       )}
 
       {users && users.length > 0 && (
+        <p className="mb-2 text-xs text-[var(--text-muted)]">
+          Lives here: they see and can change what everybody at home shares, such as House in Contacts. Off for guests.
+        </p>
+      )}
+      {users && users.length > 0 && (
         <div className="overflow-x-auto rounded-card border border-[var(--border)] bg-[var(--surface)]">
           <table className="w-full border-collapse text-sm">
             <thead>
@@ -423,6 +429,7 @@ export function UsersPanel() {
                 <th className="px-4 py-2.5 font-semibold">User</th>
                 <th className="px-4 py-2.5 font-semibold">Role</th>
                 <th className="px-4 py-2.5 font-semibold">Status</th>
+                <th className="whitespace-nowrap px-4 py-2.5 font-semibold">Lives here</th>
                 <th className="px-4 py-2.5 font-semibold">Last seen</th>
                 <th className="px-4 py-2.5 font-semibold">Model access</th>
                 <th className="px-4 py-2.5 font-semibold">Storage</th>
@@ -441,6 +448,13 @@ export function UsersPanel() {
                   onResetPassword={() => setModal({ kind: "reset", user: u })}
                   onViewUsage={() => setModal({ kind: "usage", user: u })}
                   onUnlock={() => unlockUser.mutate(u.id)}
+                  onLivesHere={(v) =>
+                    updateUser.mutate(
+                      { id: u.id, payload: { lives_here: v } },
+                      { onError: (e) => toast.error(apiErrorMessage(e, "Couldn't change that. Try again.")) },
+                    )
+                  }
+                  savingHome={updateUser.isPending && updateUser.variables?.id === u.id}
                   onDisable={async () => {
                     const ok = await confirm({
                       title: `Disable ${u.username}?`,
@@ -559,6 +573,8 @@ interface UserRowProps {
   onResetPassword: () => void;
   onViewUsage: () => void;
   onUnlock: () => void;
+  onLivesHere: (v: boolean) => void;
+  savingHome: boolean;
   onDisable: () => void;
   onEnable: () => void;
   onLogoutEverywhere: () => void;
@@ -575,6 +591,8 @@ function UserRow({
   onResetPassword,
   onViewUsage,
   onUnlock,
+  onLivesHere,
+  savingHome,
   onDisable,
   onEnable,
   onLogoutEverywhere,
@@ -631,6 +649,10 @@ function UserRow({
 
       <td className="px-4 py-3">
         <StatusBadges user={user} />
+      </td>
+
+      <td className="px-4 py-3">
+        <Toggle checked={user.lives_here} onChange={onLivesHere} disabled={savingHome} label={`${user.username} lives here`} />
       </td>
 
       <td className="px-4 py-3 text-xs text-[var(--text-muted)]">

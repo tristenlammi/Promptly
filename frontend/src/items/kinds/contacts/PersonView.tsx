@@ -205,7 +205,7 @@ export function PersonView({ book, c, pref, guest = false, country, onBack, face
     !guest && { icon: Share2, label: "Share this contact", onSelect: () => void share() },
     !!account && { icon: CalendarPlus, label: "Plan something together", onSelect: () => navigate(`/calendar/?invite=${account}`, { state: { inviteUser: other } }) },
     !!account && { icon: CalendarDays, label: "Share my calendar", onSelect: () => navigate("/calendar/?share=1") },
-    can && { icon: Users, label: "Groups and House", onSelect: () => setSheet("groups") },
+    can && { icon: Users, label: book?.home ? "Groups and House" : "Groups", onSelect: () => setSheet("groups") },
     can && { icon: HeartHandshake, label: "People in their life", onSelect: () => setSheet("family") },
     can && { icon: NotebookPen, label: "Write down a catch-up", onSelect: () => setSheet("log") },
     can && !!(due && due <= today) && { icon: BellOff, label: "Not now, nudge me in a week", onSelect: () => book?.edit(c, (x) => void (x.snoozed_until = addDays(today, 7))) },

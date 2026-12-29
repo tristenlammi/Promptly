@@ -5,8 +5,9 @@ address, birthday, picture. **What someone writes about a person never comes
 here**: the things to remember, gift ideas, nudges, tags and logged calls stay
 in that person's own Contacts file, on a contact whose ``house_id`` is the card.
 
-"At home" is everybody with an account on this Promptly. The screen says so
-before anyone is added.
+"At home" is what ``home.py`` says: everybody with an account here but guests.
+For anybody else House doesn't exist: :func:`cards` is empty and every route
+here refuses.
 
 Two ways a card is somebody in your list:
 
@@ -32,10 +33,11 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.auth.deps import get_current_user
 from app.auth.models import User
 from app.database import Base, get_db
 from app.db_types import UUIDPKMixin
+
+from .home import at_home, require_home
 
 PREFIX = "house-"
 MAX_CARDS = 500
@@ -121,17 +123,27 @@ def overlay(mine: dict[str, Any], card: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-async def cards(db: AsyncSession) -> dict[str, dict[str, Any]]:
-    """Card id → its details, for everything in House now."""
+async def cards(db: AsyncSession, viewer: User) -> dict[str, dict[str, Any]]:
+    """Card id → its details, for everything in House now. Nothing for
+    somebody who doesn't live here: every reader comes through this."""
+    if not await at_home(db, viewer):
+        return {}
     rows = await db.execute(select(HouseContact.id, HouseContact.data).where(HouseContact.gone_at.is_(None)).order_by(HouseContact.created_at).limit(MAX_CARDS))
     return {str(i): d for i, d in rows}
+
+
+def _shown(c: dict[str, Any], house: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    if not c.get("house_id"):
+        return c
+    # Taken out of House since, or not theirs to see: just their own contact.
+    return overlay(c, house[c["house_id"]]) if c["house_id"] in house else {**c, "house_id": ""}
 
 
 def joined(contacts: list[dict[str, Any]], house: dict[str, dict[str, Any]], *, add: bool = True) -> list[dict[str, Any]]:
     """A person's contacts with House over them, and (``add``) the House
     people they have no contact of their own for."""
     used = {c.get("house_id") for c in contacts}
-    out = [overlay(c, house[c["house_id"]]) if c.get("house_id") in house else c for c in contacts]
+    out = [_shown(c, house) for c in contacts]
     return out + ([virtual(i, d) for i, d in house.items() if i not in used] if add else [])
 
 
@@ -139,7 +151,7 @@ async def contacts_of(db: AsyncSession, user: User) -> list[tuple[uuid.UUID, dic
     """(their Contacts file, contact) for everyone in their contacts and in House."""
     from app.items import service as items
 
-    house = await cards(db)
+    house = await cards(db, user)
     rows = await items.list_items(db, user, "contacts", archives=False)
     out: list[tuple[uuid.UUID, dict[str, Any]]] = []
     for i, (row, doc) in enumerate(rows):
@@ -157,9 +169,9 @@ async def find(db: AsyncSession, viewer: User, file_id: uuid.UUID, contact_id: s
         return None
     mine = (doc.data or {}).get("contacts", [])
     c = next((c for c in mine if c.get("id") == contact_id), None)
-    house = await cards(db) if contact_id.startswith(PREFIX) or (c or {}).get("house_id") else {}
+    house = await cards(db, viewer) if contact_id.startswith(PREFIX) or (c or {}).get("house_id") else {}
     if c is not None:
-        return overlay(c, house[c["house_id"]]) if c.get("house_id") in house else c
+        return _shown(c, house)
     # Someone from House: your own contact for them if you've made one since.
     if row.user_id != viewer.id:
         return None
@@ -199,7 +211,7 @@ async def _row(db: AsyncSession, card_id: uuid.UUID, *, gone: bool = False) -> H
 
 
 @router.get("")
-async def everyone(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+async def everyone(db: AsyncSession = Depends(get_db), user: User = Depends(require_home)) -> dict[str, Any]:
     """Everybody in House, and who was taken out in the last 30 days."""
     _ = user
     since = datetime.now(timezone.utc) - KEEP
@@ -208,7 +220,7 @@ async def everyone(db: AsyncSession = Depends(get_db), user: User = Depends(get_
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-async def add(body: CardIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+async def add(body: CardIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_home)) -> dict[str, Any]:
     from sqlalchemy import text
 
     card = _checked(body.card)
@@ -217,7 +229,7 @@ async def add(body: CardIn, db: AsyncSession = Depends(get_db), user: User = Dep
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext('house_contacts'))"))
     from app.items.kinds.contacts import logic as L
 
-    have = {i: {**d, "id": i} for i, d in (await cards(db)).items()}
+    have = {i: {**d, "id": i} for i, d in (await cards(db, user)).items()}
     hit = L.DupeIndex(list(have.values())).match({**card, "id": ""})
     if hit is not None and hit[0] in have:
         # Already there: what's new about them joins the card, nothing is replaced.
@@ -237,7 +249,7 @@ async def add(body: CardIn, db: AsyncSession = Depends(get_db), user: User = Dep
 
 
 @router.put("/{card_id}")
-async def change(card_id: uuid.UUID, body: CardIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+async def change(card_id: uuid.UUID, body: CardIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_home)) -> dict[str, Any]:
     card = _checked(body.card)
     row = await _row(db, card_id)
     if body.rev is not None and body.rev != row.rev:
@@ -249,7 +261,7 @@ async def change(card_id: uuid.UUID, body: CardIn, db: AsyncSession = Depends(ge
 
 
 @router.delete("/{card_id}")
-async def remove(card_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+async def remove(card_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_home)) -> dict[str, Any]:
     """Out of House, for everyone. Whoever has a contact of their own for them keeps it."""
     row = await _row(db, card_id)
     row.gone_at, row.gone_by = datetime.now(timezone.utc), user.id
@@ -258,7 +270,7 @@ async def remove(card_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: U
 
 
 @router.post("/{card_id}/back")
-async def put_back(card_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+async def put_back(card_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_home)) -> dict[str, Any]:
     _ = user
     row = await _row(db, card_id, gone=True)
     row.gone_at = row.gone_by = None

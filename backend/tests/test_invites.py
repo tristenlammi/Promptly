@@ -283,6 +283,7 @@ async def test_what_an_adult_a_child_and_a_guest_may_do(client, db, admin):
         assert u.allowed_models == ["small-and-kind"] and u.model_locked
         assert u.daily_token_budget and u.role == "user"
     assert child.study_level_lock == "child" and guest.study_level_lock is None
+    assert adult.lives_here and child.lives_here and not guest.lives_here
     assert guest.storage_cap_bytes == 5 * 1024**3 and child.storage_cap_bytes is None
 
     # The server's own, lower limit isn't raised by joining.

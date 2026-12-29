@@ -106,7 +106,7 @@ export function GroupsSheet({ book, c, open, onClose }: SheetProps) {
   return (
     <Dialog open={open} onClose={onClose} size="sm" title={`Groups for ${shortName(c)}`}>
       <div className="flex flex-col pb-2">
-        <ToggleRow
+        {book.home && <ToggleRow
           title="House"
           detail="Everyone at home sees their name, numbers, address and birthday. What you write about them stays yours."
           leading={<Home aria-hidden className="h-5 w-5" />}
@@ -116,7 +116,7 @@ export function GroupsSheet({ book, c, open, onClose }: SheetProps) {
             setBusy(true);
             void book.setHouse(c, v).finally(() => setBusy(false));
           }}
-        />
+        />}
         {book.data.groups.map((g) => (
           <ToggleRow key={g.id} title={g.name} checked={c.groups.includes(g.id)} onChange={(v) => set(g.id, v)} />
         ))}

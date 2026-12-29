@@ -575,6 +575,8 @@ async def update_user(
         target.can_reach_private_network = payload.can_reach_private_network
     if "can_use_automations" in fields and payload.can_use_automations is not None:
         target.can_use_automations = payload.can_use_automations
+    if "lives_here" in fields and payload.lives_here is not None:
+        target.lives_here = payload.lives_here
     if "model_locked" in fields and payload.model_locked is not None:
         target.model_locked = payload.model_locked
 

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiClient } from "@/api/client";
 import type { ItemDoc } from "@/items/api";
+import { useAuthStore } from "@/store/authStore";
 
 import { ContactsPage } from "./ContactsPage";
 import { split } from "./GroupChat";
@@ -150,6 +151,15 @@ describe("the person's page", () => {
     await show({ contacts: [sam], groups: [], settings });
     await press("Yes, that’s them");
     expect(now.contacts[0]).toMatchObject({ promptly_user_id: "u-chris", promptly_username: "chris" });
+  });
+
+  it("has no House for somebody who doesn't live here", async () => {
+    const tabs = () => [...host.querySelectorAll(".ct-tab")].map((t) => t.textContent);
+    await show({ contacts: [sam], groups: [], settings }, "/apps/contacts/f1");
+    expect(tabs()).toContain("House");
+    await act(async () => useAuthStore.setState({ user: { id: "u-me", lives_here: false } as never }));
+    expect(tabs()).toEqual(["Everyone", "Family", "Friends"]);
+    await act(async () => useAuthStore.setState({ user: null }));
   });
 
   it("leaves out the parts you put away", async () => {

@@ -1,11 +1,12 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { CalendarPlus, Check, MessageCircle, MoreHorizontal, Search, UserPlus, Users } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { CalendarPlus, Check, ChevronLeft, ChevronRight, MessageCircle, MoreHorizontal, Search, UserPlus, Users } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
 
 import { Button } from "@/components/shared/Button";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { MenuButton, type MenuItem } from "@/components/shared/Menu";
 import { SearchField } from "@/components/shared/Field";
+import { prefersReducedMotion } from "@/components/shared/usePresence";
 import { cn } from "@/utils/cn";
 
 import type { Book } from "./book";
@@ -28,6 +29,46 @@ const MANY = 80;
 
 export const EVERYONE = "";
 export const HOUSE = "house";
+
+/** The row of faces. On a computer it fades out where there is more, with an
+ *  arrow there (fingers and trackpads just push it along). */
+function Favourites({ count, children }: { count: number; children: ReactNode }) {
+  const row = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ back: false, on: false });
+  const look = useCallback(() => {
+    const el = row.current;
+    if (!el) return;
+    const back = el.scrollLeft > 4, on = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setMore((was) => (was.back === back && was.on === on ? was : { back, on }));
+  }, []);
+  useLayoutEffect(() => {
+    look();
+    const el = row.current;
+    if (!el) return;
+    const watch = new ResizeObserver(look);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [look, count]);
+  const go = (way: 1 | -1) => row.current?.scrollBy({ left: way * row.current.clientWidth * 0.7, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  return (
+    <div className="ct-favwrap" data-back={more.back || undefined} data-on={more.on || undefined}>
+      <div ref={row} className="ct-favs" role="group" aria-label="Favourites" onScroll={look}>
+        {children}
+      </div>
+      {/* For the mouse: with the keyboard you walk from face to face. */}
+      {more.back && (
+        <button type="button" className="ct-favgo" data-back="" tabIndex={-1} aria-hidden onClick={() => go(-1)}>
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+      )}
+      {more.on && (
+        <button type="button" className="ct-favgo" tabIndex={-1} aria-hidden onClick={() => go(1)}>
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      )}
+    </div>
+  );
+}
 
 export interface ListTab {
   id: string;
@@ -167,7 +208,7 @@ export function List({
         {home && (
           <>
             {favs.length > 0 && (
-              <div className="ct-favs" role="group" aria-label="Favourites">
+              <Favourites count={favs.length}>
                 {favs.map((c) => (
                   <button key={c.id} type="button" className="ct-fav" onClick={(e) => onOpen(c.id, face(e))} aria-label={displayName(c)}>
                     <span className="ct-face" data-face={c.id}>
@@ -176,7 +217,7 @@ export function List({
                     <span>{shortName(c)}</span>
                   </button>
                 ))}
-              </div>
+              </Favourites>
             )}
             {(soon.length > 0 || twin) && (
               <div className="ct-soon">

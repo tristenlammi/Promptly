@@ -162,6 +162,8 @@ export interface UpdateUserPayload {
   can_reach_private_network?: boolean;
   /** Turn Automations on/off for the user. Omit to leave unchanged. */
   can_use_automations?: boolean;
+  /** Do they live here? Omit to leave unchanged. */
+  lives_here?: boolean;
   /** Lock/unlock the user to their allowed model. Omit to leave unchanged. */
   model_locked?: boolean;
   /** Omit to leave membership unchanged; send a list to replace it. */

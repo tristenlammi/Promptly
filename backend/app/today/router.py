@@ -229,7 +229,7 @@ async def search(
     contacts: list[dict] = []
     from app.people.house import cards, joined
 
-    house = await cards(db)
+    house = await cards(db, user)
     for i, (row, doc) in enumerate(await service.list_items(db, user, "contacts", limit=5, archives=False)):
         known = joined((doc.data or {}).get("contacts", []), house, add=i == 0)
         contacts += search_contacts(row.id, {"contacts": known}, term.lstrip("#"), limit)
