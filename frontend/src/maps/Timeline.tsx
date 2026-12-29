@@ -203,7 +203,7 @@ export function TimelinePanel({ onClose, onShowDay }: { onClose: () => void; onS
             <span>{heard.text}</span>
           </p>
           {isAndroidDevice() && (
-            <button type="button" onClick={() => void openOnPhone()} className="mt-2 h-10 rounded-lg bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 md:h-9">
+            <button type="button" onClick={() => void openOnPhone()} className="ui-btn mt-2" data-variant="primary">
               Open Promptly on this phone
             </button>
           )}

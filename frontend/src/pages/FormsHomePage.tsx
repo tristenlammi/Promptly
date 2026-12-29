@@ -1,19 +1,21 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClipboardList, Copy, ExternalLink, Loader2, MoreVertical, Plus, Search, Star, Trash2 } from "lucide-react";
+import { ClipboardList, Copy, ExternalLink, Loader2, MoreVertical, Plus, Star, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { filesApi } from "@/api/files";
 import { formsApi, type FormCard, type FormTemplateInfo } from "@/api/forms";
+import { Button } from "@/components/shared/Button";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { SearchField } from "@/components/shared/Field";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { formBuilderPath } from "@/lib/forms";
 import { Menu, MenuItem } from "@/components/forms/builder/ui";
 import { HeaderArt, isBuiltinHeader } from "@/components/forms/headers";
 import { themeVars } from "@/components/forms/theme";
 import "@/components/forms/forms.css";
 import { extractError, formatRelativeTime } from "@/components/files/helpers";
-import { TopNav } from "@/components/layout/TopNav";
 import { ErrorState } from "@/components/shared/Callout";
-import { Segmented } from "@/components/shared/Segmented";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { invalidateFileQueries } from "@/hooks/useFiles";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -67,41 +69,27 @@ export function FormsHomePage() {
       mine={templates.data?.mine ?? []}
       creating={creating}
       onCreate={create}
-      vertical={isPhone}
+      vertical
     />
   );
 
   return (
     <>
-      <TopNav title="Forms" />
+      <PageHeader<"mine" | "shared">
+        title="Forms"
+        sections={[
+          { value: "mine", label: "Mine" },
+          { value: "shared", label: "Shared with me" },
+        ]}
+        section={scope}
+        onSection={setScope}
+        middle={(list.data ?? []).length > 6 || q ? <SearchField value={q} onChange={setQ} label="Search forms by title" placeholder="Search forms" className="w-full max-w-sm" /> : undefined}
+        action={{ label: "New form", onClick: () => setSheetOpen(true) }}
+      />
       <div className="promptly-scroll min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-5 pb-28 sm:px-6">
-          {!isPhone && (
-            <section aria-labelledby="forms-start">
-              <h2 id="forms-start" className="mb-2 text-sm font-semibold text-[var(--text)]">
-                Start a new form
-              </h2>
-              {starters}
-            </section>
-          )}
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pb-28 pt-2">
 
           <section aria-label="Your forms" className="flex flex-col gap-3">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <Segmented tabs label="Whose forms" value={scope} onChange={setScope} options={[{ value: "mine", label: "Mine" }, { value: "shared", label: "Shared with me" }]} className={isPhone ? "w-full" : undefined} />
-              <span className="flex-1" />
-              <label className="relative sm:w-64">
-                <span className="sr-only">Search forms by title</span>
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-                <input
-                  type="search"
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder="Search forms"
-                  className="h-10 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-sm focus:border-[var(--highlight)] focus:outline-none"
-                />
-              </label>
-            </div>
-
             {list.isLoading ? (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
                 {[0, 1, 2].map((i) => (
@@ -117,25 +105,18 @@ export function FormsHomePage() {
               </ErrorState>
             ) : (list.data ?? []).length === 0 ? (
               scope === "mine" ? (
-                <div className="flex flex-col items-center gap-3 rounded-card border border-dashed border-[var(--border)] bg-[var(--surface)] px-6 py-10 text-center">
-                  <span className="grid h-12 w-12 place-items-center rounded-full bg-purple-600/10 text-purple-600">
-                    <ClipboardList className="h-6 w-6" />
-                  </span>
-                  <p className="text-base font-semibold">No forms yet.</p>
-                  <p className="max-w-sm text-sm text-[var(--text-muted)]">An RSVP takes about a minute.</p>
-                  <button
-                    type="button"
-                    onClick={() => (isPhone ? setSheetOpen(true) : void create("rsvp", { template: "rsvp" }))}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--accent-strong)] px-5 text-sm font-semibold text-white"
-                  >
-                    {creating === "rsvp" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                    {isPhone ? "Make a form" : "Make an RSVP"}
-                  </button>
-                </div>
+                <EmptyState
+                  icon={<ClipboardList className="h-5 w-5" />}
+                  title="No forms yet"
+                  description="Ask who is coming, or who brings what. An invitation takes about a minute."
+                  action={
+                    <Button variant="primary" loading={creating === "rsvp"} onClick={() => void create("rsvp", { template: "rsvp" })}>
+                      Make an invitation
+                    </Button>
+                  }
+                />
               ) : (
-                <p className="rounded-card border border-dashed border-[var(--border)] px-6 py-10 text-center text-sm text-[var(--text-muted)]">
-                  Nobody has shared a form with you yet. When someone does, it shows here.
-                </p>
+                <EmptyState icon={<ClipboardList className="h-5 w-5" />} title="Nobody has shared a form with you" description="When someone does, it shows here." />
               )
             ) : shown.length === 0 ? (
               <p className="py-8 text-center text-sm text-[var(--text-muted)]">No forms match “{q.trim()}”.</p>
@@ -155,16 +136,6 @@ export function FormsHomePage() {
           </section>
         </div>
       </div>
-      {isPhone && (
-        <button
-          type="button"
-          aria-label="New form"
-          onClick={() => setSheetOpen(true)}
-          className="fixed bottom-[calc(20px+var(--dock-room,env(safe-area-inset-bottom,0px)))] right-4 z-30 grid h-14 w-14 place-items-center rounded-full bg-[var(--accent-strong)] text-white shadow-[var(--shadow-lg)] transition active:scale-95"
-        >
-          <Plus className="h-6 w-6" />
-        </button>
-      )}
       <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title="Start a new form">
         {starters}
       </Sheet>

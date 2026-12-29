@@ -17,7 +17,8 @@ test("the dock's apps can be put in order from Edit", async ({ alice: page }) =>
   const headers = { Authorization: await bearer(page) };
   const me = (await (await page.request.get("/api/auth/me", { headers })).json()) as { settings?: { nav_apps?: string[] } };
   await page.goto("/apps");
-  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
   // Start from an empty dock: a run that stopped part way (this one
   // or another that pins apps) can leave apps pinned.
   const offs = page.getByRole("region", { name: "Dock order" }).getByRole("button", { name: /^Take .* off the dock$/ });
@@ -60,7 +61,8 @@ test("the dock's apps can be put in order from Edit", async ({ alice: page }) =>
     await expect.poll(() => dockOrder(page)).toEqual(["Maps", "Calendar", "Rooms"]);
 
     // Taking one off from the list.
-    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
     await page.getByRole("region", { name: "Dock order" }).getByRole("button", { name: "Take Calendar off the dock" }).click();
     await expect.poll(() => dockOrder(page)).toEqual(["Maps", "Rooms"]);
   } finally {

@@ -61,7 +61,7 @@ function MyPhone({ me, fetchedAt }: { me: MySharing; fetchedAt: number }) {
         <span>{said.text}</span>
       </p>
       {isAndroidDevice() && (
-        <button type="button" onClick={() => void open()} className="mt-2 h-10 rounded-lg bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 md:h-9">
+        <button type="button" onClick={() => void open()} className="ui-btn mt-2" data-variant="primary">
           Open Promptly on this phone
         </button>
       )}
@@ -201,7 +201,7 @@ export function PeoplePanel({ onClose, onShow, show }: { onClose: () => void; on
             ]}
           />
         </div>
-        <button type="submit" disabled={!name.trim()} className="h-10 rounded-lg bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 md:h-9">Share</button>
+        <button type="submit" disabled={!name.trim()} className="ui-btn" data-variant="primary">Share</button>
       </form>
     </div>
   );

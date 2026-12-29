@@ -94,13 +94,15 @@ test("a Home Assistant is connected, used, chosen from and let go of, and only e
     ha.add({ device: device("d_new", "lounge"), entry: entry("light.reading", "d_new", "hue"), state: lamp("light.reading", "Reading lamp", false) });
     await expect(alice.getByRole("switch", { name: /^Reading lamp/ })).toBeVisible({ timeout: 20_000 });
     await alice.getByRole("button", { name: "Back to Home" }).click();
-    await alice.getByRole("button", { name: "Add a device" }).click();
+    await alice.getByRole("button", { name: "More", exact: true }).click();
+    await alice.getByRole("menuitem", { name: "Add a device" }).click();
     await expect(alice.getByRole("dialog", { name: "Add a device" }).getByRole("link", { name: "Add it in Home Assistant" })).toHaveAttribute("href", address.replace("host.docker.internal", new URL(alice.url()).hostname));
     await shot(alice, "05-add-a-device");
     await alice.keyboard.press("Escape");
 
     // ---- which sensor is the study's: picked, by name, from what each reads now.
-    await alice.getByRole("button", { name: "Customise this page" }).click();
+    await alice.getByRole("button", { name: "More", exact: true }).click();
+    await alice.getByRole("menuitem", { name: "Customise this page" }).click();
     await expect(card("Study")).toContainText("Choose a sensor");
     await shot(alice, "06-customising");
     await alice.mouse.click(...(await middle(card("Study"))));
@@ -205,7 +207,8 @@ test("a Home Assistant is connected, used, chosen from and let go of, and only e
     }
 
     // ---- let go of: the page is the first screen again, and Home Assistant is left alone.
-    await alice.getByRole("button", { name: "Home settings" }).click();
+    await alice.getByRole("button", { name: "More", exact: true }).click();
+    await alice.getByRole("menuitem", { name: "Home settings" }).click();
     await shot(alice, "15-home-settings");
     await panel.getByRole("button", { name: /^Home Assistant/ }).click();
     await panel.getByRole("button", { name: "Disconnect" }).click();
@@ -279,7 +282,8 @@ test("the same over plain http at a name on the home network", async ({ alice, d
     const board = page.getByTestId("home-board");
     await board.getByRole("switch", { name: "All lights in Kitchen" }).click({ timeout: 30_000 });
     await expect.poll(() => ha.did).toEqual(["light.turn_off light.kitchen_downlights"]); // the group is the light
-    await page.getByRole("button", { name: "Customise this page" }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Customise this page" }).click();
     await page.getByRole("button", { name: /^The top of the page/ }).click();
     await page.getByRole("dialog").getByRole("button", { name: /^Temperature/ }).click();
     await page.getByRole("radio", { name: /^Kitchen climate/ }).click();

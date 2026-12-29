@@ -72,8 +72,9 @@ export function Choice<V extends string | number>({ value, onChange, options, la
           type="button"
           role="radio"
           aria-checked={o.value === value}
+          data-on={o.value === value || undefined}
           onClick={() => onChange(o.value)}
-          className={`inline-flex h-10 items-center rounded-full border px-3 text-xs md:h-8 ${o.value === value ? "border-transparent bg-[var(--accent-strong)] font-medium text-white" : "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]"}`}
+          className={"ui-chip ui-reach"}
         >
           {o.label}
         </button>

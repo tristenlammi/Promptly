@@ -143,7 +143,7 @@ export function MapRegionPicker({ value, onChange, installed = [], pending = [],
             className={cn(
               "flex h-5 w-5 shrink-0 items-center justify-center border border-[var(--border)]",
               single ? "rounded-full" : "rounded",
-              on && "border-[var(--accent-strong)] bg-[var(--accent-strong)] text-white",
+              on && "border-transparent bg-[var(--accent)] text-[var(--on-accent)]",
             )}
           >
             {on && <Check className="h-3.5 w-3.5" />}

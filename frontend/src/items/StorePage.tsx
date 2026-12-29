@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, EyeOff, Loader2, Plus } from "lucide-react";
-import { useMemo, useState, type CSSProperties } from "react";
+import { Check, EyeOff, Loader2 } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { extractError } from "@/components/files/helpers";
+import { Button } from "@/components/shared/Button";
+import { Chip } from "@/components/shared/Chip";
 import { SearchField } from "@/components/shared/Field";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { ToggleRow } from "@/components/shared/Toggle";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
@@ -80,7 +83,7 @@ export function StorePage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Get apps" middle={<SearchField value={q} onChange={setQ} label="Find an app" className="w-full max-w-sm" />} />
+      <PageHeader title="Get apps" onBack={() => navigate("/apps")} backLabel="Your apps" middle={<SearchField value={q} onChange={setQ} label="Find an app" className="w-full max-w-sm" />} />
       <div className="promptly-scroll min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-10 pt-3 md:px-8">
       {!!mine?.length && (
@@ -95,7 +98,7 @@ export function StorePage() {
                   key={f.file_id}
                   type="button"
                   onClick={() => navigate(`/files/item/${f.file_id}`)}
-                  className="flex min-w-[200px] items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:border-[var(--highlight)]"
+                  className="flex min-w-[200px] items-center gap-3 ui-card p-3 text-left transition-colors hover:bg-[var(--hover)]"
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: it?.color ?? "var(--accent)" }}>
                     <Icon className="h-5 w-5" />
@@ -115,20 +118,9 @@ export function StorePage() {
 
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
         {categories.map((c) => (
-          <button
-            key={c}
-            type="button"
-            onClick={() => setCategory(c)}
-            aria-pressed={c === category}
-            className={cn(
-              "h-8 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition",
-              c === category
-                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
-                : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]",
-            )}
-          >
+          <Chip key={c} active={c === category} onClick={() => setCategory(c)} className="shrink-0">
             {c}
-          </button>
+          </Chip>
         ))}
       </div>
 
@@ -147,9 +139,8 @@ export function StorePage() {
             return (
               <article
                 key={it.kind}
-                style={{ "--item-accent": it.color, "--item-accent-fill": it.color } as CSSProperties}
                 className={cn(
-                  "group flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 transition hover:border-[var(--highlight)] hover:shadow-[var(--shadow-md)]",
+                  "ui-card flex flex-col gap-3 p-4",
                   it.disabled && "opacity-60",
                 )}
               >
@@ -167,26 +158,16 @@ export function StorePage() {
                 </button>
                 <div className="mt-auto flex items-center justify-between gap-2">
                   <span className="truncate text-xs text-[var(--text-muted)]">
-                    {it.installed ? (it.files ? `${it.files} file${it.files === 1 ? "" : "s"}` : "Added") : it.category}
+                    {it.installed ? "You have it" : it.category}
                   </span>
                   {it.installed ? (
-                    <button
-                      type="button"
-                      onClick={() => void start(it)}
-                      disabled={creating === it.kind}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--hover)]"
-                    >
-                      {creating === it.kind ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} Open
-                    </button>
+                    <Button size="sm" variant="secondary" onClick={() => void start(it)} loading={creating === it.kind} aria-label={`Open ${it.name}`}>
+                      Open
+                    </Button>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => add.mutate(it.kind)}
-                      disabled={add.isPending || it.disabled}
-                      className="inline-flex h-8 items-center rounded-lg bg-[var(--item-accent-fill)] px-4 text-xs font-semibold text-white hover:brightness-95 disabled:opacity-50"
-                    >
+                    <Button size="sm" variant="secondary" onClick={() => add.mutate(it.kind)} disabled={add.isPending || it.disabled} aria-label={`Get ${it.name}`}>
                       Get
-                    </button>
+                    </Button>
                   )}
                 </div>
               </article>
@@ -197,7 +178,7 @@ export function StorePage() {
 
       <Sheet open={!!open} onClose={() => setOpen(null)} title={open?.name} size="md">
         {open && (
-          <div style={{ "--item-accent": open.color, "--item-accent-fill": open.color } as CSSProperties} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-4">
             <div className="flex items-center gap-3">
               {(() => {
                 const Icon = itemIcon(open.icon);
@@ -217,53 +198,38 @@ export function StorePage() {
               <ul className="flex flex-col gap-1.5">
                 {open.highlights.map((h) => (
                   <li key={h} className="flex items-start gap-2 text-sm text-[var(--text)]">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--item-accent)]" />
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
                     {h}
                   </li>
                 ))}
               </ul>
             )}
             <div className="flex flex-wrap gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => void start(open)}
-                disabled={creating === open.kind || open.disabled}
-                className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--item-accent-fill)] px-4 text-sm font-semibold text-white hover:brightness-95 disabled:opacity-50"
-              >
-                {creating === open.kind && <Loader2 className="h-4 w-4 animate-spin" />}
+              <Button variant="primary" className="flex-1" onClick={() => void start(open)} loading={creating === open.kind} disabled={open.disabled}>
                 {open.installed ? `Open ${open.name}` : `Get ${open.name}`}
-              </button>
+              </Button>
               {open.installed && (
-                <button
-                  type="button"
+                <Button
                   onClick={() => {
                     remove.mutate(open.kind);
                     setOpen(null);
-                    toast.info(`${open.name} removed from your apps — its data stays in My files › Apps.`);
+                    toast.info(`${open.name} is no longer in your apps. What you made with it stays in Files, under Apps.`);
                   }}
-                  className="inline-flex h-11 items-center rounded-xl border border-[var(--border)] px-4 text-sm text-[var(--text)] hover:bg-[var(--hover)]"
                 >
                   Remove
-                </button>
+                </Button>
               )}
             </div>
             {data?.is_admin && (
-              <label className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] p-3 text-sm">
-                <span>
-                  <span className="block font-medium text-[var(--text)]">Hide from everyone</span>
-                  <span className="block text-xs text-[var(--text-muted)]">Admin: nobody can get it; existing files stay readable.</span>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={open.disabled}
-                  onChange={(e) => {
-                    const next = e.target.checked ? [...disabledKinds, open.kind] : disabledKinds.filter((k) => k !== open.kind);
-                    hide.mutate(next);
-                    setOpen({ ...open, disabled: e.target.checked });
-                  }}
-                  className="h-5 w-5 accent-[var(--accent)]"
-                />
-              </label>
+              <ToggleRow
+                title="Hide from everyone"
+                detail="Nobody can get it. What people made with it can still be read."
+                checked={open.disabled}
+                onChange={(on) => {
+                  hide.mutate(on ? [...disabledKinds, open.kind] : disabledKinds.filter((k) => k !== open.kind));
+                  setOpen({ ...open, disabled: on });
+                }}
+              />
             )}
           </div>
         )}

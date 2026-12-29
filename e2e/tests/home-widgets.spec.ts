@@ -74,7 +74,8 @@ test("the Home page is laid out your own way, saved for you alone, and reset put
     await shot(alice, "hwidgets-01-default-desktop.png");
 
     // ---- customising: from the page as it is
-    await alice.getByRole("button", { name: "Customise this page" }).click();
+    await alice.getByRole("button", { name: "More", exact: true }).click();
+    await alice.getByRole("menuitem", { name: "Customise this page" }).click();
     await expect(alice.getByRole("heading", { name: "Make it yours" })).toBeVisible();
     expect(await names(alice)).toEqual(["Scenes", "Front door", "Music", "Rooms", "Automations"]);
     // Nothing on the page can be switched by accident while it's being arranged.
@@ -167,7 +168,8 @@ test("the Home page is laid out your own way, saved for you alone, and reset put
       await phone.goto("/home");
       await expect(phone.locator('[data-widget="device"]').getByRole("switch", { name: new RegExp(`^${lampName}`) })).toBeVisible({ timeout: 30_000 });
       await shot(phone, "hwidgets-04-custom-phone.png");
-      await phone.getByRole("button", { name: "Customise this page" }).click();
+      await phone.getByRole("button", { name: "More", exact: true }).click();
+      await phone.getByRole("menuitem", { name: "Customise this page" }).click();
       const first = await names(phone);
       await shot(phone, "hwidgets-05-edit-phone.png");
       const from = (await widget(phone, first[1]).boundingBox())!;
@@ -202,7 +204,8 @@ test("the Home page is laid out your own way, saved for you alone, and reset put
     await expect.poll(async () => JSON.stringify((await (await call(alice, aAuth, "GET", `/home/${homeId}/layout`)).json()).widgets)).not.toContain("light.lamp");
 
     // ---- back as it came
-    await alice.getByRole("button", { name: "Customise this page" }).click();
+    await alice.getByRole("button", { name: "More", exact: true }).click();
+    await alice.getByRole("menuitem", { name: "Customise this page" }).click();
     await alice.getByRole("button", { name: "Put it back as it came" }).click();
     await expect(alice.getByRole("heading", { name: "Make it yours" })).toHaveCount(0);
     expect(await kinds(alice)).toEqual(["scenes", "device", "music", "rest", "automations"]);
@@ -211,7 +214,8 @@ test("the Home page is laid out your own way, saved for you alone, and reset put
     // ---- one device's widget can show another device, on this person's page alone.
     await call(alice, aAuth, "PUT", `/home/${homeId}/layout`, { widgets: [{ id: "k", type: "device", size: "m", title: "Kettle", key: `${t.boxId}/switch.kettle` }, { id: "r", type: "rest", size: "l" }] });
     await alice.reload();
-    await alice.getByRole("button", { name: "Customise this page" }).click();
+    await alice.getByRole("button", { name: "More", exact: true }).click();
+    await alice.getByRole("menuitem", { name: "Customise this page" }).click();
     await widget(alice, "Kettle").focus();
     await alice.keyboard.press("Enter");
     const which = alice.getByRole("dialog");
@@ -242,7 +246,8 @@ test("the Home page is laid out your own way, saved for you alone, and reset put
     await expect(board.getByRole("button", { name: /^Lounge: .*Open$/ })).toHaveCount(0);
     await shot(alice, "hwidgets-07-carried-over.png");
     // Opening it to customise and pressing Done changes nothing.
-    await alice.getByRole("button", { name: "Customise this page" }).click();
+    await alice.getByRole("button", { name: "More", exact: true }).click();
+    await alice.getByRole("menuitem", { name: "Customise this page" }).click();
     await expect(alice.getByRole("heading", { name: "Make it yours" })).toBeVisible();
     expect(await names(alice)).toEqual(["Kettle", "Lounge", "Bedtime", "Music", "Scenes", "Rooms"]);
     await alice.getByRole("button", { name: "Done" }).click();

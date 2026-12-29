@@ -18,12 +18,14 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, GripVertical, Loader2, Minus, Pencil, Pin, Plus, Sparkles, X } from "lucide-react";
+import { Check, Download, GripVertical, Loader2, Minus, Pencil, Pin, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { extractError } from "@/components/files/helpers";
-import { TopNav } from "@/components/layout/TopNav";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { Segmented } from "@/components/shared/Segmented";
 import { rememberLaunchedApp } from "@/lib/appLaunch";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
@@ -92,35 +94,17 @@ export function AppsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TopNav
+      <PageHeader
         title="Apps"
-        actions={
-          <>
-            <button
-              type="button"
-              onClick={() => navigate("/apps/install")}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)]"
-            >
-              <Download className="h-4 w-4" />
-              <span className="hidden sm:inline">Install apps</span>
-              <span className="sm:hidden">Install</span>
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setEditing((v) => !v);
-              }}
-              className={cn(
-                "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-sm font-medium transition",
-                editing ? "border-[var(--accent)] bg-[var(--accent-strong)] text-white" : "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]",
-              )}
-            >
-              {editing ? <Check className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
-              {editing ? "Done" : "Edit"}
-            </button>
-          </>
+        more={
+          editing
+            ? undefined
+            : [
+                { label: "Edit", icon: Pencil, onSelect: () => setEditing(true) },
+                { label: "Install on this device", icon: Download, onSelect: () => navigate("/apps/install") },
+              ]
         }
+        action={editing ? { label: "Done", icon: Check, stays: true, onClick: () => setEditing(false) } : { label: "Get apps", onClick: () => navigate("/apps/store") }}
       />
       <div className="min-h-0 flex-1 overflow-y-auto" onClick={() => editing && setEditing(false)}>
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
@@ -135,25 +119,11 @@ export function AppsPage() {
             <BuiltInTile key={app.id} name={app.name} blurb={app.blurb} icon={app.icon} onOpen={() => navigate(`${app.to}/`)} onLongPress={() => setEditing(true)} {...pinProps(app.id)} />
           ))}
         </ul>
-        <div className="flex flex-col items-center gap-4 rounded-3xl border border-dashed border-[var(--border)] px-6 py-16 text-center">
-          <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-[var(--accent-strong)] text-white shadow-[var(--shadow-md)]">
-            <Sparkles className="h-8 w-8" />
-          </span>
-          <div className="flex max-w-md flex-col gap-1">
-            <p className="text-lg font-semibold text-[var(--text)]">Your apps live here</p>
-            <p className="text-sm text-[var(--text-muted)]">
-              Workout, Budget, Habits, Journal and more — free apps that keep everything in your Promptly. Ask can
-              use every one of them.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate("/apps/store")}
-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--accent-strong)] px-5 text-sm font-semibold text-white"
-          >
-            <Plus className="h-4 w-4" /> Get apps
-          </button>
-        </div>
+        <EmptyState
+          icon={<Sparkles className="h-5 w-5" />}
+          title="Your apps live here"
+          description="Workout, Budget, Habits, Journal and more. They're free and keep everything in your Promptly."
+        />
         </>
       ) : (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
@@ -172,32 +142,18 @@ export function AppsPage() {
                   {...pinProps(app.kind)}
                 />
               ))}
-              <li className="flex flex-col items-center gap-2">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    navigate("/apps/store");
-                  }}
-                  className="flex h-16 w-16 items-center justify-center rounded-[22px] border-2 border-dashed border-[var(--border)] text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--accent)] md:h-[72px] md:w-[72px]"
-                  aria-label="Get more apps"
-                >
-                  <Plus className="h-7 w-7" />
-                </button>
-                <span className="text-xs text-[var(--text-muted)]">Get apps</span>
-              </li>
             </ul>
           </SortableContext>
         </DndContext>
       )}
       {editing && (
         <>
-          <p className="text-center text-xs text-[var(--text-muted)]">
+          <p className="ui-small text-center">
             Drag to arrange. The pin keeps an app in your dock, the minus takes it away (its files stay in My files, under Apps).
           </p>
           {nav.apps.length > 0 && (
             <section className="mx-auto w-full max-w-sm" aria-label="Dock order" onClick={(e) => e.stopPropagation()}>
-              <h2 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">In your dock</h2>
+              <h2 className="mb-2 px-1 text-sm font-semibold">In your dock</h2>
               <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDockDragEnd}>
                 <SortableContext items={nav.apps.map((a) => a.id)} strategy={verticalListSortingStrategy}>
                   <ul className="flex flex-col gap-1">
@@ -209,25 +165,18 @@ export function AppsPage() {
               </DndContext>
             </section>
           )}
-          <div className="flex items-center justify-center gap-2 text-xs text-[var(--text-muted)]" onClick={(e) => e.stopPropagation()}>
-            <span>Icons in the dock</span>
-            <div role="radiogroup" aria-label="Icons in the dock" className="inline-flex rounded-lg border border-[var(--border)] p-0.5">
-              {(["line", "color"] as const).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  role="radio"
-                  aria-checked={nav.iconStyle === s}
-                  onClick={() => void nav.setIconStyle(s)}
-                  className={cn(
-                    "rounded-md px-2.5 py-1 font-medium transition",
-                    nav.iconStyle === s ? "bg-[var(--accent-strong)] text-white" : "text-[var(--text)] hover:bg-[var(--hover)]",
-                  )}
-                >
-                  {s === "line" ? "Plain" : "Colour"}
-                </button>
-              ))}
-            </div>
+          <div className="flex items-center justify-center gap-3 text-sm text-[var(--text-muted)]" onClick={(e) => e.stopPropagation()}>
+            <span aria-hidden>Icons in the dock</span>
+            <Segmented
+              size="sm"
+              label="Icons in the dock"
+              value={nav.iconStyle}
+              onChange={(v) => void nav.setIconStyle(v)}
+              options={[
+                { value: "line", label: "Plain" },
+                { value: "color", label: "Colour" },
+              ]}
+            />
           </div>
         </>
       )}
@@ -295,7 +244,7 @@ function PinButton({ name, pinned, onTogglePin }: { name: string; pinned: boolea
       title={pinned ? "In your dock. Press to take it off" : "Keep in the dock"}
       className={cn(
         "absolute -top-1.5 right-1 flex h-6 w-6 items-center justify-center rounded-full shadow-[var(--shadow-md)] sm:right-2",
-        pinned ? "bg-[var(--accent-strong)] text-white" : "bg-[var(--surface-2)] text-[var(--text)]",
+        pinned ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--surface-2)] text-[var(--text)]",
       )}
     >
       <Pin className={cn("h-3.5 w-3.5", pinned && "fill-current")} />

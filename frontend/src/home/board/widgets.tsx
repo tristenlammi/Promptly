@@ -158,7 +158,7 @@ export function RoomFull({ home, id, name, list }: { home: Home; id: string; nam
 }
 
 function Chip({ on, label, icon, onFlip, children }: { on: boolean; label: string; icon: ReactNode; onFlip: (el: Element) => void; children: ReactNode }) {
-  return <button type="button" role="switch" aria-checked={on} aria-label={label} className={cn("hm-chip", on && "!border-[var(--highlight)] bg-[var(--highlight-soft)]")} onClick={(e) => onFlip(e.currentTarget)}>{icon}{children}</button>;
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} className={cn("hm-chip", on && "!border-transparent bg-[var(--active)]")} onClick={(e) => onFlip(e.currentTarget)}>{icon}{children}</button>;
 }
 
 /** Temperatures, doors, batteries: said, not switched. */

@@ -4,9 +4,9 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { extractError } from "@/components/files/helpers";
-import { TopNav } from "@/components/layout/TopNav";
 import { IosHomeScreenSteps } from "@/components/layout/WelcomeDialog";
 import { OpenInBrowserGuide } from "@/components/pwa/OpenInBrowserGuide";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { isStandaloneDisplay, useInstallPrompt } from "@/lib/installPrompt";
 import { toast } from "@/store/toastStore";
 
@@ -38,28 +38,28 @@ const CORE: Installable[] = [
   {
     id: "promptly",
     name: "Promptly",
-    blurb: "Chat, workspaces and everything else — the whole of Promptly.",
+    blurb: "Chat, workspaces and everything else: the whole of Promptly.",
     icon: "/pwa-192.png",
     href: "/today",
   },
   {
     id: "photos",
     name: "Promptly Photos",
-    blurb: "Your photo library — albums, people, places and search.",
+    blurb: "Your photo library: albums, people, places and search.",
     icon: "/pwa-photos-192.png",
     href: "/photos/",
   },
   {
     id: "rooms",
     name: "Promptly Rooms",
-    blurb: "Chat with your family and friends — spaces, rooms and messages.",
+    blurb: "Chat with your family and friends.",
     icon: "/item-icons/rooms-192.png",
     href: "/rooms/",
   },
   {
     id: "calendar",
     name: "Promptly Calendar",
-    blurb: "Your calendar, shared with family and friends — events, invites and reminders.",
+    blurb: "Your calendar, shared with family and friends: events, invites and reminders.",
     icon: "/item-icons/calendar-192.png",
     href: "/calendar/",
   },
@@ -73,14 +73,14 @@ const CORE: Installable[] = [
   {
     id: "notes",
     name: "Promptly Notes",
-    blurb: "Quick notes and checklists — pin, colour, label, and they work with no signal.",
+    blurb: "Quick notes and checklists. They work with no signal too.",
     icon: "/item-icons/notes-192.png",
     href: "/notes/",
   },
   {
     id: "passwords",
     name: "Promptly Passwords",
-    blurb: "Your passwords and 2FA codes, end-to-end encrypted. Your server can't read them.",
+    blurb: "Your passwords and sign-in codes. Only your devices can read them.",
     icon: "/item-icons/passwords-192.png",
     href: "/passwords/",
   },
@@ -124,7 +124,7 @@ function AndroidAppCard({ kinds, bare }: { kinds: string[]; bare?: boolean }) {
   const apps = ["photos", "rooms", "calendar", "mail", "maps", ...kinds].join(",");
   const setup = `promptlyapp://setup?server=${encodeURIComponent(location.origin)}&apps=${encodeURIComponent(apps)}`;
   return (
-    <section className={bare ? "flex flex-col gap-3" : "flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"}>
+    <section className={bare ? "flex flex-col gap-3" : "flex flex-col gap-3 ui-card p-4"}>
       <div className="flex items-center gap-3">
         {!bare && <img src="/pwa-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />}
         <div className="min-w-0 flex-1">
@@ -132,7 +132,7 @@ function AndroidAppCard({ kinds, bare }: { kinds: string[]; bare?: boolean }) {
             <Smartphone className="h-4 w-4 text-[var(--text-muted)]" /> Promptly for Android
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
-            Promptly on your phone, plus the apps you choose as their own icons — P Rooms, P Workout… — full screen,
+            Promptly on your phone, plus the apps you choose as their own icons (P Rooms, P Workout), full screen,
             with notifications and photo backup.
           </p>
         </div>
@@ -143,7 +143,7 @@ function AndroidAppCard({ kinds, bare }: { kinds: string[]; bare?: boolean }) {
           <a
             href="/downloads/Promptly.apk"
             download
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--accent-strong)] px-3.5 font-semibold text-white"
+            {...DOWNLOAD_BUTTON}
           >
             <Download className="h-4 w-4" /> Download ({Math.round(apk.size_bytes / 1048576)} MB)
           </a>
@@ -152,7 +152,7 @@ function AndroidAppCard({ kinds, bare }: { kinds: string[]; bare?: boolean }) {
         <li>2. Open the download to install it. If your phone asks, allow installs from your browser.</li>
         <li className="flex flex-wrap items-center gap-2">
           <span>3.</span>
-          <a href={setup} className="inline-flex h-9 items-center rounded-xl border border-[var(--border)] px-3.5 font-medium hover:bg-[var(--hover)]">
+          <a href={setup} className="ui-btn" data-variant="secondary">
             Set up the app
           </a>
           <span className="text-xs text-[var(--text-muted)]">connects it to this Promptly</span>
@@ -166,7 +166,7 @@ function AndroidAppCard({ kinds, bare }: { kinds: string[]; bare?: boolean }) {
  *  the car needs the Play copy of Promptly for Android, not the download above. */
 function AndroidAutoCard() {
   return (
-    <section aria-labelledby="android-auto-title" className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+    <section aria-labelledby="android-auto-title" className="flex flex-col gap-3 ui-card p-4">
       <div className="flex items-center gap-3">
         <img src="/item-icons/maps-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />
         <div className="min-w-0 flex-1">
@@ -192,7 +192,7 @@ function AndroidAutoCard() {
           open P Maps once and sign in again (photo backup too).
         </li>
         <li>
-          4. Plug your phone into the car. <b>P Maps</b> appears in Android Auto&apos;s apps; if not, look under Android Auto →
+          4. Plug your phone into the car. <b>P Maps</b> appears in Android Auto&apos;s apps; if not, look under Android Auto,
           Customise launcher.
         </li>
       </ol>
@@ -208,7 +208,7 @@ function megabytes(bytes: number): string {
   return `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
-const DOWNLOAD_BUTTON = "inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--accent-strong)] px-3.5 font-semibold text-white";
+const DOWNLOAD_BUTTON = { className: "ui-btn", "data-variant": "primary" } as const;
 
 /** A version file in /downloads, or null if this server doesn't have that download. */
 function useDownloadInfo<T>(file: string) {
@@ -229,7 +229,7 @@ function WindowsPasswordsCard() {
   const info = useDownloadInfo<{ version: string; size_bytes: number }>("PromptlyPasswords.json");
   if (!info) return null;
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+    <section className="flex flex-col gap-3 ui-card p-4">
       <div className="flex items-center gap-3">
         <img src="/item-icons/passwords-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />
         <div className="min-w-0 flex-1">
@@ -245,7 +245,7 @@ function WindowsPasswordsCard() {
       <ol className="flex flex-col gap-2 text-sm text-[var(--text)]">
         <li className="flex flex-wrap items-center gap-2">
           <span>1.</span>
-          <a href="/downloads/PromptlyPasswords-Setup.exe" download className={DOWNLOAD_BUTTON}>
+          <a href="/downloads/PromptlyPasswords-Setup.exe" download {...DOWNLOAD_BUTTON}>
             <Download className="h-4 w-4" /> Download ({megabytes(info.size_bytes)})
           </a>
         </li>
@@ -270,7 +270,7 @@ function BrowserExtensionCard() {
   const info = useDownloadInfo<ExtensionInfo>("PromptlyPasswordsExtension.json");
   if (!info) return null;
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+    <section className="flex flex-col gap-3 ui-card p-4">
       <div className="flex items-center gap-3">
         <img src="/item-icons/passwords-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />
         <div className="min-w-0 flex-1">
@@ -289,7 +289,7 @@ function BrowserExtensionCard() {
         <ol className="flex flex-col gap-2">
           <li className="flex flex-wrap items-center gap-2">
             <span>1.</span>
-            <a href={CHROME_STORE_URL} target="_blank" rel="noopener noreferrer" className={DOWNLOAD_BUTTON} data-testid="chrome-store">
+            <a href={CHROME_STORE_URL} target="_blank" rel="noopener noreferrer" {...DOWNLOAD_BUTTON} data-testid="chrome-store">
               <Download className="h-4 w-4" /> Add to Chrome
             </a>
           </li>
@@ -303,7 +303,7 @@ function BrowserExtensionCard() {
           <ol className="mt-2 flex flex-col gap-2">
             <li className="flex flex-wrap items-center gap-2">
               <span>1.</span>
-              <a href="/downloads/promptly-passwords-chrome.zip" download className={DOWNLOAD_BUTTON}>
+              <a href="/downloads/promptly-passwords-chrome.zip" download {...DOWNLOAD_BUTTON}>
                 <Download className="h-4 w-4" /> Download ({megabytes(info.chrome.size_bytes)})
               </a>
             </li>
@@ -323,7 +323,7 @@ function BrowserExtensionCard() {
             <li className="flex flex-wrap items-center gap-2">
               <span>1.</span>
               {/* No download attribute: Firefox installs a signed add-on it's sent from a link. */}
-              <a href="/downloads/promptly-passwords-firefox.xpi" className={DOWNLOAD_BUTTON} data-testid="firefox-install">
+              <a href="/downloads/promptly-passwords-firefox.xpi" {...DOWNLOAD_BUTTON} data-testid="firefox-install">
                 <Download className="h-4 w-4" /> Install in Firefox ({megabytes(info.firefox_signed.size_bytes)})
               </a>
             </li>
@@ -336,7 +336,7 @@ function BrowserExtensionCard() {
           <ol className="flex flex-col gap-2">
             <li className="flex flex-wrap items-center gap-2">
               <span>1.</span>
-              <a href="/downloads/promptly-passwords-firefox.zip" download className={DOWNLOAD_BUTTON}>
+              <a href="/downloads/promptly-passwords-firefox.zip" download {...DOWNLOAD_BUTTON}>
                 <Download className="h-4 w-4" /> Download ({megabytes(info.firefox.size_bytes)})
               </a>
             </li>
@@ -413,7 +413,10 @@ export function InstallAppsPage() {
         type="button"
         onClick={() => go(row, true)}
         disabled={busy !== null}
-        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent-strong)] px-3.5 text-sm font-semibold text-white disabled:opacity-60"
+        className="ui-btn shrink-0"
+        data-variant="secondary"
+        data-size="sm"
+        aria-label={`Install ${row.name}`}
       >
         {busy === row.id + ":i" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
         Install
@@ -423,7 +426,7 @@ export function InstallAppsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TopNav title="Install apps" />
+      <PageHeader title="Install apps" onBack={() => navigate("/apps")} backLabel="Your apps" />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
           {windowsApp ? (
@@ -432,7 +435,7 @@ export function InstallAppsPage() {
             <section
               id="this-device"
               aria-labelledby="this-device-title"
-              className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
+              className="flex flex-col gap-3 ui-card p-4"
               data-testid="install-this-device"
             >
               <div className="flex items-center gap-3">
@@ -462,7 +465,8 @@ export function InstallAppsPage() {
                     type="button"
                     onClick={() => (install.canPrompt ? void install.prompt() : void go(CORE[0], true))}
                     disabled={busy !== null}
-                    className={DOWNLOAD_BUTTON + " self-start disabled:opacity-60"}
+                    {...DOWNLOAD_BUTTON}
+                    style={{ alignSelf: "flex-start" }}
                   >
                     {busy === "promptly:i" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                     Install Promptly
@@ -470,23 +474,22 @@ export function InstallAppsPage() {
                   <p className="text-xs text-[var(--text-muted)]">
                     {android
                       ? "If nothing appears, open Chrome's ⋮ menu and choose Install app or Add to Home screen."
-                      : "If nothing appears, look for the install icon at the right of the address bar, or your browser's menu → Install Promptly."}
+                      : "If nothing appears, look for the install icon at the right of the address bar, or your browser's menu, Install Promptly."}
                   </p>
                 </div>
               )}
             </section>
           )}
 
-          <details className="group rounded-2xl border border-[var(--border)] bg-[var(--surface)]" data-testid="install-more">
+          <details className="group ui-card" data-testid="install-more">
             <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-[var(--text)] [&::-webkit-details-marker]:hidden">
               <ChevronDown className="h-4 w-4 transition group-open:rotate-180" aria-hidden />
               More: each app on its own{android ? ", Android Auto" : ""}{!android && !ios ? ", passwords extension" : ""}
             </summary>
             <div className="flex flex-col gap-6 border-t border-[var(--border)] p-4">
               <p className="text-sm text-[var(--text-muted)]">
-                Put any part of Promptly on your home screen or desktop as its own app — its own icon and window, with no
-                Promptly menus around it. Everything stays in your Promptly, so search and chats still see it.
-                {ios && " On iPhone and iPad: tap Install, then Share → Add to Home Screen on the page that opens."}
+                Put any part of Promptly on your home screen or desktop as its own app, with its own icon and window. Everything stays in your Promptly, so search and chats still see it.
+                {ios && " On iPhone and iPad: tap Install, then Share, Add to Home Screen on the page that opens."}
               </p>
               {!ios && <AndroidAutoCard />}
               {isWindows() && <WindowsPasswordsCard />}
@@ -494,7 +497,7 @@ export function InstallAppsPage() {
 
               <section className="flex flex-col gap-2">
                 <h2 className="px-1 text-sm font-semibold text-[var(--text)]">Promptly</h2>
-                <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+                <ul className="divide-y divide-[var(--line)] overflow-hidden ui-card">
                   {CORE.filter((a) => a.id !== "porch" || porchOn === true).map(rowEl)}
                 </ul>
               </section>
@@ -513,7 +516,7 @@ export function InstallAppsPage() {
                     </button>
                   </div>
                 ) : (
-                  <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+                  <ul className="divide-y divide-[var(--line)] overflow-hidden ui-card">
                     {appRows.map(rowEl)}
                   </ul>
                 )}
@@ -527,7 +530,7 @@ export function InstallAppsPage() {
           <div
             role="dialog"
             aria-label={`Install ${handoff.row.name}`}
-            className="flex w-full max-w-md flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-lg"
+            className="flex w-full max-w-md flex-col gap-3 ui-card p-4 shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3">

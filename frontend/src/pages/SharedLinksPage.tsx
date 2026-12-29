@@ -9,6 +9,7 @@ import { FilesHead } from "@/components/files/FilesHead";
 import { extractError, formatRelativeTime } from "@/components/files/helpers";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { toast } from "@/store/toastStore";
+import { useNavigate } from "react-router-dom";
 
 export const OWNED_LINKS_KEY = ["file-share-links", "mine"] as const;
 

@@ -35,7 +35,8 @@ test("a member uses a home, a co-owner sets it up, and the owner passes it on or
       await expect(page.getByRole("button", { name: /^Lounge: .*Open$/ })).toBeVisible({ timeout: 20_000 });
     };
     const settings = async (page: Page, view?: string) => {
-      await page.getByRole("button", { name: "Home settings" }).click();
+      await page.getByRole("button", { name: "More", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Home settings" }).click();
       const sheet = page.getByRole("dialog");
       await expect(sheet).toContainText(name);
       if (view) await sheet.getByRole("button", { name: new RegExp(`^${view}`) }).click();
@@ -44,7 +45,10 @@ test("a member uses a home, a co-owner sets it up, and the owner passes it on or
 
     // A member: the devices, and nothing for setting the home up.
     await open(bob);
-    await expect(bob.getByRole("button", { name: "Add a device" })).toHaveCount(0);
+    await bob.getByRole("button", { name: "More", exact: true }).click();
+    await expect(bob.getByRole("menuitem", { name: "Home settings" })).toBeVisible();
+    await expect(bob.getByRole("menuitem", { name: "Add a device" })).toHaveCount(0);
+    await bob.keyboard.press("Escape");
     await bob.getByRole("switch", { name: "All lights in Lounge" }).click();
     await expect.poll(() => ha.did).toEqual(["light.turn_on light.lamp"]);
     let sheet = await settings(bob);
@@ -84,7 +88,9 @@ test("a member uses a home, a co-owner sets it up, and the owner passes it on or
 
     // The co-owner sets the home up, and can't take it.
     await open(bob);
-    await expect(bob.getByRole("button", { name: "Add a device" })).toBeVisible();
+    await bob.getByRole("button", { name: "More", exact: true }).click();
+    await expect(bob.getByRole("menuitem", { name: "Add a device" })).toBeVisible();
+    await bob.keyboard.press("Escape");
     sheet = await settings(bob);
     for (const theirs of ["Rooms", "PIN", "Name"]) await expect(sheet.getByRole("button", { name: new RegExp(`^${theirs}`) })).toBeVisible();
     // The order of the rooms: Promptly's own, for everyone, and not a word of it to Home Assistant.

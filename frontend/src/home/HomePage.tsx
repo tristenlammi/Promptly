@@ -1,15 +1,17 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, House, Plus, Search, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { House, Plus, Search, Settings, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 
 import { homeApi, type Home } from "@/api/home";
-import { TopNav } from "@/components/layout/TopNav";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { IconButton } from "@/components/shared/IconButton";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { prefersReducedMotion } from "@/components/shared/usePresence";
-import { cn } from "@/utils/cn";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { VoicePill } from "@/rtc/ui/VoicePill";
 
 import { DoProvider } from "./act";
 import { Board } from "./board/Board";
@@ -62,7 +64,7 @@ export function HomePage() {
   if (home) return <OneHome key={home.id} home={home} homes={homes ?? []} onPick={setPicked} onConnected={connected} stale={isError} onRetry={() => void refetch()} />;
   return (
     <>
-      <TopNav title="Home" />
+      <PageHeader title="Home" />
       <div className="hm min-h-0 flex-1 overflow-y-auto">
         <div className="hm-page">
           {checking || (on && isLoading) ? (
@@ -80,14 +82,6 @@ export function HomePage() {
         </div>
       </div>
     </>
-  );
-}
-
-function IconButton({ icon: Icon, label, onClick, pressed, className }: { icon: LucideIcon; label: string; onClick: () => void; pressed?: boolean; className?: string }) {
-  return (
-    <button type="button" aria-label={label} title={label} aria-pressed={pressed} onClick={onClick} className={cn("hm-top", className)}>
-      <Icon className="h-5 w-5" aria-hidden />
-    </button>
   );
 }
 
@@ -161,31 +155,33 @@ function OneHome({ home, homes, onPick, onConnected, stale, onRetry }: { home: H
   const manage = home.can_manage;
   const box = home.boxes[0];
   const any = home.entities.length > 0;
+  const few = homes.length > 1 && homes.length < 5;
+  const phone = useIsMobile();
   return (
     <DoProvider home={home} open={open} room={go}>
-      <TopNav
-        title={
-          room ? (
-            <button type="button" className="-ml-2 inline-flex h-11 items-center gap-0.5 rounded-xl pl-1 pr-3 hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" aria-label="Back to Home" onClick={() => go(null)}>
-              <ChevronLeft className="h-5 w-5" aria-hidden />Home
-            </button>
-          ) : (
-            home.name
-          )
-        }
-        actions={
-          <div className="hm -mr-2 flex items-center">
-            {any && !editing && <IconButton icon={Search} label="Find a device" onClick={() => setSheet("find")} />}
-            {manage && any && !room && !editing && <IconButton icon={Plus} label="Add a device" className="max-sm:!hidden" onClick={() => setAdding(true)} />}
-            {any && !room && <IconButton icon={SlidersHorizontal} label="Customise this page" pressed={editing} onClick={() => setCustomise((n) => n + 1)} />}
-            {!editing && <IconButton icon={Settings} label="Home settings" onClick={() => setSettings("menu")} />}
-          </div>
+      {phone && <VoicePill />}
+      <PageHeader
+        title={home.name}
+        onBack={room ? () => go(null) : undefined}
+        backLabel="Back to Home"
+        sections={few && !room && !editing ? homes.map((h) => ({ value: h.id, label: h.name })) : undefined}
+        section={home.id}
+        onSection={onPick}
+        end={any && !editing ? <IconButton icon={Search} label="Find a device" onClick={() => setSheet("find")} /> : undefined}
+        more={
+          editing
+            ? undefined
+            : [
+                any && !room && { label: "Customise this page", icon: SlidersHorizontal, onSelect: () => setCustomise((n) => n + 1) },
+                manage && any && !room && { label: "Add a device", icon: Plus, onSelect: () => setAdding(true) },
+                { label: "Home settings", icon: Settings, onSelect: () => setSettings("menu") },
+              ]
         }
       />
       <div ref={scroller} className="hm min-h-0 flex-1 overflow-y-auto">
         <div className="hm-page">
           {stale && <p role="alert" className="hm-muted mb-4">Promptly can't be reached right now. <button type="button" className="hm-link" onClick={onRetry}>Try again</button></p>}
-          {homes.length > 1 && !room && !editing && (
+          {homes.length > 4 && !room && !editing && (
             <div role="tablist" aria-label="Your homes" className="hm-tabs">
               {homes.map((h) => <button key={h.id} type="button" role="tab" aria-selected={h.id === home.id} onClick={() => onPick(h.id)} className="hm-chip">{h.name}</button>)}
             </div>
