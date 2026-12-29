@@ -4,7 +4,12 @@ Every route loads the note through :mod:`app.notes.access` — 404 for
 anything the caller can't open, never 403 — commits, then tells the
 people on the note through their live stream (ids only).
 
-    GET    /notes?view=home|archive|trash|reminders&label=&color=&type=&q=&cursor=&with=<user id (notes you both have)>
+    GET    /notes?view=home|board|away|all|archive|trash|reminders&label=<id>|none&month=YYYY-MM&color=&type=&q=&cursor=&with=<user id (notes you both have)>
+    GET    /notes/drawers                   what is put away: a drawer per label
+    GET    /notes/months?label=             the same, by month
+    GET    /notes/shopping                  your shopping list (moves over what Tasks still has) · POST: make sure there is one
+    POST   /notes/shopping/items            {items: [{id, text}]} onto it, without doubles
+    POST   /notes/ask                       {question} → an answer from your notes, and which
     GET    /notes/labels                    your labels on notes, with counts
     GET    /notes/events                    live updates (SSE)
     POST   /notes                           create {client_id, kind, …}
@@ -13,10 +18,12 @@ people on the note through their live stream (ids only).
     GET    /notes/{id}                      the whole note
     PATCH  /notes/{id}                      {base_revision, title?, body_doc?|text?, color?, kind?, list_opts?}
     POST   /notes/{id}/items                {id, text, after_id?, parent_id?, checked?}
-    POST   /notes/{id}/items/bulk           {action: untick_all|delete_ticked|sort|sort_aisle}
+    POST   /notes/{id}/items/bulk           {action: untick_all|delete_ticked|sort|sort_aisle, ids?}
+    POST   /notes/{id}/items/put            {items} — undo of a removal: they're back as they were
     PATCH  /notes/{id}/items/{iid}          {text?, checked?, parent_id?, position?, aisle?}
     DELETE /notes/{id}/items/{iid}
-    PUT    /notes/{id}/me                   {pinned?, archived?, position?, seen?}
+    PUT    /notes/{id}/me                   {pinned?, archived?, position?, seen?, board?, shopping?, found_off?}
+    POST   /notes/{id}/here                 {here} — you have it open (or not any more) → who else has
     PUT    /notes/{id}/labels               {tag_ids}
     GET    /notes/{id}/members · POST {user_ids} (owner) · DELETE /{uid} (owner; your own id = Leave)
     GET    /notes/{id}/versions · GET …/{vid} · POST …/{vid}/restore
@@ -31,7 +38,7 @@ people on the note through their live stream (ids only).
     GET|PUT /notes/settings/search          your own "Find notes by meaning"
     PUT    /notes/{id}/reminder             {due, time?, repeat?} — your reminder (a task in your Tasks)
     DELETE /notes/{id}/reminder             take your reminder off (its open task goes too)
-    POST   /notes/{id}/ai/{action}          tidy|to_list|title|to_tasks|to_event → a proposal (nothing saved)
+    POST   /notes/{id}/ai/{action}          tidy|to_list|title|to_tasks|to_event|look → a proposal (nothing saved)
     POST   /notes/{id}/copy                 {client_id} — Make a copy (yours)
     POST   /notes/{id}/to-document          {folder_id?} — Open as document (owner); DELETE = undo
     GET    /notes/to-tasks/lists            the lists in your Tasks
@@ -54,8 +61,9 @@ from app.auth.deps import get_current_user, require_admin
 from app.auth.models import User
 from app.database import get_db
 
-from . import access, events, push, reminders, service, transcription
+from . import access, board, events, here, memory, push, reminders, service, shopping, transcription
 from . import ai as note_ai
+from . import ask as note_ask
 from . import search as note_search
 from . import attachments as attach
 from . import convert
@@ -135,6 +143,39 @@ class ItemPatch(BaseModel):
 
 class ItemsBulk(BaseModel):
     action: Literal["untick_all", "delete_ticked", "sort", "sort_aisle"]
+    ids: list[uuid.UUID] | None = Field(default=None, max_length=service.MAX_ITEMS)  # only these
+
+
+class ItemBack(BaseModel):
+    id: uuid.UUID
+    text: str = Field(default="", max_length=1000)
+    parent_id: uuid.UUID | None = None
+    position: float = 0.0
+    checked: bool = False
+    checked_by: uuid.UUID | None = None
+    aisle: str | None = Field(default=None, max_length=16)
+    ref: str | None = Field(default=None, max_length=64)
+
+
+class ItemsBack(BaseModel):
+    items: list[ItemBack] = Field(min_length=1, max_length=service.MAX_ITEMS)
+
+
+class ToBuy(BaseModel):
+    id: uuid.UUID
+    text: str = Field(min_length=1, max_length=1000)
+
+
+class ToBuyIn(BaseModel):
+    items: list[ToBuy] = Field(min_length=1, max_length=100)
+
+
+class HereIn(BaseModel):
+    here: bool = True
+
+
+class AskIn(note_ai.AiIn):
+    question: str = Field(min_length=2, max_length=500)
 
 
 class MeIn(BaseModel):
@@ -142,6 +183,9 @@ class MeIn(BaseModel):
     archived: bool | None = None
     position: float | None = None
     seen: bool | None = None
+    board: bool | None = None  # on your board, or put away
+    shopping: bool | None = None  # this is your shopping list
+    found_off: list[str] | None = Field(default=None, max_length=service.MAX_FOUND_OFF)
 
 
 class LabelsIn(BaseModel):
@@ -191,7 +235,8 @@ class BulkIn(BaseModel):
 @router.get("")
 async def list_notes(
     view: str = Query("home", max_length=12),
-    label: uuid.UUID | None = None,
+    label: uuid.UUID | Literal["none"] | None = None,
+    month: str | None = Query(None, pattern=r"^\d{4}-\d{2}$"),
     color: str | None = Query(None, max_length=16),
     type: str | None = Query(None, max_length=12),  # noqa: A002 — the API's word
     q: str | None = Query(None, max_length=200),
@@ -202,13 +247,86 @@ async def list_notes(
     user: User = Depends(get_current_user),
 ) -> dict:
     return await service.list_cards(
-        db, user, view=view, label=label, color=color, type_=type, q=q, cursor=cursor, limit=limit, with_user=with_,
+        db, user, view=view, label=label, month=month, color=color, type_=type, q=q, cursor=cursor, limit=limit, with_user=with_,
     )
 
 
 @router.get("/labels")
 async def labels(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     return {"labels": await service.label_counts(db, user)}
+
+
+@router.get("/drawers")
+async def drawers(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """What is put away: a drawer for each label, and one for the rest."""
+    return await board.drawers(db, user)
+
+
+@router.get("/months")
+async def months(
+    label: uuid.UUID | Literal["none"] | None = None, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user),
+) -> dict:
+    return {"months": await service.months(db, user, label)}
+
+
+# ------------------------------------------------------------------ your shopping list
+
+
+@router.get("/shopping")
+async def shopping_list(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """Which list it is (null: none yet). What Tasks' Shopping list still had
+    from before moves onto it, once."""
+    moved = await shopping.gather(db, user)
+    note = await shopping.find_note(db, user)
+    if note is not None and note.kind == "list":
+        await service.set_state(db, user, note, shopping=True)
+    await db.commit()
+    return {"note_id": str(note.id) if note else None, "moved": moved}
+
+
+@router.post("/shopping")
+async def make_shopping_list(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    note, _made = await shopping.ensure(db, user)
+    await db.commit()
+    await _tell_me(user, note)
+    return {"note": await service.full_out(db, user, note)}
+
+
+@router.post("/shopping/items")
+async def to_buy(body: ToBuyIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """Things to buy, onto your shopping list (made when there is none). What
+    is on it and not ticked isn't there twice. Safe to send again: the ids
+    are the items'."""
+    note, _made = await shopping.ensure(db, user)
+    items = await service.items_of(db, note.id)
+    have = {memory.key_of(i.text) for i in items if not i.checked}
+    ids = {i.id for i in items}
+    added, already = [], []
+    try:
+        for it in body.items:
+            if it.id in ids:
+                added.append(str(it.id))
+            elif memory.key_of(it.text) in have:
+                already.append(it.text)
+            elif note.kind == "list":
+                await service.add_item(db, user, note, item_id=it.id, text=it.text.strip())
+                have.add(memory.key_of(it.text))
+                added.append(str(it.id))
+            else:
+                await shopping.add_items(db, user, note, [it.text])
+    except HTTPException:
+        await db.rollback()
+        raise
+    await db.commit()
+    await _tell_all(db, note)
+    return {"note": await service.full_out(db, user, note), "added": added, "already": already}
+
+
+@router.post("/ask")
+async def ask_notes(body: AskIn, request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """The search box, asked a question: your notes that fit go to your model
+    with it, and the answer names the ones it came from. Only when asked."""
+    return await note_ask.ask(db, user, body, request=request)
 
 
 @router.get("/to-workspace/targets")
@@ -456,7 +574,24 @@ async def add_item(
 async def items_bulk(note_id: uuid.UUID, body: ItemsBulk, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     note = await access.load(db, user, note_id, lock=True)
     try:
-        changed = await service.bulk_items(db, user, note, body.action)
+        changed = await service.bulk_items(db, user, note, body.action, body.ids)
+    except HTTPException:
+        await db.rollback()
+        raise
+    await db.commit()
+    if changed:
+        await _tell_all(db, note)
+    items = await service.items_of(db, note.id)
+    return {"items": [service.item_out(i) for i in items], "revision": note.revision, "change_seq": note.change_seq}
+
+
+@router.post("/{note_id}/items/put")
+async def items_back(note_id: uuid.UUID, body: ItemsBack, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """Undo of taking items off: the same ones again, as they were. Safe to
+    send twice."""
+    note = await access.load(db, user, note_id, lock=True)
+    try:
+        changed = await service.put_items(db, user, note, [i.model_dump() for i in body.items])
     except HTTPException:
         await db.rollback()
         raise
@@ -506,11 +641,34 @@ async def delete_item(note_id: uuid.UUID, item_id: uuid.UUID, db: AsyncSession =
 
 @router.put("/{note_id}/me")
 async def put_me(note_id: uuid.UUID, body: MeIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    note = await access.load(db, user, note_id)
-    st = await service.set_state(db, user, note, pinned=body.pinned, archived=body.archived, position=body.position, seen=body.seen)
+    note = await access.load(db, user, note_id, lock=bool(body.shopping))
+    seq = note.change_seq
+    try:
+        st = await service.set_state(
+            db, user, note, pinned=body.pinned, archived=body.archived, position=body.position, seen=body.seen, board=body.board,
+            shopping=body.shopping, found_off=body.found_off, by_aisle=True,
+        )
+    except HTTPException:
+        await db.rollback()
+        raise
     await db.commit()
-    await _tell_me(user, note)
-    return {"me": service.state_out(st)}
+    if note.change_seq != seq:
+        await _tell_all(db, note)
+    else:
+        await _tell_me(user, note)
+    return {"me": {**service.state_out(st), "found_off": list(st.found_off or [])}}
+
+
+@router.post("/{note_id}/here")
+async def put_here(note_id: uuid.UUID, body: HereIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """You have it open (or closed it). The others on the note see that, live."""
+    note = await access.load(db, user, note_id)
+    people = await access.participants(db, note)
+    if len(people) == 1:
+        return {"here": []}
+    if here.set_here(note.id, user.id, body.here):
+        await events.publish([p for p in people if p != user.id], events.here_event(note.id, here.who(note.id, people)))
+    return {"here": [str(u) for u in here.who(note.id, people) if u != user.id]}
 
 
 @router.put("/{note_id}/labels")
@@ -760,7 +918,7 @@ async def delete_forever(note_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 @router.post("/{note_id}/ai/{action}")
 async def ai_proposal(
     note_id: uuid.UUID,
-    action: Literal["tidy", "to_list", "title", "to_tasks", "to_event"],
+    action: Literal["tidy", "to_list", "title", "to_tasks", "to_event", "look"],
     body: note_ai.AiIn,
     request: Request,
     db: AsyncSession = Depends(get_db),

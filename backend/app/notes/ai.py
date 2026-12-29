@@ -11,6 +11,8 @@ change); "Make an event" opens Calendar's new-event sheet filled in, and
 * ``title``    — a short title
 * ``to_tasks`` — the to-dos in a text note (a list's unticked items need no model)
 * ``to_event`` — an event: title, day, times, place, description
+* ``look``     — "Look closer": the days, people, places, recipe and to-dos in
+  it that rules didn't find (``frontend/src/notes/found.ts`` finds the plain ones)
 
 The model is the one the editors use (the person's pick, default or the
 admin's), checked like chat's (``files.editor_ai.resolve_model``) and
@@ -33,7 +35,7 @@ from app.auth.models import User
 from . import body as B
 from .models import Note
 
-ACTIONS = ("tidy", "to_list", "title", "to_tasks", "to_event")
+ACTIONS = ("tidy", "to_list", "title", "to_tasks", "to_event", "look")
 MAX_NOTE_CHARS = 24_000
 MAX_ITEMS = 200
 MAX_TASKS = 50
@@ -71,7 +73,15 @@ EVENT_SYSTEM = (
     'it gives no day, use null. Answer {"title": "…", "date": "YYYY-MM-DD or null", "start": "HH:MM or '
     'null", "end": "HH:MM or null", "all_day": true|false, "location": "…", "description": "…"}.' + _DATA
 )
-SYSTEMS = {"tidy": TIDY_SYSTEM, "to_list": TO_LIST_SYSTEM, "title": TITLE_SYSTEM, "to_tasks": TASKS_SYSTEM, "to_event": EVENT_SYSTEM}
+LOOK_SYSTEM = (
+    "You look through a note for things its writer may want to keep elsewhere. Give only what the note itself says, never "
+    "a guess, and an empty list where there is nothing. dates: appointments and things that happen on a day (title, date "
+    "YYYY-MM-DD, start and end HH:MM 24-hour or null, place or \"\"); work days out from today's date, given below. people: "
+    "someone with a phone number or an email (name, phone, email). places: an address or a place one can go to (name, "
+    "address). recipe: true only if the note has a dish's ingredients. tasks: things to do that aren't in dates (title, "
+    'due YYYY-MM-DD or null). Answer {"dates": [], "people": [], "places": [], "recipe": false, "tasks": []}.' + _DATA
+)
+SYSTEMS = {"look": LOOK_SYSTEM, "tidy": TIDY_SYSTEM, "to_list": TO_LIST_SYSTEM, "title": TITLE_SYSTEM, "to_tasks": TASKS_SYSTEM, "to_event": EVENT_SYSTEM}
 
 
 class AiIn(BaseModel):
@@ -116,7 +126,7 @@ async def note_text(db: AsyncSession, note: Note) -> tuple[str, str]:
     parts: list[str] = []
     if note.title.strip():
         parts.append(f"Title: {note.title.strip()}")
-    words = note.body_text or ""
+    words = (note.body_text or "").replace(B.BOX, "[ ] ").replace(B.TICKED, "[x] ")
     if note.kind == "list":
         items = await items_of(db, note.id)
         lines = [("  " if i.parent_id else "") + ("[x] " if i.checked else "[ ] ") + i.text for i in items if i.text.strip()]
@@ -188,6 +198,8 @@ def shape(action: str, raw: Any, own: str) -> dict[str, Any]:
         if not tasks:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="No to-dos were found in this note.")
         return {"action": action, "tasks": tasks[:MAX_TASKS]}
+    if action == "look":
+        return _looked(raw)
     # to_event
     day = _day(raw.get("date"))
     start, end = _clock(raw.get("start")), _clock(raw.get("end"))
@@ -208,6 +220,25 @@ def shape(action: str, raw: Any, own: str) -> dict[str, Any]:
     }
 
 
+def _looked(raw: dict[str, Any]) -> dict[str, Any]:
+    def rows(key: str) -> list[dict[str, Any]]:
+        return [x for x in raw.get(key) or [] if isinstance(x, dict)][:12]
+
+    dates = []
+    for d in rows("dates"):
+        day, start, end = _day(d.get("date")), _clock(d.get("start")), _clock(d.get("end"))
+        if day and _str(d.get("title"), 200):
+            dates.append({"title": _str(d["title"], 200), "date": day, "start": start, "end": end if start and end and end > start else None,
+                          "place": _str(d.get("place"), 300)})
+    people = [
+        {"name": _str(p.get("name"), 120), "phone": _str(p.get("phone"), 40), "email": _str(p.get("email"), 200)}
+        for p in rows("people") if _str(p.get("phone"), 40) or _str(p.get("email"), 200)
+    ]
+    places = [{"name": _str(p.get("name"), 200), "address": _str(p.get("address"), 300)} for p in rows("places") if _str(p.get("address") or p.get("name"), 300)]
+    tasks = [{"title": _str(t.get("title"), 500), "due": _day(t.get("due"))} for t in rows("tasks") if _str(t.get("title"), 500)]
+    return {"action": "look", "dates": dates, "people": people, "places": places, "recipe": raw.get("recipe") is True, "tasks": tasks}
+
+
 def list_tasks(items: list[Any]) -> dict[str, Any]:
     """A list's unticked items, as tasks (no model needed)."""
     tasks = [{"title": i.text.strip()[:500], "due": None, "time": None} for i in items if not i.checked and i.text.strip()]
@@ -217,7 +248,7 @@ def list_tasks(items: list[Any]) -> dict[str, Any]:
 
 
 async def propose(
-    db: AsyncSession, user: User, note: Note, action: Literal["tidy", "to_list", "title", "to_tasks", "to_event"], body: AiIn,
+    db: AsyncSession, user: User, note: Note, action: Literal["tidy", "to_list", "title", "to_tasks", "to_event", "look"], body: AiIn,
     *, request: Any,
 ) -> dict[str, Any]:
     from app.files import editor_ai as E
@@ -230,6 +261,9 @@ async def propose(
         raise _bad("That isn't something AI can do to a note.")
     if action in ("tidy", "to_list") and note.kind != "text":
         raise _bad("That works on text notes. This one is a list.")
+    if action == "tidy" and await items_of(db, note.id):
+        # A new text has no place for the lines that can be ticked.
+        raise _bad("AI can't tidy a note with lines to tick.")
     if action == "to_tasks" and note.kind == "list":
         return list_tasks(await items_of(db, note.id))
     text, own = await note_text(db, note)
@@ -239,7 +273,7 @@ async def propose(
     provider, model_id = await E.resolve_model(db, user, body.provider_id, body.model_id)
     now = datetime.now(zone_of(user))
     lead = f"<note>\n{text}\n</note>"
-    if action in ("to_tasks", "to_event"):
+    if action in ("to_tasks", "to_event", "look"):
         lead = f"Today is {now:%A %Y-%m-%d}, {now:%H:%M}.\n\n" + lead
     raw = await E.complete(
         provider, model_id, source="notes", system=SYSTEMS[action], messages=[ChatMessage(role="user", content=lead)],

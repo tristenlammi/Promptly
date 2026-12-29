@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 
 from . import access
+from . import body as B
 from .models import Note, NoteAttachment
 
 logger = logging.getLogger("promptly.notes.convert")
@@ -114,12 +115,11 @@ async def make_copy(db: AsyncSession, user: User, note: Note, copy_id: uuid.UUID
     items = await service.items_of(db, note.id)
     labels = (await service._labels(db, user, [note.id])).get(note.id, [])
     src_title = note.title.strip()
+    ids = {str(i.id): uuid.uuid4() for i in items}
     copy, _made = await service.create(
         db, user, note_id=copy_id, kind=note.kind, title=src_title,
-        body_doc=note.body_doc if note.kind == "text" else None,
-        items=[
-            {"id": uuid.uuid4(), "text": i.text, "checked": i.checked, "indent": bool(i.parent_id)} for i in items
-        ] if note.kind == "list" else None,
+        body_doc=B.remap(note.body_doc, ids) if note.kind == "text" else None,
+        items=[{"id": ids[str(i.id)], "text": i.text, "checked": i.checked, "indent": bool(i.parent_id)} for i in items],
         color=note.color, tag_ids=[uuid.UUID(lb["id"]) for lb in labels], source="web",
     )
     copy.list_opts = dict(note.list_opts or {})
@@ -183,14 +183,26 @@ def _marks_md(node: dict) -> str:
 
 def note_markdown(note: Note, items: list[Any]) -> str:
     """The note as Markdown: its title as a heading, paragraphs and
-    headings, and a list as a checklist (indented items one level in)."""
+    headings, and a list, or the lines to tick in a text, as a checklist
+    (indented items one level in)."""
     out: list[str] = []
+
+    def box(i: Any) -> str:
+        return ("  " if i.parent_id else "") + ("- [x] " if i.checked else "- [ ] ") + i.text.replace("\n", " ")
+
     if note.kind == "list":
-        for i in items:
-            if i.text.strip():
-                out.append(("  " if i.parent_id else "") + ("- [x] " if i.checked else "- [ ] ") + i.text.replace("\n", " "))
-        return "\n".join(out) + "\n"
-    for block in (note.body_doc or {}).get("content") or []:
+        return "\n".join(box(i) for i in items if i.text.strip()) + "\n"
+    after_box = False
+    for block, item in B.lines(note.body_doc, items):
+        if block is None:
+            if item.text.strip():
+                if after_box:
+                    out[-1] += "\n" + box(item)
+                else:
+                    out.append(box(item))
+                after_box = True
+            continue
+        after_box = False
         line = "".join(
             "  \n" if c.get("type") == "hardBreak" else _marks_md(c) for c in block.get("content") or [] if isinstance(c, dict)
         )

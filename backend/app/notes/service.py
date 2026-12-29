@@ -14,6 +14,9 @@ Two counters on a note:
 * ``change_seq`` — moves on every change, checklist items included. Items
   are their own rows with ids made by the client, so ticking, adding and
   reordering never conflict and a retried op never duplicates.
+
+A list has items and no text; a text note may have items too, the lines to
+tick inside it (``body.py``). Both use the same rows and the same calls.
 """
 from __future__ import annotations
 
@@ -22,10 +25,11 @@ import json
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, Literal
 
 from fastapi import HTTPException, status
-from sqlalchemy import String, and_, case, cast, delete, exists, func, literal, literal_column, or_, select, tuple_, update
+from sqlalchemy import Float, String, and_, case, cast, delete, exists, func, literal, literal_column, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -53,7 +57,9 @@ VERSIONS_KEPT = 30
 MAX_SEARCH_TEXT = 100_000
 PREVIEW_ITEMS = 8
 SNIPPET_CHARS = 1000
-VIEWS = ("home", "archive", "trash", "reminders")
+VIEWS = ("home", "board", "away", "all", "archive", "trash", "reminders")
+PREVIEW_LINES = 12
+MAX_FOUND_OFF = 60
 TYPES = ("list", "image", "voice", "shared", "reminder")
 LIST_OPTS = ("hide_checked", "ticked_open", "aisles")
 
@@ -86,7 +92,7 @@ def forbidden(detail: str) -> HTTPException:
 def display_title(note: Note) -> str:
     if note.title.strip():
         return note.title.strip()
-    first = next((ln.strip() for ln in (note.body_text or "").split("\n") if ln.strip()), "")
+    first = next((ln.strip() for ln in (note.body_text or "").split("\n") if ln.strip(B.BOX + B.TICKED)), "").lstrip(B.BOX + B.TICKED)
     return first[:80] or "Untitled note"
 
 
@@ -156,7 +162,10 @@ async def refresh_search_text(db: AsyncSession, note: Note) -> list[NoteItem]:
             .order_by(NoteAttachment.position)
         )
     ).scalars().all()
-    parts = [note.title, note.body_text, *(i.text for i in items), *transcripts]
+    if note.kind == "text":
+        # The lines to tick are part of the text, where they stand in it.
+        note.body_text = B.doc_text(note.body_doc, items)
+    parts = [note.title, note.body_text, *((i.text for i in items) if note.kind == "list" else ()), *transcripts]
     note.search_text = "\n".join(p for p in parts if p)[:MAX_SEARCH_TEXT]
     return items
 
@@ -255,7 +264,9 @@ def version_out(v: NoteVersion, *, full: bool = False) -> dict[str, Any]:
         "created_at": v.created_at,
         "title": snap.get("title") or "",
         "kind": snap.get("kind") or "text",
-        "preview": (B.doc_text(snap.get("body_doc")) or "\n".join(i.get("text", "") for i in items))[:300],
+        "preview": (
+            B.doc_text(snap.get("body_doc"), [SimpleNamespace(id=i.get("id"), text=i.get("text") or "", checked=bool(i.get("checked"))) for i in items])
+        )[:300],
     }
     if full:
         out["snapshot"] = snap
@@ -271,7 +282,6 @@ async def restore_version(db: AsyncSession, user: User, note: Note, version_id: 
     note.title = str(snap.get("title") or "")[:300]
     note.kind = snap.get("kind") if snap.get("kind") in KINDS else "text"
     note.body_doc = B.clean_doc(snap.get("body_doc"))
-    note.body_text = B.doc_text(note.body_doc)
     note.color = snap.get("color") if snap.get("color") in COLORS else "default"
     note.list_opts = _clean_list_opts(snap.get("list_opts"))
     await db.execute(delete(NoteItem).where(NoteItem.note_id == note.id))
@@ -329,8 +339,7 @@ async def create(
         source = "web"
     items = list(items or [])
     if kind == "text":
-        if items:
-            raise bad("Only a list has items.")
+        # Items of a text note are the lines to tick its body names.
         doc = B.clean_doc(body_doc) if body_doc is not None else B.text_doc(text or "")
         body_text = B.checked_text(B.doc_text(doc))
     else:
@@ -438,7 +447,6 @@ async def patch(
         if note.kind == "list" and changes["body_doc"] is not None:
             raise bad("A list has items, not text.")
         note.body_doc = changes.pop("body_doc")
-        note.body_text = B.doc_text(note.body_doc)
     for k, v in changes.items():
         setattr(note, k, v)
     if note.kind == "list" and not was_kept and (note.list_opts or {}).get("aisles"):
@@ -472,33 +480,29 @@ async def _sort_by_aisle(db: AsyncSession, user: User, note: Note) -> bool:
 
 
 async def _convert(db: AsyncSession, user: User, note: Note, kind: str) -> None:
-    """Show checkboxes (text → list: a line each) or hide them (list → text:
-    the items become lines; nothing is lost)."""
+    """Text → list: every line becomes an item, and what could be ticked
+    already keeps its tick. List → text: every item becomes a line to tick in
+    the note, so words can go around them. Nothing is lost either way."""
+    items = await items_of(db, note.id)
     if kind == "list":
-        lines = [ln.strip() for ln in (note.body_text or "").split("\n") if ln.strip()]
-        if len(lines) > MAX_ITEMS:
+        rows: list[NoteItem | str] = []
+        for block, it in B.lines(note.body_doc, items):
+            rows += [it] if it is not None else [ln.strip() for ln in B.doc_text({"content": [block]}).split("\n") if ln.strip()]
+        if len(rows) > MAX_ITEMS:
             raise bad(f"A list can hold {MAX_ITEMS} items.")
-        top = await db.scalar(select(func.max(NoteItem.position)).where(NoteItem.note_id == note.id)) or 0.0
-        for i, ln in enumerate(lines):
-            db.add(NoteItem(note_id=note.id, text=ln[:1000], position=top + i + 1, created_by=user.id))
+        for i, row in enumerate(rows):
+            if isinstance(row, str):
+                db.add(NoteItem(note_id=note.id, text=row[:1000], position=float(i + 1), created_by=user.id))
+            else:
+                row.position = float(i + 1)
         note.body_doc, note.body_text = None, ""
     else:
-        items = await items_of(db, note.id)
-        lines = [("  " if i.parent_id else "") + i.text for i in items]
-        text = "\n".join([*(note.body_text.split("\n") if note.body_text else []), *lines])
-        note.body_doc = B.text_doc(B.checked_text(text))
-        note.body_text = B.doc_text(note.body_doc)
-        await db.execute(delete(NoteItem).where(NoteItem.note_id == note.id))
+        note.body_doc = {"type": "doc", "content": [B.tick(i.id) for i in items]} if items else None
     note.kind = kind
     await db.flush()
 
 
 # ------------------------------------------------------------------ items
-
-
-def _need_list(note: Note) -> None:
-    if note.kind != "list":
-        raise bad("This note isn't a list. Show checkboxes first.")
 
 
 async def _aisle_at(db: AsyncSession, it: NoteItem) -> str | None:
@@ -570,7 +574,6 @@ async def add_item(
     the last item of its aisle, whoever adds it and from wherever (web,
     widgets, chat, the phone, a Meal Plan send); one put in a place takes the
     aisle of the item above it, and a child its parent's."""
-    _need_list(note)
     existing = await db.get(NoteItem, item_id)
     if existing is not None:
         if existing.note_id != note.id:
@@ -592,9 +595,10 @@ async def add_item(
     elif kept and after is not None:
         aisle = aisle or await _aisle_at(db, after)
     elif kept:
-        from .aisles import aisle_of, order_of, placement
+        from .aisles import order_of, placement
+        from .memory import aisle_for
 
-        aisle = aisle or aisle_of(text)
+        aisle = aisle or await aisle_for(db, note.id, text)
         rows = await items_of(db, note.id)
         after = placement(rows, aisle, order_of(note))
         first = after is None and bool(rows)
@@ -617,7 +621,6 @@ async def add_item(
 async def update_item(db: AsyncSession, user: User, note: Note, item_id: uuid.UUID, fields: dict[str, Any]) -> tuple[NoteItem, bool]:
     """Change an item's text, tick, indent or place. Repeating a change
     that's already there changes nothing."""
-    _need_list(note)
     it = await _item_in(db, note, item_id)
     assert it is not None
     changed = False
@@ -643,6 +646,10 @@ async def update_item(db: AsyncSession, user: User, note: Note, item_id: uuid.UU
         elif k == "aisle":
             # Dragged across an aisle line: its own items go with it.
             it.aisle = v
+            if v and it.parent_id is None:
+                from .memory import aisle_is
+
+                await aisle_is(db, note.id, it.text, v)
             await db.execute(update(NoteItem).where(NoteItem.parent_id == it.id).values(aisle=v))
         changed = True
     it.updated_at = _now()
@@ -654,7 +661,6 @@ async def update_item(db: AsyncSession, user: User, note: Note, item_id: uuid.UU
 
 async def delete_item(db: AsyncSession, user: User, note: Note, item_id: uuid.UUID) -> bool:
     """Remove an item (its children move up a level). Already gone is fine."""
-    _need_list(note)
     it = await db.get(NoteItem, item_id)
     if it is None:
         return False
@@ -669,17 +675,67 @@ async def delete_item(db: AsyncSession, user: User, note: Note, item_id: uuid.UU
     return True
 
 
-async def bulk_items(db: AsyncSession, user: User, note: Note, action: str) -> bool:
+async def put_items(db: AsyncSession, user: User, note: Note, rows: list[dict[str, Any]]) -> bool:
+    """Undo of a removal: these items again, just as they were (id, words,
+    place, tick and who made it, aisle, where it came from). One that is
+    there already only gets its parent back. Whether anything changed."""
+    from .memory import bought
+
+    here = {i.id: i for i in await items_of(db, note.id)}
+    new = [r for r in rows if r["id"] not in here]
+    if len(here) + len(new) > MAX_ITEMS:
+        raise bad(f"A list can hold {MAX_ITEMS} items.")
+    if new and await db.scalar(select(exists().where(NoteItem.id.in_([r["id"] for r in new])))):
+        raise item_not_found()  # an id of another note
+    people = set(await access.participants(db, note))
+    back: list[NoteItem] = []
+    for r in new:
+        checked = bool(r.get("checked"))
+        by = r.get("checked_by") if r.get("checked_by") in people else user.id
+        it = NoteItem(
+            id=r["id"], note_id=note.id, text=str(r.get("text") or "")[:1000], position=float(r.get("position") or 0.0), created_by=user.id,
+            checked=checked, checked_at=_now() if checked else None, checked_by=by if checked else None,
+            aisle=r.get("aisle") if r.get("aisle") in _aisle_keys() else None, ref=(str(r["ref"])[:64] if r.get("ref") else None),
+        )
+        db.add(it)
+        here[it.id] = it
+        back.append(it)
+    await db.flush()
+    changed = bool(back)
+    parents = {i.parent_id for i in here.values() if i.parent_id}
+    for r in rows:
+        it, parent = here[r["id"]], here.get(r.get("parent_id"))
+        if parent is not None and it.parent_id is None and parent.parent_id is None and parent.id != it.id and it.id not in parents:
+            it.parent_id = parent.id
+            parents.add(parent.id)
+            changed = True
+    if not changed:
+        return False
+    await bought(db, note.id, back, by=-1)
+    await db.flush()
+    _bump(note, user, revision=False)
+    await _after_change(db, note, user)
+    return True
+
+
+async def bulk_items(db: AsyncSession, user: User, note: Note, action: str, ids: list[uuid.UUID] | None = None) -> bool:
     """Untick all, delete ticked items, sort A–Z, or sort by aisle (store
-    order, then A–Z); children stay with their parent."""
-    _need_list(note)
+    order, then A–Z); children stay with their parent. ``ids``: only these
+    (what the person saw, so a tick someone else makes meanwhile stays)."""
+    from .memory import bought
+
     items = await items_of(db, note.id)
+    if ids is not None and action in ("untick_all", "delete_ticked"):
+        items = [i for i in items if i.id in set(ids)]
+    if note.kind != "list" and action in ("sort", "sort_aisle"):
+        raise bad("Only a list can be sorted.")
     if action == "untick_all":
         if not any(i.checked for i in items):
             return False
         await save_version(db, note, user)
+        await bought(db, note.id, items)
         await db.execute(
-            update(NoteItem).where(NoteItem.note_id == note.id, NoteItem.checked.is_(True)).values(
+            update(NoteItem).where(NoteItem.id.in_([i.id for i in items if i.checked])).values(
                 checked=False, checked_at=None, checked_by=None, updated_at=_now()
             )
         )
@@ -688,6 +744,7 @@ async def bulk_items(db: AsyncSession, user: User, note: Note, action: str) -> b
         if not gone:
             return False
         await save_version(db, note, user)
+        await bought(db, note.id, items)
         await db.execute(update(NoteItem).where(NoteItem.parent_id.in_(gone)).values(parent_id=None))
         await db.execute(delete(NoteItem).where(NoteItem.id.in_(gone)))
     elif action == "sort":
@@ -731,8 +788,10 @@ def item_out(it: NoteItem) -> dict[str, Any]:
         "created_by": str(it.created_by) if it.created_by else None,
         "updated_at": it.updated_at,
         "aisle": it.aisle,
-        # Sent from a Meal Plan (N2.3); the app doesn't need the id itself.
+        # Sent from a Meal Plan (N2.3). The id goes along so that Undo puts
+        # back the same item, and the next send finds it.
         "from_plan": bool(it.ref),
+        "ref": it.ref,
     }
 
 
@@ -741,20 +800,47 @@ def item_out(it: NoteItem) -> dict[str, Any]:
 
 async def set_state(
     db: AsyncSession, user: User, note: Note, *, pinned: bool | None = None, archived: bool | None = None,
-    position: float | None = None, seen: bool | None = None,
+    position: float | None = None, seen: bool | None = None, board: bool | None = None, shopping: bool | None = None,
+    found_off: list[str] | None = None, by_aisle: bool = False,
 ) -> NoteUserState:
-    """Your own pin, archive, place in your order, and "seen it"."""
+    """Your own pin (kept at hand), place among the pinned ones, archive, on
+    the board or put away, which list is your shopping list, offers you said
+    no to, and "seen it". ``by_aisle``: a list that becomes the shopping list
+    is kept by aisle from then on, unless someone already said how."""
     st = await state_for(db, note.id, user.id)
+    if shopping and not st.shopping:
+        if note.kind != "list":
+            raise bad("Only a list can be your shopping list.")
+        await db.execute(update(NoteUserState).where(NoteUserState.user_id == user.id, NoteUserState.shopping).values(shopping=False))
+        st.shopping, st.archived_at, st.away_at = True, None, None
+        if by_aisle and "aisles" not in (note.list_opts or {}):
+            note.list_opts = {**(note.list_opts or {}), "aisles": True}
+            await _sort_by_aisle(db, user, note)
+            note.revision += 1
+            note.change_seq += 1
+    elif shopping is False:
+        st.shopping = False
+    if board:
+        st.board_at, st.away_at, st.archived_at = _now(), None, None
+    elif board is False:
+        st.away_at, st.board_at = _now(), None
+        st.pinned, st.pinned_at = False, None
+    if found_off is not None:
+        st.found_off = [str(x)[:80] for x in found_off][-MAX_FOUND_OFF:]
     if archived is not None:
         if archived and st.archived_at is None:
             st.archived_at = _now()
             st.pinned, st.pinned_at = False, None  # as in Keep: archiving unpins
+            st.shopping = False
         elif not archived:
             st.archived_at = None
     if pinned is not None and pinned != st.pinned:
         st.pinned, st.pinned_at = pinned, (_now() if pinned else None)
         if pinned:
             st.archived_at = None  # pinning an archived note brings it back
+            st.away_at = None
+            if position is None:
+                st.position = _top_position()  # the newest one kept at hand comes first
     if position is not None:
         st.position = float(position)
     if seen:
@@ -770,6 +856,9 @@ def state_out(st: NoteUserState | None) -> dict[str, Any]:
         "archived_at": st.archived_at if st else None,
         "position": st.position if st else 0.0,
         "seen_seq": st.seen_seq if st else 0,
+        "shopping": bool(st and st.shopping),
+        "board_at": st.board_at if st else None,
+        "away_at": st.away_at if st else None,
     }
 
 
@@ -980,6 +1069,12 @@ async def purge_expired(db: AsyncSession, *, now: datetime | None = None) -> int
 # ------------------------------------------------------------------ reading
 
 
+def _short(it: NoteItem) -> dict[str, Any]:
+    return {
+        "id": str(it.id), "parent_id": str(it.parent_id) if it.parent_id else None, "text": it.text, "checked": it.checked, "aisle": it.aisle,
+    }
+
+
 async def _cards(db: AsyncSession, user: User, notes: list[Note]) -> tuple[list[dict[str, Any]], set[uuid.UUID]]:
     """Grid cards for ``notes`` as ``user`` sees them, and the people named."""
     if not notes:
@@ -1004,9 +1099,27 @@ async def _cards(db: AsyncSession, user: User, notes: list[Note]) -> tuple[list[
             select(NoteItem).join(sub, sub.c.id == NoteItem.id).where(sub.c.rn <= PREVIEW_ITEMS).order_by(NoteItem.position, NoteItem.id)
         )
     ).scalars():
-        preview.setdefault(it.note_id, []).append(
-            {"id": str(it.id), "parent_id": str(it.parent_id) if it.parent_id else None, "text": it.text, "checked": it.checked}
-        )
+        preview.setdefault(it.note_id, []).append(_short(it))
+    # A text note with lines to tick: its first lines as they stand, ticked
+    # ones too.
+    lines: dict[uuid.UUID, list[dict[str, Any]]] = {}
+    mixed = [n for n in notes if n.kind == "text" and n.id in counts]
+    if mixed:
+        theirs: dict[uuid.UUID, list[NoteItem]] = {}
+        for it in (
+            await db.execute(select(NoteItem).where(NoteItem.note_id.in_([n.id for n in mixed])).order_by(NoteItem.position, NoteItem.id))
+        ).scalars():
+            theirs.setdefault(it.note_id, []).append(it)
+        for n in mixed:
+            preview[n.id], lines[n.id] = [], []
+            for block, it in B.lines(n.body_doc, theirs[n.id]):
+                if len(lines[n.id]) == PREVIEW_LINES:
+                    break
+                if it is not None:
+                    preview[n.id].append(_short(it))
+                    lines[n.id].append({"item": str(it.id)})
+                elif words := B.doc_text({"content": [block]}):
+                    lines[n.id].append({"text": words[:SNIPPET_CHARS]})
     members: dict[uuid.UUID, list[uuid.UUID]] = {}
     for nid, uid in (
         await db.execute(select(NoteMember.note_id, NoteMember.user_id).where(NoteMember.note_id.in_(ids)).order_by(NoteMember.added_at))
@@ -1054,6 +1167,7 @@ async def _cards(db: AsyncSession, user: User, notes: list[Note]) -> tuple[list[
             "color": n.color,
             "list_opts": n.list_opts or {},
             "items": preview.get(n.id, []),
+            "lines": lines.get(n.id),
             "items_total": c[0] + c[1],
             "items_checked": c[1],
             **state_out(st),
@@ -1095,8 +1209,16 @@ async def full_out(db: AsyncSession, user: User, note: Note) -> dict[str, Any]:
     items = await items_of(db, note.id)
     atts = await A.for_note(db, user, note)
     mems = await members_of(db, note)
+    from . import here, memory
+
+    st = await db.get(NoteUserState, (note.id, user.id))
     out.update({
         "snippet": None,
+        "lines": None,
+        # Who else has it open now, what's often bought and where it goes.
+        "here": [str(u) for u in here.who(note.id, [note.owner_id, *(m.user_id for m in mems)]) if u != user.id],
+        **(await memory.out(db, note.id) if note.kind == "list" else {"often": [], "placed": {}}),
+        "found_off": list(st.found_off or []) if st else [],
         "body_doc": note.body_doc,
         "body_text": note.body_text,
         "items": [item_out(i) for i in items],
@@ -1149,12 +1271,21 @@ def _decode_cursor(cursor: str | None, view: str) -> list[Any] | None:
         raise bad("That page link is out of date. Reload your notes.") from None
 
 
+def _labelled(user: User, label: uuid.UUID | Literal["none"]) -> Any:
+    """Notes with this label of yours (``none``: with none of them)."""
+    from app.tags.models import TagAssignment
+
+    has = and_(TagAssignment.user_id == user.id, TagAssignment.entity_kind == "note", TagAssignment.entity_id == cast(Note.id, String))
+    return ~exists().where(has) if label == "none" else exists().where(has, TagAssignment.tag_id == label)
+
+
 async def list_cards(
     db: AsyncSession,
     user: User,
     *,
     view: str = "home",
-    label: uuid.UUID | None = None,
+    label: uuid.UUID | Literal["none"] | None = None,
+    month: str | None = None,
     color: str | None = None,
     type_: str | None = None,
     q: str | None = None,
@@ -1162,26 +1293,38 @@ async def list_cards(
     limit: int = 60,
     with_user: uuid.UUID | None = None,
 ) -> dict[str, Any]:
-    """A page of cards: pinned first, then your own order (Trash: newest
-    deleted first). Filters narrow it; nothing outside what you can open
-    is ever looked at."""
+    """A page of cards: your shopping list, the pinned ones in your order,
+    then the newest change first (Trash: newest deleted first). Filters narrow
+    it (``label="none"``: without one; ``month``: last changed in it, on your
+    clock); nothing outside what you can open is ever looked at.
+
+    ``home`` is every note but the archived ones, ``board`` and ``away`` its
+    two halves (``board.py``), ``all`` the archived ones too (search)."""
     from app.files.search_query import drive_tsquery
-    from app.tags.models import TagAssignment
 
     if view not in VIEWS:
-        raise bad("Pick home, archive, reminders or trash.")
+        raise bad("Notes has no such view.")
     st = NoteUserState
     stmt = select(Note).outerjoin(st, and_(st.note_id == Note.id, st.user_id == user.id))
     if view == "trash":
         stmt = stmt.where(Note.owner_id == user.id, Note.trashed_at.is_not(None))
     else:
         stmt = stmt.where(access.visible_predicate(user.id))
-        if view == "home":
+        if view in ("home", "board", "away"):
             stmt = stmt.where(st.archived_at.is_(None))
+            if view != "home":
+                from .board import on_board
+
+                there = await on_board(db, user)
+                stmt = stmt.where(there if view == "board" else ~there)
         elif view == "archive":
             stmt = stmt.where(st.archived_at.is_not(None))
-        else:
+        elif view == "reminders":
             stmt = stmt.where(Note.id.in_(await _reminder_ids(db, user)))
+    if month:
+        from .board import month_of
+
+        stmt = stmt.where(month_of(user) == month)
     if color:
         if color not in COLORS:
             raise bad("Pick one of the note colours.")
@@ -1190,12 +1333,7 @@ async def list_cards(
         # "See all" from a person page (N2.5): the notes you both have.
         stmt = stmt.where(access.visible_predicate(with_user))
     if label is not None:
-        stmt = stmt.where(
-            exists().where(
-                TagAssignment.tag_id == label, TagAssignment.user_id == user.id, TagAssignment.entity_kind == "note",
-                TagAssignment.entity_id == cast(Note.id, String),
-            )
-        )
+        stmt = stmt.where(_labelled(user, label))
     if type_:
         if type_ not in TYPES:
             raise bad("Pick lists, images, voice, shared or reminders.")
@@ -1228,8 +1366,10 @@ async def list_cards(
             stmt = stmt.where(tuple_(Note.trashed_at, Note.id) < tuple_(literal(t), literal(i)))
         stmt = stmt.order_by(Note.trashed_at.desc(), Note.id.desc())
     else:
-        rank = case((func.coalesce(st.pinned, False), 0), else_=1)
-        pos = func.coalesce(st.position, 0.0)
+        rank = case((func.coalesce(st.shopping, False), 0), (func.coalesce(st.pinned, False), 1), else_=2)
+        pos = case(
+            (func.coalesce(st.pinned, False), func.coalesce(st.position, 0.0)), else_=-cast(func.extract("epoch", Note.updated_at), Float(53)),
+        )
         if after is not None:
             stmt = stmt.where(tuple_(rank, pos, Note.id) > tuple_(literal(int(after[0])), literal(float(after[1])), literal(uuid.UUID(after[2]))))
         stmt = stmt.order_by(rank, pos, Note.id)
@@ -1247,15 +1387,35 @@ async def list_cards(
     cards = cards[: len(rows)]
     nxt = None
     if more and rows:
-        last, card = rows[-1], cards[-1]
+        last = rows[-1]
         if view == "trash":
             nxt = _encode_cursor(view, [last.trashed_at.isoformat(), str(last.id)])
         else:
-            nxt = _encode_cursor(view, [0 if card["pinned"] else 1, card["position"], str(last.id)])
+            nxt = _encode_cursor(view, [*(await db.execute(select(rank, pos).select_from(Note).outerjoin(st, and_(st.note_id == Note.id, st.user_id == user.id)).where(Note.id == last.id))).one(), str(last.id)])
     out: dict[str, Any] = {"notes": cards, "next_cursor": nxt, "users": await users_map(db, people)}
     if q and q.strip() and after is None:
         out["related"] = rel_cards
     return out
+
+
+async def months(db: AsyncSession, user: User, label: uuid.UUID | Literal["none"] | None) -> list[dict[str, Any]]:
+    """What is put away, month by month (last changed; newest first), so
+    that the older ones can be one line each."""
+    from .board import month_of, on_board
+
+    st = NoteUserState
+    m = month_of(user).label("m")
+    stmt = (
+        select(m, func.count())
+        .select_from(Note)
+        .outerjoin(st, and_(st.note_id == Note.id, st.user_id == user.id))
+        .where(access.visible_predicate(user.id), st.archived_at.is_(None), ~(await on_board(db, user)))
+        .group_by(m)
+        .order_by(m.desc())
+    )
+    if label is not None:
+        stmt = stmt.where(_labelled(user, label))
+    return [{"month": k, "count": n} for k, n in (await db.execute(stmt)).all()]
 
 
 async def _related(db: AsyncSession, user: User, q: str, stmt: Any, shown: set[uuid.UUID]) -> list[Note]:
@@ -1274,6 +1434,6 @@ async def _related(db: AsyncSession, user: User, q: str, stmt: Any, shown: set[u
 __all__ = [
     "MAX_ITEMS", "MAX_MEMBERS", "Stale", "add_item", "add_label", "add_members", "bulk_items", "clean_changes", "create",
     "delete_item", "display_title", "full_out", "item_out", "label_counts", "list_cards", "list_versions", "members_of",
-    "patch", "purge", "purge_expired", "refresh_search_text", "touch", "remove_member", "restore", "restore_version", "save_version", "set_labels",
+    "months", "patch", "purge", "put_items", "purge_expired", "refresh_search_text", "touch", "remove_member", "restore", "restore_version", "save_version", "set_labels",
     "set_state", "state_out", "trash", "trashed_notes", "update_item", "version_out",
 ]

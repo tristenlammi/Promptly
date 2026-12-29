@@ -4,7 +4,8 @@ An event names a note and how far it has moved — never its text:
 
 * ``{"type": "note", "id", "revision", "change_seq"}`` — refetch it;
 * ``{"type": "gone", "id"}`` — you can't open it any more (you were
-  removed or left, its owner trashed or deleted it).
+  removed or left, its owner trashed or deleted it);
+* ``{"type": "here", "id", "who"}`` — who has it open now (person ids).
 
 The client refetches through the normal, checked endpoints, so a stream
 can never show anything its reader can't open. Fan-out is Redis pub/sub
@@ -23,7 +24,7 @@ from fastapi import Request
 logger = logging.getLogger("promptly.notes")
 
 # The only keys an event may carry.
-EVENT_KEYS = frozenset({"type", "id", "revision", "change_seq"})
+EVENT_KEYS = frozenset({"type", "id", "revision", "change_seq", "who"})
 
 
 def channel(user_id: uuid.UUID | str) -> str:
@@ -36,6 +37,10 @@ def note_event(note) -> dict:  # noqa: ANN001 — a Note
 
 def gone_event(note_id: uuid.UUID | str) -> dict:
     return {"type": "gone", "id": str(note_id)}
+
+
+def here_event(note_id: uuid.UUID | str, who: Iterable[uuid.UUID]) -> dict:
+    return {"type": "here", "id": str(note_id), "who": [str(u) for u in who]}
 
 
 async def publish(user_ids: Iterable[uuid.UUID | str], event: dict) -> None:
@@ -83,4 +88,4 @@ async def stream(user_id: uuid.UUID, request: Request) -> AsyncGenerator[str, No
             pass
 
 
-__all__ = ["EVENT_KEYS", "channel", "gone_event", "note_event", "publish", "stream"]
+__all__ = ["EVENT_KEYS", "channel", "gone_event", "here_event", "note_event", "publish", "stream"]

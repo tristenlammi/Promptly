@@ -164,6 +164,7 @@ from app.notes.models import (  # noqa: F401
     Note,
     NoteAttachment,
     NoteItem,
+    NoteItemMemory,
     NoteMember,
     NoteReminder,
     NoteUserState,

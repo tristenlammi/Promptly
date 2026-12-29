@@ -40,7 +40,7 @@ async def test_the_read_back_names_the_real_note(client, db, live):  # noqa: F81
     args = {"note": "shopping list", "items": ["eggs", "oat milk"]}
     # No Shopping note: it's Tasks' Shopping list, and the question says so.
     q, problem = await readback.read_back(db, ann, "add_to_note", args)
-    assert problem is None and q == "Add eggs and oat milk to the Shopping list in Tasks?"
+    assert problem is None and q == "Add eggs and oat milk to a new shopping list in Notes?"
     await new_list(client, ann, title="Shopping", items=())
     q, _ = await readback.read_back(db, ann, "add_to_note", args)
     assert q == "Add eggs and oat milk to your Shopping note?"

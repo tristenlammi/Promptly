@@ -57,18 +57,18 @@ def ticked(note) -> set[str]:
 # ------------------------------------------------------------------ where it goes
 
 
-async def test_a_new_groceries_note_when_you_have_no_shopping_note(client, db, live):  # noqa: F811
+async def test_a_new_shopping_list_when_you_have_none(client, db, live):  # noqa: F811
     ann = await mk_user(db, "ann")
     p = await plan(db, ann, [gi("1", "Milk", "dairy", 2, "l"), gi("2", "Limes", "produce", 3)])
-    assert (await client.get("/api/crossapp/mealplan/note-target", headers=H(ann))).json() == {"note": None, "new_title": "Groceries"}
+    assert (await client.get("/api/crossapp/mealplan/note-target", headers=H(ann))).json() == {"note": None, "new_title": "Shopping"}
     out = await send(client, ann, p)
     assert out["made"] is True and out["added"] == 2 and out["version_id"] is None
     note = await get(client, ann, out["note_id"])
-    assert note["title"] == "Groceries" and note["kind"] == "list" and note["color"] == "sage" and note["is_owner"]
+    assert note["title"] == "Shopping" and note["shopping"] and note["kind"] == "list" and note["color"] == "sage" and note["is_owner"]
     assert note["list_opts"]["aisles"] is True
     assert [t.split(" (")[0] for t in texts(note)] == ["Limes", "Milk"]
     assert all(i["from_plan"] for i in note["items"])
-    # Next time the same note is used (it's called Groceries now).
+    # Next time the same note is used (it's the shopping list now).
     target = (await client.get("/api/crossapp/mealplan/note-target", headers=H(ann))).json()
     assert target["note"]["id"] == out["note_id"]
 

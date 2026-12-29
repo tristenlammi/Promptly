@@ -458,6 +458,12 @@ async def save_data(
         first = e.errors()[0] if e.errors() else {}
         where = ".".join(str(p) for p in first.get("loc", ()))
         raise ItemError(f"That change isn't valid ({where}: {first.get('msg', 'invalid')}).") from e
+    moved: set[str] = set()
+    if doc.kind == "tasks":
+        # Things to buy go on the shopping list in Notes (app/notes/shopping.py).
+        from app.notes.shopping import take_from_tasks
+
+        clean, moved = await take_from_tasks(db, user, row.user_id, clean)
     if clean == doc.data:
         return None
     size = len(_serialised(clean))
@@ -469,7 +475,8 @@ async def save_data(
     if trash_removed:
         from app.trash.service import capture_item_removals
 
-        await capture_item_removals(db, row, doc.kind, doc.data, clean, user.id if user is not None else None)
+        had = {**doc.data, "tasks": [t for t in doc.data["tasks"] if t["id"] not in moved]} if moved else doc.data
+        await capture_item_removals(db, row, doc.kind, had, clean, user.id if user is not None else None)
     before = doc.data
     doc.data = clean
     doc.revision = (doc.revision or 0) + 1
