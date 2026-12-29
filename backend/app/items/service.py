@@ -303,7 +303,7 @@ async def create_item(
         if kind in await disabled_kinds(db):
             raise ItemNotFound()
         if kind not in await installed_kinds(db, user):
-            raise ItemError(f"Add {spec.name} from the Item Store first.")
+            raise ItemError(f"Add {spec.name} from Apps first.")
     if not spec.hidden and not extra:
         # One file per app per person. The lock makes two launches at once
         # (a double-tap, two devices) agree on a single file.
@@ -665,6 +665,12 @@ async def refresh_reminders(db: AsyncSession, row: UserFile, doc: ItemDocument, 
     if spec is None or spec.reminders is None:
         return
     ctx = make_context(db, owner, row.id, spec)
+    if spec.reminder_facts is not None:
+        try:
+            async with db.begin_nested():
+                ctx.facts = await spec.reminder_facts(db, owner, doc.data)
+        except Exception:  # noqa: BLE001 — reminders still work from the file alone
+            logger.exception("reminder facts failed for %s %s", doc.kind, row.id)
     try:
         wanted = spec.reminders(doc.data, ctx) or []
     except Exception:  # noqa: BLE001

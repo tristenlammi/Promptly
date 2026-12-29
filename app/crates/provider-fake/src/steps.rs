@@ -894,7 +894,7 @@ impl Runner {
         let forked = std::mem::take(&mut self.inner.lock().forked);
         if let (Some(n), true) = (remembered, forked) {
             md.push_str(&format!(
-                "*This is a side chat: I know the main thread's {}, and nothing said here is added to it.*\n\n",
+                "*This is a side chat: I know the main chat's {}, and nothing said here is added to it.*\n\n",
                 text::plural(n, "earlier turn", "earlier turns")
             ));
         } else if let Some(n) = remembered {

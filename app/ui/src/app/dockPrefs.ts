@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useWebStore } from "@/features/browser/store";
 import { usePromptlyStore } from "@/features/promptly/store";
 import { isAway } from "@/lib/away";
@@ -53,6 +53,18 @@ export function useProjectsShowing(): boolean {
   const browser = useWebStore((s) => !!s.state?.showing);
   const promptly = usePromptlyStore((s) => !!s.state?.showing);
   return !browser && !promptly;
+}
+
+/** Keeps `--dock-room` on the page while Projects is what the window shows: a page ends where the
+ *  bar begins, and so do the notes at the edge of the window. */
+export function useDockRoom(px: number): void {
+  const showing = useProjectsShowing();
+  useEffect(() => {
+    if (!showing) return;
+    const root = document.documentElement;
+    root.style.setProperty("--dock-room", `${px}px`);
+    return () => void root.style.removeProperty("--dock-room");
+  }, [px, showing]);
 }
 
 /**

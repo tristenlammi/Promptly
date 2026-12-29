@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.auth.email_address import ShownEmail
+from app.looking import LookingAt
 
 MessageRole = Literal["user", "assistant", "system"]
 
@@ -194,6 +195,8 @@ class ConversationSummary(BaseModel):
     # Archive (0082). NULL when the chat is active; set when it's been
     # archived (lives on the Archive page rather than the sidebar).
     archived_at: datetime | None = None
+    # The Ask panel's conversation ("now", or "past"); not in the Chats list.
+    ask_state: Literal["now", "past"] | None = None
 
 
 class ConversationParticipantBrief(BaseModel):
@@ -328,6 +331,9 @@ class SendMessageRequest(BaseModel):
     # (no markdown / lists / code that can't be heard) and applies a
     # modest token backstop. Off for every typed message.
     voice: bool = False
+    # The Ask panel: what's open beside it, a reference only (``app.looking``).
+    # Used in an Ask conversation, ignored in any other chat.
+    looking_at: LookingAt | None = None
 
 
 class SendMessageResponse(BaseModel):

@@ -97,7 +97,7 @@ const SYSTEM_HINTS: Record<string, string> = {
 };
 
 const CHAT_MODES: { value: DriveChatMode; label: string; hint: string }[] = [
-  { value: "auto", label: "When it's relevant", hint: "The assistant looks in your files when a question is about them." },
+  { value: "auto", label: "When it's relevant", hint: "Promptly looks in your files when a question is about them." },
   { value: "always", label: "Every reply", hint: "Each answer checks your files first." },
   { value: "off", label: "Never", hint: "Only Files search uses the index." },
 ];

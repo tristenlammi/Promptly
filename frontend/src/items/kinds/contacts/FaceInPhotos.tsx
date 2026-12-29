@@ -1,29 +1,28 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Images, Link2, Search, Unlink, UserRound, X } from "lucide-react";
+import { Search, UserRound, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 
 import { peopleApi, type Subject } from "@/api/people";
-import { ItemButton, Sheet } from "@/items/ui";
+import { Sheet } from "@/items/ui";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
 import { fold } from "./model";
-import { contactLinksKey, contactNameScore, photosPersonPath, useLinkedPerson } from "./photosLink";
-import { Panel, type Handle } from "./shared";
+import { contactLinksKey, contactNameScore, useLinkedPerson } from "./photosLink";
+import type { Handle } from "./shared";
 import type { Contact } from "./types";
 
-/* The person page's "Photos" section: their face and all their photos when
- * they're linked to someone in your Photos, or "Link to someone in Photos".
- * Links are yours alone (they live on your Photos people), so this works on
- * a Contacts file you can only read too. */
+/* Their face in Photos: linked by hand, or asked about once when the names
+ * are the same. The links are yours alone (they live on your Photos people),
+ * so this works on a Contacts file you can only read too. */
 
 /** Your named Photos people (the same list and cache as Photos' People page). */
-function usePhotosPeople() {
+function usePhotosPeople(on: boolean) {
   return useQuery({
     queryKey: ["people", "person", false],
     queryFn: () => peopleApi.list("person"),
+    enabled: on,
     staleTime: 60_000,
     retry: false,
   });
@@ -34,31 +33,32 @@ const SURE = 0.8;
 /** Shown under "Suggested" in the picker. */
 const LIKELY = 0.5;
 
-export function PhotosPanel({ item, c, name, first }: { item: Handle; c: Contact; name: string; first: string }) {
+/** Who this contact is in your Photos: the link, a sure guess to ask about
+ *  once, and the picker (``ui``) to choose somebody yourself. */
+export function usePhotosLink(item: Handle, c: Contact, name: string, off: boolean) {
   const link = useLinkedPerson(c.id);
-  const people = usePhotosPeople();
+  const people = usePhotosPeople(!off);
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const all = people.data ?? [];
-  const linkedPerson = link ? all.find((p) => p.id === link.person_id) : undefined;
   // One sure match nobody's linked yet: ask about it right here.
   const guess = useMemo(() => {
-    if (link) return null;
+    if (link || off) return null;
     let best: { p: Subject; score: number } | null = null;
     for (const p of all) {
-      if (!p.id || !p.name || p.contact) continue;
+      if (!p.id || !p.name || p.me || p.contact || c.not_user_ids.includes(p.id)) continue;
       const score = contactNameScore(c, p.name);
       if (score >= SURE && (!best || score > best.score)) best = { p, score };
     }
     return best?.p ?? null;
-  }, [all, c, link]);
+  }, [all, c, link, off]);
 
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: contactLinksKey(item.fileId) });
     void qc.invalidateQueries({ queryKey: ["people"] });
+    void qc.invalidateQueries({ queryKey: ["people-hub"] });
   };
 
   const linkTo = async (p: Subject) => {
@@ -69,7 +69,7 @@ export function PhotosPanel({ item, c, name, first }: { item: Handle; c: Contact
       await peopleApi.update(p.id, { contact: { file_id: item.fileId, contact_id: c.id }, ...(p.name ? {} : { name }) });
       refresh();
       setPicking(false);
-      toast.success(p.name ? `Linked to ${p.name} in Photos.` : `Linked — named ${name} in Photos.`);
+      toast.success(p.name ? `Linked to ${p.name} in Photos` : `Linked, and named ${name} in Photos.`);
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't link them."));
     } finally {
@@ -91,69 +91,21 @@ export function PhotosPanel({ item, c, name, first }: { item: Handle; c: Contact
     }
   };
 
-  // No Photos people (or Photos isn't there): nothing to say.
-  if (!link && !all.some((p) => p.id)) return null;
-
-  return (
-    <Panel title="Photos" icon={Images}>
-      {link ? (
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-3">
-            <Face src={link.face} size={56} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-[var(--text)]">{link.name || name}</p>
-              <p className="text-xs text-[var(--text-muted)]">
-                {linkedPerson ? `${linkedPerson.photos.toLocaleString()} ${linkedPerson.photos === 1 ? "photo" : "photos"}` : "In your Photos"}
-                {!c.photo && " · their face is the photo here"}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <ItemButton size="sm" variant="primary" icon={<Images className="h-3.5 w-3.5" />} onClick={() => navigate(photosPersonPath(link.person_id))}>
-              See all photos of {first}
-            </ItemButton>
-            <ItemButton size="sm" variant="ghost" icon={<Unlink className="h-3.5 w-3.5" />} onClick={() => void unlink()} disabled={busy}>
-              Unlink
-            </ItemButton>
-          </div>
-        </div>
-      ) : guess ? (
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-3">
-            <Face src={guess.cover} size={48} />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm text-[var(--text)]">
-                Is this <span className="font-medium">{guess.name}</span> in your Photos?
-              </p>
-              <p className="text-xs text-[var(--text-muted)]">
-                {guess.photos.toLocaleString()} {guess.photos === 1 ? "photo" : "photos"}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <ItemButton size="sm" variant="primary" icon={<Link2 className="h-3.5 w-3.5" />} onClick={() => void linkTo(guess)} disabled={busy}>
-              Yes, link them
-            </ItemButton>
-            <ItemButton size="sm" variant="ghost" onClick={() => setPicking(true)}>
-              Someone else…
-            </ItemButton>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-col items-start gap-2">
-          <p className="text-sm text-[var(--text-muted)]">Link {first} to someone in your Photos to see their face here and all their photos in a tap.</p>
-          <ItemButton size="sm" icon={<Link2 className="h-3.5 w-3.5" />} onClick={() => setPicking(true)}>
-            Link to someone in Photos
-          </ItemButton>
-        </div>
-      )}
-      <PersonPicker open={picking} onClose={() => setPicking(false)} c={c} name={name} people={all} busy={busy} onPick={(p) => void linkTo(p)} />
-    </Panel>
-  );
+  return {
+    linked: !!link,
+    guess,
+    busy,
+    linkTo,
+    unlink,
+    /** There is somebody in Photos to choose from. */
+    any: all.some((p) => p.id),
+    choose: () => setPicking(true),
+    ui: <PersonPicker open={picking} onClose={() => setPicking(false)} c={c} name={name} people={all} busy={busy} onPick={(p) => void linkTo(p)} />,
+  };
 }
 
 /** A round face crop (or a placeholder). */
-function Face({ src, size }: { src: string | null | undefined; size: number }) {
+export function Face({ src, size }: { src: string | null | undefined; size: number }) {
   const [broken, setBroken] = useState(false);
   if (src && !broken) {
     return (
@@ -239,7 +191,7 @@ function PersonPicker({
         <div className="flex flex-col gap-4 pt-1">
           {groups.map((g) => (
             <section key={g.label} aria-label={g.label}>
-              <h3 className="mb-1.5 px-1 text-xs font-semibold text-[var(--item-accent)]">{g.label}</h3>
+              <h3 className="mb-1.5 px-1 text-xs font-semibold text-[var(--text-muted)]">{g.label}</h3>
               <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
                 {g.list.map((p) => (
                   <li key={p.id}>
@@ -260,9 +212,9 @@ function PersonPicker({
                         </span>
                         <span className="block truncate text-xs text-[var(--text-muted)]">
                           {p.photos.toLocaleString()} {p.photos === 1 ? "photo" : "photos"}
-                          {p.relationship ? ` · ${p.relationship}` : ""}
-                          {p.contact ? " · linked to another contact" : ""}
-                          {!p.name ? ` · will be named ${name}` : ""}
+                          {p.relationship ? `, ${p.relationship}` : ""}
+                          {p.contact ? ", linked to somebody else" : ""}
+                          {!p.name ? `, will be named ${name}` : ""}
                         </span>
                       </span>
                     </button>

@@ -128,7 +128,7 @@ export function StepForm({ home, node, canEdit, onChange, onRemove }: { home: Ho
             </select>
           </div>
           {node.type === "trigger.manual" && (
-            <p className="hm-muted text-[13px]">It runs when someone says or types one of its phrases to the assistant, or taps Run on the Home page.</p>
+            <p className="hm-muted text-[13px]">It runs when someone says or types one of its phrases to Promptly, or taps Run on the Home page.</p>
           )}
           {node.type === "trigger.schedule" && (
             <>

@@ -156,14 +156,8 @@ def reminders(data: dict, ctx: ItemContext) -> list[Reminder]:
 SPEC = ItemSpec(
     kind="flashcards",
     name="Flashcards",
-    tagline="Remember anything — modern spaced repetition with an AI tutor.",
-    description=(
-        "Decks of basic, reversed, cloze and type-in cards with Markdown, math, images and audio, scheduled by "
-        "FSRS-6 — the algorithm behind modern Anki — so you review each card right before you'd forget it. "
-        "A fast, one-handed study flow with swipe and keyboard answers that works offline once the file is open, "
-        "Anki .apkg packages (with scheduling history and media), Quizlet and CSV imports, honest stats (true "
-        "retention, forecasts, streaks) and an assistant that writes great cards from your notes."
-    ),
+    tagline="Learn something and keep it.",
+    description="Make cards, and see each one again just before you'd forget it. A few minutes a day is enough. Ask can make the cards from your notes.",
     category="Learning",
     icon="layers",
     color="#5B6DD9",
@@ -178,16 +172,13 @@ SPEC = ItemSpec(
     reminders=reminders,
     router=router,
     archive=archive,
-    replaces="Replaces Anki, Quizlet and RemNote",
+    replaces="Instead of Anki, Quizlet or RemNote",
     highlights=[
-        "FSRS-6 scheduling with your own desired retention — fewer reviews for the same memory",
-        "Basic, reversed, cloze ({{c1::…}}) and type-in cards with Markdown, KaTeX math, images and audio",
-        "Phone-first study: tap to flip, swipe or press 1–4, next-interval labels, undo — offline once open",
-        "Nested decks with their own daily limits, tags, flags, suspend and bury, a fast card browser",
-        "Import Anki .apkg packages (notes, decks, tags, review history, media; Anki 2.1 \"compatible\" exports), "
-        "Anki text exports, Quizlet sets and CSV/TSV; export CSV",
-        "Stats: review heatmap, true retention vs target, 30-day forecast, streaks, time",
-        "Cram or multiple-choice \"Learn\" any tag or deck without touching your schedule",
-        "AI tutor: decks from your notes, fixes leeches, exam plans and quizzes",
+        "Shows each card at the right moment",
+        "Swipe or tap, also without internet",
+        "Pictures, sound and maths on a card",
+        "Bring your cards from Anki or Quizlet",
+        "Practise for an exam without upsetting the plan",
+        "See how much you remember",
     ],
 )

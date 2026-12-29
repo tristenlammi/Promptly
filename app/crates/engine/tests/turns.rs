@@ -594,7 +594,7 @@ async fn threads_create_update_list_delete() {
     .await;
     let t = c.ok("threads.create", json!({"project_id": pid})).await;
     assert_eq!(t["provider_id"], "script");
-    assert_eq!(t["title"], "New thread");
+    assert_eq!(t["title"], "New chat");
     assert_eq!(t["mode"], "plan");
     assert_eq!(t["access"], "full_access");
     assert_eq!(t["effort"], "high");
@@ -703,7 +703,7 @@ async fn threads_create_update_list_delete() {
     }
     assert!(
         dirs.project().is_dir(),
-        "a local thread's folder is never removed"
+        "a local chat's folder is never removed"
     );
     assert!(!dirs.data().join("attachments").join(&id).exists());
     let e = c

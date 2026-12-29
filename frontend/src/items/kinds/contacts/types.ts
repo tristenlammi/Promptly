@@ -77,6 +77,9 @@ export interface Note {
   added: string | null;
 }
 
+export const PAGE_PARTS = ["photos", "plans", "calls", "emails", "written", "family", "files"] as const;
+export type PagePart = (typeof PAGE_PARTS)[number];
+
 export interface Contact {
   id: string;
   prefix: string;
@@ -90,6 +93,14 @@ export interface Contact {
   /** Their account on this Promptly, chosen by you. */
   promptly_user_id: string;
   promptly_username: string;
+  /** Accounts you said are somebody else. */
+  not_user_ids: string[];
+  /** What they are to you, in your word ("Mum", "Plumber"). */
+  relation: string;
+  /** Their card in House, which everyone at home shares ("" = none). */
+  house_id: string;
+  /** Parts of their page you put away. */
+  hidden_parts: PagePart[];
   phonetic_last: string;
   company: string;
   title: string;
@@ -119,6 +130,8 @@ export interface Contact {
   updated_at: string;
   interactions: Interaction[];
   cadence_days: number | null;
+  /** When you asked to be nudged: with nothing to count from, counting starts here. */
+  cadence_since: string | null;
   snoozed_until: string | null;
   gifts: Note[];
   remember: Note[];

@@ -15,7 +15,7 @@ import { parseVCards } from "./vcard";
 /* Bring people over: a .vcf (Google, iCloud, Android, Outlook…) or a CSV
  * (Google Contacts, Outlook, any Name/Email/Phone sheet). Nobody is merged
  * unless the person chooses to, and only on a shared email, full phone
- * number or card — never on a name. People in one file are never matched
+ * number or card, never on a name. People in one file are never matched
  * with each other (a shared family landline isn't one person). */
 
 type Mode = "add" | "merge" | "skip";
@@ -51,7 +51,7 @@ async function readText(file: File): Promise<string> {
   return utf8;
 }
 
-export function ImportSheet({ item, open, onClose }: { item: Handle; open: boolean; onClose: () => void }) {
+export function ImportSheet({ item, open, onClose, start, onDuplicates }: { item: Handle; open: boolean; onClose: () => void; /** Picked on the phone already. */ start?: ImportContact[] | null; onDuplicates?: () => void }) {
   const cc = useHomeCountry(item);
   const [parsed, setParsed] = useState<ImportContact[] | null>(null);
   const [source, setSource] = useState("");
@@ -76,16 +76,25 @@ export function ImportSheet({ item, open, onClose }: { item: Handle; open: boole
 
   useEffect(() => {
     if (open) {
-      setParsed(null);
-      setSource("");
+      if (start) fresh();
+      setParsed(start ?? null);
+      setSource(start ? "From your phone" : "");
       setSkipped(0);
       setCsvText(null);
       setResult(null);
       setError(null);
       setBusy(null);
       setMode("merge");
+      setTagThem(!start);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  const fresh = () => {
+    importId.current = uid("imp");
+    nextChunk.current = 0;
+    totals.current = { added: 0, merged: 0, skipped: 0, already: 0, photosLeftOut: 0 };
+  };
 
   // What the server would do, counted the same way (DupeIndex mirrors logic.py).
   const matches = useMemo(() => {
@@ -104,7 +113,7 @@ export function ImportSheet({ item, open, onClose }: { item: Handle; open: boole
     const res = csvToContacts(text, { dayFirst: df ?? !MONTH_FIRST_COUNTRIES.has(cc) });
     const names: Record<CsvFormat, string> = { google: "Google Contacts CSV", outlook: "Outlook CSV", generic: "CSV" };
     setParsed(res.contacts);
-    setSource(`${names[res.format]} · ${name}`);
+    setSource(`${names[res.format]}, ${name}`);
     setSkipped(res.skipped);
     setDateOrder(res.dateOrder);
     setDayFirst(res.dayFirst);
@@ -112,15 +121,13 @@ export function ImportSheet({ item, open, onClose }: { item: Handle; open: boole
 
   const take = async (file: File) => {
     setError(null);
-    importId.current = uid("imp");
-    nextChunk.current = 0;
-    totals.current = { added: 0, merged: 0, skipped: 0, already: 0, photosLeftOut: 0 };
+    fresh();
     setFileName(file.name);
     try {
       const text = await readText(file);
       if (/BEGIN:VCARD/i.test(text)) {
         setParsed(parseVCards(text));
-        setSource(`vCard · ${file.name}`);
+        setSource(`vCard, ${file.name}`);
         setSkipped(0);
         setCsvText(null);
         setDateOrder("none");
@@ -178,7 +185,7 @@ export function ImportSheet({ item, open, onClose }: { item: Handle; open: boole
       const done = total.added + total.merged;
       setError(
         `Import paused${done ? ` after ${done.toLocaleString()} people` : ""}: ${offline ? "you're offline" : detail ?? "something went wrong"}. ` +
-          "Retry carries on where it stopped — nobody is added twice.",
+          "Try again carries on where it stopped. Nobody is added twice.",
       );
     } finally {
       setBusy(null);
@@ -193,7 +200,7 @@ export function ImportSheet({ item, open, onClose }: { item: Handle; open: boole
       open={open}
       onClose={busy ? () => undefined : onClose}
       size="lg"
-      title="Import contacts"
+      title="Bring people in"
       footer={
         result ? (
           <ItemButton variant="primary" block onClick={onClose}>
@@ -211,7 +218,7 @@ export function ImportSheet({ item, open, onClose }: { item: Handle; open: boole
               icon={paused ? <RotateCcw className="h-4 w-4" /> : undefined}
               onClick={() => void run()}
             >
-              {busy ? `${busy.what} ${busy.done.toLocaleString()}/${busy.total.toLocaleString()}…` : paused ? "Retry" : `Import ${parsed.length.toLocaleString()}`}
+              {busy ? `${busy.what} ${busy.done.toLocaleString()}/${busy.total.toLocaleString()}…` : paused ? "Try again" : `Add ${parsed.length.toLocaleString()} ${parsed.length === 1 ? "person" : "people"}`}
             </ItemButton>
           </>
         ) : undefined
@@ -228,12 +235,20 @@ export function ImportSheet({ item, open, onClose }: { item: Handle; open: boole
             <CheckCircle2 className="h-10 w-10 text-[var(--success)]" />
             <p className="text-base font-semibold text-[var(--text)]">{result.added.toLocaleString()} added</p>
             <p className="text-sm text-[var(--text-muted)]">
-              {result.merged ? `${result.merged} merged into people you had · ` : ""}
-              {result.skipped ? `${result.skipped} already there, skipped · ` : ""}
-              {result.already ? `${result.already} were already in from the first try · ` : ""}
-              {result.photosLeftOut ? `${result.photosLeftOut} photos left out to keep the file small · ` : ""}
-              Look under Groups → Find duplicates for anything that still looks doubled.
+              {[
+                result.merged ? `${result.merged} joined with people you had` : "",
+                result.skipped ? `${result.skipped} left out, you had them` : "",
+                result.already ? `${result.already} were in from the first try` : "",
+                result.photosLeftOut ? `${result.photosLeftOut} photos left out to keep the file small` : "",
+              ]
+                .filter(Boolean)
+                .join(". ")}
             </p>
+            {onDuplicates && matches.nameOnly > 0 && (
+              <ItemButton variant="secondary" onClick={onDuplicates}>
+                Look for people who are here twice
+              </ItemButton>
+            )}
           </div>
         ) : !parsed ? (
           <>
@@ -273,17 +288,17 @@ export function ImportSheet({ item, open, onClose }: { item: Handle; open: boole
             />
             <div className="grid grid-cols-1 gap-2 text-xs text-[var(--text-muted)] sm:grid-cols-3">
               <p>
-                <strong className="text-[var(--text)]">Google:</strong> contacts.google.com → Export → vCard or Google CSV.
+                <strong className="text-[var(--text)]">Google:</strong> open contacts.google.com, choose Export, then vCard.
               </p>
               <p>
-                <strong className="text-[var(--text)]">iPhone / iCloud:</strong> icloud.com/contacts → select all → Export vCard.
+                <strong className="text-[var(--text)]">iPhone:</strong> in Contacts, open Lists, hold a list, choose Export. Or use icloud.com/contacts.
               </p>
               <p>
-                <strong className="text-[var(--text)]">Outlook:</strong> People → Manage → Export contacts (CSV).
+                <strong className="text-[var(--text)]">Outlook:</strong> open People, choose Manage, then Export contacts.
               </p>
             </div>
             <p className="text-xs text-[var(--text-muted)]">
-              This is a copy — there's no phone sync or CardDAV yet, so changes here don't reach your phone. Export a vCard to take people back.
+              This makes a copy. Your phone’s own contacts stay as they are, and a change here doesn’t reach them.
             </p>
           </>
         ) : (
@@ -294,7 +309,7 @@ export function ImportSheet({ item, open, onClose }: { item: Handle; open: boole
               </p>
               <p className="text-xs text-[var(--text-muted)]">
                 {source}
-                {skipped ? ` · ${skipped} empty rows left out` : ""}
+                {skipped ? `, ${skipped} empty rows left out` : ""}
               </p>
               {parsed.length > 0 && (
                 <p className="mt-2 line-clamp-2 text-sm text-[var(--text-muted)]">
@@ -304,7 +319,7 @@ export function ImportSheet({ item, open, onClose }: { item: Handle; open: boole
               )}
             </div>
             {csvText !== null && dateOrder === "ambiguous" && (
-              <Field label="Dates like 04/05/1990 in this file mean…" hint="Every date in the file could be read either way — pick how your old app wrote them.">
+              <Field label="Dates like 04/05/1990 in this file mean…" hint="Every date in the file could be read either way. Pick how your old app wrote them.">
                 <Segmented<"dmy" | "mdy">
                   value={dayFirst ? "dmy" : "mdy"}
                   onChange={(v) => readCsv(csvText, fileName, v === "dmy")}
@@ -316,13 +331,13 @@ export function ImportSheet({ item, open, onClose }: { item: Handle; open: boole
               </Field>
             )}
             <Field
-              label="People you might already have"
+              label="People you already have"
               hint={
                 <>
                   {matches.strong
-                    ? `${matches.strong.toLocaleString()} share an email, a full phone number or a card ID with someone in your contacts.`
-                    : "Nobody shares an email, phone number or card ID with your contacts."}
-                  {matches.nameOnly ? ` ${matches.nameOnly.toLocaleString()} only share a name — they're added as new people (check them in Find duplicates).` : ""}
+                    ? `${matches.strong.toLocaleString()} have the same email or phone number as somebody you have.`
+                    : "Nobody has the same email or phone number as somebody you have."}
+                  {matches.nameOnly ? ` ${matches.nameOnly.toLocaleString()} only share a name — they're added as new people.` : ""}
                 </>
               }
             >
@@ -331,8 +346,8 @@ export function ImportSheet({ item, open, onClose }: { item: Handle; open: boole
                 onChange={setMode}
                 options={[
                   { value: "add", label: "Add as new" },
-                  { value: "merge", label: "Merge in" },
-                  { value: "skip", label: "Skip them" },
+                  { value: "merge", label: "Join them" },
+                  { value: "skip", label: "Leave out" },
                 ]}
               />
             </Field>

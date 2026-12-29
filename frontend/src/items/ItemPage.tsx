@@ -8,6 +8,7 @@ import {
   Download,
   History,
   Loader2,
+  MessagesSquare,
   MoreHorizontal,
   Pencil,
   Share2,
@@ -23,11 +24,15 @@ import { filesApi } from "@/api/files";
 import { downloadAuthed, extractError } from "@/components/files/helpers";
 import { ShareGrantsModal } from "@/components/files/ShareGrantsModal";
 import { VersionHistoryPanel } from "@/components/files/VersionHistoryPanel";
+import { useAskPage } from "@/components/ask/context";
+import { ask as askPanel, onAskChanged, useAsk } from "@/components/ask/state";
 import { ErrorState } from "@/components/shared/Callout";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { usePopoverDismiss } from "@/hooks/usePopoverDismiss";
 import { BoardButton } from "@/components/frame/BoardButton";
-import { useInFrame, useOwnBar } from "@/components/frame/dockState";
+import { useInFrame } from "@/components/frame/dockState";
+import { Button } from "@/components/shared/Button";
+import { IconButton } from "@/components/shared/IconButton";
 import { useBottomBarInset } from "@/components/shared/ToastViewport";
 import { toast } from "@/store/toastStore";
 import { SkeletonRows } from "@/components/shared/Skeleton";
@@ -37,7 +42,8 @@ import { cn } from "@/utils/cn";
 
 import { itemsApi, loadItemDoc, type ItemDoc } from "./api";
 import { isOffline } from "./offlineStore";
-import { ItemAiPanel } from "./ItemAiPanel";
+import { askItem } from "./ask";
+import { OldQuestions, useOldQuestions } from "./OldQuestions";
 import { itemIcon, loadModule } from "./registry";
 import type { ItemModule } from "./types";
 import { useItem, type ItemHandle } from "./useItem";
@@ -46,15 +52,13 @@ import { useAuthStore } from "@/store/authStore";
 import { useRecordOpen } from "@/hooks/useRecordOpen";
 import "./ui/items.css";
 
-const AI_OPEN_KEY = "promptly.items.aiOpen";
-
 /**
- * ``/files/item/:fileId`` — an Item Store file opened as its app.
+ * ``/files/item/:fileId`` — an app's file opened as its app.
  *
  * The shell is the same for every kind: header (back, icon, name you can
  * rename, save state, the kind's quick action, Ask, ⋯ for share / history /
- * download / undo), the kind's **tabs**, and the **AI panel** — a side
- * panel on desktop, the last tab ("Ask") on a phone. The kind module
+ * download / undo) and the kind's **tabs**. Ask is Promptly's one panel
+ * (``components/ask``), which this page tells what is open. The kind module
  * supplies only its tab views.
  */
 export function ItemPage({ standalone = false }: { standalone?: boolean } = {}) {
@@ -101,8 +105,6 @@ export function ItemPage({ standalone = false }: { standalone?: boolean } = {}) 
 
 function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: ItemModule | null; standalone: boolean }) {
   const isPhone = useIsMobile();
-  // Below this the assistant floats over the item instead of taking a column.
-  const narrowDesktop = useIsMobile(1180);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -110,21 +112,13 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
   const spec = doc.spec;
   const tabs = module?.tabs ?? [];
   const tabParam = params.get("tab");
-  const [tab, setTabState] = useState<string>(() => (tabParam && (tabs.some((t) => t.id === tabParam) || tabParam === "ask") ? tabParam : tabs[0]?.id ?? "ask"));
-  const [aiOpen, setAiOpen] = useState<boolean>(() => {
-    // Closed until asked for, and remembered app by app: opening it in
-    // Budget doesn't open it in Recipes.
-    try {
-      return localStorage.getItem(`${AI_OPEN_KEY}.${doc.kind}`) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const [pending, setPending] = useState<{ text: string; send: boolean } | null>(null);
+  const [tab, setTabState] = useState<string>(() => (tabParam && tabs.some((t) => t.id === tabParam) ? tabParam : tabs[0]?.id ?? ""));
   const [title, setTitle] = useState(doc.title);
   const [menu, setMenu] = useState(false);
   const [share, setShare] = useState(false);
   const [history, setHistory] = useState(false);
+  const [oldOnes, setOldOnes] = useState(false);
+  const hasOld = useOldQuestions(doc.file_id, menu || !!module?.bare).length > 0;
   const [starred, setStarred] = useState(doc.starred);
   const menuRef = useRef<HTMLDivElement>(null);
   usePopoverDismiss(menu, menuRef, () => setMenu(false));
@@ -147,35 +141,31 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabsReady]);
 
-  // Arrived by a link that asks for the assistant (the widget's "Log food"):
-  // the box is ready to type in.
-  const [cameToAsk] = useState(() => tabParam === "ask");
+  // Ask is the same panel everywhere; it only needs to know what is open.
+  useAskPage(askItem({ file_id: doc.file_id, kind: doc.kind, title }));
+  const asking = useAsk((s) => s.open);
+  const ask = useCallback((text: string, opts?: { send?: boolean }) => askPanel({ text, send: opts?.send !== false }), []);
 
-  // On desktop "Ask" isn't a tab — open the side panel, and fall back to the first tab.
+  // Arrived by a link that wants to ask (the widget's "Log food"): the box
+  // is there, ready to type in.
   useEffect(() => {
-    if (!isPhone && tab === "ask" && tabs[0]) {
-      setTabState(tabs[0].id);
-      setAiOpen(true);
-    }
-  }, [isPhone, tab, tabs]);
-
-  const toggleAi = (open: boolean) => {
-    setAiOpen(open);
-    try {
-      localStorage.setItem(`${AI_OPEN_KEY}.${doc.kind}`, open ? "1" : "0");
-    } catch {
-      /* private mode */
-    }
-  };
-
-  const ask = useCallback(
-    (prompt: string, opts?: { send?: boolean }) => {
-      setPending({ text: prompt, send: opts?.send !== false });
-      if (isPhone) setTab("ask");
-      else toggleAi(true);
-    },
+    if (tabParam !== "ask") return;
+    askPanel({ send: false });
+    const p = new URLSearchParams(params);
+    p.delete("tab");
+    setParams(p, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isPhone, setTab],
+  }, [tabParam]);
+
+  // What Ask changed in this file is on screen at once.
+  const refresh = useRef(item.refresh);
+  refresh.current = item.refresh;
+  useEffect(
+    () =>
+      onAskChanged((c) => {
+        if (!c.item || c.item === doc.file_id) void refresh.current();
+      }),
+    [doc.file_id],
   );
 
   const rename = async (to = title) => {
@@ -228,7 +218,6 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
 
   // A view with its own top gets what this header would have had.
   const bare = !!module?.bare;
-  const asking = isPhone ? tab === "ask" : aiOpen;
   const named = title.trim() || doc.title;
   const shell = useMemo(() => {
     if (!bare) return undefined;
@@ -242,13 +231,14 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
         onSelect: () => void promptText({ title: "Rename", initialValue: named, confirmLabel: "Rename" }).then((t) => void (t && rename(t))),
       },
       { icon: History, label: "Earlier versions", onSelect: () => setHistory(true) },
+      hasOld && { icon: MessagesSquare, label: "Earlier questions", onSelect: () => setOldOnes(true) },
       standalone
         ? { icon: ExternalLink, label: "Open in Promptly", onSelect: () => void window.open(`/files/item/${doc.file_id}`, "_blank", "noopener") }
         : { icon: AppWindow, label: "Install as an app", onSelect: () => navigate(`/app/${doc.file_id}/`) },
     ];
-    return { menu, asking, toggleAsk: () => (isPhone ? setTab("ask") : toggleAi(!aiOpen)) };
+    return { menu, asking, toggleAsk: () => (asking ? useAsk.getState().setOpen(false) : askPanel()) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bare, item, doc, starred, named, standalone, asking, isPhone, aiOpen, setTab]);
+  }, [bare, item, doc, starred, named, standalone, asking, hasOld]);
 
   const viewProps = useMemo(
     () => ({ item, isPhone, ask, goTo: setTab, doc: named === doc.title ? doc : { ...doc, title: named }, shell }),
@@ -274,20 +264,15 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
     </Suspense>
   ) : null;
 
-  const showAskTab = isPhone && spec;
-  const shown = isPhone && tab === "ask" ? "ask" : active?.id;
-  const phoneTabs = [...tabs.map((t) => ({ id: t.id, label: t.label, icon: t.icon })), ...(showAskTab ? [{ id: "ask", label: "Ask", icon: Sparkles }] : [])];
+  const shown = active?.id;
 
   // In a window of its own a phone has the parts as a bar at the bottom. In
   // Promptly Promptly's own bar is there, and they are under the head.
   const inFrame = useInFrame();
-  const phoneBar = isPhone && !bare && !inFrame && !onboarding && phoneTabs.length > 1;
-  const strip = inFrame && isPhone ? phoneTabs : tabs;
+  const phoneBar = isPhone && !bare && !inFrame && !onboarding && tabs.length > 1;
   const fromFiles = window.location.pathname.startsWith("/files/");
   // Toasts sit above the phone tab bar, not on top of it.
   useBottomBarInset(64, phoneBar);
-  // Asking has a box to write in at the bottom.
-  useOwnBar(isPhone && tab === "ask" && !!spec);
   // Promptly's frame has the page's <main> already.
   const Main = inFrame ? "div" : "main";
 
@@ -345,20 +330,11 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
             {primary.label}
           </button>
         )}
-        {!isPhone && spec && (
-          <button
-            type="button"
-            onClick={() => toggleAi(!aiOpen)}
-            aria-pressed={aiOpen}
-            className={cn(
-              "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-sm font-medium transition",
-              aiOpen
-                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
-                : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]",
-            )}
-          >
-            <Sparkles className="h-4 w-4 text-[var(--item-accent)]" /> Ask AI
-          </button>
+        {spec && isPhone && <IconButton label="Ask" icon={Sparkles} active={asking} onClick={() => askPanel()} />}
+        {spec && !isPhone && (
+          <Button variant="ghost" leftIcon={<Sparkles className="h-4 w-4" />} aria-pressed={asking} onClick={() => (asking ? useAsk.getState().setOpen(false) : askPanel())}>
+            Ask
+          </Button>
         )}
         <div className="relative" ref={menuRef}>
           <button
@@ -378,6 +354,7 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
               )}
               {doc.is_owner && <MenuItem icon={Share2} label="Share" onClick={() => { setShare(true); setMenu(false); }} />}
               {doc.is_owner && <MenuItem icon={Star} label={starred ? "Unstar" : "Star"} onClick={() => { void toggleStar(); setMenu(false); }} />}
+              {hasOld && <MenuItem icon={MessagesSquare} label="Earlier questions" onClick={() => { setOldOnes(true); setMenu(false); }} />}
               <MenuItem icon={History} label="Version history" onClick={() => { setHistory(true); setMenu(false); }} />
               {standalone ? (
                 <MenuItem
@@ -413,9 +390,9 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
 
       <FileBanners doc={doc} item={item} />
 
-      {!bare && !phoneBar && strip.length > 1 && !onboarding && (
+      {!bare && !phoneBar && tabs.length > 1 && !onboarding && (
         <nav aria-label={`${spec?.name ?? "Item"} sections`} className="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--border)] px-2 [scrollbar-width:none] md:px-4">
-          {strip.map((t) => (
+          {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -434,54 +411,16 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
         </nav>
       )}
 
-      {/* Body + AI panel */}
       <div className="relative flex min-h-0 flex-1">
         <Main
           className={cn(
             "min-w-0 flex-1",
             bare ? "overflow-hidden" : "overflow-y-auto",
             phoneBar && "pb-[calc(64px+env(safe-area-inset-bottom,0px))]",
-            isPhone && tab === "ask" && "hidden",
           )}
         >
           {body}
         </Main>
-        {isPhone && tab === "ask" && spec && (
-          // min-w-0: a long link or table in an answer must not widen the page
-          // past the screen (it pushed the tab bar off the side).
-          <div className={cn("min-h-0 min-w-0 flex-1", phoneBar && "pb-[calc(64px+env(safe-area-inset-bottom,0px))]")}>
-            <ItemAiPanel
-              item={item}
-              spec={spec}
-              pendingPrompt={pending}
-              onPendingTaken={() => setPending(null)}
-              variant="tab"
-              focusOnOpen={cameToAsk}
-              // During first-run setup there's no tab bar to get back with, and a
-              // view with its own top has none at all.
-              onClose={onboarding || bare ? () => setTab(tabs[0]?.id ?? "ask") : undefined}
-            />
-          </div>
-        )}
-        {!isPhone && aiOpen && spec && (
-          <aside
-            className={cn(
-              "w-[380px] shrink-0 xl:w-[420px]",
-              narrowDesktop && "absolute bottom-0 right-0 top-0 z-30 shadow-[var(--shadow-lg)]",
-            )}
-            aria-label="Assistant"
-          >
-            <ItemAiPanel
-              item={item}
-              spec={spec}
-              pendingPrompt={pending}
-              onPendingTaken={() => setPending(null)}
-              onClose={() => toggleAi(false)}
-              variant="side"
-              focusOnOpen={cameToAsk}
-            />
-          </aside>
-        )}
       </div>
 
       {/* Phone tab bar */}
@@ -490,7 +429,7 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
           aria-label={`${spec?.name ?? "Item"} sections`}
           className="fixed inset-x-0 bottom-0 z-40 flex border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_92%,transparent)] pb-safe backdrop-blur"
         >
-          {phoneTabs.map((t) => {
+          {tabs.map((t) => {
             const on = t.id === shown;
             return (
               <button
@@ -516,6 +455,7 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
         resource={share ? { type: "file", id: doc.file_id, name: doc.filename, supports_edit: true } : null}
         onClose={() => setShare(false)}
       />
+      <OldQuestions fileId={doc.file_id} name={spec?.name ?? doc.title} open={oldOnes} onClose={() => setOldOnes(false)} />
       {history && (
         <VersionHistoryPanel
           fileId={doc.file_id}

@@ -1,5 +1,3 @@
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import {
   AlarmClock, Archive, ArrowLeft, CalendarPlus, Check, CheckCheck, CheckSquare, ChevronDown, ChevronUp, Forward, Inbox, ListFilter, Loader2, Mail, MailOpen, Paperclip, Pen, Plus, Reply, ReplyAll, Search, Send, Settings, Share2, Sparkles, Star, Tag, Trash2, UserPlus, X, type LucideIcon,
@@ -10,7 +8,6 @@ import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import { ShareWaysSheet } from "@/components/share/ShareWaysSheet";
 import { sendInRooms } from "@/rooms/incomingShare";
 
-import { ModelSelector } from "@/components/chat/ModelSelector";
 import { ContextMenu, type ContextMenuItem } from "@/components/files/ContextMenu";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { useBottomBarInset } from "@/components/shared/ToastViewport";
@@ -18,11 +15,11 @@ import { prefersReducedMotion } from "@/components/shared/usePresence";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAuthStore } from "@/store/authStore";
 import { BoardButton } from "@/components/frame/BoardButton";
-import { useInFrame, useOwnAsk, useOwnBar } from "@/components/frame/dockState";
+import { useAskPage } from "@/components/ask/context";
+import { useInFrame } from "@/components/frame/dockState";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { Sheet as SharedSheet } from "@/items/ui";
 import "@/items/ui/items.css";
-import { useSelectedModel } from "@/store/modelStore";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
@@ -180,12 +177,9 @@ export function MailApp() {
   const undoToast = useRef<string | null>(null);
   // Archived or binned and still inside the undo time: one run, one notice.
   const away = useRef<{ action: "archive" | "trash"; rows: Open[]; last: Open[]; timer: number; shown: string } | null>(null);
-  // Notices sit above the Ask bar (and the folders bar under it on the
-  // list) on a phone, not over them.
+  // Notices sit above the folders bar on a phone, not over it.
   const inFrame = useInFrame();
-  useBottomBarInset(open || inFrame ? 60 : 116, isMobile);
-  useOwnBar(isMobile && accounts.length > 0);
-  useOwnAsk(accounts.length > 0);
+  useBottomBarInset(56, isMobile && !open && !inFrame);
   // Moves still inside their undo time, by conversation: call one to send it now.
   const waiting = useRef(new Map<string, (closing?: boolean) => void>());
   const [prefill, setPrefill] = useState<string | null>(null);
@@ -1147,7 +1141,7 @@ export function MailApp() {
     )
   );
 
-  // What you're writing. On a computer it's docked along the bottom, above the Ask bar,
+  // What you're writing. On a computer it's docked along the bottom,
   // so the mail behind it stays in reach. On a phone the open one covers the screen.
   const docked = drafts.filter((d) => !inPlace(d));
   const minimisedDrafts = docked.filter((d) => d.id !== dockActive);
@@ -1189,7 +1183,6 @@ export function MailApp() {
         )}
         {!isMobile && dock}
       </div>
-      <AskBar open={open} accounts={accounts} viewing={view.account} compactModel={isMobile} />
       {isMobile && !open && !inFrame && folderBar}
       {isMobile && dock}
       <SharedSheet open={help} onClose={() => setHelp(false)} title="Keyboard shortcuts" size="sm">
@@ -1453,6 +1446,11 @@ function ConversationPane({ open, showBack, panel, labels, mine, prefill, onPref
     refetchInterval: (q) => (q.state.data?.messages.some((m) => m.outgoing && m.outgoing.status !== "failed") ? 3000 : false),
   });
   const aliasInfo = useThreadAliases(open.account_id, open.key);
+  useAskPage({
+    app: "mail",
+    open: { name: data?.subject || "This email", ref: { kind: "mail", id: idOf(open) } },
+    ideas: ["What do they want from me?", "Write a friendly reply", "Put this in my calendar"],
+  });
   const marked = useRef(false);
   useEffect(() => {
     if (!data || marked.current || data.messages.every((m) => m.seen)) return;
@@ -1870,116 +1868,5 @@ function MessageCard({ message, people, own, startOpen, onReply, onForward, repl
       )}
       {viewing !== null && <AttachmentViewer messageId={message.id} attachments={message.attachments} start={viewing} saved={files.saved} saving={files.saving} onSave={(part) => void files.save(part)} onClose={() => setViewing(null)} />}
     </article>
-  );
-}
-
-/** One question in the Ask conversation; no answer yet while it's being read. */
-type AskTurnShown = { q: string; a?: string; read?: number; hint?: string };
-
-/** Always there, never in the way. It knows which conversation you've got open,
- *  and says which model will read your mail before you press anything. */
-function AskBar({ open, accounts, viewing, compactModel }: { open: Open | null; accounts: MailAccount[]; viewing?: string; compactModel: boolean }) {
-  const selected = useSelectedModel();
-  const [question, setQuestion] = useState("");
-  // This conversation with the assistant: every question and answer stays on
-  // screen; the last few go back with a follow-up ("and the Nelly?") so it makes
-  // sense. Starts again when you close it or open another email.
-  const [turns, setTurns] = useState<AskTurnShown[]>([]);
-  const thread = useRef<HTMLDivElement | null>(null);
-  useEffect(() => { thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: "smooth" }); }, [turns]);
-  const [busy, setBusy] = useState(false);
-  // Follows the mailbox you're looking at, until you choose otherwise.
-  const [scope, setScope] = useState<string | undefined>(viewing);
-  const [choosing, setChoosing] = useState(false);
-  useEffect(() => setScope(viewing), [viewing]);
-  useEffect(() => setTurns([]), [open?.key, scope]);
-  const scoped = accounts.find((a) => a.id === scope);
-  const canScope = accounts.length > 1 && !open;
-
-  const ask = async () => {
-    const q = question.trim();
-    if (!q || busy) return;
-    if (!selected) return toast.error("Pick a model first.");
-    setBusy(true);
-    const history = turns.filter((t) => t.a !== undefined).slice(-4).map((t) => ({ q: t.q, a: t.a as string }));
-    setTurns((all) => [...all, { q }]);
-    setQuestion("");
-    try {
-      const got = await mailApi.ask({ question: q, provider_id: selected.provider_id, model_id: selected.model_id, account_id: open?.account_id ?? scoped?.id, thread_key: open?.key, history });
-      setTurns((all) => all.map((t, i) => (i === all.length - 1 ? { q, a: got.answer, read: got.read, hint: got.hint } : t)));
-    } catch (e) {
-      // Put the question back so it isn't lost.
-      setTurns((all) => all.slice(0, -1));
-      setQuestion(q);
-      toast.error(apiErrorMessage(e, "Couldn't get an answer."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-      {turns.length > 0 && (
-        <div className="relative mx-auto mb-2 max-w-3xl rounded-xl bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-sm text-[var(--text)]">
-          <button type="button" onClick={() => setTurns([])} aria-label="Close this conversation" title="Close" className="absolute right-2 top-2 z-10 rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--hover)]"><X className="h-4 w-4" /></button>
-          <div ref={thread} className="promptly-scroll flex max-h-[min(55vh,32rem)] flex-col gap-3 overflow-y-auto p-3 pr-9" aria-live="polite">
-            {turns.map((t, i) => (
-              <div key={i} className="flex flex-col gap-1.5">
-                <p className="ml-8 self-end whitespace-pre-wrap rounded-2xl rounded-br-md bg-[var(--surface-2)] px-3 py-1.5">{t.q}</p>
-                {t.a === undefined ? (
-                  <p className="flex items-center gap-2 text-xs text-[var(--text-muted)]"><Loader2 className="h-3.5 w-3.5 animate-spin" />Reading your mail…</p>
-                ) : (
-                  <>
-                    <div className="prose prose-sm max-w-none break-words text-[var(--text)] dark:prose-invert prose-p:my-1 prose-ul:my-1 prose-ol:my-1 prose-li:my-0.5 prose-strong:text-[var(--text)] prose-a:text-[var(--accent-text)]">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ node: _n, children, ...p }) => <a {...p} target="_blank" rel="noopener noreferrer">{children}</a> }}>{t.a}</ReactMarkdown>
-                    </div>
-                    <p className="text-xs text-[var(--text-muted)]">From {t.read} {t.read === 1 ? "email" : "emails"}. AI can get things wrong, so check anything important.</p>
-                    {t.hint && <p className="text-xs text-[var(--text-muted)]">{t.hint}</p>}
-                  </>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-      <div className="mx-auto flex max-w-3xl items-center gap-2">
-        {canScope && (
-          <div className="relative shrink-0">
-            <button type="button" onClick={() => setChoosing((v) => !v)} aria-haspopup="menu" aria-expanded={choosing} aria-label={`Asking about ${scoped?.email ?? "all mailboxes"}. Change`} title="Which mailbox to ask about" className="inline-flex h-10 max-w-[10rem] items-center gap-1.5 rounded-xl bg-[var(--hover)] px-3 text-xs text-[var(--text)]">
-              {scoped && <span style={{ backgroundColor: scoped.color }} className="h-2 w-2 shrink-0 rounded-full" />}
-              <span className="min-w-0 truncate">{scoped?.email ?? "All mailboxes"}</span>
-              <ChevronUp className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform ${choosing ? "rotate-180" : ""}`} />
-            </button>
-            {choosing && (
-              <>
-                <div className="fixed inset-0 z-30" onClick={() => setChoosing(false)} />
-                <div role="menu" className="promptly-scroll absolute bottom-full left-0 z-40 mb-1 max-h-72 w-64 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 shadow-xl">
-                  <p className="px-2.5 py-1 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">Ask about</p>
-                  {[undefined, ...accounts].map((a) => (
-                    <button key={a?.id ?? "all"} type="button" role="menuitemradio" aria-checked={scope === a?.id} onClick={() => { setScope(a?.id); setChoosing(false); }} className="flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)]">
-                      {a && <span style={{ backgroundColor: a.color }} className="h-2.5 w-2.5 shrink-0 rounded-full" />}
-                      <span className="min-w-0 flex-1 truncate">{a?.email ?? "All mailboxes"}</span>
-                      {scope === a?.id && <Check className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        )}
-        <div className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl bg-[var(--hover)] px-3">
-          {busy ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--accent-text)]" /> : <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />}
-          <input
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") void ask(); }}
-            placeholder={open ? "Ask about this conversation…" : scoped ? `Ask about ${scoped.email}…` : "Ask about your mail…"}
-            aria-label="Ask about your mail"
-            className="min-w-0 flex-1 bg-transparent text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
-          />
-        </div>
-        <ModelSelector compact={compactModel} upward />
-      </div>
-    </div>
   );
 }

@@ -411,7 +411,7 @@ export function VisitReport({ item, onClose, ask }: { item: ItemHandle<HealthDat
                 ask(`Prepare a one-page summary of ${from} to ${to} for my next visit (doctor_visit_summary), and suggest questions to add to it.`);
               }}
             >
-              Ask the assistant for questions to bring
+              Ask for questions to bring
             </ItemButton>
           )}
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 md:p-6">{model ? <Report model={model} title={title} /> : null}</div>

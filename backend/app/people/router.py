@@ -3,7 +3,7 @@
     GET /api/people/u/{user_id}                   a Promptly account
     GET /api/people/c/{file_id}/{contact_id}      a contact (in a Contacts file you can read)
     GET /api/people/p/{person_id}                 one of your Photos people
-    GET /api/people/search?q=                     the people picker: accounts, your contacts and faces
+    GET /api/people/search?q=                     the people picker: accounts, your contacts and faces (``home=1``: who lives here)
 
 All three page addresses resolve to the same merged person and the same
 answer. Everything is the viewer's view: their contacts and Photos people,
@@ -24,7 +24,8 @@ from app.auth.deps import get_current_user
 from app.auth.models import User
 from app.database import get_db
 
-from .directory import Person, complete, directory, photo_people
+from .directory import Person, ask_about, complete, directory, photo_people
+from .home import home_ids
 
 router = APIRouter()
 
@@ -67,11 +68,12 @@ async def _by_user(db: AsyncSession, viewer: User, user_id: uuid.UUID) -> Person
 async def _by_contact(db: AsyncSession, viewer: User, file_id: uuid.UUID, contact_id: str) -> Person:
     from app.items import service as items
 
+    from .house import find
+
     try:
-        _row, doc, _access = await items.load(db, viewer, file_id)
+        c = await find(db, viewer, file_id, contact_id)
     except items.ItemNotFound:
         raise _not_found()
-    c = next((c for c in (doc.data or {}).get("contacts", []) if c.get("id") == contact_id), None) if doc.kind == "contacts" else None
     if c is None:
         raise _not_found()
     return await complete(db, viewer, Person(file_id=file_id, contact=c))
@@ -80,6 +82,8 @@ async def _by_contact(db: AsyncSession, viewer: User, file_id: uuid.UUID, contac
 async def _by_photo_person(db: AsyncSession, viewer: User, person_id: uuid.UUID) -> Person:
     from app.items import service as items
 
+    from .house import find
+
     rows = await photo_people(db, viewer, "p.id = :pid", pid=person_id)
     if not rows:
         raise _not_found()
@@ -87,8 +91,7 @@ async def _by_photo_person(db: AsyncSession, viewer: User, person_id: uuid.UUID)
     p = Person(person_id=r.id, person_name=r.name, cover=r.cover, label=r.label or None)
     if r.contact_file_id and r.contact_id:
         try:
-            _row, doc, _access = await items.load(db, viewer, r.contact_file_id)
-            p.contact = next((c for c in (doc.data or {}).get("contacts", []) if c.get("id") == r.contact_id), None)
+            p.contact = await find(db, viewer, r.contact_file_id, r.contact_id)
             p.file_id = r.contact_file_id if p.contact else None
         except items.ItemNotFound:
             pass
@@ -108,6 +111,7 @@ def _contact_out(db_file_id: uuid.UUID, c: dict, can_edit: bool) -> dict:
         "contact_id": c.get("id"),
         "name": None,
         "nickname": c.get("nickname") or "",
+        "house_id": c.get("house_id") or None,
         "company": c.get("company") or "",
         "title": c.get("title") or "",
         "phones": [{"label": x.get("label") or "", "value": x.get("value") or ""} for x in c.get("phones", []) if x.get("value")],
@@ -233,6 +237,7 @@ async def _page(db: AsyncSession, viewer: User, p: Person) -> dict[str, Any]:
     from app.items import service as items
 
     is_me = p.user is not None and p.user.id == viewer.id
+    maybe = await ask_about(db, viewer, p)
     contact = None
     if p.contact is not None and p.file_id is not None:
         try:
@@ -247,6 +252,8 @@ async def _page(db: AsyncSession, viewer: User, p: Person) -> dict[str, Any]:
         "label": p.label,
         "match": p.match,
         "user": _user_out(p.user) if p.user else None,
+        # "Is this the same Chris?": asked once on the page, never assumed.
+        "maybe": _user_out(maybe) if maybe else None,
         "face": _crop(p.cover, viewer),
         "contact": contact,
         "photo_person_id": str(p.person_id) if p.person_id else None,
@@ -460,6 +467,7 @@ async def host(db: AsyncSession = Depends(get_db), viewer: User = Depends(get_cu
 async def search(
     q: str = Query(default="", max_length=80),
     details: bool = Query(default=False),
+    home: bool = Query(default=False),
     db: AsyncSession = Depends(get_db),
     viewer: User = Depends(get_current_user),
 ) -> dict:
@@ -470,8 +478,13 @@ async def search(
     faces without an account come last, marked not on Promptly
     (``user`` null). ``details``: each row's ``contact`` also carries the
     first phone, email and address on the viewer's own contact card (never
-    an account's email) — the item apps' person fields fill in from it."""
+    an account's email) — the item apps' person fields fill in from it.
+    ``home``: only who lives here (``home.py``), for a viewer who does too."""
     term = q.strip().lower()
+    among = await home_ids(db) if home else None
+    if among is not None and viewer.id not in among:
+        return {"people": []}
+    here = [User.id.in_(among)] if among is not None else []
     people = await directory(db, viewer)
     seen: set[uuid.UUID] = set()
     on: list[dict] = []
@@ -479,11 +492,11 @@ async def search(
 
     def take(p: Person) -> None:
         if p.user is not None:
-            if p.user.id in seen or p.user.id == viewer.id:
+            if p.user.id in seen or p.user.id == viewer.id or (among is not None and p.user.id not in among):
                 return
             seen.add(p.user.id)
             on.append(_row(p, viewer, details))
-        elif term:
+        elif term and among is None:
             off.append(_row(p, viewer, details))
 
     mine = [p for p in people if (not term or _hits(p, term))]
@@ -493,7 +506,7 @@ async def search(
     if not term:
         ids = await _known_ids(db, viewer) - seen
         if ids:
-            rows = (await db.execute(select(User).where(User.id.in_(ids), User.disabled.is_(False)).order_by(User.username).limit(MAX_RESULTS))).scalars()
+            rows = (await db.execute(select(User).where(User.id.in_(ids), User.disabled.is_(False), *here).order_by(User.username).limit(MAX_RESULTS))).scalars()
             for u in rows:
                 take(Person(user=u))
         # Onboarding: someone new knows nobody yet, so a blank picker was
@@ -503,7 +516,7 @@ async def search(
             rows = (
                 await db.execute(
                     select(User)
-                    .where(User.disabled.is_(False), User.id.notin_(seen | {viewer.id}))
+                    .where(User.disabled.is_(False), User.id.notin_(seen | {viewer.id}), *here)
                     .order_by(func.lower(User.username))
                     .limit(EVERYONE_LIMIT - len(on))
                 )
@@ -518,6 +531,7 @@ async def search(
                 .where(
                     User.disabled.is_(False),
                     User.id != viewer.id,
+                    *here,
                     or_(User.username.ilike(f"%{esc}%", escape="\\"), User.email.ilike(f"%{esc}%", escape="\\")),
                 )
                 .order_by(User.username)

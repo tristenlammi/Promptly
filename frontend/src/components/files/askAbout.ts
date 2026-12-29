@@ -1,5 +1,5 @@
 import type { FileItem } from "@/api/files";
-import { useComposerStore } from "@/store/composerStore";
+import { ask } from "@/components/ask/state";
 import { toast } from "@/store/toastStore";
 
 /** Most files one "Ask about these" attaches — more than this stops being
@@ -7,29 +7,16 @@ import { toast } from "@/store/toastStore";
 export const ASK_MAX_FILES = 10;
 
 /**
- * "Ask about this" (Part C §6, P0 + P1): start a new chat with these files
- * attached — your own, shared with you, or in a workspace you're in (the
- * chat resolves them by access, WP-3.5). ``text`` pre-fills the question
- * ("Summarize this file.").
+ * "Ask about this": these files go along in the Ask panel — your own, shared
+ * with you, or in a workspace you're in (the chat resolves them by access).
+ * With ``text`` it is asked at once ("Summarize this file.").
  */
-export function askAboutFiles(
-  files: Pick<FileItem, "id" | "filename" | "mime_type" | "size_bytes">[],
-  navigate: (to: string) => void,
-  text = ""
-): void {
+export function askAboutFiles(files: Pick<FileItem, "id" | "filename" | "mime_type" | "size_bytes">[], text = ""): void {
   if (files.length === 0) return;
-  const picked = files.slice(0, ASK_MAX_FILES);
-  if (files.length > ASK_MAX_FILES) {
-    toast.info(`Attached the first ${ASK_MAX_FILES} files.`);
-  }
-  useComposerStore.getState().saveDraft("__new__", {
+  if (files.length > ASK_MAX_FILES) toast.info(`Attached the first ${ASK_MAX_FILES} files.`);
+  ask({
     text,
-    attachments: picked.map((f) => ({
-      id: f.id,
-      filename: f.filename,
-      mime_type: f.mime_type,
-      size_bytes: f.size_bytes,
-    })),
+    send: !!text,
+    files: files.slice(0, ASK_MAX_FILES).map(({ id, filename, mime_type, size_bytes }) => ({ id, filename, mime_type, size_bytes })),
   });
-  navigate("/chat?new=1");
 }

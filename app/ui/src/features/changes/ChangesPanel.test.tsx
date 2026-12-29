@@ -75,12 +75,12 @@ async function finishedPagination() {
 }
 
 describe("ChangesPanel", () => {
-  it("says so when no thread is open", () => {
+  it("says so when no chat is open", () => {
     renderPanel(null);
-    expect(screen.getByText("No thread open")).toBeInTheDocument();
+    expect(screen.getByText("No chat open")).toBeInTheDocument();
   });
 
-  it("fetches the thread's summary first, then each file's patch on its own", async () => {
+  it("fetches the chat's summary first, then each file's patch on its own", async () => {
     renderPanel("t-showcase");
     await screen.findAllByText("src/components/");
     const first = turnsOf("t-showcase").find((t) => t.checkpoint_before)!;
@@ -194,7 +194,7 @@ describe("ChangesPanel", () => {
     expect(btn).toBeDisabled();
   });
 
-  it("reverts everything with one restore of the thread's first saved point, and undoes it", async () => {
+  it("reverts everything with one restore of the chat's first saved point, and undoes it", async () => {
     const user = userEvent.setup();
     await finishedPagination();
     const first = turnsOf("t-pagination").find((t) => t.checkpoint_before)!;
@@ -213,8 +213,8 @@ describe("ChangesPanel", () => {
     );
   });
 
-  it("shows the engine's sentence in the dialog when a turn is running in another thread of the same folder", async () => {
-    const sentence = "A turn is running in this folder (in this thread or another thread of the project). Stop it before going back to a saved point.";
+  it("shows the engine's sentence in the dialog when a turn is running in another chat of the same folder", async () => {
+    const sentence = "A turn is running in this folder (in this chat or another chat of the project). Stop it before going back to a saved point.";
     const user = userEvent.setup();
     await finishedPagination();
     const original = env.engine.call.bind(env.engine);

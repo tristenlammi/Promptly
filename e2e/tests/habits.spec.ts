@@ -66,6 +66,29 @@ test.describe("habits", () => {
     await expect(circle(page)).toHaveAccessibleName(/Not yet/);
   });
 
+  test("doing it together offers who lives here, and isn't there for a guest", async ({ alice: page }) => {
+    await openHabits(page);
+    await page.getByRole("button", { name: "New habit" }).first().click();
+    let add = page.getByRole("dialog", { name: "New habit" });
+    await add.getByRole("textbox").first().fill("Walk every day");
+    const asked = page.waitForRequest((r) => r.url().includes("/api/people/search") && r.url().includes("home=true"));
+    await add.getByText("With the family").click();
+    await asked;
+    await expect(add.getByText("People at home")).toBeVisible();
+
+    await page.route("**/api/auth/me", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const res = await route.fetch();
+      await route.fulfill({ response: res, json: { ...(await res.json()), lives_here: false } });
+    });
+    await openHabits(page);
+    await page.getByRole("button", { name: "New habit" }).first().click();
+    add = page.getByRole("dialog", { name: "New habit" });
+    await add.getByRole("textbox").first().fill("Walk every day");
+    await expect(add.getByRole("button", { name: "Add", exact: true })).toBeEnabled();
+    await expect(add.getByText("With the family")).toHaveCount(0);
+  });
+
   test("on a phone the first view cuts no words, the end scrolls clear of the +, and it can be used by everybody", async ({ alice: page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openHabits(page);

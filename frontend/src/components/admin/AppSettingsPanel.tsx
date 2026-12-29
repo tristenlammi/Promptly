@@ -291,7 +291,7 @@ function ChatToolLimitsCard({ settings, onSubmit, busy }: CardSubmit) {
       }
     >
       <p className="mb-4 text-xs text-[var(--text-muted)]">
-        Hard cap on how many times a single assistant reply can call the{" "}
+        Hard cap on how many times a single reply can call the{" "}
         <code className="rounded bg-black/[0.05] px-1 py-0.5 text-[11px] dark:bg-white/[0.06]">
           web_search
         </code>{" "}

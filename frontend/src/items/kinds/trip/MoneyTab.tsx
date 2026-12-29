@@ -534,7 +534,7 @@ export function MoneyTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
       <p className="flex items-center gap-2 text-sm font-medium text-[var(--text)]">
         <UserRound className="h-4 w-4 text-[var(--item-accent)]" /> Which traveller are you?
       </p>
-      <p className="text-xs text-[var(--text-muted)]">So "paid by me" (and the assistant's "I paid…") means you, on any device.</p>
+      <p className="text-xs text-[var(--text-muted)]">So "paid by me" (and “I paid…” in Ask) means you, on any device.</p>
       <div className="flex flex-wrap gap-2">
         {t.travellers.map((x) => (
           <Chip key={x.id} onClick={() => item.update((d) => claimMe(d, userId, x.id))}>
@@ -633,7 +633,7 @@ export function MoneyTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
         )}
         {item.canEdit && (
           <button type="button" className="mt-1 self-start text-xs font-medium text-[var(--item-accent)]" onClick={() => ask("Look up today's exchange rates for this trip's currencies (cite the source and date) and set them.")}>
-            Look up today's rates with the assistant
+            Look up today's rates
           </button>
         )}
       </Card>

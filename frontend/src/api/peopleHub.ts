@@ -36,6 +36,8 @@ export interface PersonContactCard {
   /** A small data URL, when the contact has its own picture. */
   photo: string | null;
   can_edit: boolean;
+  /** Their card in House, when everyone at home shares them. */
+  house_id?: string | null;
 }
 
 export interface PersonEvent {
@@ -66,7 +68,9 @@ export interface PersonPage {
   /** What they are to you ("Wife") — from Photos. */
   label: string | null;
   /** How their account was found from the contact. */
-  match: "linked" | "email" | "name" | "me" | null;
+  match: "linked" | "email" | "me" | null;
+  /** Somebody here with the same name: asked about once ("Is this the same Chris?"), never assumed. */
+  maybe?: RoomUser | null;
   user: RoomUser | null;
   /** A signed link to their face in your Photos. */
   face: string | null;
@@ -146,8 +150,8 @@ export const peopleHubApi = {
   async get(ref: PersonRef): Promise<PersonPage> {
     return (await apiClient.get<PersonPage>(`/people/${refPath(ref)}`)).data;
   },
-  async search(q: string, opts: { details?: boolean; signal?: AbortSignal } = {}): Promise<PickerPerson[]> {
-    const { data } = await apiClient.get<{ people: PickerPerson[] }>("/people/search", { params: { q, details: opts.details || undefined }, signal: opts.signal });
+  async search(q: string, opts: { details?: boolean; home?: boolean; signal?: AbortSignal } = {}): Promise<PickerPerson[]> {
+    const { data } = await apiClient.get<{ people: PickerPerson[] }>("/people/search", { params: { q, details: opts.details || undefined, home: opts.home || undefined }, signal: opts.signal });
     return data.people;
   },
   /** The people you've blocked, newest first. */

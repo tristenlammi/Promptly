@@ -1,0 +1,126 @@
+/* Ask, beside the page (AskPanel.tsx). The page's sheet ends at --ask-room. */
+.ask {
+  --edge: 14px;
+  position: fixed;
+  z-index: 30;
+  top: var(--edge);
+  right: var(--edge);
+  bottom: max(var(--edge), var(--dock-room, 0px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-md);
+  animation: ask-in var(--motion-slow) var(--ease-out);
+  transition: bottom var(--motion-base) var(--ease-out);
+}
+.ask[data-closing] { animation: ask-out var(--motion-slow) var(--ease-out) forwards; pointer-events: none; }
+.ask[data-floats] { box-shadow: 0 0 0 1px var(--border), var(--shadow-lg); }
+@keyframes ask-in { from { opacity: 0; transform: translateX(calc(100% + 14px)); } }
+@keyframes ask-out { to { opacity: 0; transform: translateX(calc(100% + 14px)); } }
+
+/* The page's side: made while the panel comes in. */
+@media (min-width: 769px) {
+  .fr-sheet:not([data-full]) { right: calc(var(--edge) + var(--ask-room, 0px)); transition: bottom var(--motion-base) var(--ease-out), right var(--motion-slow) var(--ease-out); }
+  .fr-board { right: var(--ask-room, 0px); transition: right var(--motion-slow) var(--ease-out); }
+  .fr-over { right: calc(14px + var(--ask-room, 0px)); transition: right var(--motion-slow) var(--ease-out); }
+  .ask-alone { padding-right: var(--ask-room, 0px); transition: padding-right var(--motion-slow) var(--ease-out); background: var(--ground); }
+}
+html:has(.ask[data-resizing]) :is(.fr-sheet, .fr-board, .fr-over, .ask-alone) { transition: none; }
+html:has(.ask[data-resizing]) { cursor: col-resize; user-select: none; }
+
+.ask-edge { position: absolute; z-index: 2; top: 24px; bottom: 24px; left: 0; width: 10px; cursor: col-resize; outline: none; touch-action: none; }
+.ask-edge::after { content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 40px; margin-top: -20px; border-radius: 2px; background: var(--text-muted); opacity: 0; transition: opacity var(--motion-fast); }
+.ask-edge:hover::after, .ask[data-resizing] .ask-edge::after { opacity: 0.45; }
+.ask-edge:focus-visible::after { opacity: 1; outline: 2px solid var(--ring); outline-offset: 2px; }
+
+.ask-head { position: relative; display: flex; flex: none; align-items: center; gap: 2px; height: 54px; padding: 0 9px 0 18px; }
+.ask-head h2 { flex: 1; font-size: var(--t-title); font-weight: 600; letter-spacing: -0.01em; }
+
+/* ---- What's said -------------------------------------------------------- */
+.ask .promptly-message, .ask .promptly-thinking { gap: 0; padding: 7px 18px; }
+.ask .promptly-face, .ask .promptly-who { display: none; }
+.ask .promptly-message > .promptly-face + div { max-width: 100%; }
+.ask .promptly-message.flex-row-reverse { padding-top: 12px; }
+.ask .promptly-message.flex-row-reverse > .promptly-face + div { max-width: 88%; }
+.ask .promptly-message.flex-row-reverse .promptly-prose { padding: 8px 13px; border: 0; border-radius: 16px; box-shadow: none; }
+.ask .promptly-prose { font-size: var(--t-body); overflow-wrap: anywhere; }
+/* Copying is there when it is looked for. */
+.ask .promptly-message.flex-row-reverse .promptly-acts { display: none; }
+@media (hover: hover) {
+  .ask .promptly-acts { opacity: 0; transition: opacity var(--motion-fast); }
+  .ask .promptly-message:hover .promptly-acts, .ask .promptly-acts:focus-within { opacity: 1; }
+}
+
+.ask-ideas { display: flex; flex: 1; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 8px; min-height: 0; overflow-y: auto; padding: 8px 14px 12px; }
+.ask-idea {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 8px 13px;
+  border-radius: 12px;
+  background: var(--well);
+  color: var(--text);
+  font-size: var(--t-body);
+  line-height: 1.35;
+  text-align: left;
+  outline: none;
+  transition: background-color var(--motion-fast);
+  animation: motion-rise-in var(--motion-slow) var(--ease-out) backwards;
+}
+.ask-idea:hover { background: var(--active); }
+.ask-idea:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.ask-none { max-width: 34ch; margin: auto 4px 4px; color: var(--text-muted); font-size: var(--t-body); line-height: 1.45; }
+.ask-none + * { margin: 0 4px auto; }
+
+/* ---- The box ------------------------------------------------------------ */
+.ask-foot { flex: none; padding: 6px 10px 10px; }
+.ask-see { display: inline-flex; max-width: 100%; align-items: center; gap: 7px; height: 26px; margin: 0 0 7px 2px; padding: 0 8px 0 9px; border-radius: 8px; background: var(--well); color: var(--text-muted); font-size: 12.5px; outline: none; transition: background-color var(--motion-fast), color var(--motion-fast); }
+.ask-see > svg { flex: none; }
+.ask-see > svg:first-child { width: 14px; height: 14px; }
+.ask-see > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-see > b { font-weight: 600; color: var(--text); }
+.ask-see:hover { background: var(--active); color: var(--text); }
+.ask-see:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.ask-see[data-off] { background: none; }
+.ask-put { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 8px; color: var(--text-muted); font-size: 12px; }
+.ask-put > svg { width: 12px; height: 12px; }
+.ask-put:hover { background: var(--hover); color: var(--text); }
+.ask-put:focus-visible { outline: 2px solid var(--ring); }
+.ask-closed { display: flex; gap: 8px; margin: 0 6px 9px; color: var(--text-muted); font-size: 12.5px; line-height: 1.4; }
+.ask-closed > svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
+.ask-next { display: flex; align-items: center; gap: 8px; margin: 0 6px 7px; color: var(--text-muted); font-size: 12.5px; }
+.ask-next > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-file { display: inline-flex; max-width: 100%; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 8px; background: var(--well); font-size: 12.5px; }
+.ask-file > svg { flex: none; width: 14px; height: 14px; color: var(--text-muted); }
+.ask-file > span:not(.ui-spin) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- On a phone: from the bottom ------------------------------------------ */
+.ask[data-phone] {
+  z-index: 45;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  max-height: calc(100dvh - max(10px, env(safe-area-inset-top, 0px)));
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 0 0 1px var(--border), 0 -14px 44px -12px rgba(28, 20, 14, 0.32);
+  animation-name: ask-up;
+  transition: height var(--motion-slow) var(--ease-out);
+}
+.ask[data-phone][data-closing] { animation-name: ask-down; }
+.ask[data-phone][data-resizing] { transition: none; }
+.ask[data-phone] .ask-head { height: 60px; padding-top: 8px; touch-action: none; cursor: grab; }
+.ask[data-phone] .ask-foot { padding: 6px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
+.ask[data-phone] .ask-see { height: 32px; font-size: 13.5px; }
+.ask[data-phone] .ask-idea { min-height: 44px; font-size: var(--t-read); }
+.ask[data-phone] .promptly-prose { font-size: var(--t-read); }
+.ask-grip { position: absolute; top: 7px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--border-strong); }
+@keyframes ask-up { from { transform: translateY(100%); } }
+@keyframes ask-down { to { transform: translateY(100%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ask, .ask[data-closing], .ask-idea { animation: none; }
+  .fr-sheet, .fr-board, .fr-over, .ask-alone { transition: none !important; }
+}

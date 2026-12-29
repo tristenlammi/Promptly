@@ -58,7 +58,7 @@ describe("the helper agents page", () => {
     expect(rows[0]).toHaveTextContent("test-runner");
     expect(rows[0]).toHaveTextContent("Haiku");
     expect(rows[1]).toHaveTextContent("reviewer");
-    expect(rows[1]).toHaveTextContent("Same model as the thread");
+    expect(rows[1]).toHaveTextContent("Same model as the chat");
   });
 
   it("makes a helper with its own model, for every project", async () => {
@@ -106,7 +106,7 @@ describe("the helper agents page", () => {
     await user.clear(within(form).getByLabelText("Helper name"));
     await user.type(within(form).getByLabelText("Helper name"), "tests");
     await user.click(within(form).getByRole("combobox", { name: "Model" }));
-    await user.click(await screen.findByRole("option", { name: "Same model as the thread" }));
+    await user.click(await screen.findByRole("option", { name: "Same model as the chat" }));
     await user.click(within(form).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(callsOf("agents.save")).toHaveLength(2));

@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 import type { Project } from "@/protocol";
 import { pinProject, useOrganising, useProjects, useProviders } from "@/stores";
 import { useCurrentProjectId } from "./context";
-import { dockRoom, dockUsed, setDock, useDockPrefs, useDockProjects, useProjectsShowing } from "./dockPrefs";
+import { dockRoom, dockUsed, setDock, useDockPrefs, useDockProjects, useDockRoom } from "./dockPrefs";
 import { useWindowWidth } from "./layout";
 import { href, navigate, useRoute } from "./router";
 
@@ -31,14 +31,13 @@ export function roomFor(width: number, names: boolean): number {
 
 /**
  * The way about in Projects, at the bottom: the start page, the projects, something new, the
- * box to find or ask in, plugins, and the person's own things. The same dock as on the Promptly
+ * box to ask or find in, plugins, and the person's own things. The same dock as on the Promptly
  * side. `aside`: the page has all the room, and the dock comes up from its line while the pointer
  * or the keyboard is there.
  */
 export function Dock({ aside }: { aside: boolean }) {
   const { names, stay, offer } = useDockPrefs();
   const width = useWindowWidth();
-  const showing = useProjectsShowing();
   const route = useRoute();
   const { projects } = useProjects();
   const organising = useOrganising();
@@ -61,13 +60,7 @@ export function Dock({ aside }: { aside: boolean }) {
   const off = aside && !peek && !menu;
 
   // The page above ends where the dock begins, and so do the notes at the edge of the window.
-  const room = aside ? 0 : dockRoom(names);
-  useEffect(() => {
-    if (!showing) return;
-    const root = document.documentElement;
-    root.style.setProperty("--dock-room", `${room}px`);
-    return () => void root.style.removeProperty("--dock-room");
-  }, [room, showing]);
+  useDockRoom(aside ? 0 : dockRoom(names));
 
   const come = () => {
     clearTimeout(leaving.current);
@@ -115,12 +108,12 @@ export function Dock({ aside }: { aside: boolean }) {
     ...look,
   ];
   const fresh: MenuEntry[] = [
-    { label: "New thread", icon: <SquarePen />, onSelect: () => openNewThread() },
+    { label: "New chat", icon: <SquarePen />, onSelect: () => openNewThread() },
     { label: "Add project", icon: <FolderPlus />, onSelect: () => void startAddProject() },
   ];
 
   const ofProject = (p: Project): MenuEntry[] => [
-    { label: "New thread", icon: <MessageSquarePlus />, onSelect: () => openNewThread(p.id) },
+    { label: "New chat", icon: <MessageSquarePlus />, onSelect: () => openNewThread(p.id) },
     p.id in organising.pinned
       ? { label: "Unpin", icon: <PinOff />, onSelect: () => void pinProject(p.id, false) }
       : { label: "Keep in the dock", icon: <Pin />, onSelect: () => void pinProject(p.id, true) },
@@ -181,7 +174,7 @@ export function Dock({ aside }: { aside: boolean }) {
           }
         />
         {slim ? (
-          <button type="button" className="dk" aria-label="Find or ask" onClick={() => openPalette("", "pill")}>
+          <button type="button" className="dk" aria-label="Ask or find" onClick={() => openPalette("", "pill")}>
             <span className="dk-face" data-plain="">
               <Search />
             </span>
@@ -190,7 +183,7 @@ export function Dock({ aside }: { aside: boolean }) {
         ) : (
           <button type="button" className="dock-ask" data-action={APP_ACTIONS.palette} onClick={() => openPalette("", "pill")}>
             <Search aria-hidden />
-            <span>Find or ask</span>
+            <span>Ask or find</span>
           </button>
         )}
         <Place name="Plugins" to={href({ name: "plugins" })} dock="plugins" current={route.name === "plugins"} names={names} title={names ? undefined : "Plugins"}>
@@ -230,7 +223,7 @@ export function Dock({ aside }: { aside: boolean }) {
   );
 }
 
-const Count = ({ n }: { n: number }) => (n > 0 ? <span aria-hidden className="ui-count">{n > 9 ? "9+" : n}</span> : null);
+export const Count = ({ n }: { n: number }) => (n > 0 ? <span aria-hidden className="ui-count">{n > 9 ? "9+" : n}</span> : null);
 
 /** One place in the dock. What a right click needs of it is passed on. */
 function Place({

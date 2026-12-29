@@ -90,8 +90,9 @@ class PageView(context: Context) : FrameLayout(context) {
         run?.cancel()
         if (away == to) return
         run = android.animation.ValueAnimator.ofFloat(away, to).apply {
-            duration = 160
-            interpolator = android.view.animation.DecelerateInterpolator()
+            duration = 320
+            // Promptly's --ease-out.
+            interpolator = android.view.animation.PathInterpolator(0.2f, 0.8f, 0.2f, 1f)
             addUpdateListener { set(it.animatedValue as Float) }
             start()
         }

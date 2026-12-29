@@ -58,6 +58,7 @@ import { cn } from "@/utils/cn";
 import { ZoomStage } from "./ZoomStage";
 import { useRecordOpen } from "@/hooks/useRecordOpen";
 
+import { useAskPage } from "@/components/ask/context";
 import {
   classifyMime,
   downloadAuthed,
@@ -141,11 +142,12 @@ export function FilePreviewModal({
   onCopyToMine,
   initialPage,
 }: FilePreviewModalProps) {
-  // "Ask about this" / "Summarize" from Files (WP-3.5): a new chat with
-  // this file attached. Not offered inside a chat — it already is one.
+  // "Ask about this" / "Summarize" from Files: the Ask panel, with this file
+  // attached. Not offered inside a chat — it already is one.
   const navigate = useNavigate();
   const inFiles = useLocation().pathname.startsWith("/files");
   useRecordOpen("file", open ? file?.id : null);
+  useAskPage(open && file && inFiles ? { app: "files", open: { name: file.filename, ref: { kind: "file", id: file.id } }, ideas: ["What is this about?", "What are the main points?"] } : null);
   const index = useMemo(() => {
     if (!file || !siblings?.length) return -1;
     return siblings.findIndex((s) => s.id === file.id);
@@ -348,7 +350,7 @@ export function FilePreviewModal({
                 label="Ask about this"
                 onClick={() => {
                   onClose();
-                  askAboutFiles([file], navigate);
+                  askAboutFiles([file]);
                 }}
               >
                 <MessageSquareText className="h-5 w-5 md:h-4 md:w-4" />
@@ -357,7 +359,7 @@ export function FilePreviewModal({
                 label="Summarize"
                 onClick={() => {
                   onClose();
-                  askAboutFiles([file], navigate, "Summarize this file.");
+                  askAboutFiles([file], "Summarize this file.");
                 }}
               >
                 <Sparkles className="h-5 w-5 md:h-4 md:w-4" />

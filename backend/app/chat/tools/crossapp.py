@@ -335,27 +335,36 @@ class FindPersonTool(Tool):
     max_content_chars = 8_000
     description = (
         "Look someone up by name, nickname or what they are to the user ('Sam', 'mum'): contact details, whether "
-        "they're on this Promptly, birthday, what's coming up with them."
+        "they're on this Promptly, birthday, what the user wrote about them, what's coming up with them. "
+        "before_seeing: also the last calls, plans and emails with them ('I'm seeing Priya tonight')."
     )
     core = True
     parameters: dict[str, Any] = {
         "type": "object",
-        "properties": {"name": {"type": "string"}},
+        "properties": {
+            "name": {"type": "string", "description": "A name, or the contact id of someone whose page is open."},
+            "before_seeing": {"type": "boolean", "description": "Also what happened lately between them, to get ready for seeing them."},
+        },
         "required": ["name"],
     }
 
     async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
         from app.auth.models import User
-        from app.memory.people import facts_about
-        from app.memory.service import resolve_memory_mode
+        from app.people.describe import about
         from app.people.directory import Person, complete, directory
-        from app.people.router import _events, _hits, _rooms
+        from app.people.router import _hits
 
         raw = str(args.get("name") or "").strip()
         needle = raw.lower().removeprefix("my ").lstrip("@").strip()
         if len(needle) < 2:
             raise ToolError("Give at least two letters of a name.")
-        people = [p for p in await directory(ctx.db, ctx.user) if _hits(p, needle)]
+        everyone = await directory(ctx.db, ctx.user)
+        # The person whose page is open comes by contact id: never another Sam.
+        people = [p for p in everyone if p.contact and p.contact.get("id") == raw]
+        if people:
+            p = await complete(ctx.db, ctx.user, people[0])
+            return ToolResult(content="- " + " · ".join(await about(ctx.db, ctx.user, p, lately=bool(args.get("before_seeing")), turn=ctx.turn)))
+        people = [p for p in everyone if _hits(p, needle)]
         people.sort(key=lambda p: (needle not in {(p.label or "").lower(), p.name.lower()}, p.user is None, p.name.lower()))
         seen = {p.user.id for p in people if p.user is not None}
         esc = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -375,42 +384,7 @@ class FindPersonTool(Tool):
         for p in people[:8]:
             if detailed:
                 p = await complete(ctx.db, ctx.user, p)
-            head = p.name + (f" — {p.label}" if p.label else "")
-            head += f" — on Promptly as @{p.user.username}" if p.user is not None else " — not on this Promptly"
-            bits = [head]
-            c = p.contact
-            if c is not None:
-                for key in ("company", "title", "nickname"):
-                    if c.get(key):
-                        bits.append(f"{key}: {c[key]}")
-                phones = [x.get("value") for x in c.get("phones", []) if x.get("value")]
-                emails = [x.get("value") for x in c.get("emails", []) if x.get("value")]
-                if phones:
-                    bits.append("phone: " + ", ".join(phones[:3]))
-                if emails:
-                    bits.append("email: " + ", ".join(emails[:3]))
-                if c.get("birthday"):
-                    bits.append(f"birthday: {c['birthday']}")
-                for a in c.get("addresses", [])[:1]:
-                    addr = ", ".join(a.get(k) for k in ("street", "city", "region", "country") if a.get(k))
-                    if addr:
-                        bits.append(f"address: {addr}")
-                bits.append(f"contact {c.get('id')} in Contacts file {p.file_id}")
-            if detailed and resolve_memory_mode(ctx.user) != "off":
-                remembered = await facts_about(ctx.db, ctx.user, p)
-                if remembered:
-                    bits.append("remembered: " + "; ".join(remembered))
-            if detailed and p.user is not None and p.user.id != ctx.user.id:
-                try:
-                    evs = await _events(ctx.db, ctx.user, p.user)
-                    if evs:
-                        bits.append("coming up together: " + "; ".join(f"{e['title']} ({str(e['start'])[:16].replace('T', ' ')})" for e in evs[:4]))
-                    dm, rooms = await _rooms(ctx.db, ctx.user, p.user)
-                    if dm or rooms:
-                        bits.append("rooms: " + ", ".join((["your DM"] if dm else []) + [r["name"] for r in rooms[:6]]))
-                except Exception:  # noqa: BLE001
-                    logger.exception("find_person: extras failed")
-            out.append("- " + " · ".join(bits))
+            out.append("- " + " · ".join(await about(ctx.db, ctx.user, p, detailed=detailed, lately=bool(args.get("before_seeing")), turn=ctx.turn)))
         more = f"\n…and {len(people) - 8} more — be more specific." if len(people) > 8 else ""
         return ToolResult(content="\n".join(out) + more)
 

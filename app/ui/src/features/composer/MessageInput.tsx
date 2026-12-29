@@ -12,7 +12,7 @@ import { useMentionSearch } from "./useMentionSearch";
 
 /** The app's own `/` commands; each runs a command from the registry. */
 export const APP_SLASH_COMMANDS: { name: string; description: string; command: string; whenRunning?: boolean }[] = [
-  { name: "new", description: "Start a new thread", command: "thread.new" },
+  { name: "new", description: "Start a new chat", command: "thread.new" },
   { name: "side", description: "Ask something on the side, without interrupting", command: "thread.sideChat" },
   { name: "stop", description: "Stop the agent", command: "composer.stop", whenRunning: true },
   { name: "clear", description: "Clear this draft", command: "composer.clearDraft" },

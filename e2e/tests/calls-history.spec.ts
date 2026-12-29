@@ -15,7 +15,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { seriousFindings } from "../lib/axe";
 import { chromium, type APIRequestContext, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
 
-import { expect, run, stamp, test } from "../fixtures";
+import { box, expect, run, stamp, test } from "../fixtures";
 import { writeSpeechWav } from "../lib/speech";
 import { BACKEND, BASE_URL, E2E_ROOT, storageStateFile } from "../lib/stack";
 
@@ -345,10 +345,10 @@ test.describe("Call history and missed calls", () => {
     await expect(screen(alice)).toHaveCount(0, { timeout: 20_000 });
 
     await alice.goto(`/apps/contacts/${ids.contacts}?c=mum`);
-    const buttons = alice.getByTestId("contact-promptly-call");
-    await expect(buttons).toBeVisible({ timeout: 20_000 });
+    const video = alice.getByTestId("person-video-call");
+    await expect(video).toBeEnabled({ timeout: 20_000 });
     await shot(alice, "contact-call-buttons-desktop-light.png");
-    await buttons.getByRole("button", { name: /^Video call Mum/ }).click();
+    await video.click();
     await expect(status(alice)).toHaveText("Calling…", { timeout: 20_000 });
     await expect(incoming(bob)).toContainText("Incoming video call", { timeout: 20_000 });
     await decline(bob);
@@ -363,8 +363,7 @@ test.describe("Call history and missed calls", () => {
     await bob.goto("/calendar");
     await alice.waitForTimeout(1000);
 
-    await alice.keyboard.press("Control+k");
-    await alice.keyboard.type("call mum");
+    await box(alice, "call mum");
     const mum = alice.getByRole("option", { name: /^Call Mum Margaret Lee/ });
     await expect(mum).toBeVisible({ timeout: 15_000 });
     await shot(alice, "box-call-mum-desktop-light.png");
@@ -374,8 +373,7 @@ test.describe("Call history and missed calls", () => {
     await decline(bob);
     await expect(screen(alice)).toHaveCount(0, { timeout: 20_000 });
 
-    await alice.keyboard.press("Control+k");
-    await alice.keyboard.type("video call bob");
+    await box(alice, "video call bob");
     // Bob is "Margaret Lee" in Alice's Contacts: the row says so, with his username.
     await expect(alice.getByRole("option", { name: new RegExp(`^Video call Margaret Lee @${name("bob")}`) })).toBeVisible({ timeout: 15_000 });
     await alice.keyboard.press("Enter");
@@ -383,19 +381,18 @@ test.describe("Call history and missed calls", () => {
     await decline(bob);
     await expect(screen(alice)).toHaveCount(0, { timeout: 20_000 });
 
-    // Alice blocks Dana: Dana isn't offered, her page has no call buttons,
-    // and a call is refused anyway.
+    // Alice blocks Dana: Dana isn't offered, the call buttons on
+    // her page are off, and a call is refused anyway.
     const blocked = await api(alice.request, auth.alice!, "PUT", `/api/people/blocks/${run.users.dana.id}`);
     expect(blocked.ok()).toBe(true);
     try {
-      await alice.keyboard.press("Control+k");
-      await alice.keyboard.type("call dana");
+      await box(alice, "call dana");
       await expect(alice.getByRole("option", { name: /No one called “dana” you can call/ })).toBeVisible({ timeout: 15_000 });
       await expect(alice.getByRole("option", { name: new RegExp(`^Call ${name("dana")}`) })).toHaveCount(0);
       await alice.keyboard.press("Escape");
       await alice.goto(`/people/u/${run.users.dana.id}`);
-      await expect(alice.getByText(`You've blocked`)).toBeVisible({ timeout: 20_000 });
-      await expect(alice.getByTestId("person-call")).toHaveCount(0);
+      await expect(alice.getByText(/^You blocked /)).toBeVisible({ timeout: 20_000 });
+      await expect(alice.getByTestId("person-call")).toBeDisabled();
       const r = await api(alice.request, auth.alice!, "POST", "/api/calls/dm", { user_ids: [run.users.dana.id], media: "audio" });
       expect(r.status()).toBe(403);
       // Dana doesn't find Alice either, and isn't told why.

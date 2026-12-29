@@ -33,13 +33,13 @@ export function threadHandlers(ctx: HandlerContext): HandlerGroup<ThreadMethods>
       const provider = ctx.state.providers.find((x) => x.id === providerId) ?? fail("invalid", `There is no agent called "${providerId}".`);
       const model = p.model ?? project.default_model ?? s.default_model ?? provider.models.find((m) => m.is_default)?.id ?? null;
       const modelInfo = provider.models.find((m) => m.id === model);
-      const title = p.title?.trim() || "New thread";
+      const title = p.title?.trim() || "New chat";
       const id = newId("t");
       const wantWorktree = p.workspace ? p.workspace.kind === "worktree" : s.worktree_by_default && project.is_git;
       let workspace = base;
       let threadWs: Thread["workspace"] = { kind: "local", path: base.root, branch: base.branch, base_branch: null };
       if (wantWorktree) {
-        if (!base.isRepo) fail("invalid", "This folder is not a git repository, so a thread cannot have its own worktree. Use the project's folder instead.");
+        if (!base.isRepo) fail("invalid", "This folder is not a git repository, so a chat cannot have its own worktree. Use the project's folder instead.");
         const opts = p.workspace?.kind === "worktree" ? p.workspace : { base_branch: null, branch: null };
         const branch = opts.branch?.trim() || `pp/${slug(title)}-${id.slice(-4)}`;
         if (base.branches.some((b) => b.name === branch)) fail("conflict", `A branch called ${branch} already exists.`);
@@ -93,7 +93,7 @@ export function threadHandlers(ctx: HandlerContext): HandlerGroup<ThreadMethods>
       const rec = threadRecord(ctx, p.thread_id);
       const t = rec.thread;
       if (p.title != null) {
-        if (!p.title.trim()) fail("invalid", "A thread needs a title.");
+        if (!p.title.trim()) fail("invalid", "A chat needs a title.");
         t.title = p.title.trim();
       }
       if (p.model != null) t.model = p.model;
@@ -142,9 +142,9 @@ export function threadHandlers(ctx: HandlerContext): HandlerGroup<ThreadMethods>
     },
     "threads.side": (p) => {
       const parent = threadRecord(ctx, p.thread_id);
-      if (parent.thread.side_of) fail("invalid", "This is already a side chat. Start one from the thread it belongs to.");
+      if (parent.thread.side_of) fail("invalid", "This is already a side chat. Start one from the chat it belongs to.");
       const provider = ctx.state.providers.find((x) => x.id === parent.thread.provider_id);
-      if (!provider?.capabilities.side_chat) fail("invalid", "This thread's agent can't branch a side chat off a conversation.");
+      if (!provider?.capabilities.side_chat) fail("invalid", "This chat's agent can't branch a side chat off a conversation.");
       for (const [id, other] of ctx.state.threads) {
         if (other.thread.side_of !== parent.thread.id) continue;
         other.running?.abort(new DOMException("Deleted", "AbortError"));
@@ -187,10 +187,10 @@ export function threadHandlers(ctx: HandlerContext): HandlerGroup<ThreadMethods>
       const parent = threadRecord(ctx, p.thread_id);
       if (parent.thread.side_of) fail("invalid", "A side chat can't be forked.");
       const provider = ctx.state.providers.find((x) => x.id === parent.thread.provider_id);
-      if (!provider?.capabilities.fork) fail("invalid", "This thread's agent can't pick a conversation up from an earlier point, so the thread can't be forked.");
+      if (!provider?.capabilities.fork) fail("invalid", "This chat's agent can't pick a conversation up from an earlier point, so the chat can't be forked.");
       const done = parent.turns.filter((t) => t.completed_at != null);
       const upto = p.turn_id ? parent.turns.findIndex((t) => t.id === p.turn_id) : parent.turns.indexOf(done.at(-1)!);
-      if (upto < 0) fail("invalid", "There is nothing in this thread to fork from yet.");
+      if (upto < 0) fail("invalid", "There is nothing in this chat to fork from yet.");
       const t = now();
       const id = newId("t");
       const turnIds = new Map(parent.turns.slice(0, upto + 1).map((x) => [x.id, newId("turn")]));
@@ -232,7 +232,7 @@ export function threadHandlers(ctx: HandlerContext): HandlerGroup<ThreadMethods>
     },
     "threads.rewind": (p) => {
       const rec = threadRecord(ctx, p.thread_id);
-      if (rec.running) fail("conflict", "A turn is running in this thread. Stop it first.");
+      if (rec.running) fail("conflict", "A turn is running in this chat. Stop it first.");
       const at = rec.turns.findIndex((t) => t.id === p.before_turn_id);
       if (at < 0) fail("invalid", "That part of the conversation is gone already.");
       rewindConversation(ctx, rec, at);

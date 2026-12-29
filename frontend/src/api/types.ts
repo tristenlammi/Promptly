@@ -259,6 +259,9 @@ export interface User {
   can_reach_private_network?: boolean;
   /** May this user use Automations? Admins always may; off by default. */
   can_use_automations?: boolean;
+  /** Part of the household: what everybody at home shares is for them.
+   *  False for guests; only an admin changes it. The server checks too. */
+  lives_here?: boolean;
   /** Locked to one model: the chat picker shows its name, no dropdown. */
   model_locked?: boolean;
 }
@@ -280,6 +283,8 @@ export interface AdminUser {
   can_reach_private_network: boolean;
   /** Whether the user may use Automations. Admins are never gated. */
   can_use_automations: boolean;
+  /** Part of the household: sees and changes what everybody at home shares. */
+  lives_here: boolean;
   /** Locked to their allowed model — groups can't add more, no picker. */
   model_locked: boolean;
   /** Groups this user belongs to (role bundles — grant connectors + models). */
@@ -1007,6 +1012,8 @@ export interface ChatMessage {
    *  / system rows. The UI looks this up against the conversation's
    *  participants to render "from Jane" chips on shared chats. */
   author_user_id?: string | null;
+  /** Asked in the Ask panel, not sent yet: what was open. */
+  looking_at?: { app: string; kind?: string; id?: string } | null;
   /** Phase 2.6 — in-thread regeneration versioning. ``parent_id`` is the
    *  lineage link. The pager fields are only present when a message has
    *  more than one sibling version: ``version_index`` is 1-based,

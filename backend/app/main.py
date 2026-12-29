@@ -460,6 +460,7 @@ from app.chat.router import router as chat_router  # noqa: E402
 from app.chat.folders_router import router as chat_folders_router  # noqa: E402
 from app.chat.proposals_router import router as proposals_router  # noqa: E402
 from app.chat.approvals_router import router as approvals_router  # noqa: E402
+from app.chat.ask_router import router as ask_router  # noqa: E402
 from app.chat.connectors_router import router as chat_connectors_router  # noqa: E402
 from app.tasks.hooks_router import router as hooks_router  # noqa: E402
 from app.custom_models.router import router as custom_models_router  # noqa: E402
@@ -521,6 +522,7 @@ app.include_router(
 )
 app.include_router(chat_router, prefix="/api/chat", tags=["chat"])
 app.include_router(approvals_router, prefix="/api/chat", tags=["chat"])
+app.include_router(ask_router, prefix="/api/chat", tags=["chat"])
 app.include_router(chat_connectors_router, prefix="/api/chat", tags=["chat"])
 # Workspace write-back proposals (Batch 4.1) — conversation-scoped, so
 # they live under the chat prefix.
@@ -839,6 +841,12 @@ app.include_router(calendar_answer_router, prefix="/api/calendar", tags=["calend
 # One person, everywhere: the person page and the people picker (app/people).
 from app.people.router import router as person_hub_router  # noqa: E402
 
+# House, the people everybody at home shares, and when you were last in touch.
+from app.people.house import router as house_router  # noqa: E402
+from app.people.touch_router import router as touch_router  # noqa: E402
+
+app.include_router(house_router, prefix="/api/people/house", tags=["people"])
+app.include_router(touch_router, prefix="/api/people", tags=["people"])
 app.include_router(person_hub_router, prefix="/api/people", tags=["people"])
 # Photos (Part E): the library over Files (WP-9.1).
 # The family library (PH-5).

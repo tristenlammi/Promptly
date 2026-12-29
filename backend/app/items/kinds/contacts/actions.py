@@ -142,6 +142,8 @@ def _brief(c: dict, data: dict, today: date) -> dict:
     out: dict = {"id": c["id"], "name": L.display_name(c, order)}
     if c.get("nickname"):
         out["nickname"] = c["nickname"]
+    if c.get("relation"):
+        out["relation"] = c["relation"]
     work = " at ".join(x for x in (c.get("title"), c.get("company")) if x)
     if work:
         out["work"] = work
@@ -198,6 +200,7 @@ class ContactIn(BaseModel):
     emails: list[LabeledIn] = Field(default_factory=list, max_length=20)
     addresses: list[Address] = Field(default_factory=list, max_length=10)
     websites: list[LabeledIn] = Field(default_factory=list, max_length=20, description="Websites and social profiles")
+    relation: str = Field(default="", max_length=40, description='What they are to the user, in their word ("Mum", "Dentist")')
     birthday: str | None = Field(default=None, description="YYYY-MM-DD, or --MM-DD without a year")
     dates: list[DateIn] = Field(default_factory=list, max_length=30)
     met_how: str = Field(default="", max_length=500, description="How you met (\"intro from Priya at DevCon\")")
@@ -244,7 +247,7 @@ def build_contact(data: dict, ci: ContactIn, ctx: ItemContext, *, strict: bool =
         **parts,
         **{k: getattr(ci, k) for k in (
             "nickname", "pronouns", "phonetic_first", "phonetic_last", "company", "title", "department",
-            "met_how", "met_where", "notes", "favorite",
+            "met_how", "met_where", "notes", "favorite", "relation",
         )},
         "phones": [p.model_dump() for p in ci.phones],
         "emails": [e.model_dump() for e in ci.emails],
@@ -264,6 +267,7 @@ def build_contact(data: dict, ci: ContactIn, ctx: ItemContext, *, strict: bool =
         "updated_at": _stamp(ctx),
         "interactions": [],
         "cadence_days": ci.cadence_days or data["settings"].get("default_cadence_days"),
+        "cadence_since": today.isoformat() if ci.cadence_days or data["settings"].get("default_cadence_days") else None,
         "snoozed_until": None,
         "_group_names": [g for g in ci.groups if g.strip()],
     }
@@ -410,7 +414,7 @@ def add_contacts(ctx: ItemContext, data: dict, p: AddContacts) -> ActionOutcome:
 
 _SCALAR_FIELDS = (
     "prefix", "first", "middle", "last", "suffix", "nickname", "pronouns", "phonetic_first", "phonetic_last",
-    "company", "title", "department", "met_how", "met_where",
+    "company", "title", "department", "met_how", "met_where", "relation",
 )
 
 
@@ -428,6 +432,7 @@ class UpdateContact(BaseModel):
     company: str | None = None
     title: str | None = Field(default=None, description="Job title")
     department: str | None = None
+    relation: str | None = Field(default=None, max_length=40, description='What they are to the user, in their word ("Mum", "Dentist")')
     met_how: str | None = None
     met_where: str | None = None
     met_date: str | None = Field(default=None, description='YYYY-MM-DD; "" clears')
@@ -665,6 +670,8 @@ def set_reminder_cadence(ctx: ItemContext, data: dict, p: SetCadence) -> ActionO
             c["cadence_days"] = None
             c["snoozed_until"] = None
         elif p.every_days is not None:
+            if not c.get("cadence_days"):
+                c["cadence_since"] = today.isoformat()
             c["cadence_days"] = p.every_days
         if snooze and not p.clear:
             c["snoozed_until"] = snooze
@@ -865,8 +872,19 @@ class DueToReconnect(BaseModel):
     within_days: int = Field(default=0, ge=0, le=90, description="0 = due now; 7 = due within a week")
 
 
-def due_to_reconnect(ctx: ItemContext, data: dict, p: DueToReconnect) -> ActionOutcome:
-    items = L.reconnect_list(data, ctx.today, p.within_days)
+async def _touched(ctx: ItemContext, contacts: list[dict]) -> dict:
+    """Contact id → when they were last in touch, by call, email, plan or a
+    note. What the assistant may know: nothing about Rooms."""
+    from app.people import touch
+
+    if ctx.db is None or not contacts:
+        return {}
+    return await touch.last(ctx.db, ctx.user, contacts)
+
+
+async def due_to_reconnect(ctx: ItemContext, data: dict, p: DueToReconnect) -> ActionOutcome:
+    days = {k: t.day for k, t in (await _touched(ctx, [c for c in data["contacts"] if c.get("cadence_days")])).items()}
+    items = L.reconnect_list(data, ctx.today, p.within_days, days)
     return ActionOutcome(summary="", result={"today": ctx.today.isoformat(), "count": len(items), "people": items[:200]})
 
 
@@ -874,18 +892,21 @@ class ContactBrief(BaseModel):
     contact_id: str
 
 
-def contact_brief(ctx: ItemContext, data: dict, p: ContactBrief) -> ActionOutcome:
+async def contact_brief(ctx: ItemContext, data: dict, p: ContactBrief) -> ActionOutcome:
     """Everything worth knowing before you see them."""
     c = resolve(data, p.contact_id)
     today = ctx.today
     by_id = {x["id"]: x for x in data["contacts"]}
     groups = {g["id"]: g["name"] for g in data["groups"]}
-    last = L.last_contacted(c)
-    due = L.due_on(c, today)
+    seen = (await _touched(ctx, [c])).get(c["id"])
+    days = {c["id"]: seen.day} if seen else None
+    last = L.last_contacted(c, days)
+    due = L.due_on(c, today, days)
     upcoming = L.upcoming_dates({**data, "contacts": [c]}, today, 60)
     out = {
         "id": c["id"],
         "name": L.display_name(c),
+        "relation": c.get("relation") or None,
         "nickname": c.get("nickname") or None,
         "pronouns": c.get("pronouns") or None,
         "work": " · ".join(x for x in (c.get("title"), c.get("department"), c.get("company")) if x) or None,
@@ -946,7 +967,7 @@ ACTIONS = [
         "links are repointed). Use find_duplicates / preview_merge first and confirm with the person.",
         MergeContacts, merge_contacts,
     ),
-    ItemAction("log_interaction", "Record a call, message, meeting or email with one or more people (resets their keep-in-touch clock). Past or today only.", LogInteraction, log_interaction),
+    ItemAction("log_interaction", "Record something that isn't on Promptly (a phone call, a coffee) with one or more people. Calls on Promptly, emails and calendar plans count by themselves. Past or today only.", LogInteraction, log_interaction),
     ItemAction(
         "set_reminder_cadence",
         "Set how often to keep in touch with people (every_days), stop it (clear), or snooze them (snooze_days / snooze_until).",
@@ -964,7 +985,7 @@ ACTIONS = [
     ItemAction("update_settings", "Change reminder and display preferences (reminder time, days-before for birthdays, weekly digest day, name order…).", UpdateSettings, update_settings),
     ItemAction("find_contacts", "Search people (fuzzy, typo-tolerant) across names, company, notes, tags, groups, relationships, things to remember. Returns ids.", FindContacts, find_contacts, writes=False),
     ItemAction("upcoming_dates", "Birthdays (with the age they turn) and important dates in the next N days, soonest first.", UpcomingDates, upcoming_dates, writes=False),
-    ItemAction("due_to_reconnect", "Who is due (or overdue) a catch-up by their keep-in-touch rhythm, most urgent first.", DueToReconnect, due_to_reconnect, writes=False),
+    ItemAction("due_to_reconnect", "Who is due a catch-up, most urgent first. Calls on Promptly, emails and calendar plans count by themselves. Messages in Rooms are private and not counted, so say \"as far as I can see\".", DueToReconnect, due_to_reconnect, writes=False),
     ItemAction("contact_brief", "A pre-meeting brief on one person: work, family, things to remember, open follow-ups, recent interactions, upcoming dates.", ContactBrief, contact_brief, writes=False),
     ItemAction(
         "find_duplicates",

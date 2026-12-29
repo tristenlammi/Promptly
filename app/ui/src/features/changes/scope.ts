@@ -63,11 +63,11 @@ export function resolveScope(scope: Scope, ctx: ScopeContext): ResolvedScope {
   switch (scope.kind) {
     case "thread": {
       const first = turns[0];
-      if (!first) return { source: "none", key: "thread:none", label: "This thread", reason: "no-checkpoints", live: false };
+      if (!first) return { source: "none", key: "thread:none", label: "This chat", reason: "no-checkpoints", live: false };
       return {
         source: "checkpoints",
         key: `thread:${first.checkpoint_before}`,
-        label: "This thread",
+        label: "This chat",
         from: first.checkpoint_before!,
         to: { kind: "working" },
         revertTo: first.checkpoint_before!,

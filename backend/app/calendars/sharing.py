@@ -81,8 +81,8 @@ async def rooms_out(db: AsyncSession, ev: CalEvent, user: User) -> list[dict]:
 
 
 async def contact_people(db: AsyncSession, user: User) -> list[dict]:
-    """Promptly people who are in your Contacts — matched by an email on the
-    contact, else by name — with what they are to you when Photos knows
+    """Promptly people who are in your Contacts (the account you chose, or an
+    email on the contact) with what they are to you when Photos knows
     ("Wife": the relationship you gave the person linked to that contact).
     The matching itself is shared with the person page (app/people)."""
     from app.people.directory import directory

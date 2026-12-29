@@ -325,7 +325,7 @@ def journal_section(file_id: uuid.UUID, data: dict, today: date) -> dict | None:
 # ------------------------------------------------------------------ people
 
 
-def people_section(file_id: uuid.UUID, data: dict, today: date) -> dict | None:
+def people_section(file_id: uuid.UUID, data: dict, today: date, touched: dict[str, str] | None = None) -> dict | None:
     from app.items.kinds.contacts import logic as L
 
     base = item_url("contacts", file_id)
@@ -336,7 +336,7 @@ def people_section(file_id: uuid.UUID, data: dict, today: date) -> dict | None:
     ]
     catchup = [
         {"name": x["name"], "days_since": x["days_since"], "overdue_days": x["overdue_days"], "url": f"{base}?c={x['contact_id']}"}
-        for x in L.reconnect_list(data, today, 0)
+        for x in L.reconnect_list(data, today, 0, touched)
     ]
     if not dates and not catchup:
         return None

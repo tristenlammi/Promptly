@@ -34,6 +34,10 @@ def run(data: dict, name: str, args: dict | None = None, now: datetime = NOW):
     assert action is not None, name
     params = action.params.model_validate(args or {})
     out = action.run(ctx(now), data, params)
+    if hasattr(out, "send"):  # an action that looks in other apps too; with no database there's nothing there
+        with pytest.raises(StopIteration) as done:
+            out.send(None)
+        out = done.value.value
     # Whatever an action leaves must still be a valid file.
     fresh = SPEC.validate(data)
     data.clear()
@@ -77,7 +81,7 @@ def by_name(d: dict, first: str) -> dict:
 
 def test_template_and_old_files_load():
     d = blank()
-    assert d["contacts"] == [] and d["groups"] == [] and d["settings"]["reminder_time"] == "09:00"
+    assert d["contacts"] == [] and [g["name"] for g in d["groups"]] == ["Family", "Friends"] and d["settings"]["reminder_time"] == "09:00"
     assert SPEC.validate({})["settings"]["birthday_reminders"] is True
     # A bare contact gets every default.
     c = SPEC.validate({"contacts": [{"id": "c1", "first": "Ann"}]})["contacts"][0]
@@ -176,7 +180,7 @@ def test_add_contacts_fills_fields_groups_and_ids():
     assert (sam["prefix"], sam["middle"], sam["last"], sam["suffix"]) == ("Dr", "Q.", "Rivera", "Jr.")
     assert sam["id"] == "c-sam-q-rivera-jr" and sam["tags"] == ["climbing", "work"]
     assert sam["remember"][0]["text"] == "Allergic to nuts" and sam["remember"][0]["added"] == "2026-10-31"
-    assert {g["name"] for g in d["groups"]} == {"Work", "Family"}
+    assert {g["name"] for g in d["groups"]} == {"Family", "Friends", "Work"}
     assert sam["groups"] == [next(g["id"] for g in d["groups"] if g["name"] == "Work")]
     assert sam["created_at"].startswith("2026-10-31T10:00:00")
     # Same name again → a fresh id, and it's flagged as a possible duplicate.
@@ -317,8 +321,11 @@ def test_find_duplicates_and_ruling_out():
 def test_log_interaction_and_keep_in_touch():
     d = sample()
     run(d, "set_reminder_cadence", {"contact_ids": ["Sam", "Alex"], "every_days": 30})
+    assert run(d, "due_to_reconnect").result["count"] == 0  # chosen today: the first nudge is a month away
+    for c in d["contacts"]:
+        c["cadence_since"] = "2026-09-01"
     due = run(d, "due_to_reconnect").result["people"]
-    assert [p["name"] for p in due] == ["Alex Chen", "Sam Q. Rivera Jr."]  # never contacted = due now (favourite first)
+    assert [p["name"] for p in due] == ["Alex Chen", "Sam Q. Rivera Jr."]  # favourite first
     out = run(d, "log_interaction", {"contact_ids": ["Sam", "Alex"], "type": "meeting", "date": "2026-10-20", "notes": "Climbing gym", "follow_ups": ["Send the route guide"]})
     assert out.summary == "Logged a catch-up with Sam Q. Rivera Jr. and Alex Chen"
     assert out.result["logged"][0]["next_due"] == "2026-11-19"
@@ -337,8 +344,8 @@ def test_log_interaction_and_keep_in_touch():
 
 def test_cadence_snooze_and_clear():
     d = sample()
-    out = run(d, "set_reminder_cadence", {"contact_ids": ["Sam"], "every_days": 14, "snooze_days": 10})
-    assert out.result[0]["due_on"] == "2026-11-10"
+    out = run(d, "set_reminder_cadence", {"contact_ids": ["Sam"], "every_days": 14, "snooze_days": 20})
+    assert out.result[0]["due_on"] == "2026-11-20"
     run(d, "set_reminder_cadence", {"contact_ids": ["Sam"], "clear": True})
     assert by_name(d, "Sam")["cadence_days"] is None
     with pytest.raises(ActionError):
@@ -470,6 +477,9 @@ def test_weekly_keep_in_touch_digest():
     d = sample()
     assert not any(r.key.startswith("digest") for r in _reminders(d))  # nobody on a rhythm
     run(d, "set_reminder_cadence", {"contact_ids": ["Sam", "Alex", "Priya"], "every_days": 30})
+    assert not any(r.key.startswith("digest") for r in _reminders(d))  # not in the week it was turned on
+    for c in d["contacts"]:
+        c["cadence_since"] = "2026-09-01"
     digests = [r for r in _reminders(d) if r.key.startswith("digest")]
     assert len(digests) == 1  # one, on the next Monday — not one per person
     r = digests[0]
@@ -916,4 +926,4 @@ async def test_an_ai_turn_adds_from_pasted_text_and_logs(client, user, db, monke
     done = events[-1]
     assert done["changed"] and done["data"]["contacts"][0]["interactions"][0]["notes"] == "Talked at DevCon"
     system = fake.calls[0]["system"]
-    assert "Dunbar" in system and "never say or imply you sent" in system.lower()
+    assert "one short list" in system and "never say or imply you sent" in system.lower()

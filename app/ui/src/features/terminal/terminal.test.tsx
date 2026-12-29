@@ -431,7 +431,7 @@ describe("sending output to the agent", () => {
     expect(getDraft("t-readme").snippets?.[1]?.text).toBe("AssertionError: expected 3 to be 4");
   });
 
-  it("says so when the terminal has nothing yet, and is not offered outside a thread", async () => {
+  it("says so when the terminal has nothing yet, and is not offered outside a chat", async () => {
     const { user, getDraft } = await openOne(thread);
     await user.click(screen.getByRole("button", { name: /^Send output to the agent/ }));
     expect(getDraft("t-readme").snippets ?? []).toHaveLength(0);

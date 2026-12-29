@@ -7,7 +7,8 @@ import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
 import { toGoogleCSV } from "./csv";
-import { CADENCES, COUNTRY_NAMES, displayName, duplicateGroups, homeCountry, lastContacted, ruleOutPairs, workLine } from "./model";
+import { CADENCES, COUNTRY_NAMES, displayName, duplicateGroups, homeCountry, ruleOutPairs, workLine } from "./model";
+import { completeness } from "./soon";
 import { ContactAvatar, downloadText, safeFilename, useHomeCountry, type Handle } from "./shared";
 import type { Contact } from "./types";
 import { toVCards } from "./vcard";
@@ -49,14 +50,14 @@ export function ExportSheet({ item, open, onClose, title }: { item: Handle; open
     const base = safeFilename(title);
     if (format === "csv") downloadText(`${base}.csv`, "﻿" + toGoogleCSV(chosen, data.groups, byId), "text/csv;charset=utf-8");
     else downloadText(`${base}.vcf`, toVCards(chosen, data.groups, format === "vcf4" ? "4.0" : "3.0", byId, cc), "text/vcard;charset=utf-8");
-    toast.success(`Exported ${chosen.length.toLocaleString()} ${chosen.length === 1 ? "person" : "people"}`);
+    toast.success(`Saved ${chosen.length.toLocaleString()} ${chosen.length === 1 ? "person" : "people"}`);
     onClose();
   };
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title="Export contacts"
+      title="Save a copy"
       footer={
         <ItemButton variant="primary" block disabled={!chosen.length} onClick={go}>
           Download {chosen.length.toLocaleString()}
@@ -106,8 +107,7 @@ export function ExportSheet({ item, open, onClose, title }: { item: Handle; open
           />
         </Field>
         <p className="text-xs text-[var(--text-muted)]">
-          vCard 3.0 opens everywhere (iPhone, Android, Google, Outlook) and carries photos. 4.0 keeps pronouns and relationships in the standard fields. CSV is for spreadsheets and Google Contacts (no photos).
-          Interactions and private notes like gift ideas stay here. Re-importing an exported file matches people up again by their card ID.
+          vCard 3.0 opens everywhere (iPhone, Android, Google, Outlook) and has the photos. 4.0 also keeps pronouns and family. CSV is for spreadsheets. What you wrote to remember, ask or give stays here.
         </p>
       </div>
     </Sheet>
@@ -115,12 +115,6 @@ export function ExportSheet({ item, open, onClose, title }: { item: Handle; open
 }
 
 // -------------------------------------------------------------- duplicates
-
-function completeness(c: Contact): number {
-  let n = 0;
-  for (const v of [c.first, c.last, c.company, c.title, c.nickname, c.birthday, c.notes, c.met_how]) if (v) n++;
-  return n + c.phones.length + c.emails.length + c.addresses.length + c.interactions.length * 2 + c.relationships.length + c.remember.length;
-}
 
 interface Preview {
   keep: string;
@@ -159,13 +153,13 @@ export function DuplicatesSheet({ item, open, onClose }: { item: Handle; open: b
       setGroup(ids);
       setPreview({ keep, merged: res.result.merged });
     } catch {
-      toast.error("Couldn't preview that merge.");
+      toast.error("Couldn't show that. Try again.");
     } finally {
       setBusy(null);
     }
   };
 
-  /** Merge every other id into ``keep`` — in batches, so a big set works. */
+  /** Merge every other id into ``keep``, in batches so a big set works. */
   const merge = async (ids: string[], keep: string) => {
     const rest = ids.filter((x) => x !== keep);
     for (let i = 0; i < rest.length; i += MERGE_BATCH) {
@@ -184,10 +178,10 @@ export function DuplicatesSheet({ item, open, onClose }: { item: Handle; open: b
         n++;
         setProgress({ done: n, total: sets.length });
       }
-      toast.success(`Merged ${n} set${n === 1 ? "" : "s"} of duplicates`);
+      toast.success(`Joined ${n} ${n === 1 ? "person" : "people"}`);
       setConfirmAll(false);
     } catch {
-      toast.error(`Stopped after ${n} of ${sets.length} sets — the rest are still listed.`);
+      toast.error(`Stopped after ${n} of ${sets.length}. The rest are still in the list.`);
     } finally {
       setBusy(null);
       setProgress(null);
@@ -206,7 +200,7 @@ export function DuplicatesSheet({ item, open, onClose }: { item: Handle; open: b
       open={open}
       onClose={busy ? () => undefined : onClose}
       size="lg"
-      title={preview ? "Merge preview" : confirmAll ? "Merge these sets?" : `Possible duplicates${groups.length ? ` (${groups.length})` : ""}`}
+      title={preview ? "Joined, they look like this" : confirmAll ? "Join all of these?" : "Here twice?"}
       footer={
         confirmAll ? (
           <>
@@ -220,7 +214,7 @@ export function DuplicatesSheet({ item, open, onClose }: { item: Handle; open: b
               icon={busy === "all" ? <Loader2 className="h-4 w-4 animate-spin" /> : <GitMerge className="h-4 w-4" />}
               onClick={() => void mergeAll()}
             >
-              {progress ? `Merging ${progress.done}/${progress.total}…` : `Merge ${strongGroups.length} set${strongGroups.length === 1 ? "" : "s"}`}
+              {progress ? `Joining ${progress.done} of ${progress.total}` : `Join ${strongGroups.length}`}
             </ItemButton>
           </>
         ) : preview && group ? (
@@ -237,21 +231,21 @@ export function DuplicatesSheet({ item, open, onClose }: { item: Handle; open: b
                 setBusy("merge");
                 try {
                   await merge(group, preview.keep);
-                  toast.success(`Merged into ${displayName(preview.merged)}`);
+                  toast.success(`${displayName(preview.merged)} is here once now`);
                   setPreview(null);
                 } catch {
-                  toast.error("That merge didn't work.");
+                  toast.error("Couldn't join them. Nothing was changed.");
                 } finally {
                   setBusy(null);
                 }
               }}
             >
-              Merge {group.length} into one
+              Join
             </ItemButton>
           </>
         ) : strongGroups.length > 1 && item.canEdit ? (
           <ItemButton block disabled={!!busy} onClick={() => setConfirmAll(true)} icon={<GitMerge className="h-4 w-4" />}>
-            Merge the {strongGroups.length} sure sets…
+            Join the {strongGroups.length} that are surely one person
           </ItemButton>
         ) : undefined
       }
@@ -259,10 +253,9 @@ export function DuplicatesSheet({ item, open, onClose }: { item: Handle; open: b
       {confirmAll ? (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-[var(--text-muted)]">
-            Only sets that share an email, a full phone number or a card ID are included — never people who just share a name. In each, the fullest record is kept and the
-            others are folded into it. You can undo from the ⋯ menu or version history.
+            They have the same email or phone number. People who only share a name aren’t in this list. Nothing is thrown away: numbers, notes and photos of both are kept. Earlier versions, under More, brings them back.
           </p>
-          <ul className="flex flex-col gap-2" aria-label="Sets to merge">
+          <ul className="flex flex-col gap-2" aria-label="People to join">
             {strongGroups.map((g) => {
               const keep = bestOf(g.ids.filter((id) => byId.has(id)));
               return (
@@ -270,10 +263,10 @@ export function DuplicatesSheet({ item, open, onClose }: { item: Handle; open: b
                   <p className="text-sm font-medium text-[var(--text)]">
                     {byId.get(keep) ? displayName(byId.get(keep)!) : "?"}
                     <span className="ml-1.5 text-xs font-normal text-[var(--text-muted)]">
-                      ← {g.ids.filter((id) => id !== keep && byId.has(id)).map((id) => displayName(byId.get(id)!)).join(", ")}
+                      with {g.ids.filter((id) => id !== keep && byId.has(id)).map((id) => displayName(byId.get(id)!)).join(", ")}
                     </span>
                   </p>
-                  <p className="text-xs text-[var(--text-muted)]">{g.reasons.join(" · ")}</p>
+                  <p className="text-xs text-[var(--text-muted)]">{g.reasons.join(", ")}</p>
                 </li>
               );
             })}
@@ -285,21 +278,21 @@ export function DuplicatesSheet({ item, open, onClose }: { item: Handle; open: b
             <Select value={preview.keep} onChange={(e) => void showPreview(group, e.target.value)}>
               {group.map((id) => (
                 <option key={id} value={id}>
-                  {displayName(byId.get(id)!)} {workLine(byId.get(id)!) ? `· ${workLine(byId.get(id)!)}` : ""}
+                  {displayName(byId.get(id)!)} {workLine(byId.get(id)!) ? `, ${workLine(byId.get(id)!)}` : ""}
                 </option>
               ))}
             </Select>
           </Field>
           <MergedCard c={preview.merged} />
-          <p className="text-xs text-[var(--text-muted)]">Phones, emails, dates, tags, notes and history from all of them are kept, without repeats. Anyone linked to them is linked to the merged contact.</p>
+          <p className="text-xs text-[var(--text-muted)]">Numbers, dates and everything you wrote about all of them are kept, without repeats.</p>
         </div>
       ) : groups.length === 0 ? (
-        <p className="py-8 text-center text-sm text-[var(--text-muted)]">No duplicates found — nobody shares an email, a phone or a full name.</p>
+        <p className="py-8 text-center text-sm text-[var(--text-muted)]">Everybody is here once.</p>
       ) : (
         <ul className="flex flex-col gap-3">
           {groups.map((g) => (
             <li key={g.ids.join("|")} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3">
-              <p className="mb-2 text-xs font-medium text-[var(--text-muted)]">{g.reasons.join(" · ")}</p>
+              <p className="mb-2 text-xs font-medium text-[var(--text-muted)]">{g.reasons.join(", ")}</p>
               <ul className="flex flex-col gap-2">
                 {g.ids.map((id) => {
                   const c = byId.get(id);
@@ -310,7 +303,7 @@ export function DuplicatesSheet({ item, open, onClose }: { item: Handle; open: b
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-[var(--text)]">{displayName(c)}</p>
                         <p className="truncate text-xs text-[var(--text-muted)]">
-                          {[c.emails[0]?.value, c.phones[0]?.value, workLine(c), lastContacted(c) ? `last ${lastContacted(c)}` : ""].filter(Boolean).join(" · ") || "No details"}
+                          {[c.emails[0]?.value, c.phones[0]?.value, workLine(c)].filter(Boolean).join(", ") || "No details"}
                         </p>
                       </div>
                     </li>
@@ -323,7 +316,7 @@ export function DuplicatesSheet({ item, open, onClose }: { item: Handle; open: b
                     Not the same person
                   </ItemButton>
                   <ItemButton size="sm" variant="primary" disabled={!!busy} onClick={() => void showPreview(g.ids, bestOf(g.ids))}>
-                    {busy === "preview" ? "…" : "Review merge"}
+                    {busy === "preview" ? "…" : "Join"}
                   </ItemButton>
                 </div>
               )}
@@ -341,11 +334,11 @@ function MergedCard({ c }: { c: Contact }) {
     ["Work", workLine(c)],
     ["Phones", c.phones.map((p) => `${p.value}${p.label ? ` (${p.label})` : ""}`).join(", ")],
     ["Emails", c.emails.map((e) => e.value).join(", ")],
-    ["Addresses", c.addresses.map((a) => [a.street, a.city].filter(Boolean).join(", ")).join(" · ")],
+    ["Addresses", c.addresses.map((a) => [a.street, a.city].filter(Boolean).join(", ")).join("; ")],
     ["Birthday", c.birthday ?? ""],
     ["Tags", c.tags.join(", ")],
-    ["History", c.interactions.length ? `${c.interactions.length} interactions` : ""],
-    ["Remember", c.remember.map((n) => n.text).join(" · ")],
+    ["History", c.interactions.length ? `${c.interactions.length} times in touch` : ""],
+    ["Remember", c.remember.map((n) => n.text).join("; ")],
     ["Notes", c.notes.slice(0, 200)],
   ];
   return (
@@ -381,10 +374,10 @@ export function SettingsSheet({ item, open, onClose }: { item: Handle; open: boo
     });
   const can = item.canEdit;
   return (
-    <Sheet open={open} onClose={onClose} title="Reminders & display">
+    <Sheet open={open} onClose={onClose} title="Reminders and names">
       <div className="flex flex-col gap-5">
         <section className="flex flex-col gap-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Reminders</h3>
+          <h3 className="text-[17px] font-semibold">Reminders</h3>
           <Field label="Remind me at">
             <TextInput type="time" disabled={!can} value={s.reminder_time} onChange={(e) => /^\d{2}:\d{2}$/.test(e.target.value) && set("reminder_time", e.target.value)} />
           </Field>
@@ -403,11 +396,11 @@ export function SettingsSheet({ item, open, onClose }: { item: Handle; open: boo
               </Select>
             </Field>
           )}
-          <Row label="Anniversaries & other dates" hint="On the day">
+          <Row label="Anniversaries and other dates" hint="On the day">
             <Toggle checked={s.date_reminders} onChange={(v) => can && set("date_reminders", v)} label="Date reminders" />
           </Row>
-          <Row label="Weekly keep-in-touch digest" hint="One nudge listing who's due — never one per person">
-            <Toggle checked={s.reconnect_digest} onChange={(v) => can && set("reconnect_digest", v)} label="Weekly digest" />
+          <Row label="Keeping in touch" hint="One message a week with who it has been a while with, never one per person">
+            <Toggle checked={s.reconnect_digest} onChange={(v) => can && set("reconnect_digest", v)} label="Keeping in touch, weekly" />
           </Row>
           {s.reconnect_digest && (
             <Field label="Send it on">
@@ -420,9 +413,9 @@ export function SettingsSheet({ item, open, onClose }: { item: Handle; open: boo
               </Select>
             </Field>
           )}
-          <Field label="Rhythm for new contacts">
+          <Field label="Nudge me about new people">
             <Select disabled={!can} value={s.default_cadence_days ?? ""} onChange={(e) => set("default_cadence_days", e.target.value ? Number(e.target.value) : null)}>
-              <option value="">None</option>
+              <option value="">Never</option>
               {CADENCES.map((c) => (
                 <option key={c.days} value={c.days}>
                   {c.label}
@@ -432,7 +425,7 @@ export function SettingsSheet({ item, open, onClose }: { item: Handle; open: boo
           </Field>
         </section>
         <section className="flex flex-col gap-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Display</h3>
+          <h3 className="text-[17px] font-semibold">Names and numbers</h3>
           <Field label="Show names as">
             <Segmented
               value={s.name_order}
@@ -443,7 +436,7 @@ export function SettingsSheet({ item, open, onClose }: { item: Handle; open: boo
               ]}
             />
           </Field>
-          <Field label="Phone numbers are from" hint="How numbers written without a country code (0400 123 456) are read — for duplicates and calling.">
+          <Field label="Phone numbers are from" hint="How numbers written without a country code (0400 123 456) are read, for calling them.">
             <Select disabled={!can} value={s.phone_country ?? ""} onChange={(e) => set("phone_country", e.target.value)}>
               <option value="">Automatic ({COUNTRY_NAMES[auto] ?? auto})</option>
               {Object.entries(COUNTRY_NAMES)

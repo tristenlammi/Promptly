@@ -127,7 +127,7 @@ function EditorBody({ target, b, onClose, onSaved }: { target: EditorTarget; b: 
   const ev = target.mode === "edit" ? target.v.ev : null;
 
   // Guests invited by email (people not on Promptly): saved ones load in.
-  const [emailGuests, setEmailGuests] = useState<DraftEmailGuest[]>([]);
+  const [emailGuests, setEmailGuests] = useState<DraftEmailGuest[]>(() => (target.mode === "new" ? target.prefill?.guestEmails ?? [] : []).map((email) => ({ email })));
   const { data: savedEmail } = useQuery({
     queryKey: ["calendar", "email-guests", ev?.event_id],
     queryFn: () => calendarReachApi.emailGuests(ev!.event_id),

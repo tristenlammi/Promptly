@@ -3,11 +3,6 @@ import type { FileItem } from "@/api/files";
 
 /** AI in the editors (WP-5.5). Model calls take a while — generous timeouts. */
 
-export interface AskTurn {
-  role: "user" | "assistant";
-  content: string;
-}
-
 export interface SheetAiResult {
   values: { row: number; value: string | number }[];
   cells: (string | number)[][];
@@ -40,13 +35,6 @@ export const editorAiApi = {
     return data;
   },
 
-  async ask(
-    fileId: string,
-    body: ModelPick & { question: string; selection?: string | null; history?: AskTurn[] }
-  ): Promise<{ answer: string; truncated: boolean }> {
-    const { data } = await apiClient.post(`/files/${fileId}/ai/ask`, body, { timeout: 180_000 });
-    return data;
-  },
 
   async sheet(
     fileId: string,

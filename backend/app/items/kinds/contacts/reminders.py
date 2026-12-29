@@ -6,7 +6,8 @@ Reminders (recomputed on every save and hourly, kept for the next 8 days):
   N days before.
 * **Important dates** (anniversaries and the like) on the day.
 * **Keep in touch** — one weekly digest on the chosen weekday listing who's
-  due, never one nudge per person.
+  due, never one nudge per person. Calls, emails, plans and the day of the
+  last message in Rooms all count (``nudges.py``), as on the page.
 """
 from __future__ import annotations
 
@@ -82,7 +83,7 @@ def reminders(data: dict, ctx: ItemContext) -> list[Reminder]:
             day = today + timedelta(days=offset)
             if day.weekday() != wd:
                 continue
-            due = L.reconnect_list(data, day, 0)
+            due = L.reconnect_list(data, day, 0, ctx.facts.get("touched"))
             if due:
                 names = [d["name"] for d in due[:5]]
                 more = f" and {len(due) - 5} more" if len(due) > 5 else ""
@@ -108,6 +109,8 @@ MAX_TEXT = 20_000
 def _contact_line(c: dict, data: dict, by_id: dict, groups: dict, today: date) -> str:
     order = data.get("settings", {}).get("name_order", "first_last")
     bits = [L.display_name(c, order)]
+    if c.get("relation"):
+        bits[0] += f" (the person's {c['relation']})"
     if c.get("nickname"):
         bits[0] += f' ("{c["nickname"]}")'
     if c.get("favorite"):
@@ -139,7 +142,7 @@ def _contact_line(c: dict, data: dict, by_id: dict, groups: dict, today: date) -
         bits.append("met: " + " ".join(x for x in (c.get("met_how"), c.get("met_where")) if x))
     last = L.last_contacted(c)
     if last:
-        bits.append(f"last contacted {last}")
+        bits.append(f"last written down {last}")
     if c.get("cadence_days"):
         bits.append(f"keep in touch every {c['cadence_days']} d")
     rem = [n["text"] for n in c.get("remember", [])[:4]]
@@ -169,7 +172,7 @@ def to_text(data: dict) -> str:
     due = L.reconnect_list(data, today, 0)
     if due:
         lines.append(
-            "Due to reconnect: "
+            "Maybe due a catch-up (calls, email and plans not counted; due_to_reconnect counts them): "
             + "; ".join(
                 f"{d['name']} (every {d['every_days']} d, last {d['last_contacted'] or 'never'})" for d in due[:15]
             )

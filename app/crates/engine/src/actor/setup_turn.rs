@@ -146,14 +146,14 @@ impl Actor {
         if !ok {
             let text = match (problem, exit_code) {
                 (Some(p), _) => format!(
-                    "The project's setup command did not finish. {p} The thread can be used anyway."
+                    "The project's setup command did not finish. {p} The chat can be used anyway."
                 ),
                 (None, Some(code)) => format!(
-                    "The project's setup command failed (exit code {code}). The thread can be \
+                    "The project's setup command failed (exit code {code}). The chat can be \
                      used anyway; the output above may say what went wrong."
                 ),
                 (None, None) => "The project's setup command was stopped before it finished. \
-                                 The thread can be used anyway."
+                                 The chat can be used anyway."
                     .to_owned(),
             };
             self.notice(text).await;

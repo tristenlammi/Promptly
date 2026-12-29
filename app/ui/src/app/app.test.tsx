@@ -31,7 +31,7 @@ describe("the app against the mock engine", () => {
     env = await setupMockEngine();
   });
 
-  it("starts on the start page, goes to a project from the dock, and opens a thread with its timeline", async () => {
+  it("starts on the start page, goes to a project from the dock, and opens a chat with its timeline", async () => {
     const user = userEvent.setup();
     render(<App />);
     // The whole frame renders here: on a busy machine that is more than findBy's one second.
@@ -42,14 +42,14 @@ describe("the app against the mock engine", () => {
     await user.click(within(dock).getByRole("link", { name: /^notes/ }));
     // A project opens on its Main chat, with the list beside it. The dock has made way.
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/t\//));
-    expect(await screen.findByRole("navigation", { name: "Projects and threads" }, { timeout: 10_000 })).toBeInTheDocument();
+    expect(await screen.findByRole("navigation", { name: "Projects and chats" }, { timeout: 10_000 })).toBeInTheDocument();
     expect(dock).toHaveAttribute("data-off");
     await user.click(screen.getByRole("button", { name: /^Show the dock/ }));
     expect(dock).not.toHaveAttribute("data-off");
     act(() => {
       window.location.hash = "#/t/t-showcase";
     });
-    expect(await screen.findAllByText(/Approve for this thread/, undefined, { timeout: 10_000 })).not.toHaveLength(0);
+    expect(await screen.findAllByText(/Approve for this chat/, undefined, { timeout: 10_000 })).not.toHaveLength(0);
     expect(screen.getByRole("textbox", { name: "Message" })).toBeInTheDocument();
   }, 30_000);
 

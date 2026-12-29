@@ -123,7 +123,7 @@ describe("project tabs", () => {
     const user = await renderSidebar();
     await twoTabs();
     await user.click(screen.getByRole("tab", { name: /^Work/ }));
-    await user.type(screen.getByRole("textbox", { name: "Search projects and threads" }), "notes");
+    await user.type(screen.getByRole("textbox", { name: "Search projects and chats" }), "notes");
     expect(listed()).toContain(`p:${notes}`);
   });
 
@@ -238,13 +238,13 @@ describe("archived projects", () => {
     expect(listed()).not.toContain("archived");
   });
 
-  it("are found by a search, and are not where a new thread goes by itself", async () => {
+  it("are found by a search, and are not where a new chat goes by itself", async () => {
     const user = await renderSidebar();
     expect(currentProjectForNewThread()).toBe(acme);
     quiet(acme);
     await act(() => archiveProject(acme, true));
     expect(currentProjectForNewThread()).toBe(billing);
-    await user.type(screen.getByRole("textbox", { name: "Search projects and threads" }), "acme");
+    await user.type(screen.getByRole("textbox", { name: "Search projects and chats" }), "acme");
     expect(listed()).toEqual(only(acme));
   });
 

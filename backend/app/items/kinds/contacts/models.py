@@ -48,6 +48,10 @@ InteractionType = Literal["call", "message", "meeting", "email", "other"]
 INTERACTION_TYPES: tuple[str, ...] = ("call", "message", "meeting", "email", "other")
 
 
+# The parts of someone's page that can be hidden, in the order they're listed.
+PAGE_PARTS: tuple[str, ...] = ("photos", "plans", "calls", "emails", "written", "family", "files")
+
+
 def valid_date(s: str | None) -> bool:
     """``YYYY-MM-DD`` or ``--MM-DD`` naming a real day (29 Feb allowed
     without a year)."""
@@ -205,6 +209,15 @@ class Contact(BaseModel):
     # the username is only what to show until it's looked up.
     promptly_user_id: str = Field(default="", max_length=40)
     promptly_username: str = Field(default="", max_length=120)
+    # Accounts you said are somebody else ("Is this the same Chris?" No).
+    not_user_ids: list[str] = Field(default_factory=list, max_length=50)
+    # What they are to you, in your word ("Mum", "Dentist").
+    relation: str = Field(default="", max_length=40)
+    # The House card this person is (app/people/house.py): its details are
+    # everybody's at home, what's written here stays yours.
+    house_id: str = Field(default="", max_length=40)
+    # Parts of their page you'd rather not see (PAGE_PARTS).
+    hidden_parts: list[str] = Field(default_factory=list, max_length=20)
     # Work
     company: str = Field(default="", max_length=160)
     title: str = Field(default="", max_length=160)
@@ -239,6 +252,8 @@ class Contact(BaseModel):
     # Personal CRM
     interactions: list[Interaction] = Field(default_factory=list, max_length=2000)
     cadence_days: int | None = Field(default=None, ge=1, le=730)
+    # The day you asked to be nudged: with nothing since, the first nudge counts from here.
+    cadence_since: str | None = Field(default=None, pattern=DAY_RE)
     snoozed_until: str | None = Field(default=None, pattern=DAY_RE)
     gifts: list[Note] = Field(default_factory=list, max_length=100)
     remember: list[Note] = Field(default_factory=list, max_length=100)
@@ -246,10 +261,10 @@ class Contact(BaseModel):
 
     clean_text = field_validator(
         "prefix", "first", "middle", "last", "suffix", "nickname", "pronouns", "phonetic_first", "phonetic_last",
-        "company", "title", "department", "met_how", "met_where", mode="before",
+        "company", "title", "department", "met_how", "met_where", "relation", mode="before",
     )(_clean_str)
 
-    @field_validator("birthday", "met_date", "snoozed_until", mode="before")
+    @field_validator("birthday", "met_date", "snoozed_until", "cadence_since", mode="before")
     @classmethod
     def _blank_is_none(cls, v: object) -> object:
         return None if isinstance(v, str) and not v.strip() else v
@@ -266,7 +281,12 @@ class Contact(BaseModel):
     def _tags(cls, v: list[str]) -> list[str]:
         return _dedupe_strings(v)
 
-    @field_validator("groups")
+    @field_validator("hidden_parts")
+    @classmethod
+    def _parts(cls, v: list[str]) -> list[str]:
+        return [p for p in PAGE_PARTS if p in v]
+
+    @field_validator("groups", "not_user_ids")
     @classmethod
     def _groups(cls, v: list[str]) -> list[str]:
         return list(dict.fromkeys(g for g in v if g))

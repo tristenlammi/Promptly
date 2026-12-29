@@ -343,34 +343,43 @@ def upcoming_dates(data: dict, today: date, days: int, *, birthdays: bool = True
 # ------------------------------------------------------------ keep in touch
 
 
-def last_contacted(c: dict) -> str | None:
+def last_logged(c: dict) -> str | None:
+    """The newest day written down by hand."""
     days = [i["date"] for i in c.get("interactions", []) if i.get("date")]
     return max(days) if days else None
 
 
-def due_on(c: dict, today: date) -> date | None:
-    """When they're next due a catch-up (None: no rhythm set). Never
-    contacted = due now."""
+def last_contacted(c: dict, touched: dict[str, str] | None = None) -> str | None:
+    """The last day you were in touch: written down, or in ``touched``
+    (contact id → day), what your calls, email and calendar say
+    (``app/people/touch.py``)."""
+    days = [d for d in (last_logged(c), (touched or {}).get(c.get("id", ""))) if d]
+    return max(days) if days else None
+
+
+def due_on(c: dict, today: date, touched: dict[str, str] | None = None) -> date | None:
+    """When a nudge is next due (None: no rhythm set). With nothing to count
+    from, a rhythm chosen today first comes round a rhythm from now."""
     every = c.get("cadence_days")
     if not every:
         return None
-    last = last_contacted(c)
-    due = date.fromisoformat(last) + timedelta(days=every) if last else today
+    base = max((d for d in (last_contacted(c, touched), c.get("cadence_since")) if d), default=None)
+    due = date.fromisoformat(base) + timedelta(days=every) if base else today
     snooze = c.get("snoozed_until")
     if snooze and date.fromisoformat(snooze) > due:
         due = date.fromisoformat(snooze)
     return due
 
 
-def reconnect_list(data: dict, today: date, within_days: int = 0) -> list[dict]:
+def reconnect_list(data: dict, today: date, within_days: int = 0, touched: dict[str, str] | None = None) -> list[dict]:
     order = data.get("settings", {}).get("name_order", "first_last")
     out = []
     horizon = today + timedelta(days=within_days)
     for c in data.get("contacts", []):
-        due = due_on(c, today)
+        due = due_on(c, today, touched)
         if due is None or due > horizon:
             continue
-        last = last_contacted(c)
+        last = last_contacted(c, touched)
         out.append(
             {
                 "contact_id": c["id"],
@@ -384,6 +393,26 @@ def reconnect_list(data: dict, today: date, within_days: int = 0) -> list[dict]:
             }
         )
     out.sort(key=lambda e: (e["due_on"], not e["favorite"], e["name"].casefold()))
+    return out
+
+
+# ------------------------------------------------------ what you wrote about them
+
+# Where each kind of line lives in the file. People see one list; the words in
+# older files stay exactly where they were.
+ABOUT: tuple[tuple[str, str], ...] = (("remember", "remember"), ("ask", "topics"), ("gift", "gifts"))
+
+
+def about(c: dict) -> list[dict]:
+    """Everything written about someone, as the one list their page shows:
+    ``{kind, id, text, done, added}``. ``note`` is the longer note, ``met``
+    how you met. Nothing written is ever left out."""
+    out = [{"kind": kind, "id": n["id"], "text": n["text"], "done": bool(n.get("done")), "added": n.get("added")} for kind, key in ABOUT for n in c.get(key, [])]
+    met = ", ".join(x for x in (c.get("met_how"), c.get("met_where")) if x)
+    if met:
+        out.append({"kind": "met", "id": "met", "text": met, "done": False, "added": c.get("met_date")})
+    if (c.get("notes") or "").strip():
+        out.append({"kind": "note", "id": "notes", "text": c["notes"].strip(), "done": False, "added": None})
     return out
 
 
@@ -417,6 +446,7 @@ def _fields(c: dict, data: dict) -> list[tuple[float, str, str]]:
         (1.5, "phonetic", fold(f"{c.get('phonetic_first', '')} {c.get('phonetic_last', '')}")),
         (2.0, "company", fold(f"{c.get('company', '')} {c.get('department', '')}")),
         (1.5, "title", fold(c.get("title", ""))),
+        (2.5, "relation", fold(c.get("relation", ""))),
         (2.0, "tags", fold(" ".join(c.get("tags", [])))),
         (2.0, "groups", fold(" ".join(groups.get(g, "") for g in c.get("groups", [])))),
         (2.0, "email", fold(" ".join(e["value"] for e in c.get("emails", [])))),
@@ -669,7 +699,7 @@ def _renumbered(existing: list[dict], extra: list[dict], prefix: str) -> list[di
 _SCALARS = (
     "prefix", "first", "middle", "last", "suffix", "nickname", "pronouns", "phonetic_first", "phonetic_last",
     "company", "title", "department", "birthday", "met_how", "met_where", "met_date", "color", "snoozed_until",
-    "photo", "uid", "promptly_user_id", "promptly_username",
+    "photo", "uid", "promptly_user_id", "promptly_username", "relation", "house_id", "cadence_since",
 )
 
 
@@ -705,6 +735,9 @@ def merge_into(keep: dict, other: dict, country: str = DEFAULT_COUNTRY) -> dict:
     out["relationships"] = (have_rels + _renumbered(have_rels, new_rels, "r"))[:50]
     out["tags"] = _union(out.get("tags", []), other.get("tags", []), lambda t: t.casefold())[:50]
     out["groups"] = _union(out.get("groups", []), other.get("groups", []), lambda g: g)[:50]
+    out["hidden_parts"] = _union(out.get("hidden_parts", []), other.get("hidden_parts", []), lambda x: x)
+    # "Not them" said about either stays said, but never about the account chosen on the other.
+    out["not_user_ids"] = [u for u in _union(out.get("not_user_ids", []), other.get("not_user_ids", []), lambda x: x) if u != out.get("promptly_user_id")][:50]
     merged_ints = list(out.get("interactions", [])) + _renumbered(out.get("interactions", []), other.get("interactions", []), "i")
     out["interactions"] = sorted(merged_ints, key=lambda i: i["date"], reverse=True)[:2000]
     for k, cap in (("gifts", 100), ("remember", 100), ("topics", 100)):

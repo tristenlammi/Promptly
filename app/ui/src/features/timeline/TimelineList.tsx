@@ -27,7 +27,7 @@ export const TIMELINE_ACTIONS = {
   find: "files.find",
 } as const;
 
-registerActions([{ id: TIMELINE_ACTIONS.jumpToEnd, title: "Jump to the latest message", defaultChord: "alt+end", group: "Thread" }]);
+registerActions([{ id: TIMELINE_ACTIONS.jumpToEnd, title: "Jump to the latest message", defaultChord: "alt+end", group: "Chat" }]);
 
 /** How long after a wheel, touch or key a scroll still counts as the person's. */
 const GESTURE_MS = 400;
@@ -317,10 +317,10 @@ export function TimelineList({ threadId, rows: allRows, side = false }: { thread
 
   useRegisterCommands(
     side ? [] : [
-      { id: "timeline.jumpToLatest", title: "Jump to the latest message", group: "Thread", shortcut: TIMELINE_ACTIONS.jumpToEnd, run: jump },
-      { id: "timeline.find", title: "Find in this thread", group: "Thread", shortcut: TIMELINE_ACTIONS.find, run: () => openFind(threadId) },
-      { id: "timeline.expandAll", title: "Expand everything in this thread", group: "Thread", run: () => setAll(true) },
-      { id: "timeline.collapseAll", title: "Collapse everything in this thread", group: "Thread", run: () => setAll(false) },
+      { id: "timeline.jumpToLatest", title: "Jump to the latest message", group: "Chat", shortcut: TIMELINE_ACTIONS.jumpToEnd, run: jump },
+      { id: "timeline.find", title: "Find in this chat", group: "Chat", shortcut: TIMELINE_ACTIONS.find, run: () => openFind(threadId) },
+      { id: "timeline.expandAll", title: "Expand everything in this chat", group: "Chat", run: () => setAll(true) },
+      { id: "timeline.collapseAll", title: "Collapse everything in this chat", group: "Chat", run: () => setAll(false) },
     ],
     [jump, setAll, threadId, side],
   );

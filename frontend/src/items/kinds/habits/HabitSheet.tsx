@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Bell, ChevronLeft, ChevronRight, Clock, Link2, ListTodo, Moon, MoreHorizontal, NotebookPen, Pencil, Repeat, Trash2, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, ChevronLeft, ChevronRight, Clock, Link2, ListTodo, Moon, NotebookPen, Pencil, Repeat, Trash2, Users } from "lucide-react";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -23,7 +23,7 @@ import { understand } from "./say";
 import { RestSheet } from "./Sheets";
 import { Together } from "./Together";
 import type { Habit, HabitsData, RuleName } from "./types";
-import { AROUND, type HabitTools } from "./useHabits";
+import { AROUND, useAtHome, type HabitTools } from "./useHabits";
 import { changedFields, clearDay, clock, describeHabit, fillDay, getLog, hasPast, putBack, rulesChanged, writeLog } from "./util";
 
 const WORDS = ["", "", "Both", "All three", "All four", "All five", "All six"];
@@ -161,6 +161,7 @@ export function HabitSheet({
   const h = item.data.habits.find((x) => x.id === id) ?? null;
   const [editing, setEditing] = useState<{ from: Habit; to: Habit; past: boolean } | null>(null);
   const [asking, setAsking] = useState(false);
+  const atHome = useAtHome();
   const [resting, setResting] = useState(false);
   const [notNow, setNotNow] = useState<string | null>(null);
   const can = useQuery({ queryKey: ["habits", "follow"], queryFn: habitsApi.follow, enabled: !!h && own, staleTime: 60_000 }).data;
@@ -316,9 +317,7 @@ export function HabitSheet({
             { type: "divider" },
             { label: "Delete it", icon: Trash2, danger: true, onSelect: remove },
           ]}
-        >
-          <MoreHorizontal className="h-5 w-5" aria-hidden />
-        </MenuButton>
+        />
       )}
     </span>
   );
@@ -376,7 +375,7 @@ export function HabitSheet({
                 end={<People size={26} people={circle.people.filter((p) => !p.you).map((p) => ({ id: p.id, name: p.joined ? p.name : `${p.name}, asked`, avatarUrl: p.avatar_url, color: p.color }))} />}
                 onClick={() => setAsking(true)}
               />
-            ) : (
+            ) : atHome && (
               <Setting icon={Users} title="Do it together" detail="With the people you live with" onClick={() => setAsking(true)} />
             ))}
         </div>

@@ -79,7 +79,7 @@ export async function updateThread(threadId: string, patch: Omit<ThreadsUpdatePa
     upsertThread(thread);
     return true;
   } catch (e) {
-    toast.error("Couldn't change the thread", { description: errorMessage(e) });
+    toast.error("Couldn't change the chat", { description: errorMessage(e) });
     return false;
   }
 }

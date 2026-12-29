@@ -80,7 +80,7 @@ const SUBTITLE: Record<Step, string> = {
   path: "How would you like to start?",
   provider: "Connect an AI service so Promptly can answer.",
   models: "Choose which model does each job.",
-  search: "Let the assistant read your files.",
+  search: "Let Promptly read your files.",
   maps: "Choose your country's map.",
   outside: "Using Promptly at home and away.",
   email: "Set up outgoing email (optional).",
@@ -385,7 +385,7 @@ function PathStep({ onFull, onLook }: { onFull: () => void; onLook: () => void }
           <div>
             <div className="text-sm font-medium">Just look around</div>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
-              Go straight in and explore. Files, photos, notes, calendar and messages work right away; the assistant
+              Go straight in and explore. Files, photos, notes, calendar and messages work right away; Ask
               won't answer until an AI service is connected. Nothing is lost: a "Finish setting up" list waits for
               you on Today and in Admin.
             </p>
@@ -418,7 +418,7 @@ function SummaryStep({ onStep, onFinish }: { onStep: (step: string) => void; onF
             {data.left === 0
               ? "Everything is set up."
               : data.rows.some((r) => r.id === "provider" && r.status !== "done")
-                ? `${data.done} of ${data.total} things are ready. The assistant can't answer until an AI service is connected.`
+                ? `${data.done} of ${data.total} things are ready. Ask can't answer until an AI service is connected.`
                 : `${data.done} of ${data.total} things are ready.`}
           </p>
           <SetupChecklist data={data} onStep={onStep} compact />
@@ -643,7 +643,7 @@ function EmbeddingStep({ onDone }: { onDone: () => void }) {
         <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
           A small second model that{" "}
           <span className="font-medium text-[var(--text)]">reads</span> your
-          files, notes and photos ahead of time, so the assistant can find the
+          files, notes and photos ahead of time, so Promptly can find the
           right page when you ask about them. (Its technical name is an
           embedding model.)
         </p>
@@ -652,7 +652,7 @@ function EmbeddingStep({ onDone }: { onDone: () => void }) {
           <span className="font-medium text-[var(--text)]">
             not the chat model
           </span>{" "}
-          and it never writes replies. Without one, the assistant can't look
+          and it never writes replies. Without one, Promptly can't look
           things up in your files, and search only matches exact words.
         </p>
       </div>
@@ -730,8 +730,8 @@ function EmbeddingStep({ onDone }: { onDone: () => void }) {
           ].join(" ")}
         >
           {choice === "local" || choice === "cloud"
-            ? "Set up and answering. The assistant can now read your files."
-            : "Not set up yet. The assistant can't look things up in your files until you add one (Admin → Models → Defaults)."}
+            ? "Set up and answering. Promptly can now read your files."
+            : "Not set up yet. Promptly can't look things up in your files until you add one (Admin → Models → Defaults)."}
         </div>
       )}
 
@@ -900,7 +900,7 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
   return (
     <div className="space-y-3">
       <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-        Promptly's assistant runs on an AI service you connect. Pick one
+        Ask runs on an AI service you connect. Pick one
         now; you can add more later in Admin → Models.
       </p>
 
@@ -982,7 +982,7 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
           role="alert"
           className="rounded-card border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400"
         >
-          Chat, the assistant inside each app and Talk won't answer until an AI
+          Chats, Ask and Talk won't answer until an AI
           service is connected. Everything else works. You can connect one any
           time from your Finish setting up list.
         </div>

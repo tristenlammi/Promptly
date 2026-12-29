@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { TodayHabit } from "@/api/today";
 import { nowISO } from "@/items/ui";
 import type { ItemHandle } from "@/items/useItem";
+import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
@@ -12,6 +13,9 @@ import { configOn, dayState, dn, ds, isFlexible, logicalToday, logMap, targetOn 
 import { buzzFull, closingWords, piecesOf, saidOf, sayIt, type Hands } from "./press";
 import type { Habit, HabitsData } from "./types";
 import { addToLog, applyHabitEdit, applyTap, clearDay, getLog, logsFull, putBack, startTimer, stopTimer, timerMinutes, writeLog } from "./util";
+
+/** Do I live here? A guest starts nothing together (the server says so too). */
+export const useAtHome = () => useAuthStore((s) => s.user?.lives_here !== false);
 
 /** Today as the person counts it, turning over at their own end of the day. */
 export function useToday(dayEndsAt: number): string {

@@ -219,7 +219,7 @@ export function ChatPreferencesPanel() {
           title="Tools"
           description={
             <>
-              Lets the assistant do things mid-reply instead of only
+              Lets Promptly do things mid-reply instead of only
               writing: search the web and read pages, generate PDFs and
               images, and fan out to parallel research agents. In a
               workspace it can also read your notes and boards and draft

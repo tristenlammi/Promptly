@@ -194,7 +194,7 @@ async def tag_in_dates(db: AsyncSession, user: User, file_id: uuid.UUID, trip_id
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Give the trip its dates first.")
     found = await _budget(db, user, lock=True)
     if found is None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Add Budget from the Item Store first.")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Add Budget from Apps first.")
     brow, bdoc = found
     data = copy.deepcopy(bdoc.data)
     ref = trip_ref(file_id, trip_id)
