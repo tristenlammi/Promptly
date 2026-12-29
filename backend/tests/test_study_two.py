@@ -241,7 +241,7 @@ async def test_a_review_runs_over_every_subject_in_turn(client, db, model):
 
     assert (await today_section(db, u))["due_count"] == 2  # both subjects are finished; the card is there for the reviews
     stats = (await client.get(f"{API}/subjects", headers=H(u))).json()["stats"]
-    assert stats == {"today": True, "week": 1, "streak": 1, "total": 1}
+    assert {k: stats[k] for k in ("today", "week", "streak", "total")} == {"today": True, "week": 1, "streak": 1, "total": 1} and sum(stats["days"]) == 1 and len(stats["days"]) == 7
 
 
 # ------------------------------------------------------------------- nudges

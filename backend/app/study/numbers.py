@@ -383,4 +383,31 @@ def _off(answer: Answer, value: Fraction, want: Fraction) -> str:
     return "That's too much. Is there a rough answer you can check it against?" if value > want else "That's too little. Is there a rough answer you can check it against?"
 
 
-__all__ = ["Answer", "Marked", "NotANumber", "known_unit", "mark", "read", "show", "work_out"]
+_COUNT = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}
+_PART = {"half": 2, "third": 3, "quarter": 4, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10, "eleventh": 11, "twelfth": 12}
+_SAID = re.compile(rf"\b({'|'.join(_COUNT)}|an?)[ -]({'|'.join(_PART)})(?:s|es)?\b|\bhalves\b", re.I)
+_SPOTTED = re.compile(rf"(?<![\w.,/])-?(?:\d+ \d+/\d+|(?:{_NUM})\s*/\s*(?:{_NUM})|{_NUM})%?(?![\w/])")
+
+
+def values_in(text: str) -> set[Fraction]:
+    """Every number a text mentions, however it is written ("three quarters" too)."""
+    s = _clean(str(text or "")[:6000])
+    out: set[Fraction] = set()
+    for m in _SAID.finditer(s):
+        if m.group(1):
+            out.add(Fraction(_COUNT.get(m.group(1).lower(), 1), _PART[m.group(2).lower()]))
+    out |= {Fraction(n) for w, n in _COUNT.items() if n > 2 and re.search(rf"\b{w}\b(?![ -](?:{'|'.join(_PART)}))", s, re.I)}
+    for m in _SPOTTED.finditer(s):
+        try:
+            out.add(work_out(m.group(0)))
+        except NotANumber:
+            pass
+    return out
+
+
+def tells(text: str, value: Fraction, question: str = "") -> bool:
+    """Whether a text says this value, when the question itself doesn't."""
+    return value in values_in(text) and value not in values_in(question)
+
+
+__all__ = ["Answer", "Marked", "NotANumber", "known_unit", "mark", "read", "show", "tells", "values_in", "work_out"]

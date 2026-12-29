@@ -20,6 +20,9 @@ from app.auth.deps import get_current_user
 from app.auth.models import User
 from app.database import get_db
 from app.study import base, course, reminders, rules, service, steps
+from app.study.http import as_http as _http
+from app.study.http import quotas as _quotas
+from app.study.sheets_api import router as sheets_router
 from app.study.models import (
     DEPTHS,
     LEVELS,
@@ -32,18 +35,6 @@ from app.study.models import (
 )
 
 router = APIRouter()
-
-
-def _http(e: service.StudyError) -> HTTPException:
-    return HTTPException(status_code=e.status, detail={"code": e.code, "message": e.message})
-
-
-async def _quotas(request: Request, user: User, db: AsyncSession) -> None:
-    """Study's own rate count (a lesson spends many calls), chat's budget check."""
-    from app.chat.router import _enforce_send_quotas
-    from app.rate_limit import enforce_user_study_rate
-
-    await _enforce_send_quotas(request, user, db, rate=enforce_user_study_rate)
 
 
 # -------------------------------------------------------------------- views
@@ -837,6 +828,9 @@ async def ask(
         return await service.ask_teacher(db, user, step_id, body.mode, body.question)
     except service.StudyError as e:
         raise _http(e) from e
+
+
+router.include_router(sheets_router, prefix="/sheets")
 
 
 # -------------------------------------------------------------------- today

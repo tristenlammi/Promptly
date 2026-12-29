@@ -89,7 +89,7 @@ class StudySubject(Base):
     # want more or less of, in their own words (short lines).
     pace: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     likes: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
-    # The plan as it was before the last change they asked for (``plan.py``).
+    # The plan as it was before the last change they asked for (``course.py``).
     plan_undo: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     sheet: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 

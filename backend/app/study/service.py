@@ -994,6 +994,9 @@ async def _settle(
         test_out=st.role == "test_out" and bool(grade), credit=credit, before=st.payload.get("use") == "open",
     )
     state = rules.apply_evidence(state, ev)
+    if was_done and not state.done and await db.scalar(select(StudySubject.kind).where(StudySubject.id == concept.subject_id)) == "sheet":
+        # From homework: there is no lesson to go back to, it only comes back sooner.
+        state.state, state.mastery = "mastered", max(state.mastery, rules.RELEARN_BELOW)
     concept.mastery, concept.state = state.mastery, state.state
     concept.evidence_count, concept.production_ok = state.evidence_count, state.production_ok
 
@@ -2015,8 +2018,11 @@ async def stats(db: AsyncSession, user: User) -> dict[str, Any]:
     today = _now().astimezone(_zone(user)).date()
     days = [d for d in (await db.execute(select(StudyDay.day).where(StudyDay.user_id == user.id, StudyDay.day > today - timedelta(days=400)))).scalars()]
     total = (await db.execute(select(func.count()).select_from(StudyDay).where(StudyDay.user_id == user.id))).scalar_one()
+    monday = today - timedelta(days=today.weekday())
     return {
         "today": today in days,
+        # Monday to Sunday of this week, for the dots.
+        "days": [monday + timedelta(days=i) in days for i in range(7)],
         "week": sum(1 for d in days if (today - d).days < 7),
         "streak": rules.streak([d.toordinal() for d in days], today.toordinal()),
         "total": int(total),
