@@ -31,7 +31,8 @@ const middle = async (at: Locator): Promise<[number, number]> => {
 
 /** Drag ``from`` onto ``to`` with a pointer, in small steps as a hand does. */
 async function drag(page: Page, from: Locator, to: Locator) {
-  await from.scrollIntoViewIfNeeded();
+  // In the middle of the page: near its top or bottom edge it scrolls along while you drag.
+  await from.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const a = (await from.boundingBox())!;
   const b = (await to.boundingBox())!;
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);

@@ -32,6 +32,9 @@ export function DeviceSheet({ home, entity, onClose, onOpen }: { home: Home; ent
   useEffect(() => {
     if (entity) setLast(entity);
   }, [entity]);
+  // Opened again while it was still closing: a door starts at the beginning, not at "Unlock?".
+  const [opened, setOpened] = useState({ is: entity !== null, times: 0 });
+  if (opened.is !== (entity !== null)) setOpened({ is: entity !== null, times: opened.times + (entity ? 1 : 0) });
   const e = entity ?? last;
   if (!e) return null;
   const dead = !e.online || isDead(e);
@@ -47,7 +50,7 @@ export function DeviceSheet({ home, entity, onClose, onOpen }: { home: Home; ent
   else if (e.domain === "fan") body = <FanControls e={e} dead={dead} go={go} />;
   else if (e.domain === "climate") body = <AirControls home={home} e={e} dead={dead} go={go} onOpen={onOpen} />;
   else if (e.domain === "media_player") body = <MediaControls home={home} e={e} dead={dead} go={go} />;
-  else if (e.domain === "lock" || isEntrance(e)) body = <DoorControls key={`${e.box_id}/${e.id}`} home={home} e={e} dead={dead} go={go} />;
+  else if (e.domain === "lock" || isEntrance(e)) body = <DoorControls key={`${e.box_id}/${e.id}/${opened.times}`} home={home} e={e} dead={dead} go={go} />;
   else if (e.domain === "cover") body = <BlindControls e={e} dead={dead} go={go} />;
   else if (e.domain === "vacuum") body = <VacuumControls e={e} dead={dead} go={go} />;
   else if (e.domain === "valve") body = <ValveControls e={e} dead={dead} go={go} />;

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { InFrame, useOwnBar } from "@/components/frame/dockState";
+import { AdminNoticeBanner } from "@/components/layout/AdminNoticeBanner";
 import { Button } from "@/components/shared/Button";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Sheet } from "@/components/shared/Sheet";
@@ -124,11 +125,12 @@ function Projects({ here }: { here: boolean }) {
   return (
     <div
       hidden={!here}
-      className={cn("text-[var(--text)]", own ? "fixed inset-x-0 top-0 z-[65] bg-[var(--bg)]" : "fr-over", here && "block")}
+      className={cn("text-[var(--text)]", own ? "fixed inset-x-0 top-0 z-[65] bg-[var(--bg)]" : "fr-over", here && "flex flex-col")}
       style={{ "--safe-t": "0px", "--keys": `${keyboard}px`, ...(own ? { height: keyboard ? `calc(100dvh - ${keyboard}px)` : "100dvh", paddingTop: "env(safe-area-inset-top)", paddingBottom: keyboard ? 0 : "env(safe-area-inset-bottom)" } : {}) } as CSSProperties}
       data-keys={keyboard ? "" : undefined}
     >
-      <div className="relative flex h-full overflow-hidden">
+      <AdminNoticeBanner />
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <aside
           hidden={!phone && !showsList}
           {...(showsList ? {} : { inert: "" })}
