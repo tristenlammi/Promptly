@@ -39,7 +39,7 @@ function useCards(): LiveCardData[] {
         icon: CloudUpload,
         tone: "accent",
         title: total === 1 ? "Uploading 1 file" : `Uploading ${Math.min(done.length + 1, total)} of ${total}`,
-        detail: total === 1 ? `${active[0].name} · ${pct}%` : `${pct}% done`,
+        detail: total === 1 ? `${active[0].name}, ${pct}%` : `${pct}% done`,
         progress,
         onOpen: open,
       });

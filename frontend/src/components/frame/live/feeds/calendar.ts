@@ -33,7 +33,7 @@ function useCards(): LiveCardData[] {
       icon: CalendarClock,
       tone: mins <= 10 ? "accent" : "plain",
       title: next.e.title || "Event",
-      detail: next.e.location ? `${when} · ${next.e.location}` : when,
+      detail: next.e.location ? `${when}, ${next.e.location}` : when,
       onOpen: () => go(navigate, next.e.url || events.url, "/calendar"),
     },
   ];

@@ -1,6 +1,9 @@
-import type { ReactNode } from "react";
+import { ArrowLeft } from "lucide-react";
+import { useContext, type ReactNode } from "react";
 
 import { BoardButton, useHasBoardButton } from "@/components/frame/BoardButton";
+import { IconButton } from "@/components/shared/IconButton";
+import { BackContext } from "@/components/shared/PageHeader";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { VoicePill } from "@/rtc/ui/VoicePill";
 import { cn } from "@/utils/cn";
@@ -24,14 +27,17 @@ export function TopNav({
   className?: string;
 }) {
   const phone = useIsMobile();
-  const toBoard = useHasBoardButton();
+  // On a phone, over a list: back to the list. Elsewhere to the board.
+  const back = useContext(BackContext);
+  const toBoard = useHasBoardButton() && !back;
   return (
     <>
       {/* Calls: on a phone, the "you're in voice" bar above every page. */}
       {phone && <VoicePill />}
       <header className={cn("ui-head pl-safe pr-safe", className)}>
-        <div className="ui-head-line" data-back={toBoard ? "" : undefined}>
+        <div className="ui-head-line" data-back={back || toBoard ? "" : undefined}>
           {toBoard && <BoardButton />}
+          {back && <IconButton label="Back" icon={ArrowLeft} onClick={back} />}
           <div className="min-w-0 flex-1">
             <h1 className={typeof title === "string" ? "ui-head-title" : "min-w-0 text-[length:var(--t-title)] font-semibold leading-tight"}>{title}</h1>
             {subtitle && !phone && <p className="ui-small truncate">{subtitle}</p>}

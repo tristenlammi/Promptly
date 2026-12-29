@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Then rebuild, do a final local test, and commit/push as that version
   (optionally `git tag v<version>`).
 
-The in-app version tag (bottom of the sidebar) reads the injected
+The in-app version tag (in the You menu) reads the injected
 `frontend/package.json` version, so it always reflects the built release.
 
 ## [Unreleased]
@@ -28,6 +28,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - One box to find, ask or do, from the dock or with Ctrl+K. It opens apps and settings, finds your chats, files, notes, people, trips and more, adds a task or an event from your words, and its last line asks the assistant. Type a question and Enter asks it; type "cal" and Enter opens Calendar. What it finds is only shown to you, never sent along.
 - All apps: everything you have in one place, with what's new above it. On a phone you find yourself there too.
 - Chats is a page of its own: all your chats and folders beside the one you're in, with archived chats and chats that aren't kept under More.
+- Projects opens inside the frame like every other page, with the dock under it. The project you had open is still there when you come back.
 - On a phone the same bar is at the bottom of every page. In a chat its place goes to the box you write in.
 - The board can show the weather at your Home.
 - For who builds screens: one set of shared parts (page top, buttons, rows, tiles, dialogs, sharing, the box you write in) with a page that shows them all in every state, `/dev/parts`.

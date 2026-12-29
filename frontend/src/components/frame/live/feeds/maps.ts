@@ -87,7 +87,7 @@ function useCards(): LiveCardData[] {
         p.live?.state === "stale"
           ? seenWords(p.live.age_s ?? null, p.live.at)
           : p.live?.destination
-            ? `To ${p.live.destination} · arriving ${eta}`
+            ? `To ${p.live.destination}, arriving ${eta}`
             : `Arriving ${eta}`,
       onOpen: open,
     });

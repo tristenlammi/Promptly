@@ -1085,7 +1085,13 @@ export function InputBar({
   ) : null;
 
   return (
-    <div className="relative border-t border-[var(--border)] bg-[var(--bg)] px-4 py-4 pb-safe-toolbar pl-safe pr-safe">
+    <div
+      className={cn(
+        "relative bg-[var(--bg)] pb-safe-toolbar pl-[calc(12px+env(safe-area-inset-left,0px))] pr-[calc(12px+env(safe-area-inset-right,0px))]",
+        // On a phone it stands where the bar does on other pages.
+        isMobile ? "pt-2" : "border-t border-[var(--border)] pt-4"
+      )}
+    >
       {dropAllowed && isDragging && <DropOverlay />}
 
       <MentionAutocomplete
@@ -1120,7 +1126,8 @@ export function InputBar({
       >
         <div
           className={cn(
-            "flex flex-col gap-2 rounded-card border px-3 py-2 shadow-sm transition",
+            "flex flex-col gap-2 border px-3 py-2 transition",
+            isMobile ? "rounded-[28px] shadow-[var(--shadow-lg)]" : "rounded-card shadow-sm",
             "border-[var(--border)] bg-[var(--surface)]",
             "focus-within:border-[var(--highlight)]",
             isDragging && dropAllowed && "border-[var(--highlight)]"
@@ -1721,14 +1728,14 @@ export function InputBar({
             ) : allowAttachments ? (
               <span>
                 {footer}
-                {footer ? " · " : ""}Drop files to attach
+                {footer ? ". " : ""}Drop files to attach
               </span>
             ) : (
               footer
             )}
           </span>
           <span className="shrink-0">
-            {newlineOnEnter ? "Click send to submit" : "Enter to send · Shift+Enter for newline"}
+            {newlineOnEnter ? "Click send to submit" : "Enter sends, Shift+Enter starts a new line"}
           </span>
         </div>
       </div>
