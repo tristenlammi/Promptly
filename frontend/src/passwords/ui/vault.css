@@ -95,6 +95,8 @@
   .pw-rows:where([data-wide]) { padding-bottom: 12px; }
   .pw-rows ul { position: relative; }
   .pw-head { display: flex; align-items: flex-end; height: 38px; padding: 0 8px 7px 12px; font-size: 13px; font-weight: 500; color: var(--text-muted); }
+  /* The list places its rows itself; held in front of it (Menu `lift`), a row is just there. */
+  .ui-lift-thing > .pw-row { position: relative !important; top: 0 !important; }
   .pw-row { position: relative; display: flex; align-items: center; height: 60px; padding: 0 4px 0 8px; border-radius: 14px; transition: background-color var(--motion-fast); }
   .pw-row-open { display: flex; align-items: center; gap: 13px; flex: 1; min-width: 0; height: 100%; text-align: left; }
   .pw-row-open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }

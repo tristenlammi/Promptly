@@ -1,8 +1,10 @@
 // Look A: one list, a search box that already has the cursor, and a copy button on every line.
-import { Copy, FileText, Filter as FilterIcon, FolderPlus, LockKeyhole, Plus, Search, Timer, User, X } from "lucide-react";
-import { type KeyboardEvent, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChevronRight, Copy, FileText, Filter as FilterIcon, FolderPlus, LockKeyhole, Plus, Search, Timer, User, UserPlus, X } from "lucide-react";
+import { type KeyboardEvent, memo, type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { type MenuItem, MenuButton } from "../../components/shared/Menu";
+import { Menu, type MenuItem, MenuButton } from "../../components/shared/Menu";
+import type { PopoverAnchor } from "../../components/shared/Popover";
+import { useLongPress } from "../../hooks/useLongPress";
 import type { Item } from "../core/model";
 import { type Chip, fits, linesOf, mainLine, ranked, secondLine } from "../core/show";
 import { oftenUsed } from "../core/uses";
@@ -63,12 +65,13 @@ export function useFilterMenu(asked: Filter): { items: MenuItem[]; name: string 
 
 type Entry = { top: number; h: number } & ({ head: string } | { head?: undefined; item: Item });
 
-const Row = memo(function Row({ item, top, selected, query, codes, fresh, fillOnly, onOpen, onCopy, version: _v }: { item: Item; top: number; selected: boolean; query: string; codes: boolean; fresh: boolean; fillOnly: boolean; version: number; onOpen: (id: string) => void; onCopy: (item: Item, line?: string) => void }) {
+const Row = memo(function Row({ item, top, selected, query, codes, fresh, fillOnly, onOpen, onCopy, onHold, version: _v }: { item: Item; top: number; selected: boolean; query: string; codes: boolean; fresh: boolean; fillOnly: boolean; version: number; onOpen: (id: string) => void; onCopy: (item: Item, line?: string) => void; onHold: (item: Item, from: HTMLElement | MouseEvent) => void }) {
+  const press = useLongPress((row) => onHold(item, row));
   const main = mainLine(item, fillOnly);
   const b = item.body;
   const has = (id: string) => linesOf(item, fillOnly).some((l) => l.id === id);
   return (
-    <li className="pw-row" data-row={item.id} data-selected={selected || undefined} data-fresh={fresh || undefined} style={{ position: "absolute", left: 0, right: 0, top }}>
+    <li className="pw-row" data-row={item.id} data-selected={selected || undefined} data-fresh={fresh || undefined} style={{ position: "absolute", left: 0, right: 0, top }} onContextMenu={(e) => onHold(item, e)} {...press}>
       <button type="button" className="pw-row-open" aria-current={selected ? "true" : undefined} onClick={() => onOpen(item.id)}>
         <Tile item={item} />
         <span className="pw-row-words">
@@ -243,6 +246,21 @@ export function QuickList({ filter: asked, openId, onOpen, onClose, fresh, focus
   stableOpen.current = pick;
   const openRow = useCallback((id: string) => stableOpen.current(id), []);
   const copyRow = useCallback((item: Item, line?: string) => void copyLine(item, line), [copyLine]);
+  // Held with a finger, or a right-click: everything it can give, without opening it.
+  const [held, setHeld] = useState<{ item: Item; anchor: PopoverAnchor; lift: boolean; open: boolean } | null>(null);
+  const holdRow = useCallback((item: Item, from: HTMLElement | MouseEvent) => {
+    if (from instanceof HTMLElement) return setHeld({ item, anchor: from, lift: true, open: true });
+    from.preventDefault();
+    // Android says "right-click" for a finger that stays down.
+    const touch = (from.nativeEvent as PointerEvent).pointerType === "touch";
+    setHeld({ item, anchor: touch ? (from.currentTarget as HTMLElement) : { x: from.clientX, y: from.clientY }, lift: touch, open: true });
+  }, []);
+  const holdItems = (item: Item): MenuItem[] => [
+    ...linesOf(item, fills.has(item.vaultId)).filter((l) => !l.still).slice(0, 4).map((l): MenuItem => ({ label: `Copy ${l.label.toLowerCase()}`, icon: l.as === "code" ? Timer : l.id === "username" ? User : Copy, onSelect: () => copyRow(item, l.id) })),
+    { type: "divider" },
+    vault.isOwn(item.vaultId) && { label: "Share", icon: UserPlus, onSelect: () => open({ t: "share", id: item.id }) },
+    { label: "Open it", icon: ChevronRight, onSelect: () => openRow(item.id) },
+  ];
   const nothing = !vault.unlocked ? false : !shown.length;
   const none = nothing && !q && filter.chip === "all" && !menu.name;
 
@@ -301,7 +319,7 @@ export function QuickList({ filter: asked, openId, onOpen, onClose, fresh, focus
                 e.head !== undefined ? (
                   <li key={e.head} role="presentation" className="pw-head" style={{ position: "absolute", left: 0, right: 0, top: e.top }}><h3>{e.head}</h3></li>
                 ) : (
-                  <Row key={e.item.id} item={e.item} top={e.top} version={version} selected={e.item.id === (selected ?? (q ? picked : null))} query={q} codes={filter.chip === "codes"} fresh={e.item.id === fresh} fillOnly={fills.has(e.item.vaultId)} onOpen={openRow} onCopy={copyRow} />
+                  <Row key={e.item.id} item={e.item} top={e.top} version={version} selected={e.item.id === (selected ?? (q ? picked : null))} query={q} codes={filter.chip === "codes"} fresh={e.item.id === fresh} fillOnly={fills.has(e.item.vaultId)} onOpen={openRow} onCopy={copyRow} onHold={holdRow} />
                 ),
               )}
             </ul>
@@ -327,6 +345,7 @@ export function QuickList({ filter: asked, openId, onOpen, onClose, fresh, focus
         </div>
         {wide && !none && <p className="pw-hint"><kbd>↑</kbd><kbd>↓</kbd> to choose, <kbd>Enter</kbd> copies the password</p>}
         <span className="sr-only" aria-live="polite">{said}</span>
+        <Menu open={!!held?.open} onClose={() => setHeld((h) => h && { ...h, open: false })} anchor={held?.anchor ?? null} items={held ? holdItems(held.item) : []} lift={held?.lift} label={held?.item.body.title || "Entry"} />
       </section>
       {!(wide && none) && <section className="pw-detail promptly-scroll" aria-label="Details" {...off(!wide && !openItem)}>
         {detail ?? last ? <Detail key={(detail ?? last)!.id} item={(detail ?? last)!} onBack={wide ? undefined : onClose} /> : wide ? <p className="grid h-full place-items-center text-[var(--text-muted)]">Choose something on the left.</p> : null}

@@ -56,6 +56,12 @@ test("type, Enter, copied: the code is next, it's cleared in time, and it says s
   await page.keyboard.press("Shift+Enter");
   await expect.poll(() => held(page)).toBe("ada@example.com");
 
+  // Everything it can give, without opening it.
+  await row(page, "Copper Kettle").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Copy password" }).click();
+  await expect.poll(() => held(page)).toBe("kettle-Pass-1");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
   // The browser says no. It isn't called cleared, and it goes as soon as it can.
   await page.getByRole("button", { name: "Copy the password for Copper Kettle" }).first().click();
   await expect.poll(() => held(page)).toBe("kettle-Pass-1");

@@ -4,6 +4,7 @@ package org.promptly.sync.passwords.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -131,7 +132,15 @@ internal fun EntryRow(item: Item, codes: Boolean = false, query: String = "", co
             hit = 0
         }
     }
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable { desk.go(Go.Entry(item.id)) }.testTag("item-${item.body.title}").padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Held with a finger: everything it can give, without opening it.
+    var held by remember(item.id) { mutableStateOf(false) }
+    if (copies) Box {
+        Choices(held, remember(item, hidden) {
+            Show.linesOf(item, hidden).filter { !it.still }.take(4).map { l -> Choice("Copy ${l.label.lowercase()}", "hold-${l.id}", if (l.code) Marks.Timer else Marks.Copy) { desk.copy(item, l.id) } } +
+                Choice("Open it", "hold-open", Marks.Next) { desk.go(Go.Entry(item.id)) }
+        }) { held = false }
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).combinedClickable(onLongClickLabel = "Copy or open", onLongClick = if (copies) ({ held = true }) else null) { desk.go(Go.Entry(item.id)) }.testTag("item-${item.body.title}").padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         EntryTile(item)
         Column(Modifier.weight(1f).padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) {
             Text(marked(item.body.title.ifEmpty { "(no name)" }, query), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium, fontSize = 16.sp)

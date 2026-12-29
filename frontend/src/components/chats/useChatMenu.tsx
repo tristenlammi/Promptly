@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Archive, Download, Folder, FolderMinus, LayoutGrid, Pin, PinOff } from "lucide-react";
-import { useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { chatApi } from "@/api/chat";
@@ -121,31 +121,4 @@ export function useChatMenu(activeId: string | undefined) {
   return { open, pin, putAway, menu };
 }
 
-/** A long press opens the menu; the tap that ends it doesn't open the chat. */
-export function useLongPress(run: (held: HTMLElement) => void) {
-  const timer = useRef(0);
-  const fired = useRef(false);
-  const stop = () => window.clearTimeout(timer.current);
-  return {
-    onTouchStart: (e: React.TouchEvent) => {
-      fired.current = false;
-      const t = e.touches[0];
-      if (!t) return;
-      const held = e.currentTarget as HTMLElement;
-      stop();
-      timer.current = window.setTimeout(() => {
-        fired.current = true;
-        run(held);
-      }, 500);
-    },
-    onTouchEnd: stop,
-    onTouchCancel: stop,
-    onTouchMove: stop,
-    onClickCapture: (e: React.MouseEvent) => {
-      if (!fired.current) return;
-      fired.current = false;
-      e.preventDefault();
-      e.stopPropagation();
-    },
-  };
-}
+export { useLongPress } from "@/hooks/useLongPress";

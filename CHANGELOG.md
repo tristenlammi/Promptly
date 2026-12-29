@@ -194,6 +194,7 @@ The in-app version tag (in the You menu) reads the injected
 ### Changed
 - Passwords has a new look, on the web, in Promptly for Windows and on Android. Four places: Vault, Check-up, Family and Settings. Tools you need now and then are together in More tools.
 - Passwords: the check-up shows each login once, under its worst reason, and you work through it one at a time until you're done. It used to show the same login up to four times.
+- Passwords: hold a line in the list, or right-click it, to copy its username, password or code, or share it, without opening it.
 - Passwords: adding a login asks for the website and your username. The password is made for you, and the rest is behind More choices.
 - Passwords on Android: a new phone needs only your vault password, then your fingerprint. Approving from another device and the recovery sheet are behind Other ways.
 - Passwords: emergency access is now a trusted person, who helps you back in and never sees your vault. Whoever you had chosen stays on.
