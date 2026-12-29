@@ -28,8 +28,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,9 +36,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.promptly.sync.browser.ui.BrowserTheme
+import org.promptly.sync.browser.ui.lookOf
 import org.promptly.sync.maps.Voice
 import org.promptly.sync.talk.PlaybackRoute
 import org.promptly.sync.talk.Talk
@@ -58,13 +57,13 @@ class AssistantSettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val scheme = if (isSystemInDarkTheme()) {
-                darkColorScheme(primary = Color(0xFFE08B6D), onPrimary = Color(0xFF3A1A0E))
-            } else {
-                lightColorScheme(primary = Color(0xFFD97757), onPrimary = Color.White)
-            }
-            MaterialTheme(colorScheme = scheme) {
-                Surface(Modifier.fillMaxSize()) { Screen() }
+            val dark = isSystemInDarkTheme()
+            val l = lookOf(dark, private = false)
+            BrowserTheme(dark) {
+                val scheme = MaterialTheme.colorScheme.copy(surfaceContainerHighest = l.surface, surfaceVariant = l.raised, outline = l.muted, onSurface = l.text)
+                MaterialTheme(colorScheme = scheme) {
+                    Surface(Modifier.fillMaxSize(), color = l.bg) { Screen() }
+                }
             }
         }
     }

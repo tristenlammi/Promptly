@@ -115,7 +115,8 @@ fun status(ui: TalkUi): String = when {
 fun aside(ui: TalkUi, calm: Boolean): String? = when {
     ui.phase == Phase.RECONNECTING || ui.paused || ui.muted -> status(ui)
     ui.turnMode == "tap" && ui.state == "listening" && ui.ask == null -> status(ui)
-    ui.state == "thinking" && (ui.tool != null || calm) -> status(ui)
+    // Until there's an answer to look at.
+    ui.state == "thinking" && (ui.tool != null || calm) && ui.exchanges.lastOrNull()?.reply.isNullOrEmpty() -> status(ui)
     else -> null
 }
 
@@ -323,11 +324,13 @@ fun clock(ms: Long): String {
 @Composable
 private fun DayCard(card: TalkCard) {
     val as24 = DateFormat.is24HourFormat(LocalContext.current)
+    // The times keep their own column, however large the words are.
+    val column = with(LocalDensity.current) { (if (card.rows.any { it.day.isNotEmpty() }) 104 else 72).sp.toDp() }
     Thing {
         Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
             card.rows.forEach { row ->
                 Row {
-                    Words(whenShown(row, as24), Type.small, Modifier.widthIn(min = 76.dp).padding(top = 2.dp, end = 12.dp), color = ink.dim, lines = 1)
+                    Words(whenShown(row, as24), Type.small, Modifier.widthIn(min = column).padding(top = 2.dp, end = 12.dp), color = ink.dim, lines = 1)
                     Words(row.title, Type.strong, color = ink.text, lines = 2)
                 }
             }

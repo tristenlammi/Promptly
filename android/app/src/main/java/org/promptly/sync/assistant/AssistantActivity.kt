@@ -487,7 +487,10 @@ class AssistantActivity : ComponentActivity() {
         when {
             state == Voice.State.HEARD -> Words("Listening", ink.said, color = ink.dim)
             state == Voice.State.THINKING -> Words("Thinking", ink.said, color = ink.dim)
-            answer != null -> Words(answer, if (answer.length > 170) ink.saidLong else ink.said, Modifier.padding(top = 4.dp), color = ink.text)
+            answer != null -> {
+                Words(answer, if (answer.length > 170) ink.saidLong else ink.said, Modifier.padding(top = 4.dp), color = ink.text)
+                if (question == null) Words("Tap the line to ask again.", Type.body, Modifier.padding(top = 4.dp), color = ink.dim)
+            }
             else -> Words("Tap the line to ask.", ink.said, color = ink.dim)
         }
         if (question != null && state != Voice.State.THINKING) {

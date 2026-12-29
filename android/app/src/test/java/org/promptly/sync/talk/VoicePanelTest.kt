@@ -63,6 +63,8 @@ class VoicePanelTest {
         // Animations off: nothing runs along the line, so it's said.
         assertEquals("Thinking", aside(live.copy(state = "thinking"), calm = true))
         assertEquals("Checking your calendar…", aside(live.copy(state = "thinking", tool = "Checking your calendar"), calm = false))
+        val answered = listOf(Exchange(1, "timer", true, reply = "Done."))
+        assertNull(aside(live.copy(state = "thinking", tool = "Working on it", exchanges = answered), calm = false))
         assertEquals("Muted. Tap the line to carry on.", aside(live.copy(muted = true), calm = false))
         assertEquals("Tap the line to talk.", aside(live.copy(turnMode = "tap"), calm = false))
     }

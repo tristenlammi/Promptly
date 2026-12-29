@@ -22,6 +22,8 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- Android: the assistant has a new look, and there are two to pick from in Phone assistant (the cog on it opens that). The bar, which everyone starts with, is a small panel that floats over what you're doing and is only as tall as the answer; its line moves with your voice. The light goes dark all over, with words large enough to read from across the room and a warm light that rises as you talk.
+- Android: the assistant shows the real thing beside its answer: your day as a list, a timer counting down, and a message whole, with who it's for, above Send and Don't send.
 - Today starts with your day in a few plain sentences: what's on, two things at the same time, when to leave, who is waiting for an answer, what is due when there's no time left for it, a birthday without a present, a trip without a packed bag. Every name opens its own thing, and a quiet day is quiet: "Nothing until Dentist at 3."
 - Under it at most one button, for something one tap settles: Directions, Reply to Kate, Move to tomorrow, Remind me to get one. Moving and reminding can be undone. "Not now" puts it away for good.
 - If you like, a model you pick can put those sentences in better words (Customise, "How your day is written"). It gets the lines and nothing else, normally once a morning, and what it writes is checked against them: a wrong name, time or amount and you see Promptly's own words. Off until you turn it on.
@@ -57,6 +59,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
 
 ### Fixed
+- Talk: asked what's on, it said the rest was on your screen when nothing was. Now it is, except on a locked phone.
 - Settings where you pick a model (Suggestions, sorting mail) no longer have a big empty space in them: the list opens over the window.
 - Today: when one part can't be read, the others still show, and it says so instead of calling the day empty.
 - Admin → Users: the menu of someone low on the screen opens upwards, so Delete can be reached.
