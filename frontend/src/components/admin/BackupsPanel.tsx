@@ -80,7 +80,7 @@ export function BackupsPanel() {
           <span className="ui-row-right">{data.disk_free_bytes === null ? "Unknown" : humanSize(data.disk_free_bytes)}</span>
         </Row>
         <Row title="Deleted files that can still come back" detail="Gone for good after 14 days">
-          <span className="ui-row-right">{data.pending_deletion_count === 0 ? "None" : `${data.pending_deletion_count}, ${humanSize(data.pending_deletion_bytes)}`}</span>
+          <span className="ui-row-right">{data.pending_deletion_count === 0 ? "None" : `${data.pending_deletion_count} ${data.pending_deletion_count === 1 ? "file" : "files"}, ${humanSize(data.pending_deletion_bytes)}`}</span>
         </Row>
       </Rows>
 
