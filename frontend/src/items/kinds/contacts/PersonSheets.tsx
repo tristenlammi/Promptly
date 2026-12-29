@@ -26,6 +26,8 @@ interface SheetProps {
   onClose: () => void;
 }
 
+/** Few enough to pick from at a glance; one chosen before stays on the list. */
+const OFFERED = new Set([7, 14, 30, 90, 365]);
 const CHOICE = "flex min-h-[52px] w-full items-center gap-3 rounded-2xl bg-[var(--inset)] px-4 py-2.5 text-left font-medium transition hover:bg-[var(--inset-strong)]";
 
 // ------------------------------------------------------------------ nudges
@@ -45,7 +47,7 @@ export function NudgeSheet({ book, c, open, onClose }: SheetProps) {
   return (
     <Dialog open={open} onClose={onClose} size="sm" title={`Nudge me about ${name}`} description="Calls, emails and plans reset it by themselves.">
       <div className="flex flex-col gap-2 pb-2">
-        {CADENCES.map((k) => (
+        {CADENCES.filter((k) => OFFERED.has(k.days) || k.days === c.cadence_days).map((k) => (
           <button key={k.days} type="button" aria-pressed={c.cadence_days === k.days} onClick={() => set(k.days)} className={cn(CHOICE, c.cadence_days === k.days && "shadow-[inset_0_0_0_1.5px_var(--highlight)]")}>
             {k.label}
           </button>

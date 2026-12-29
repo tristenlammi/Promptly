@@ -3,7 +3,7 @@
 .ct { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--sheet); }
 .ct-pane { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--sheet); container-type: inline-size; }
 .ct-pane[data-away] { visibility: hidden; }
-.ct[data-split] { display: grid; grid-template-columns: 372px minmax(0, 1fr); }
+.ct[data-split] { display: grid; grid-template-columns: 372px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .ct[data-split] > .ct-pane { position: relative; inset: auto; }
 .ct[data-split] > .ct-listpane { border-right: 1px solid var(--border); }
 .ct-listpane { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; background: var(--sheet); }

@@ -1,5 +1,5 @@
 import { Bell, CheckSquare, Copy, Download, FileUp, MoreHorizontal, Pencil, Plus, Sparkles, Trash2, UserPlus, Users, WandSparkles } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useAskPage } from "@/components/ask/context";
@@ -168,6 +168,11 @@ export function ContactsPage({ item, isPhone, ask, doc, shell }: ItemViewProps<C
   }, [both, shown, item.fileId, book, soon, sorted]);
   const at = shown ?? rest;
   const person = book.find(at);
+  // Everybody's page starts at the top, before the face is asked where it goes.
+  const pane = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (pane.current) pane.current.scrollTop = 0;
+  }, [at]);
   useEffect(() => {
     if (shown) lastShown.set(item.fileId, shown);
   }, [shown, item.fileId]);
@@ -467,7 +472,7 @@ export function ContactsPage({ item, isPhone, ask, doc, shell }: ItemViewProps<C
               <SelectionBar book={book} title={doc.title} picked={live} allIds={list.map((c) => c.id)} onPick={setPicked} onDone={stopPicking} />
             ))}
         </section>
-        <section className="ct-pane" data-away={(!both && !shown) || undefined} aria-label={person ? displayName(person) : "Person"}>
+        <section ref={pane} className="ct-pane" data-away={(!both && !shown) || undefined} aria-label={person ? displayName(person) : "Person"}>
           {person && (both || shown) ? (
             <PersonView
               key={at}
