@@ -21,6 +21,11 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+## [0.74.1] - 2026-12-30
+
+### Changed
+- Promptly for Windows 0.11.0: everything 0.74.0 says about the Windows app. The app offers the update by itself.
+
 ## [0.74.0] - 2026-12-30
 
 ### Added
