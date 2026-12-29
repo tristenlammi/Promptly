@@ -207,13 +207,13 @@ async def follow_new_name(db: AsyncSession, user: User, spec: ItemSpec) -> None:
     themselves. Nothing moves and no id changes. Flushed."""
     if not spec.was:
         return
-    found = await primary_file(db, user, spec.kind)
+    found = await primary_file(db, user, spec.kind, recent=True)
     if found is None:
         return
     row, doc = found
     if title_of(row) in spec.was:
         row.filename = row.original_filename = filename_for(spec, spec.name)
-        row.content_text = text_for(spec, spec.name, doc.data, user)
+        row.content_text = await parts.ask(db, doc.data, lambda d: text_for(spec, spec.name, d, user))
     from app.files.models import FileFolder
 
     folder = await db.get(FileFolder, row.folder_id) if row.folder_id else None
@@ -317,7 +317,7 @@ async def create_item(
         from sqlalchemy import text as _sql
 
         await db.execute(_sql("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"item:{user.id}:{kind}"})
-        existing = await primary_file(db, user, kind)
+        existing = await primary_file(db, user, kind, recent=True)
         if existing is not None:
             raise ItemExists(*existing)
     if folder_id is not None:
@@ -918,7 +918,7 @@ async def open_app(db: AsyncSession, user: User, kind: str) -> tuple[UserFile, b
 
     # Serialise launches of one app for one person (a double tap, two devices).
     await db.execute(_sql("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"item:{user.id}:{kind}"})
-    found = await primary_file(db, user, kind)
+    found = await primary_file(db, user, kind, recent=True)
     if found is not None:
         if (spec := get_spec(kind)) is not None:
             await follow_new_name(db, user, spec)

@@ -404,6 +404,7 @@ async def create(payload: CreateItem, db: AsyncSession = Depends(get_db), user: 
                 detail="You already have this app — each app has one file. Open it from Apps.",
             )
         # One app = one file: "new" opens the one there is.
+        await parts.open_months(db, e.doc)
         await db.commit()
         return JSONResponse(status_code=200, content=jsonable_encoder(doc_out(e.row, e.doc, "edit", user)))
     except service.ItemError as e:

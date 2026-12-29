@@ -155,6 +155,8 @@ async def test_a_page_gets_the_last_months_and_the_rest_when_it_asks(client, db,
     fid = await macros(db, user, 280)
     full = (await client.get(f"/api/items/{fid}", headers=H(user))).json()
     assert "older" not in full and len(full["data"]["days"]) == 280  # a page from before
+    assert (await client.post("/api/items/open/meals", headers=H(user))).json() == {"file_id": str(fid), "created": False}
+    assert (await client.post("/api/items", headers=H(user), json={"kind": "meals"})).json()["data"] == full["data"]
     page = (await client.get(f"/api/items/{fid}?recent=1", headers=H(user))).json()
     assert page["older"] and len(page["data"]["days"]) < 125 and page["size_bytes"] == full["size_bytes"]
     first = min(page["older"])
@@ -301,7 +303,12 @@ async def test_one_more_line_is_the_same_work_after_years(client, db, user, monk
     def sending(_c, _cur, _sql, params, _ctx, _many) -> None:  # noqa: ANN001
         seen["sent"] += len(str(params))
 
+    def reading(part, *_) -> None:  # noqa: ANN001
+        seen["older"] += "data" in part.__dict__
+
     event.listen(engine.sync_engine, "before_cursor_execute", sending)
+    event.listen(ItemPart, "load", reading)
+    event.listen(ItemPart, "refresh", reading)
     took = []
     try:
         for days in (150, 900):
@@ -310,7 +317,7 @@ async def test_one_more_line_is_the_same_work_after_years(client, db, user, monk
             seen.update(entries=0, sent=0, older=0)
             size = 0
             said = await client.post(f"/api/items/k/meals/do/{fid}?recent=1", headers=H(who), json={"text": "my usual breakfast"})
-            for method, url in (("POST", f"/api/items/{fid}/undo/{said.json()['undo']['version']}?recent=1"), ("GET", f"/api/items/{fid}?recent=1"), ("GET", f"/api/items/k/meals/today/{fid}")):
+            for method, url in (("POST", f"/api/items/{fid}/undo/{said.json()['undo']['version']}?recent=1"), ("POST", "/api/items/open/meals"), ("GET", f"/api/items/{fid}?recent=1"), ("GET", f"/api/items/k/meals/today/{fid}")):
                 r = await client.request(method, url, headers=H(who))
                 assert r.status_code == 200, r.text
                 size += len(r.content)
@@ -319,6 +326,8 @@ async def test_one_more_line_is_the_same_work_after_years(client, db, user, monk
             took.append({**seen, "answer": size + len(said.content) + len(r.content)})
     finally:
         event.remove(engine.sync_engine, "before_cursor_execute", sending)
+        event.remove(ItemPart, "load", reading)
+        event.remove(ItemPart, "refresh", reading)
     short, long = took
     assert short["older"] == long["older"] == 0
     assert long["entries"] <= short["entries"] * 1.05
