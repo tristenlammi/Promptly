@@ -7,8 +7,9 @@
  * missed, skipped (neutral) or — today — pending until it's settled.
  * Period schedules (X per week / month): weeks or months are the unit; skips
  * shrink the requirement to ceil(times × available / days).
- * Avoid habits: past days without a slip are clean; today counts once
- * confirmed. Strength score: Loop Habit Tracker's exponential average.
+ * Avoid habits: a day counts once it's ticked, and its slips stay within
+ * the limit. ``hits`` is the number the app shows; runs and scores stay on
+ * the server, for the assistant.
  * Eras: a schedule / type / goal change keeps the old rules in ``history``
  * so every past day is judged by the rules it had. every-N-days counts
  * from ``anchor_date`` (a backfill never shifts it).
@@ -16,7 +17,9 @@
  * Parity: backend/tests/habits_engine_fixtures.json holds inputs + the
  * Python engine's outputs; ``checkFixtures`` below recomputes them here.
  */
-import type { Habit, HabitLog, HabitsData } from "./types";
+import { itemTimeZone } from "@/items/ui/format";
+
+import type { Habit, HabitLog } from "./types";
 
 export type Status = "done" | "missed" | "skipped" | "pending" | "off" | "neutral";
 
@@ -43,7 +46,8 @@ export function wd(n: number): number {
 /** Today as the person counts it — before ``dayEndsAt`` o'clock it's still yesterday. */
 export function logicalToday(dayEndsAt: number, now: Date = new Date()): string {
   const d = new Date(now.getTime() - (dayEndsAt || 0) * 3_600_000);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  // en-CA writes YYYY-MM-DD; the zone is the person's own, wherever the phone is.
+  return new Intl.DateTimeFormat("en-CA", { timeZone: itemTimeZone(), year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
 export function weekStartOf(n: number, weekStart: number): number {
@@ -79,7 +83,7 @@ export const endOf = (h: Habit): number | null => (h.end_date ? dn(h.end_date) :
 export const anchorOf = (h: Habit, start: number | null): number | null => (h.anchor_date ? dn(h.anchor_date) : start);
 
 /** The fields that decide what a day needs; kept per era in ``history``. */
-export const CONFIG_KEYS = ["type", "target", "limit", "schedule", "anchor_date"] as const;
+export const CONFIG_KEYS = ["type", "target", "limit", "schedule", "anchor_date", "day_targets"] as const;
 
 export interface EraSpan {
   view: Habit;
@@ -106,6 +110,7 @@ export function eras(h: Habit): EraSpan[] {
       limit: e.limit ?? h.limit,
       schedule: e.schedule ?? h.schedule,
       anchor_date: e.anchor_date === undefined ? h.anchor_date : e.anchor_date,
+      day_targets: e.day_targets ?? h.day_targets,
       history: [],
     };
     if (lo === null || hi >= lo) out.push({ view, lo, hi });
@@ -162,14 +167,17 @@ export function isDue(h: Habit, n: number, start: number | null): boolean {
   return true;
 }
 
+/** The day's goal: some weekdays may have a smaller one of their own. */
+export const targetOn = (h: Habit, n: number): number => h.day_targets?.[String(wd(n))] || h.target || 1;
+
 export const isSkipped = (l: HabitLog | undefined) => !!l?.skipped;
 
-export function isMet(h: Habit, l: HabitLog | undefined, n: number, today: number): boolean {
+export function isMet(h: Habit, l: HabitLog | undefined, n: number): boolean {
   if (l?.skipped) return false;
-  if (h.type === "avoid") return l ? l.value <= (h.limit || 0) : n < today;
+  if (h.type === "avoid") return !!l && l.value <= (h.limit || 0);
   if (!l) return false;
   if (h.type === "yes_no") return l.value > 0;
-  return l.value >= (h.target || 1) - 1e-9;
+  return l.value >= targetOn(h, n) - 1e-9;
 }
 
 /** An avoid habit whose slips already went past the limit — lost for the day. */
@@ -178,14 +186,14 @@ export function isFailed(h: Habit, l: HabitLog | undefined): boolean {
 }
 
 export function isFinal(h: Habit, l: HabitLog | undefined, n: number, today: number): boolean {
-  return n < today || isMet(h, l, n, today) || isFailed(h, l);
+  return n < today || isMet(h, l, n) || isFailed(h, l);
 }
 
-export function fraction(h: Habit, l: HabitLog | undefined, n: number, today: number): number {
-  if (h.type === "avoid") return isMet(h, l, n, today) ? 1 : 0;
+export function fraction(h: Habit, l: HabitLog | undefined, n: number): number {
+  if (h.type === "avoid") return isMet(h, l, n) ? 1 : 0;
   if (!l || l.skipped) return 0;
   if (h.type === "yes_no") return l.value > 0 ? 1 : 0;
-  return Math.max(0, Math.min(1, l.value / (h.target || 1)));
+  return Math.max(0, Math.min(1, l.value / targetOn(h, n)));
 }
 
 // --------------------------------------------------------- day-based units
@@ -194,21 +202,21 @@ function dayStatusOf(v: Habit, n: number, start: number | null, today: number, l
   if (!isDue(v, n, start)) return "off";
   const l = logs.get(n);
   if (isSkipped(l)) return "skipped";
-  if (isMet(v, l, n, today)) return "done";
+  if (isMet(v, l, n)) return "done";
   if (n === today && !isFailed(v, l)) return "pending";
   return "missed";
 }
 
-function flexDayStatus(v: Habit, n: number, today: number, logs: LogMap): Status {
+function flexDayStatus(v: Habit, n: number, logs: LogMap): Status {
   const l = logs.get(n);
   if (isSkipped(l)) return "skipped";
-  return l && isMet(v, l, n, today) ? "done" : "off";
+  return l && isMet(v, l, n) ? "done" : "off";
 }
 
 /** (day, status) from the start to today, each day under the rules it had. */
 export function dayStatuses(h: Habit, today: number, logs: LogMap = logMap(h)): { n: number; s: Status }[] {
   const start = startOf(h);
-  return dayViews(h, today).map(({ n, v }) => ({ n, s: isFlexible(v) ? flexDayStatus(v, n, today, logs) : dayStatusOf(v, n, start, today, logs) }));
+  return dayViews(h, today).map(({ n, v }) => ({ n, s: isFlexible(v) ? flexDayStatus(v, n, logs) : dayStatusOf(v, n, start, today, logs) }));
 }
 
 // ------------------------------------------------------ period-based units
@@ -238,7 +246,7 @@ function eraPeriods(v: Habit, first: number, cap: number | null, today: number, 
       const l = logs.get(n);
       if (isSkipped(l)) continue;
       available++;
-      if (n <= today && isMet(v, l, n, today)) done++;
+      if (n <= today && isMet(v, l, n)) done++;
       else if (n > today || (n === today && !isFailed(v, l))) left++;
     }
     const required = Math.min(times, available, Math.ceil((times * available) / length - 1e-9));
@@ -275,26 +283,9 @@ export function periods(h: Habit, today: number, weekStart: number, logs: LogMap
   return out;
 }
 
-// ------------------------------------------------------------------ streaks
+// ------------------------------------------------------------- the number
 
-export function streaks(seq: Status[]): { current: number; best: number } {
-  let best = 0;
-  let run = 0;
-  for (const s of seq) {
-    if (s === "done") {
-      run++;
-      best = Math.max(best, run);
-    } else if (s === "missed") run = 0;
-  }
-  let current = 0;
-  for (let i = seq.length - 1; i >= 0; i--) {
-    if (seq[i] === "done") current++;
-    else if (seq[i] === "missed") break;
-  }
-  return { current, best };
-}
-
-/** Streak units in order: periods for X-per-period eras, days otherwise. */
+/** Everything it was asked for, in order: periods for X-per-period eras, days otherwise. */
 export function unitStatuses(h: Habit, today: number, weekStart: number, logs: LogMap = logMap(h)): Status[] {
   const start = startOf(h);
   const out: Status[] = [];
@@ -308,159 +299,50 @@ export function unitStatuses(h: Habit, today: number, weekStart: number, logs: L
   return out;
 }
 
-export function streakUnit(h: Habit, n = 2): string {
-  const one = n === 1;
-  if (h.schedule.kind === "per_week") return one ? "week" : "weeks";
-  if (h.schedule.kind === "per_month") return one ? "month" : "months";
-  return one ? "day" : "days";
-}
+export const HITS_DAYS = 30;
 
-// -------------------------------------------------------------------- rates
-
-export function completionRate(h: Habit, today: number, windowDays: number | null, weekStart: number, logs: LogMap = logMap(h)): number | null {
-  const lo = windowDays ? today - windowDays + 1 : -Infinity;
-  const start = startOf(h);
-  let got = 0;
-  let need = 0;
-  for (const { v, first, cap } of eraSpans(h, today)) {
-    if (isFlexible(v)) {
-      for (const p of eraPeriods(v, first, cap, today, weekStart, logs)) {
-        if (p.end < lo || p.status === "neutral") continue;
-        if (p.status === "done") {
-          got += p.required;
-          need += p.required;
-        } else if (p.status === "missed") {
-          got += p.done;
-          need += p.required;
-        } else {
-          got += Math.min(p.done, p.required);
-          need += Math.min(p.done, p.required);
-        }
-      }
-      continue;
-    }
-    const last = cap === null ? today : Math.min(today, cap);
-    for (let n = Math.max(first, lo); n <= last; n++) {
-      const s = dayStatusOf(v, n, start, today, logs);
-      if (s === "done") {
-        got++;
-        need++;
-      } else if (s === "missed") need++;
-    }
+/** The number the app shows: ``done`` of the ``of`` days it was on, over the
+ *  last 30 (``of`` is null for "3 times a week": only the times count there).
+ *  Today joins in once it's settled, so no morning starts with a day lost. */
+export function hits(h: Habit, today: number, logs: LogMap = logMap(h)): { done: number; of: number | null } {
+  const all = dayStatuses(h, today, logs);
+  let end = lastDay(h, today);
+  const last = all[all.length - 1]?.s;
+  if (end === today && last !== "done" && last !== "missed") end--;
+  let done = 0;
+  let of = 0;
+  for (const { n, s } of all) {
+    if (n <= end - HITS_DAYS || n > end) continue;
+    if (s === "done") done++;
+    if (s === "done" || s === "missed") of++;
   }
-  return need ? Math.round((got / need) * 10000) / 10000 : null;
+  return { done, of: isFlexible(h) ? null : of };
 }
 
-// -------------------------------------------------------------------- score
-
-export function frequency(h: Habit): number {
-  const s = h.schedule;
-  if (s.kind === "weekdays") return Math.max(1, s.days.length) / 7;
-  if (s.kind === "every_n_days") return 1 / Math.max(2, s.every || 2);
-  if (s.kind === "per_week") return Math.min(7, s.times || 1) / 7;
-  if (s.kind === "per_month") return Math.min(31, s.times || 1) / 30.44;
-  return 1;
+/** "26 of the last 30 days", "20 of 22 days", "9 times in 30 days", "new". */
+export function sayHits(h: Habit, today: number, logs: LogMap = logMap(h)): string {
+  const { done, of } = hits(h, today, logs);
+  if (of === null) return `${done} time${done === 1 ? "" : "s"} in 30 days`;
+  if (of === 0) return "new";
+  if (of === HITS_DAYS) return `${done} of the last 30 days`;
+  return `${done} of ${of} day${of === 1 ? "" : "s"}`;
 }
 
-/** The strength score (0..1) at the end of every day, each day under its own rules. */
-export function scoreSeries(h: Habit, today: number, logs: LogMap = logMap(h)): { n: number; v: number }[] {
-  const start = startOf(h);
-  const dv = dayViews(h, today);
-  const met = new Set<number>();
-  for (const { n, v } of dv) if (isFlexible(v) && isMet(v, logs.get(n), n, today)) met.add(n);
-  const out: { n: number; v: number }[] = [];
-  let s = 0;
-  for (const { n, v } of dv) {
-    const l = logs.get(n);
-    const f = frequency(v);
-    if (isFlexible(v)) {
-      if (isSkipped(l) || !isFinal(v, l, n, today)) {
-        out.push({ n, v: s });
-        continue;
-      }
-      const m = 0.5 ** (Math.sqrt(f) / 13);
-      const windowDays = v.schedule.kind === "per_week" ? 7 : 30;
-      const times = v.schedule.times || 1;
-      let c = 0;
-      for (let k = 0; k < windowDays; k++) if (met.has(n - k)) c++;
-      s = s * m + Math.min(1, c / times) * (1 - m);
-      out.push({ n, v: s });
-      continue;
-    }
-    if (!isDue(v, n, start) || isSkipped(l) || !isFinal(v, l, n, today)) {
-      out.push({ n, v: s });
-      continue;
-    }
-    const m = 0.5 ** (1 / (13 * Math.sqrt(f)));
-    s = s * m + fraction(v, l, n, today) * (1 - m);
-    out.push({ n, v: s });
+/** One bead of the last five weeks. */
+export type Bead = "done" | "part" | "rest" | "missed" | "off";
+
+export function beads(h: Habit, today: number, days: number, logs: LogMap = logMap(h)): Bead[] {
+  const st = new Map(dayStatuses(h, today, logs).map((x) => [x.n, x.s]));
+  const out: Bead[] = [];
+  for (let n = today - days + 1; n <= today; n++) {
+    const s = st.get(n);
+    if (s === "done") out.push("done");
+    else if (s === "skipped") out.push("rest");
+    else if (fraction(configOn(h, n), logs.get(n), n) > 0) out.push(s !== "missed" && isMet(configOn(h, n), logs.get(n), n) ? "done" : "part"); // done on a day off is still done
+    else if (s === "missed") out.push("missed");
+    else out.push("off");
   }
   return out;
-}
-
-// ------------------------------------------------------------- breakdowns
-
-export function weekdayBreakdown(h: Habit, today: number, logs: LogMap = logMap(h)): { weekday: string; done: number; total: number; rate: number | null }[] {
-  const rows = WEEKDAYS.map((w) => ({ weekday: w, done: 0, total: 0 }));
-  const start = startOf(h);
-  for (const { n, v } of dayViews(h, today)) {
-    const l = logs.get(n);
-    const r = rows[wd(n)];
-    if (isFlexible(v)) {
-      if (isSkipped(l) || !isFinal(v, l, n, today)) continue;
-      r.total++;
-      if (isMet(v, l, n, today)) r.done++;
-      continue;
-    }
-    const s = dayStatusOf(v, n, start, today, logs);
-    if (s === "done" || s === "missed") {
-      r.total++;
-      if (s === "done") r.done++;
-    }
-  }
-  return rows.map((r) => ({ ...r, rate: r.total ? Math.round((r.done / r.total) * 10000) / 10000 : null }));
-}
-
-export interface PerfectDays {
-  total: number;
-  current: number;
-  best: number;
-  last30: number;
-  today: Status | undefined;
-  days: Set<number>;
-}
-
-export function perfectDays(habits: Habit[], today: number): PerfectDays {
-  const perDay = new Map<number, Status[]>();
-  for (const h of habits) {
-    if (h.archived || isFlexible(h)) continue;
-    for (const { n, s } of dayStatuses(h, today)) {
-      if (s === "done" || s === "missed" || s === "pending") {
-        const arr = perDay.get(n);
-        if (arr) arr.push(s);
-        else perDay.set(n, [s]);
-      }
-    }
-  }
-  const ordered = [...perDay.keys()].sort((a, b) => a - b);
-  const flags: Status[] = [];
-  const days = new Set<number>();
-  let todayFlag: Status | undefined;
-  for (const n of ordered) {
-    const ss = perDay.get(n)!;
-    let f: Status;
-    if (ss.every((s) => s === "done")) {
-      f = "done";
-      days.add(n);
-    } else if (n === today && !ss.includes("missed")) f = "pending";
-    else f = "missed";
-    flags.push(f);
-    if (n === today) todayFlag = f;
-  }
-  const { current, best } = streaks(flags);
-  let last30 = 0;
-  for (const n of days) if (n > today - 30) last30++;
-  return { total: days.size, current, best, last30, today: todayFlag, days };
 }
 
 // ----------------------------------------------------------------- today
@@ -481,7 +363,7 @@ export function dayState(h: Habit, n: number, today: number, weekStart: number, 
   const l = logs.get(n);
   const out: DayState = {
     due: false,
-    done: isMet(h, l, n, today) && (h.type !== "avoid" || !!l || n < today),
+    done: isMet(h, l, n),
     skipped: isSkipped(l),
     failed: isFailed(h, l),
     value: l && !l.skipped ? l.value : 0,
@@ -505,17 +387,21 @@ export function dayState(h: Habit, n: number, today: number, weekStart: number, 
 
 // ----------------------------------------------------------- descriptions
 
+const OFTEN = ["", "Once", "Twice", "Three times", "Four times", "Five times", "Six times", "Seven times"];
+export const howOften = (n: number): string => OFTEN[n] ?? `${n} times`;
+
 export function describeSchedule(h: Habit): string {
   const s = h.schedule;
   if (s.kind === "weekdays") {
     const d = s.days;
-    if (d.join() === "0,1,2,3,4") return "Weekdays";
-    if (d.join() === "5,6") return "Weekends";
-    return d.map((x) => WEEKDAYS[x]).join(", ");
+    if (d.join() === "0,1,2,3,4") return "Monday to Friday";
+    if (d.join() === "5,6") return "At weekends";
+    if (d.length === 1) return `On ${WEEKDAY_NAMES[d[0]]}s`;
+    return `${d.slice(0, -1).map((x) => WEEKDAYS[x]).join(", ")} and ${WEEKDAYS[d[d.length - 1]]}`;
   }
-  if (s.kind === "per_week") return `${s.times}× a week`;
-  if (s.kind === "per_month") return `${s.times}× a month`;
-  if (s.kind === "every_n_days") return `Every ${s.every} days`;
+  if (s.kind === "per_week") return `${howOften(s.times)} a week`;
+  if (s.kind === "per_month") return `${howOften(s.times)} a month`;
+  if (s.kind === "every_n_days") return s.every === 2 ? "Every other day" : `Every ${s.every} days`;
   return "Every day";
 }
 
@@ -524,125 +410,12 @@ export function fmtN(n: number): string {
 }
 
 export function describeGoal(h: Habit): string {
-  if (h.type === "count") return `${fmtN(h.target)} ${h.unit || "times"}`;
-  if (h.type === "duration") return `${fmtN(h.target)} min`;
-  if (h.type === "avoid") return h.limit ? `At most ${h.limit} ${h.unit || "times"}` : "Avoid";
-  return "";
-}
-
-// ------------------------------------------------------------- per habit
-
-export interface HabitStats {
-  current: number;
-  best: number;
-  unit: string;
-  score: number;
-  scoreChange30: number;
-  rate7: number | null;
-  rate30: number | null;
-  rate90: number | null;
-  rateAll: number | null;
-  timesDone: number;
-  lastDone: number | null;
-  skippedDays: number;
-  missedYesterday: boolean;
-  series: { n: number; v: number }[];
-  weekdays: ReturnType<typeof weekdayBreakdown>;
-  periods: Period[];
-  statuses: Map<number, Status>;
-  logs: LogMap;
-}
-
-export function habitStats(h: Habit, today: number, weekStart: number): HabitStats {
-  const logs = logMap(h);
-  const flexible = isFlexible(h);
-  const ds_ = dayStatuses(h, today, logs);
-  const ps = periods(h, today, weekStart, logs);
-  const units = unitStatuses(h, today, weekStart, logs);
-  const { current, best } = streaks(units);
-  const series = scoreSeries(h, today, logs);
-  const score = series.length ? series[series.length - 1].v : 0;
-  let prev = 0;
-  for (let i = series.length - 1; i >= 0; i--) {
-    if (series[i].n <= today - 30) {
-      prev = series[i].v;
-      break;
-    }
-  }
-  let timesDone = 0;
-  let lastDone: number | null = null;
-  let skippedDays = 0;
-  const views = new Map<number, Habit>();
-  for (const x of dayViews(h, today)) views.set(x.n, x.v);
-  for (const [n, l] of logs) {
-    if (l.skipped) skippedDays++;
-    else if (n <= today && isMet(views.get(n) ?? h, l, n, today)) {
-      timesDone++;
-      if (lastDone === null || n > lastDone) lastDone = n;
-    }
-  }
-  const statuses = new Map<number, Status>();
-  for (const x of ds_) statuses.set(x.n, x.s);
-  const y = today - 1;
-  const missedYesterday = !flexible && statuses.get(y) === "missed";
-  return {
-    current,
-    best,
-    unit: streakUnit(h, current),
-    score,
-    scoreChange30: score - prev,
-    rate7: completionRate(h, today, 7, weekStart, logs),
-    rate30: completionRate(h, today, 30, weekStart, logs),
-    rate90: completionRate(h, today, 90, weekStart, logs),
-    rateAll: completionRate(h, today, null, weekStart, logs),
-    timesDone,
-    lastDone,
-    skippedDays,
-    missedYesterday,
-    series,
-    weekdays: weekdayBreakdown(h, today, logs),
-    periods: ps,
-    statuses,
-    logs,
-  };
-}
-
-/** Heatmap level 0..4 for one habit on one day. */
-export function dayLevel(h: Habit, logs: LogMap, n: number, today: number): number {
-  const l = logs.get(n);
-  if (!l || l.skipped) return h.type === "avoid" && !l && n < today && n >= (startOf(h) ?? n + 1) ? 2 : 0;
-  if (isMet(h, l, n, today)) return 4;
-  const f = fraction(h, l, n, today);
-  return f <= 0 ? 0 : Math.max(1, Math.min(3, Math.ceil(f * 3)));
-}
-
-/** Overall heatmap: share of the day's due (day-based) habits that were done. */
-export function overallLevels(data: HabitsData, today: number, from: number): Record<string, number> {
-  const out: Record<string, number> = {};
-  const due = new Map<number, number>();
-  const done = new Map<number, number>();
-  for (const h of data.habits) {
-    if (h.archived) continue;
-    const logs = logMap(h);
-    if (isFlexible(h)) {
-      for (const [n, l] of logs) {
-        if (n >= from && n <= today && isMet(h, l, n, today)) {
-          done.set(n, (done.get(n) ?? 0) + 1);
-          due.set(n, (due.get(n) ?? 0) + 1);
-        }
-      }
-      continue;
-    }
-    for (const { n, s } of dayStatuses(h, today, logs)) {
-      if (n < from) continue;
-      if (s === "done" || s === "missed" || s === "pending") due.set(n, (due.get(n) ?? 0) + 1);
-      if (s === "done") done.set(n, (done.get(n) ?? 0) + 1);
-    }
-  }
-  for (const [n, total] of due) {
-    const f = (done.get(n) ?? 0) / total;
-    out[ds(n)] = f <= 0 ? 0 : f >= 1 ? 4 : Math.max(1, Math.min(3, Math.ceil(f * 3)));
-  }
+  if (h.type === "avoid") return h.limit ? `at most ${h.limit} ${h.unit || "times"}` : "giving it up";
+  if (h.type === "yes_no") return "";
+  let out = `${fmtN(h.target)} ${h.type === "duration" ? "minutes" : h.unit || "times"}`;
+  const same = new Map<number, number[]>();
+  for (const [d, v] of Object.entries(h.day_targets ?? {})) same.set(v, [...(same.get(v) ?? []), Number(d)]);
+  for (const [v, d] of same) out += `, ${fmtN(v)} ${d.join() === "5,6" ? "at weekends" : `on ${d.map((x) => WEEKDAY_NAMES[x]).join(" and ")}`}`;
   return out;
 }
 
@@ -656,22 +429,13 @@ export interface FixtureCase {
   expected: Record<string, unknown>;
 }
 
-/** What the parity fixtures compare (the Python test computes the same). */
+/** What this side works out too (the Python test has more in its fixtures). */
 export function fixtureOutputs(h: Habit, todayDay: string, weekStart: number): Record<string, unknown> {
   const t = dn(todayDay);
-  const units = unitStatuses(h, t, weekStart);
-  const { current, best } = streaks(units);
-  const series = scoreSeries(h, t);
-  const st = dayStatuses(h, t);
   return {
-    current,
-    best,
-    units: units.join(","),
-    days: st.map((x) => x.s[0]).join(""),
-    score: Math.round((series.length ? series[series.length - 1].v : 0) * 10000) / 10000,
-    rate_all: completionRate(h, t, null, weekStart),
-    rate_30: completionRate(h, t, 30, weekStart),
-    weekdays: weekdayBreakdown(h, t).map((r) => `${r.done}/${r.total}`).join(" "),
+    units: unitStatuses(h, t, weekStart).join(","),
+    days: dayStatuses(h, t).map((x) => x.s[0]).join(""),
+    hits: sayHits(h, t),
   };
 }
 
@@ -680,10 +444,9 @@ export function checkFixtures(cases: FixtureCase[]): string[] {
   const bad: string[] = [];
   for (const c of cases) {
     const got = fixtureOutputs(c.habit, c.today, c.week_start);
-    for (const [k, want] of Object.entries(c.expected)) {
-      const g = got[k];
-      const same = typeof want === "number" && typeof g === "number" ? Math.abs(want - g) < 1e-4 : JSON.stringify(g) === JSON.stringify(want);
-      if (!same) bad.push(`${c.name}.${k}: python ${JSON.stringify(want)} vs ts ${JSON.stringify(g)}`);
+    for (const [k, g] of Object.entries(got)) {
+      const want = c.expected[k];
+      if (g !== want) bad.push(`${c.name}.${k}: python ${JSON.stringify(want)} vs ts ${JSON.stringify(g)}`);
     }
   }
   return bad;

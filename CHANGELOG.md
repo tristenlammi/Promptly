@@ -76,6 +76,17 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: "cancel swimming" finds every swimming event in the next four months and asks which one, "paid the rego" ticks it off, and a reminder is written in the language you asked in.
 - Chat: writes a new email for you to check and send, not only replies.
 - Chat: puts things on a trip's packing list, and tells you what's still on it.
+- Habits is one page now: today's habits as circles, and the last five weeks underneath. Tap a circle and it fills like water from under your finger. Tap a name for its month, where a tap puts a forgotten day right.
+- Habits: the same circles stand above your tasks, on the board and in Tasks. Hold one to take it off there.
+- Habits: add one in a line, "read 20 minutes every evening". The picture, colour, days, time and the rest are one tap away.
+- Habits: some tick themselves. Finish a workout, write in your journal, finish a lesson, or reach your protein, water, steps or sleep. Promptly offers it when you add the habit, and you can still tick it yourself.
+- Habits: do one together. Ask the people you live with, and everyone gets a piece of the circle. They see that habit only, who's done it today and the days you all did; never who missed one.
+- Habits: say it and it's ticked. "Did my vitamins and two glasses of water" works in any chat and out loud, and you can undo it.
+- Habits: when one keeps slipping, Promptly offers one small change with a button, such as ten minutes at weekends. On Sunday it looks at whether any needs one. Ask "why does reading keep slipping?" for the same in a chat.
+- Habits: rest one, or all of them, until a day you choose. A habit can have a smaller goal at weekends.
+- Habits: a reminder has Done and Later on it. For something you count, Done adds one.
+- Tasks: a repeating task has one choice, what happens if you miss it: keep it waiting, or start fresh next time. Starting fresh makes it a habit and brings the days you've ticked along. It goes back the same way.
+- A habit you delete goes to the Trash.
 
 ### Changed
 - Windows app: Promptly, Projects and Browser look like one thing. The strip at the top is the same above all three and stays where it is when you switch, and the mark of the side you're on glides over.
@@ -114,6 +125,9 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: small models, such as ones on your own computer, get a set share of tools, and long chats and looked-up text are shortened to fit, oldest first, and the model is told something was left out.
 - Windows app, browser: a tab you drag stays on the bar and slides along it, into groups and among the pinned ones, instead of floating anywhere. Pull it clearly away, onto the page or the bookmarks, and it comes off as before.
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
+- Habits: what counts is how many of the last 30 days you did it. A missed day is one small gap; nothing goes back to zero, and part of the goal shows as part.
+- Habits: a day of something you're giving up counts when you've ticked it. The clean days you had before are ticked for you.
+- Habits: line pictures instead of emoji. Yours were matched where one fits, and kept where none does.
 
 ### Fixed
 - **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today."
@@ -139,6 +153,7 @@ The in-app version tag (in the You menu) reads the injected
 
 ### Removed
 - The sidebar, its narrow strip of icons, and the menu that slid in on a phone. Everything in them has a new place: see All apps and the menu behind your picture.
+- Habits: the Stats and Review tabs, the scores and runs, and the warning after two missed days. The weekly reviews you wrote are still there to read, under More.
 
 ## [0.73.0] - 2026-12-29
 

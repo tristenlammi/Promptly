@@ -38,6 +38,8 @@ LABELS = {
     "cal_snooze": "Snooze 10 min",
     "task_done": "Done",
     "task_snooze": "Snooze 1 hour",
+    "habit_done": "Done",
+    "habit_snooze": "Later",
     # Calls (0282): a ringing DM call. Decline works from the push alone;
     # Answer needs media, so its token is redeemed by the page or the
     # Android incoming-call screen at /api/calls/answer (never here).
@@ -118,6 +120,17 @@ def task_buttons(user: User, file_id: uuid.UUID, key: str) -> dict[str, Any] | N
     return buttons(user, ("task_done", f"{file_id}|{parts[1]}"), ("task_snooze", f"{file_id}|{key}"))
 
 
+def habit_buttons(user: User, file_id: uuid.UUID, key: str) -> dict[str, Any] | None:
+    """A habit reminder's buttons, from its key ``habit:<id>:<day>:<clock>``
+    (or a later one, ``snooze:<ts>:habit:…``). Done ticks the day the reminder
+    was for, also when it's pressed after midnight."""
+    orig = key.split(":", 2)[2] if key.startswith("snooze:") and key.count(":") >= 2 else key
+    parts = orig.split(":")
+    if len(parts) < 3 or parts[0] != "habit" or not parts[1]:
+        return None
+    return buttons(user, ("habit_done", f"{file_id}|{parts[1]}|{parts[2]}"), ("habit_snooze", f"{file_id}|{key}"))
+
+
 # ------------------------------------------------------------------ doing it
 
 
@@ -140,8 +153,10 @@ async def perform(db: AsyncSession, token: str, text: str | None = None) -> str:
         return await _cal_snooze(db, user, target)
     if action == "task_done":
         return await _task_done(db, user, target)
-    if action == "task_snooze":
-        return await _task_snooze(db, user, target)
+    if action in ("task_snooze", "habit_snooze"):
+        return await _item_snooze(db, user, target)
+    if action == "habit_done":
+        return await _habit_done(db, user, target)
     if action == "call_decline":
         return await _call_decline(db, user, target)
     if action in ("room_reply", "room_read"):
@@ -241,7 +256,40 @@ async def _task_done(db: AsyncSession, user: User, target: str) -> str:
 SNOOZE_TASK = timedelta(hours=1)
 
 
-async def _task_snooze(db: AsyncSession, user: User, target: str) -> str:
+async def _habit_done(db: AsyncSession, user: User, target: str) -> str:
+    """One tick, the same as a tap on its circle: a count goes up by one. A
+    habit that's already done stays done."""
+    import copy
+
+    from app.items import service as items
+    from app.items.kinds.habits import engine
+    from app.items.registry import get_spec
+    from app.items.spec import ActionError
+
+    fid_s, _, rest = target.partition("|")
+    hid, _, day = rest.partition("|")
+    try:
+        row, doc, _access = await items.load(db, user, _uuid(fid_s), need="edit", lock=True)
+    except items.ItemNotFound as exc:
+        raise ActionRefused("gone") from exc
+    spec = get_spec(doc.kind)
+    habit = next((h for h in engine.active(doc.data or {}) if h.get("id") == hid), None) if doc.kind == "habits" else None
+    if spec is None or habit is None:
+        raise ActionRefused("gone")
+    on = engine.parse_day(day)
+    if engine.is_met(engine.config_on(habit, on), engine.logs_by_day(habit).get(on), on, on):
+        return f"{habit['name']} is already done"
+    data = copy.deepcopy(doc.data)
+    try:
+        out = await items.run_action(items.make_context(db, user, row.id, spec), spec, data, "log_habit", {"habit": hid, "day": day})
+        await items.save_data(db, user, row, doc, data, base_revision=None)
+    except (ActionError, items.ItemError) as exc:
+        raise ActionRefused("gone") from exc
+    await db.commit()
+    return out.summary.split(" on 2")[0]
+
+
+async def _item_snooze(db: AsyncSession, user: User, target: str) -> str:
     """The same reminder again in an hour — a reminder row of its own
     (``snooze:…``), which a recompute of the file leaves alone."""
     from sqlalchemy import select

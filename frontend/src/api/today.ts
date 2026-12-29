@@ -35,12 +35,45 @@ export interface TodayHabit {
   id: string;
   name: string;
   emoji: string;
+  /** Its line picture; empty = matched from the emoji or the name. */
+  icon?: string;
   color: string | null;
   type: string;
   target: number;
   unit: string;
   done: boolean;
   value: number;
+  /** Has to be today ("3 times a week" with days to spare hasn't). */
+  must?: boolean;
+  /** Its circle shows above the tasks. */
+  in_tasks?: boolean;
+  /** It ticks itself from another app. */
+  source?: { rule: string; app?: string } | null;
+  circle_id?: string | null;
+  /** When its timer was started, while it runs. */
+  timer?: string | null;
+  /** Resting today (only the Habits page shows those). */
+  rest?: boolean;
+}
+
+/** A habit a few people do together, and who has done it today. */
+export interface HabitCircleState {
+  id: string;
+  name: string;
+  mine: boolean;
+  people: { id: string; name: string; username?: string; avatar_url?: string | null; color?: string | null; joined: boolean; you: boolean; today: boolean }[];
+  /** The days everyone did it. */
+  everyone: string[];
+  everyone_30: number;
+}
+
+export interface HabitsToday {
+  file_id: string;
+  url: string;
+  day: string;
+  habits: TodayHabit[];
+  left: number;
+  circles?: HabitCircleState[];
 }
 
 export interface TodaySections {
@@ -53,7 +86,7 @@ export interface TodaySections {
     overdue: TodayTask[];
     today: TodayTask[];
   };
-  habits?: { file_id: string; url: string; day: string; habits: TodayHabit[]; left: number };
+  habits?: HabitsToday;
   workout?: {
     file_id: string;
     url: string;

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Loader2, Mic, Send, ShieldAlert, X } from "lucide-react";
+import { Check, CircleCheckBig, Loader2, Mic, Send, ShieldAlert, X } from "lucide-react";
 
 import { chatApi } from "@/api/chat";
 import type { PersistedToolCall, ToolInvocation } from "@/api/types";
@@ -95,6 +95,9 @@ function ApprovalCard({
   const native = meta.native === true;
   const sends = native && ["tell_person", "post_to_room"].includes(String(meta.tool ?? call.name));
   const calm = meta.held === "always_asked";
+  // An idea of Promptly's own ("Make it 10 at weekends"): its button says what it does.
+  const offers = typeof meta.yes === "string" && !!meta.yes;
+  const yes = offers ? String(meta.yes) : "Yes, do it";
   const spoken = native && meta.spoken === true;
   const why = native && meta.held === "outside_content" && typeof meta.why === "string" ? meta.why : null;
   const result = meta.show_result === true && typeof meta.result === "string" && meta.result.trim() ? meta.result : null;
@@ -160,6 +163,8 @@ function ApprovalCard({
       <div className="flex items-start gap-2">
         {spoken ? (
           <Mic className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden />
+        ) : calm && !sends ? (
+          <CircleCheckBig className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
         ) : calm ? (
           <Send className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
         ) : (
@@ -209,7 +214,7 @@ function ApprovalCard({
                 className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--accent-strong)] px-3.5 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-60"
               >
                 {busy === "approve" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
-                {sends ? "Send" : native ? "Yes, do it" : "Approve"}
+                {sends ? "Send" : native ? yes : "Approve"}
               </button>
               <button
                 type="button"
@@ -218,7 +223,7 @@ function ApprovalCard({
                 className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-muted)] transition hover:text-[var(--text)] disabled:opacity-60"
               >
                 {busy === "decline" ? <Loader2 className="h-3 w-3 animate-spin" /> : <X className="h-3 w-3" />}
-                {sends ? "Don't send" : native ? "No" : "Don't run it"}
+                {sends ? "Don't send" : native ? (offers ? "Not now" : "No") : "Don't run it"}
               </button>
               <span className="w-full text-xs text-[var(--text-muted)] sm:w-auto">
                 {spoken

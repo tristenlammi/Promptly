@@ -24,9 +24,11 @@ Rules
   shrink the requirement proportionally (``ceil(times × available / days)``),
   so a skipped week is neutral and a skipped day or two is forgiven fairly.
   Streaks count periods.
-* **Avoid** habits succeed when the day's slips stay within ``limit``. A
-  past day with nothing logged counts as clean; today counts once it's
-  confirmed (a log with 0 slips), otherwise it's pending.
+* **Avoid** habits succeed when the day is ticked (a log) and its slips stay
+  within ``limit``. A day nobody ticked isn't counted, like any other habit.
+* **Hits** — what the app shows: how many of the last 30 days it was done
+  (``hits``). A miss costs its one day and nothing resets; rest days and days
+  it isn't on are left out, and today only joins in once it's settled.
 * **Strength score** follows Loop Habit Tracker: an exponential moving
   average, ``score = score·m + value·(1 − m)`` with ``m = 0.5^(√f / 13)`` per
   day for frequency ``f`` (times per day). Day-based schedules step once
@@ -102,7 +104,7 @@ def period_of(day: date, kind: str, week_start: int = 0) -> tuple[date, date]:
 
 # The fields that decide what a day "needs". When they change, the old ones
 # are kept in ``history`` (an era per change) so past days keep their rules.
-CONFIG_KEYS = ("type", "target", "limit", "schedule", "anchor_date")
+CONFIG_KEYS = ("type", "target", "limit", "schedule", "anchor_date", "day_targets")
 
 
 def is_flexible(h: dict) -> bool:
@@ -176,6 +178,7 @@ def config_snapshot(h: dict) -> dict:
         "limit": int(h.get("limit") or 0),
         "schedule": {"kind": s.get("kind", "daily"), "days": list(s.get("days") or []), "times": int(s.get("times") or 3), "every": int(s.get("every") or 2)},
         "anchor_date": h.get("anchor_date"),
+        "day_targets": {str(k): float(v) for k, v in (h.get("day_targets") or {}).items()},
     }
 
 
@@ -190,6 +193,7 @@ def _rules_key(c: dict) -> tuple:
         tuple(sorted(s.get("days") or [])) if kind == "weekdays" else (),
         int(s.get("times") or 0) if kind in FLEXIBLE else 0,
         int(s.get("every") or 0) if kind == "every_n_days" else 0,
+        tuple(sorted((str(k), float(v)) for k, v in (c.get("day_targets") or {}).items())) if c["type"] in ("count", "duration") else (),
     )
 
 
@@ -290,6 +294,13 @@ def is_due(h: dict, day: date, start: date | None) -> bool:
     return True
 
 
+def target_on(h: dict, day: date) -> float:
+    """The day's goal: ``day_targets`` may make some weekdays smaller ("ten
+    minutes at the weekend"), the rest use ``target``."""
+    v = (h.get("day_targets") or {}).get(str(day.weekday()))
+    return float(v or h.get("target") or 1)
+
+
 def fraction(h: dict, log: dict | None, day: date, today: date) -> float:
     """How much of the day's goal the log reaches, 0..1."""
     if h.get("type") == "avoid":
@@ -299,8 +310,7 @@ def fraction(h: dict, log: dict | None, day: date, today: date) -> float:
     v = float(log.get("value") or 0)
     if h.get("type", "yes_no") == "yes_no":
         return 1.0 if v > 0 else 0.0
-    target = float(h.get("target") or 1)
-    return max(0.0, min(1.0, v / target))
+    return max(0.0, min(1.0, v / target_on(h, day)))
 
 
 def is_met(h: dict, log: dict | None, day: date, today: date) -> bool:
@@ -308,15 +318,13 @@ def is_met(h: dict, log: dict | None, day: date, today: date) -> bool:
         return False
     t = h.get("type", "yes_no")
     if t == "avoid":
-        if log is None:
-            return day < today
-        return float(log.get("value") or 0) <= int(h.get("limit") or 0)
+        return log is not None and float(log.get("value") or 0) <= int(h.get("limit") or 0)
     if log is None:
         return False
     v = float(log.get("value") or 0)
     if t == "yes_no":
         return v > 0
-    return v >= float(h.get("target") or 1) - 1e-9
+    return v >= target_on(h, day) - 1e-9
 
 
 def is_skipped(log: dict | None) -> bool:
@@ -535,6 +543,45 @@ def completion_rate(
     return round(got / need, 4) if need else None
 
 
+HITS_DAYS = 30
+
+
+def hits(h: dict, today: date, window: int = HITS_DAYS, logs: dict[date, dict] | None = None) -> dict:
+    """The number the app shows: ``done`` of the ``of`` days it was on, over
+    the last ``window`` days (``part`` = days it was only partly done).
+
+    Today joins in once it's settled; until then the window ends yesterday, so
+    a morning never starts with a day already lost. ``of`` is None for a habit
+    with no days of its own (3 times a week): only the times count there."""
+    logs = logs if logs is not None else logs_by_day(h)
+    statuses = day_statuses(h, today, logs)
+    end = last_day(h, today)
+    if end == today and not (statuses and statuses[-1][1] in (DONE, MISSED)):
+        end = today - timedelta(days=1)
+    lo = end - timedelta(days=window - 1)
+    done = of = part = 0
+    for d, s in statuses:
+        if d < lo or d > end:
+            continue
+        done += s == DONE
+        of += s in (DONE, MISSED)
+        if s == MISSED and fraction(config_on(h, d), logs.get(d), d, today) > 0:
+            part += 1
+    return {"done": done, "of": None if is_flexible(h) else of, "part": part}
+
+
+def say_hits(h: dict, today: date, logs: dict[date, dict] | None = None) -> str:
+    """ "26 of the last 30 days", "20 of 22 days", "9 times in 30 days", "new"."""
+    n = hits(h, today, logs=logs)
+    if n["of"] is None:
+        return f"{n['done']} time{'' if n['done'] == 1 else 's'} in 30 days"
+    if n["of"] == 0:
+        return "new"
+    if n["of"] == HITS_DAYS:
+        return f"{n['done']} of the last 30 days"
+    return f"{n['done']} of {n['of']} day{'' if n['of'] == 1 else 's'}"
+
+
 # -------------------------------------------------------------------- score
 
 
@@ -707,10 +754,16 @@ def describe_schedule(h: dict) -> str:
 def describe_goal(h: dict) -> str:
     t = h.get("type", "yes_no")
     unit = h.get("unit") or ""
-    if t == "count":
-        return f"{fmt(h.get('target', 1))} {unit or 'times'}".strip()
-    if t == "duration":
-        return f"{fmt(h.get('target', 1))} min"
+    if t in ("count", "duration"):
+        what = "min" if t == "duration" else (unit or "times")
+        base = f"{fmt(h.get('target', 1))} {what}".strip()
+        by_n: dict[float, list[int]] = {}
+        for d, v in (h.get("day_targets") or {}).items():
+            by_n.setdefault(float(v), []).append(int(d))
+        for v, ds in by_n.items():
+            days_ = "at weekends" if sorted(ds) == [5, 6] else "on " + ", ".join(WEEKDAYS[d] for d in sorted(ds))
+            base += f", {fmt(v)} {days_}"
+        return base
     if t == "avoid":
         lim = int(h.get("limit") or 0)
         return "avoid completely" if lim == 0 else f"at most {lim} {unit or 'times'}"
@@ -746,6 +799,7 @@ def habit_stats(h: dict, today: date, week_start: int = 0) -> dict:
         "name": h["name"],
         "type": h.get("type", "yes_no"),
         "goal": describe_goal(h),
+        "last_30_days": say_hits(h, today, logs),
         "schedule": describe_schedule(h),
         "archived": bool(h.get("archived")),
         "start_date": start.isoformat() if start else None,
@@ -769,8 +823,7 @@ def habit_stats(h: dict, today: date, week_start: int = 0) -> dict:
     if h.get("type") == "avoid":
         out["slip_days"] = len(slips)
         out["last_slip"] = max(slips).isoformat() if slips else None
-        clean_since = (max(slips) + timedelta(days=1)) if slips else start
-        out["clean_days"] = max(0, (last_day(h, today) - clean_since).days) if clean_since else 0
+        out["days_since_slip"] = (last_day(h, today) - max(slips)).days if slips else None
     if h.get("type") in ("count", "duration"):
         vals = [float(log.get("value") or 0) for d, log in logs.items() if not log.get("skipped") and d > today - timedelta(days=30)]
         out["avg_30d"] = round(sum(vals) / len(vals), 2) if vals else None

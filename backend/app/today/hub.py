@@ -37,7 +37,7 @@ STAY_DAYS = 2
 DISCOVER = (
     ("tasks", "Tasks & Reminders", "Tasks due today, ticked off here"),
     ("health", "Body & Health", "Medication reminders, weight and more"),
-    ("habits", "Habits", "Today's habits and streaks"),
+    ("habits", "Habits", "Today's habits, one tap each"),
     ("meals", "Meals & Macros", "Calories, macros and water at a glance"),
     ("workout", "Workout", "Today's session"),
     ("budget", "Budget", "What's left this month, bills coming up"),
@@ -581,7 +581,7 @@ def build_progress(sec: dict, tasks_data: dict | None, today: date) -> dict | No
         done += finished
     hb = sec.get("habits")
     if hb:
-        total += len(hb["habits"])
+        total += sum(1 for x in hb["habits"] if x["done"] or x["must"])
         done += sum(1 for x in hb["habits"] if x["done"])
     w = sec.get("workout")
     if w:
