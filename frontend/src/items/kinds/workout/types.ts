@@ -80,6 +80,8 @@ export interface Settings extends Kit {
   vibrate: boolean;
   sound: boolean;
   warmups: boolean;
+  /** Two short tips with each exercise, written by AI. Off unless asked for. */
+  show_tips?: boolean;
   onboarded: boolean;
 }
 

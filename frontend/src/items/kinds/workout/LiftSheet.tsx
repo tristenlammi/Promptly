@@ -73,7 +73,7 @@ export function LiftSheet({ id, onClose, data, ctx, onWorkout, onAsk }: { id: st
             </div>
           ))}
         </dl>
-        {(ex.tips?.length ?? 0) > 0 && (
+        {s.show_tips && (ex.tips?.length ?? 0) > 0 && (
           <section>
             <h3 className="wk-h">How to do it</h3>
             <ol className="wk-tips">

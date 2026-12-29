@@ -89,7 +89,7 @@ The in-app version tag (in the You menu) reads the injected
 - Workout: "Taken?" Do it later, or swap for an exercise that trains the same muscles with what is there, just for today or always.
 - Workout: say where you are (gym, home, a hotel) and how long you have. The workout fits itself at once, also without signal, and each place remembers its equipment.
 - Workout: runs, swims, rides and classes in a few seconds: what, how long, easy, steady or hard.
-- Workout: two short tips in plain words for every exercise.
+- Workout: two short tips in plain words for every exercise, written by AI. They're off until you turn on "Exercise tips" in Workout's settings.
 - Workout: when you finish, you see what went better than last time and which habit was ticked. Health shows what you trained today.
 - Workout: the coach shows what it would change, before and after, and one tap does it. "I've got half an hour", "my shoulder hurts" and "I can't do Saturday" are good things to say.
 - Clock: a gentle timer that buzzes, makes one short sound and ends by itself. The rest between two sets uses it, on Android also with the screen off, and it follows your phone's silent setting.

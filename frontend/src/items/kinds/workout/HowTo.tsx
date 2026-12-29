@@ -5,7 +5,14 @@ import { kitOf, musclesOf, nameOf, sayDay, saySets, upper } from "./say";
 import { fmtW, isHard } from "./science";
 import type { Exercise, Settings } from "./types";
 
-/** How to do it, in two sentences; what it trains; and the last times. */
+/** What to read about how it's done: the built-in tips when they're wanted,
+ *  or your own words for an exercise you made. */
+export function tipsOf(ex: Exercise, s: Settings): string[] {
+  if (ex.tips?.length) return s.show_tips ? ex.tips : [];
+  return ex.notes ? [ex.notes] : [];
+}
+
+/** How to do it, when that's wanted; what it trains; and the last times. */
 export function HowTo({ open, onClose, ex, ctx, s }: { open: boolean; onClose: () => void; ex: Exercise; ctx: Ctx; s: Settings }) {
   const hist = (ctx.hist.get(ex.id) ?? []).filter((h) => h.we.sets.some(isHard));
   const rec = ctx.records.get(ex.id);
@@ -14,11 +21,12 @@ export function HowTo({ open, onClose, ex, ctx, s }: { open: boolean; onClose: (
     rec?.e1rm ? ["Could probably lift once", fmtW(Math.round(rec.e1rm.value), s)] : null,
     rec?.max_reps && ex.log === "bodyweight_reps" ? ["Most in one go", String(rec.max_reps.value)] : null,
   ].filter((x): x is [string, string] => !!x);
+  const tips = tipsOf(ex, s);
   return (
     <Dialog open={open} onClose={onClose} title={nameOf(ex)} description={[kitOf(ex), ex.primary.length ? `for ${musclesOf(ex.primary)}` : ""].filter(Boolean).join(", ")}>
-      {(ex.tips?.length || ex.notes) && (
+      {tips.length > 0 && (
         <ol className="wk-tips">
-          {(ex.tips?.length ? ex.tips : [ex.notes ?? ""]).map((t) => (
+          {tips.map((t) => (
             <li key={t}>{t}</li>
           ))}
         </ol>

@@ -168,6 +168,7 @@ export function SettingsSheet({ open, onClose, item, ctx, onPlaces }: { open: bo
               />
             )}
             <ToggleRow title="Warm-ups" detail="A few light sets before the first big exercise" checked={s.warmups} onChange={(v) => set((st) => void (st.warmups = v))} />
+            <ToggleRow title="Exercise tips" detail="Two short tips on how to do each exercise, written by AI" checked={!!s.show_tips} onChange={(v) => set((st) => void (st.show_tips = v))} />
           </div>
           {s.rest_timer !== false && (
             <div className="grid gap-4 sm:grid-cols-2">

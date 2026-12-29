@@ -153,6 +153,7 @@ class Settings(BaseModel):
     vibrate: bool = True
     sound: bool = True
     warmups: bool = True
+    show_tips: bool = False  # the two written tips per exercise (tips.py)
     onboarded: bool = False
 
     @model_serializer(mode="wrap")

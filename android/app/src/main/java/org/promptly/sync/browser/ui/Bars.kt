@@ -142,14 +142,14 @@ fun AddressBar(page: Page?, atTop: Boolean, wide: Boolean, hands: BarHands, modi
             Face(Icons.ArrowLeft, "Back", enabled = page?.canBack == true) { page?.back() }
             Face(Icons.ArrowRight, "Forward", enabled = page?.canForward == true) { page?.forward() }
         } else if (left) {
-            Face(Icons.Grid, "Menu", onClick = hands::menu)
+            Face(Icons.More, "Menu", onClick = hands::menu)
             Count(count, hands::grid)
         } else Face(Icons.Plus, "New tab", onClick = hands::new)
         Pill(page, tab?.url, Modifier.weight(1f), hands)
         if (wide || left) Face(Icons.Plus, "New tab", onClick = hands::new)
         if (wide || !left) {
             Count(count, hands::grid)
-            Face(Icons.Grid, "Menu", onClick = hands::menu)
+            Face(Icons.More, "Menu", onClick = hands::menu)
         }
     }
 }

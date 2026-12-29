@@ -366,7 +366,7 @@ function OneExercise({ item, ctx, w, we, change, instead, onSwapped, onGo, onPic
     <>
       <div className="wk-body">
         <div className="wk-who">
-          <button type="button" className="wk-name" onClick={() => setSheet("how")} aria-label={`${nameOf(ex)}: how to do it`}>
+          <button type="button" className="wk-name" onClick={() => setSheet("how")} aria-label={`${nameOf(ex)}: about it`}>
             <h1>{nameOf(ex)}</h1>
             <Info aria-hidden />
           </button>
@@ -379,7 +379,7 @@ function OneExercise({ item, ctx, w, we, change, instead, onSwapped, onGo, onPic
             ) : ex.log === "weight_reps" ? (
               "First time: start light, with a weight you could lift twice more"
             ) : (
-              ex.tips?.[0] ?? ""
+              (s.show_tips && ex.tips?.[0]) || ""
             )}
           </p>
           {instead && !done.length && (instead.always || instead.again) && (
