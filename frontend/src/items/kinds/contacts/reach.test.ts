@@ -22,7 +22,7 @@ describe("one Message", () => {
   });
 
   it("says where it goes, and has nothing for someone without details", () => {
-    expect(waySentence(waysToWrite(c, null, true)[0])).toBe("Not on Promptly, so this opens as a text to 0412 555 018.");
+    expect(waySentence(waysToWrite(c, null, true)[0])).toBe("Not on Promptly, so this opens as a text to 0412\u00a0555\u00a0018.");
     expect(waysToWrite({ phones: [], emails: [] }, null, true)).toEqual([]);
   });
 });

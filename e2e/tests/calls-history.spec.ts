@@ -345,10 +345,10 @@ test.describe("Call history and missed calls", () => {
     await expect(screen(alice)).toHaveCount(0, { timeout: 20_000 });
 
     await alice.goto(`/apps/contacts/${ids.contacts}?c=mum`);
-    const buttons = alice.getByTestId("contact-promptly-call");
-    await expect(buttons).toBeVisible({ timeout: 20_000 });
+    const video = alice.getByTestId("person-video-call");
+    await expect(video).toBeEnabled({ timeout: 20_000 });
     await shot(alice, "contact-call-buttons-desktop-light.png");
-    await buttons.getByRole("button", { name: /^Video call Mum/ }).click();
+    await video.click();
     await expect(status(alice)).toHaveText("Calling…", { timeout: 20_000 });
     await expect(incoming(bob)).toContainText("Incoming video call", { timeout: 20_000 });
     await decline(bob);
@@ -383,8 +383,8 @@ test.describe("Call history and missed calls", () => {
     await decline(bob);
     await expect(screen(alice)).toHaveCount(0, { timeout: 20_000 });
 
-    // Alice blocks Dana: Dana isn't offered, her page has no call buttons,
-    // and a call is refused anyway.
+    // Alice blocks Dana: Dana isn't offered, the call buttons on
+    // her page are off, and a call is refused anyway.
     const blocked = await api(alice.request, auth.alice!, "PUT", `/api/people/blocks/${run.users.dana.id}`);
     expect(blocked.ok()).toBe(true);
     try {
@@ -394,8 +394,8 @@ test.describe("Call history and missed calls", () => {
       await expect(alice.getByRole("option", { name: new RegExp(`^Call ${name("dana")}`) })).toHaveCount(0);
       await alice.keyboard.press("Escape");
       await alice.goto(`/people/u/${run.users.dana.id}`);
-      await expect(alice.getByText(`You've blocked`)).toBeVisible({ timeout: 20_000 });
-      await expect(alice.getByTestId("person-call")).toHaveCount(0);
+      await expect(alice.getByText(/^You blocked /)).toBeVisible({ timeout: 20_000 });
+      await expect(alice.getByTestId("person-call")).toBeDisabled();
       const r = await api(alice.request, auth.alice!, "POST", "/api/calls/dm", { user_ids: [run.users.dana.id], media: "audio" });
       expect(r.status()).toBe(403);
       // Dana doesn't find Alice either, and isn't told why.

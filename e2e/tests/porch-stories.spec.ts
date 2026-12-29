@@ -216,6 +216,7 @@ test("plan a BBQ in a group: everyone's invited, a member answers from the card 
 
   // Alice's person page, as Bob sees it (WP-P3.3): On Porch, with the BBQ.
   await bob.goto(`/people/u/${aliceId}`);
+  await bob.getByRole("button", { name: /^Everything else with/ }).click();
   await expect(bob.getByRole("heading", { name: "On Porch" })).toBeVisible();
   await expect(bob.getByRole("link", { name: title, exact: true })).toBeVisible();
   await expect(bob.getByText(/^Groups you're both in: /)).toBeVisible();

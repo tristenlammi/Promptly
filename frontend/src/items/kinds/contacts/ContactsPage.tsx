@@ -104,7 +104,8 @@ export function ContactsPage({ item, isPhone, ask, doc, shell }: ItemViewProps<C
   // ------------------------------------------------- whose page is open
   const asked = params.get("c") ?? params.get("contact");
   const [shown, setShown] = useState<string | null>(asked);
-  const pushed = useRef(false);
+  // Here from another app: Back goes back to it.
+  const pushed = useRef(!!asked && !!(window.history.state as { idx?: number } | null)?.idx);
   const origin = useRef<HTMLElement | null>(null);
   const moved = useRef(false);
   const settled = useRef(asked);
@@ -159,12 +160,12 @@ export function ContactsPage({ item, isPhone, ask, doc, shell }: ItemViewProps<C
     } else open(null);
   }, [navigate, open]);
 
-  // Side by side somebody is always open: who you had last, else the first.
+  // Side by side somebody is always open: who you had last, else who is on top.
   const rest = useMemo(() => {
     if (!both || shown) return null;
     const last = lastShown.get(item.fileId);
-    return (last && book.find(last)?.id) || sorted.find((c) => c.favorite)?.id || sorted[0]?.id || null;
-  }, [both, shown, item.fileId, book, sorted]);
+    return (last && book.find(last)?.id) || soon[0]?.c.id || sorted.find((c) => c.favorite)?.id || sorted[0]?.id || null;
+  }, [both, shown, item.fileId, book, soon, sorted]);
   const at = shown ?? rest;
   const person = book.find(at);
   useEffect(() => {
@@ -481,8 +482,8 @@ export function ContactsPage({ item, isPhone, ask, doc, shell }: ItemViewProps<C
               onEdit={() => setForm({ id: person.id })}
               onDeleted={() => {
                 lastShown.delete(item.fileId);
-                if (both) open(null);
-                else back();
+                pushed.current = false;
+                open(null);
               }}
             />
           ) : (

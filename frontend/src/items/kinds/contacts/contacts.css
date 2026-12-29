@@ -44,7 +44,8 @@
 .ct-tab { position: relative; flex: none; min-height: 44px; font-weight: 500; color: var(--text-muted); transition: color var(--motion-base); }
 .ct-tab[aria-selected="true"] { color: var(--text); }
 .ct-tab[aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 7px; height: 2px; border-radius: 2px; background: var(--text); animation: ct-wipe 0.25s var(--ease-out); }
-.ct-gact { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 4px; animation: ct-pop 0.3s var(--ease-out); }
+.ct-gact { display: flex; gap: 6px; padding: 6px 0 4px; animation: ct-pop 0.3s var(--ease-out); }
+.ct-gact .ui-btn { min-width: 0; padding-inline: 12px; white-space: nowrap; }
 
 /* Everyone */
 .ct-let { padding: 16px 0 2px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
@@ -69,7 +70,7 @@
 .ct-hero > div { width: 100%; min-width: 0; }
 .ct-hero h2 { font-size: 30px; font-weight: 600; line-height: 1.15; letter-spacing: -0.015em; overflow-wrap: anywhere; }
 .ct-hero p { margin-top: 3px; color: var(--text-muted); font-size: 15px; overflow-wrap: anywhere; }
-.ct-hero p.ct-quiet { font-size: 13.5px; margin-top: 10px; }
+.ct-hero p.ct-quiet { text-wrap: balance; font-size: 13.5px; margin-top: 10px; }
 .ct-acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 440px; margin: 20px auto 0; }
 .ct-act { display: flex; height: 68px; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border-radius: 20px; background: var(--inset); font-size: 13.5px; font-weight: 500; transition: transform var(--motion-fast), background-color var(--motion-fast); -webkit-touch-callout: none; user-select: none; }
 .ct-act:active { transform: scale(0.96); }
@@ -127,6 +128,10 @@
 .ct-fam small { font-size: 13px; font-weight: 400; color: var(--text-muted); }
 .ct-fam > * > span:not(:first-child) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
+@container (max-width: 430px) {
+  .ct-kinds { flex-wrap: nowrap; gap: 5px; }
+  .ct-kind { flex: 1 0 auto; justify-content: center; gap: 5px; padding: 0 8px; font-size: 13px; }
+}
 @container (min-width: 620px) {
   .ct-hero { flex-direction: row; gap: 26px; padding: 4px 0 28px; text-align: left; }
   .ct-hero > div { flex: 1; }

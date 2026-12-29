@@ -87,7 +87,7 @@ export function sortContacts(list: Contact[], by: Settings["sort_by"]): Contact[
 
 export function workLine(c: Contact): string {
   const role = [c.title, c.department].filter(Boolean).join(", ");
-  return [role, c.company].filter(Boolean).join(" · ");
+  return [role, c.company].filter(Boolean).join(", ");
 }
 
 // ------------------------------------------------------------------ keys

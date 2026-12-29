@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, CheckCircle2, ChevronDown, FileText, Hash, Mail, NotebookPen, Phone, StickyNote, Video, X, type LucideIcon } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronDown, FileText, Hash, Mail, NotebookPen, Phone, Plane, StickyNote, Video, X, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -87,7 +87,8 @@ export function momentLine(m: Moment, name: string, today: string): { icon: Luci
 }
 
 const HERE: readonly GroupKey[] = ["calendar", "mail", "photos"];
-const SHARED_ICON: Partial<Record<GroupKey, LucideIcon>> = { files: FileText, notes: StickyNote, todo: CheckCircle2 };
+const SHARED_ICON: Partial<Record<GroupKey, LucideIcon>> = { files: FileText, notes: StickyNote, todo: CheckCircle2, trips: Plane };
+const HERE_TOO: readonly GroupKey[] = ["todo", "trips", "files", "notes"];
 
 export function YouAnd({
   book,
@@ -126,7 +127,7 @@ export function YouAnd({
   const photos = hidden.has("photos") ? null : page?.photos;
   const coming = hidden.has("plans") ? [] : (moments?.coming ?? []).filter((p) => p.id !== nextPlan);
   const past = (moments?.moments ?? []).filter((m) => !((m.kind === "call" && hidden.has("calls")) || (m.kind === "email" && hidden.has("emails")) || (m.kind === "plan" && hidden.has("plans"))));
-  const shared: { key: GroupKey; i: TogetherItem }[] = t.groups.filter((g) => g.key === "files" || g.key === "notes").flatMap((g) => g.items.slice(0, 2).map((i) => ({ key: g.key, i })));
+  const shared: { key: GroupKey; i: TogetherItem }[] = t.groups.filter((g) => HERE_TOO.includes(g.key)).sort((a, b) => HERE_TOO.indexOf(a.key) - HERE_TOO.indexOf(b.key)).flatMap((g) => g.items.slice(0, 2).map((i) => ({ key: g.key, i })));
   const sections = files ? (page?.sections ?? []).filter((s) => s.items.length || s.note) : [];
   const rooms = files ? page?.rooms ?? [] : [];
   const deeper = !!about && (t.groups.length > 0 || t.might.length > 0 || sections.length > 0 || rooms.length > 0);

@@ -37,8 +37,10 @@ export function wayLabel(w: Way): string {
 
 /** What Message does, said before it does it. */
 export function waySentence(w: Way): string {
+  // A number stays on one line.
+  const to = w.to.replace(/ /g, "\u00a0");
   if (w.how === "promptly") return "Goes to your chat on Promptly.";
-  return w.how === "text" ? `Not on Promptly, so this opens as a text to ${w.to}.` : `Not on Promptly, so this opens as an email to ${w.to}.`;
+  return w.how === "text" ? `Not on Promptly, so this opens as a text to ${to}.` : `Not on Promptly, so this opens as an email to ${to}.`;
 }
 
 export const isTouch = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
