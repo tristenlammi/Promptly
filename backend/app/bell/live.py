@@ -242,31 +242,39 @@ async def porch(db: AsyncSession, user: User) -> list[Line]:
 
 @source("mail", "mail")
 async def mail(db: AsyncSession, user: User) -> list[Line]:
-    """New email in mailboxes that may tell you (their own switch in Mail), and
-    who waits for an answer, in all of them."""
+    """Who waits for your answer, in all your mailboxes, and new email as each
+    mailbox may tell you (Mail's settings): from people, or everything but
+    newsletters and receipts. The same rules as Mail's own Inbox."""
+    from app.mail import lists, sorting
     from app.mail.models import MailAccount
-    from app.mail.router import _NEEDS_REPLY, _NOT_SNOOZED_M
 
-    accounts = (await db.execute(select(MailAccount.id, MailAccount.notify).where(MailAccount.user_id == user.id))).all()
+    accounts = (await db.execute(select(MailAccount.id, MailAccount.notify_about).where(MailAccount.user_id == user.id))).all()
     if not accounts:
         return []
-    needs = _NEEDS_REPLY.replace("account_id", "m.account_id", 1).replace("thread_key", "m.thread_key", 1)
+    ids = [a for a, _ in accounts]
+    folders = await lists.inbox_folders(db, ids)
+    waits = set(await lists.waiting(db, ids, folders))
     rows = (await db.execute(text(
-        "SELECT * FROM (SELECT DISTINCT ON (m.account_id, m.thread_key) m.account_id, m.thread_key, m.subject, m.from_name, m.from_addr, m.sent_at, "
-        f"m.seen, ({needs}) AS waits FROM mail_messages m JOIN mail_folders f ON f.id = m.folder_id "
-        f"WHERE m.account_id = ANY(:accounts) AND f.role = 'inbox' AND {_NOT_SNOOZED_M} ORDER BY m.account_id, m.thread_key, m.sent_at DESC) t "
-        "WHERE t.waits OR (NOT t.seen AND t.account_id = ANY(:tell) AND t.sent_at > now() - interval '14 days') ORDER BY t.sent_at DESC LIMIT :most"
-    ), {"accounts": [a for a, _ in accounts], "tell": [a for a, tell in accounts if tell], "most": MOST_MAIL})).all()
-    return [
-        {
-            "key": f"mail:{r.account_id}:{r.thread_key}"[:120], "app": "mail", "kind": "waits" if r.waits else "email", "title": r.from_name or r.from_addr,
-            "body": ("Waits for your answer: " if r.waits else "") + (r.subject or "(No subject)"), "url": f"/mail?open={r.account_id}/{r.thread_key}", "at": r.sent_at,
+        "SELECT * FROM (SELECT DISTINCT ON (m.account_id, m.thread_key) m.account_id, m.thread_key, m.subject, m.from_name, m.from_addr, m.sent_at, m.seen, m.kind "
+        "FROM mail_messages m WHERE m.folder_id = ANY(:folders) AND (NOT m.seen AND m.sent_at > now() - interval '14 days' OR m.thread_key = ANY(:waits)) "
+        f"AND {lists.not_put_elsewhere('m')} ORDER BY m.account_id, m.thread_key, m.sent_at DESC) t "
+        "WHERE t.thread_key = ANY(:waits) OR (NOT t.seen AND ((t.account_id = ANY(:people) AND coalesce(t.kind, 'person') = 'person') "
+        "OR (t.account_id = ANY(:all) AND coalesce(t.kind, 'person') IN ('person', 'other')))) ORDER BY t.sent_at DESC LIMIT :most"
+    ), {
+        "folders": folders, "waits": [k for _, k in waits], "people": [a for a, tell in accounts if tell == "people"], "all": [a for a, tell in accounts if tell == "all"], "most": MOST_MAIL,
+    })).all()
+    out: list[Line] = []
+    for r in rows:
+        waiting = (r.account_id, r.thread_key) in waits
+        target = f"{r.account_id}/{r.thread_key}"
+        out.append({
+            "key": f"mail:{r.account_id}:{r.thread_key}"[:120], "app": "mail", "kind": "waits" if waiting else "email", "title": r.from_name or r.from_addr,
+            "body": ("Waits for your answer: " if waiting else "") + sorting.said(r.subject), "url": f"/mail?open={target}", "at": r.sent_at,
             # What waits is no news: it was new when it came.
-            "quiet": bool(r.waits and r.seen), "rank": 70 if r.waits else None, "about": "mail" if r.waits else None,
-            "place": "mail:waits" if r.waits else "mail:new", "all": "/mail", "tag": f"mail-{r.thread_key}",
-        }
-        for r in rows
-    ]
+            "quiet": bool(waiting and r.seen), "rank": 70 if waiting else None, "about": "mail" if waiting else None,
+            "place": "mail:waits" if waiting else "mail:new", "all": "/mail", "tag": f"mail-{r.thread_key}", "do": [["mail_done", target], ["mail_later", target]],
+        })
+    return out
 
 
 # ------------------------------------------------------------------ pages from your other devices
@@ -353,6 +361,6 @@ async def day(db: AsyncSession, user: User) -> list[Line]:
             "key": f"day:{f['kind']}:{f['title']}"[:120], "app": _DAY_APP.get(f["kind"], "today"), "kind": f["kind"], "title": f["title"], "body": f.get("detail") or "",
             # The first of them on top, below whatever came today.
             "url": f["url"], "at": max(start, now - timedelta(days=1)) + timedelta(seconds=30 - i), "rank": i, "level": f.get("level"), "about": f.get("key"),
-            "anchor": f.get("anchor"), "quiet": True,
+            "anchor": f.get("anchor"), "quiet": True, "n": f.get("n"),
         })
     return out

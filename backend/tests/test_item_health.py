@@ -65,7 +65,8 @@ async def refuse(data: dict, name: str, args: dict, match: str, now: datetime = 
 def test_template_is_valid_and_units_follow_the_locale():
     d = fresh()
     assert d["settings"]["weight_unit"] == "kg" and d["settings"]["cycle_tracking"] is False
-    assert {g["metric"] for g in d["goals"]} == {"water", "sleep", "steps"}
+    # A light start: no goals nobody asked for, nothing followed yet, and nothing said on a locked phone.
+    assert d["goals"] == [] and d["settings"]["today_tiles"] == [] and d["settings"]["discreet_reminders"] is True
 
     class US:
         settings = {"location": "Austin, Texas, United States"}
@@ -89,8 +90,11 @@ def test_old_or_partial_files_load_and_bad_values_are_refused():
 
 def test_identity():
     assert (SPEC.kind, SPEC.name, SPEC.suffix, SPEC.color, SPEC.icon, SPEC.category) == (
-        "health", "Body & Health", ".health", "#D9506A", "heart-pulse", "Health & fitness"
+        "health", "Health", ".health", "#D9506A", "heart-pulse", "Health & fitness"
     )
+    assert SPEC.was == ("Body & Health",)
+    assert all(q.endswith("?") for q in SPEC.ai_suggestions)  # questions only: an example never writes anything
+    assert len(SPEC.ai_brief) < 5000  # the panel cuts it there
     assert SPEC.reads == ("workout", "meals") and SPEC.reminders is not None
     assert 5 <= len(SPEC.highlights) <= 8 and 4 <= len(SPEC.ai_suggestions) <= 6
     assert "hypertensive crisis" in SPEC.ai_brief.lower() and "not a doctor" in SPEC.ai_brief.lower()
@@ -264,8 +268,9 @@ async def test_bp_summary_categories_and_glucose_by_context():
         {"metric": "glucose", "value": 8.1, "context": "post_meal", "at": "2026-10-30T13:00:00+11:00"},
     ]})
     bp = (await run(d, "metric_summary", {"metric": "bp", "days": 7})).result
-    assert bp["readings"] == 3 and bp["avg_sys"] == 127 and bp["avg_category"] == "Hypertension stage 1"
-    assert bp["categories"]["Normal"] == 1 and bp["crisis_readings"] == []
+    assert bp["readings"] == 3 and bp["avg_sys"] == 127 and bp["avg_dia"] == 81
+    assert "under the usual line in Australia: 135/85" in bp["line"] and bp["crisis_readings"] == []
+    assert "stage" not in json.dumps(bp).lower()
     g = (await run(d, "metric_summary", {"metric": "glucose", "days": 7})).result
     assert g["by_context"]["fasting"]["n"] == 1 and g["by_context"]["post_meal"]["avg"] == 8.1
     dia = (await run(d, "metric_summary", {"metric": "bp_dia", "days": 7})).result
@@ -305,7 +310,7 @@ async def test_bmi_and_ranges():
     assert out["bmi"] == 22.9 and out["bmi_band"] == "Healthy weight" and "Asian" in out["bmi_caveats"]
     assert out["bmr_kcal"] == round(10 * 70 + 6.25 * 175 - 5 * 40 - 161)
     assert out["waist_to_height"]["ratio"] == 0.46 and out["waist_to_hip"]["above_threshold"] is False
-    assert out["latest_bp"]["aha_category"] == "Elevated"
+    assert out["latest_bp"] == {"reading": "122/78", "at": NOW.isoformat()} and "135/85" in out["bp_line_at_home"]
 
 
 # --------------------------------------------------------------- symptoms
@@ -469,13 +474,14 @@ async def test_doctor_visit_summary_and_today_overview():
     await run(d, "add_appointment", {"at": "2026-11-03T09:00:00", "title": "Diabetes review", "who": "Dr Patel", "questions": ["Dose?"]})
     out = (await run(d, "doctor_visit_summary", {"days": 30})).result
     assert out["about"]["age"] == 56 and out["about"]["allergies"] == ["Sulfa"]
-    assert out["medications"][0]["name"] == "Metformin" and out["metrics"]["bp"]["avg_category"] == "Hypertension stage 1"
+    assert out["medications"][0]["name"] == "Metformin" and "under the usual line" in out["metrics"]["bp"]["line"]
     assert out["symptoms"][0]["name"] == "Dizziness" and out["next_appointment"]["questions"] == ["Dose?"]
     t = (await run(d, "today_overview", {})).result
     assert t["numbers"]["water"] == "1,250 ml" and t["numbers"]["bp"] == ["132/84"]
     assert t["meds"][0]["state"] == "taken"
-    water = next(g for g in t["daily_goals"] if g["metric"] == "water")
-    assert water["met"] is False
+    assert t["daily_goals"] == [] and t["how_they_are"].startswith("Write down a few things")
+    await run(d, "set_goal", {"metric": "steps", "target": 8000})
+    assert (await run(d, "today_overview", {})).result["daily_goals"][0]["met"] is False
 
 
 async def test_actions_are_deterministic():
@@ -503,10 +509,10 @@ async def test_caps_refuse_instead_of_dropping_old_data(monkeypatch):
 
 
 async def test_reminders_doses_refill_appointments_weigh_in_and_discreet():
-    d = fresh(weigh_in_time="07:00")
+    d = fresh(weigh_in_time="07:00", discreet_reminders=False)
     await run(d, "add_medication", {"name": "Metformin", "dose": "500 mg", "times": ["08:00", "20:00"], "remaining": 10, "with_food": "with"})
     await run(d, "add_appointment", {"at": "2026-11-03T10:00:00", "title": "Check-up", "who": "Dr Lee"})
-    await run(d, "log_metrics", {"readings": [{"metric": "weight", "value": 80, "at": "2026-11-01T07:05:00+11:00"}]})
+    await run(d, "log_metrics", {"readings": [{"metric": "weight", "value": 80, "at": "2026-11-01T07:05:00+11:00"}]}, now=NOW + timedelta(days=1))
     rem = SPEC.reminders(d, ctx())
     keys = [r.key for r in rem]
     assert keys == sorted(keys, key=lambda k: next(r.due_at for r in rem if r.key == k))
@@ -530,7 +536,9 @@ async def test_reminders_doses_refill_appointments_weigh_in_and_discreet():
     # Discreet mode hides the medicine's name; switches turn kinds off.
     d["settings"].update(discreet_reminders=True)
     rem = SPEC.reminders(d, ctx())
-    assert not any("Metformin" in r.title or "Metformin" in r.body for r in rem)
+    said = " ".join(f"{r.title} {r.body}" for r in rem)
+    assert not any(w in said for w in ("Metformin", "500", "Dr Lee", "Check-up", "on hand"))
+    assert "Tomorrow: an appointment" in said and "Time for your 20:00 dose" in said
     d["settings"].update(med_reminders=False, refill_reminders=False, appointment_reminders=False, weigh_in_time=None)
     assert SPEC.reminders(d, ctx()) == []
 
@@ -550,7 +558,7 @@ async def test_to_text_has_what_helps_and_not_private_notes():
     await run(d, "add_lab_result", {"results": [{"test": "LDL", "value": 3.5, "unit": "mmol/L", "ref_high": 3.0}]})
     await run(d, "log_symptom", {"symptoms": [{"name": "Headache", "severity": 5, "note": "PRIVATE-SYMPTOM"}]})
     out = text(d)
-    for want in ("Penicillin", "Weight: latest", "trend", "128/82", "Hypertension stage 1", "Ramipril 5 mg", "BP review", "LDL", "[HIGH]", "Headache"):
+    for want in ("Penicillin", "Weight: latest", "trend", "128/82", "Ramipril 5 mg", "BP review", "LDL", "[HIGH]", "Headache"):
         assert want in out, want
     for secret in ("SECRET-EMERGENCY", "PRIVATE-NOTE", "PRIVATE-SYMPTOM", "0400 000 000", "0299990000"):
         assert secret not in out
@@ -706,7 +714,7 @@ async def test_interval_schedules_always_count_from_a_day():
 
 
 async def test_different_dose_per_time_slot():
-    d = fresh()
+    d = fresh(discreet_reminders=False)
     mid = (await run(d, "add_medication", {
         "name": "Metformin", "dose": "500 mg", "times": ["08:00", "20:00"], "remaining": 30,
         "slot_doses": [{"time": "20:00", "dose": "1000 mg", "per_dose": 2}],
@@ -752,7 +760,7 @@ async def test_as_needed_limits_warn():
 
 
 async def test_dose_follow_up_reminder():
-    d = fresh()
+    d = fresh(discreet_reminders=False)
     mid = (await run(d, "add_medication", {"name": "Ramipril", "times": ["08:45", "20:00"]})).result["id"]
     keys = {r.key: r for r in SPEC.reminders(d, ctx())}  # 09:00 now
     # 08:45 has passed: no first nudge, but a follow-up at 09:15; 20:00 gets both, with distinct keys.
@@ -924,7 +932,8 @@ async def test_ai_turn_logs_from_natural_language(client, db, user, monkeypatch)
     done = events[-1]
     assert done["type"] == "done" and done["changed"]
     assert {r["metric"] for r in done["data"]["readings"]} == {"bp", "sleep"}
-    assert "AHA" in fake.calls[0]["system"]
+    system = fake.calls[0]["system"]
+    assert "You are NOT a doctor" in system and '"readings"' not in system  # a summary, never the whole file
 
 
 async def test_a_report_logs_on_the_collection_day_and_only_once():
@@ -1062,3 +1071,99 @@ async def test_the_ask_panel_keeps_an_attached_document_to_adding_results():
     for name, args in (("delete_entry", delete), ("update_data", {"ops": [{"op": "remove", "path": "/labs/0"}]})):
         result, ok, _s, working = await ai._run_tool(ctx(), SPEC, d, name, args, [], True, attached=True)
         assert not ok and "attached document" in result and working is d and len(d["labs"]) == 1
+
+
+# --------------------------------------------- one test, before and after, the next visit
+
+
+async def test_one_test_over_the_years_never_mixes_units():
+    d = fresh()
+    await run(d, "add_lab_result", {"results": [
+        {"test": "Ferritin", "value": 22, "unit": "ug/L", "ref_low": 30, "ref_high": 300, "day": "2024-06-12", "source": "old.pdf"},
+        {"test": "ferritin ", "value": 18, "unit": "ug/L", "ref_low": 15, "ref_high": 200, "day": "2026-10-02", "source": "new.pdf"},
+        {"test": "HbA1c", "value": 38, "unit": "mmol/mol", "ref_high": 42, "day": "2024-06-12"},
+        {"test": "HbA1c", "value": 5.6, "unit": "%", "ref_high": 6.0, "day": "2026-10-02"},
+    ]})
+    got = (await run(d, "lab_history", {"test": "Ferritin"})).result
+    [row] = got["tests"]
+    assert row["change_since_last"] == -4 and [r["lab_range"] for r in row["results"]] == [[30, 300], [15, 200]]
+    assert [r["flag"] for r in row["results"]] == ["low", "normal"]  # each against its own lab
+    a1c = (await run(d, "lab_history", {"test": "hba1c"})).result
+    assert len(a1c["tests"]) == 2 and "more than one unit" in a1c["note"]
+    assert not any("change_since_last" in t for t in a1c["tests"])
+    none = (await run(d, "lab_history", {"test": "zinc"})).result
+    assert none["found"] == 0 and "Ferritin" in none["tests_they_have"]
+
+
+async def test_before_and_after_a_day():
+    d = fresh()
+    for i in range(40):
+        day = (datetime(2026, 9, 21, 7, tzinfo=TZ) + timedelta(days=i))
+        after = i >= 20
+        d["readings"] += [{"id": f"b{i}", "metric": "bp", "at": day.isoformat(), "sys": 128 if after else 142, "dia": 80 if after else 88},
+                          {"id": f"s{i}", "metric": "sleep", "at": day.isoformat(), "value": 7.0}]
+        if not after and i % 4 == 0:
+            d["symptoms"].append({"id": f"h{i}", "at": day.isoformat(), "name": "Headache", "severity": 5, "tags": [], "note": ""})
+    d = SPEC.validate(d)
+    await run(d, "add_medication", {"name": "Ramipril", "times": ["08:00"], "start": "2026-10-11"})
+    out = (await run(d, "compare_periods", {"date": "2026-10-11", "days": 20})).result
+    by = {r["what"]: r for r in out["compared"]}
+    assert by["Systolic BP"]["change"] == -14 and by["Sleep"]["change"] == 0
+    assert by["headache"]["days_a_week_before"] > by["headache"]["days_a_week_after"] == 0
+    assert out["medicines_in_that_time"] == ["Ramipril started 2026-10-11"] and "never what caused it" in out["caveat"]
+    one = (await run(d, "compare_periods", {"date": "2026-10-11", "days": 20, "metric": "sleep"})).result
+    assert len(one["compared"]) == 1
+    await refuse(d, "compare_periods", {"date": "2027-01-01"}, "hasn't been")
+
+
+async def test_a_question_for_the_next_visit():
+    d = fresh()
+    await refuse(d, "add_doctor_question", {"question": "My ferritin is 18?"}, "no visit coming up")
+    await run(d, "add_appointment", {"at": "2026-12-03T09:00:00", "title": "Later", "who": "Dr B"})
+    await run(d, "add_appointment", {"at": "2026-11-03T09:00:00", "title": "Check-up", "who": "Dr A"})
+    for _ in range(2):
+        out = await run(d, "add_doctor_question", {"question": " Is my ferritin  fine? "})
+    assert "Dr A" in out.summary and out.result["questions"] == ["Is my ferritin fine?"]
+
+
+async def test_one_reading_gets_no_label_and_a_real_warning_stays_word_for_word():
+    d = fresh()
+    out = await run(d, "log_metrics", {"readings": [{"metric": "bp", "sys": 146, "dia": 92}]})
+    assert out.summary == "Logged BP 146/92" and out.result["warnings"] == []
+    out = await run(d, "log_metrics", {"readings": [{"metric": "bp", "sys": 186, "dia": 112, "at": "2026-10-31T08:58:00+11:00"}]})
+    assert out.result["warnings"] == [
+        "⚠️ 186/112 is in the hypertensive-crisis range. Higher than 180 and/or higher than 120. Wait a few minutes and measure again. "
+        "If it's still this high, contact your doctor now; with chest pain, shortness of breath, back pain, numbness or weakness, a "
+        "change in vision or difficulty speaking, call emergency services immediately."
+    ]
+    await refuse(d, "log_metrics", {"readings": [{"metric": "weight", "value": 75, "at": "2026-11-02T08:00:00+11:00"}]}, "hasn't been yet")
+    await refuse(d, "log_metrics", {"readings": [{"metric": "exercise", "value": 30}]}, "only comes from a watch")
+
+
+async def test_a_doctors_target_and_the_country_line():
+    d = fresh()
+    await run(d, "log_metrics", {"readings": [{"metric": "bp", "sys": 132, "dia": 82}]})
+    assert "under the usual line in Australia" in (await run(d, "metric_summary", {"metric": "bp"})).result["line"]
+    await run(d, "set_profile", {"country": "US"})
+    assert "at or over the usual line in the US: 130/80" in (await run(d, "metric_summary", {"metric": "bp"})).result["line"]
+    await run(d, "set_profile", {"bp_target_sys": 140, "bp_target_dia": 90, "bp_target_who": "Dr Okafor"})
+    assert "under the line Dr Okafor gave you: 140/90" in (await run(d, "metric_summary", {"metric": "bp"})).result["line"]
+    await refuse(d, "set_profile", {"bp_target_sys": 90, "bp_target_dia": 120}, "both numbers")
+    await run(d, "set_profile", {"clear_bp_target": True})
+    assert d["settings"]["bp_target"] is None
+
+
+async def test_a_vaccination_is_said_a_month_before_and_once():
+    d = fresh(discreet_reminders=False)
+    vax = lambda dd=d: {r.key: r for r in SPEC.reminders(dd, ctx()) if r.key.startswith("vax:")}  # noqa: E731
+    await run(d, "add_vaccination", {"name": "Tetanus", "day": "2016-12-05", "next_due": "2026-12-05"})
+    [(key, r)] = vax().items()
+    assert key.endswith(":2026-12-05") and r.due_at == datetime(2026, 11, 5, 9, 0, tzinfo=TZ) and r.title == "Tetanus is due soon"
+    await run(d, "add_vaccination", {"name": "Influenza", "day": "2025-11-10", "next_due": "2026-11-10"})  # written down late: tomorrow
+    assert sorted(x.due_at.day for x in vax().values()) == [1, 5]
+    await run(d, "add_vaccination", {"name": "influenza", "day": "2026-10-30"})  # had it
+    assert len(vax()) == 1
+    d["settings"]["discreet_reminders"] = True
+    assert "Tetanus" not in " ".join(x.title + x.body for x in vax().values())
+    d["settings"]["vaccination_reminders"] = False
+    assert vax() == {}

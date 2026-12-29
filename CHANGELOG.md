@@ -33,6 +33,25 @@ The in-app version tag (in the You menu) reads the injected
 - Rooms: one search finds people, chats, messages, polls, plans and files.
 - Rooms: people have the name you gave them in your Contacts, also in notifications, calls and when you mention them. Nobody sees what you call them.
 - Rooms: a message is on your screen the moment you send it. Without a connection it waits, also when you close the page, and goes out later, once and in order.
+- Study is new: one thing at a time. Pick 5, 10 or 20 minutes and press Start. Each step fills the screen, and the teacher waits behind one button.
+- Study: start a new subject in seconds. Type what you want to learn, answer two quick questions, and your first lesson is ready while the rest of the plan is made. What you already know is asked, not tested.
+- Study: more to do, less to read. Type a number, cut and shade fraction bars, find a place on a number line, build a sentence, tap notes, or play along on your own instrument (the microphone listens only when you ask it to, and nothing is recorded or sent).
+- Study: homework from a photo. It finds the questions and does them with you one at a time, or checks what you've already written. The answer comes only after two real tries, and then there's one like it to do alone.
+- Study: add a file, a photo, a note or a link to a course at any time. All of it is read, a lesson says which page it's from, and what can't be read is said.
+- Study: say "too easy", "slow down" or "another way" and the lesson changes on the spot. On the course page, type what you want more or less of, see the plan change, and undo it if you like.
+- Study: "That doesn't look right" under an answer has the teacher look again. If the teacher was wrong, it never counts against you.
+- Study: ask in Chats or by voice: "teach me this", "quiz me on Spanish", "what am I forgetting?". A finished lesson can be kept as a page in Notes.
+- Study: let somebody at home see how it goes, if you want to. They get one line a week with what you learned and what's tricky, never your answers. You see the same line, and can stop it at any time.
+- Settings, This Promptly, Models: Study can use two models, one that writes the lessons and one that marks. Leave the second empty to use one for everything.
+- Health opens with one sentence that says how you're going ("Weight is easing down, blood pressure is steady. Sleep has been shorter this week."). Tap a word and its chart opens right there. The sentence comes from fixed rules on your own numbers, with no AI, and it says so when there is too little to go by.
+- Health: type "75.4, slept 11 to 6:30" or "128/82" and it's written down, also without signal. Weight is on a ruler you slide with your thumb. Everything you save can be undone.
+- Health: every test result shows where you are in the range of the lab that did it, with your earlier values and the original report. One box finds any result, visit, medicine or doctor.
+- Health: a result or a chart becomes a question for your next visit in one tap, and before the visit there is one page to show or print.
+- Health: the usual line for blood pressure is the one of the country you live in, with where it comes from. A target from your own doctor goes before it.
+- Health: Taken and Skip on the reminder for a medicine itself and in the bell, on Android too, and a reminder a month before a vaccination is due.
+- Health: under an answer in Ask you can show what it's about, keep it as a question for your doctor, or be reminded.
+- Health: how you feel is asked once for Health and Journal.
+- Health is ready for watches: your own phone may bring steps, sleep, heart rate and more, marked with where they came from and never counted twice. You allow it for each phone in Settings, Phones and apps. The Android app can't send them yet.
 - One Settings for everything: you, how it looks, notifications, your apps, the browser, Projects, your passwords and devices, and for an admin the server. The list is at the left and one part at the right; on a phone one after the other. Search at the top finds a single setting and takes you to it, and so does Ctrl+K.
 - One bell. Messages, reminders, invitations, missed calls, Projects that need you, pages sent from your phone and mail that waits are in one list, newest first, with their buttons right there: Done, Later, Join, Yes. What you deal with in its own app leaves the list by itself.
 - Read on one device is read on all, at once, and the notification goes from your other screens too. "Mark all as read" can be undone.
@@ -44,6 +63,17 @@ The in-app version tag (in the You menu) reads the injected
 - Macros: what you usually eat, tonight's dinner from Recipes and a shake after a workout wait in your day in pencil. Nothing counts until you tap it.
 - Macros: every meal has its own drawn plate.
 - Macros on the board, and the Macros widget on Android: your usual meal for this time, logged in one tap without opening the app.
+- Mail: a sorted inbox. People who wait for your answer come first, then what's new; newsletters and receipts are one line each that you open. It works without AI, and nothing moves in your mailbox because of it. Sorted wrong? One tap on the email puts that sender right for good.
+- Mail: Later is one thing now, for "not now" and "remind me". Pick when, and the email comes back on top.
+- Mail: Waiting on others shows who hasn't answered you yet, with a friendly line ready to check and send.
+- Mail: drafts follow you, files and all. Start on your phone, go on at your computer. They're in your mailbox's own Drafts too.
+- Mail: pick a time for an email to go. It's in Drafts until then, you can stop it, and if it can't go you hear about it.
+- Mail: days, bills, phone numbers and files in an email are listed above it. One tap puts them in your Calendar, Tasks, Contacts or Files, and another takes them out again.
+- Mail: "Stop these" ends a newsletter and puts its old emails away. "It's spam" has its own button, and Spam its own place.
+- Mail: short ready answers to start from, and help to make your own words shorter or warmer. Nothing goes until you press Send.
+- Mail: on a phone, swipe right for Done, left for Later, further left to delete.
+- Mail: a notification from a person has Done, Later and Reply, also on Android.
+- Mail: if you'd like AI to help sort, it asks you once and says what is read and by which model.
 - Workout: a new screen for in the gym. One exercise at a time, the weight and repetitions large, what you did last time beside it, and one big button that is always in the same place. All warm-ups are one tap.
 - Workout: train without a plan. Pick an exercise, say how many sets, do them, and it asks for the next one until you finish. If you like, keep it to do again.
 - Workout: "Taken?" Do it later, or swap for an exercise that trains the same muscles with what is there, just for today or always.
@@ -156,6 +186,13 @@ The in-app version tag (in the You menu) reads the injected
 - Rooms: spaces became groups. The main room is the group's chat and the other rooms are its topics; voice rooms became group calls. Everything said, every photo and who can see it stayed as it was, and old links and notifications open the right place.
 - Rooms: sending from another app of Promptly (a file, a photo, an event, a form) picks from your chats, newest first.
 - Rooms: asking Promptly in a chat says beforehand exactly what it will see. If it can't answer, only you are told.
+- Study: a wrong answer gets a nudge and another go, and the way is shown if you ask or miss twice. Nothing turns red and no score falls.
+- Study: sums are worked out by Promptly itself, not by the AI. 0.5, 0,5, 1/2 and 2/4 are the same answer.
+- Study: a whole small lesson is written at once, so the next step is there right away. If the AI can't be reached you still get something sensible to do.
+- Study: reviews are the first minute of a lesson, not a separate pile. The entry quiz and the course map are gone; the course page shows the plan as a simple list. Your courses and everything you've learned are kept.
+- Body & Health is now just Health, with two parts (Now and Records) instead of four tabs. New people pick two or three things to follow, and nothing has a goal until you ask for one.
+- Health: one reading on its own is never called high or low any more. Only your average is held against the usual line. The warnings for a real emergency are as they were.
+- Water is written down in Macros. What Health had moves along by itself, and Health still shows today's. Without Macros it stays in Health.
 - The board's "Needs you" and the number on All apps come from the bell, so they always say the same.
 - Every setting has one place and a plain name. What nobody should have to set has a good standard and is under More. An app's own settings are in the app, and linked from Settings.
 - What an admin sets for everyone is in Settings, This Promptly. Links to the old Account and Admin pages lead to the new places.
@@ -164,6 +201,11 @@ The in-app version tag (in the You menu) reads the injected
 - Macros: three calm pages. Today is a timeline of what you ate, Meals is what you eat often, and Progress starts with one sentence about your week.
 - Macros: targets are three choices: lose, keep or gain, how fast, and how much protein. Every number is one tap further.
 - Macros: the day ends at three in the morning, so a late snack still counts for the evening.
+- Mail has a new screen: on a phone one bar with your places, search and Write instead of five, and an open email with Done, Later, Delete, Forward and Reply.
+- Mail only makes a sound for people. Newsletters and receipts arrive quietly.
+- Mail: one box to search or ask. Half a word is enough, each email says which folder it's in, and an answer always shows the emails it came from.
+- Mail: after Done the next email opens on a computer; on a phone you're back at the list.
+- Mail: the number on its icon no longer counts newsletters and receipts.
 - Workout has three places now: Today, Plan and Progress. Your history is part of Progress, settings are under More, and old links still work. Progress opens with a sentence, such as "Stronger on four of your five big lifts"; the expert numbers are one tap further.
 - Workout: the ready-made plans fit your days and your equipment, and an earlier plan can be put back.
 - Windows app: Promptly, Projects and Browser look like one thing. The strip at the top is the same above all three and stays where it is when you switch, and the mark of the side you're on glides over.
@@ -193,7 +235,7 @@ The in-app version tag (in the You menu) reads the injected
 - The colours of the web app, the Windows app and the Android browser come from one place (`design/tokens.json`), so they can't drift apart.
 - Android widgets: all of them redrawn as one family. Each now has a shape for every size, down to a single place on the home screen: an icon and the number that matters, a line, a small list, or the whole thing. Nothing is cut off any more, also with large text.
 - Android widget: Today shows what comes after the next event too, and the hours ahead when it's tall enough.
-- Android widget: Macros (it was Meals & Macros) shows calories and protein as two rings, one in the other.
+- Android widget: Macros (it was Meals & Macros) shows calories and protein as two rings, one in the other. The phone's widget picker shows Macros and Budget as they look now.
 - Android widgets: Rooms and Porch and Mail list up to eight, P Maps shows Home and Work with their own pictures, Health's line grows with the widget, and Countdown's number fills it.
 - Android widget: Notes puts cards of different heights side by side without gaps, and a card that's too tall shows its title.
 - Android widgets: ticks in Tasks and Notes are round, and the pencil on widgets is gone. A widget's settings are in the menu when you hold it.
@@ -238,6 +280,18 @@ The in-app version tag (in the You menu) reads the injected
 - Macros: "same as yesterday" copies yesterday's food onto today.
 - Macros: undoing a message takes back only what that message logged, and leaves the rest of the day alone.
 - Macros: with years of days in the diary, logging by words takes about half as long as before.
+- Mail: Send is always on the screen, also on the smallest phone with the keyboard open.
+- Mail: the dot that says which mailbox an email is in has its own colour and place, so it's no longer mistaken for the one that says unread.
+- Mail: coloured parts of some newsletters were missing, so white words stood on white.
+- Mail: plain emails are easy to read in the dark.
+- Mail: when a mail server says no to an address, you hear it right away, and an email that's being tried again says so above your list.
+- Today never noticed that somebody was waiting for an answer to a real email, and missed bookings in them.
+- Macros: with years of days in the diary, logging by words is as quick as in the first month, and the app opens at once. Days from long ago are fetched when you go to them. Going back to an earlier version, undo and "Keep a copy" still have every day.
+- Macros: a meal you made a moment ago is known by its name straight away.
+- Every app that keeps its things in a file: opening, saving and looking for changes from elsewhere take less work, most of all with years in it.
+- Every app that keeps its things in a file: two changes at the same moment, such as one on the page and one from the box, go one after the other. A change whose answer got lost, or that was saved just as you closed the app, is never put in twice or on top of something newer.
+- The dock marks the app you're in, also when you opened it from Files or a search. It used to mark Files. An app you open for the first time shows there at once.
+- Promptly no longer pauses for half a second now and then while the server tidies its memory.
 - With no reception, a page that is open stays open: Promptly no longer reloads itself when a part of it can't be fetched.
 - **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today." Asked just after midnight, it now reads the whole new day.
 - In every app kept in a file: what you change is on your device at once, and a change made without a connection finds its place again when another device changed the same list.

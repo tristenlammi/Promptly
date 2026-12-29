@@ -264,7 +264,7 @@ async def test_a_reply_follows_its_conversation_to_the_label_and_still_notifies(
     assert (await client.get("/api/mail/threads", headers=H(u))).json()["threads"] == []
     under = (await client.get(f"/api/mail/threads?label={label}", headers=H(u))).json()["threads"]
     assert [t["key"] for t in under] == [key] and under[0]["unread"] >= 1
-    assert [t["body"] for t in told] == ["Re: Talk"]
+    assert [t["body"] for t in told] == ["Talk"]
     box = _mailbox()
     box.select_folder("INBOX")
     assert box.search(["ALL"]) == []

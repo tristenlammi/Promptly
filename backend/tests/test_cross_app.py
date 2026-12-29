@@ -314,13 +314,18 @@ async def test_grocery_list_to_tasks_is_one_list_updated_in_place(client, db, us
     data = (await client.get(f"/api/items/{tid}", headers=_auth(user))).json()["data"]
     assert sum(1 for x in data["lists"] if x["name"] == "Groceries") == 1
     by_title = {t["title"].split(" (")[0]: t for t in data["tasks"] if t["list_id"] == out["list_id"]}
-    assert set(by_title) == {"Milk", "Eggs", "Limes", "Coffee"}
+    assert set(by_title) == {"Milk", "Eggs", "Limes"}
+    # What the person put on it by hand is on their one shopping list, in Notes: moved, not lost.
+    from app.notes.models import Note
+
+    notes = (await db.execute(select(Note.search_text).where(Note.owner_id == user.id))).scalars().all()
+    assert sum("coffee" in n.lower() for n in notes) == 1
     assert by_title["Limes"]["done"] and "3" in by_title["Milk"]["title"]
 
     # The Groceries tab runs it as the meal plan's own action (pending edits land first).
     r = await client.post(f"/api/items/{plan}/actions/send_grocery_list_to_tasks", headers=_auth(user), json={})
     assert r.status_code == 200, r.text
-    assert r.json()["result"]["list_id"] == out["list_id"] and r.json()["summary"].startswith("3 to buy in Tasks")
+    assert r.json()["result"]["list_id"] == out["list_id"] and r.json()["summary"].startswith("2 to buy in Tasks")
     # "Open Tasks" lands on the list it just made.
     assert r.json()["result"]["href"].endswith(f"?tab=lists&list={out['list_id']}")
     # A read-only action: the meal plan itself doesn't change.

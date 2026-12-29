@@ -50,7 +50,7 @@ const KINDS: Kind[] = [
   { id: "call", app: "rooms", name: "Calls", icon: Phone, loud: true },
   { id: "calendar", app: "calendar", name: "Calendar" },
   { id: "item_reminder", app: "tasks", name: "Reminders", detail: "Tasks, habits, medicine, birthdays" },
-  { id: "mail", app: "mail", name: "Mail", detail: "You choose the mailboxes in Mail" },
+  { id: "mail", app: "mail", name: "Mail", detail: "From people, never newsletters. You choose per mailbox in Mail" },
   { id: "porch", app: "porch", name: "Porch", detail: "You choose which news in Porch" },
   { id: "projects", app: "projects", name: "Projects on your computer", detail: "Only the name of the project and whether it needs you, is done or went wrong. No code, no file names." },
   { id: "sent_tab", app: "browser", name: "Pages you send to your phone" },

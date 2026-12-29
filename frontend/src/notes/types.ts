@@ -3,6 +3,8 @@
  * palette. A note the grid knows only as a card has a preview of its list
  * (``partial``); opening it fetches the whole note.
  */
+export { uuid } from "@/utils/uuid";
+
 
 export type NoteKind = "text" | "list";
 export type NoteView = "home" | "archive" | "trash" | "reminders";
@@ -296,16 +298,6 @@ export function textDoc(text: string): DocNode | null {
     type: "doc",
     content: lines.map((ln) => (ln ? { type: "paragraph", attrs: { id: blockId() }, content: [{ type: "text", text: ln }] } : { type: "paragraph", attrs: { id: blockId() } })),
   };
-}
-
-/** A random id that works without a secure context (plain-http LAN servers). */
-export function uuid(): string {
-  const b = new Uint8Array(16);
-  crypto.getRandomValues(b);
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
 /** A short stable id for a body block (the server keeps it; merges use it). */

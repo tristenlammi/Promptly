@@ -1,4 +1,4 @@
-import type { CodeCheck, Figure, Opt, Step, StepKind, WStep } from "@/api/study";
+import type { CodeCheck, Figure, Opt, PublicByKind, Step, StepKind, Try, WStep } from "@/api/study";
 
 import type { RunResult } from "../code/runner";
 import { figureAnswer, initialFigureState, stateFromAnswer, type FigureState } from "../figures/Figure";
@@ -26,15 +26,40 @@ export interface Draft {
   ranCode: string | null;
   /** The step's own answer failed its own checks: it proves nothing. */
   faulty: boolean;
+  /** A fraction in its boxes. */
+  whole: string;
+  top: string;
+  bottom: string;
+  /** Fraction bars: how many pieces it is cut into, and which are shaded. */
+  pieces: number | null;
+  shaded: number[];
+  /** Where the point stands on a number line, as an exact number. */
+  point: string | null;
+  /** Word tiles in the sentence, in order. */
+  tiles: string[];
+  /** Keys tapped (MIDI numbers). */
+  notes: number[];
+  /** Something done away from the screen: how it went, and how many notes were heard. */
+  went: "easy" | "getting" | "hard" | null;
+  heard: number | null;
 }
 
 export function emptyDraft(step?: Pick<Step, "kind" | "public">): Draft {
-  const d: Draft = { optionId: null, lineId: null, order: [], pairs: {}, blanks: {}, text: "", fig: null, code: "", run: null, ranCode: null, faulty: false };
+  const d: Draft = { optionId: null, lineId: null, order: [], pairs: {}, blanks: {}, text: "", fig: null, code: "", run: null, ranCode: null, faulty: false, whole: "", top: "", bottom: "", pieces: null, shaded: [], point: null, tiles: [], notes: [], went: null, heard: null };
   if (step?.kind === "order_steps") d.order = (step.public as { items: Opt[] }).items.map((i) => i.id);
   if (step?.kind === "explore") d.fig = initialFigureState((step.public as { figure: Figure }).figure);
   if (step?.kind === "write_code") d.code = (step.public as { starter: string }).starter;
+  if (step?.kind === "bars") d.pieces = 1;
   return d;
 }
+
+/** The boxes of a fraction as it is written: "3/4", "1 3/4", or a whole number on its own. */
+export function fractionText(d: Pick<Draft, "whole" | "top" | "bottom">): string {
+  const f = d.top && d.bottom ? `${d.top}/${d.bottom}` : d.top;
+  return [d.whole, f].filter(Boolean).join(" ");
+}
+
+const inBoxes = (step: Pick<Step, "kind" | "public">) => (step.kind === "bars" ? (step.public as PublicByKind["bars"]).mode !== "shade" : step.kind === "number" && (step.public as PublicByKind["number"]).pad !== "number");
 
 export const CODE_MAX = 8000;
 
@@ -85,6 +110,22 @@ export function isReady(step: Pick<Step, "kind" | "public" | "turns">, d: Draft)
     case "write_code":
       // Handed in only after a run of exactly this code.
       return d.code.trim().length > 0 && d.code.length <= CODE_MAX && !!d.run && !d.run.unavailable && d.ranCode === d.code;
+    case "number":
+    case "bars":
+      if (step.kind === "bars" && !inBoxes(step)) return (d.pieces ?? 1) > 1 && d.shaded.length > 0;
+      if (!inBoxes(step)) return /\d/.test(d.text);
+      // A whole number alone is an answer; a half-filled fraction isn't.
+      return d.bottom ? /[1-9]/.test(d.bottom) && d.top !== "" : (d.top !== "") !== (d.whole !== "");
+    case "number_line":
+      return d.point !== null;
+    case "build_sentence":
+      return d.tiles.length > 0;
+    case "tap_notes": {
+      const p = step.public as PublicByKind["tap_notes"];
+      return d.notes.length >= (p.in_order ? p.count : 1);
+    }
+    case "do_it":
+      return d.went !== null;
   }
 }
 
@@ -128,24 +169,58 @@ export function buildAnswer(step: Pick<Step, "kind" | "public">, d: Draft): Reco
         ...(d.faulty ? { faulty: true } : {}),
       };
     }
+    case "number":
+      return { text: inBoxes(step) ? fractionText(d) : d.text.trim() };
+    case "bars":
+      return inBoxes(step) ? { text: fractionText(d), ...((d.pieces ?? 1) > 1 ? { pieces: d.pieces } : {}) } : { pieces: d.pieces, shaded: d.shaded.length };
+    case "number_line":
+      return { value: d.point };
+    case "build_sentence":
+      return { order: [...d.tiles] };
+    case "tap_notes":
+      return { notes: [...d.notes] };
+    case "do_it":
+      return { went: d.went, ...(d.heard !== null ? { heard: d.heard } : {}) };
   }
 }
 
 export const DONT_KNOW = { dont_know: true } as const;
 
 /** "I don't know" is offered on every graded kind except the student chat. */
-export const canSayDontKnow = (kind: StepKind) => kind !== "explain" && kind !== "teach_student";
+export const canSayDontKnow = (kind: StepKind) => kind !== "explain" && kind !== "teach_student" && kind !== "do_it";
 
-/** Kinds graded by code (instant); the rest wait on the teacher. */
-export const isInstant = (kind: StepKind) =>
-  kind === "predict" ||
-  kind === "mcq" ||
-  kind === "order_steps" ||
-  kind === "match_pairs" ||
-  kind === "spot_error" ||
-  kind === "worked_example" ||
-  kind === "explore" ||
-  kind === "write_code";
+/** Kinds the server marks by itself, at once; the rest wait on the teacher. */
+export const isInstant = (kind: StepKind) => !["explain_back", "scenario", "teach_student", "capstone"].includes(kind);
+
+/** Tapping an answer is the answer: no button after it. */
+export const isTap = (kind: StepKind) => kind === "mcq" || kind === "predict" || kind === "spot_error";
+
+/** What stays for the second go: everything that was right, and written words whole. */
+export function secondGo(step: Pick<Step, "kind" | "public">, t: Try): Draft {
+  const was = draftFromAnswer({ ...step, answer: t.answer });
+  const kept = t.kept ?? {};
+  const d = emptyDraft(step);
+  switch (step.kind) {
+    case "match_pairs":
+      return { ...d, pairs: Object.fromEntries((kept.pairs ?? []).filter((l) => was.pairs[l]).map((l) => [l, was.pairs[l]])) };
+    case "worked_example":
+      return { ...d, blanks: Object.fromEntries((kept.blanks ?? []).filter((b) => was.blanks[b]).map((b) => [b, was.blanks[b]])) };
+    case "build_sentence":
+      return { ...d, tiles: was.tiles.slice(0, kept.first ?? 0) };
+    case "tap_notes":
+      return { ...d, notes: kept.notes ?? was.notes.slice(0, kept.first ?? 0) };
+    case "bars":
+      return { ...d, pieces: was.pieces ?? 1 };
+    case "mcq":
+    case "predict":
+    case "spot_error":
+    case "number":
+      return d;
+    default:
+      // Order, a figure, a number line, words and code: carry on from where it was.
+      return was;
+  }
+}
 
 /** A draft rebuilt from what was sent, to show an answered step again. */
 export function draftFromAnswer(step: Pick<Step, "kind" | "public" | "answer">): Draft {
@@ -166,6 +241,17 @@ export function draftFromAnswer(step: Pick<Step, "kind" | "public" | "answer">):
     }
     d.faulty = a.faulty === true;
   }
+  if (inBoxes(step)) {
+    const m = /^(?:(-?\d+)\s+)?(-?\d+)(?:\/(\d+))?$/.exec(d.text.trim());
+    if (m) [d.whole, d.top, d.bottom] = [m[1] ?? "", m[2] ?? "", m[3] ?? ""];
+  }
+  if (typeof a.pieces === "number") d.pieces = a.pieces;
+  if (typeof a.shaded === "number") d.shaded = Array.from({ length: a.shaded }, (_, i) => i);
+  if (step.kind === "number_line" && typeof a.value === "string") d.point = a.value;
+  if (step.kind === "build_sentence") d.tiles = d.order;
+  if (Array.isArray(a.notes)) d.notes = a.notes.filter((x): x is number => typeof x === "number");
+  if (a.went === "easy" || a.went === "getting" || a.went === "hard") d.went = a.went;
+  if (typeof a.heard === "number") d.heard = a.heard;
   return d;
 }
 
@@ -191,22 +277,6 @@ export function clearPair(pairs: Record<string, string>, left: string): Record<s
   delete next[left];
   return next;
 }
-
-export const KIND_LABEL: Record<StepKind, string> = {
-  explain: "New idea",
-  predict: "What do you think?",
-  mcq: "Quick check",
-  order_steps: "Put in order",
-  match_pairs: "Match them up",
-  spot_error: "Spot the mistake",
-  worked_example: "Work it through",
-  explain_back: "In your own words",
-  scenario: "Use it",
-  teach_student: "You're the teacher",
-  capstone: "Put it together",
-  explore: "Try it yourself",
-  write_code: "Write the code",
-};
 
 /** The kinds answered in writing: these can be dictated. */
 export const isWritten = (kind: StepKind) => kind === "explain_back" || kind === "scenario" || kind === "capstone";

@@ -40,28 +40,32 @@ def to_text(data: dict) -> str:
         lines.append("Conditions: " + ", ".join(prof["conditions"]))
     if prof.get("allergies"):
         lines.append("Allergies: " + ", ".join(prof["allergies"]))
+    if st.get("bp_target"):
+        t_ = st["bp_target"]
+        lines.append(f"Blood pressure target from {t_.get('who') or 'their doctor'}: under {t_['sys']}/{t_['dia']}")
 
     # Latest numbers + 30-day picture
     alpha = st.get("smoothing", 0.1)
     metric_lines = []
-    ids = list(S.BUILTIN) + [c["id"] for c in data.get("custom_metrics", [])]
+    ids = list(S.BUILTIN) + list(S.MEASURED) + [c["id"] for c in data.get("custom_metrics", [])]
     for mid in ids:
         info = S.metric_info(data, mid)
         if not info:
             continue
-        rows = [r for r in data.get("readings", []) if r["metric"] == mid]
+        rows = S.rows(data, mid)
         if not rows:
             continue
-        last = max(rows, key=lambda r: r["at"])
+        last = rows[-1]
         if mid == "bp":
-            cat = S.bp_category(last["sys"], last["dia"])
             month = [r for r in rows if r["at"][:10] >= month_ago]
             avg = ""
             if len(month) > 1:
                 avg = f"; 30-day avg {round(sum(r['sys'] for r in month) / len(month))}/{round(sum(r['dia'] for r in month) / len(month))} over {len(month)} readings"
-            metric_lines.append(f"- Blood pressure: latest {last['sys']}/{last['dia']}{(' pulse ' + str(last['pulse'])) if last.get('pulse') else ''} on {last['at'][:10]} ({cat['label'] if cat else ''}){avg}")
+            metric_lines.append(f"- Blood pressure: latest {last['sys']}/{last['dia']}{(' pulse ' + str(last['pulse'])) if last.get('pulse') else ''} on {last['at'][:10]}{avg}")
             continue
         series = S.daily(data, mid)
+        if not series:  # a night with only how good it was
+            continue
         bit = f"- {info['label']}: latest {S.fmt_value(data, mid, list(series.values())[-1])} on {list(series)[-1]}"
         month = {d: v for d, v in series.items() if d >= month_ago}
         if info["smooth"] and len(series) > 2:
@@ -139,6 +143,10 @@ def to_text(data: dict) -> str:
                 ref = f" (ref {lo}–{hi})"
             flag = f" [{r['flag'].upper()}]" if r.get("flag") and r["flag"] != "normal" else ""
             lines.append(f"- {r['day']} {r['test']}: {val} {r.get('unit', '')}{ref}{flag}".replace("  ", " "))
+
+        more = sorted({r["test"] for r in data["labs"]} - {r["test"] for r in labs}, key=str.casefold)
+        if more:
+            lines.append("Older results, by name (lab_history has the numbers): " + ", ".join(more[:200]))
 
     vax = sorted(data.get("vaccinations", []), key=lambda v: v["day"], reverse=True)[:12]
     if vax:

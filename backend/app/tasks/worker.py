@@ -304,6 +304,15 @@ async def study_nudge_tick(ctx) -> int:
         return await send_due(db)
 
 
+async def study_week_tick(ctx) -> int:
+    """Cron: Study's weekly line, to whom a learner lets see it (study/family.py)."""
+    from app.database import SessionLocal
+    from app.study.family import tell_week
+
+    async with SessionLocal() as db:
+        return await tell_week(db)
+
+
 # Forms (WP-F1.4): telling owners their form closed, and the daily email.
 async def forms_close_tick(ctx) -> int:
     """Cron: forms whose closing time passed — tell their owners once."""
@@ -529,6 +538,8 @@ class WorkerSettings:
         cron(forms_close_tick, minute=set(range(2, 60, 5)), run_at_startup=False, unique=True),
         # Study: the daily nudge, checked every 5 minutes (it goes at each person's own time).
         cron(study_nudge_tick, minute=set(range(3, 60, 5)), run_at_startup=False, unique=True, timeout=240),
+        # Study: one line a week to somebody at home, if the learner turned it on.
+        cron(study_week_tick, minute={11, 41}, run_at_startup=False, unique=True, timeout=240),
         cron(rooms_purge_deleted, minute=set(range(0, 60, 2)), run_at_startup=False, unique=True),
         cron(forms_digest, minute={7, 22, 37, 52}, run_at_startup=False, unique=True),
         # Forms (WP-F1.5): linked sheets catch up every 10 minutes (collab was

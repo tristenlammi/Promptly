@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.study import service
+from app.study import base
 from app.study.models import StudySubject
 
 _STATE = {"new": "not started", "learning": "learning", "mastered": "learned", "known": "already knew"}
@@ -59,7 +59,7 @@ async def study_export(db: AsyncSession, user: Any) -> dict[str, Any] | None:
     for s in subs:
         if s.status in ("building", "failed"):
             continue
-        concepts = await service.concepts_of(db, s.id)
+        concepts = await base.concepts_of(db, s.id)
         rep = await report_view(db, s)
         item = {
             "title": s.title, "goal": s.goal, "level": s.level, "depth": s.depth, "status": s.status, "summary": s.summary,
@@ -76,7 +76,7 @@ async def study_export(db: AsyncSession, user: Any) -> dict[str, Any] | None:
                         for c in concepts if c.unit_id == u.id
                     ],
                 }
-                for u in await service.units_of(db, s.id)
+                for u in await base.units_of(db, s.id)
             ],
             "capstone": _cap_view(s.capstone),
             "report": {"shaky": [{"title": x["title"], "why": x["why"]} for x in rep["shaky"]], "next": rep["next"], "totals": rep["totals"]},
@@ -97,7 +97,8 @@ _KIND = {
     "explain": "Explanation", "predict": "What do you think?", "mcq": "Quick check", "order_steps": "Put in order",
     "match_pairs": "Match them up", "spot_error": "Spot the mistake", "worked_example": "Work it through",
     "explain_back": "In your own words", "scenario": "Use it", "teach_student": "You're the teacher", "capstone": "Put it together",
-    "explore": "Try it yourself", "write_code": "Write the code",
+    "explore": "Try it yourself", "write_code": "Write the code", "number": "Work it out", "bars": "Fraction bars", "number_line": "On the number line",
+    "build_sentence": "Build the sentence", "tap_notes": "Tap the notes", "do_it": "Do it",
 }
 _ASKED = ("title", "body_md", "setup_md", "scenario_md", "problem_md", "intro_md", "opening_md", "task_md", "question_md", "prompt_md")
 
@@ -118,6 +119,14 @@ def step_asked(kind: str, pub: dict[str, Any]) -> str:
         parts.append("\n".join(f"- {x['text']}" for x in pub["items"]))
     if pub.get("left"):
         parts.append("Match: " + "; ".join(x["text"] for x in pub["left"]) + "\nWith: " + "; ".join(x["text"] for x in pub.get("right") or []))
+    if pub.get("bars"):
+        parts.append("Bars: " + ", ".join(f"{b['top']}/{b['bottom']}" for b in pub["bars"]))
+    if kind == "number_line" and pub.get("to"):
+        parts.append(f"The line goes from {pub.get('from')} to {pub['to']}.")
+    if pub.get("tiles"):
+        parts.append("Words: " + " / ".join(x["text"] for x in pub["tiles"]))
+    if pub.get("how"):
+        parts.append("\n".join(f"- {x}" for x in pub["how"]))
     for st in pub.get("steps") or []:
         if isinstance(st, dict) and st.get("text_md"):
             parts.append(("(for you) " if st.get("blank") else "") + st["text_md"])
@@ -161,6 +170,19 @@ def step_answer(kind: str, pub: dict[str, Any], answer: dict[str, Any] | None, t
         return ", ".join(f"{labels.get(k, k)} = {v}" for k, v in (a.get("values") or {}).items())
     if kind == "write_code":
         return str(a.get("code") or "")
+    if "shaded" in a:
+        return f"{a['shaded']} of {a['pieces']} pieces"
+    if kind == "number_line":
+        return str(a.get("value") or "")
+    if kind == "build_sentence":
+        names = _texts(pub.get("tiles"))
+        return " ".join(names.get(x, "") for x in a.get("order") or [])
+    if kind == "tap_notes":
+        from app.study.hands import note_name
+
+        return " ".join(note_name(n) for n in a.get("notes") or [])
+    if kind == "do_it":
+        return {"easy": "Easy", "getting": "Getting there", "hard": "Hard"}.get(a.get("went"), "")
     return str(a.get("text") or "")
 
 
@@ -190,6 +212,7 @@ async def steps_export(db: AsyncSession, subject_id: Any, titles: dict[Any, str]
             "idea": pub.get("title") if st.kind == "capstone" else titles.get(st.concept_id, ""),
             "asked": step_asked(st.kind, pub),
             "answer": step_answer(st.kind, pub, st.answer, st.turns or []) if st.kind != "explain" else None,
+            "first_try": step_answer(st.kind, pub, st.tries[0]["answer"], []) if st.tries else None,
             "outcome": grade.get("outcome"),
             # The quick check gives no feedback when it is taken; nor does its export.
             "feedback": None if placement else (grade.get("feedback_md") or None),
@@ -213,6 +236,8 @@ def steps_md(steps: list[dict[str, Any]]) -> str:
             lines += [f"_{s['at'][:16].replace('T', ' ')}_", ""]
         if s["asked"]:
             lines += [s["asked"], ""]
+        if s["first_try"]:
+            lines += ["**Your first go:**", "", s["first_try"], ""]
         if s["answer"] is not None:
             lines += ["**Your answer:**", "", s["answer"] or "(nothing)", ""]
         if s["outcome"]:

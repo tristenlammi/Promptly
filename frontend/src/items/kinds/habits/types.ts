@@ -24,7 +24,7 @@ export interface HabitLog {
   src?: string;
 }
 
-export type RuleName = "workout" | "protein" | "water" | "entry" | "lesson" | "steps" | "sleep";
+export type RuleName = "workout" | "protein" | "water" | "entry" | "lesson" | "steps" | "sleep" | "weigh_in";
 
 /** The habit ticks itself from another app (backend: follow.py). */
 export interface Source {

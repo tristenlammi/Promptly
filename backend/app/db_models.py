@@ -84,6 +84,8 @@ from app.rooms.models import (  # noqa: F401
 )
 from app.mail.models import (  # noqa: F401
     MailAccount,
+    MailDraft,
+    MailDraftFile,
     MailFolder,
     MailInvite,
     MailLabel,
@@ -91,6 +93,7 @@ from app.mail.models import (  # noqa: F401
     MailOp,
     MailOutbox,
     MailRule,
+    MailSender,
     MailSnooze,
     MailThreadLabel,
 )
@@ -181,11 +184,13 @@ from app.computer_models.models import ComputerLink  # noqa: F401
 from app.study.models import (  # noqa: F401
     StudyConcept,
     StudyMisconception,
+    StudyPiece,
     StudySession,
     StudySource,
     StudyStep,
     StudySubject,
     StudyUnit,
+    StudyWatcher,
 )
 # Invites, and how far the people who used one are with their phone (0521).
 from app.invites.models import Invite, MemberSetup  # noqa: F401

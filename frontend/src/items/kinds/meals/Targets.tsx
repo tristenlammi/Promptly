@@ -33,6 +33,7 @@ import {
   toKcal,
   energy,
   } from "./lib";
+import { newDays, useOlder } from "./older";
 import type { MealSlot, MealsData, } from "./types";
 
 /** One tap behind the three choices: every number, by hand. */
@@ -191,14 +192,17 @@ export function MealsAndReminders({ item }: { item: ItemHandle<MealsData> }) {
       const x = d.settings.meal_slots.find((m) => m.id === id);
       if (x) fn(x);
     });
+  const older = useOlder(item);
   const used = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const day of Object.values(data.days)) for (const e of day.entries) m.set(e.slot, (m.get(e.slot) ?? 0) + 1);
+    const m = new Map(Object.entries(older?.slots ?? {}));
+    for (const day of newDays(item)) for (const e of day.entries ?? []) m.set(e.slot, (m.get(e.slot) ?? 0) + 1);
     for (const ml of data.meals) if (ml.slot) m.set(ml.slot, (m.get(ml.slot) ?? 0) + 1);
     return m;
-  }, [data.days, data.meals]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.data, item.apart, data.meals, older]);
   const removeSlot = (id: string) => {
-    const keep = (used.get(id) ?? 0) > 0;
+    // Not known yet: hidden, so nothing written down loses its place.
+    const keep = !older || (used.get(id) ?? 0) > 0;
     update((d) => {
       if (d.settings.meal_slots.filter((x) => !x.hidden).length <= 1) return;
       if (keep) {

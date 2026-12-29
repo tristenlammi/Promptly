@@ -12,7 +12,7 @@ One graded answer is one piece of evidence::
     score   = 1 correct · 0.5 partial · 0 wrong
               (a written answer is scored by how much of it was there:
               partial 0.4 to 0.8, wrong 0 to 0.3, by the share of points made)
-    score  *= 0.7 for each hint used
+    score  *= 0.7 for each hint used, and for a second go
     weight  = how much the kind of step proves (KIND_WEIGHT)
     weight *= 0.6 when the answer was right but the learner said "guessing"
     mastery += RATE * weight * (score - mastery)      (RATE_DOWN when that lowers it
@@ -23,44 +23,79 @@ One graded answer is one piece of evidence::
 
 A concept is **mastered** when mastery ≥ GATE, with at least MIN_EVIDENCE
 graded answers, at least one of them a right answer in the learner's own
-words or work (a *production* step). A test-out step that is answered right
-with no hints masters it on the spot.
+words or work (a *production* step: writing, but as much a number worked out,
+a bar shaded, a sentence built). A test-out step that is answered right
+with no hints masters it on the spot. Something for the hands (``physical``)
+is judged by the learner, so it takes three goes instead.
+
+What comes first is never held against anyone: the try before an explanation
+(``open``) counts when it is right and is forgotten when it isn't.
+
+A small lesson
+--------------
+The questions of a concept are written together (``packs.py``), so choosing the
+next one (:func:`next_item`) needs no model: something to try, the short
+explanation, then checks from easy to hard, of kinds the last few steps didn't
+use. How much fits is counted in time, not in steps (:data:`SECONDS`).
 """
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Iterable, Sequence
 
 RATE = 0.6
 RATE_DOWN = 0.4
 GATE = 0.7
 MIN_EVIDENCE = 2
-#: Entering a concept at or above this (placement said "probably known"):
-#: no explanation first, straight to one check in the learner's own words.
+#: Entering a concept at or above this (an earlier placement check said
+#: "probably known"): no explanation first, straight to a question.
 COMPRESS_AT = 0.6
 #: A mastered concept that a recall step drops below this is taught again.
 RELEARN_BELOW = 0.4
+#: For something done with the hands, on the learner's own word (three times).
+PHYSICAL_GATE = 0.6
 KNOWN_MASTERY = 0.85
-LIKELY_MASTERY = 0.6
 
 #: Steps spent on one concept in one session before it is parked for later.
 PARK_AFTER = 7
 #: A recall step on something learned earlier, every this many graded steps.
 RECALL_EVERY = 4
-#: A lesson is about this many steps.
+#: A lesson is about this many steps when nobody said how long they have.
 SESSION_STEPS = 12
+#: How long they can say they have, in minutes.
+MINUTES = (5, 10, 20)
+#: What a kind of step takes, about, in seconds.
+SECONDS = {
+    "explain": 45, "predict": 30, "mcq": 25, "order_steps": 40, "match_pairs": 45, "explore": 45, "spot_error": 40, "worked_example": 60,
+    "explain_back": 90, "scenario": 110, "teach_student": 150, "write_code": 180, "number": 35, "bars": 45, "number_line": 25,
+    "build_sentence": 30, "tap_notes": 30, "do_it": 120, "capstone": 240,
+}
+#: The share of a lesson that may go to what is due from earlier ones.
+REVIEW_SHARE = 0.25
+#: Steps the lesson looks back over so as not to ask in the same way again.
+RECENT = 6
 
 MAX_GAPS_PER_CONCEPT = 2
 MAX_GAPS_PER_SUBJECT = 8
 
 UNGRADED = ("explain",)
 RECOGNITION = ("predict", "mcq", "order_steps", "match_pairs", "explore")
-PRODUCTION = ("explain_back", "spot_error", "worked_example", "scenario", "teach_student", "write_code")
+PRODUCTION = (
+    "explain_back", "spot_error", "worked_example", "scenario", "teach_student", "write_code",
+    "number", "bars", "number_line", "build_sentence", "tap_notes",
+)
+#: Done away from the screen; the learner says how it went.
+SELF_JUDGED = ("do_it",)
+#: Asks for sentences. A child is never made to write these to get on.
+WRITING = ("explain_back", "scenario", "teach_student")
 #: What a concept can be given to work with: a figure to play with, or code to run.
 FIGURE_TOOLS = ("plot", "scale", "parts", "table")
 TOOLS = FIGURE_TOOLS + ("code",)
-KINDS = UNGRADED + RECOGNITION + PRODUCTION
+#: The kinds that use one.
+WITH_TOOL = ("explore", "write_code")
+KINDS = UNGRADED + RECOGNITION + PRODUCTION + SELF_JUDGED
+NATURES = ("fact", "process", "principle", "skill", "language", "physical")
 
 KIND_WEIGHT = {
     "predict": 0.5,
@@ -74,24 +109,14 @@ KIND_WEIGHT = {
     "scenario": 1.0,
     "teach_student": 1.0,
     "write_code": 1.0,
+    "number": 0.9,
+    "bars": 0.9,
+    "number_line": 0.8,
+    "build_sentence": 0.9,
+    "tap_notes": 0.8,
+    "do_it": 0.5,
 }
 OUTCOME_SCORE = {"correct": 1.0, "partial": 0.5, "wrong": 0.0}
-
-#: Which steps suit which kind of concept, in the order they are tried.
-RECOGNITION_FOR = {
-    "fact": ("mcq", "match_pairs", "predict"),
-    "process": ("order_steps", "predict", "mcq"),
-    "principle": ("predict", "mcq", "match_pairs"),
-    "skill": ("mcq", "order_steps", "predict"),
-}
-PRODUCTION_FOR = {
-    "fact": ("explain_back", "spot_error", "scenario", "teach_student"),
-    "process": ("worked_example", "spot_error", "explain_back", "scenario"),
-    "principle": ("explain_back", "teach_student", "scenario", "spot_error"),
-    "skill": ("worked_example", "scenario", "spot_error", "explain_back"),
-}
-#: A different way in, each time an explanation didn't land.
-ANGLES = ("plain", "analogy", "example", "step_by_step", "contrast")
 
 
 # ------------------------------------------------------------------ mastery
@@ -106,6 +131,8 @@ class Evidence:
     test_out: bool = False
     #: A written answer: the share of the points a good answer makes that this one made (0–1).
     credit: float | None = None
+    #: The try before any explanation: a miss there is no evidence.
+    before: bool = False
 
 
 @dataclass
@@ -144,7 +171,7 @@ def score_of(ev: Evidence) -> float:
 def update_mastery(mastery: float, ev: Evidence, *, settled: bool = False) -> float:
     """Mastery after one piece of evidence (see the module docstring).
     ``settled``: the concept was already learned (a recall or a review)."""
-    if ev.kind in UNGRADED:
+    if ev.kind in UNGRADED or (ev.before and ev.outcome != "correct"):
         return mastery
     weight = KIND_WEIGHT[ev.kind]
     if ev.outcome == "correct" and ev.confidence == 1:
@@ -158,7 +185,7 @@ def update_mastery(mastery: float, ev: Evidence, *, settled: bool = False) -> fl
 
 def apply_evidence(c: ConceptState, ev: Evidence) -> ConceptState:
     """``c`` after ``ev``: mastery, counters and state."""
-    if ev.kind in UNGRADED:
+    if ev.kind in UNGRADED or (ev.before and ev.outcome != "correct"):
         if c.state == "new":
             c.state = "learning"
         return c
@@ -182,6 +209,8 @@ def apply_evidence(c: ConceptState, ev: Evidence) -> ConceptState:
 
 
 def passes_gate(c: ConceptState) -> bool:
+    if c.nature == "physical" and not c.production_ok:
+        return c.mastery >= PHYSICAL_GATE and c.evidence_count >= 3
     return c.mastery >= GATE and c.evidence_count >= MIN_EVIDENCE and c.production_ok >= 1
 
 
@@ -237,74 +266,6 @@ def recall_due(graded_in_session: int, since_recall: int, concepts: Sequence[Con
     return min(done, key=lambda c: (c.last_seen, c.position))
 
 
-def choose_kind(c: ConceptState, history: Sequence[tuple[str, str | None]]) -> tuple[str, str]:
-    """The kind of step to give next on ``c``, and the angle for an explanation.
-
-    ``history`` is this concept's steps so far, oldest first, as
-    ``(kind, outcome)`` (``None`` for an explanation or one not yet answered).
-
-    * Nothing yet: explain first, unless the learner came in already likely
-      to know it (COMPRESS_AT), who goes straight to a production check.
-    * After an explanation: a recognition step.
-    * After a right answer: a production step (a new kind each time).
-    * After a wrong or partial answer: explain again from another angle,
-      then an easier recognition step.
-    * After a code task that turned out to be faulty (no outcome): another
-      task in the learner's own work, not the explanation again.
-    """
-    kinds = [k for k, _ in history]
-    explains = kinds.count("explain")
-    angle = ANGLES[min(explains, len(ANGLES) - 1)]
-    recog = RECOGNITION_FOR.get(c.nature, RECOGNITION_FOR["principle"])
-    prod = PRODUCTION_FOR.get(c.nature, PRODUCTION_FOR["principle"])
-    # A concept that suits a figure gets it as its first check; one that
-    # suits code is proved by writing some.
-    if c.tool in FIGURE_TOOLS:
-        recog = ("explore",) + tuple(recog)
-    elif c.tool == "code":
-        prod = ("write_code",) + tuple(prod)
-
-    def fresh(options: Sequence[str]) -> str:
-        used = [k for k in kinds if k in options]
-        for k in options:
-            if k not in used:
-                return k
-        # All tried: the one used longest ago, never the last one given.
-        last = kinds[-1] if kinds else None
-        rest = [k for k in options if k != last] or list(options)
-        return min(rest, key=lambda k: max(i for i, x in enumerate(kinds) if x == k))
-
-    if not history:
-        if c.mastery >= COMPRESS_AT:
-            return fresh(prod), angle
-        return "explain", angle
-    last_kind, last_outcome = history[-1]
-    if last_kind == "explain":
-        return fresh(recog), angle
-    if last_outcome == "correct":
-        return fresh(prod), angle
-    if last_outcome is None and last_kind == "write_code":
-        return fresh([k for k in prod if k != last_kind] or prod), angle
-    return "explain", angle
-
-
-def test_out_kind(c: ConceptState) -> str:
-    """The one demanding task for "I know this already"."""
-    if c.tool == "code":
-        return "write_code"
-    return "worked_example" if c.nature == "process" else "scenario"
-
-
-def recall_kind(c: ConceptState, history: Sequence[tuple[str, str | None]]) -> str:
-    """A quick recognition step for a recall, not the one used last time."""
-    recog = RECOGNITION_FOR.get(c.nature, RECOGNITION_FOR["principle"])
-    last = history[-1][0] if history else None
-    for k in recog:
-        if k != last and k != "predict":
-            return k
-    return "mcq"
-
-
 def should_park(steps_on_concept_in_session: int) -> bool:
     return steps_on_concept_in_session >= PARK_AFTER
 
@@ -357,106 +318,110 @@ def gap_allowed(
     return GapCheck(True)
 
 
-# --------------------------------------------------------------- placement
-
-#: Questions asked after the search, on the nearest ideas below where it ended.
-PLACEMENT_CONFIRM = 2
+# ------------------------------------------------------------ a small lesson
 
 
-@dataclass
-class Placement:
-    """A binary search over probe questions laid out in course order, then up
-    to ``confirm`` more just below where it ended: one lucky guess shouldn't
-    skip a stretch of the course, and each one answered right is an idea known
-    for sure. (``confirm`` is set for a course longer than its check, where the
-    probes are a sample; a short course keeps the plain search.)"""
+@dataclass(frozen=True)
+class Item:
+    """One thing in a concept's small lesson."""
 
-    n: int
-    lo: int = 0
-    hi: int | None = None
-    asked: dict[int, bool] = field(default_factory=dict)  # probe index -> right?
-    confirm: int = 0  # how many to ask after the search
-    confirmed: int = 0  # how many of those have been asked
+    id: str
+    kind: str
+    use: str  # open | explain | way | check | hard
+    used: bool = False
 
-    def __post_init__(self) -> None:
-        if self.hi is None:
-            self.hi = self.n - 1
 
-    def next_probe(self) -> int | None:
-        if self.lo <= self.hi:
-            return (self.lo + self.hi) // 2
-        if self.confirmed >= self.confirm:
+@dataclass(frozen=True)
+class Done:
+    """A step already taken on this concept, oldest first."""
+
+    kind: str
+    use: str = ""
+    outcome: str | None = None  # None: an explanation, or one that counted for nothing
+
+
+def next_item(
+    items: Sequence[Item], c: ConceptState, done: Sequence[Done], recent: Sequence[str] = (), *, pace: int = 0, want: str = "", child: bool = False
+) -> Item | None:
+    """What to give next from the small lesson on ``c``, or ``None`` when it
+    has nothing left that fits. ``recent``: the kinds of the lesson's last
+    steps. ``want``: what the learner just asked for (``way``, ``hard``)."""
+    left = [i for i in items if not i.used]
+    ways = [i for i in left if i.use == "way"]
+    checks = [i for i in left if i.use == "check"]
+    hard = [i for i in left if i.use == "hard"]
+
+    def pick(pool: Sequence[Item]) -> Item | None:
+        # A figure to work or code to run is the best thing this idea has.
+        if c.tool and not any(d.kind in WITH_TOOL for d in done):
+            tool = next((i for i in pool if i.kind in WITH_TOOL), None)
+            if tool is not None:
+                return tool
+        if c.production_ok == 0 and c.evidence_count >= 1:
+            pool = [i for i in pool if i.kind in PRODUCTION or (c.nature == "physical" and i.kind in SELF_JUDGED)] or pool
+        if child:
+            pool = [i for i in pool if i.kind not in WRITING] or pool
+        last = list(recent)[-RECENT:]
+        if not pool:
             return None
-        return next((i for i in range(self.lo - 1, -1, -1) if i not in self.asked), None)
+        if pace < 0:  # easiest first, whatever it is
+            return pool[0]
+        # The kind seen longest ago; as written (easy to hard) between equals.
+        return min(pool, key=lambda i: (last[::-1].index(i.kind) < 1 if i.kind in last else False, last.count(i.kind)))
 
-    def record(self, index: int, right: bool) -> None:
-        if self.lo > self.hi:
-            # After the search: it settles this one idea, not where the frontier is.
-            self.asked[index] = right
-            self.confirmed += 1
-            return
-        self.asked[index] = right
-        if right:
-            self.lo = index + 1
-        else:
-            self.hi = index - 1
-
-    @property
-    def frontier(self) -> int:
-        """The last probe the learner is taken to know; -1 for none."""
-        return self.lo - 1
-
-    def to_json(self) -> dict[str, Any]:
-        return {"n": self.n, "lo": self.lo, "hi": self.hi, "asked": {str(k): v for k, v in self.asked.items()}, "confirm": self.confirm, "confirmed": self.confirmed}
-
-    @classmethod
-    def from_json(cls, d: dict[str, Any]) -> "Placement":
-        return cls(n=int(d["n"]), lo=int(d["lo"]), hi=int(d["hi"]), asked={int(k): bool(v) for k, v in (d.get("asked") or {}).items()}, confirm=int(d.get("confirm") or 0), confirmed=int(d.get("confirmed") or 0))
-
-
-def placement_result(
-    concepts: Sequence[ConceptState], probe_concept_ids: Sequence[str], p: Placement
-) -> dict[str, tuple[float, str]]:
-    """Starting mastery and state per concept id after placement.
-
-    Probes answered right: known. Everything else at or before the last
-    probe taken as known: likely known (taught in compressed form: one check
-    in the learner's own words, no explanation first). A probe answered
-    wrong stays at zero even when it sits before the frontier.
-    """
-    out: dict[str, tuple[float, str]] = {}
-    if p.frontier < 0:
-        return out
-    pos = {c.id: c.position for c in concepts}
-    edge = pos.get(probe_concept_ids[p.frontier])
-    if edge is None:
-        return out
-    wrong = {probe_concept_ids[i] for i, ok in p.asked.items() if not ok}
-    right = {probe_concept_ids[i] for i, ok in p.asked.items() if ok}
-    for c in concepts:
-        if c.position > edge or c.id in wrong:
-            continue
-        out[c.id] = (KNOWN_MASTERY, "known") if c.id in right else (LIKELY_MASTERY, "new")
-    return out
+    if want == "way" and ways:
+        return ways[0]
+    if want == "hard" and (hard or checks):
+        return (hard or checks[::-1])[0]
+    told = any(d.use in ("explain", "way") or d.kind == "explain" for d in done)
+    if not told:
+        tried = next((d for d in reversed(done) if d.use == "open"), None)
+        first = next((i for i in left if i.use == "open"), None)
+        if c.mastery >= COMPRESS_AT:
+            return pick(checks) or (hard[0] if hard else None)
+        if first is not None and tried is None:
+            return first
+        if not (tried is not None and tried.outcome == "correct" and pace > 0):
+            # Told now, unless they had it at once and asked for more speed.
+            tell = next((i for i in left if i.use == "explain"), None) or (ways[0] if ways else None)
+            if tell is not None:
+                return tell
+    last = done[-1] if done else None
+    if last is not None and last.outcome == "wrong" and last.use != "open" and ways:
+        return ways[0]
+    if pace > 0 and hard and last is not None and last.outcome == "correct":
+        return hard[0]
+    return pick(checks) or (hard[0] if hard else None)
 
 
-def probe_count(concepts: int) -> int:
-    """How many probes a course of this size gets: a long course needs a finer search."""
-    return min(11, max(7, round(concepts / 4)))
+def test_out_item(items: Sequence[Item]) -> Item | None:
+    """The one demanding question for "I know this already": the hard one if
+    the learner makes the answer themselves there, else the hardest where they do."""
+    asks = [i for i in items if i.use == "hard"] + [i for i in items if i.use == "check"][::-1]
+    asks = [i for i in asks if not i.used] or asks
+    return next((i for i in asks if i.kind in PRODUCTION), asks[0] if asks else None)
 
 
-def pick_probes(concepts: Sequence[ConceptState], want: int = 7) -> list[str]:
-    """Up to ``want`` concept ids spread evenly through the course, in order."""
-    ordered = sorted(concepts, key=lambda c: c.position)
-    if len(ordered) <= want:
-        return [c.id for c in ordered]
-    step = (len(ordered) - 1) / (want - 1)
-    picks: list[str] = []
-    for i in range(want):
-        cid = ordered[round(i * step)].id
-        if cid not in picks:
-            picks.append(cid)
-    return picks
+def seconds_of(kind: str, took: float | None = None) -> float:
+    """What a step counts for: about what it took, within reason (a page left
+    open over lunch isn't an hour of lesson)."""
+    about = SECONDS.get(kind, 40)
+    return float(about) if took is None else min(max(took, about * 0.4), about * 2.5)
+
+
+def reviews_that_fit(minutes: int, due: int) -> int:
+    """How many due questions open a lesson of this length."""
+    return min(due, max(1, int(minutes * 60 * REVIEW_SHARE // SECONDS["mcq"]))) if due > 0 else 0
+
+
+def time_is_up(minutes: int, spent: float, *, almost: bool) -> bool:
+    """Whether to stop here. ``almost``: the idea in hand is one answer from
+    done, which is worth another minute."""
+    return spent >= minutes * 60 + (75 if almost else 0)
+
+
+def minutes_left(minutes: int, spent: float) -> int:
+    return max(1, -(-int(minutes * 60 - spent) // 60)) if spent < minutes * 60 else 0
 
 
 # ------------------------------------------------------------------ reviews
@@ -474,7 +439,7 @@ def review_rating(outcome: str, *, hints: int = 0, confidence: int | None = None
     """The FSRS rating an answer to a review step earns.
 
     * wrong, or "I don't know": Again
-    * half right, or right with a hint, or right but "guessing": Hard
+    * half right, or right with a hint or on the second go, or right but "guessing": Hard
     * right and "sure", no hints: Easy
     * right otherwise: Good
     """
@@ -487,18 +452,18 @@ def review_rating(outcome: str, *, hints: int = 0, confidence: int | None = None
 
 def first_rating(how: str) -> int:
     """The rating that starts a concept's schedule: it was just learned in a
-    lesson (Good), or shown to be known already (placement, test-out: Easy)."""
-    return EASY if how in ("known", "test_out") else GOOD
+    lesson (Good), shown to be known already (a test-out: Easy), or guessed
+    right (Hard: it comes back sooner)."""
+    return EASY if how in ("known", "test_out") else HARD if how == "guessed" else GOOD
 
 
-def review_kind(c: ConceptState, reps: int, last_kind: str | None) -> str:
-    """The kind of step for a review: quick recognition most times, and every
-    third time the idea in the learner's own words. Never the kind used last."""
-    if reps % 3 == 2 and last_kind != "explain_back":
-        return "explain_back"
-    recog = RECOGNITION_FOR.get(c.nature, RECOGNITION_FOR["principle"])
-    options = [k for k in recog if k != "predict" and k != last_kind] or ["mcq"]
-    return options[reps % len(options)]
+def review_item(items: Sequence[Item], last_kind: str | None, *, child: bool = False) -> Item | None:
+    """A question for a review from what the small lesson has left: one not
+    seen yet, of another kind than last time; else the one used longest ago."""
+    asks = [i for i in items if i.use in ("check", "hard") and i.kind not in SELF_JUDGED and not (child and i.kind in WRITING)]
+    fresh = [i for i in asks if not i.used]
+    pool = fresh or asks
+    return next((i for i in pool if i.kind != last_kind), pool[0] if pool else None)
 
 
 def interleave(due: Sequence[tuple[str, str]], limit: int = REVIEW_BATCH) -> list[str]:

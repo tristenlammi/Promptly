@@ -1,4 +1,4 @@
-"""Body & Health — the file's shape.
+"""Health: the file's shape.
 
 One file holds a person's profile, every reading (weight, blood pressure,
 sleep, glucose, custom metrics…), symptoms, an optional cycle log, their
@@ -11,9 +11,9 @@ under the file limit.
 """
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_serializer, model_validator
 
 ID = Field(min_length=1, max_length=40)
 DAY = r"^\d{4}-\d{2}-\d{2}$"
@@ -28,6 +28,23 @@ MAX_DOSES = 40_000
 MAX_SYMPTOMS = 10_000
 MAX_PERIOD_DAYS = 3_000
 MAX_PLAN_STEPS = 120
+MAX_WATCH_DAYS = 8_000  # 21 years
+MAX_GONE = 5_000
+
+
+class Slim(BaseModel):
+    """Stored without the fields named in ``SLIM`` while they hold their
+    default: small things that most rows don't have."""
+
+    SLIM: ClassVar[tuple[str, ...]] = ()
+
+    @model_serializer(mode="wrap")
+    def _slim(self, handler: Any) -> dict:
+        out = handler(self)
+        for k in self.SLIM:
+            if k in out and out[k] in (None, "", 0, [], {}):
+                del out[k]
+        return out
 
 
 # ------------------------------------------------------------------ profile
@@ -56,6 +73,14 @@ class Profile(BaseModel):
     care_team: list[CareProvider] = Field(default_factory=list, max_length=60)
 
 
+class BpTarget(BaseModel):
+    """What a doctor told this person to stay under."""
+
+    sys: int = Field(ge=90, le=200)
+    dia: int = Field(ge=50, le=130)
+    who: str = Field(default="", max_length=120)
+
+
 class Settings(BaseModel):
     weight_unit: Literal["kg", "lb"] = "kg"
     length_unit: Literal["cm", "in"] = "cm"
@@ -69,12 +94,17 @@ class Settings(BaseModel):
     refill_days: int = Field(default=7, ge=1, le=60)  # warn when this many days' supply is left
     appointment_reminders: bool = True
     weigh_in_time: str | None = Field(default=None, pattern=HHMM)  # daily weigh-in reminder, off when None
-    discreet_reminders: bool = False  # notifications without medicine names
+    vaccination_reminders: bool = True  # a month before the next one is due
+    discreet_reminders: bool = False  # notifications that don't say which medicine or which doctor
+    # The line this person's blood pressure is held against: their own doctor's,
+    # when they gave one. Otherwise the usual one where they live (``lines.py``).
+    bp_target: BpTarget | None = None
+    country: Literal["", "AU", "GB", "EU", "US", "CA", "other"] = ""  # "" = from where they live
     # Trend smoothing (EWMA, per day) — Hacker's Diet / Happy Scale use 0.1
     smoothing: float = Field(default=0.1, ge=0.02, le=0.6)
-    # Metrics shown as quick-log tiles on Today, in order
+    # What the person keeps an eye on, in order
     today_tiles: list[str] = Field(
-        default_factory=lambda: ["weight", "bp", "sleep", "water", "mood", "steps"], max_length=24
+        default_factory=lambda: ["weight", "bp", "sleep", "mood", "steps"], max_length=24
     )
     onboarded: bool = False
 
@@ -103,7 +133,7 @@ class Goal(BaseModel):
     start_day: str | None = Field(default=None, pattern=DAY)
 
 
-class Reading(BaseModel):
+class Reading(Slim):
     """One measurement. ``value`` carries the number in canonical units; blood
     pressure uses ``sys``/``dia``/``pulse``; sleep uses ``bed`` (``at`` is the
     wake time, ``value`` the hours) and ``quality``."""
@@ -121,6 +151,85 @@ class Reading(BaseModel):
     bed: str | None = Field(default=None, max_length=40)
     quality: int | None = Field(default=None, ge=1, le=5)
     note: str = Field(default="", max_length=500)
+    # Where it came from when nobody typed it here: a ``Source`` id, or
+    # "journal". ``rev``: that source's own clock, so an older copy arriving
+    # late never replaces a newer one.
+    src: str = Field(default="", max_length=16)
+    rev: int = Field(default=0, ge=0)
+
+    SLIM: ClassVar[tuple[str, ...]] = ("src", "rev")
+
+
+# --------------------------------------------------- from a watch or a phone
+
+
+class Source(BaseModel):
+    """A watch, a scale or a phone that readings come from."""
+
+    id: str = Field(min_length=1, max_length=16)
+    name: str = Field(default="", max_length=60)
+    kind: Literal["watch", "phone", "scale", "other"] = "other"
+    off: bool = False  # the person said no more of this one
+
+
+class SleepSpan(Slim):
+    """One sleep as the watch saw it. Hours asleep, without the time awake."""
+
+    id: str = ID
+    start: str = Field(min_length=16, max_length=40)
+    end: str = Field(min_length=16, max_length=40)
+    h: float = Field(gt=0, le=24)
+    deep: int = Field(default=0, ge=0, le=1440)  # minutes in each phase
+    rem: int = Field(default=0, ge=0, le=1440)
+    light: int = Field(default=0, ge=0, le=1440)
+    awake: int = Field(default=0, ge=0, le=1440)
+    src: str = Field(default="", max_length=16)
+    rev: int = Field(default=0, ge=0)
+
+    SLIM: ClassVar[tuple[str, ...]] = ("deep", "rem", "light", "awake", "rev")
+
+
+class Move(Slim):
+    """One walk, run or ride."""
+
+    id: str = ID
+    what: str = Field(default="", max_length=40)
+    start: str = Field(min_length=16, max_length=40)
+    min: float = Field(gt=0, le=1440)
+    km: float | None = Field(default=None, ge=0, le=2000)
+    kcal: int | None = Field(default=None, ge=0, le=20_000)
+    src: str = Field(default="", max_length=16)
+    rev: int = Field(default=0, ge=0)
+
+    SLIM: ClassVar[tuple[str, ...]] = ("what", "km", "kcal", "rev")
+
+
+class DayTotal(Slim):
+    """A day's number that the source adds up itself. ``low`` and ``high``
+    where the day has a spread (heart rate, oxygen)."""
+
+    v: float = Field(ge=0, le=1_000_000)
+    low: float | None = Field(default=None, ge=0, le=1_000)
+    high: float | None = Field(default=None, ge=0, le=1_000)
+    src: str = Field(default="", max_length=16)
+    rev: int = Field(default=0, ge=0)
+
+    SLIM: ClassVar[tuple[str, ...]] = ("low", "high", "rev")
+
+
+class WatchDay(Slim):
+    """What a watch or phone knows about one day. Kept small: every beat and
+    step stays on the phone, only the day's own numbers come here, so ten
+    years of them are quick to open."""
+
+    steps: DayTotal | None = None
+    resting_hr: DayTotal | None = None
+    heart: DayTotal | None = None
+    spo2: DayTotal | None = None
+    sleep: list[SleepSpan] = Field(default_factory=list, max_length=12)
+    moves: list[Move] = Field(default_factory=list, max_length=40)
+
+    SLIM: ClassVar[tuple[str, ...]] = ("steps", "resting_hr", "heart", "spo2", "sleep", "moves")
 
 
 # ----------------------------------------------------------------- symptoms
@@ -264,6 +373,7 @@ class LabResult(BaseModel):
     note: str = Field(default="", max_length=500)
     time: str = Field(default="", pattern=r"^(|([01]\d|2[0-3]):[0-5]\d)$")  # when it was collected, if known
     source: str = Field(default="", max_length=200)  # the report it came from
+    source_file_id: str | None = Field(default=None, max_length=40)  # and that file, when it was attached
 
 
 class Vaccination(BaseModel):
@@ -293,6 +403,32 @@ class HealthData(BaseModel):
     appointments: list[Appointment] = Field(default_factory=list, max_length=2_000)
     labs: list[LabResult] = Field(default_factory=list, max_length=5_000)
     vaccinations: list[Vaccination] = Field(default_factory=list, max_length=500)
+    # From a watch or a phone (``watch.py``): the days, where they came from,
+    # and what the person took out again, so that it doesn't come back.
+    watch: dict[str, WatchDay] = Field(default_factory=dict, max_length=MAX_WATCH_DAYS)
+    sources: list[Source] = Field(default_factory=list, max_length=20)
+    gone: list[str] = Field(default_factory=list, max_length=MAX_GONE)
+
+    @field_validator("watch")
+    @classmethod
+    def _watch_days(cls, v: dict[str, WatchDay]) -> dict[str, WatchDay]:
+        import re as _re
+
+        for k in v:
+            if not _re.match(DAY, k):
+                raise ValueError(f"day {k!r} must be YYYY-MM-DD")
+        return {k: d for k, d in sorted(v.items()) if d.model_fields_set and d != WatchDay()}
+
+    @model_validator(mode="after")
+    def _typed_wins(self) -> "HealthData":
+        """The same measurement typed by the person and sent by a scale or a
+        cuff is one measurement: theirs. So is a mood written here on a day
+        that has one from Journal."""
+        if any(r.src for r in self.readings):
+            from .watch import without_twins
+
+            self.readings = without_twins(self.readings)
+        return self
 
     @model_validator(mode="after")
     def _stopped_meds_keep_history(self) -> "HealthData":

@@ -1,34 +1,38 @@
 import { Route, Routes } from "react-router-dom";
 
+import { CoursePage } from "./course/CoursePage";
+import { HomePage } from "./home/HomePage";
+import { QuestionPage } from "./homework/QuestionPage";
+import { SheetPage } from "./homework/SheetPage";
+import { LessonPage } from "./lesson/LessonPage";
 import { ContinuePage, ReviewStartPage } from "./pages/GoPages";
-import { HomePage } from "./pages/HomePage";
-import { LessonPage } from "./pages/LessonPage";
-import { NewSubjectPage } from "./pages/NewSubjectPage";
 import { ReportPage } from "./pages/ReportPage";
-import { SubjectPage } from "./pages/SubjectPage";
 
 /**
- * Study (``/study``): an AI teacher for any subject. A built-in app with
- * its own tables (``backend/app/study``); contract in ``docs/study-api.md``.
+ * Study (``/study``): a teacher for anything, one thing at a time. A built-in
+ * app with its own tables (``backend/app/study``).
  *
- *   /study                          your subjects
- *   /study/new                      new subject
- *   /study/:subjectId               being built → placement offer → the map
- *   /study/:subjectId/learn/:sessionId   the lesson player (and the placement check)
- *   /study/:subjectId/continue      start or pick up the next lesson (notifications open this)
- *   /study/:subjectId/report        the report: what you know, what is shaky, what's next
- *   /study/review                   start a review of everything that is due
- *   /study/review/:sessionId        the player, on a review across subjects
- *   /study/:subjectId/review        start a review of one subject
+ *   /study                               today's lesson, and what else there is
+ *   /study/new(?title=)                  the same, with a new subject open
+ *   /study/:subjectId                    a course: the plan, and changing it
+ *   /study/:subjectId/learn/:sessionId   the lesson
+ *   /study/:subjectId/continue           start or pick up the next lesson (notifications, Today, widgets)
+ *   /study/:subjectId/report             what I've learned
+ *   /study/sheet/:sheetId                homework
+ *   /study/sheet/:sheetId/:questionId    one question of it
+ *   /study/review(/:sessionId)           what is back, across subjects
+ *   /study/:subjectId/review             what is back in one
  */
 export function StudyApp() {
   return (
     <Routes>
       <Route index element={<HomePage />} />
-      <Route path="new" element={<NewSubjectPage />} />
+      <Route path="new" element={<HomePage />} />
       <Route path="review" element={<ReviewStartPage />} />
       <Route path="review/:sessionId" element={<LessonPage />} />
-      <Route path=":subjectId" element={<SubjectPage />} />
+      <Route path="sheet/:sheetId" element={<SheetPage />} />
+      <Route path="sheet/:sheetId/:questionId" element={<QuestionPage />} />
+      <Route path=":subjectId" element={<CoursePage />} />
       <Route path=":subjectId/learn/:sessionId" element={<LessonPage />} />
       <Route path=":subjectId/continue" element={<ContinuePage />} />
       <Route path=":subjectId/review" element={<ReviewStartPage />} />

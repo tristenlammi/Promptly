@@ -164,7 +164,7 @@ async def test_a_reply_shows_as_sending_straight_away(client, db):  # noqa: F811
     shown = await _conversation(client, u, account, original.thread_key)
     assert [m["text"].split("\n")[0] for m in shown] == ["Hello", "See you then"]
     assert shown[0]["outgoing"] is None
-    assert shown[1]["outgoing"] == {"id": str(item.id), "status": "waiting", "error": ""}
+    assert shown[1]["outgoing"] == {"id": str(item.id), "status": "waiting", "error": "", "later": False, "send_at": item.send_at.isoformat()}
     assert shown[1]["from"]["addr"] == ME and shown[1]["attachments"] == []
 
     item.status, item.attempts, item.error = "failed", 5, "Couldn't send this message."

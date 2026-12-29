@@ -463,7 +463,7 @@ async def trends_endpoint(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict:
-    """Weight (this file's weigh-ins + the owner's Body & Health item), the
+    """Weight (this file's weigh-ins + the owner's Health item), the
     smoothed trend and the adaptive TDEE — for the Trends tab."""
     from datetime import timedelta
 
@@ -471,17 +471,17 @@ async def trends_endpoint(
     from app.items.kinds.meals import science
 
     try:
-        row, doc, _ = await service.load(db, user, file_id)
+        row, doc, _ = await service.load(db, user, file_id, recent=True)
     except service.ItemNotFound:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
     if doc.kind != "meals":
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
     from app.items.kinds.meals.models import hydrate
-
+    from app.items.parts import ask
     from app.items.registry import get_spec
 
     ctx = service.make_context(db, user, row.id, get_spec("meals"))
-    data = hydrate(doc.data or {})
+    data = doc.data or {}
     own = [(w["date"], float(w["kg"])) for w in data.get("weighins") or []]
     health: list[tuple[str, float]] = []
     health_title = None
@@ -497,5 +497,5 @@ async def trends_endpoint(
         "weights": [{"date": d, "kg": kg} for d, kg in weights if d >= since],
         "trend": [{"date": d, "kg": kg} for d, kg in tr if d >= since],
         "health_item": health_title,
-        "tdee": science.estimate_tdee(data, weights, ctx.today),
+        "tdee": await ask(db, data, lambda d: science.estimate_tdee(hydrate(d), weights, ctx.today)),
     }
