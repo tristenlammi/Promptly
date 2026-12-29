@@ -297,7 +297,7 @@ export function BookingsTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
         action={
           item.canEdit && (
             <div className="flex flex-wrap justify-center gap-2">
-              <ItemButton variant="primary" icon={<FileText className="h-4 w-4" />} onClick={() => ask("Find my booking confirmations in my files and add every flight, stay and ticket to this trip, with the files attached.")}>
+              <ItemButton variant="secondary" icon={<FileText className="h-4 w-4" />} onClick={() => ask("Find my booking confirmations in my files and add every flight, stay and ticket to this trip, with the files attached.")}>
                 Import from my files
               </ItemButton>
               <ItemButton onClick={() => setEditing(blankBooking())}>Add one</ItemButton>

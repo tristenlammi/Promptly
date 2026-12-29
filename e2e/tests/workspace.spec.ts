@@ -88,23 +88,21 @@ test.describe("workspaces", () => {
     await expect(column(page, "To Do").locator('[draggable="true"]', { hasText: card })).toHaveCount(0);
   });
 
-  test("a deleted workspace can be restored from Recently deleted", async ({ alice: page }) => {
+  test("a deleted workspace can be restored from the Trash", async ({ alice: page }) => {
     const title = `E2E trash ${stamp}`;
     await newWorkspace(page, title);
     await page.goto("/workspaces");
     await ready(page);
-    const card = page.locator("div.group").filter({ has: page.getByRole("button", { name: `Open ${title}` }) });
-    await card.hover();
-    await card.getByRole("button", { name: "Delete", exact: true }).click();
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: `More about ${title}` }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("button", { name: "Delete workspace" }).click();
-    await expect(page.getByText(`"${title}" moved to Recently deleted.`)).toBeVisible();
+    await expect(page.getByText(`"${title}" is in the Trash.`)).toBeVisible();
     await expect(page.getByRole("button", { name: `Open ${title}` })).toHaveCount(0);
 
     await page.getByRole("tab", { name: /^Archive/ }).click();
     const trashSection = page
       .locator("section")
-      .filter({ has: page.getByRole("heading", { name: "Recently deleted" }) });
+      .filter({ has: page.getByRole("heading", { name: "Trash" }) });
     const row = trashSection.locator("li").filter({ hasText: title });
     await expect(row).toBeVisible();
     await row.getByRole("button", { name: "Restore" }).click();

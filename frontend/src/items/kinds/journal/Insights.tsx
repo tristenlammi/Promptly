@@ -176,7 +176,7 @@ export function InsightsView({ item, ask }: ItemViewProps<JournalData>) {
           icon={BarChart3}
           title="Insights grow as you write"
           text="Check in with your mood and feelings when you write. After a week or two you'll see trends, what lifts you, and your writing rhythm."
-          action={item.canEdit ? <ItemButton variant="primary" icon={<PenLine className="h-4 w-4" />} onClick={() => editor.open()}>Write today's entry</ItemButton> : undefined}
+          action={item.canEdit ? <ItemButton variant="secondary" icon={<PenLine className="h-4 w-4" />} onClick={() => editor.open()}>Write today's entry</ItemButton> : undefined}
         />
       </Page>
     );

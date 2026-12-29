@@ -132,7 +132,7 @@ export function CalendarView({ item, isPhone, ask }: ItemViewProps<JournalData>)
       title={fmtFullDay(day)}
       action={
         item.canEdit && day <= today ? (
-          <ItemButton size="sm" variant="primary" icon={<PenLine className="h-3.5 w-3.5" />} onClick={() => editor.open({ date: day })}>
+          <ItemButton size="sm" variant="secondary" icon={<PenLine className="h-3.5 w-3.5" />} onClick={() => editor.open({ date: day })}>
             {selected.length ? "Add" : "Write"}
           </ItemButton>
         ) : undefined

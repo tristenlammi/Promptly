@@ -81,7 +81,7 @@ export function PackingTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
     toast.success(fresh.length ? `Added ${fresh.length} item${fresh.length === 1 ? "" : "s"}` : "Everything on that list is already here");
   };
 
-  useMain(item.canEdit && { label: "Add item", icon: Plus, run: () => setAdding({ category: groups[0]?.[0] ?? "Clothes" }) });
+  useMain(item.canEdit && { label: "Add something", icon: Plus, run: () => setAdding({ category: groups[0]?.[0] ?? "Clothes" }) });
   return (
     <Page wide={!narrow}>
       <div className={cn("flex gap-4", narrow ? "flex-col" : "items-center justify-between")}>
@@ -149,7 +149,7 @@ export function PackingTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
           </ScrollRow>
           <label className="flex items-center gap-2 self-end text-xs text-[var(--text-muted)]">
             Hide packed
-            <Toggle checked={hideDone} onChange={setHideDone} label="Hide packed items" />
+            <Toggle checked={hideDone} onChange={setHideDone} label="Hide what is packed" />
           </label>
         </div>
       )}
@@ -366,7 +366,7 @@ function ItemEditor({ trip, open, initial, isNew, onClose, onSave, onDelete }: {
     <Sheet
       open={open}
       onClose={onClose}
-      title={isNew ? "Add to the list" : "Packing item"}
+      title={isNew ? "Add to the list" : "On the packing list"}
       footer={
         <>
           {onDelete && (

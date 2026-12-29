@@ -77,7 +77,7 @@ export function RecipeDetail({
     // As the recipe has them: the list adds up amounts from several recipes.
     const items = recipe.ingredients.filter((i) => !i.optional && i.item.trim()).slice(0, 100).map((i) => scaleIngredient(i, factor));
     if (item.data.grocery.items.length + items.length > 600) {
-      toast.error("The grocery list is full (600 items). Clear checked items first.");
+      toast.error("The grocery list is full (600 things). Clear checked items first.");
       return;
     }
     const ids = items.map(() => uid("m"));

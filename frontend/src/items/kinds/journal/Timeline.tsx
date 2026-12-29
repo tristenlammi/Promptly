@@ -200,7 +200,7 @@ export function TimelineView({ item, isPhone, ask }: ItemViewProps<JournalData>)
             icon={BookOpen}
             title="Your timeline starts with one entry"
             text="Everything you write appears here, month by month, searchable and filterable."
-            action={item.canEdit ? <ItemButton variant="primary" onClick={() => editor.open()}>Write an entry</ItemButton> : undefined}
+            action={item.canEdit ? <ItemButton variant="secondary" onClick={() => editor.open()}>Write an entry</ItemButton> : undefined}
           />
         </div>
       ) : shown.length === 0 ? (

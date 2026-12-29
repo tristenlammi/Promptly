@@ -84,7 +84,7 @@ export function TodayView({ item, isPhone, ask, doc }: ItemViewProps<TasksData>)
             action={
               item.canEdit &&
               (isPhone ? (
-                <ItemButton variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
+                <ItemButton variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
                   Add a task
                 </ItemButton>
               ) : b.upcoming.length ? (

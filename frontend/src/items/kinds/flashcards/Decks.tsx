@@ -138,7 +138,7 @@ export function DecksTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
       action={
         <div className="flex flex-wrap justify-center gap-2">
           {item.canEdit && (
-            <ItemButton variant="primary" icon={<FolderPlus className="h-4 w-4" />} onClick={() => setEditing("new")}>
+            <ItemButton variant="secondary" icon={<FolderPlus className="h-4 w-4" />} onClick={() => setEditing("new")}>
               New deck
             </ItemButton>
           )}

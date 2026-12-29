@@ -134,7 +134,7 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
 
   const groceries = async () => {
     if (navigator.onLine === false) {
-      toast.error("You're offline. The list is built on the server. You can still add items by hand under Groceries.");
+      toast.error("You're offline. The list is built on the server. You can still add things by hand under Groceries.");
       return;
     }
     setBusy(true);

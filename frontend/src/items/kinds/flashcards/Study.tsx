@@ -160,7 +160,7 @@ function Overview({
           action={
             <div className="flex flex-col items-stretch gap-2 sm:flex-row">
               {item.canEdit && (
-                <ItemButton variant="primary" icon={<Plus className="h-4 w-4" />} onClick={onAdd}>
+                <ItemButton variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={onAdd}>
                   Add cards
                 </ItemButton>
               )}

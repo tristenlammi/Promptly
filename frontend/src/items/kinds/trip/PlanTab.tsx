@@ -461,7 +461,7 @@ function DayStrip({ dates, selected, onSelect, today }: { dates: string[]; selec
           aria-current={d === selected ? "date" : undefined}
           className={cn(
             "flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-2xl border text-center transition",
-            d === selected ? "border-[var(--item-accent)] bg-[var(--item-accent-fill)] text-white" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]",
+            d === selected ? "border-transparent bg-[var(--active)] text-[var(--text)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]",
           )}
         >
           <span className="text-xs font-semibold first-letter:uppercase">{fmtWeekday(d)}</span>
@@ -725,7 +725,7 @@ function IdeasPanel({ item, dates, onEdit, onSchedule, ask, compact }: {
           text="Save places you might visit, sights, food, day trips. They're grouped by area so planning days is easy."
           action={
             item.canEdit && (
-              <ItemButton variant="primary" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Suggest 15 great ideas for this trip (sights, food, experiences, a rainy-day option), with area, tags, priority, opening hours and whether to book ahead. Check facts on the web.")}>
+              <ItemButton variant="secondary" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Suggest 15 great ideas for this trip (sights, food, experiences, a rainy-day option), with area, tags, priority, opening hours and whether to book ahead. Check facts on the web.")}>
                 Suggest ideas
               </ItemButton>
             )
@@ -1070,7 +1070,7 @@ export function PlanTab({ item, isPhone, ask, goTo, doc }: ItemViewProps<Trip>) 
       text="Add the trip's dates to get a day-by-day plan. Bookings you add show up on their days automatically."
       action={
         item.canEdit && (
-          <ItemButton variant="primary" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Help me pick dates for this trip and set them.")}>
+          <ItemButton variant="secondary" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Help me pick dates for this trip and set them.")}>
             Ask
           </ItemButton>
         )

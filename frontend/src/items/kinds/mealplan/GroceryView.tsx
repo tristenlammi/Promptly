@@ -46,7 +46,7 @@ export function addLines(item: ItemHandle<MealPlanData>, lines: string[]): void 
   const clean = lines.map((l) => l.trim()).filter(Boolean).slice(0, 100);
   if (!clean.length) return;
   if (item.data.grocery.items.length + clean.length > 600) {
-    toast.error("The list is full (600 items). Clear checked items first.");
+    toast.error("The list is full (600 things). Clear checked items first.");
     return;
   }
   const ids = clean.map(() => uid("m"));
@@ -142,7 +142,7 @@ export function GroceryView({ item, isPhone, ask, goTo }: ItemViewProps<MealPlan
             {open.length ? `${open.length} to buy` : total ? "All done" : "Grocery list"}
           </p>
           <p className="text-sm text-[var(--text-muted)]">
-            {g.start && g.end ? `For ${fmtRange(g.start, g.end)}` : "Add items, or build it from your plan"}
+            {g.start && g.end ? `For ${fmtRange(g.start, g.end)}` : "Add what you need, or build it from your plan"}
             {g.generated_at ? `, updated ${fmtAgo(g.generated_at)}` : ""}
           </p>
         </div>
@@ -171,8 +171,8 @@ export function GroceryView({ item, isPhone, ask, goTo }: ItemViewProps<MealPlan
         add();
       }}
     >
-      <TextInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Add something, like “2 lb apples”" aria-label="Add an item" enterKeyHint="done" />
-      <ItemButton type="submit" disabled={!text.trim()} aria-label="Add item" icon={<Plus className="h-4 w-4" />}>
+      <TextInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Add something, like “2 lb apples”" aria-label="Add to the list" enterKeyHint="done" />
+      <ItemButton type="submit" disabled={!text.trim()} aria-label="Add" icon={<Plus className="h-4 w-4" />}>
         {!isPhone && "Add"}
       </ItemButton>
     </form>
@@ -190,13 +190,13 @@ export function GroceryView({ item, isPhone, ask, goTo }: ItemViewProps<MealPlan
           action={
             can ? (
               plannedInRange(ws, addDays(ws, 6)) ? (
-                <ItemButton variant="primary" icon={<ShoppingCart className="h-4 w-4" />} onClick={() => setRegen(true)}>
+                <ItemButton variant="secondary" icon={<ShoppingCart className="h-4 w-4" />} onClick={() => setRegen(true)}>
                   Build from this week's plan
                 </ItemButton>
               ) : (
                 <div className="flex flex-wrap justify-center gap-2">
                   <ItemButton onClick={() => goTo("plan")}>Open the plan</ItemButton>
-                  <ItemButton variant="primary" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Plan this week's dinners, then make my grocery list.")}>
+                  <ItemButton variant="secondary" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Plan this week's dinners, then make my grocery list.")}>
                     Plan with AI
                   </ItemButton>
                 </div>
@@ -314,7 +314,7 @@ function EditItemSheet({ item, id, onClose }: { item: ItemHandle<MealPlanData>; 
     <Sheet
       open
       onClose={onClose}
-      title="Edit item"
+      title="On the grocery list"
       footer={
         <>
           <ItemButton
