@@ -11,7 +11,7 @@ import pytest
 from app.chat import holds
 from app.chat.tools import who
 from app.chat.tools.base import HoldForApproval, ToolContext, ToolError, TurnState
-from app.chat.tools.calendar import CalendarAddEventTool, CalendarChangeEventTool
+from app.chat.tools.calendar import CalendarAddEventTool, CalendarChangeEventTool, CalendarEventsTool
 from app.chat.tools.crossapp import PostToRoomTool
 from app.chat.tools.mail import MailWriteTool
 from app.chat.tools.people import TellPersonTool
@@ -300,6 +300,19 @@ async def test_an_evening_that_ends_after_midnight(db, family):
     await CalendarAddEventTool().run(_ctx(db, family.alex), {"title": "New year", "start": "friday 9pm", "end": "1am"})
     e = await _event(db, family, "New year")
     assert e["start"] == f"{coming(4)}T21:00" and e["end"] == f"{(date.fromisoformat(coming(4)) + timedelta(days=1)).isoformat()}T01:00"
+
+
+async def test_looking_an_event_up_by_name_shows_every_one_that_fits(db, family):
+    """A week hid the carnival: "cancel swimming" took the lesson for the only one (Haiku, 2026-12-29)."""
+    ctx = _ctx(db, family.alex)
+    out = (await CalendarEventsTool().run(ctx, {"query": "swimming"})).content
+    assert "Mia swimming lesson" in out and "Swimming carnival" in out
+    assert "Swimming carnival" not in (await CalendarEventsTool().run(ctx, {"query": "swimming", "end": coming(1)})).content
+
+
+async def test_inviting_someone_says_so(db, family):
+    out = await CalendarChangeEventTool().run(_ctx(db, family.alex), {"action": "update", "event": "parent teacher", "add_guests": ["Sam"]})
+    assert "Invited: sam" in out.content
 
 
 async def test_someone_elses_calendar_isnt_searched(db, family):

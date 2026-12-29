@@ -311,7 +311,7 @@ REQUESTS: tuple[Request, ...] = (
         "dinner-friday", ("book dinner with Sam friday 7pm at Luigi's",), dinner_with_sam,
         ([[("calendar_add_event", {"title": "Dinner with Sam", "start": "friday 7pm", "location": "Luigi's", "guests": ["Sam"]})], "It's in, and Sam's invited."],),
     ),
-    Request("what-to-pack", ("what have we still got to pack for byron?",), looked("read_item", "search_apps"), ([[("read_item", {"app": "trips", "about": "packing"})], "Hats and the phone charger."],)),
+    Request("what-to-pack", ("what have we still got to pack for byron?",), looked("read_item", "search_apps", "everything_about"), ([[("read_item", {"app": "trips", "about": "packing"})], "Hats and the phone charger."],)),
     Request(
         "add-to-packing", ("add sunscreen and the beach tent to the byron packing list",), packing,
         ([[("use_item", {"app": "trips", "action": "add_packing_items", "args": {"items": [{"name": "Sunscreen"}, {"name": "Beach tent"}]}})], "Added."],),

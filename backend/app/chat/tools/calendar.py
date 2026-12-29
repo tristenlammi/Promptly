@@ -294,7 +294,7 @@ class CalendarEventsTool(Tool):
         "type": "object",
         "properties": {
             "start": {"type": "string", "description": "First day (default today)."},
-            "end": {"type": "string", "description": "Last day (default a week later)."},
+            "end": {"type": "string", "description": "Last day (default a week later; with a query, four months)."},
             "query": {"type": "string", "description": "Only events whose title, place or notes contain this."},
         },
     }
@@ -309,7 +309,10 @@ class CalendarEventsTool(Tool):
         tz = recur.zone(tz_name)
         today = datetime.now(tz).date()
         first = _date_of(ctx, args.get("start"), today)
-        last = _date_of(ctx, args.get("end"), first + timedelta(days=7))
+        q = str(args.get("query") or "").strip().lower()
+        # Looking for something by name: a week would hide the second one that
+        # fits, and the model would take the first for the only one.
+        last = _date_of(ctx, args.get("end"), first + timedelta(days=120 if q else 7))
         if last < first or (last - first).days > 370:
             raise ToolError("Pick a range of up to a year.")
         start = datetime.combine(first, datetime.min.time(), tz).astimezone(UTC)
@@ -317,7 +320,6 @@ class CalendarEventsTool(Tool):
         await core.ensure_personal(ctx.db, ctx.user)
         events = await core.visible_events(ctx.db, ctx.user, start, end)
         occ = await core.occurrences_out(ctx.db, ctx.user, events, start, end)
-        q = str(args.get("query") or "").strip().lower()
         if q:
             occ = [o for o in occ if q in o["title"].lower() or q in o["location"].lower() or q in o["description"].lower()]
         cals = (
@@ -715,8 +717,10 @@ class CalendarChangeEventTool(Tool):
             await ctx.db.commit()
         except HTTPException as e:
             raise ToolError(str(e.detail)) from e
+        came = [str(g) for g in args.get("add_guests") or []] if isinstance(args.get("add_guests"), list) else []
+        invited = f" Invited: {', '.join(came)}." if came else ""
         return ToolResult(
-            content=f"Updated “{ev.title}” — {_when(ev, core.user_tz(ctx.user))}. (event_id {ev.id})",
+            content=f"Updated “{ev.title}” — {_when(ev, core.user_tz(ctx.user))}.{invited} (event_id {ev.id})",
             meta={"url": f"/calendar?event={ev.id}", "summary": f"{'Moved' if args.get('start') else 'Updated'} {ev.title}"},
         )
 
