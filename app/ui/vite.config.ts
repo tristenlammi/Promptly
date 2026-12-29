@@ -14,7 +14,7 @@ export default defineConfig({
     port: 5173,
     strictPort: false,
     // One test reads the script the desktop app puts in its browser window.
-    fs: { allow: [".", "../shell/src-tauri/src/browser_driver.js"] },
+    fs: { allow: [".", "../shell/src-tauri/src/browser_driver.js", "../../frontend/src/theme/palette.ts"] },
   },
   // The page for other devices is served from under a path that is not known here.
   base: "./",
