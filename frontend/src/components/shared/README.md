@@ -65,6 +65,37 @@ Colours, measures and times come from `design/tokens.json` (`design/README.md`).
   `useBottomBarInset` (`ToastViewport.tsx`): toasts and the floating button
   move above it.
 
+## In the frame
+
+`components/frame/` puts every page on its sheet over the board, with the dock
+below it. What an app has to know:
+
+- Fill your place: `h-full` or `min-h-0 flex-1`, never `100vh`. The page ends
+  above the dock by itself; leave no room for it. The notch and the gesture area
+  are taken care of too (`--safe-t` and `--safe-b` are 0 inside a page).
+- What you fix to the screen stands on
+  `calc(12px + var(--dock-room, env(safe-area-inset-bottom, 0px)))`.
+- A page that needs all of the screen (a document, a whiteboard, a map, a
+  lesson) calls `useDockAside()`. On a phone, one with a box to write in at the
+  bottom calls `useOwnBar()`. One with its own place to ask calls
+  `useOwnAsk()`, and the dock leaves its box out.
+- Start with `PageHeader` (`TopNav` looks the same and is on pages not rebuilt
+  yet). It has the way back to the board by itself. Where a column beside the
+  page has it, wrap the page in `<BoardLead.Provider value={false}>`; where you
+  draw your own top, use `BoardButton`.
+- An app's own tabs go under its name on a phone (`Segmented`), not at the
+  bottom: there is one bar there, and it is the dock. In a window of its own
+  (`useInFrame()` is false) an app may keep its bar.
+- `z-index` below 35 inside a page; dialogs, menus and what covers the whole
+  screen are at 40 and up, over the dock.
+- The box is `useUIStore.openBox(text?)`. What your app can do from it goes in
+  `usePaletteActions`, what it can find in `/api/today/search`.
+- A tile for the board: give it `w`, `h` (half rows of 70 px, or a function of
+  the width; `rows(px)` and `listRows(n, px)` work it out) and `body(room)`, in
+  `components/today/tiles.tsx`. Draw what fits in `room`, say the rest with
+  `More`. Whatever opens your app is a link in the tile: the page grows out of
+  it by itself.
+
 ## Older names
 
 They draw the same things and stay until their app is rebuilt: `Modal`,

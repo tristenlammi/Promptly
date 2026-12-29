@@ -22,6 +22,14 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- Promptly has a new frame. Your board is the first page, a dock at the bottom takes you everywhere, and the old sidebar is gone, so every page has the whole window.
+- The board: Today, as living tiles. Each shows what matters from one app, as big as it needs to be, and still ticks, logs, reads your day aloud and offers what it did before. Press one and it grows into its app; go back and it shrinks into its place. Your order and the tiles you took off are as you left them, and Customise can make a tile one or two columns wide.
+- The dock: your apps, the box, all your apps and you. Drag an icon to its place, right-click it for more. It starts with names under the icons and asks once, when you know your way, whether you want only the icons (also in Settings, "Dock & apps"). It never lies over a page. For a document, a sheet, a whiteboard, a map or a lesson it steps aside, and the small grey line at the bottom brings it back.
+- One box to find, ask or do, from the dock or with Ctrl+K. It opens apps and settings, finds your chats, files, notes, people, trips and more, adds a task or an event from your words, and its last line asks the assistant. Type a question and Enter asks it; type "cal" and Enter opens Calendar. What it finds is only shown to you, never sent along.
+- All apps: everything you have in one place, with what's new above it. On a phone you find yourself there too.
+- Chats is a page of its own: all your chats and folders beside the one you're in, with archived chats and chats that aren't kept under More.
+- On a phone the same bar is at the bottom of every page. In a chat its place goes to the box you write in.
+- The board can show the weather at your Home.
 - For who builds screens: one set of shared parts (page top, buttons, rows, tiles, dialogs, sharing, the box you write in) with a page that shows them all in every state, `/dev/parts`.
 - Android: Promptly has its own timers and alarms. They ring without your server or a connection, start softly and get louder, show over the lock screen with big Snooze and Stop buttons, and set themselves again when the phone restarts, even before it's unlocked. A running timer counts down in your notifications, with Pause, 1 more minute and Stop. Without permission for notifications and exact alarms, the phone's own clock app is used as before.
 - Talk: ask about your timers and alarms. "How long's left on the pasta?", "add five minutes", "pause it", "cancel all timers", "what alarms have I got", "skip tomorrow's alarm", "wake me at six every weekday". On a locked phone too.
@@ -59,6 +67,12 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Chat: puts things on a trip's packing list, and tells you what's still on it.
 
 ### Changed
+- Every page starts the same way: its name, its parts, and on the left the way back to the board.
+- Opening Promptly brings you to the board. Before, it was a new chat.
+- Admin, settings, archive, trash, invites, feedback, light and dark, installing and logging out are in one menu behind your picture.
+- "Item Store" is now "Get apps", and the page Account is called Settings.
+- Unread and due counts are on the icons in the dock.
+- Inside Promptly the parts of Photos, Porch and other apps are at the top on a phone, so there is one bar at the bottom, not two. An app opened from its own icon keeps its own bar.
 - A new look, first step: buttons, switches, lists, menus, dialogs and short messages are drawn the same everywhere. Buttons are softly rounded, plain ones are grey, and what you chose is marked in grey.
 - Dialogs come up from the bottom on a phone, everywhere. Pull them down to close them, and they stay above the keyboard.
 - Short messages at the bottom are one dark line with one button, such as Undo.
@@ -92,7 +106,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Contacts: someone whose first name happens to be a username here is asked about ("Is this @ben on Promptly?") before Contacts says it's them or offers to call them. Importing people you already have fills in what's missing instead of adding them twice.
 - Mail: on a phone, Send no longer runs off the edge of a reply.
 - Rooms: when @promptly can't answer, the room no longer sees a technical error.
-- On a phone, Search in the menu works inside Rooms, the Porch and Maps.
+- On a phone, finding something works from Rooms, the Porch and Maps too.
 - Faint backgrounds that never showed, such as the selected folder in Mail, are there now, in grey.
 - Android widgets: App panel, Favourite people and Countdown have a real preview when you pick a widget.
 - Talk: on a locked phone, an automation you had let open a door by voice could still run when the assistant picked it itself. A locked phone opens nothing now, however it's asked.
@@ -102,6 +116,9 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Admin → Users: the menu of someone low on the screen opens upwards, so Delete can be reached.
 - Windows app, browser: the icons of websites are there again from the start. They were saved all along, but the tabs and bookmarks could be drawn before the app had read them, and then stayed letters.
 - Windows app, browser: bookmarks no longer lose their icons when old history is removed just after the app starts.
+
+### Removed
+- The sidebar, its narrow strip of icons, and the menu that slid in on a phone. Everything in them has a new place: see All apps and the menu behind your picture.
 
 ## [0.73.0] - 2026-12-29
 
