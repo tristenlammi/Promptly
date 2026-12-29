@@ -88,7 +88,7 @@ async def test_the_phone_gets_its_actions_only_when_it_can_do_them(db, user, con
     model = use_model(monkeypatch, Model([{"tool": "set_timer", "args": {"seconds": 600}}, "Unused."]))
     c = await open_talk(talk_app, user, conversation, caps=["timer", "alarm"])
     live = await sidecars.live()
-    await live.say(1, "Set a timer for ten minutes.")
+    await live.say(1, "Time ten minutes for the pasta and tell me.")  # not one of instant.py's shapes
     action = await c.expect("action", timeout=10)
     assert action["action"] == {"type": "set_timer", "seconds": 600}
     await c.expect("state", state="listening", timeout=15)
@@ -385,7 +385,7 @@ async def test_an_alarm_waits_for_a_yes_then_goes_to_the_phone(db, user, convers
     use_model(monkeypatch, Model([{"tool": "set_alarm", "args": {"hour": 7, "minute": 30}}]))
     c = await open_talk(talk_app, user, conversation, caps=["alarm"])
     live = await sidecars.live()
-    await live.say(1, "Set an alarm for seven thirty.")
+    await live.say(1, "I have to be up by seven thirty.")
     ask = await c.expect("ask", timeout=10)
     assert ask["question"] == "Set an alarm for 7:30 AM?"
     await c.expect("state", state="listening", timeout=15)

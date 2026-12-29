@@ -43,7 +43,7 @@ from typing import Any
 
 from app.auth.models import User
 
-from . import confirm, drive, fastpath, followup, links, lists, lock, readback, reply as chat, tools as voice_tools
+from . import confirm, drive, fastpath, followup, instant, links, lists, lock, readback, reply as chat, tools as voice_tools
 from app.today import briefing
 
 from .access import SPEEDS, VoicePrefs, answer_source, record_turn
@@ -302,6 +302,7 @@ class TalkSession:
         _SESSIONS[self.id] = self
         self._actor = asyncio.create_task(self._run(), name=f"talk-{self.id}")
         await self.attach(transport, resumed=False)
+        self._warming = asyncio.create_task(instant.warm(self.user), name="talk-weather")
         logger.info("talk: session open (device=%s codec=%s play=%s)", self.hello.device, self.hello.codec, self.play_format)
 
     async def attach(self, transport: Transport, *, resumed: bool) -> None:
@@ -781,6 +782,8 @@ class TalkSession:
             except Exception:  # noqa: BLE001 - fail open: the model still answers
                 logger.exception("talk: command matching failed")
                 hit = None
+            if (hit is None or hit.suggestion) and await self._instant(turn):
+                return
             if hit is not None and self.locked and hit.suggestion:
                 hit = None  # a guess would say the name of one of their commands
             if hit is not None and self.locked:
@@ -795,6 +798,35 @@ class TalkSession:
             if await self._home_quick(turn):
                 return
         await self._start_model(turn)
+
+    async def _instant(self, turn: UserTurn) -> bool:
+        """A timer, an alarm or the weather, worked out from the words
+        (``instant.py``). False when it isn't plainly one of those."""
+        try:
+            got = await instant.answer(self.user, turn.text, caps=list(self.hello.caps), tz=self.hello.tz, away=self.in_car)
+        except Exception:  # noqa: BLE001 - fail open: the model still answers
+            logger.exception("talk: the instant answer failed")
+            return False
+        if got is None:
+            return False
+        await self._set_state("thinking")
+        if got.action is not None:
+            await self._device_action(got.action)
+        message_id = None
+        if turn.message_id is not None:
+            message_id = await chat.add_reply(
+                self.conv,
+                self.user,
+                turn.message_id,
+                got.say,
+                tool_calls=[{"id": voice_tools.new_call_id(), "name": got.name, "ok": got.ok, "error": None if got.ok else got.say, "meta": {"source": "instant", "spoken": True, "summary": got.say}}],
+                voice={"spoken": True, "interrupted": False, "fast_path": True},
+            )
+        await self._speak(got.say, turn, message_id=message_id)
+        if self.hello.device == "android":
+            for card in got.cards:
+                await self.send({"type": "card", "message_id": None if self.conv.ephemeral or message_id is None else str(message_id), **card})
+        return True
 
     async def _home_phrase(self, turn: UserTurn) -> bool:
         """ "It's morning time": the phrase of one of the home's automations

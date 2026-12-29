@@ -123,9 +123,9 @@ async def _fetch(lat: float, lon: float) -> dict[str, Any] | None:
         "latitude": lat,
         "longitude": lon,
         "daily": "weather_code,temperature_2m_max,temperature_2m_min",
-        "hourly": "weather_code,precipitation_probability",
+        "hourly": "weather_code,precipitation_probability,temperature_2m",
         "timezone": "auto",
-        "forecast_days": 1,
+        "forecast_days": 7,  # today for the brief, the rest for Talk (``talk/instant.py``)
     }
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:

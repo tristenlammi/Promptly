@@ -65,7 +65,7 @@ test.describe("talk phase 2", () => {
     await ready(alice);
     const voiceTab = alice.getByRole("tab", { name: /Voice/ }).or(alice.getByRole("link", { name: /^Voice$/ })).first();
     if (await voiceTab.isVisible().catch(() => false)) await voiceTab.click();
-    const mail = alice.getByRole("checkbox", { name: "How many unread emails" });
+    const mail = alice.getByRole("checkbox", { name: "Who is waiting for a reply" });
     await expect(mail).toBeVisible({ timeout: 15_000 });
     await mail.uncheck();
     await expect(mail).not.toBeChecked();

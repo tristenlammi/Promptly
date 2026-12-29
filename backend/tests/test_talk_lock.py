@@ -184,7 +184,7 @@ async def test_a_yes_after_it_locked_sends_nothing(db, phone_user, sam, sidecars
 async def test_timers_and_alarms_work_locked(db, phone_user, sidecars, talk_app, monkeypatch):
     use_model(monkeypatch, Model([{"tool": "set_timer", "args": {"seconds": 600}}, {"tool": "set_alarm", "args": {"hour": 6, "minute": 30}}, "Unused."]))
     c = await open_talk(talk_app, phone_user, **PHONE, locked=True)
-    await c.send({"type": "text", "words": "Set a timer for ten minutes."})
+    await c.send({"type": "text", "words": "Time ten minutes for the pasta and tell me."})
     assert (await c.expect("action", timeout=10))["action"]["type"] == "set_timer"
     await quiet(c)
     await c.send({"type": "text", "words": "And an alarm for half six."})
@@ -239,7 +239,7 @@ async def test_tools_are_told_the_phone_is_locked(db, phone_user, sidecars, talk
     monkeypatch.setattr(timer, "run", run)
     use_model(monkeypatch, Model([{"tool": "set_timer", "args": {"seconds": 60}}]))
     c = await open_talk(talk_app, phone_user, **PHONE, locked=True)
-    await c.send({"type": "text", "words": "Timer, one minute."})
+    await c.send({"type": "text", "words": "Count down a minute for me and say when."})
     await c.expect("action", timeout=10)
     await quiet(c)
     await lock_it(c, False)

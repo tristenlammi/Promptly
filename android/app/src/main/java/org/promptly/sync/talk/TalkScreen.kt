@@ -330,6 +330,8 @@ private fun DayCard(card: TalkCard) {
     val column = with(LocalDensity.current) { (if (card.rows.any { it.day.isNotEmpty() }) 104 else 72).sp.toDp() }
     Thing {
         Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            // Whose weather it is: the forecast is for Home, wherever you are.
+            if (card.kind == "weather") Words(card.title, Type.small, color = ink.dim)
             card.rows.forEach { row ->
                 Row {
                     Words(whenShown(row, as24), Type.small, Modifier.widthIn(min = column).padding(top = 2.dp, end = 12.dp), color = ink.dim, lines = 1)
