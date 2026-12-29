@@ -120,12 +120,10 @@ object Ringer {
         context, (action + id).hashCode(), Intent(action, null, context, ClockEvents::class.java).putExtra(ID, id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    /** The Clock app's own screen, once there is one. */
-    private fun open(context: Context): PendingIntent? {
-        val i = Intent().setClassName(context, "org.promptly.sync.clock.ClockActivity")
-        if (i.resolveActivity(context.packageManager) == null) return null
-        return PendingIntent.getActivity(context, 0, i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    }
+    /** The Clock app's own screen. */
+    private fun open(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, 0, Intent(context, ClockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     /** The timers that are running: one line that counts down by itself. */
     private fun timers(context: Context, s: ClockState) {

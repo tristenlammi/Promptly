@@ -446,6 +446,33 @@
             android:exported="false"
             android:foregroundServiceType="microphone|mediaPlayback" />
 
+        <!-- Clock: timers, alarms, a stopwatch and the world clock. Its launcher is an alias,
+             for the Choose apps list. -->
+        <activity
+            android:name=".clock.ClockActivity"
+            android:label="Clock"
+            android:icon="@mipmap/ic_clock"
+            android:roundIcon="@mipmap/ic_clock"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="org.promptly.app.clock"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:theme="@style/Theme.Promptly.Browser" />
+        <activity-alias
+            android:name="org.promptly.app.ClockLauncher"
+            android:targetActivity=".clock.ClockActivity"
+            android:label="Clock"
+            android:icon="@mipmap/ic_clock"
+            android:roundIcon="@mipmap/ic_clock"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <!-- Promptly's own timers and alarms (clock/). They ring before the phone's first
              unlock too: phones restart themselves at night. -->
         <receiver android:name=".clock.ClockEvents" android:exported="false" android:directBootAware="true">
