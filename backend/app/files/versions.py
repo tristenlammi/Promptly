@@ -58,7 +58,8 @@ async def current_state(db: AsyncSession, row: UserFile) -> tuple[bytes, Any]:
         from app.items.models import ItemDocument
 
         doc = await db.get(ItemDocument, row.id)
-        return b"", (doc.data if doc is not None else None)
+        # What its own row holds; the months beside it are named (snapshot_file).
+        return b"", (doc.kept if doc is not None else None)
     model = Spreadsheet if kind == "sheet" else WorkspaceCanvas
     entity = (await db.execute(select(model).where(model.file_id == row.id))).scalar_one_or_none()
     if entity is None:
@@ -92,8 +93,16 @@ async def snapshot_file(
         return None
     import json
 
+    parts = None
+    if kind == "item":
+        from app.items.models import ItemDocument
+        from app.items.parts import named
+
+        parts = named(await db.get(ItemDocument, row.id))
     digest = hashlib.sha256(
-        state + (json.dumps(data, sort_keys=True).encode("utf-8") if data is not None else b"")
+        state
+        + (json.dumps(data, sort_keys=True).encode("utf-8") if data is not None else b"")
+        + (json.dumps(parts, sort_keys=True).encode("utf-8") if parts else b"")
     ).hexdigest()
     last = (
         await db.execute(
@@ -110,6 +119,7 @@ async def snapshot_file(
         kind=kind,
         yjs_state=zlib.compress(state) if state else None,
         data=data,
+        parts=parts,
         author_ids=[author_id] if author_id else [],
         source=source,
         label=label,
@@ -159,6 +169,9 @@ async def prune_versions(db: AsyncSession) -> int:
         )
     )
     deleted = result.scalars().all()
+    from app.items.parts import sweep
+
+    await sweep(db)
     # Uploaded files' versions: 30 days, then the newest 100 (WP-8.1).
     from app.files.blob_versions import prune_blob_versions
 

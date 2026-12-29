@@ -95,7 +95,7 @@ async def bring(payload: ImportIn, request: Request, db: AsyncSession = Depends(
 async def around(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     out: dict[str, Any] = {"lines": [], "water": None, "heard": {}, "macros": False}
     for kind, line in (("workout", neighbours.from_workout), ("meals", neighbours.from_macros)):
-        found = await service.primary_file(db, user, kind)
+        found = await service.primary_file(db, user, kind, recent=True)  # the last week
         if found is None:
             continue
         data = found[1].data or {}

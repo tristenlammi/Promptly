@@ -322,7 +322,7 @@ function HistoryPanel({ item, canArchive }: { item: ItemViewProps<Data>["item"];
     setMsg(null);
     try {
       const res = await itemsApi.archive<Data>(item.fileId, before);
-      item.accept(res.data, res.revision);
+      item.accept(res);
       setMsg("Older history moved to an archive file next to this one.");
     } catch (e: unknown) {
       const detail = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;

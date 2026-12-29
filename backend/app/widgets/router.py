@@ -276,13 +276,13 @@ async def log_meal(body: MacrosBody, db: AsyncSession = Depends(get_db), user: U
     try:
         gone = "That meal isn't there any more."
         try:
-            row, doc, _access = await items.load(db, user, body.file_id, need="edit", lock=True)
+            row, doc, _access = await items.load(db, user, body.file_id, need="edit", lock=True, recent=True)
         except items.ItemNotFound:
             raise _gone(gone) from None
         if doc.kind != "meals" or row.user_id != user.id:
             raise _gone(gone)
         await items.upgrade(db, doc)
-        data = copy.deepcopy(doc.data)
+        data = items.copy_of(doc.data)
         ctx = items.make_context(db, user, row.id, get_spec("meals"))
         if body.at is not None and body.at.tzinfo is not None and ctx.now - timedelta(hours=36) < body.at < ctx.now:
             ctx = replace(ctx, now=body.at.astimezone(ctx.tz))

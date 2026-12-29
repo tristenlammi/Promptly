@@ -107,7 +107,7 @@ async def _app_files(db: AsyncSession, user: User) -> str:
     from app.items.registry import get_spec
 
     files = []
-    for f, d in (await service.list_items(db, user, None))[:60]:
+    for f, d in (await service.list_items(db, user, None, recent=True))[:60]:
         spec = get_spec(d.kind)
         if spec is not None and d.kind not in PRIVATE:
             files.append(f"- {service.title_of(f)}: {spec.name} (kind {d.kind}), file_id {f.id}")

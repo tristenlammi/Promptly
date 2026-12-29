@@ -10,6 +10,8 @@ is :class:`ItemDocument` — validated JSON with a revision number.
   schema version, and ``revision`` (bumped on every save; a save from an
   older revision is refused with the newer state so the client can replay
   its change on top).
+* :class:`ItemPart` — a month of a long diary, kept beside the document
+  (``app/items/parts.py``). ``ItemDocument.data`` has them in it.
 * :class:`ItemInstall` — the items a person added from the Store. Nothing
   is on by default.
 * :class:`ItemReminder` — upcoming nudges an item asked for (a habit, a
@@ -27,7 +29,9 @@ from typing import Any
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.ext.hybrid import hybrid_property
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.database import Base
 
@@ -41,7 +45,8 @@ class ItemDocument(Base):
     kind: Mapped[str] = mapped_column(String(48), nullable=False, index=True)
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    # What's in this row; ``data`` below is the file, older months and all.
+    kept: Mapped[dict[str, Any]] = mapped_column("data", JSONB, nullable=False, default=dict)
     updated_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -54,9 +59,51 @@ class ItemDocument(Base):
     # are personal files for now.
     workspace_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
 
+    older: Mapped[list[ItemPart]] = relationship(
+        "ItemPart",
+        primaryjoin="and_(ItemDocument.file_id == foreign(ItemPart.file_id), ItemPart.current)",
+        order_by="ItemPart.month",
+        lazy="selectin",
+        viewonly=True,
+    )
+
+    @hybrid_property
+    def data(self) -> dict[str, Any]:
+        from .parts import view
+
+        return view(self)
+
+    @data.inplace.setter
+    def _set_data(self, data: dict[str, Any]) -> None:
+        if self.__dict__.get("older"):
+            raise RuntimeError("this file has older months: parts.put stores it")
+        self.kept = data
+        set_committed_value(self, "older", [])
+
+    @data.inplace.expression
+    @classmethod
+    def _data_column(cls):  # noqa: ANN206
+        return cls.kept
+
     @property
     def yjs_update(self) -> bytes:  # pragma: no cover — shell helpers probe it
         return b""
+
+
+class ItemPart(Base):
+    """A month of a long diary. Never changed: a change makes a new row, and
+    the old one stays for as long as a version is made of it."""
+
+    __tablename__ = "item_parts"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    file_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("files.id", ondelete="CASCADE"), nullable=False)
+    month: Mapped[str] = mapped_column(String(7), nullable=False)
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    days: Mapped[int] = mapped_column(Integer, nullable=False)
+    size: Mapped[int] = mapped_column(Integer, nullable=False)
+    current: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
 class ItemInstall(Base):

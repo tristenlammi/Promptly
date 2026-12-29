@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
 from app.files.models import FileVersion
-from app.items import service
+from app.items import parts, service
 
 KEEP = 60
 
@@ -35,7 +35,7 @@ async def remember(db: AsyncSession, user: User, row: Any, version: FileVersion 
         return None
     kept = await service.get_state(db, row.id, _key(user))
     kept = kept if isinstance(kept, list) else []
-    kept.append({"version_id": str(version.id), **_undo_note(version, doc)})
+    kept.append({"version_id": str(version.id), **await _undo_note(db, version, doc)})
     await service.set_state(db, row.id, _key(user), kept[-KEEP:])
     return {"kind": "item", "file": str(row.id), "version": str(version.id)}
 
@@ -47,7 +47,7 @@ async def undo(db: AsyncSession, user: User, file_id: uuid.UUID, version_id: uui
     from app.items.ai import PatchError, _thread_key, apply_patch
     from app.items.unmerge import unmerge
 
-    row, doc, _access = await service.load(db, user, file_id, need="edit", lock=True)
+    row, doc, _access = await service.load(db, user, file_id, need="edit", lock=True, recent=True)
     version = await db.get(FileVersion, version_id)
     change, where, thread = None, "", None
     for where in (_key(user), _thread_key(user)):
@@ -60,10 +60,12 @@ async def undo(db: AsyncSession, user: User, file_id: uuid.UUID, version_id: uui
     if change.get("undone"):
         return doc
     if change.get("rev") == doc.revision:
-        target = version.data
+        target = parts.of_version(version, doc.kind)
     elif change.get("made"):
+        made = change["made"]
+        then, now, whole = await parts.pair(db, version, doc, parts.in_patch(parts.key_of(doc.kind), made))
         try:
-            target = unmerge(version.data, apply_patch(version.data, change["made"]), doc.data)
+            target = whole(unmerge(then, apply_patch(then, made), now))
         except (PatchError, ValueError, TypeError, IndexError, KeyError):
             raise TooLate() from None
     else:

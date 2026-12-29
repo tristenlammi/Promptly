@@ -316,18 +316,21 @@ async def version_diff(
     kind = _kind(row)
     if kind == "item":
         from app.items.models import ItemDocument
+        from app.items.parts import ask, of_version, open_months
         from app.items.registry import get_spec
 
         doc = await db.get(ItemDocument, row.id)
         spec = get_spec(doc.kind) if doc is not None else None
+        if doc is not None:
+            await open_months(db, doc)
 
-        def _txt(data: Any) -> str:
+        async def _txt(data: Any) -> str:
             try:
-                return spec.to_text(data or {}) if spec is not None else ""
+                return await ask(db, data or {}, spec.to_text) if spec is not None else ""
             except Exception:  # noqa: BLE001 — an old shape the kind can't read
                 return ""
 
-        return {"kind": kind, **_text_diff(_txt(v.data), _txt(doc.data if doc is not None else {}))}
+        return {"kind": kind, **_text_diff(await _txt(of_version(v, doc.kind) if doc is not None else {}), await _txt(doc.data if doc is not None else {}))}
     if kind == "blob":
         return await asyncio.to_thread(_blob_diff, row, v)
     if kind == "pdf":

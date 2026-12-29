@@ -18,6 +18,11 @@ const VERSION = 1;
 export interface Outbox {
   base_revision: number;
   ops: KeptOp[];
+  /** The name ``ops`` go to the server under: if they had landed when the
+   *  app was closed, they aren't put on top of what came after. */
+  save_id?: string;
+  /** Changed since those were sent. */
+  more?: KeptOp[];
   at: string;
 }
 

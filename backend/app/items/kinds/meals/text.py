@@ -5,6 +5,7 @@ from datetime import date, datetime, time, timedelta
 
 from app.items.kinds.meals import science
 from app.items.kinds.meals.models import DAY_ENDS_AT, hydrate
+from app.items.parts import newest, since
 from app.items.spec import ItemContext, Reminder, text_now
 
 MAX_CHARS = 20_000
@@ -112,7 +113,6 @@ def ai_context(data: dict, ctx: ItemContext) -> str:
     data = _recent_full(data, keep=46)
     days = data.get("days") or {}
     today = ctx.today.isoformat()
-    since = (ctx.today - timedelta(days=45)).isoformat()
     slots = {x["id"]: x["name"] for x in (data.get("settings") or {}).get("meal_slots") or []}
     tot = science.total((days.get(today) or {}).get("entries", []))
     tgt = science.targets_for(data.get("targets") or {}, today)
@@ -147,7 +147,7 @@ def ai_context(data: dict, ctx: ItemContext) -> str:
             for e in todays[:60]
         ]
     seen: dict[tuple, list] = {}
-    for d in sorted((d for d in days if since <= d <= today), reverse=True):
+    for d in reversed(since(days, (ctx.today - timedelta(days=45)).isoformat(), today)):
         for e in reversed(days[d].get("entries", [])):
             key = (e["name"].lower(), e["amount"], e["unit"], round(e["n"]["kcal"]))
             if key in seen:
@@ -165,7 +165,7 @@ def _recent_full(data: dict, keep: int) -> dict:
     (to_text and reminders never look further back — no need to rebuild
     years of entries on every save)."""
     days = data.get("days") or {}
-    recent = {d: days[d] for d in sorted(days)[-keep:]}
+    recent = {d: days[d] for d in newest(days, keep)}
     try:
         return hydrate({**data, "days": recent})
     except Exception:  # noqa: BLE001 — text for an odd file beats no text
@@ -180,7 +180,7 @@ def _at(d: date, hh: int, mm: int, ctx: ItemContext) -> datetime:
 def reminders(data: dict, ctx: ItemContext) -> list[Reminder]:
     lo, hi = ctx.today.isoformat(), (ctx.today + timedelta(days=8)).isoformat()
     days = data.get("days") or {}
-    data = _recent_full({**data, "days": {d: v for d, v in days.items() if lo <= d <= hi}}, keep=10)
+    data = _recent_full({**data, "days": {d: days[d] for d in since(days, lo, hi)}}, keep=10)
     s = data.get("settings") or {}
     if not s.get("reminders"):
         return []

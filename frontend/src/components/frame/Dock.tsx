@@ -18,7 +18,7 @@ import { useUIStore } from "@/store/uiStore";
 
 import { BOARD, goToBoard } from "./BoardButton";
 import { AppFace, dockLabel, isLow, isTight, PlainFace, shortName, type DockIcons } from "./dockParts";
-import { DOCK_ROOM, useDockRoom, useFrame, type DockMode } from "./dockState";
+import { appAt, DOCK_ROOM, useDockRoom, useFrame, type DockMode } from "./dockState";
 import { rootOf } from "./grow";
 import { LivePill, useLiveCards } from "./live/LiveCards";
 import { MeMenu, MyFace } from "./MeMenu";
@@ -85,13 +85,6 @@ function useWindow(): { width: number; low: boolean; tight: boolean } {
   return { width, low, tight };
 }
 
-/** The address's app is open: also from inside it (a chat, a file). */
-function openIn(pathname: string, app: NavApp): boolean {
-  if (app.id === "photos") return rootOf(pathname) === "/photos";
-  if (app.id === "files") return rootOf(pathname) === "/files";
-  return pathname === app.to || pathname.startsWith(`${app.to}/`);
-}
-
 /**
  * The dock: the board, your apps, the box to find and ask in, all apps, and
  * you. A phone has the same as a bar: your first two apps, the box, all apps.
@@ -117,7 +110,9 @@ export function Dock() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { apps, toggle, reorder, iconStyle } = useNavApps();
-  const { all } = useAllApps();
+  const { all, ready } = useAllApps();
+  const page = useFrame((s) => s.page);
+  const current = appAt(pathname, page, all, ready);
   const names = useDockNames();
   // The desktop app's own dock, beside this one, does the same.
   useEffect(() => void desktopLook({ names: names.names }), [names.names]);
@@ -153,7 +148,7 @@ export function Dock() {
   const fits = phone ? (live ? 1 : 2) : Math.max(2, Math.floor((width - rest) / slot));
   const pinned = apps.slice(0, fits);
   // The app that is open but not in the dock stands at the end, while it's open.
-  const extra = phone ? undefined : all.find((a) => openIn(pathname, a) && !pinned.some((p) => p.id === a.id));
+  const extra = phone ? undefined : current && !pinned.some((p) => p.id === current.id) ? current : undefined;
   const shown = extra ? [...pinned.slice(0, Math.max(1, Math.min(pinned.length, fits - 1))), extra] : pinned;
 
   const order = useDragOrder(pinned.map((a) => a.id), named ? 68 : 52, (next) => void reorder([...next, ...apps.slice(fits).map((a) => a.id)]), !phone);
@@ -214,7 +209,7 @@ export function Dock() {
   if (mode === "own" && phone) return null;
 
   const icon = (app: NavApp) => {
-    const here = openIn(pathname, app);
+    const here = app.id === current?.id;
     const n = badges[app.id] ?? 0;
     const held = order.held === app.id;
     return (

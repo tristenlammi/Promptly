@@ -400,7 +400,7 @@ async def _primary(db: AsyncSession, user: User, kind: str, out: dict[str, Any] 
     from app.items import service
 
     try:
-        found = await service.primary_file(db, user, kind)
+        found = await service.primary_file(db, user, kind, recent=True)  # Today is about now
     except Exception:  # noqa: BLE001
         await trouble(db, user, out, kind)
         return None

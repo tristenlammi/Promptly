@@ -8,6 +8,7 @@ a throttled version are brought up to date.
 """
 from __future__ import annotations
 
+import copy
 import inspect
 import json
 import logging
@@ -21,9 +22,11 @@ from zoneinfo import ZoneInfo
 from pydantic import ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.auth.models import User
 from app.files.models import FileVersion, UserFile
+from app.items import parts
 from app.items.models import ItemDocument, ItemInstall, ItemReminder, ItemState
 from app.items.registry import all_specs, get_spec
 from app.items.spec import REMINDER_HORIZON, ActionError, ActionOutcome, ItemContext, ItemSpec
@@ -105,6 +108,7 @@ async def latest_of_kind(db: AsyncSession, user: User, kind: str) -> tuple[uuid.
     if row is None:
         return None
     f, doc = row
+    await parts.open_months(db, doc)
     return f.id, title_of(f), doc.data
 
 
@@ -203,13 +207,13 @@ async def follow_new_name(db: AsyncSession, user: User, spec: ItemSpec) -> None:
     themselves. Nothing moves and no id changes. Flushed."""
     if not spec.was:
         return
-    found = await primary_file(db, user, spec.kind)
+    found = await primary_file(db, user, spec.kind, recent=True)
     if found is None:
         return
     row, doc = found
     if title_of(row) in spec.was:
         row.filename = row.original_filename = filename_for(spec, spec.name)
-        row.content_text = text_for(spec, spec.name, doc.data, user)
+        row.content_text = await parts.ask(db, doc.data, lambda d: text_for(spec, spec.name, d, user))
     from app.files.models import FileFolder
 
     folder = await db.get(FileFolder, row.folder_id) if row.folder_id else None
@@ -274,6 +278,8 @@ def text_for(spec: ItemSpec, title: str, data: dict, user: User | None = None) -
     token = _TEXT_NOW.set(datetime.now(zone_for(user)) if user is not None else None)
     try:
         body = spec.to_text(data) or ""
+    except parts.NeedsOlder:
+        raise
     except Exception:  # noqa: BLE001 — a to_text bug mustn't block saves
         logger.exception("to_text failed for %s", spec.kind)
         body = ""
@@ -311,7 +317,7 @@ async def create_item(
         from sqlalchemy import text as _sql
 
         await db.execute(_sql("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"item:{user.id}:{kind}"})
-        existing = await primary_file(db, user, kind)
+        existing = await primary_file(db, user, kind, recent=True)
         if existing is not None:
             raise ItemExists(*existing)
     if folder_id is not None:
@@ -365,6 +371,9 @@ async def create_item(
     )
     db.add(doc)
     await db.flush()
+    if spec.months:
+        await parts.put(db, doc, clean)
+        await db.flush()
     await refresh_reminders(db, row, doc, user)
     from app.tags.items_sync import sync_file as _sync_tags
 
@@ -387,11 +396,12 @@ async def _check_room(db: AsyncSession, user: User, size: int, previous: int = 0
 
 
 async def load(
-    db: AsyncSession, user: User, file_id: uuid.UUID, *, need: str = "read", lock: bool = False
+    db: AsyncSession, user: User, file_id: uuid.UUID, *, need: str = "read", lock: bool = False, recent: bool = False
 ) -> tuple[UserFile, ItemDocument, str]:
     """(file, document, access) — ``access`` is "read" / "comment" / "edit".
     Raises :class:`ItemNotFound` when ``user`` can't reach it (or can't
-    ``need`` "edit")."""
+    ``need`` "edit"). ``recent``: a long diary comes with its older months
+    closed (``parts.py``); for code that is ready for that."""
     from app.files.office import get_office_access
 
     row = await db.get(UserFile, file_id)
@@ -401,6 +411,8 @@ async def load(
     if access == "none" or (need == "edit" and access != "edit"):
         raise ItemNotFound()
     q = select(ItemDocument).where(ItemDocument.file_id == file_id)
+    if recent:
+        q = q.options(*parts.recent())
     if lock:
         # Locked = about to write: read what's stored now, not what this
         # session loaded earlier (the AI panel's turn holds one session).
@@ -408,8 +420,25 @@ async def load(
     doc = (await db.execute(q)).scalar_one_or_none()
     if doc is None:
         raise ItemNotFound()
+    if not recent:
+        await parts.open_months(db, doc)
     await upgrade(db, doc)
     return row, doc, access
+
+
+async def revision_of(db: AsyncSession, user: User, file_id: uuid.UUID) -> int:
+    """The number of the file's last change, without reading the file."""
+    from app.files.office import get_office_access
+
+    row = await db.get(UserFile, file_id, options=[defer(UserFile.content_text)])
+    if row is None or row.source_kind != ITEM_KIND:
+        raise ItemNotFound()
+    if row.user_id != user.id and await get_office_access(db, row, user) == "none":
+        raise ItemNotFound()
+    n = (await db.execute(select(ItemDocument.revision).where(ItemDocument.file_id == file_id))).scalar_one_or_none()
+    if n is None:
+        raise ItemNotFound()
+    return n
 
 
 async def upgrade(db: AsyncSession, doc: ItemDocument) -> None:
@@ -418,7 +447,8 @@ async def upgrade(db: AsyncSession, doc: ItemDocument) -> None:
     if spec is None or doc.schema_version >= spec.version or spec.migrate is None:
         return
     try:
-        doc.data = spec.validate(spec.migrate(dict(doc.data or {}), doc.schema_version))
+        await parts.open_months(db, doc)
+        await parts.put(db, doc, spec.validate(spec.migrate(dict(doc.data or {}), doc.schema_version)))
         doc.schema_version = spec.version
     except Exception:  # noqa: BLE001 — keep serving the old data rather than fail
         logger.exception("migrating %s %s from v%s failed", doc.kind, doc.file_id, doc.schema_version)
@@ -430,7 +460,13 @@ async def upgrade(db: AsyncSession, doc: ItemDocument) -> None:
 def copy_of(data: Any) -> Any:
     """A file's data to change freely. It's plain JSON, which this copies ten
     times as fast as ``copy.deepcopy`` (a second, for years of days)."""
-    return marshal.loads(marshal.dumps(data))
+    if g := parts.guard(data):
+        key, days = g
+        return {**copy_of({k: v for k, v in data.items() if k != key}), key: parts.Days(copy_of(days.open_days()), days.closed)}
+    try:
+        return marshal.loads(marshal.dumps(data))
+    except ValueError:  # something in it isn't plain JSON
+        return copy.deepcopy(data)
 
 
 async def save_data(
@@ -471,17 +507,20 @@ async def save_data(
         from app.notes.shopping import take_from_tasks
 
         clean, moved = await take_from_tasks(db, user, row.user_id, clean)
-    if clean == doc.data:
+    before, clean = await parts.settle(db, doc, clean)
+    if clean == before:
         return None
     if spec.on_save is not None:
         whose = user if user is not None and user.id == row.user_id else await db.get(User, row.user_id)
         try:
-            spec.on_save(doc.data or {}, clean, str(user.id) if user is not None else None, datetime.now(zone_for(whose)).date())  # type: ignore[arg-type]
-            clean = spec.validate(clean)
+            checked = copy_of(clean)
+            spec.on_save(before or {}, clean, str(user.id) if user is not None else None, datetime.now(zone_for(whose)).date())  # type: ignore[arg-type]
+            if clean != checked:
+                clean = spec.validate(clean)
         except Exception:  # noqa: BLE001 — never costs them the save
             logger.exception("on_save failed for %s %s", doc.kind, row.id)
             clean = spec.validate(data)
-    size = len(_serialised(clean))
+    size = parts.size_of(doc, clean)
     if size > spec.max_bytes:
         raise ItemError(f"That's more than one {spec.name} file can hold.")
     if user is not None and row.user_id == user.id:
@@ -490,15 +529,14 @@ async def save_data(
     if trash_removed:
         from app.trash.service import capture_item_removals
 
-        had = {**doc.data, "tasks": [t for t in doc.data["tasks"] if t["id"] not in moved]} if moved else doc.data
+        had = {**before, "tasks": [t for t in before["tasks"] if t["id"] not in moved]} if moved else before
         await capture_item_removals(db, row, doc.kind, had, clean, user.id if user is not None else None)
-    before = doc.data
-    doc.data = clean
+    await parts.put(db, doc, clean)
     doc.revision = (doc.revision or 0) + 1
     doc.updated_by = user.id if user is not None else doc.updated_by
     doc.updated_at = datetime.now(timezone.utc)
     row.size_bytes = size
-    row.content_text = text_for(spec, title_of(row), clean, user)
+    row.content_text = await parts.ask(db, clean, lambda data: text_for(spec, title_of(row), data, user))
     row.modified_at = datetime.now(timezone.utc)
     await db.flush()
     if doc.kind == "journal":
@@ -608,10 +646,19 @@ async def run_action(
     from . import days  # imports the apps, which import this
 
     days.check(ctx, spec.kind, name, args or {}, data)
+    # Older months it turns out to need are opened, and it starts again.
+    at_first = copy_of(data) if parts.guard(data) else None
     try:
-        out = action.run(ctx, data, params)
-        if inspect.isawaitable(out):
-            out = await out
+        while True:
+            try:
+                out = action.run(ctx, data, params)
+                if inspect.isawaitable(out):
+                    out = await out
+                break
+            except parts.NeedsOlder as e:
+                await parts.open_in(ctx.db, at_first, e.months)
+                data.clear()
+                data.update(copy_of(at_first))
     except ActionError:
         raise
     except (KeyError, ValueError, TypeError, IndexError) as e:
@@ -703,7 +750,7 @@ async def refresh_reminders(db: AsyncSession, row: UserFile, doc: ItemDocument, 
         except Exception:  # noqa: BLE001 — reminders still work from the file alone
             logger.exception("reminder facts failed for %s %s", doc.kind, row.id)
     try:
-        wanted = spec.reminders(doc.data, ctx) or []
+        wanted = await parts.ask(db, doc.data, lambda data: spec.reminders(data, ctx)) or []
     except Exception:  # noqa: BLE001
         logger.exception("reminders failed for %s %s", doc.kind, row.id)
         return
@@ -809,10 +856,11 @@ async def set_state(db: AsyncSession, file_id: uuid.UUID, key: str, value: Any, 
 
 
 async def list_items(
-    db: AsyncSession, user: User, kind: str | None = None, limit: int = 200, *, archives: bool = True
+    db: AsyncSession, user: User, kind: str | None = None, limit: int = 200, *, archives: bool = True, recent: bool = False
 ) -> list[tuple[UserFile, ItemDocument]]:
     """This person's own live item files, most recently changed first
-    (``archives=False``: only each app's own file, not archives)."""
+    (``archives=False``: only each app's own file, not archives; ``recent``
+    as in :func:`load`)."""
     q = (
         select(UserFile, ItemDocument)
         .join(ItemDocument, ItemDocument.file_id == UserFile.id)
@@ -828,22 +876,46 @@ async def list_items(
             .where(ItemState.file_id == UserFile.id, ItemState.key == ARCHIVE_KEY)
             .exists()
         )
-    return [(f, d) for f, d in (await db.execute(q)).all()]
+    if recent:
+        q = q.options(*parts.recent())
+    found = [(f, d) for f, d in (await db.execute(q)).all()]
+    if not recent:
+        for _f, d in found:
+            await parts.open_months(db, d)
+    return found
 
 
-async def primary_file(db: AsyncSession, user: User, kind: str) -> tuple[UserFile, ItemDocument] | None:
+async def kinds_of_files(db: AsyncSession, user: User, kind: str | None = None, *, archives: bool = True, limit: int = 2000) -> list[tuple[UserFile, str]]:
+    """The same files with only which app they are: nothing in them is read."""
+    q = (
+        select(UserFile, ItemDocument.kind)
+        .join(ItemDocument, ItemDocument.file_id == UserFile.id)
+        .options(defer(UserFile.content_text))
+        .where(UserFile.user_id == user.id, UserFile.trashed_at.is_(None))
+        .order_by(UserFile.modified_at.desc())
+        .limit(limit)
+    )
+    if kind:
+        q = q.where(ItemDocument.kind == kind)
+    if not archives:
+        q = q.where(~select(ItemState.file_id).where(ItemState.file_id == UserFile.id, ItemState.key == ARCHIVE_KEY).exists())
+    return [(f, k) for f, k in (await db.execute(q)).all()]
+
+
+async def primary_file(db: AsyncSession, user: User, kind: str, *, recent: bool = False) -> tuple[UserFile, ItemDocument] | None:
     """The app's one file for this person (not an archive): their own, or
-    the household's when they joined one (``ItemSpec.shared_file``)."""
+    the household's when they joined one (``ItemSpec.shared_file``).
+    ``recent`` as in :func:`load`."""
     spec = get_spec(kind)
     if spec is not None and spec.shared_file is not None:
         theirs = await spec.shared_file(db, user)
         if theirs is not None:
             try:
-                row, doc, _access = await load(db, user, theirs, need="edit")
+                row, doc, _access = await load(db, user, theirs, need="edit", recent=recent)
                 return row, doc
             except ItemNotFound:
                 pass  # taken back or in the trash: their own again
-    rows = await list_items(db, user, kind, limit=1, archives=False)
+    rows = await list_items(db, user, kind, limit=1, archives=False, recent=recent)
     if rows:
         await upgrade(db, rows[0][1])
     return rows[0] if rows else None
@@ -855,7 +927,7 @@ async def open_app(db: AsyncSession, user: User, kind: str) -> tuple[UserFile, b
 
     # Serialise launches of one app for one person (a double tap, two devices).
     await db.execute(_sql("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"item:{user.id}:{kind}"})
-    found = await primary_file(db, user, kind)
+    found = await primary_file(db, user, kind, recent=True)
     if found is not None:
         if (spec := get_spec(kind)) is not None:
             await follow_new_name(db, user, spec)
@@ -873,11 +945,13 @@ async def restore(db: AsyncSession, user: User, row: UserFile, doc: ItemDocument
     if version.file_id != row.id or version.kind != "item" or version.data is None:
         raise ItemNotFound()
     stamp = version.created_at.strftime("%d %b %Y, %H:%M") if version.created_at else "earlier"
-    await put_back(db, user, row, doc, version.data, label=f"Before restoring the version from {stamp}")
+    await put_back(db, user, row, doc, parts.of_version(version, doc.kind), label=f"Before restoring the version from {stamp}")
 
 
 async def put_back(db: AsyncSession, user: User, row: UserFile, doc: ItemDocument, data: dict, *, label: str) -> None:
     """Save an earlier state, keeping what it replaces as a version first. Flushed."""
+    if parts.guard(data) is None:
+        await parts.open_months(db, doc)  # it is whole, so that is what it's held against
     await save_data(
         db, user, row, doc, data, base_revision=None, source="restore",
         keep_version=True, version_label=label, trash_removed=False,
@@ -898,6 +972,7 @@ async def archive(
     spec = get_spec(doc.kind)
     if spec is None or spec.archive is None:
         raise ItemError("This item can't archive older data.")
+    await parts.open_months(db, doc)
     ctx = make_context(db, user, row.id, spec)
     try:
         kept, archived = spec.archive(dict(doc.data), ctx, before_day)
