@@ -186,6 +186,65 @@ async def complete_task(body: CompleteBody, db: AsyncSession = Depends(get_db), 
     return answer
 
 
+class HabitBody(BaseModel):
+    client_id: uuid.UUID
+    file_id: uuid.UUID
+    habit_id: str = Field(min_length=1, max_length=64)
+    # The day the widget showed (a tick made last night with no signal counts for last night).
+    day: date
+    # A yes/no habit: done or not. A counted one: this many more.
+    done: bool | None = None
+    add: int | None = Field(default=None, ge=1, le=1000)
+
+
+@router.post("/habits/log")
+async def log_habit(body: HabitBody, db: AsyncSession = Depends(get_db), user: User = Depends(widget_user)) -> dict[str, Any]:
+    """A tap on the Habits widget. Safe to send twice."""
+    from app.items import service as items
+    from app.items.kinds.habits import engine
+    from app.items.registry import get_spec
+    from app.items.spec import ActionError
+
+    if (body.done is None) == (body.add is None):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Send done or add.")
+    if (prior := await _replayed(user, body.client_id)) is not None:
+        return prior
+    try:
+        gone = "That habit isn't there any more."
+        try:
+            row, doc, _access = await items.load(db, user, body.file_id, need="edit", lock=True)
+        except items.ItemNotFound:
+            raise _gone(gone) from None
+        spec = get_spec(doc.kind)
+        if spec is None or doc.kind != "habits":
+            raise _gone(gone)
+        await items.upgrade(db, doc)
+        data = copy.deepcopy(doc.data)
+        habit = next((h for h in engine.active(data) if h.get("id") == body.habit_id), None)
+        if habit is None:
+            raise _gone(gone)
+        entry: dict[str, Any] = {"habit": habit["id"], "day": body.day.isoformat()}
+        if body.add is not None:
+            entry.update(value=body.add, add=True)
+        elif not body.done:
+            entry["value"] = 0
+        ctx = items.make_context(db, user, row.id, spec)
+        try:
+            out = await items.run_action(ctx, spec, data, "log_habit", entry)
+            await items.save_data(db, user, row, doc, data, base_revision=None)
+        except (ActionError, items.ItemError) as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        await db.commit()
+        now = next(h for h in data["habits"] if h["id"] == habit["id"])
+        log = engine.logs_by_day(now).get(body.day)
+        answer = {"ok": True, "result": out.summary, "habit": {"id": now["id"], "day": body.day.isoformat(), "value": float(log["value"]) if log else 0.0, "done": engine.is_met(now, log, body.day, body.day)}}
+    except BaseException:
+        await _forget(user, body.client_id)
+        raise
+    await _remember(user, body.client_id, answer)
+    return answer
+
+
 class AddBody(BaseModel):
     client_id: uuid.UUID
     title: str = Field(min_length=1, max_length=500)
@@ -592,7 +651,8 @@ async def get_glance(
 ) -> dict[str, Any]:
     """The other widgets' numbers in one call (``glance.py``): ``counts``
     (the app panel's badges), ``today``, ``macros``, ``social`` (Rooms and
-    Porch), ``maps``, ``trips`` (who's on their way), ``health``, ``mail``."""
+    Porch), ``maps``, ``trips`` (who's on their way), ``health``, ``mail``,
+    ``study``, ``weather``, ``habits``, ``month``, ``meals``, ``budget``."""
     from . import glance
 
     wanted = [w for w in dict.fromkeys(x.strip() for x in want.split(",")) if w in glance.SECTIONS]

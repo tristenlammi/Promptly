@@ -70,7 +70,14 @@ class WidgetGallery : Activity() {
     }
 
     private fun prefs(o: Map<String, String>) = mutablePreferencesOf().apply {
-        for ((k, v) in o) if (k != "state") {
+        if (o["state"] != "empty") {
+            this[PeopleWidget.PEOPLE] = org.json.JSONArray(
+                listOf("Sam Lee", "Mum", "Kate", "Leo", "Grandpa Joe", "Ana").take(o["n"]?.toInt() ?: 5).mapIndexed { i, n -> JSONObject().put("user_id", "0000000$i-0000-0000-0000-000000000000").put("name", n) },
+            ).toString()
+            this[CountdownWidget.TITLE] = "Beach holiday"
+            this[CountdownWidget.DATE] = java.time.LocalDate.now().plusDays(o["days"]?.toLong() ?: 23).toString()
+        }
+        for ((k, v) in o) if (k !in listOf("state", "n", "days")) {
             if (v == "true" || v == "false") this[booleanPreferencesKey(k)] = v == "true" else this[stringPreferencesKey(k)] = v
         }
     }

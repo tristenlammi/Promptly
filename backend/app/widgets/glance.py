@@ -2,7 +2,8 @@
 
 One call for every widget that isn't Agenda, Tasks, Notes or Photo: the app
 panel's counts, Today, Meals & Macros, Rooms and Porch, P Maps, who's on
-their way, Health, Mail, Study and the weather at Home. Built from what the Today page and the sidebar's
+their way, Health, Mail, Study, the weather at Home, today's habits, the
+month, the week's meals and the budget. Built from what the Today page and the sidebar's
 count badges already work out, so the numbers match what Promptly shows.
 
 Only the caller's own things, as everywhere: no other person's data beyond
@@ -24,7 +25,7 @@ from app.auth.models import User
 
 logger = logging.getLogger("promptly.widgets")
 
-SECTIONS = ("counts", "today", "macros", "social", "maps", "trips", "health", "mail", "study", "weather")
+SECTIONS = ("counts", "today", "macros", "social", "maps", "trips", "health", "mail", "study", "weather", "habits", "month", "meals", "budget")
 #: Sections that come from the Today page's own sections.
 _FROM_TODAY = {"counts", "today", "macros", "social", "maps", "health", "mail"}
 HOME_WORK_CACHE_S = 600
@@ -75,7 +76,7 @@ async def counts(db: AsyncSession, user: User, sec: dict[str, Any], now: datetim
 
 
 def today(sec: dict[str, Any], day: dict[str, Any], now: datetime, tz: Any, weather: str | None) -> dict[str, Any]:
-    nxt = None
+    nxt, later = None, []
     left = _events_left(sec, now)
     upcoming = []
     for e in left:
@@ -87,7 +88,9 @@ def today(sec: dict[str, Any], day: dict[str, Any], now: datetime, tz: Any, weat
             start = start.replace(tzinfo=timezone.utc)
         upcoming.append((start, e))
     if upcoming:
-        start, e = min(upcoming, key=lambda x: x[0])
+        upcoming.sort(key=lambda x: x[0])
+        start, e = upcoming[0]
+        later = [{"title": x.get("title") or "Event", "time": _clock(at, tz)} for at, x in upcoming[1:5]]
         nxt = {"title": e.get("title") or "Event", "time": _clock(start, tz), "now": start <= now, "url": "/calendar"}
         going = (sec.get("maps") or {}).get("next")
         if going and going.get("title") == nxt["title"]:
@@ -104,6 +107,7 @@ def today(sec: dict[str, Any], day: dict[str, Any], now: datetime, tz: Any, weat
         "date": day.get("date"),
         "weather": weather,
         "next": nxt,
+        "later": later,
         "events_left": len(left),
         "tasks_due": int(tasks.get("today_count") or 0),
         "tasks_overdue": int(tasks.get("overdue_count") or 0),
@@ -137,7 +141,7 @@ def social(sec: dict[str, Any]) -> dict[str, Any]:
             "unread": int(rooms.get("total") or 0),
             "items": [
                 {"name": r.get("name"), "where": r.get("where"), "unread": r.get("unread"), "url": r.get("url")}
-                for r in (rooms.get("rooms") or [])[:4]
+                for r in (rooms.get("rooms") or [])[:8]
             ],
         },
         "porch": {
@@ -290,7 +294,7 @@ async def mail(db: AsyncSession, user: User, sec: dict[str, Any]) -> dict[str, A
                 "SELECT * FROM (SELECT DISTINCT ON (m.account_id, m.thread_key) m.account_id, m.thread_key, m.from_name, m.from_addr, m.subject, m.sent_at "
                 "FROM mail_messages m JOIN mail_folders f ON f.id = m.folder_id "
                 f"WHERE m.account_id = ANY(:accounts) AND f.role = 'inbox' AND NOT m.seen AND {_NOT_SNOOZED_M} "
-                "ORDER BY m.account_id, m.thread_key, m.sent_at DESC) t ORDER BY t.sent_at DESC LIMIT 4"
+                "ORDER BY m.account_id, m.thread_key, m.sent_at DESC) t ORDER BY t.sent_at DESC LIMIT 8"
             ),
             {"accounts": accounts},
         )
@@ -348,6 +352,115 @@ async def weather(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]
     return forecasts.week(data, now) if data else None
 
 
+async def _own(db: AsyncSession, user: User, kind: str) -> tuple[Any, dict[str, Any]] | None:
+    """The caller's own file for one app and what's in it, or None."""
+    from app.today.core import _primary
+
+    found = await _primary(db, user, kind)
+    return (found[0].id, found[1].data) if found else None
+
+
+async def habits(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
+    """Today's habits, each with its run. ``until``: when this day ends for the
+    person (theirs can run past midnight); after that the phone waits for the next."""
+    from app.items.kinds.habits import engine as E
+    from app.today.core import habits_section
+
+    own = await _own(db, user, "habits")
+    if own is None:
+        return {"state": "none"}
+    data = own[1]
+    if not E.active(data):
+        return {"state": "none"}
+    settings = data.get("settings") or {}
+    ends = int(settings.get("day_ends_at") or 0)
+    day = E.logical_today(now, ends)
+    until = datetime.combine(day + timedelta(days=1), datetime.min.time(), tzinfo=now.tzinfo) + timedelta(hours=ends)
+    out: dict[str, Any] = {"state": "ok", "url": f"/apps/habits/{own[0]}", "until": until.isoformat(), "habits": [], "left": 0}
+    sec = habits_section(own[0], data, now)
+    if sec is None:
+        return out
+    by_id = {h["id"]: h for h in E.active(data)}
+    rows = []
+    for h in sec["habits"][:24]:
+        try:
+            run, _best = E.streaks(E.unit_statuses(by_id[h["id"]], day, int(settings.get("week_start") or 0)))
+            unit = E.streak_unit(by_id[h["id"]])
+        except Exception:  # noqa: BLE001 — the run is an extra
+            run, unit = 0, "day"
+        rows.append({**h, "name": h["name"][:80], "streak": run, "streak_unit": unit})
+    return {**out, "file_id": sec["file_id"], "day": sec["day"], "habits": rows, "left": sec["left"]}
+
+
+#: Colours of a day's events that fit under its number.
+DOTS = 3
+
+
+async def month(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
+    """This month and the next as days with their events' colours, and the next
+    few things on. Titles only for those few; the rest is just colour."""
+    from app.today import core
+
+    tz = core.zone_of(user)
+    today = now.date()
+    first = today.replace(day=1) - timedelta(days=7)
+    after = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
+    last = (after + timedelta(days=32)).replace(day=1) + timedelta(days=7)
+    days: dict[str, list[str]] = {}
+    coming = []
+    found = await core.occurrences_between(db, user, first, last, tz)
+    found.sort(key=lambda x: (x[1], not x[0].get("all_day"), str(x[0].get("start"))))
+    for o, start, end in found:
+        color = o.get("color") or "#8a817a"
+        d = max(start, first)
+        while d <= min(end, last):
+            dots = days.setdefault(d.isoformat(), [])
+            if color not in dots and len(dots) < DOTS:
+                dots.append(color)
+            d += timedelta(days=1)
+        if end < today or len(coming) >= 6:
+            continue
+        at = None
+        if not o.get("all_day"):
+            try:
+                begin = datetime.fromisoformat(str(o["start"]).replace("Z", "+00:00"))
+                finish = datetime.fromisoformat(str(o.get("end") or o["start"]).replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if finish <= now:
+                continue
+            at = _clock(begin, tz) if start >= today else None
+        coming.append({"day": max(start, today).isoformat(), "time": at, "title": (o.get("title") or "Untitled event")[:80], "color": color, "url": f"/calendar?event={o['event_id']}"})
+    return {"today": today.isoformat(), "days": days, "next": coming, "url": "/calendar"}
+
+
+async def meals(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
+    """What's planned to eat, today and the six days after."""
+    from app.today.core import meals_section
+
+    own = await _own(db, user, "mealplan")
+    if own is None:
+        return {"state": "none"}
+    today = now.date()
+    week = []
+    for i in range(7):
+        d = today + timedelta(days=i)
+        sec = meals_section(own[0], own[1], d)
+        week.append({"day": d.isoformat(), "meals": [{k: m[k] for k in ("slot", "title", "cooked", "leftovers")} for m in (sec or {}).get("meals", [])[:6]]})
+    return {"state": "ok", "url": f"/apps/mealplan/{own[0]}?tab=plan", "days": week}
+
+
+async def budget(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
+    """The budget month: what's left, the bills coming up and what ran over."""
+    from app.today.hub import budget_section
+
+    own = await _own(db, user, "budget")
+    sec = budget_section(own[0], own[1], now.date()) if own else None
+    if sec is None:
+        return {"state": "none"}
+    return {"state": "ok", **{k: v for k, v in sec.items() if k != "file_id"}}
+
+
 async def build(db: AsyncSession, user: User, want: list[str], now: datetime | None = None) -> dict[str, Any]:
     from app.today import core
     from app.today import weather as forecasts
@@ -395,6 +508,10 @@ async def build(db: AsyncSession, user: User, want: list[str], now: datetime | N
     await part("mail", lambda: mail(db, user, sec))
     await part("study", lambda: study(db, user))
     await part("weather", lambda: weather(db, user, now))
+    await part("habits", lambda: habits(db, user, now))
+    await part("month", lambda: month(db, user, now))
+    await part("meals", lambda: meals(db, user, now))
+    await part("budget", lambda: budget(db, user, now))
     return out
 
 

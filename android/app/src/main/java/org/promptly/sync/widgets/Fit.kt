@@ -26,11 +26,12 @@ import kotlin.math.max
  */
 object Fit {
     /** A line of text, per sp of text size (Roboto is about 1.17; rounded up). */
-    const val LINE = 1.25f
+    const val LINE = 1.37f
     /** An average character's width, per sp (wide enough for most words). */
     const val CHAR = 0.55f
-    /** A home-screen check box with its touch room. */
-    const val CHECK = 40f
+    /** A round tick with its touch room; [CHECK_SMALL] on a note's card. */
+    const val CHECK = 36f
+    const val CHECK_SMALL = 28f
     /** The "4 more" line: 12sp text and its gap above. */
     const val MORE_SP = 12f
     /** The frame's own padding, top and bottom together, on a widget with rows (see [Frame]). */
@@ -66,6 +67,13 @@ object Fit {
         notice -> 4f + 2 * line(11f, scale)
         stale -> 4f + line(11f, scale)
         else -> 0f
+    }
+
+    /** For a list whose header already says how many there are: as many rows as fit,
+     *  and whether there's still room under them for the "4 more" line. */
+    fun list(heights: List<Float>, room: Float, scale: Float = 1f): Pair<Int, Boolean> {
+        val n = count(heights, room, 0f)
+        return n to (n < heights.size && heights.take(n).sum() + more(scale) <= room)
     }
 
     /** How many of the rows ([heights] in dp, in order) fit in [room] dp. When they

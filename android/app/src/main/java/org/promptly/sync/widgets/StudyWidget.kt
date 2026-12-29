@@ -6,7 +6,6 @@ import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalContext
-import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
@@ -17,6 +16,7 @@ import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import org.json.JSONObject
+import org.promptly.sync.R
 
 /*
  * Study at a glance: what's due for review today and the lesson that comes
@@ -55,45 +55,52 @@ object StudyWords {
 
 class StudyWidget : HubWidget() {
     override val sizeMode = SizeMode.Exact
+    override val previewSizeMode: androidx.glance.appwidget.PreviewSizeMode = SizeMode.Responsive(setOf(androidx.compose.ui.unit.DpSize(240.dp, 180.dp)))
 
     @Composable
     override fun Body(hub: HubState, prefs: Preferences, now: Long) {
         val ctx = LocalContext.current
-        val s = hub.section("study")
-        val tall = LocalSize.current.height >= 150.dp
+        val s = space()
+        val open = openPage(ctx, Open.STUDY, "/study")
+        val st = hub.section("study") ?: return Frame {
+            if (hub.fetchedAt == 0L) Note(R.drawable.wg_study, "Getting your subjects…", null, open)
+            else Note(R.drawable.wg_study, "Nothing to learn yet", "Start a subject in P Study and what's due shows here.", open)
+        }
+        val due = st.intOr("due")
+        val subject = st.text("subject")
+        val (label, path) = StudyWords.action(st)
+        val go = openPage(ctx, Open.STUDY, path)
+        val button: @Composable () -> Unit = { HeadButton(R.drawable.wg_play, label, go) }
+        if (s.small) return Small(
+            s, R.drawable.wg_study, if (due > 0) "$due" else null, if (due > 0) "to review" else st.text("next") ?: subject ?: "Nothing due",
+            StudyWords.due(due), subject, go, end = button,
+        )
+        val percent = st.num("percent")
+        val pill = s.w >= 110f && s.h >= 150f
+        val room = s.under - footerRoom(hub, now, s) - if (pill) pillHeight(s.scale) else 0f
         Frame {
-            Title("Study", openPage(ctx, Open.STUDY, "/study")) {
-                if (s != null) Badge(s.intOr("due"))
-            }
+            Title("Study", open, if (pill) ({ Badge(due) }) else button)
             Column(GlanceModifier.defaultWeight().fillMaxWidth()) {
-                if (s == null) {
-                    Muted(if (hub.fetchedAt == 0L) "Getting your subjects…" else "Start a subject in P Study and what's due shows here.")
-                } else {
-                    Words(
-                        StudyWords.due(s.intOr("due")), size = 15.sp, bold = true,
-                        modifier = GlanceModifier.clickable(openPage(ctx, Open.STUDY, s.text("review_url") ?: s.text("url") ?: "/study")),
-                    )
-                    val subject = s.text("subject")
-                    if (subject != null) {
-                        Spacer(GlanceModifier.height(4.dp))
-                        Column(GlanceModifier.fillMaxWidth().clickable(openPage(ctx, Open.STUDY, s.text("next_url") ?: "/study"))) {
-                            Words(subject, size = 12.sp, color = WColors.muted)
-                            s.text("next")?.let { Words("Next: $it", size = 12.sp, color = WColors.text, max = if (tall) 2 else 1) }
-                        }
-                    }
-                    if (tall) StudyWords.streak(s.intOr("streak"), s.optBoolean("today"))?.let {
-                        Spacer(GlanceModifier.height(4.dp))
-                        Muted(it)
-                    }
-                }
+                Fitted(
+                    listOf(
+                        Part(s.line(15f), 0) { Words(StudyWords.due(due), size = 15.sp, bold = true, modifier = GlanceModifier.clickable(openPage(ctx, Open.STUDY, st.text("review_url") ?: st.text("url") ?: "/study"))) },
+                        if (subject != null) Part(s.line(12f) + (if (percent != null) 10f else 0f), 1) {
+                            Column(GlanceModifier.fillMaxWidth().clickable(openPage(ctx, Open.STUDY, st.text("next_url") ?: "/study"))) {
+                                Muted(subject, max = 1)
+                                if (percent != null) {
+                                    Spacer(GlanceModifier.height(4.dp))
+                                    Bar(percent / 100, s.w, "${percent.toInt()} percent done")
+                                }
+                            }
+                        } else null,
+                        st.text("next")?.let { n -> Part(s.line(13f), 2) { Words("Next: $n", size = 13.sp) } },
+                        StudyWords.streak(st.intOr("streak"), st.optBoolean("today"))?.let { w -> Part(s.line(12f), 3) { Muted(w, max = 1) } },
+                    ),
+                    room,
+                )
             }
-            if (s != null) {
-                val (label, path) = StudyWords.action(s)
-                Row(GlanceModifier.fillMaxWidth().padding(top = 6.dp)) {
-                    Pill(label, openPage(ctx, Open.STUDY, path))
-                }
-            }
-            if (tall) HubFooter(hub, now)
+            if (pill) Row(GlanceModifier.fillMaxWidth().padding(top = 8.dp)) { Pill(label, go) }
+            HubFooter(hub, now)
         }
     }
 }

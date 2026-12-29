@@ -341,7 +341,7 @@ class WidgetsActivity : ComponentActivity() {
         Entry("Talk", "One big microphone: tap to talk to Promptly.", TalkWidgetReceiver::class.java),
         Entry("Quick add", "A note, a task, a photo or a voice note, one tap each.", QuickAddWidgetReceiver::class.java),
         Entry("Today", "Weather, what's next and when to leave, tasks and birthdays. Read me my day.", TodayWidgetReceiver::class.java),
-        Entry("Meals & Macros", "Calories and protein left today, and Log food.", MacrosWidgetReceiver::class.java),
+        Entry("Macros", "Calories and protein left today, and Log food.", MacrosWidgetReceiver::class.java),
         Entry("Rooms and Porch", "Unread messages and the newest Porch photo.", SocialWidgetReceiver::class.java),
         Entry("Favourite people", "The people you choose, a tap from a message or call.", PeopleWidgetReceiver::class.java),
         Entry("P Maps", "Home and Work in today's traffic, and when to leave.", MapsWidgetReceiver::class.java),

@@ -99,7 +99,7 @@ class GlanceWidgetsTest {
     fun on_their_way_when_nobody_is() = runGlanceAppWidgetUnitTest {
         setContext(ctx)
         provideComposable { OnTheWayWidget().Body(HubState(JSONObject(), now, null, 1), emptyPreferences(), now) }
-        onNode(hasText("Nobody's on their way right now. When someone shares a trip with you, it shows here.")).assertExists()
+        onNode(hasText("When someone shares a trip with you, it shows here.")).assertExists()
     }
 
     @Test

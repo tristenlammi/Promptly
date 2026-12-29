@@ -20,8 +20,6 @@ import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.CheckBox
-import androidx.glance.appwidget.CheckboxDefaults
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
@@ -36,6 +34,7 @@ import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
@@ -56,6 +55,7 @@ import org.promptly.sync.capture.QuickTaskActivity
 class TasksWidget : GlanceAppWidget() {
     // Exact: the list shows the rows that fit this widget's real size.
     override val sizeMode = SizeMode.Exact
+    override val previewSizeMode: androidx.glance.appwidget.PreviewSizeMode = SizeMode.Responsive(setOf(TALL))
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -116,42 +116,44 @@ fun TasksContent(state: WidgetState, cfg: TasksConfig, now: Long, clock: Clock, 
     val stale = staleLabel(state.snapshot.fetchedAt, now, clock)
     val notice = state.notices.lastOrNull { it.area == "tasks" }
     val list = actionStartActivity(Open.page(ctx, Open.TASKS, sec?.fileId?.let { "/apps/tasks/$it" } ?: "/app/open/tasks"))
+    val s = spaceOf(size)
+    val add: @Composable () -> Unit = { AddButton("Quick task", actionStartActivity(quickTask(ctx, cfg.listId))) }
+    val name = view.listName ?: "Today"
+    val waiting = sec == null && state.snapshot.fetchedAt == 0L && state.ops.isEmpty()
+    if (s.small && !waiting) {
+        val first = view.rows.firstOrNull { !it.struck }
+        return Small(
+            s, R.drawable.wg_habit, if (count > 0) "$count" else null,
+            when { count == 0 -> "All done"; view.overdue > 0 -> "${view.overdue} overdue"; else -> "to do" },
+            if (count > 0) "$name · $count" else "All done for today", first?.title, list, end = add,
+        )
+    }
+    if (waiting) return Frame { Note(R.drawable.wg_habit, "Getting your tasks…", null, list) }
     Frame {
+        val scale = s.scale
+        val sub = !small && (view.overdue > 0 || view.listName != null)
         Row(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(
-                GlanceModifier.defaultWeight().clickable(actionStartActivity(Open.page(ctx, Open.TASKS, sec?.fileId?.let { "/apps/tasks/$it" } ?: "/app/open/tasks")))
-                    .semantics { contentDescription = "Open P Tasks" },
-            ) {
-                Text(
-                    (view.listName ?: "Today") + if (count > 0) " · $count" else "",
-                    style = WText.style(15.sp, WColors.text, bold = true),
-                    maxLines = 1,
-                )
+            Column(GlanceModifier.defaultWeight().clickable(list).semantics { contentDescription = "Open P Tasks" }) {
+                Text(name + if (count > 0) " · $count" else "", style = WText.style(15.sp, WColors.text, bold = true), maxLines = 1)
                 if (!small && view.overdue > 0) Text("${view.overdue} overdue", style = WText.style(12.sp, WColors.late), maxLines = 1)
-                else if (!small && view.listName != null) Muted("Today and overdue", size = 12.sp)
+                else if (sub) Muted("Today and overdue", size = 12.sp, max = 1)
             }
-            AddButton("Quick task", actionStartActivity(quickTask(ctx, cfg.listId)))
+            add()
         }
-        when {
-            sec == null && state.snapshot.fetchedAt == 0L && state.ops.isEmpty() -> Muted("Getting your tasks…")
-            view.rows.isEmpty() -> Column(GlanceModifier.defaultWeight().fillMaxWidth()) {
-                Text(if (state.snapshot.tasks?.tasks.isNullOrEmpty()) "Nothing to do" else "All done for today", style = WText.style(13.sp, bold = true), maxLines = 1)
-                Muted("Tap + to add a task.", size = 12.sp)
-            }
+        if (view.rows.isEmpty()) {
+            Note(R.drawable.wg_habit, if (sec?.tasks.isNullOrEmpty()) "Nothing to do" else "All done for today", "Tap + to add a task.", list, GlanceModifier.defaultWeight().fillMaxWidth())
+        } else {
             // What fits, whole, then "3 more" (no scrolling: see Fit). Ticking
             // off the rows shown works as before.
-            else -> {
-                val scale = ctx.resources.configuration.fontScale
-                val sub = !small && (view.overdue > 0 || view.listName != null)
-                val head = maxOf(32f, Fit.line(15f, scale) + if (sub) Fit.line(12f, scale) else 0f) + 6f
-                val room = size.height.value - Fit.FRAME - Fit.SPARE - head - Fit.footer(notice != null, stale != null, scale)
-                val width = size.width.value - 24f - 32f
-                val n = Fit.count(view.rows.map { taskLineHeight(it, small, width, scale) }, room, Fit.more(scale))
-                Column(GlanceModifier.defaultWeight().fillMaxWidth()) {
-                    for (row in view.rows.take(n)) TaskLine(row, small)
-                    val left = view.rows.size - n
-                    if (left > 0) MoreLine("$left more", list)
-                }
+            val head = maxOf(34f, Fit.line(15f, scale) + if (sub) Fit.line(12f, scale) else 0f) + 6f
+            val room = s.h - Fit.SPARE - head - Fit.footer(notice != null, stale != null, scale)
+            val heights = view.rows.map { taskLineHeight(it, small, s.w - 32f, scale) }
+            // The header says how many there are; the "more" line only when there's room to spare.
+            val (n, more) = Fit.list(heights, room, scale)
+            Column(GlanceModifier.defaultWeight().fillMaxWidth()) {
+                Rows(view.rows.take(n).zip(heights)) { (row, h) -> TaskLine(row, small, h) }
+                val left = view.rows.size - n
+                if (more) MoreLine("$left more", list)
             }
         }
         Footer(notice, stale)
@@ -173,29 +175,28 @@ internal fun taskLineHeight(row: TaskRow, small: Boolean, width: Float, scale: F
 }
 
 @Composable
-private fun TaskLine(row: TaskRow, small: Boolean) {
+private fun TaskLine(row: TaskRow, small: Boolean, h: Float) {
     val ctx = LocalContext.current
-    Row(GlanceModifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(GlanceModifier.fillMaxWidth().height(h.dp), verticalAlignment = Alignment.CenterVertically) {
         if (row.pending) {
             // Not on the server yet: nothing to tick until it is.
             // The width of a checkbox, so titles line up.
-            Box(GlanceModifier.width(32.dp), contentAlignment = Alignment.Center) {
+            Box(GlanceModifier.width(32.dp), contentAlignment = Alignment.CenterStart) {
                 Image(
                     ImageProvider(R.drawable.ic_sync), contentDescription = "Saved on this phone — will sync",
                     modifier = GlanceModifier.size(18.dp), colorFilter = ColorFilter.tint(WColors.muted),
                 )
             }
         } else {
-            CheckBox(
-                checked = row.struck,
-                onCheckedChange = actionRunCallback<TickTask>(
+            TickCircle(
+                row.struck, (if (row.struck) "Undo: " else "Tick off ") + row.title,
+                actionRunCallback<TickTask>(
                     actionParametersOf(
                         TickTask.FILE to (row.fileId ?: ""), TickTask.TASK to row.id, TickTask.DUE to (row.due ?: ""),
                         TickTask.TITLE to row.title, TickTask.LIST to row.listId, TickTask.TIME to (row.time ?: ""),
                     ),
                 ),
-                colors = CheckboxDefaults.colors(checkedColor = WColors.mark, uncheckedColor = if (row.overdue) WColors.late else WColors.muted),
-                modifier = GlanceModifier.semantics { contentDescription = (if (row.struck) "Undo: " else "Tick off ") + row.title },
+                h, if (row.overdue) WColors.late else WColors.muted,
             )
         }
         Column(

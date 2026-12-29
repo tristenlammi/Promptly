@@ -43,7 +43,7 @@ object Widgets {
         Kind(AppsWidgetReceiver::class.java, { AppsWidget() }, emptyList(), listOf("counts")),
         Kind(TalkWidgetReceiver::class.java, { TalkWidget() }, emptyList()),
         Kind(QuickAddWidgetReceiver::class.java, { QuickAddWidget() }, emptyList()),
-        Kind(TodayWidgetReceiver::class.java, { TodayWidget() }, emptyList(), listOf("today")),
+        Kind(TodayWidgetReceiver::class.java, { TodayWidget() }, emptyList(), listOf("today", "weather")),
         Kind(MacrosWidgetReceiver::class.java, { MacrosWidget() }, emptyList(), listOf("macros")),
         Kind(SocialWidgetReceiver::class.java, { SocialWidget() }, emptyList(), listOf("social")),
         Kind(PeopleWidgetReceiver::class.java, { PeopleWidget() }, emptyList()),

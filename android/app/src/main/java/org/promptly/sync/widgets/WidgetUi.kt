@@ -149,7 +149,7 @@ fun GlanceModifier.widgetBackground(glass: Boolean): GlanceModifier =
 
 /** The round "+" in a widget's top corner. */
 @Composable
-fun AddButton(label: String, action: Action) = RoundIcon(R.drawable.wg_add, label, action, size = 30.dp, iconSize = 18.dp)
+fun AddButton(label: String, action: Action) = HeadButton(R.drawable.wg_add, label, action)
 
 @Composable
 fun Dot(color: GlanceColor, size: Dp = 8.dp) {
@@ -257,4 +257,11 @@ class RefreshNow : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         WidgetSync.now(context)
     }
+}
+
+/** The round button at the end of a widget's title: smaller in a widget one place wide. */
+@Composable
+fun HeadButton(icon: Int, label: String, action: Action) {
+    val d = if (androidx.glance.LocalSize.current.let { it.width.value < 116f && it.height.value > it.width.value }) 28 else 34
+    RoundIcon(icon, label, action, size = d.dp, iconSize = (d * 0.56f).dp)
 }

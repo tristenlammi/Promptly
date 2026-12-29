@@ -35,6 +35,7 @@ import androidx.glance.layout.Box
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
@@ -105,7 +106,7 @@ fun openIntent(intent: Intent): Action = actionStartActivity(intent.addFlags(Int
 /** A widget's title line: its name, optionally something small on the right. */
 @Composable
 fun Title(text: String, action: Action? = null, end: @Composable (() -> Unit)? = null) {
-    Row(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp).height((6f + maxOf(34f, Fit.line(14f, LocalContext.current.resources.configuration.fontScale))).dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text,
             modifier = GlanceModifier.defaultWeight().then(if (action != null) GlanceModifier.clickable(action) else GlanceModifier),
@@ -176,6 +177,28 @@ object Draw {
         return b
     }
 
+    /** The second colour, for a second ring. */
+    val SECOND: androidx.glance.unit.ColorProvider = WColors.fixed("#E5A93D")
+
+    /** Two rings, one inside the other: [outer] in terracotta (red once it's over 1), [inner] in gold. */
+    fun rings(outer: Double, inner: Double, px: Int): Bitmap {
+        val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val w = px * 0.125f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = w; strokeCap = Paint.Cap.ROUND }
+        fun one(inset: Float, part: Double, color: Int) {
+            val r = RectF(inset, inset, px - inset, px - inset)
+            p.color = (color and 0xFFFFFF) or 0x33000000
+            c.drawArc(r, 0f, 360f, false, p)
+            if (part <= 0) return
+            p.color = color
+            c.drawArc(r, -90f, (360 * part.coerceIn(0.0, 1.0)).toFloat(), false, p)
+        }
+        one(w / 2, outer, if (outer > 1.0) 0xFFC0362C.toInt() else FILL)
+        one(w * 1.75f, inner, 0xFFE5A93D.toInt())
+        return b
+    }
+
     /** A line through [values] (gaps skipped), with a dot on the last one. */
     fun trend(values: List<Double?>, w: Int = 360, h: Int = 120): Bitmap? {
         val pts = values.mapIndexedNotNull { i, v -> v?.let { i to it } }
@@ -185,16 +208,16 @@ object Draw {
         val lo = pts.minOf { it.second }
         val hi = pts.maxOf { it.second }
         val span = (hi - lo).takeIf { it > 0 } ?: 1.0
-        val pad = 10f
+        val pad = 14f
         fun x(i: Int) = pad + (w - 2 * pad) * i / (values.size - 1).coerceAtLeast(1)
         fun y(v: Double) = (h - pad) - ((v - lo) / span * (h - 2 * pad)).toFloat()
         val path = Path()
         pts.forEachIndexed { n, (i, v) -> if (n == 0) path.moveTo(x(i), y(v)) else path.lineTo(x(i), y(v)) }
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 5f; color = FILL; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 7f; color = FILL; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
         c.drawPath(path, p)
         val (li, lv) = pts.last()
         p.style = Paint.Style.FILL
-        c.drawCircle(x(li), y(lv), 8f, p)
+        c.drawCircle(x(li), y(lv), 11f, p)
         return b
     }
 }

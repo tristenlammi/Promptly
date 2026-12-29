@@ -56,13 +56,6 @@ class WeatherWidget : HubWidget() {
     override val sizeMode = SizeMode.Exact
     override val previewSizeMode: PreviewSizeMode = SizeMode.Responsive(setOf(DpSize(320.dp, 170.dp)))
 
-    /** Words and pictures on the sky, or on the widget's own background. */
-    private class Ink(val sky: Boolean) {
-        val text: ColorProvider = if (sky) WColors.onColor else WColors.text
-        val soft: ColorProvider = if (sky) WColors.onColorSoft else WColors.muted
-        val rain: ColorProvider = if (sky) WColors.fixed(Color(0xFFD3E9FB)) else androidx.glance.color.ColorProvider(day = Color(0xFF2F6F9F), night = Color(0xFF8FC1E8))
-    }
-
     @Composable
     override fun Body(hub: HubState, prefs: Preferences, now: Long) {
         val ctx = LocalContext.current
@@ -80,7 +73,7 @@ class WeatherWidget : HubWidget() {
             }
         }
         val sky = prefs[BACKGROUND].let { it == null || it == "fill" }
-        val ink = Ink(sky)
+        val ink = WeatherInk(sky)
         val w = size.width.value - 2 * Fit.side(size)
         val h = size.height.value - 2 * Fit.top(size)
         val scale = ctx.resources.configuration.fontScale
@@ -91,7 +84,7 @@ class WeatherWidget : HubWidget() {
                 h < 84f && w >= 150f -> Strip(here, today, f, now, w, h, ink)
                 w < 84f || h < 84f -> Tiny(here, w, h, ink)
                 else -> {
-                    val hours = Fit.line(12f, scale) * 2 + 24f + 4f
+                    val hours = hourRowHeight(scale)
                     val head = if (w < 190f) 0f else maxOf(50f, Fit.line(13f, scale) * 2 + 6f)
                     val old = old(f, now, ctx)
                     if (w < 190f || h < head + hours + 6f) Square(here, today, f, now, w, h, ink, old)
@@ -104,7 +97,7 @@ class WeatherWidget : HubWidget() {
                         val tall = if (days.isEmpty()) dayRow else (left / days.size).coerceIn(dayRow, dayRow * 1.4f)
                         Head(here, today, f, now, w, head, ink)
                         Spacer(if (days.isEmpty()) GlanceModifier.defaultWeight() else GlanceModifier.height(8.dp))
-                        Hours(f.hours(now, (w / (44f * scale.coerceIn(1f, 1.35f))).toInt().coerceIn(3, 9)), w, now, f, ink)
+                        HourRow(f, now, w, ink)
                         if (days.isNotEmpty()) {
                             Spacer(GlanceModifier.defaultWeight())
                             Days(days, tall, w, ink)
@@ -131,22 +124,17 @@ class WeatherWidget : HubWidget() {
     }
 
     private fun said(h: Forecast.Hour, d: Forecast.Day?): String =
-        "${h.temp} degrees, ${word(h)}" + if (d != null) ", between ${d.low} and ${d.high} today" else ""
-
-    private fun word(h: Forecast.Hour) = if (h.night) h.sky.nightWord else h.sky.word
+        "${h.temp} degrees, ${weatherWord(h)}" + if (d != null) ", between ${d.low} and ${d.high} today" else ""
 
     @Composable
-    private fun Pic(h: Forecast.Hour, dp: Float, ink: Ink, modifier: GlanceModifier = GlanceModifier) = Icon(Forecast.icon(h.sky, h.night, ink.sky), dp.dp, tint = null, modifier = modifier)
-
-    @Composable
-    private fun Degrees(t: Int, dp: Float, ink: Ink, modifier: GlanceModifier = GlanceModifier) =
+    private fun Degrees(t: Int, dp: Float, ink: WeatherInk, modifier: GlanceModifier = GlanceModifier) =
         Text("$t°", style = WText.style(exactly(LocalContext.current, dp), ink.text, bold = true), maxLines = 1, modifier = modifier)
 
     @Composable
-    private fun Tiny(now: Forecast.Hour, w: Float, h: Float, ink: Ink) {
+    private fun Tiny(now: Forecast.Hour, w: Float, h: Float, ink: WeatherInk) {
         val d = min(w, h)
         val both: @Composable () -> Unit = {
-            Pic(now, min(d * 0.52f, 44f), ink)
+            WeatherPic(now, min(d * 0.52f, 44f), ink)
             if (w > h * 1.35f) Spacer(GlanceModifier.width(6.dp))
             Degrees(now.temp, min(d * 0.36f, 30f), ink)
         }
@@ -157,22 +145,22 @@ class WeatherWidget : HubWidget() {
 
     /** One home-screen row: now, what's coming, today's high and low. */
     @Composable
-    private fun Strip(here: Forecast.Hour, today: Forecast.Day?, f: Forecast, now: Long, w: Float, h: Float, ink: Ink) {
+    private fun Strip(here: Forecast.Hour, today: Forecast.Day?, f: Forecast, now: Long, w: Float, h: Float, ink: WeatherInk) {
         val ctx = LocalContext.current
         Row(GlanceModifier.fillMaxSize().semantics { contentDescription = said(here, today) }, verticalAlignment = Alignment.CenterVertically) {
-            Pic(here, min(h, 42f), ink)
+            WeatherPic(here, min(h, 42f), ink)
             Spacer(GlanceModifier.width(8.dp))
             Degrees(here.temp, min(h * 0.7f, 32f), ink)
             Spacer(GlanceModifier.width(10.dp))
             Column(GlanceModifier.defaultWeight()) {
-                Text(f.ahead(now) { hourLabel(ctx, it) } ?: word(here), style = WText.style(13.sp, ink.text, bold = true), maxLines = 1)
+                Text(f.ahead(now) { hourLabel(ctx, it) } ?: weatherWord(here), style = WText.style(13.sp, ink.text, bold = true), maxLines = 1)
                 if (today != null && h >= 36f) Text("High ${today.high}°, low ${today.low}°", style = WText.style(12.sp, ink.soft), maxLines = 1)
             }
         }
     }
 
     @Composable
-    private fun Square(here: Forecast.Hour, today: Forecast.Day?, f: Forecast, now: Long, w: Float, h: Float, ink: Ink, old: String?) {
+    private fun Square(here: Forecast.Hour, today: Forecast.Day?, f: Forecast, now: Long, w: Float, h: Float, ink: WeatherInk, old: String?) {
         val ctx = LocalContext.current
         val scale = ctx.resources.configuration.fontScale
         val line = Fit.line(13f, scale)
@@ -182,14 +170,14 @@ class WeatherWidget : HubWidget() {
         Column(GlanceModifier.fillMaxSize().semantics { contentDescription = said(here, today) }) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Degrees(here.temp, em, ink, GlanceModifier.defaultWeight())
-                Pic(here, pic, ink)
+                WeatherPic(here, pic, ink)
             }
             Spacer(GlanceModifier.defaultWeight())
             // Tall and narrow: the next days, a line each.
             val dayRow = maxOf(line, 22f) + 5f
             val days = f.days(now).drop(1).take(((h - maxOf(pic, em * 1.2f) - line * 4f - 10f) / dayRow).toInt().coerceIn(0, 6))
             if (days.isNotEmpty()) {
-                Text(word(here), style = WText.style(13.sp, ink.text, bold = true), maxLines = 1)
+                Text(weatherWord(here), style = WText.style(13.sp, ink.text, bold = true), maxLines = 1)
                 old?.let { Text(it, style = WText.style(12.sp, ink.soft), maxLines = 1) }
                 if (today != null) Text("${today.high}°  ${today.low}°", style = WText.style(12.sp, ink.soft), maxLines = 1)
                 Spacer(GlanceModifier.defaultWeight())
@@ -197,7 +185,7 @@ class WeatherWidget : HubWidget() {
                 return@Column
             }
             val ahead = f.ahead(now) { hourLabel(ctx, it) }
-            if (words >= 1) Text(word(here), style = WText.style(13.sp, ink.text, bold = true), maxLines = 1)
+            if (words >= 1) Text(weatherWord(here), style = WText.style(13.sp, ink.text, bold = true), maxLines = 1)
             // Two lines for what's coming, with room for them; the age of an old forecast goes first.
             if (words >= 3) (old ?: ahead)?.let { Text(it, style = WText.style(12.sp, ink.soft), maxLines = if (words >= 4) 2 else 1) }
             if (words >= 2 && today != null) Text("${today.high}°  ${today.low}°", style = WText.style(12.sp, ink.soft), maxLines = 1)
@@ -205,40 +193,23 @@ class WeatherWidget : HubWidget() {
     }
 
     @Composable
-    private fun Head(here: Forecast.Hour, today: Forecast.Day?, f: Forecast, now: Long, w: Float, h: Float, ink: Ink) {
+    private fun Head(here: Forecast.Hour, today: Forecast.Day?, f: Forecast, now: Long, w: Float, h: Float, ink: WeatherInk) {
         val ctx = LocalContext.current
         Row(GlanceModifier.fillMaxWidth().height(h.dp).semantics { contentDescription = said(here, today) }, verticalAlignment = Alignment.CenterVertically) {
-            Pic(here, min(h, 50f), ink)
+            WeatherPic(here, min(h, 50f), ink)
             Spacer(GlanceModifier.width(8.dp))
             Degrees(here.temp, 40f, ink)
             Spacer(GlanceModifier.width(12.dp))
             Column(GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.End) {
-                Text(f.ahead(now) { hourLabel(ctx, it) } ?: word(here), style = WText.style(13.sp, ink.text, bold = true).copy(textAlign = TextAlign.End), maxLines = 2)
+                Text(f.ahead(now) { hourLabel(ctx, it) } ?: weatherWord(here), style = WText.style(13.sp, ink.text, bold = true).copy(textAlign = TextAlign.End), maxLines = 2)
                 if (today != null) Text(if (w >= 230f) "High ${today.high}°, low ${today.low}°" else "${today.high}°  ${today.low}°", style = WText.style(12.sp, ink.soft), maxLines = 1)
-            }
-        }
-    }
-
-    @Composable
-    private fun Hours(hours: List<Forecast.Hour>, w: Float, now: Long, f: Forecast, ink: Ink) {
-        val ctx = LocalContext.current
-        Row(GlanceModifier.fillMaxWidth()) {
-            hours.forEachIndexed { i, h ->
-                Column(
-                    GlanceModifier.defaultWeight().semantics { contentDescription = "${if (i == 0) "Now" else hourLabel(ctx, h.at)}: ${h.temp} degrees, ${word(h)}" + if (h.rain >= 30) ", ${h.rain} percent chance of rain" else "" },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(if (i == 0) "Now" else hourLabel(ctx, h.at), style = WText.style(12.sp, if (i == 0) ink.text else ink.soft, bold = i == 0), maxLines = 1)
-                    Pic(h, 24f, ink, GlanceModifier.padding(vertical = 1.dp))
-                    Text("${h.temp}°", style = WText.style(12.sp, ink.text, bold = true), maxLines = 1)
-                }
             }
         }
     }
 
     /** A day a row: its sky, the chance of rain when there is one, and its low and high as a bar in the week's. */
     @Composable
-    private fun Days(days: List<Forecast.Day>, row: Float, w: Float, ink: Ink) {
+    private fun Days(days: List<Forecast.Day>, row: Float, w: Float, ink: WeatherInk) {
         val ctx = LocalContext.current
         val lo = days.minOf { it.low }
         val hi = days.maxOf { it.high }
@@ -264,9 +235,6 @@ class WeatherWidget : HubWidget() {
     }
 
     private fun dayName(d: LocalDate, clock: Clock): String = d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, clock.locale)
-
-    private fun hourLabel(ctx: Context, t: LocalDateTime): String =
-        if (android.text.format.DateFormat.is24HourFormat(ctx)) "%02d:00".format(t.hour) else "${(t.hour + 11) % 12 + 1} ${if (t.hour < 12) "am" else "pm"}"
 
     companion object {
         const val OLD_MS = 3 * 60 * 60 * 1000L
@@ -306,6 +274,45 @@ class WeatherWidget : HubWidget() {
             p.shader = LinearGradient(a, 0f, z, 0f, warmth(d.low), warmth(d.high), Shader.TileMode.CLAMP)
             c.drawRoundRect(a, 0f, z, h.toFloat(), h / 2f, h / 2f, p)
             return b
+        }
+    }
+}
+
+/** Words and pictures on the sky, or on a widget's own background. */
+class WeatherInk(val sky: Boolean) {
+    val text: ColorProvider = if (sky) WColors.onColor else WColors.text
+    val soft: ColorProvider = if (sky) WColors.onColorSoft else WColors.muted
+    val rain: ColorProvider = if (sky) WColors.fixed(Color(0xFFD3E9FB)) else androidx.glance.color.ColorProvider(day = Color(0xFF2F6F9F), night = Color(0xFF8FC1E8))
+}
+
+private fun weatherWord(h: Forecast.Hour) = if (h.night) h.sky.nightWord else h.sky.word
+
+@Composable
+private fun WeatherPic(h: Forecast.Hour, dp: Float, ink: WeatherInk, modifier: GlanceModifier = GlanceModifier) = Icon(Forecast.icon(h.sky, h.night, ink.sky), dp.dp, tint = null, modifier = modifier)
+
+/** "3 pm" or "15:00", as the phone's clock says it. */
+internal fun hourLabel(ctx: Context, t: LocalDateTime): String =
+    if (android.text.format.DateFormat.is24HourFormat(ctx)) "%02d:00".format(t.hour) else "${(t.hour + 11) % 12 + 1} ${if (t.hour < 12) "am" else "pm"}"
+
+fun hourRowHeight(scale: Float): Float = Fit.line(12f, scale) * 2 + 28f
+
+/** This hour and the next ones side by side: when, the sky, how warm. */
+@Composable
+fun HourRow(f: Forecast, now: Long, w: Float, ink: WeatherInk) {
+    val ctx = LocalContext.current
+    val scale = ctx.resources.configuration.fontScale
+    val hours = f.hours(now, (w / (44f * scale.coerceIn(1f, 1.35f))).toInt().coerceIn(3, 9))
+    Row(GlanceModifier.fillMaxWidth()) {
+        hours.forEachIndexed { i, h ->
+            val at = if (i == 0) "Now" else hourLabel(ctx, h.at)
+            Column(
+                GlanceModifier.defaultWeight().semantics { contentDescription = "$at: ${h.temp} degrees, ${weatherWord(h)}" + if (h.rain >= 30) ", ${h.rain} percent chance of rain" else "" },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(at, style = WText.style(12.sp, if (i == 0) ink.text else ink.soft, bold = i == 0), maxLines = 1)
+                WeatherPic(h, 24f, ink, GlanceModifier.padding(vertical = 1.dp))
+                Text("${h.temp}°", style = WText.style(12.sp, ink.text, bold = true), maxLines = 1)
+            }
         }
     }
 }

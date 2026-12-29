@@ -24,8 +24,6 @@ import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.CheckBox
-import androidx.glance.appwidget.CheckboxDefaults
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -33,9 +31,7 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.background
 import androidx.glance.color.ColorProvider
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
@@ -100,6 +96,7 @@ object NoteTint {
 class NotesWidget : GlanceAppWidget() {
     // Exact: the cards that fit this widget's real size (it never scrolls).
     override val sizeMode = SizeMode.Exact
+    override val previewSizeMode: androidx.glance.appwidget.PreviewSizeMode = SizeMode.Responsive(setOf(NotesWidget.TALL))
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -157,7 +154,7 @@ fun voiceNote(ctx: Context): Intent =
 @Composable
 private fun BarButton(icon: Int, label: String, action: Action, modifier: GlanceModifier = GlanceModifier) {
     Box(
-        modifier.size(36.dp).background(WColors.surface).cornerRadius(18.dp).clickable(action).semantics { contentDescription = label },
+        modifier.size(if (LocalSize.current.width.value < 110f) 34.dp else 36.dp).shape(WColors.surface, 100.dp).clickable(action).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Image(ImageProvider(icon), contentDescription = null, modifier = GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(WColors.mark))
@@ -166,17 +163,20 @@ private fun BarButton(icon: Int, label: String, action: Action, modifier: Glance
 
 /** "Take a note" · list · mic. Narrow: three round buttons. */
 @Composable
-private fun CaptureBar(ctx: Context, narrow: Boolean) {
-    Row(GlanceModifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun CaptureBar(ctx: Context, narrow: Boolean, below: Int = 8) {
+    Row(GlanceModifier.fillMaxWidth().padding(bottom = below.dp), verticalAlignment = Alignment.CenterVertically) {
         if (narrow) {
             BarButton(R.drawable.wg_note, "Take a note", actionStartActivity(quickNote(ctx, false)))
             Spacer(GlanceModifier.defaultWeight())
-            BarButton(R.drawable.wg_list, "New list", actionStartActivity(quickNote(ctx, true)))
-            Spacer(GlanceModifier.defaultWeight())
+            // One place wide has room for two.
+            if (LocalSize.current.width.value >= 140f) {
+                BarButton(R.drawable.wg_list, "New list", actionStartActivity(quickNote(ctx, true)))
+                Spacer(GlanceModifier.defaultWeight())
+            }
             BarButton(R.drawable.wg_mic, "Voice note", actionStartActivity(voiceNote(ctx)))
         } else {
             Row(
-                GlanceModifier.defaultWeight().height(36.dp).background(WColors.surface).cornerRadius(18.dp).padding(horizontal = 14.dp)
+                GlanceModifier.defaultWeight().height(36.dp).shape(WColors.surface, 100.dp).padding(horizontal = 14.dp)
                     .clickable(actionStartActivity(quickNote(ctx, false))).semantics { contentDescription = "Take a note" },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -200,46 +200,59 @@ fun NotesContent(state: WidgetState, cfg: NotesConfig, now: Long, clock: Clock, 
     val notice = state.notices.lastOrNull { it.area == "notes" }
     val scale = ctx.resources.configuration.fontScale
     // What fits, whole, then "3 more notes" (no scrolling: see Fit).
-    val room = size.height.value - Fit.FRAME - Fit.SPARE - (36f + 8f) - Fit.footer(notice != null, stale != null, scale)
-    val inner = size.width.value - 24f
+    val s = spaceOf(size)
+    val room = s.h - Fit.SPARE - (36f + 8f) - Fit.footer(notice != null, stale != null, scale)
+    val inner = s.w
     val all = actionStartActivity(Open.page(ctx, Open.NOTES, "/notes"))
+    if (s.strip) return Frame {
+        // One row: the bar, for writing something down.
+        Column(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) { CaptureBar(ctx, narrow = s.w < 190f, below = 0) }
+    }
+    if (s.tiny) return Frame {
+        Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val d = minOf(s.w, s.h, 72f)
+            RoundIcon(R.drawable.wg_note, "Take a note", actionStartActivity(quickNote(ctx, false)), d.dp, (d * 0.5f).dp)
+        }
+    }
+    if (s.tile) return Frame {
+        val d = minOf((s.w - 8f) / 2, 40f)
+        Row {
+            RoundIcon(R.drawable.wg_note, "Take a note", actionStartActivity(quickNote(ctx, false)), d.dp, (d * 0.5f).dp)
+            Spacer(GlanceModifier.width(8.dp))
+            RoundIcon(R.drawable.wg_mic, "Voice note", actionStartActivity(voiceNote(ctx)), d.dp, (d * 0.5f).dp, WColors.surface, WColors.mark)
+        }
+        Spacer(GlanceModifier.defaultWeight())
+        if (cards.isEmpty()) Muted("No notes yet", max = 1) else MoreNotes(cards.size, shown = false, all)
+    }
     Frame {
         CaptureBar(ctx, narrow)
         when {
             state.snapshot.notesSection == null && state.snapshot.fetchedAt == 0L && cards.isEmpty() ->
-                Column(GlanceModifier.defaultWeight().fillMaxWidth()) { Muted("Getting your notes…") }
-            cards.isEmpty() -> Column(GlanceModifier.defaultWeight().fillMaxWidth().clickable(actionStartActivity(Open.page(ctx, Open.NOTES, "/notes")))) {
-                Text("No notes yet", style = WText.style(13.sp, bold = true), maxLines = 1)
-                Muted(if (narrow) "Tap ✎ to write one." else "Take a note, start a list, or tap the mic for a voice note.", size = 12.sp)
-            }
-            // Two columns, a row at a time: a home-screen grid gives every cell the
-            // first card's height, so cards of different heights overlapped.
-            !narrow -> {
-                val lines = if (grid) 4 else 3
-                val rows = cards.chunked(2)
-                val cardW = (inner - 6f) / 2
-                fun fits(c: NotesConfig) = Fit.count(rows.map { r -> r.maxOf { noteCardHeight(it, c, cardW, lines, 4, scale) } + 6f }, room, Fit.more(scale))
-                // Not even one row whole: titles only, so some still show.
-                val look = if (fits(cfg) == 0) cfg.copy(titlesOnly = true) else cfg
-                val n = fits(look)
+                Note(R.drawable.wg_note, "Getting your notes…", null, all, GlanceModifier.defaultWeight().fillMaxWidth())
+            cards.isEmpty() -> Note(R.drawable.wg_note, "No notes yet", "Take a note, start a list, or tap the mic for a voice note.", all, GlanceModifier.defaultWeight().fillMaxWidth())
+            // Cards in one column or two, each going where there's most room; one too
+            // tall for what's left shows only its title, so the space is used.
+            else -> {
+                val cols = if (narrow) 1 else (inner / 220f).toInt().coerceIn(2, 3)
+                val cardW = (inner - 6f * (cols - 1)) / cols
+                val lines = if (narrow) 2 else if (grid) 4 else 3
+                val items = if (narrow) 3 else 4
+                val placed = NotesLogic.columns(cards, cols, room, Fit.more(scale)) { c, brief ->
+                    noteCardHeight(c, if (brief) cfg.copy(titlesOnly = true) else cfg, cardW, lines, items, scale) + 6f
+                }
+                val shown = placed.sumOf { it.size }
                 Column(GlanceModifier.defaultWeight().fillMaxWidth()) {
-                    for (row in rows.take(n)) {
-                        Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                            Box(GlanceModifier.defaultWeight()) { NoteCardView(row[0], look, lines = lines, items = 4) }
-                            Spacer(GlanceModifier.width(6.dp))
-                            Box(GlanceModifier.defaultWeight()) { if (row.size > 1) NoteCardView(row[1], look, lines = lines, items = 4) }
+                    if (shown > 0) Row(GlanceModifier.fillMaxWidth()) {
+                        placed.forEachIndexed { i, col ->
+                            if (i > 0) Spacer(GlanceModifier.width(6.dp))
+                            Column(GlanceModifier.defaultWeight()) {
+                                Rows(col) { (c, brief) ->
+                                    Box(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) { NoteCardView(c, if (brief) cfg.copy(titlesOnly = true) else cfg, lines, items) }
+                                }
+                            }
                         }
                     }
-                    MoreNotes(cards.size - minOf(cards.size, n * 2), shown = n > 0, all)
-                }
-            }
-            else -> {
-                fun fits(c: NotesConfig) = Fit.count(cards.map { noteCardHeight(it, c, inner, 2, 3, scale) + 6f }, room, Fit.more(scale))
-                val look = if (fits(cfg) == 0) cfg.copy(titlesOnly = true) else cfg
-                val n = fits(look)
-                Column(GlanceModifier.defaultWeight().fillMaxWidth()) {
-                    for (c in cards.take(n)) Box(GlanceModifier.padding(vertical = 3.dp)) { NoteCardView(c, look, lines = 2, items = 3) }
-                    MoreNotes(cards.size - n, shown = n > 0, all)
+                    MoreNotes(cards.size - shown, shown = shown > 0, all)
                 }
             }
         }
@@ -277,7 +290,7 @@ internal fun noteCardHeight(c: NoteCard, cfg: NotesConfig, width: Float, lines: 
     if (!cfg.titlesOnly) {
         if (c.isList) {
             val shown = c.items.filter { !it.checked || it.settling }.take(items)
-            h += shown.size * Fit.CHECK
+            h += shown.size * maxOf(Fit.CHECK_SMALL, Fit.line(12f, scale))
             if (NotesLogic.listLine(c, shown.size) != null) h += Fit.line(11f, scale)
         } else if (c.text.isNotBlank()) {
             h += Fit.lines(c.text, 12f, text, lines, scale) * Fit.line(12f, scale)
@@ -294,7 +307,7 @@ fun NoteCardView(c: NoteCard, cfg: NotesConfig, lines: Int, items: Int) {
     val muted = NoteTint.muted(c.color)
     val open = actionStartActivity(Open.page(ctx, Open.NOTES, if (c.pending) "/notes" else notePath(c.id)))
     Column(
-        GlanceModifier.fillMaxWidth().background(NoteTint.background(c.color)).cornerRadius(12.dp).padding(horizontal = 10.dp, vertical = 8.dp)
+        GlanceModifier.fillMaxWidth().shape(NoteTint.background(c.color), 14.dp).padding(horizontal = 10.dp, vertical = 8.dp)
             .clickable(open),
     ) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -343,12 +356,7 @@ private fun NoteItemLine(note: NoteCard, it: NoteItemRow, fg: GlanceColor, muted
         actionParametersOf(TickNoteItem.NOTE to note.id, TickNoteItem.ITEM to it.id, TickNoteItem.CHECKED to !it.checked, TickNoteItem.LABEL to it.text.take(60)),
     )
     Row(GlanceModifier.fillMaxWidth().padding(start = pad).clickable(tick), verticalAlignment = Alignment.CenterVertically) {
-        CheckBox(
-            checked = it.checked,
-            onCheckedChange = tick,
-            colors = CheckboxDefaults.colors(checkedColor = WColors.mark, uncheckedColor = muted),
-            modifier = GlanceModifier.semantics { contentDescription = (if (it.checked) "Untick " else "Tick ") + it.text },
-        )
+        TickCircle(it.checked, (if (it.checked) "Untick " else "Tick ") + it.text, tick, if (compact) Fit.CHECK_SMALL else Fit.CHECK, muted)
         Text(
             it.text,
             style = WText.style(if (compact) 12.sp else 13.sp, if (it.checked) muted else fg, struck = it.checked),
@@ -389,6 +397,7 @@ class TickNoteItem : ActionCallback {
 class OneNoteWidget : GlanceAppWidget() {
     // Exact: the items that fit this widget's real size (it never scrolls).
     override val sizeMode = SizeMode.Exact
+    override val previewSizeMode: androidx.glance.appwidget.PreviewSizeMode = SizeMode.Responsive(setOf(NotesWidget.TALL))
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -443,20 +452,7 @@ fun addItem(ctx: Context, noteId: String, title: String): Intent =
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
 
 @Composable
-private fun Centered(title: String, hint: String, action: Action?) {
-    Frame {
-        Column(
-            GlanceModifier.fillMaxSize().then(if (action != null) GlanceModifier.clickable(action) else GlanceModifier),
-            verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Image(ImageProvider(R.drawable.wg_list), contentDescription = null, modifier = GlanceModifier.size(26.dp), colorFilter = ColorFilter.tint(WColors.mark))
-            Spacer(GlanceModifier.height(6.dp))
-            Text(title, style = WText.style(14.sp, bold = true).copy(textAlign = TextAlign.Center), maxLines = 2)
-            Spacer(GlanceModifier.height(2.dp))
-            Text(hint, style = WText.style(12.sp, WColors.muted).copy(textAlign = TextAlign.Center), maxLines = 3)
-        }
-    }
-}
+private fun Centered(title: String, hint: String, action: Action?) = Frame { Note(R.drawable.wg_list, title, hint, action) }
 
 @Composable
 fun OneNoteContent(state: WidgetState, noteId: String?, savedTitle: String, now: Long, clock: Clock, widgetId: Int, size: DpSize = NotesWidget.TALL) {
@@ -476,11 +472,24 @@ fun OneNoteContent(state: WidgetState, noteId: String?, savedTitle: String, now:
     val scale = ctx.resources.configuration.fontScale
     val openNote = actionStartActivity(Open.page(ctx, Open.NOTES, if (note.pending) "/notes" else notePath(note.id)))
     // The room under the title for the list or the words (no scrolling: see Fit).
-    val head = maxOf(if (note.isList && !note.pending) 32f else 0f, Fit.line(15f, scale) + if (note.isList) Fit.line(12f, scale) else 0f) + 4f
-    val room = size.height.value - Fit.FRAME - Fit.SPARE - head - Fit.footer(notice != null, stale != null, scale)
-    Column(
-        GlanceModifier.fillMaxSize().background(NoteTint.background(note.color)).cornerRadius(20.dp).padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
+    val s = spaceOf(size)
+    val left = when {
+        note.total == 0 && note.items.isEmpty() -> "Empty list"
+        note.left == 0 -> "All ticked"
+        else -> "${note.left} left"
+    }
+    if (s.small) {
+        val first = note.items.filter { !it.checked }.joinToString(", ") { it.text }
+        val end: (@Composable () -> Unit)? = if (note.isList && !note.pending) ({ AddButton("Add to ${note.title}", actionStartActivity(addItem(ctx, note.id, note.title))) }) else null
+        return Small(
+            s, if (note.isList) R.drawable.wg_list else R.drawable.wg_note, if (note.isList && note.left > 0) "${note.left}" else null, note.title,
+            note.title, if (note.isList) (if (note.left > 0) first else left) else note.text.ifBlank { null }, openNote, end = end,
+            fill = if (NoteTint.coloured(note.color)) NoteTint.background(note.color) else null, ink = fg, soft = muted,
+        )
+    }
+    val head = maxOf(if (note.isList && !note.pending) 34f else 0f, Fit.line(15f, scale) + if (note.isList) Fit.line(12f, scale) else 0f) + 4f
+    val room = s.h - Fit.SPARE - head - Fit.footer(notice != null, stale != null, scale)
+    Frame(fill = if (NoteTint.coloured(note.color)) NoteTint.background(note.color) else null) {
         Row(GlanceModifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(
                 GlanceModifier.defaultWeight().clickable(actionStartActivity(Open.page(ctx, Open.NOTES, if (note.pending) "/notes" else notePath(note.id))))
@@ -488,14 +497,7 @@ fun OneNoteContent(state: WidgetState, noteId: String?, savedTitle: String, now:
             ) {
                 Text(note.title, style = WText.style(15.sp, fg, bold = true), maxLines = 1)
                 if (note.isList) {
-                    Text(
-                        when {
-                            note.total == 0 && note.items.isEmpty() -> "Empty list"
-                            note.left == 0 -> "All ticked"
-                            else -> "${note.left} left"
-                        },
-                        style = WText.style(12.sp, muted), maxLines = 1,
-                    )
+                    Text(left, style = WText.style(12.sp, muted), maxLines = 1)
                 }
             }
             if (note.isList && !note.pending) AddButton("Add to ${note.title}", actionStartActivity(addItem(ctx, note.id, note.title)))
@@ -508,17 +510,17 @@ fun OneNoteContent(state: WidgetState, noteId: String?, savedTitle: String, now:
             } else {
                 val rows: List<Pair<String, NoteItemRow?>> = open.map { "i" + it.id to it } +
                     (if (done.isNotEmpty()) listOf("h" to null) else emptyList()) + done.map { "i" + it.id to it }
-                val itemW = size.width.value - 24f - 32f
+                val itemW = s.w - 32f
                 val heights = rows.map { (_, row) ->
                     if (row == null) Fit.line(11f, scale) + 8f
                     else maxOf(Fit.CHECK, Fit.lines(row.text, 13f, itemW - if (row.indent) 16f else 0f, 3, scale) * Fit.line(13f, scale))
                 }
-                var n = Fit.count(heights, room, Fit.more(scale))
+                var (n, more) = Fit.list(heights, room, scale)
                 // "2 ticked" with nothing under it goes too.
                 while (n > 0 && rows[n - 1].second == null) n--
-                val left = rows.drop(n).count { it.second != null }
+                val rest = rows.drop(n).count { it.second != null }
                 Column(GlanceModifier.defaultWeight().fillMaxWidth()) {
-                    for ((_, row) in rows.take(n)) {
+                    Rows(rows.take(n)) { (_, row) ->
                         if (row == null) {
                             Text(
                                 if (done.size == 1) "1 ticked" else "${done.size} ticked",
@@ -526,7 +528,7 @@ fun OneNoteContent(state: WidgetState, noteId: String?, savedTitle: String, now:
                             )
                         } else NoteItemLine(note, row, fg, muted, compact = false)
                     }
-                    if (left > 0) MoreLine("$left more", openNote)
+                    if (more && rest > 0) MoreLine("$rest more", openNote)
                 }
             }
         } else {

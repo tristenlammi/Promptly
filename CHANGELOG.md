@@ -50,6 +50,12 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Chat: puts things on a trip's packing list, and tells you what's still on it.
 
 ### Changed
+- Android widgets: all of them redrawn as one family. Each now has a shape for every size, down to a single place on the home screen: an icon and the number that matters, a line, a small list, or the whole thing. Nothing is cut off any more, also with large text.
+- Android widget: Today shows what comes after the next event too, and the hours ahead when it's tall enough.
+- Android widget: Macros (it was Meals & Macros) shows calories and protein as two rings, one in the other.
+- Android widgets: Rooms and Porch and Mail list up to eight, P Maps shows Home and Work with their own pictures, Health's line grows with the widget, and Countdown's number fills it.
+- Android widget: Notes puts cards of different heights side by side without gaps, and a card that's too tall shows its title.
+- Android widgets: ticks in Tasks and Notes are round, and the pencil on widgets is gone. A widget's settings are in the menu when you hold it.
 - Talk on a locked phone: everything that's yours now needs an unlock, not only email, files, photos and your timeline. That covers your day, calendar, tasks, notes, contacts, what it remembers, your own commands and every message it sends. It asks for the unlock when it needs one, and then carries on with what you asked. Timers, alarms, the shopping list, lights and music at home, and general questions work without. Locking the phone halfway through a conversation counts too, and clears it from the lock screen. Needs the new Android app for that last part.
 - "Read me my day" reads the same sentences you see on Today, instead of counting things up.
 - Today no longer says the same thing twice: what the sentences at the top say is left out of the rows under them.
@@ -65,6 +71,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
 
 ### Fixed
+- Android widgets: App panel, Favourite people and Countdown have a real preview when you pick a widget.
 - Talk: on a locked phone, an automation you had let open a door by voice could still run when the assistant picked it itself. A locked phone opens nothing now, however it's asked.
 - Talk: asked what's on, it said the rest was on your screen when nothing was. Now it is, except on a locked phone.
 - Settings where you pick a model (Suggestions, sorting mail) no longer have a big empty space in them: the list opens over the window.

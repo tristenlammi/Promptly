@@ -45,7 +45,7 @@ class WidgetLayoutTest {
         WidgetState(Snapshot(fetched, "Australia/Sydney", cal, t, null), notices = notices, loaded = true)
 
     private val big = DpSize(300.dp, 300.dp)
-    private val small = DpSize(120.dp, 120.dp)
+    private val small = DpSize(160.dp, 160.dp)
 
     @Test
     fun link_states() = runGlanceAppWidgetUnitTest {
@@ -97,7 +97,7 @@ class WidgetLayoutTest {
     fun agenda_small_shows_the_next_two() = runGlanceAppWidgetUnitTest {
         setContext(ctx)
         setAppWidgetSize(small)
-        provideComposable { AgendaContent(state(), AgendaConfig(), now, clock, small = true) }
+        provideComposable { AgendaContent(state(), AgendaConfig(), now, clock, small = true, size = small) }
         onNode(hasText("Dentist")).assertExists()
         onNode(hasText("Tomorrow · Sam's birthday")).assertExists()
         onNode(hasText("Standup")).assertDoesNotExist()
