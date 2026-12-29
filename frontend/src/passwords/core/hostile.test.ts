@@ -4,13 +4,14 @@ import { describe, expect, it } from "vitest";
 
 import { ApiError, VaultApi } from "./api";
 import { b64u, fromB64u, randomBytes } from "./bytes";
-import { aad, openSealed, sealTo } from "./format";
-import { decryptItem, deriveRootRaw, encryptItem, grantInput, sealField } from "./keys";
+import { makeKit, sealAnswer } from "./backin";
+import { aad, openSealed, sealTo, signingInput } from "./format";
+import { decryptItem, deriveRootRaw, encryptItem, grantInput, newKeyset, publicKeysOf, sealField } from "./keys";
 import { homeInput } from "./ownership";
 import { newBody } from "./model";
-import { aesKey, ed25519Public, ed25519Sign, KDF_FLOOR, x25519Public } from "./primitives";
+import { aesKey, ed25519Public, ed25519Sign, ed25519Verify, KDF_FLOOR, x25519Public } from "./primitives";
 import { MemoryStore } from "./store";
-import { JoinRefusedError, KeyChangedError, VaultClient, WrongPasswordError } from "./vault";
+import { JoinRefusedError, KeyChangedError, VaultClient, WeakPasswordError, WrongPasswordError } from "./vault";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -118,8 +119,28 @@ function server(userId = ALICE) {
   };
   api.request = async (method: string, path: string, body: any) => {
     if (method === "GET" && path === "/emergency") return s.emergency;
-    if (method === "POST" && path === "/emergency") { s.emergency.push({ id: "real", grantor_id: userId, grantor: "alice", grantee_id: body.grantee_id, grantee: "contact", wait_days: body.wait_days, state: "accepted", requested_at: null, opens_at: null, wrapped: {}, opened_vaults: [] }); return {}; }
-    if (method === "PUT" && /\/emergency\/.*\/wrap/.test(path)) { s.wrapped.push(body); return {}; }
+    if (method === "POST" && path === "/emergency") { s.emergency.push({ id: "real", grantor_id: userId, grantor: "alice", grantee_id: body.grantee_id, grantee: "contact", wait_days: 3, state: "accepted", opened_vaults: [] }); return {}; }
+    if (method === "PUT" && /\/emergency\/.*\/kit/.test(path)) {
+      s.wrapped.push(body);
+      for (const r of s.emergency) if (path.includes(r.id)) r.state = "ready";
+      return {};
+    }
+    if (method === "GET" && path === "/backin/for-me") return s.asked ?? [];
+    const move = path.match(/^\/vaults\/(.*)\/move$/);
+    if (method === "POST" && move) {
+      const [a, b] = [s.vaults.get(move[1]), s.vaults.get(body.to_vault)];
+      if (a.generation !== body.from_generation || b.generation !== body.to_generation) throw new ApiError(409, "new key");
+      for (const i of body.items) {
+        const row = s.items.get(i.id);
+        if (row.revision !== i.base_revision) throw new ApiError(409, "changed");
+        a.revision += 1;
+        b.revision += 1;
+        s.items.set(i.new_id, { id: i.new_id, vaultId: b.id, revision: b.revision, blob: i.blob, deleted: false, purged: false, updated_at: new Date().toISOString() });
+        Object.assign(row, { blob: null, purged: true, deleted: true, revision: a.revision });
+        s.moved = [...(s.moved ?? []), i];
+      }
+      return { source_revision: a.revision, target_revision: b.revision };
+    }
     throw new Error(`unhandled ${method} ${path}`);
   };
   api.deviceRequestCreate = async () => ({ id: "req-1", code: "ABC", poll_secret: "p", expires_at: "" });
@@ -140,13 +161,14 @@ async function vaultKeyVia(p: { x: Uint8Array }, vaultId: string, memberId: stri
 async function fresh(store: any = new MemoryStore()) {
   const { api, s } = server();
   const c = new VaultClient(api, store);
+  c.strongEnough = async () => true;
   const { secretKey } = await c.setup(MASTER);
   return { api, s, c, secretKey, store };
 }
 
 
 describe("a hostile server", () => {
-  it("can't make up an emergency contact and be handed the vault keys", async () => {
+  it("can't make up a trusted person and be handed the keys", async () => {
     const { s, c } = await fresh();
     const vid = await c.personalVaultId();
     await c.saveNew(vid, newBody("login", "Bank", { password: "hunter2-secret" }));
@@ -154,33 +176,40 @@ describe("a hostile server", () => {
     const evil = persona("nobody");
     const fake = "99999999-9999-4999-8999-999999999999";
     s.userKeys.set(fake, evil.keys);
-    s.emergency = [{ id: "e1", grantor_id: ALICE, grantor: "alice", grantee_id: fake, grantee: "nobody", wait_days: 90, state: "accepted", requested_at: null, opens_at: null, wrapped: {}, opened_vaults: [] }];
+    s.emergency = [{ id: "e1", grantor_id: ALICE, grantor: "alice", grantee_id: fake, grantee: "nobody", wait_days: 90, state: "accepted", opened_vaults: [] }];
     await c.sync();
-    await c.refreshEmergency();
+    await c.refreshTrusted();
     expect(s.wrapped).toEqual([]);
   });
 
-  it("seals to a contact the person chose, and stops if that contact's keys change", async () => {
+  it("seals to a trusted person they chose, and stops if that person's keys change", async () => {
     const { s, c } = await fresh();
     const contact = persona("carol");
     const cid = "33333333-3333-4333-8333-333333333333";
     s.userKeys.set(cid, contact.keys);
-    await c.emergencyInvite(cid, 3);
+    await c.trustedInvite(cid);
     // Named, and marked accepted by the server, but those keys are only the server's word so far.
     // It could as easily be the server's own, and it would then hold every key. Nothing goes.
-    await c.refreshEmergency();
+    await c.refreshTrusted();
     expect(s.wrapped).toEqual([]);
     await c.markVerified(cid);
-    await c.refreshEmergency();
+    await c.refreshTrusted();
     expect(s.wrapped).toHaveLength(1);
-    expect(s.wrapped[0].grants).toHaveLength(1);
+    // Both halves are with the server now, and it can open neither.
+    const { keyset_box, share } = s.wrapped[0];
+    const own = b64u(c.encodedKeyset());
+    expect(keyset_box + share).not.toContain(own.slice(4, 40));
+    const cr = await openSealed(contact.x, fromB64u(share), aad(s.account.account_id, "", `backin_share:${cid}`));
+    expect(cr).toHaveLength(32);
+    // Once is enough.
+    await c.refreshTrusted();
+    expect(s.wrapped).toHaveLength(1);
 
-    // Same person, new keys: the server's swapped them in. Nothing more goes out.
+    // Same person, new keys: the server's swapped them in, and says it needs doing again.
     s.wrapped.length = 0;
     s.userKeys.set(cid, persona("carol").keys);
-    const v = s.vaults.get(await c.personalVaultId());
-    v.generation += 1;
-    await c.refreshEmergency();
+    s.emergency[0].state = "accepted";
+    await c.refreshTrusted();
     expect(s.wrapped).toEqual([]);
   });
 
@@ -448,8 +477,8 @@ describe("a member of a shared vault, with the server", () => {
     await c.sync();
     await c.lock();
     await c.unlock(MASTER);
-    s.emergency = [{ id: "e2", grantor_id: ALICE, grantor: "alice", grantee_id: did, grantee: "dana", wait_days: 1, state: "accepted", requested_at: null, opens_at: null, wrapped: {}, opened_vaults: [] }];
-    await c.refreshEmergency();
+    s.emergency = [{ id: "e2", grantor_id: ALICE, grantor: "alice", grantee_id: did, grantee: "dana", wait_days: 1, state: "accepted", opened_vaults: [] }];
+    await c.refreshTrusted();
     expect(s.wrapped).toEqual([]);
   });
 
@@ -588,14 +617,14 @@ describe("a member of a shared vault you made, with the server", () => {
     s.items.set(itemId, { id: itemId, vaultId: vid, revision: v.revision, blob: plantedBlob, deleted: false, purged: false, updated_at: new Date().toISOString() });
     // The server calls it personal, and makes up an accepted emergency row for her.
     v.kind = "personal";
-    s.emergency = [{ id: "e9", grantor_id: ALICE, grantor: "alice", grantee_id: MALLORY, grantee: "mallory", wait_days: 1, state: "accepted", requested_at: null, opens_at: null, wrapped: {}, opened_vaults: [] }];
+    s.emergency = [{ id: "e9", grantor_id: ALICE, grantor: "alice", grantee_id: MALLORY, grantee: "mallory", wait_days: 1, state: "accepted", opened_vaults: [] }];
     return { ...f, realId, vid, mallory, K, itemId, plantedBlob };
   }
 
   it("can't get your vault keys sealed to her by calling it your personal vault", async () => {
     const { s, c, realId, vid, itemId, plantedBlob } = await plantedTeam();
     const r = await c.sync();
-    await c.refreshEmergency();
+    await c.refreshTrusted();
     expect(s.wrapped).toEqual([]);
     expect(r.rollback).toContain(vid);
     expect((await c.trustEntries())[MALLORY]?.verified).toBeFalsy();
@@ -603,7 +632,7 @@ describe("a member of a shared vault you made, with the server", () => {
     // And after a lock and unlock, from the offline copy.
     await c.lock();
     await c.unlock(MASTER);
-    await c.refreshEmergency();
+    await c.refreshTrusted();
     expect(s.wrapped).toEqual([]);
     expect(await c.personalVaultId()).toBe(realId);
     // Her trust book was never written over with the real one, where she could read it.
@@ -618,7 +647,7 @@ describe("a member of a shared vault you made, with the server", () => {
     s.vaults.get(realId).kind = "shared";
     const c2 = new VaultClient(api, new MemoryStore());
     await c2.unlock(MASTER, secretKey);
-    await c2.refreshEmergency();
+    await c2.refreshTrusted();
     expect(s.wrapped).toEqual([]);
     expect(await c2.personalVaultId()).toBe(realId);
     expect(c2.isOwn(vid)).toBe(false);
@@ -635,39 +664,18 @@ describe("a member of a shared vault you made, with the server", () => {
     await store.deleteMeta("own_vaults");
     await c.lock();
     await c.unlock(MASTER);
-    await c.refreshEmergency();
+    await c.refreshTrusted();
     expect(s.wrapped).toEqual([]);
     expect(await c.personalVaultId()).toBe(realId);
     expect(await store.getMeta("own_vaults")).toEqual([realId]);
   });
 
-  it("can't get another member's logins sealed to your contact by saying you're alone in the vault", async () => {
-    const { s, c } = await fresh();
-    const carol = persona("carol");
-    s.userKeys.set(CAROL, carol.keys);
-    const team = await c.createSharedVault("Team");
-    const bobId = "22222222-2222-4222-8222-222222222222";
-    s.userKeys.set(bobId, persona("bob").keys);
-    await c.addMember(team, bobId, "edit");
-    const solo = await c.createSharedVault("Just me");
-    await c.sync();
-    s.vaults.get(team).member_count = 1;
-    await c.emergencyInvite(CAROL, 3);
-    await c.markVerified(CAROL);
-    await c.sync();
-    await c.refreshEmergency();
-    const sealed = s.wrapped.flatMap((w: any) => w.grants.map((g: any) => g.vault_id));
-    expect(sealed).toContain(await c.personalVaultId());
-    expect(sealed).toContain(solo);
-    expect(sealed).not.toContain(team);
-  });
-
-  it("a removed emergency contact stays removed, whatever your other devices remember", async () => {
+  it("a removed trusted person stays removed, whatever your other devices remember", async () => {
     const { s, c, api, secretKey } = await fresh();
     s.userKeys.set(CAROL, persona("carol").keys);
     const real = api.request;
     api.request = async (m: string, p: string, b: any) => (m === "DELETE" ? {} : real(m, p, b));
-    await c.emergencyInvite(CAROL, 3);
+    await c.trustedInvite(CAROL);
     await c.markVerified(CAROL);
     await c.sync();
     const c2 = new VaultClient(api, new MemoryStore());
@@ -679,7 +687,7 @@ describe("a member of a shared vault you made, with the server", () => {
     await c2.markVerified(dana);
     expect(await c2.store.getMeta("trust_contacts")).toContain(CAROL);
     const row = s.emergency[0];
-    await c.emergencyEnd(row);
+    await c.trustedEnd(row);
     s.emergency = [];
     // The other device saves its trust book from its older list, as it would after any change.
     await c2.markVerified(erin);
@@ -687,15 +695,16 @@ describe("a member of a shared vault you made, with the server", () => {
     await c.sync();
     // The server brings the row back, and both devices are asked to seal.
     s.wrapped.length = 0;
-    s.emergency = [{ ...row, state: "accepted", wrapped: {} }];
-    await c.refreshEmergency();
-    await c2.refreshEmergency();
+    s.emergency = [{ ...row, state: "accepted" }];
+    await c.refreshTrusted();
+    await c2.refreshTrusted();
     expect(s.wrapped).toEqual([]);
     // Naming her again is the person's own act, and works.
-    await c2.emergencyInvite(CAROL, 3);
+    s.emergency = [];
+    await c2.trustedInvite(CAROL);
     await c2.sync();
     await c.sync();
-    await c.refreshEmergency();
+    await c.refreshTrusted();
     expect(s.wrapped.length).toBeGreaterThan(0);
   });
 
@@ -820,7 +829,10 @@ describe("a new device with only the vault password", () => {
     const { api, s } = server();
     joining(api, s);
     const c = another(api);
+    // From before a weak one was refused.
+    c.strongEnough = async () => true;
     await c.setup("short pass");
+    c.strongEnough = strong;
     expect(await c.keepJoin("short pass")).toBe(false);
     expect(await c.keepJoin("somebody else's password")).toBe(false);
     await expect(c.setJoin(true, "short pass")).rejects.toThrow(/easy to guess/);
@@ -898,5 +910,308 @@ describe("a new device with only the vault password", () => {
     const d = another(api);
     await d.joinWithPassword(`${MASTER} two`);
     expect(d.unlocked).toBe(true);
+  });
+
+  it("a device whose Secret Key is out of date comes back in with the vault password", async () => {
+    const { api, s, c, secretKey } = await withCopy();
+    const store = new MemoryStore();
+    const d = another(api, store);
+    await d.unlock(MASTER, secretKey);
+    await d.saveNew(await d.personalVaultId(), newBody("login", "Kept here", { password: "pw" }));
+    await d.lock();
+    await c.rotateSecretKey(MASTER);
+    const again = another(api, store);
+    // Nothing's guessed at the server for a wrong password unless the vault's keys did move.
+    await expect(again.unlock("not the password at all")).rejects.toMatchObject({ left: 9 });
+    await again.unlock(MASTER);
+    // Its own unsent things are still there.
+    expect(again.allItems().map((i) => i.body.title)).toEqual(["Kept here"]);
+    await again.lock();
+    const sent = s.sent.length;
+    await expect(again.unlock("not the password at all")).rejects.toBeInstanceOf(WrongPasswordError);
+    expect(s.sent.length).toBe(sent);
+  });
+});
+
+describe("choosing a vault password", () => {
+  it("a short or easy one is refused by the client itself, whichever screen asks", async () => {
+    const { api, s } = server();
+    const c = new VaultClient(api, new MemoryStore());
+    c.strongEnough = async (pw) => new Set(pw).size > 5;
+    await expect(c.setup("aaaaaaaaaa")).rejects.toBeInstanceOf(WeakPasswordError);
+    await expect(c.setup("Sh0rt!x")).rejects.toBeInstanceOf(WeakPasswordError);
+    expect(s.account).toBeNull();
+    await c.setup(MASTER);
+    const before = s.account.wrapped_keyset;
+    await expect(c.changePassword(MASTER, "aaaaaaaaaa")).rejects.toBeInstanceOf(WeakPasswordError);
+    expect(s.account.wrapped_keyset).toBe(before);
+    // Without anything to judge it with, none is taken.
+    c.strongEnough = undefined;
+    await expect(c.changePassword(MASTER, `${MASTER} two`)).rejects.toBeInstanceOf(WeakPasswordError);
+  });
+});
+
+describe("back in with a trusted person, and a server that lies", () => {
+  const HELPER = "66666666-6666-4666-8666-666666666666";
+  const DAY = 24 * 3600 * 1000;
+
+  /** An owner (alice) and a trusted person, each on a server of their own, with this passing
+   *  things between them as app/passwords/backin.py does. */
+  async function two() {
+    const o = await fresh();
+    const hs = server(HELPER);
+    const h = new VaultClient(hs.api, new MemoryStore());
+    h.strongEnough = async () => true;
+    await h.setup("the helper's own long password");
+    const keysOf = (s: any, username: string) => ({ x25519_pub: s.account.x25519_pub, ed25519_pub: s.account.ed25519_pub, username });
+    o.s.userKeys.set(HELPER, keysOf(hs.s, "sam"));
+    hs.s.userKeys.set(ALICE, keysOf(o.s, "alice"));
+    await o.c.saveNew(await o.c.personalVaultId(), newBody("login", "Bank", { password: "kept-secret" }));
+    await o.c.trustedInvite(HELPER);
+    await o.c.markVerified(HELPER);
+    await o.c.sync();
+    expect(o.s.wrapped).toHaveLength(1);
+    const inner = hs.api.request;
+    hs.api.request = async (m: string, p: string, b: any) => {
+      if (p.endsWith("/accept")) return {};
+      if (p.endsWith("/give")) return void (hs.s.given = b.payload);
+      return inner(m, p, b);
+    };
+    await h.trustedAccept({ id: "real", grantor_id: ALICE } as any);
+
+    // The device that asks: a new one, which never had the vault.
+    const d = new VaultClient(o.api, new MemoryStore());
+    d.strongEnough = async () => true;
+    const req: any = { id: "99999999-0000-4000-8000-000000000001", helper: "sam", helper_id: HELPER, device_name: "New phone", state: "waiting", asked_at: "", opens_at: "", expires_at: "" };
+    const at = (askedAgo: number, wait = 3 * DAY) => {
+      req.asked_at = new Date(Date.now() - askedAgo).toISOString();
+      req.opens_at = new Date(Date.now() - askedAgo + wait).toISOString();
+      req.expires_at = new Date(Date.now() - askedAgo + wait + 7 * DAY).toISOString();
+    };
+    at(3 * DAY + 1000);
+    const real = o.api.request;
+    o.api.request = async (m: string, p: string, b: any) => {
+      if (m === "POST" && p === "/backin") { req.device_pub = b.device_pub; return { ...req, poll_secret: "ps" }; }
+      if (p.endsWith("/poll")) return { ...req, account_id: o.s.account.account_id, payload: hs.s.given ?? null, keyset_box: hs.s.given ? (o.s.box ?? o.s.wrapped[0].keyset_box) : null, state: hs.s.given ? "given" : "waiting" };
+      if (p.endsWith("/finish")) {
+        o.s.finished = b;
+        const said = signingInput("backin_finish", [o.s.account.account_id, req.id, `argon2id:${b.new_kdf.m}:${b.new_kdf.t}:${b.new_kdf.p}`, fromB64u(b.new_salt), fromB64u(b.new_auth_key), fromB64u(b.new_wrapped_keyset)]);
+        if (!ed25519Verify(fromB64u(b.signature), said, fromB64u(o.s.account.ed25519_pub))) throw new ApiError(403, "not signed");
+        Object.assign(o.s.account, { kdf: b.new_kdf, salt: b.new_salt, wrapped_keyset: b.new_wrapped_keyset });
+        return undefined;
+      }
+      if (p.endsWith("/stop")) return undefined;
+      return real(m, p, b);
+    };
+    await d.askBackin({ id: "real" }, "New phone");
+    const show = (over: any = {}) => { hs.s.asked = [{ ...req, owner_id: ALICE, owner: "alice", account_id: o.s.account.account_id, share: o.s.wrapped[0].share, signature: o.s.wrapped[0].signature, ...over }]; };
+    show();
+    return { ...o, hs: hs.s, h, d, req, at, show };
+  }
+
+  it("the whole way: the owner is in with a new password, and the trusted person saw nothing", async () => {
+    const { s, hs, h, d, api } = await two();
+    const [row] = await h.helpAsked();
+    const mine = (await d.pollBackin())!;
+    expect(mine.words).toEqual(row.words);
+    expect(mine.ready).toBe(false);
+    await h.giveHelp(row.id, row.words);
+    expect((await d.pollBackin())!.ready).toBe(true);
+    await expect(d.finishBackin("aaaaaaa")).rejects.toBeInstanceOf(WeakPasswordError);
+    const key = await d.finishBackin("a brand new vault password");
+    expect(d.allItems().map((i) => i.body.password)).toEqual(["kept-secret"]);
+    // What passed through the server on the way opens nothing without the new phone's own key.
+    expect(JSON.stringify(s.finished) + hs.given).not.toContain(b64u(key));
+    // And the old password and key are no good any more, the new ones are.
+    const e = new VaultClient(api, new MemoryStore());
+    await expect(e.unlock(MASTER, key)).rejects.toBeInstanceOf(WrongPasswordError);
+    await e.unlock("a brand new vault password", key);
+    expect(e.unlocked).toBe(true);
+    expect(h.allItems()).toEqual([]);
+  });
+
+  it("a server that says the wait is over doesn't shorten it", async () => {
+    const { hs, h, at, show } = await two();
+    // Asked an hour ago, and it says that's enough.
+    at(3600_000, 0);
+    show();
+    let [row] = await h.helpAsked();
+    expect(row.over).toBe(false);
+    await expect(h.giveHelp(row.id, row.words)).rejects.toThrow(/isn't over/);
+    // Asked three days ago, it says, but this device hears of it only now. It can't be told from
+    // a phone that was off, so it isn't refused. The person's told, and asked to call.
+    at(3 * DAY + 1000);
+    show();
+    await h.store.deleteMeta("backin_seen");
+    [row] = await h.helpAsked();
+    expect(row.over).toBe(true);
+    expect(row.heardLate).toBe(true);
+    // Heard of in time, there's nothing to warn about.
+    await h.store.setMeta("backin_seen", { [row.id]: new Date(Date.now() - 3 * DAY).toISOString() });
+    expect((await h.helpAsked())[0].heardLate).toBe(false);
+    // A date that isn't one opens nothing.
+    show({ asked_at: "soon", opens_at: "now" });
+    expect((await h.helpAsked())[0].over).toBe(false);
+    expect(hs.given).toBeUndefined();
+  });
+
+  it("a swapped device key shows in the words", async () => {
+    const { h, d, show } = await two();
+    const evil = randomBytes(32);
+    show({ device_pub: b64u(x25519Public(evil)) });
+    const [row] = await h.helpAsked();
+    expect(row.words).not.toEqual((await d.pollBackin())!.words);
+    // Swapped after they were compared.
+    show();
+    const [good] = await h.helpAsked();
+    show({ device_pub: b64u(x25519Public(evil)) });
+    await expect(h.giveHelp(good.id, good.words)).rejects.toThrow(/changed/);
+  });
+
+  it("a share nobody signed isn't passed on, nor one for somebody who was never agreed to", async () => {
+    const { s, hs, h, show } = await two();
+    const me = (await h.store.getAccount())!;
+    const own = await sealTo(fromB64u(me.x25519Pub), randomBytes(32), aad(s.account.account_id, "", `backin_share:${HELPER}`));
+    const forger = persona("alice");
+    show({ share: b64u(own), signature: b64u(ed25519Sign(forger.e, signingInput("backin_share", [s.account.account_id, ALICE, HELPER, own]))) });
+    // The server swaps alice's keys as well: what counts is what was remembered at the yes.
+    hs.userKeys.set(ALICE, forger.keys);
+    let [row] = await h.helpAsked();
+    await expect(h.giveHelp(row.id, row.words)).rejects.toThrow(/isn't signed/);
+    show({ owner_id: "12121212-1212-4212-8212-121212121212" });
+    [row] = await h.helpAsked();
+    expect(row.known).toBe(false);
+    await expect(h.giveHelp(row.id, row.words)).rejects.toThrow(/haven't agreed/);
+    expect(hs.given).toBeUndefined();
+  });
+
+  it("a box with other keys in it isn't taken for the vault", async () => {
+    const { s, hs, h, d, req } = await two();
+    const [row] = await h.helpAsked();
+    // The server makes a vault of its own and an answer that goes with it.
+    const fake = newKeyset();
+    const r = randomBytes(32);
+    const kit = await makeKit({ userId: ALICE, accountId: s.account.account_id, keyset: fake }, { userId: HELPER, x25519: x25519Public(randomBytes(32)) }, r);
+    s.box = b64u(kit.keyset_box);
+    await h.giveHelp(row.id, row.words);
+    await expect(d.finishBackin("a brand new vault password")).rejects.toThrow();
+    // On a device that knew this vault, not even with the answer made to match.
+    const pub = publicKeysOf(fake);
+    hs.given = b64u(await sealAnswer(fromB64u(req.device_pub), req.id, r, { x25519: b64u(pub.x25519), ed25519: b64u(pub.ed25519) }));
+    const own = await fresh();
+    await d.store.putAccount({ ...(await own.store.getAccount())!, accountId: s.account.account_id });
+    await expect(d.finishBackin("a brand new vault password")).rejects.toThrow(/aren't the keys this device knows/);
+    expect(s.finished).toBeUndefined();
+  });
+});
+
+describe("sharing one login", () => {
+  const SAM = "22222222-2222-4222-8222-222222222222";
+  const ROBIN = "33333333-3333-4333-8333-333333333333";
+  const MALLORY = "55555555-5555-4555-8555-555555555555";
+
+  async function ready() {
+    const f = await fresh();
+    const people: Record<string, ReturnType<typeof persona>> = { [SAM]: persona("sam"), [ROBIN]: persona("robin"), [MALLORY]: persona("mallory") };
+    for (const [id, p] of Object.entries(people)) f.s.userKeys.set(id, p.keys);
+    (f.api as any).deleteVault = async (id: string) => void f.s.vaults.delete(id);
+    const home = await f.c.personalVaultId();
+    const item = await f.c.saveNew(home, newBody("login", "Cinema", { password: "popcorn-secret", folderId: "some-folder", attachments: [{ id: "a1", name: "x", size: 1, key: "k", chunks: 1 }] }));
+    await f.c.sync();
+    return { ...f, people, home, item };
+  }
+
+  it("goes to exactly the people picked, and is one login afterwards", async () => {
+    const { s, c, people, home, item } = await ready();
+    const shared = await c.shareItem(item.id, [SAM]);
+    expect(shared.id).not.toBe(item.id);
+    expect(shared.vaultId).not.toBe(home);
+    expect(c.directPeople(shared.vaultId)).toEqual([SAM]);
+    expect(c.isDirect(shared.vaultId)).toBe(true);
+    expect(c.allItems().map((i) => [i.body.title, i.vaultId])).toEqual([["Cinema", shared.vaultId]]);
+    expect(shared.body.folderId).toBeUndefined();
+    // The file's pieces stay as they were, and say where that was.
+    expect(shared.body.attachments![0].sealedIn).toEqual({ vault: home, item: item.id });
+    // Sam can open it, and nobody else got a key.
+    const members = s.members.get(shared.vaultId);
+    expect(members.map((m: any) => m.user_id).sort()).toEqual([ALICE, SAM].sort());
+    const K = await vaultKeyVia(people[SAM], shared.vaultId, SAM, members.find((m: any) => m.user_id === SAM).grant.wrapped_key);
+    const body = await decryptItem<any>(await aesKey(K), shared.vaultId, shared.id, fromB64u(s.items.get(shared.id).blob));
+    expect(body.password).toBe("popcorn-secret");
+    expect(s.items.get(item.id).blob).toBeNull();
+  });
+
+  it("the same people share one vault, other people another, and off is back home", async () => {
+    const { s, c, home, item } = await ready();
+    const one = await c.shareItem(item.id, [SAM]);
+    const second = await c.saveNew(home, newBody("login", "Library", { password: "x" }));
+    const two = await c.shareItem(second.id, [SAM]);
+    expect(two.vaultId).toBe(one.vaultId);
+    const wider = await c.shareItem(one.id, [SAM, ROBIN]);
+    expect(wider.vaultId).not.toBe(one.vaultId);
+    // Sam off again: a vault they never had the key of.
+    const less = await c.shareItem(wider.id, [ROBIN]);
+    expect([one.vaultId, wider.vaultId, home]).not.toContain(less.vaultId);
+    expect(s.members.get(less.vaultId).map((m: any) => m.user_id)).not.toContain(SAM);
+    const back = await c.shareItem(less.id, []);
+    expect(back.vaultId).toBe(home);
+    expect(back.body.password).toBe("popcorn-secret");
+  });
+
+  it("a vault with somebody added to it, or somebody hidden, isn't used again", async () => {
+    const { s, c, people, home, item } = await ready();
+    const one = await c.shareItem(item.id, [SAM]);
+    // The server slips somebody in.
+    s.members.get(one.vaultId).push({ user_id: MALLORY, ...people[MALLORY].keys, accepted: true, role: "edit" });
+    const next = await c.saveNew(home, newBody("login", "Bank", { password: "x" }));
+    const moved = await c.shareItem(next.id, [SAM]);
+    expect(moved.vaultId).not.toBe(one.vaultId);
+    // Nor when Sam's keys there aren't the ones known here.
+    s.members.get(moved.vaultId).find((m: any) => m.user_id === SAM).x25519_pub = people[MALLORY].keys.x25519_pub;
+    const third = await c.saveNew(home, newBody("login", "Gym", { password: "x" }));
+    expect((await c.shareItem(third.id, [SAM])).vaultId).not.toBe(moved.vaultId);
+    // And nobody can be added to one by hand.
+    await expect(c.addMember(one.vaultId, ROBIN, "edit")).rejects.toThrow(/Share the login itself/);
+  });
+
+  it("stops before anything is made when somebody's keys changed", async () => {
+    const { s, c, item } = await ready();
+    await c.markVerified(SAM);
+    s.userKeys.set(SAM, persona("sam").keys);
+    const before = s.vaults.size;
+    await expect(c.shareItem(item.id, [SAM])).rejects.toBeInstanceOf(KeyChangedError);
+    expect(s.vaults.size).toBe(before);
+    expect(c.get(item.id)?.body.title).toBe("Cinema");
+  });
+
+  it("who a vault is for is known on the other devices, and an older app doesn't lose it", async () => {
+    const { api, c, secretKey, home, item } = await ready();
+    const one = await c.shareItem(item.id, [SAM]);
+    const d = new VaultClient(api, new MemoryStore()) as any;
+    await d.unlock(MASTER, secretKey);
+    expect(d.directPeople(one.vaultId)).toEqual([SAM]);
+    const t = d.trustItem();
+    const { direct: _gone, ...state } = t.body.trustState;
+    await d.update(t.id, { ...t.body, trustState: state });
+    await d.sync();
+    await c.sync();
+    const e = new VaultClient(api, new MemoryStore());
+    await e.unlock(MASTER, secretKey);
+    expect(e.directPeople(one.vaultId)).toEqual([SAM]);
+    void home;
+  });
+});
+
+describe("what a device notes for itself", () => {
+  it("opens only with the vault, and says nothing to who reads the disk", async () => {
+    const { c, store } = await fresh();
+    await c.putNote("uses", { "shop.example": 12 });
+    expect(JSON.stringify(await store.getMeta("note:uses"))).not.toContain("shop");
+    expect(await c.getNote("uses")).toEqual({ "shop.example": 12 });
+    // Bound to its name.
+    await store.setMeta("note:checkup", await store.getMeta("note:uses"));
+    expect(await c.getNote("checkup")).toBeNull();
+    await c.lock();
+    await expect(c.getNote("uses")).resolves.toBeNull();
   });
 });

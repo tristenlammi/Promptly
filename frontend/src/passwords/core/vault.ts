@@ -2,7 +2,9 @@
 // live in this object's memory only; lock() drops them. See CRYPTO_SPEC.md.
 import { ApiError, type JoinStatus, OfflineError, type SessionOut, type VaultApi, type VaultOut } from "./api";
 import { b64u, fromB64u, hex, randomBytes, randomUuid, utf8, fromUtf8 } from "./bytes";
-import { aad, openSealed, sealTo } from "./format";
+import { aad, open, openSealed, pad, seal, sealTo, unpad } from "./format";
+import { carryAttachments } from "./attachments";
+import { backinWords, finishInput, makeKit, openAnswer, openShare, sealAnswer, waitOf } from "./backin";
 import { deriveSyncKey, type SyncKey } from "./browsersync";
 import { deriveTabsKey } from "./tablink";
 import {
@@ -27,8 +29,8 @@ import {
 } from "./keys";
 import { clearPinTries, lockedOutByPin, PIN_LOCKED_TEXT } from "./passkeypin";
 import { isSystem, type Item, type ItemBody, mergeBodies, newBody, searchText, touch, type TrustBook, type TrustEntry } from "./model";
-import { joinIsOff, mergeCounters, named, nameContact, removeContact, signHome, type TrustState, verifyHome, withListed } from "./ownership";
-import { aesKey, checkKdf, KDF_FLOOR, type KdfParams, x25519Public } from "./primitives";
+import { joinIsOff, mergeCounters, mergeDirect, named, nameContact, removeContact, sameSet, signHome, type TrustState, verifyHome, withListed } from "./ownership";
+import { aesKey, checkKdf, ed25519Sign, hkdf, KDF_FLOOR, type KdfParams, x25519Public } from "./primitives";
 import { deviceSafetyWords, identityWords } from "./safety";
 import type { CachedAccount, CachedItem, CachedVault, LocalStore } from "./store";
 
@@ -50,6 +52,15 @@ const SECRET_META = "secret_key";
 const DEVICE_KEY_META = "device_key";
 /** The vaults this device knows are this person's own. See `refreshOwnPins`. */
 const OWN_META = "own_vaults";
+const BACKIN_MINE = "backin_mine";
+const BACKIN_SEEN = "backin_seen";
+/** The title of the note inside a vault made for sharing single logins. */
+export const DIRECT_PREFS = "direct";
+
+/** The shortest vault password anyone can choose. How good it has to be is `strongEnough`. */
+export const MIN_PASSWORD = 10;
+
+export class WeakPasswordError extends Error {}
 
 export class WrongPasswordError extends Error {
   constructor() {
@@ -130,14 +141,19 @@ export class VaultClient {
    *  so a copied IndexedDB file alone doesn't give the Secret Key. Script running
    *  on this origin could still use the key: see SECURITY.md. */
   async saveSecretKey(raw: Uint8Array): Promise<void> {
+    const key = await this.deviceKey();
+    const iv = randomBytes(12);
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv as Uint8Array<ArrayBuffer> }, key, raw as Uint8Array<ArrayBuffer>);
+    await this.store.setMeta(SECRET_META, { iv: b64u(iv), ct: b64u(new Uint8Array(ct)) });
+  }
+
+  private async deviceKey(): Promise<CryptoKey> {
     let key = await this.store.getMeta<CryptoKey>(DEVICE_KEY_META);
     if (!key) {
       key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
       await this.store.setMeta(DEVICE_KEY_META, key);
     }
-    const iv = randomBytes(12);
-    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv as Uint8Array<ArrayBuffer> }, key, raw as Uint8Array<ArrayBuffer>);
-    await this.store.setMeta(SECRET_META, { iv: b64u(iv), ct: b64u(new Uint8Array(ct)) });
+    return key;
   }
 
   async loadSecretKey(): Promise<Uint8Array | null> {
@@ -156,6 +172,7 @@ export class VaultClient {
 
   /** Create the account. Returns the Secret Key's raw bytes for the recovery kit. */
   async setup(password: string, wanted: KdfParams = KDF_FLOOR): Promise<{ secretKey: Uint8Array }> {
+    await this.mustBeGood(password);
     await this.refreshServerFacts();
     const kdf = this.strongerKdf(wanted);
     const secretKey = newSecretKey();
@@ -233,6 +250,26 @@ export class VaultClient {
   /** Unlock with the vault password. Online, this also proves ``auth_key`` for a
    *  session; offline, the local copy opens with no server at all. */
   async unlock(password: string, secretKeyOverride?: Uint8Array, opts: { keepSecret?: boolean } = {}): Promise<{ offline: boolean; secret?: Uint8Array }> {
+    if (secretKeyOverride) return this.unlockWith(password, secretKeyOverride, opts);
+    try {
+      return await this.unlockWith(password, undefined, opts);
+    } catch (e) {
+      if (!(e instanceof WrongPasswordError) || !(await this.keysMoved())) throw e;
+      // The vault got a new Secret Key on another device, so this one's no longer opens it with
+      // any password. Then it comes in as a new device does (D191).
+      return this.joinWithPassword(password, opts);
+    }
+  }
+
+  /** Whether the vault has been wrapped afresh since this device last opened it, and it could
+   *  still come in with the password alone. */
+  private async keysMoved(): Promise<boolean> {
+    const cached = await this.store.getAccount();
+    const pre = await this.api.prelogin().catch(() => null);
+    return !!cached && !!pre?.join && !pre.join.locked && !!pre.salt && pre.salt !== cached.salt;
+  }
+
+  private async unlockWith(password: string, secretKeyOverride: Uint8Array | undefined, opts: { keepSecret?: boolean }): Promise<{ offline: boolean; secret?: Uint8Array }> {
     const secretKey = secretKeyOverride ?? (await this.loadSecretKey());
     if (!secretKey) throw new Error("This device doesn't have your Secret Key yet");
     let cached = await this.store.getAccount();
@@ -325,6 +362,13 @@ export class VaultClient {
    *  Given by whoever has the dictionaries (`strength.ts`); without it no copy is ever made. */
   strongEnough?: (password: string) => Promise<boolean>;
 
+  /** Every new vault password goes through here, whichever screen it came from (D188). Someone
+   *  who chose a weaker one before keeps it; the check-up tells them. */
+  private async mustBeGood(password: string): Promise<void> {
+    if ([...password].length < MIN_PASSWORD) throw new WeakPasswordError(`Use at least ${MIN_PASSWORD} characters.`);
+    if (!(await this.strongEnough?.(password))) throw new WeakPasswordError("That's too easy to guess. Three or four unrelated words work well.");
+  }
+
   /** Whether this device can come in with the password alone, and whether that's locked. */
   async joinOffer(): Promise<{ offered: boolean; locked: boolean }> {
     const pre = await this.api.prelogin();
@@ -334,7 +378,7 @@ export class VaultClient {
   /** This device has no Secret Key: the server hands over its locked copy for the right
    *  password, and it opens here. From there it's an unlock like any other, which checks the key
    *  against the keyset before anything made with it is sent. */
-  async joinWithPassword(password: string): Promise<void> {
+  async joinWithPassword(password: string, opts: { keepSecret?: boolean } = {}): Promise<{ offline: boolean; secret?: Uint8Array }> {
     const pre = await this.api.prelogin();
     if (!pre.join || !pre.account_id) throw new JoinRefusedError("This vault needs another device or the recovery kit.");
     // A server asking for less than this would want something easier to guess from.
@@ -356,7 +400,7 @@ export class VaultClient {
     } catch {
       throw new JoinRefusedError("What the server sent didn't open. Use another device or your recovery kit.");
     }
-    await this.unlock(password, secretKey);
+    return this.unlock(password, secretKey, opts);
   }
 
   /** Changes when the person turned it on or off, here or on another device. */
@@ -515,7 +559,7 @@ export class VaultClient {
   /** Forget every key. The offline copy stays, encrypted. */
   async lock(): Promise<void> {
     this.book = { people: {}, accepted: [], contacts: [], generations: {} };
-    this.ownership = { contacts: {}, made: [], shared: [], joinOff: 0 };
+    this.ownership = { contacts: {}, made: [], shared: [], joinOff: 0, direct: {} };
     this.ownVaultIds = new Set();
     this.homeMissing = false;
     if (this.state) {
@@ -570,6 +614,7 @@ export class VaultClient {
   onRekey?: (password: string) => Promise<unknown>;
 
   async changePassword(current: string, next: string, kdf?: KdfParams): Promise<void> {
+    if (next !== current) await this.mustBeGood(next);
     await this.rekeyWith(current, next, kdf, null);
   }
 
@@ -712,8 +757,8 @@ export class VaultClient {
   private ownVaultIds = new Set<string>();
   /** One of them has no signed statement in it yet, so other devices can't tell it's theirs. */
   private homeMissing = false;
-  /** Who's an emergency contact, and which vaults were made alone: synced beside the trust book. */
-  private ownership: Required<TrustState> = { contacts: {}, made: [], shared: [], joinOff: 0 };
+  /** Who's a trusted person, and which vaults were made alone: synced beside the trust book. */
+  private ownership: Required<TrustState> = { contacts: {}, made: [], shared: [], joinOff: 0, direct: {} };
 
   /** Which vaults are theirs. Pinned at setup; carried over once from what this device already
    *  trusted before this check existed; or proven by a statement signed with their identity key
@@ -735,7 +780,7 @@ export class VaultClient {
         if (was.length === 1) first.push(was[0].id);
       }
       if (synced) {
-        // The vaults it already treated as made alone, for emergency access, once.
+        // The vaults it already treated as made alone, once.
         const local = (await this.store.getMeta<TrustState>("trust_state")) ?? {};
         const made = vaults.filter((v) => !first.includes(v.id) && v.kind !== "personal" && this.selfGranted(v) && v.memberCount <= 1).map((v) => v.id);
         await this.store.setMeta("trust_state", { ...local, made: [...new Set([...(local.made ?? []), ...made])] });
@@ -804,7 +849,9 @@ export class VaultClient {
     const union = (pick: (t: TrustState) => unknown) => [...new Set(states.flatMap((t) => (t && Array.isArray(pick(t)) ? (pick(t) as unknown[]).filter((x): x is string => typeof x === "string") : [])))];
     // An older app that saved this item last knew nothing of the switch: say it again.
     if (this.ownership.joinOff && !items.some((i) => (i.body.trustState as TrustState | undefined)?.joinOff === this.ownership.joinOff)) this.homeMissing = true;
-    this.ownership = { contacts: counters, made: union((t) => t.made), shared: union((t) => t.shared), joinOff: Math.max(0, ...states.map((t) => (Number.isSafeInteger(t?.joinOff) ? t!.joinOff! : 0))) };
+    // Nor of who a login's vault is for.
+    if (Object.keys(this.ownership.direct).some((id) => !items.some((i) => (i.body.trustState as TrustState | undefined)?.direct?.[id]))) this.homeMissing = true;
+    this.ownership = { contacts: counters, made: union((t) => t.made), shared: union((t) => t.shared), joinOff: Math.max(0, ...states.map((t) => (Number.isSafeInteger(t?.joinOff) ? t!.joinOff! : 0))), direct: mergeDirect(...states.map((t) => t?.direct)) };
     this.book = {
       people,
       accepted: [...new Set([...(remote?.accepted ?? []), ...accepted])],
@@ -1132,8 +1179,7 @@ export class VaultClient {
           s.vaultKeys.delete(v.id);
         }
       }
-      // Keep what an emergency contact holds up to date, and finish setting one up.
-      await this.refreshEmergency().catch(() => undefined);
+      await this.refreshTrusted().catch(() => undefined);
       this.lastSyncAt = Date.now();
       await this.store.setMeta("last_sync", this.lastSyncAt);
       this.lastSyncAt = Date.now();
@@ -1547,7 +1593,7 @@ export class VaultClient {
     const grant = await grantVaultKey({ userId: s.userId, keyset: s.keyset }, id, { userId: s.userId, x25519: pub.x25519 }, 1, raw);
     await this.api.createVault({ id, name: await sealField(key, id, "name", name), grant: { wrapped_key: b64u(grant.wrapped), signature: b64u(grant.signature) } });
     raw.fill(0);
-    // Made alone, so it counts as theirs for emergency access until anyone else is added.
+    // Made alone, so it counts as theirs until anyone else is added.
     if (!this.ownership.made.includes(id)) this.ownership.made.push(id);
     await this.saveTrustBook();
     await this.sync();
@@ -1556,6 +1602,8 @@ export class VaultClient {
 
   async addMember(vaultId: string, userId: string, role: string): Promise<void> {
     const s = this.need();
+    // Such a vault is for exactly the people it was made for. A different set gets its own.
+    if (this.ownership.direct[vaultId] && !this.ownership.direct[vaultId].includes(userId)) throw new Error("This vault is for the people a login is shared with. Share the login itself.");
     const v = await this.cachedVault(vaultId);
     // Picking someone is the person's own act, and this is when their keys get remembered.
     const keys = await this.pin(userId);
@@ -1739,80 +1787,337 @@ export class VaultClient {
     await this.loadLocal();
   }
 
-  // ---- Emergency access -----------------------------------------------------
+  // ---- Sharing one login (CRYPTO_SPEC.md section 15) -------------------------
 
-  emergencyList(): Promise<EmergencyOut[]> {
+  /** Who this device sealed a vault's key to, when it was made for sharing single logins. */
+  directPeople(vaultId: string): string[] | null {
+    return this.ownership.direct[vaultId] ?? null;
+  }
+
+  /** Made for single logins, by this person or by somebody who shares with them. The second is
+   *  the maker's own word, and only decides how it's shown. */
+  isDirect(vaultId: string): boolean {
+    if (this.ownership.direct[vaultId]) return true;
+    if (this.isOwn(vaultId)) return false;
+    if (this.marks.at !== this.itemChanges) {
+      const found = [...this.need().items.values()].filter((i) => i.body.kind === "prefs" && i.body.title === DIRECT_PREFS && !i.deleted);
+      this.marks = { at: this.itemChanges, vaults: new Set(found.map((i) => i.vaultId)) };
+    }
+    return this.marks.vaults.has(vaultId);
+  }
+
+  /** Read once per change: a list of thousands asks it for every line. */
+  private marks = { at: -1, vaults: new Set<string>() };
+
+  /** The vault for exactly these people, if there is one whose list still holds: this person's own
+   *  record, the server's list and the keys known here have to agree. */
+  private async directVault(userIds: string[]): Promise<string | null> {
+    const s = this.need();
+    const trust = await this.trustEntries();
+    for (const v of await this.store.getVaults()) {
+      const people = this.ownership.direct[v.id];
+      if (!people || !sameSet(people, userIds) || !this.selfGranted(v) || v.role !== "manage" || v.rotateNeeded || v.hidden) continue;
+      const members = await this.api.members(v.id);
+      if (!sameSet(members.map((m) => m.user_id), [...userIds, s.userId])) continue;
+      const known = members.every((m) => m.user_id === s.userId || (trust[m.user_id]?.x25519 === m.x25519_pub && trust[m.user_id]?.ed25519 === m.ed25519_pub));
+      if (known) return v.id;
+    }
+    return null;
+  }
+
+  private async makeDirectVault(userIds: string[]): Promise<string> {
+    // Their keys first: someone without a vault, or with changed keys, ends it before anything's made.
+    const names: string[] = [];
+    for (const id of userIds) names.push((await this.pin(id)).username ?? "");
+    const id = await this.createSharedVault(names.filter(Boolean).join(", ").slice(0, 80) || "Shared");
+    // The record goes first. If this stops half-way, the list and the record disagree, and the
+    // vault is never used.
+    this.ownership.direct[id] = [...userIds].sort();
+    await this.saveTrustBook();
+    try {
+      await this.saveNew(id, newBody("prefs", DIRECT_PREFS));
+      for (const userId of userIds) await this.addMember(id, userId, "edit");
+      await this.sync();
+    } catch (e) {
+      await this.api.deleteVault(id).catch(() => undefined);
+      throw e;
+    }
+    return id;
+  }
+
+  /** Share a login with exactly these people, or with nobody. Whoever comes off keeps what they
+   *  may have seen; what's saved from now on they can't open. Returns the item as it is now:
+   *  it has a new id if it moved. */
+  async shareItem(id: string, userIds: string[]): Promise<Item> {
+    const item = this.get(id);
+    if (!item) throw new Error("Unknown item");
+    const people = [...new Set(userIds)].filter((x) => x !== this.need().userId);
+    if ((await this.sync()).offline) throw new OfflineError();
+    const to = people.length ? ((await this.directVault(people)) ?? (await this.makeDirectVault(people))) : await this.personalVaultId();
+    if (!people.length && !this.isOwn(to)) throw new Error("This device hasn't confirmed your own vault yet.");
+    if (to === item.vaultId) return item;
+    return this.moveItem(id, to);
+  }
+
+  /** Into another vault, with its history and its files, all at once or not at all. */
+  async moveItem(id: string, toVaultId: string): Promise<Item> {
+    for (let attempt = 0; ; attempt++) {
+      if ((await this.sync()).offline) throw new OfflineError();
+      const item = this.get(id);
+      if (!item) throw new Error("Unknown item");
+      if (item.vaultId === toVaultId) return item;
+      try {
+        return await this.moveOnce(item, toVaultId);
+      } catch (e) {
+        // Somebody saved something meanwhile. Pick it up and go again.
+        if (e instanceof ApiError && e.status === 409 && attempt < 3) continue;
+        throw e;
+      }
+    }
+  }
+
+  private async moveOnce(item: Item, toVaultId: string): Promise<Item> {
+    const from = await this.cachedVault(item.vaultId);
+    const to = await this.cachedVault(toVaultId);
+    if (!["manage", "edit"].includes(from.role) || !["manage", "edit"].includes(to.role)) throw new Error("You can't change that vault.");
+    const cached = await this.store.getItem(item.id);
+    if (!cached || cached.dirty || !cached.revision) throw new Error("It hasn't been saved to your server yet. Try again in a moment.");
+    const oldKey = await this.vaultKey(from);
+    const newKey = await this.vaultKey(to);
+    const newId = randomUuid();
+    const carry = (body: ItemBody): ItemBody => {
+      const out = carryAttachments(body, { vault: from.id, item: item.id });
+      // Folders are in the vault it leaves.
+      delete out.folderId;
+      return out;
+    };
+    const versions = [];
+    for (const row of await this.api.versions(from.id, item.id)) {
+      try {
+        versions.push({ revision: row.revision, blob: b64u(await encryptItem(newKey, to.id, newId, carry(await decryptItem<ItemBody>(oldKey, from.id, item.id, fromB64u(row.blob))))) });
+      } catch {
+        /* one nobody can read any more */
+      }
+    }
+    const blob = b64u(await encryptItem(newKey, to.id, newId, carry(item.body)));
+    await this.api.request("POST", `/vaults/${from.id}/move`, {
+      to_vault: to.id,
+      from_generation: from.generation,
+      to_generation: to.generation,
+      items: [{ id: item.id, base_revision: cached.revision, new_id: newId, blob, versions }],
+    });
+    this.onMoved?.(item.id, newId);
+    await this.sync();
+    return this.get(newId) ?? { ...item, id: newId, vaultId: to.id, body: carry(item.body) };
+  }
+
+  /** An item goes on under another id. For whatever counts or remembers by id. */
+  onMoved?: (oldId: string, newId: string) => void;
+
+  // ---- A trusted person (CRYPTO_SPEC.md section 14) ---------------------------
+
+  trustedList(): Promise<EmergencyOut[]> {
     return this.api.request<EmergencyOut[]>("GET", "/emergency");
   }
 
-  /** The only way someone becomes a contact: this person, on one of their own devices. */
-  async emergencyInvite(granteeId: string, waitDays: number): Promise<void> {
-    await this.pin(granteeId);
-    nameContact(this.ownership.contacts, granteeId);
+  /** The only way someone becomes one: this person, on one of their own devices. */
+  async trustedInvite(userId: string): Promise<void> {
+    await this.pin(userId);
+    nameContact(this.ownership.contacts, userId);
     await this.saveTrustBook();
-    await this.api.request("POST", "/emergency", { grantee_id: granteeId, wait_days: waitDays });
+    await this.api.request("POST", "/emergency", { grantee_id: userId });
   }
 
-  emergencyAct(id: string, action: "accept" | "request" | "refuse"): Promise<EmergencyOut> {
-    return this.api.request<EmergencyOut>("POST", `/emergency/${id}/${action}`);
+  /** Saying yes. Their keys are remembered now: at the end they have to be the same ones. */
+  async trustedAccept(row: EmergencyOut): Promise<void> {
+    await this.pin(row.grantor_id);
+    await this.api.request("POST", `/emergency/${row.id}/accept`);
   }
 
-  async emergencyOpen(id: string): Promise<void> {
-    const out = await this.api.request<EmergencyOut>("POST", `/emergency/${id}/open`);
-    // Asking for this and waiting was the person's choice, so these are theirs to open.
-    await this.pin(out.grantor_id);
-    for (const vaultId of out.opened_vaults) if (!this.book.accepted.includes(vaultId)) this.book.accepted.push(vaultId);
-    await this.saveTrustBook();
-    await this.sync();
-  }
-
-  /** End it. If it was opened, what they could read gets a new key first. */
-  async emergencyEnd(row: EmergencyOut): Promise<void> {
+  /** End it, from either side. Where they could still read a vault from before (D189), it gets a
+   *  new key first. */
+  async trustedEnd(row: EmergencyOut): Promise<void> {
     const s = this.need();
     if (row.grantor_id === s.userId && (row.state === "opened" || row.state === "ended")) {
       for (const vaultId of row.opened_vaults) await this.removeMembers(vaultId, [row.grantee_id]);
     }
     await this.api.request("DELETE", `/emergency/${row.id}`);
-    // Removed for good: the counter beats any device's older list of contacts.
+    // Removed for good: the counter beats any device's older list.
     if (row.grantor_id === s.userId) removeContact(this.ownership.contacts, row.grantee_id);
     await this.saveTrustBook();
     await this.sync();
   }
 
-  /** Seal our vault keys to each accepted contact, signed, and again whenever a vault
-   *  has been added or re-keyed since. Keys stay on the server until the wait runs out,
-   *  and only the contact can unseal them. A contact whose keys changed is left as it
-   *  is, because sealing to an unchecked key is how a hostile server would get in. */
-  async refreshEmergency(): Promise<void> {
+  /** Whether everything's done for them to be able to help: they said yes, and the words match. */
+  isVerified(userId: string): boolean {
+    return !!this.book.people[userId]?.verified;
+  }
+
+  /** At the end of a sync: make the key for whoever said yes since, and note when this device
+   *  first heard of someone asking for help. */
+  async refreshTrusted(): Promise<void> {
     const s = this.need();
-    const rows = await this.emergencyList();
-    // Your own vaults only. Other people's logins in a shared vault aren't yours to hand on. Which
-    // vaults those are is decided on your devices: the vault you own, and ones you made that you've
-    // never added anyone to. A member count, or a label, from the server doesn't come into it.
-    const { made, shared } = this.ownership;
-    const mine = (await this.store.getVaults()).filter((v) => this.isOwnVault(v) || (this.selfGranted(v) && made.includes(v.id) && !shared.includes(v.id)));
+    const rows = await this.trustedList();
     for (const row of rows) {
-      if (row.grantor_id !== s.userId || row.state === "invited" || row.state === "opened" || row.state === "ended") continue;
-      // A row in this list is only the server's word. Keys go to someone this person named,
-      // on the keys they saw then, and to nobody else, ever.
+      if (row.grantor_id !== s.userId || row.state !== "accepted") continue;
+      // A row in this list is only the server's word. It goes to someone this person named, on the
+      // keys they compared words for, and to nobody else, ever: it's the key to everything.
       if (!this.book.contacts.includes(row.grantee_id)) continue;
-      const current = row.wrapped;
-      const stale = mine.length !== Object.keys(current).length || mine.some((v) => current[v.id] !== v.generation);
-      if (!stale) continue;
-      const keys = await this.api.userKeys(row.grantee_id);
-      const known = (await this.trustEntries())[row.grantee_id];
-      if (!known || known.ed25519 !== keys.ed25519_pub || known.x25519 !== keys.x25519_pub) continue;
-      // Every key this person has, on keys only the server has vouched for so far, would be the
-      // whole game for a hostile server. So not until someone's compared the words.
-      if (!known.verified) continue;
-      const grants = [];
-      for (const v of mine) {
-        const raw = await this.rawVaultKey(v);
-        const g = await grantVaultKey({ userId: s.userId, keyset: s.keyset }, v.id, { userId: row.grantee_id, x25519: fromB64u(keys.x25519_pub) }, v.generation, raw);
-        raw.fill(0);
-        grants.push({ vault_id: v.id, generation: v.generation, wrapped_key: b64u(g.wrapped), signature: b64u(g.signature) });
+      const known = this.book.people[row.grantee_id];
+      if (!known?.verified) continue;
+      const live = await this.api.userKeys(row.grantee_id);
+      if (known.ed25519 !== live.ed25519_pub || known.x25519 !== live.x25519_pub) continue;
+      const kit = await makeKit({ userId: s.userId, accountId: s.accountId, keyset: s.keyset }, { userId: row.grantee_id, x25519: fromB64u(known.x25519) });
+      await this.api.request("PUT", `/emergency/${row.id}/kit`, { keyset_box: b64u(kit.keyset_box), share: b64u(kit.share), signature: b64u(kit.signature) });
+    }
+    if (rows.some((r) => r.grantee_id === s.userId && r.state === "ready")) await this.helpAsked();
+  }
+
+  /** The trusted person's side: who's asking for help, and since when this device knows. */
+  async helpAsked(): Promise<HelpAsked[]> {
+    const rows = await this.api.request<BackinForMe[]>("GET", "/backin/for-me");
+    const before = (await this.store.getMeta<Record<string, string>>(BACKIN_SEEN)) ?? {};
+    const seen: Record<string, string> = {};
+    for (const r of rows) seen[r.id] = before[r.id] ?? new Date().toISOString();
+    if (JSON.stringify(seen) !== JSON.stringify(before)) await this.store.setMeta(BACKIN_SEEN, seen);
+    return Promise.all(
+      rows.map(async (r) => ({ ...r, ...waitOf(r, seen[r.id]), known: !!this.book.people[r.owner_id], words: await backinWords(fromB64u(r.device_pub), r.owner_id, r.id) })),
+    );
+  }
+
+  /** After the two people compared the words. `shown` is what was compared. */
+  async giveHelp(requestId: string, shown: string[]): Promise<void> {
+    const s = this.need();
+    const row = (await this.helpAsked()).find((r) => r.id === requestId);
+    if (!row) throw new Error("That's already over.");
+    if (row.words.join(" ") !== shown.join(" ")) throw new Error("Those words have changed since they were shown. Compare them again.");
+    if (!row.over || !row.share || !row.signature || !row.account_id) throw new Error("The wait isn't over yet.");
+    // The keys this person knew when they said yes, not whatever the server says they are now.
+    const owner = this.book.people[row.owner_id];
+    if (!owner) throw new Error("You haven't agreed to help this person.");
+    const r = await openShare({ userId: s.userId, keyset: s.keyset }, { userId: row.owner_id, accountId: row.account_id, ed25519: fromB64u(owner.ed25519) }, fromB64u(row.share), fromB64u(row.signature));
+    const payload = await sealAnswer(fromB64u(row.device_pub), row.id, r, owner);
+    r.fill(0);
+    await this.api.request("POST", `/backin/${row.id}/give`, { payload: b64u(payload) });
+  }
+
+  refuseHelp(requestId: string): Promise<void> {
+    return this.api.request<void>("POST", `/backin/${requestId}/refuse`);
+  }
+
+  // The owner's side. All of it works with the vault locked, and on a device that never had it.
+
+  backinState(): Promise<BackinMine> {
+    return this.api.request<BackinMine>("GET", "/backin");
+  }
+
+  async askBackin(helper: { id: string }, deviceName: string): Promise<void> {
+    const sk = randomBytes(32);
+    const out = await this.api.request<BackinAsked & { poll_secret: string }>("POST", "/backin", { emergency_id: helper.id, device_pub: b64u(x25519Public(sk)), name: deviceName });
+    await this.deviceKey();
+    await this.putDeviceSealed(BACKIN_MINE, { id: out.id, poll: out.poll_secret, sk: b64u(sk) });
+    sk.fill(0);
+  }
+
+  stopBackin(requestId: string): Promise<void> {
+    return this.api.request<void>("POST", `/backin/${requestId}/stop`);
+  }
+
+  /** What this device asked for, and how far it is. Null when it didn't ask. */
+  async pollBackin(): Promise<{ request: BackinAsked; words: string[]; ready: boolean } | null> {
+    const mine = await this.getDeviceSealed<BackinSecret>(BACKIN_MINE);
+    if (!mine) return null;
+    let out: BackinPoll;
+    try {
+      out = await this.api.request<BackinPoll>("POST", `/backin/${mine.id}/poll`, { poll_secret: mine.poll });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        await this.store.deleteMeta(BACKIN_MINE);
+        return null;
       }
-      await this.api.request("PUT", `/emergency/${row.id}/wrap`, { grants });
+      throw e;
+    }
+    const userId = (await this.api.prelogin()).user_id;
+    const words = await backinWords(x25519Public(fromB64u(mine.sk)), userId, mine.id);
+    return { request: out, words, ready: out.state === "given" && !!out.payload && !!out.keyset_box };
+  }
+
+  async forgetBackin(): Promise<void> {
+    await this.store.deleteMeta(BACKIN_MINE);
+  }
+
+  /** The new vault password, with a new Secret Key. The vault's open afterwards. Returns the key
+   *  for a new recovery sheet; the old sheet is no good any more. */
+  async finishBackin(password: string): Promise<Uint8Array> {
+    await this.mustBeGood(password);
+    const mine = await this.getDeviceSealed<BackinSecret>(BACKIN_MINE);
+    if (!mine) throw new Error("This isn't the device you asked from.");
+    const out = await this.api.request<BackinPoll>("POST", `/backin/${mine.id}/poll`, { poll_secret: mine.poll });
+    if (out.state !== "given" || !out.payload || !out.keyset_box) throw new Error("Your trusted person hasn't let you back in yet.");
+    const keyset = await openAnswer(fromB64u(mine.sk), mine.id, out.account_id, fromB64u(out.payload), fromB64u(out.keyset_box));
+    const pub = publicKeysOf(keyset);
+    const cached = await this.store.getAccount();
+    if (cached && (cached.accountId !== out.account_id || cached.ed25519Pub !== b64u(pub.ed25519) || cached.x25519Pub !== b64u(pub.x25519))) throw new Error("These aren't the keys this device knows. Nothing was changed.");
+    const pre = await this.api.prelogin();
+    this.minKdf = pre.min_kdf;
+    const kdf = this.strongerKdf(cached?.kdf ?? KDF_FLOOR, pre.kdf ?? undefined);
+    const secretKey = newSecretKey();
+    const salt = randomBytes(16);
+    const { unlockKey, authKey } = await deriveRoot(password, secretKey, salt, kdf);
+    const wrapped = await wrapKeyset(unlockKey, out.account_id, keyset);
+    await this.api.request("POST", `/backin/${mine.id}/finish`, {
+      poll_secret: mine.poll,
+      new_kdf: kdf,
+      new_salt: b64u(salt),
+      new_auth_key: b64u(authKey),
+      new_wrapped_keyset: b64u(wrapped),
+      signature: b64u(ed25519Sign(keyset.ed25519, finishInput(out.account_id, mine.id, kdf, salt, authKey, wrapped))),
+    });
+    keyset.x25519.fill(0);
+    keyset.ed25519.fill(0);
+    // Kept before anything else can go wrong: from here on only this opens the vault.
+    await this.saveSecretKey(secretKey);
+    await this.store.deleteMeta(BACKIN_MINE);
+    await this.store.deleteMeta("passkey_unlock");
+    await this.unlock(password, secretKey);
+    await this.keepJoin(password).catch(() => false);
+    await this.onRekey?.(password);
+    return secretKey;
+  }
+
+  // ---- What this device notes for itself (CRYPTO_SPEC.md section 16) ----------
+
+  private noteKeys = new WeakMap<object, { key: CryptoKey; id: string }>();
+
+  private async noteKey(): Promise<{ key: CryptoKey; id: string }> {
+    const s = this.need();
+    const known = this.noteKeys.get(s);
+    if (known) return known;
+    const id = await this.personalVaultId();
+    const raw = await this.rawVaultKey(await this.cachedVault(id));
+    try {
+      const out = { key: await aesKey(await hkdf(raw, utf8(id), "promptly-pw/v1/device-notes")), id };
+      this.noteKeys.set(s, out);
+      return out;
+    } finally {
+      raw.fill(0);
+    }
+  }
+
+  async putNote(name: string, value: unknown): Promise<void> {
+    const { key, id } = await this.noteKey();
+    await this.store.setMeta(`note:${name}`, b64u(await seal(key, pad(utf8(JSON.stringify(value))), aad(id, "", `notes:${name}`))));
+  }
+
+  async getNote<T>(name: string): Promise<T | null> {
+    const blob = await this.store.getMeta<string>(`note:${name}`);
+    if (!blob) return null;
+    try {
+      const { key, id } = await this.noteKey();
+      return JSON.parse(fromUtf8(unpad(await open(key, fromB64u(blob), aad(id, "", `notes:${name}`))))) as T;
+    } catch {
+      // From another vault that was on this device. Only a convenience, so it starts again.
+      return null;
     }
   }
 
@@ -1887,11 +2192,46 @@ export type EmergencyOut = {
   grantee_id: string;
   grantee: string;
   wait_days: number;
-  state: "invited" | "accepted" | "ready" | "requested" | "refused" | "opened" | "ended";
-  requested_at: string | null;
-  opens_at: string | null;
-  wrapped: Record<string, number>;
+  /** "opened" and "ended" are from before D189, when it gave read access. */
+  state: "invited" | "accepted" | "ready" | "opened" | "ended";
   opened_vaults: string[];
+};
+
+export type BackinAsked = {
+  id: string;
+  helper: string;
+  helper_id: string;
+  device_name: string;
+  state: "waiting" | "given" | "done" | "stopped" | "refused" | "expired";
+  asked_at: string;
+  opens_at: string;
+  expires_at: string;
+};
+type BackinPoll = BackinAsked & { account_id: string; payload: string | null; keyset_box: string | null };
+type BackinSecret = { id: string; poll: string; sk: string };
+export type BackinMine = { helpers: { id: string; user_id: string; name: string; wait_days: number }[]; request: BackinAsked | null };
+type BackinForMe = {
+  id: string;
+  owner_id: string;
+  owner: string;
+  device_name: string;
+  device_pub: string;
+  state: BackinAsked["state"];
+  asked_at: string;
+  opens_at: string;
+  expires_at: string;
+  account_id: string | null;
+  share: string | null;
+  signature: string | null;
+};
+export type HelpAsked = BackinForMe & {
+  /** By this device's own clock too. */
+  over: boolean;
+  /** This device heard of it long after it says it was asked. */
+  heardLate: boolean;
+  opensAt: number;
+  known: boolean;
+  words: string[];
 };
 
 export class KeyChangedError extends Error {

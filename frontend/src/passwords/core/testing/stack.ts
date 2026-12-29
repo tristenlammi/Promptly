@@ -5,6 +5,8 @@ import { execFileSync } from "node:child_process";
 
 export const BASE_URL = process.env.PW_STACK_URL ?? "http://localhost:8092";
 export const BACKEND = process.env.PW_BACKEND ?? "PromptlyPw-Backend";
+/** The stack's other containers, "PromptlyPw-Postgres" and so on. */
+export const PREFIX = BACKEND.replace(/-Backend$/, "");
 export const stackEnabled = !!process.env.PW_STACK_URL;
 
 if (stackEnabled && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE_URL)) {

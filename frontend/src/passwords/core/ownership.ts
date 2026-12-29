@@ -1,4 +1,4 @@
-// Which vaults are really this person's, and who their emergency contacts are, decided on
+// Which vaults are really this person's, and who their trusted persons are, decided on
 // their own devices. The server's word on either doesn't count. See CRYPTO_SPEC.md section 6
 // ("Your own vault") and SECURITY.md.
 import { b64u, fromB64u } from "./bytes";
@@ -23,7 +23,7 @@ export function verifyHome(sig: unknown, userId: string, vaultId: string, ed2551
 /** Synced next to the trust book, in the same item. It sits beside `trustBook` rather than in
  *  it, because older clients rebuild `trustBook` from the fields they know and would drop it. */
 export type TrustState = {
-  /** Per emergency contact: odd means named, even means removed. The higher number wins, so a
+  /** Per trusted person: odd means named, even means removed. The higher number wins, so a
    *  removal on one device isn't undone by another device's older list. */
   contacts?: Record<string, number>;
   /** Vaults this person made themselves. Only grows. */
@@ -33,6 +33,9 @@ export type TrustState = {
   /** Whether new devices may come in with the password alone. Counted as contacts are: odd means
    *  turned off, even back on. Here, so that a server can't say it's on for someone who isn't. */
   joinOff?: number;
+  /** Vaults made to share single logins with an exact set of people (section 15): who this
+   *  person's own devices sealed the key to. */
+  direct?: Record<string, string[]>;
 };
 
 export const joinIsOff = (n: unknown): boolean => typeof n === "number" && n % 2 === 1;
@@ -67,3 +70,17 @@ export function removeContact(state: Record<string, number>, id: string): void {
   const n = state[id] ?? 1;
   state[id] = n % 2 === 1 ? n + 1 : n;
 }
+
+/** Anyone in either list got the key, so the lists are added up and never cut down. */
+export function mergeDirect(...maps: (Record<string, string[]> | undefined)[]): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const m of maps) {
+    for (const [vault, people] of Object.entries(m ?? {})) {
+      if (!Array.isArray(people)) continue;
+      out[vault] = [...new Set([...(out[vault] ?? []), ...people.filter((x) => typeof x === "string")])].sort();
+    }
+  }
+  return out;
+}
+
+export const sameSet = (a: string[], b: string[]): boolean => a.length === b.length && [...a].sort().join() === [...b].sort().join();

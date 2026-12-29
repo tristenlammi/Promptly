@@ -3,7 +3,7 @@
 import type { VaultApi } from "./api";
 import { b64u, fromB64u, randomBytes, randomUuid } from "./bytes";
 import { aad, open, seal } from "./format";
-import type { AttachmentRef } from "./model";
+import type { AttachmentRef, ItemBody } from "./model";
 import { aesKey } from "./primitives";
 
 export const CHUNK = 1024 * 1024;
@@ -43,10 +43,11 @@ export async function uploadAttachment(
  *  needn't fit in memory if `write` puts it on disk. A damaged chunk throws before it's written. */
 export async function streamAttachment(api: VaultApi, vaultId: string, itemId: string, ref: AttachmentRef, write: (part: Uint8Array) => Promise<void> | void, onProgress?: (done: number, total: number) => void): Promise<void> {
   const key = await aesKey(fromB64u(ref.key));
+  const sealed = ref.sealedIn ?? { vault: vaultId, item: itemId };
   let at = 0;
   for (let i = 0; i < ref.chunks; i++) {
     const blob = await api.attachmentGet(vaultId, ref.id, i);
-    const plain = await open(key, new Uint8Array(blob), chunkAad(vaultId, itemId, ref.id, i, ref.chunks));
+    const plain = await open(key, new Uint8Array(blob), chunkAad(sealed.vault, sealed.item, ref.id, i, ref.chunks));
     const n = new DataView(plain.buffer, plain.byteOffset).getUint32(0);
     if (n > plain.length - 4 || at + n > ref.size) throw new Error("That attachment is damaged");
     await write(plain.subarray(4, 4 + n));
@@ -72,4 +73,14 @@ export async function moveAttachment(api: VaultApi, from: { vaultId: string; ite
   const data = await downloadAttachment(api, from.vaultId, from.itemId, ref);
   const blob = new Blob([data as BlobPart], { type: ref.mime ?? "" });
   return uploadAttachment(api, to.vaultId, to.itemId, { name: ref.name, type: ref.mime, size: data.length, slice: (a, b) => blob.slice(a, b) });
+}
+
+/** The same item under another vault and id: its files stay as they were encrypted, so each notes
+ *  where that was. Also for what's kept inside it from a conflict. */
+export function carryAttachments(body: ItemBody, from: { vault: string; item: string }): ItemBody {
+  const mark = (list: AttachmentRef[] | undefined) => list?.map((a) => (a.sealedIn ? a : { ...a, sealedIn: from }));
+  const out: ItemBody = { ...body };
+  if (body.attachments) out.attachments = mark(body.attachments);
+  if (body.conflicts) out.conflicts = body.conflicts.map((c) => ({ ...c, body: c.body.attachments ? { ...c.body, attachments: mark(c.body.attachments as AttachmentRef[]) } : c.body }));
+  return out;
 }

@@ -10,12 +10,13 @@ import { ApiError, VaultApi } from "./api";
 import { randomBytes, b64u } from "./bytes";
 import { newBody } from "./model";
 import { MemoryStore } from "./store";
-import { BACKEND, BASE_URL, makeUsers } from "./testing/stack";
+import { BACKEND, BASE_URL, PREFIX, makeUsers } from "./testing/stack";
+import { withRule } from "./testing/rule";
 import { VaultClient } from "./vault";
 
-const PG = "PromptlyPw-Postgres";
+const PG = `${PREFIX}-Postgres`;
 const DB = "promptly_restore_check";
-const NAME = "PromptlyPw-RestoreCheck";
+const NAME = `${PREFIX}-RestoreCheck`;
 const PORT = 8093;
 const MASTER = "correct horse battery staple 7!";
 
@@ -52,7 +53,7 @@ describe.skipIf(!process.env.PW_STACK_URL || !process.env.PW_RESTORE)("a restore
 
   it("unlocks and reads back, with a new SECRET_KEY", async () => {
     const [u] = makeUsers("restored");
-    const live = new VaultClient(new VaultApi(BASE_URL, () => u.token), new MemoryStore());
+    const live = withRule(new VaultClient(new VaultApi(BASE_URL, () => u.token), new MemoryStore()));
     const { secretKey } = await live.setup(MASTER);
     const vid = await live.personalVaultId();
     await live.saveNew(vid, newBody("login", "Survives a restore", { username: "ana", password: "restored-Pw-1!" }));
@@ -111,14 +112,14 @@ asyncio.run(main())
     );
     const token = minted.split(/\r?\n/).find((l) => l.startsWith("TOKEN "))!.slice(6);
 
-    const device = new VaultClient(new VaultApi(base, () => token), new MemoryStore());
+    const device = withRule(new VaultClient(new VaultApi(base, () => token), new MemoryStore()));
     await device.unlock(MASTER, secretKey);
     await device.sync();
     const item = device.allItems().find((i) => i.body.title === "Survives a restore");
     expect(item?.body.password).toBe("restored-Pw-1!");
 
     // And the wrong password still gets nothing.
-    const wrong = new VaultClient(new VaultApi(base, () => token), new MemoryStore());
+    const wrong = withRule(new VaultClient(new VaultApi(base, () => token), new MemoryStore()));
     await expect(wrong.unlock("not the password at all", secretKey)).rejects.toBeTruthy();
   });
 });

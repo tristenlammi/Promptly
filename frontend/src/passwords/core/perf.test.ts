@@ -6,6 +6,7 @@ import { VaultApi } from "./api";
 import { newBody } from "./model";
 import { MemoryStore } from "./store";
 import { BASE_URL, makeUsers } from "./testing/stack";
+import { withRule } from "./testing/rule";
 import { VaultClient } from "./vault";
 
 const MASTER = "correct horse battery staple 7!";
@@ -17,7 +18,7 @@ describe.skipIf(!process.env.PW_STACK_URL || !process.env.PW_PERF)("5,000 items"
   it("unlock, search and delta sync", async () => {
     const [u] = makeUsers("perfcore");
     const store = new MemoryStore();
-    const c = new VaultClient(new VaultApi(BASE_URL, () => u.token), store);
+    const c = withRule(new VaultClient(new VaultApi(BASE_URL, () => u.token), store));
     const { secretKey } = await c.setup(MASTER);
     const vid = await c.personalVaultId();
     for (let i = 0; i < 5000; i++) {
@@ -28,7 +29,7 @@ describe.skipIf(!process.env.PW_STACK_URL || !process.env.PW_PERF)("5,000 items"
     const firstPush = performance.now() - t0;
 
     // A second device: the full first pull.
-    const other = new VaultClient(new VaultApi(BASE_URL, () => u.token), new MemoryStore());
+    const other = withRule(new VaultClient(new VaultApi(BASE_URL, () => u.token), new MemoryStore()));
     const t1 = performance.now();
     await other.unlock(MASTER, secretKey);
     await other.sync();

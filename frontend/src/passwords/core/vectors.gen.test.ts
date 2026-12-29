@@ -6,10 +6,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { it } from "vitest";
 
-import { concat, fromHex, hex, lp, utf8 } from "./bytes";
+import { backinWords, finishInput } from "./backin";
+import { b64u, concat, fromHex, hex, lp, utf8 } from "./bytes";
 import { aad, pad, sealToWith, sealWithNonce, signingInput } from "./format";
 import { decodeKeyset, deriveRootRaw, encodeKeyset, encodeSecretKey, publicKeysOf } from "./keys";
-import { aesKey, argon2, ed25519Sign, type KdfParams } from "./primitives";
+import { aesKey, argon2, ed25519Sign, hkdf, type KdfParams } from "./primitives";
 import { deviceSafetyWords, identityWords } from "./safety";
 import { totpCode } from "./totp";
 
@@ -95,6 +96,56 @@ it("writes vectors.json", async () => {
   const itemBlob = concat(new Uint8Array([1]), lp(wrappedItemKey), bodyBlob);
 
   const keyset = decodeKeyset(concat(new Uint8Array([1]), recipientSk, edSeed));
+
+  // Back in with a trusted person (section 14), start to end, with fixed random parts. The
+  // trusted person has a keyset of their own, and the device that asks a one-off key.
+  const trustedId = "66666666-6666-4666-8666-666666666666";
+  const requestId = "77777777-7777-4777-8777-777777777777";
+  const trustedSk = seq(32, 0x12);
+  const deviceSk = seq(32, 0x34);
+  const r = seq(32, 0x56);
+  const pubOf = (sk: Uint8Array) => publicKeysOf({ x25519: sk, ed25519: edSeed }).x25519;
+  const wrap = await hkdf(r, new Uint8Array(0), "promptly-pw/v1/backin");
+  const keysetBox = await sealWithNonce(await aesKey(wrap), seq(12, 8), encodeKeyset(keyset), aad(accountId, "", "backin_keyset"));
+  const share = await sealToWith(seq(32, 0x31), seq(12, 9), pubOf(trustedSk), r, aad(accountId, "", `backin_share:${trustedId}`));
+  const shareIn = signingInput("backin_share", [accountId, userId, trustedId, share]);
+  const answer = JSON.stringify({ r: b64u(r), x25519: b64u(recipientPub), ed25519: b64u(edPub) });
+  const payload = await sealToWith(seq(32, 0x32), seq(12, 10), pubOf(deviceSk), utf8(answer), aad(requestId, "", "backin_payload"));
+  const [newSalt, newAuth, newWrapped] = [seq(16, 0x90), seq(32, 0x91), seq(93, 0x92)];
+  const finishIn = finishInput(accountId, requestId, FLOOR, newSalt, newAuth, newWrapped);
+  const backin = {
+    account_id: accountId,
+    owner_id: userId,
+    trusted_id: trustedId,
+    request_id: requestId,
+    owner_x25519_sk_hex: hex(recipientSk),
+    owner_ed25519_seed_hex: hex(edSeed),
+    trusted_x25519_sk_hex: hex(trustedSk),
+    device_x25519_sk_hex: hex(deviceSk),
+    device_x25519_pub_hex: hex(pubOf(deviceSk)),
+    r_hex: hex(r),
+    wrap_hex: hex(wrap),
+    keyset_box_hex: hex(keysetBox),
+    share_hex: hex(share),
+    share_input_hex: hex(shareIn),
+    share_sig_hex: hex(ed25519Sign(edSeed, shareIn)),
+    words: await backinWords(pubOf(deviceSk), userId, requestId),
+    payload_json: answer,
+    payload_hex: hex(payload),
+    finish: { kdf: FLOOR, salt_hex: hex(newSalt), auth_hex: hex(newAuth), wrapped_hex: hex(newWrapped), input_hex: hex(finishIn), sig_hex: hex(ed25519Sign(edSeed, finishIn)) },
+  };
+
+  // What a device notes for itself (section 16).
+  const notesKey = await hkdf(vaultKey, utf8(vaultId), "promptly-pw/v1/device-notes");
+  const noteJson = JSON.stringify({ "33333333-3333-4333-8333-333333333333": 12 });
+  const deviceNotes = {
+    vault_key_hex: hex(vaultKey),
+    vault_id: vaultId,
+    notes_key_hex: hex(notesKey),
+    name: "uses",
+    json: noteJson,
+    blob_hex: hex(await sealWithNonce(await aesKey(notesKey), seq(12, 11), pad(utf8(noteJson)), aad(vaultId, "", "notes:uses"))),
+  };
 
   const vectors = {
     format: 1,
@@ -258,6 +309,8 @@ it("writes vectors.json", async () => {
       { why: "unknown algorithm", key_hex: hex(key32), scope: vaultId, item: itemId, field: "item_key", blob_hex: hex(setByte(fromHex(seals[1].blob_hex), 1, 9)) },
       { why: "truncated", key_hex: hex(key32), scope: vaultId, item: itemId, field: "item_key", blob_hex: seals[1].blob_hex.slice(0, 40) },
     ],
+    backin,
+    device_notes: deviceNotes,
     kdf_rejected: [
       { alg: "argon2id", m: 32768, t: 3, p: 1 },
       { alg: "argon2id", m: 65536, t: 2, p: 1 },

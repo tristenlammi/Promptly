@@ -9,7 +9,16 @@ export type UrlMatch = "auto" | "base" | "host" | "port" | "exact" | "prefix" | 
 export type LoginUrl = { url: string; match?: UrlMatch };
 export type CustomField = { name: string; value: string; type: "text" | "hidden" | "boolean" };
 export type HistoryEntry = { password: string; at: string };
-export type AttachmentRef = { id: string; name: string; size: number; key: string; chunks: number; mime?: string };
+export type AttachmentRef = {
+  id: string;
+  name: string;
+  size: number;
+  key: string;
+  chunks: number;
+  mime?: string;
+  /** Where its pieces were encrypted, when the item has moved since: they're bound to it. */
+  sealedIn?: { vault: string; item: string };
+};
 
 export type TotpConfig = {
   secret: string; // base32
@@ -184,7 +193,7 @@ export type TrustBook = {
   people: Record<string, TrustEntry>;
   /** Vaults someone else gave a key to, which this person chose to open. */
   accepted: string[];
-  /** Who they chose as an emergency contact. Keys are sealed to nobody else. */
+  /** Who they chose as a trusted person. Nothing is sealed to anybody else. */
   contacts: string[];
   /** The highest key generation seen per vault, so an old key can't be brought back. */
   generations: Record<string, number>;

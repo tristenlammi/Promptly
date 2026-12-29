@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.database import get_db
 from app.notifications.dispatch import notify_user
-from app.passwords import join, live, service
+from app.passwords import live, service
 from app.passwords import schemas as s
 from app.passwords.deps import VaultIdentity, VaultSession, get_vault_user, hash_token, now, parse_uuid, policy, require_enabled, require_session
 from app.passwords.models import PwAccount, PwBackin, PwEmergency, PwJoin, PwSession
@@ -137,7 +137,6 @@ class Finish(s._Base):
     new_auth_key: s.B64 = Field(min_length=32, max_length=64)
     new_wrapped_keyset: s.B64 = Field(max_length=4096)
     signature: s.B64 = Field(min_length=64, max_length=64)
-    join: s.JoinPut | None = None
 
 
 def _lp(field: str | bytes) -> bytes:
@@ -367,9 +366,8 @@ async def finish(request_id: str, body: Finish, identity: VaultIdentity = Depend
     account.locked_until = None
     # The recovery sheet has the old Secret Key on it.
     account.kit_confirmed_at = None
+    # It holds the old one too. The owner's device makes a new copy once it's in, if they want one.
     await db.execute(delete(PwJoin).where(PwJoin.account_id == account.id))
-    if body.join is not None:
-        await join.put(db, account, body.join)
     await db.execute(update(PwSession).where(PwSession.user_id == user.id, PwSession.revoked_at.is_(None)).values(revoked_at=now()))
     row.state, row.payload = "done", None
     # Used up. The owner's device makes a new one, also for anybody else they named.

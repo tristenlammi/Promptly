@@ -309,13 +309,13 @@ The server keeps `keyset_box`, `share` and `signature`. It never has `R`, so it 
 5. Once the trusted person says they match, their device posts `payload = sealed_to(D_pub, json({"r": b64u(R), "x25519": ..., "ed25519": ...}), aad(request_id, "", "backin_payload"))`, with the owner's public keys as its own trust book has them.
 6. The owner's device gets `payload` and `keyset_box`, opens the first with `D_sk` and the second with `R`, and stops unless the keyset's public keys are the ones named in the payload and, where the device knew this account before, the ones it knew.
 7. The owner chooses a new vault password. The device makes a new Secret Key and salt, wraps the keyset (section 5), and sends the new values with `Ed25519(owner, signing_input("backin_finish", [account_id, request_id, "argon2id:" || m || ":" || t || ":" || p, new_salt, new_auth_key, new_wrapped_keyset]))`. The server checks that against the account's identity key, so nobody finishes without the keyset.
-8. The server ends every open vault session and drops `keyset_box`, `share` and the copy for new devices (unless a new one came along). `R` is used up. The owner's device makes a new one at its next sync.
+8. The server ends every open vault session and drops `keyset_box`, `share` and the copy for new devices (section 8), which the owner's device makes again once it's in. `R` is used up. The owner's device makes a new one at its next sync.
 
 A request can be finished for 7 days after its wait. One at a time, and at most 3 in 24 hours. The answer to a request goes only to who holds its poll secret.
 
 ## 15. Sharing one login
 
-Sharing a login with a set of people puts it in a shared vault for exactly that set (D190). Such a vault is an ordinary shared vault of section 6: same key, grants, signatures, pins and acceptance. Two things are new.
+Sharing a login with a set of people puts it in a shared vault for exactly that set (D192). Such a vault is an ordinary shared vault of section 6: same key, grants, signatures, pins and acceptance. Two things are new.
 
 **Which vault is for whom.** `trustState.direct = { vault_id: [ user_id ] }`, in the owner's own vault, names the people the owner's own device sealed that vault's key to. Entries never change; merging is a union. A device reuses such a vault only if this record, the server's member list and `rotate_needed == false` all agree. Anything else means a new vault. So a server can't get a login into a vault with one more reader than the person picked. Inside the vault a system item (`kind: "prefs"`, title `"direct"`) tells members' apps to show it by its people instead of by a name; it decides nothing else.
 
@@ -329,7 +329,7 @@ Taking someone off is a move to the vault of the smaller set, or back to the own
 
 ## 16. What a device notes for itself
 
-How often a login is used here, and what the last check-up found (D191), stay on the device:
+How often a login is used here, and what the last check-up found (D194), stay on the device:
 
 ```
 notes_key = HKDF(personal_vault_key, utf8(personal_vault_id), "promptly-pw/v1/device-notes", 32)

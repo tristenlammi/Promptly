@@ -9,17 +9,18 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiError, VaultApi } from "./api";
 import { b64u, fromB64u, randomBytes } from "./bytes";
 import { type ItemBody, newBody } from "./model";
-import { uploadAttachment } from "./attachments";
+import { downloadAttachment, uploadAttachment } from "./attachments";
 import { createSend, openSend, parseSendLink, sendMeta } from "./send";
 import { MemoryStore } from "./store";
-import { BACKEND, BASE_URL, dockerText, makeUsers, stackEnabled, type TestUser } from "./testing/stack";
+import { BACKEND, BASE_URL, PREFIX, dockerText, makeUsers, stackEnabled, type TestUser } from "./testing/stack";
+import { withRule } from "./testing/rule";
 import { KeyChangedError, VaultClient, WrongPasswordError } from "./vault";
 
 const MASTER = "correct horse battery staple 7!";
 
 function client(user: TestUser, store = new MemoryStore(), fetcher?: typeof fetch) {
   const api = new VaultApi(BASE_URL, () => user.token, fetcher);
-  return new VaultClient(api, store);
+  return withRule(new VaultClient(api, store));
 }
 
 /** Account creation is rate limited per address, and other suites may be running. */
@@ -76,46 +77,100 @@ describe.skipIf(!stackEnabled)("vault client against the stack", () => {
     expect(c.allItems().map((i) => i.body.title).sort()).toEqual(["Everyday", "Secret stuff"]);
   });
 
-  it("emergency grants open only for the contact, and rotate away", async () => {
-    const [g, h] = makeUsers("grantor", "grantee");
-    const { c: grantor } = await ready(g);
-    const { c: grantee } = await ready(h);
-    await grantor.saveNew(await grantor.personalVaultId(), newBody("login", "Rainy day", { password: "rainy-pw" }));
-    await grantor.sync();
-    await grantor.markVerified(h.id);
-    await grantor.emergencyInvite(h.id, 1);
-    const [row] = await grantee.emergencyList();
+  it("a trusted person helps somebody back in, and sees nothing of the vault", async () => {
+    const [g, h] = makeUsers("forgetful", "helper");
+    const { c: owner, secretKey } = await ready(g);
+    const { c: helper } = await ready(h);
+    await owner.saveNew(await owner.personalVaultId(), newBody("login", "Rainy day", { password: "rainy-pw" }));
+    await owner.sync();
+    await owner.markVerified(h.id);
+    await owner.trustedInvite(h.id);
+    const [row] = await helper.trustedList();
     expect(row.state).toBe("invited");
-    await grantee.emergencyAct(row.id, "accept");
-    await grantor.refreshEmergency();
-    expect((await grantee.emergencyList())[0].state).toBe("ready");
-    await grantee.emergencyAct(row.id, "request");
+    await helper.trustedAccept(row);
+    await owner.sync();
+    expect((await helper.trustedList())[0].state).toBe("ready");
+
+    // A new device, signed in as them, without the vault password.
+    const d = client(g);
+    const mine = await d.backinState();
+    await d.askBackin(mine.helpers[0], "New phone");
+    await expect(d.askBackin(mine.helpers[0], "Again")).rejects.toMatchObject({ status: 409 });
+    let [asked] = await helper.helpAsked();
+    expect(asked.over).toBe(false);
+    expect(asked.share).toBeNull();
     dockerText(["exec", "-i", BACKEND, "python"], `
 import asyncio, uuid
 from datetime import timedelta
 import app.db_models
 from app.database import SessionLocal
-from app.passwords.models import PwEmergency
+from app.passwords.models import PwBackin
 async def main():
     async with SessionLocal() as db:
-        r = await db.get(PwEmergency, uuid.UUID("${row.id}"))
-        r.requested_at = r.requested_at - timedelta(days=2)
+        r = await db.get(PwBackin, uuid.UUID("${asked.id}"))
+        r.asked_at -= timedelta(days=3, minutes=1)
+        r.opens_at -= timedelta(days=3, minutes=1)
         await db.commit()
 asyncio.run(main())
 `);
-    await grantee.emergencyOpen(row.id);
-    expect(grantee.allItems().map((i) => i.body.password)).toContain("rainy-pw");
-    // Their own vault's still their own.
-    const theirs = await grantee.personalVaultId();
-    expect((await grantee.vaults()).find((v) => v.id === theirs)?.role).toBe("manage");
+    [asked] = await helper.helpAsked();
+    expect(asked.over).toBe(true);
+    // This device heard of it a moment ago, and it says three days: worth a warning.
+    expect(asked.heardLate).toBe(true);
+    const state = (await d.pollBackin())!;
+    expect(state.words).toEqual(asked.words);
+    await helper.giveHelp(asked.id, asked.words);
+    await d.finishBackin("a whole new vault password");
+    expect(d.allItems().map((i) => i.body.password)).toEqual(["rainy-pw"]);
+    expect(helper.allItems()).toEqual([]);
+    expect((await helper.vaults()).length).toBe(1);
 
-    const [opened] = await grantor.emergencyList();
-    await grantor.emergencyEnd(opened);
-    await grantee.sync();
-    expect(grantee.allItems().map((i) => i.body.password)).not.toContain("rainy-pw");
-    // And the grantor's vault still opens, under its new key.
-    await grantor.sync();
-    expect(grantor.allItems().map((i) => i.body.password)).toContain("rainy-pw");
+    // The old password's done for, everywhere, and the old recovery sheet with it.
+    await expect(client(g).unlock(MASTER, secretKey)).rejects.toThrow(WrongPasswordError);
+    // A device that was already in asks for the new one, once, and needs nothing else.
+    await owner.lock();
+    await owner.unlock("a whole new vault password");
+    expect(owner.allItems()).toHaveLength(1);
+    // And it's all ready for another time.
+    await d.sync();
+    expect((await helper.trustedList())[0].state).toBe("ready");
+  });
+
+  it("one login, shared with one person and taken back", async () => {
+    const [g, h] = makeUsers("sharer", "receiver");
+    const { c: a } = await ready(g);
+    const { c: b } = await ready(h);
+    const home = await a.personalVaultId();
+    const made = await a.saveNew(home, newBody("login", "Cinema", { password: "one" }));
+    await a.sync();
+    await a.update(made.id, { ...made.body, password: "two" });
+    await a.sync();
+    const file = new Blob(["ticket"]);
+    const ref = await uploadAttachment(a.api, home, made.id, { name: "t.txt", size: file.size, slice: (x, y) => file.slice(x, y) });
+    await a.update(made.id, { ...a.get(made.id)!.body, attachments: [ref] });
+    const shared = await a.shareItem(made.id, [h.id]);
+    await b.sync();
+    const invited = (await b.vaults()).find((v) => v.id === shared.vaultId)!;
+    expect(b.allItems()).toEqual([]);
+    await b.acceptVault(invited.id);
+    const [theirs] = b.allItems();
+    expect([theirs.id, theirs.body.password]).toEqual([shared.id, "two"]);
+    expect(b.isDirect(shared.vaultId)).toBe(true);
+    // Its history and its file came along, and open for them.
+    expect((await b.versions(theirs.id)).map((v) => v.body.password)).toContain("one");
+    const back = await downloadAttachment(b.api, theirs.vaultId, theirs.id, theirs.body.attachments![0]);
+    expect(new TextDecoder().decode(back)).toBe("ticket");
+
+    // Off again: it's gone from theirs, and what's saved afterwards never gets there.
+    const alone = await a.shareItem(shared.id, []);
+    await a.update(alone.id, { ...alone.body, password: "three" });
+    await a.sync();
+    await b.sync();
+    expect(b.allItems()).toEqual([]);
+    expect(a.get(alone.id)!.vaultId).toBe(home);
+    expect((await a.versions(alone.id)).map((v) => v.body.password)).toEqual(expect.arrayContaining(["one", "two"]));
+    const mine = a.get(alone.id)!;
+    expect(new TextDecoder().decode(await downloadAttachment(a.api, home, mine.id, mine.body.attachments![0]))).toBe("ticket");
   });
 
   it("a Send opens with its key, and with its password, and the server's proof can't open it", async () => {
@@ -574,7 +629,7 @@ describe.skipIf(!stackEnabled)("canary: the server can't read", () => {
     await a.c.api.noteExport();
     await a.c.requestDevice("laptop");
 
-    // Sharing beyond a vault: a Send with a password, an attachment, emergency access.
+    // Sharing beyond a vault: a Send with a password, an attachment, a trusted person, one login.
     const sent = await createSend(a.c.api, BASE_URL, { kind: "text", title: `${CANARY}_sendtitle`, text: `${CANARY}_sendtext` }, { days: 1, views: 2, password: `${CANARY}_sendpass` });
     expect(sent.link).not.toContain(CANARY);
     const attached = new Blob([`${CANARY}_attachment`]);
@@ -582,14 +637,16 @@ describe.skipIf(!stackEnabled)("canary: the server can't read", () => {
     const ref = await uploadAttachment(a.c.api, vid, i1.id, { name: `${CANARY}_file.txt`, size: attached.size, slice: (x, y) => attached.slice(x, y) });
     await a.c.update(i1.id, { ...a.c.get(i1.id)!.body, attachments: [ref] });
     await a.c.markVerified(v.id);
-    await a.c.emergencyInvite(v.id, 3);
-    await b.c.emergencyAct((await b.c.emergencyList())[0].id, "accept");
-    await a.c.refreshEmergency();
+    await a.c.trustedInvite(v.id);
+    await b.c.trustedAccept((await b.c.trustedList())[0]);
+    await a.c.refreshTrusted();
+    await a.c.shareItem((await a.c.saveNew(vid, newBody("login", `${CANARY}_direct`, { password: `${CANARY}_directpw` }))).id, [v.id]);
+    await a.c.askBackin((await a.c.backinState()).helpers[0], "phone");
     await a.c.setTravelHidden([]);
     await a.c.sync();
 
     // 1. The whole database, as text and with binary columns.
-    const dump = dockerText(["exec", "PromptlyPw-Postgres", "pg_dump", "-U", "promptly", "-d", "promptly", "--inserts"]);
+    const dump = dockerText(["exec", `${PREFIX}-Postgres`, "pg_dump", "-U", "promptly", "-d", "promptly", "--inserts"]);
     expect(dump.length).toBeGreaterThan(10000);
     expect(dump).toContain("pw_items");
     assertNoCanary("pg_dump", dump);
@@ -598,16 +655,16 @@ describe.skipIf(!stackEnabled)("canary: the server can't read", () => {
     expect(dump.toLowerCase().includes(canaryHex), "canary hex in pg_dump").toBe(false);
 
     // 2. Every service's logs.
-    for (const name of [BACKEND, "PromptlyPw-Nginx", "PromptlyPw-ArqWorker", "PromptlyPw-MailWorker", "PromptlyPw-Postgres"]) {
+    for (const name of [BACKEND, `${PREFIX}-Nginx`, `${PREFIX}-ArqWorker`, `${PREFIX}-MailWorker`, `${PREFIX}-Postgres`]) {
       const logs = execText(["logs", name]);
       assertNoCanary(`logs of ${name}`, logs);
       expect(logs).not.toContain(b64u(a.secretKey));
     }
 
     // 3. Redis: every key and every string value.
-    const keys = dockerText(["exec", "PromptlyPw-Redis", "redis-cli", "--scan"]);
+    const keys = dockerText(["exec", `${PREFIX}-Redis`, "redis-cli", "--scan"]);
     assertNoCanary("redis keys", keys);
-    const dumpRedis = dockerText(["exec", "PromptlyPw-Redis", "sh", "-c", "redis-cli --scan | while read k; do redis-cli --raw dump \"$k\" 2>/dev/null; done"]);
+    const dumpRedis = dockerText(["exec", `${PREFIX}-Redis`, "sh", "-c", "redis-cli --scan | while read k; do redis-cli --raw dump \"$k\" 2>/dev/null; done"]);
     assertNoCanary("redis values", dumpRedis);
 
     // 4. The uploads folder.
@@ -618,7 +675,7 @@ describe.skipIf(!stackEnabled)("canary: the server can't read", () => {
     // format, so a plain search would find nothing whatever was in it: read it back as SQL,
     // and prove the search works with a marker planted in an ordinary column first.
     const MARK = "PWPOSITIVEMARK9d2b";
-    dockerText(["exec", "PromptlyPw-Postgres", "psql", "-U", "promptly", "-d", "promptly", "-c", `INSERT INTO pw_activity (id, user_id, event, at) VALUES (gen_random_uuid(), '${u.id}', '${MARK}', now())`]);
+    dockerText(["exec", `${PREFIX}-Postgres`, "psql", "-U", "promptly", "-d", "promptly", "-c", `INSERT INTO pw_activity (id, user_id, event, at) VALUES (gen_random_uuid(), '${u.id}', '${MARK}', now())`]);
     const made = dockerText(
       ["exec", "-i", BACKEND, "python"],
       `
@@ -639,7 +696,7 @@ asyncio.run(main())
     expect(sql).toContain("pw_items");
     assertNoCanary("backup file", sql);
     expect(sql.toLowerCase().includes(canaryHex), "canary hex in backup").toBe(false);
-    dockerText(["exec", "PromptlyPw-Postgres", "psql", "-U", "promptly", "-d", "promptly", "-c", `DELETE FROM pw_activity WHERE event = '${MARK}'`]);
+    dockerText(["exec", `${PREFIX}-Postgres`, "psql", "-U", "promptly", "-d", "promptly", "-c", `DELETE FROM pw_activity WHERE event = '${MARK}'`]);
     dockerText(["exec", BACKEND, "rm", "-f", `/app/backups/${file}`]);
 
     // 6. Push payloads. Anything the server sends a device is built from its own words.
