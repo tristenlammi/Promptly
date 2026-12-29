@@ -102,3 +102,17 @@ async def test_the_migration_twice_and_for_the_right_people(db, client):  # noqa
     _again(db)
     assert (await get(db, bob, "meals"))["days"]["2026-12-01"]["water_ml"] == 500
     assert [r["metric"] for r in (await get(db, bob, "health"))["readings"]] == ["weight"]
+
+
+async def test_after_midnight_the_water_is_still_the_evenings(db, client, monkeypatch):  # noqa: F811
+    from datetime import datetime
+
+    class OneAtNight(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 2, 1, 0, tzinfo=tz)
+
+    ann = await mk_user(db, "ann")
+    await put(db, ann, "meals", {"days": {"2026-12-01": {"water_ml": 1500}}})
+    monkeypatch.setattr(service, "datetime", OneAtNight)
+    assert (await client.get("/api/items/k/health/around", headers=H(ann))).json()["water"]["ml"] == 1500

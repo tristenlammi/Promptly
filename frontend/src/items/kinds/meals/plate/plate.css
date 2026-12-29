@@ -1,0 +1,5 @@
+.mc-plate { display: block; flex: none; overflow: visible; --pl: #fff; --pl-line: #e3dbcf; --pl-in: #f1ebe1; }
+.dark .mc-plate { --pl: #efeae1; --pl-line: #d8d0c2; --pl-in: #ddd5c7; }
+.mc-pl { fill: var(--pl); stroke: var(--pl-line); stroke-width: 1; }
+.mc-pi { fill: none; stroke: var(--pl-in); stroke-width: 1.4; }
+.mc-cut { fill: var(--on, var(--bg)); }

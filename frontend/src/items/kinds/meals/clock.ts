@@ -59,7 +59,18 @@ export function zonedNow(d: Date = new Date()): ZonedNow {
   return { day: `${y}-${p2(mo)}-${p2(da)}`, hour: h, minute: mi, hm: `${p2(h)}:${p2(mi)}` };
 }
 
-export const today = () => zonedNow().day;
+/** A day of food ends at three in the morning (models.py, DAY_ENDS_AT): what
+ *  is eaten at one still belongs to the evening. */
+export const DAY_ENDS_AT = 3;
+
+export function dayAt(d: Date = new Date()): string {
+  const z = zonedNow(d);
+  if (z.hour >= DAY_ENDS_AT) return z.day;
+  const [y, m, dd] = z.day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, dd - 1)).toISOString().slice(0, 10);
+}
+
+export const today = () => dayAt();
 export const nowHM = () => zonedNow().hm;
 
 /** Today's date, kept current: re-checked every 30 s and whenever the app

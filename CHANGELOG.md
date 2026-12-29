@@ -31,6 +31,12 @@ The in-app version tag (in the You menu) reads the injected
 - Health: under an answer in Ask you can show what it's about, keep it as a question for your doctor, or be reminded.
 - Health: how you feel is asked once for Health and Journal.
 - Health is ready for watches: your own phone may bring steps, sleep, heart rate and more, marked with where they came from and never counted twice. You allow it for each phone in Account, Devices. The Android app can't send them yet.
+- Macros: meals with a name. Make one from foods, from what you had today or from a recipe, then log half, one, one and a half or two of it. Changing a meal never changes the days you already logged.
+- Macros: "log my usual breakfast" works at once in the app, in any chat and by voice. It says what it logged and for which day, "undo that" takes it back, and if two meals could be meant it asks which.
+- Macros: one box for everything. Type or say "two eggs, toast and a burger", change each amount with plus and minus, or add a photo. A guess says that it is one, and a photo asks the one thing it can't see.
+- Macros: what you usually eat, tonight's dinner from Recipes and a shake after a workout wait in your day in pencil. Nothing counts until you tap it.
+- Macros: every meal has its own drawn plate.
+- Macros on the board, and the Macros widget on Android: your usual meal for this time, logged in one tap without opening the app.
 - Workout: a new screen for in the gym. One exercise at a time, the weight and repetitions large, what you did last time beside it, and one big button that is always in the same place. All warm-ups are one tap.
 - Workout: train without a plan. Pick an exercise, say how many sets, do them, and it asks for the next one until you finish. If you like, keep it to do again.
 - Workout: "Taken?" Do it later, or swap for an exercise that trains the same muscles with what is there, just for today or always.
@@ -143,6 +149,10 @@ The in-app version tag (in the You menu) reads the injected
 - Body & Health is now just Health, with two parts (Now and Records) instead of four tabs. New people pick two or three things to follow, and nothing has a goal until you ask for one.
 - Health: one reading on its own is never called high or low any more. Only your average is held against the usual line. The warnings for a real emergency are as they were.
 - Water is written down in Macros. What Health had moves along by itself, and Health still shows today's. Without Macros it stays in Health.
+- Macros: Meals & Macros is now just Macros, everywhere. A diary you named yourself keeps its name.
+- Macros: three calm pages. Today is a timeline of what you ate, Meals is what you eat often, and Progress starts with one sentence about your week.
+- Macros: targets are three choices: lose, keep or gain, how fast, and how much protein. Every number is one tap further.
+- Macros: the day ends at three in the morning, so a late snack still counts for the evening.
 - Workout has three places now: Today, Plan and Progress. Your history is part of Progress, settings are under More, and old links still work. Progress opens with a sentence, such as "Stronger on four of your five big lifts"; the expert numbers are one tap further.
 - Workout: the ready-made plans fit your days and your equipment, and an earlier plan can be put back.
 - Windows app: Promptly, Projects and Browser look like one thing. The strip at the top is the same above all three and stays where it is when you switch, and the mark of the side you're on glides over.
@@ -208,6 +218,10 @@ The in-app version tag (in the You menu) reads the injected
 - Today: the Budget tile and the brief say the same number. The brief speaks of money only on payday or when you're over.
 
 ### Fixed
+- Macros: food always lands on today in your own time zone, unless you clearly name another day. The answer always says which day it used, and a wrong date from the assistant is put right.
+- Macros: "same as yesterday" copies yesterday's food onto today.
+- Macros: undoing a message takes back only what that message logged, and leaves the rest of the day alone.
+- Macros: with years of days in the diary, logging by words takes about half as long as before.
 - With no reception, a page that is open stays open: Promptly no longer reloads itself when a part of it can't be fetched.
 - **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today." Asked just after midnight, it now reads the whole new day.
 - In every app kept in a file: what you change is on your device at once, and a change made without a connection finds its place again when another device changed the same list.

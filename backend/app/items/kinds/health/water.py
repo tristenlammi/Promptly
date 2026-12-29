@@ -4,7 +4,9 @@ Health kept every glass as a reading of its own, Macros keeps one number a
 day. A person may have written the same glass in both, so where a day has both
 the larger one stays: never the sum. Migration 0591 did this for everybody who
 had both apps (with a frozen copy of :func:`move`); here it's for who gets
-Macros later. Nothing moved twice: what is moved isn't in Health any more.
+Macros later. Days are compared by the calendar, as both apps wrote them then:
+Macros now files a glass at half past midnight under the evening before, but a
+glass moved that way could meet itself on the other day. Nothing moved twice: what is moved isn't in Health any more.
 """
 from __future__ import annotations
 

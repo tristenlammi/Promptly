@@ -26,6 +26,7 @@ from app.auth.deps import _bearer, get_current_user
 from app.auth.models import User
 from app.database import get_db
 from app.items import service
+from app.items.registry import get_spec
 
 from . import neighbours, watch
 
@@ -92,13 +93,14 @@ async def bring(payload: ImportIn, request: Request, db: AsyncSession = Depends(
 
 @router.get("/around")
 async def around(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    today = service.make_context(db, user, None).today
     out: dict[str, Any] = {"lines": [], "water": None, "heard": {}, "macros": False}
     for kind, line in (("workout", neighbours.from_workout), ("meals", neighbours.from_macros)):
         found = await service.primary_file(db, user, kind)
         if found is None:
             continue
         data = found[1].data or {}
+        # Each app's own day: at one in the morning, Macros is still in yesterday.
+        today = service.make_context(db, user, None, get_spec(kind)).today
         if kind == "meals":
             out["macros"] = True
             out["water"] = neighbours.water(data, today)

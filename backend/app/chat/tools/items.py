@@ -271,7 +271,7 @@ class ReadItemTool(Tool):
         data_part = f"\n\nData:\n{raw}" if (spec.chat_raw or here) and not spec.ai_summary and len(raw) <= _DATA_CAP else ""
         content = (
             f"{service.title_of(row)} — {spec.name} (id {row.id}, you can {'edit' if access == 'edit' else 'only read'} it)\n"
-            f"Today is {service.make_context(ctx.db, ctx.user, row.id, spec).now:%Y-%m-%d %A}. Log things on today, unless the user's own message names another day.\n\n{text}\n\n"
+            f"Today is {service.make_context(ctx.db, ctx.user, row.id, spec).today:%Y-%m-%d %A}. Log things on today, unless the user's own message names another day.\n\n{text}\n\n"
             f"Actions:\n" + ("\n".join(acts) or "(none)") + data_part
         )
         return ToolResult(content=content[:_READ_CAP], meta={"item": str(row.id), "kind": doc.kind})
