@@ -8,7 +8,7 @@ import { openedByAndroidApp } from "@/lib/appLaunch";
 import { useAuthStore } from "@/store/authStore";
 
 import { Frame, Main, Page, Tick, Words } from "./parts";
-import { planFor, thisDevice, whatIsLeft, type Screen } from "./plan";
+import { answeredHere, planFor, thisDevice, type Screen } from "./plan";
 import { AppStep, CalendarStep, HiStep, NotificationsStep, PasswordsStep, PhoneStep, PhotosStep, PictureStep } from "./steps";
 
 /** Long enough to see the tick draw, short enough not to wait for it. */
@@ -91,6 +91,8 @@ function Pages({ data }: { data: MySetup }) {
   const later = (k: Screen) => {
     if (k !== "phone") void joinApi.step(k, "skipped").then(keep, () => {});
     pass(k);
+    // Without the app there's nothing to back photos up with (planFor).
+    if (k === "app" && device === "android") pass("photos");
   };
 
   // Done on another device, or noticed by the server (the phone's backup was
@@ -110,8 +112,11 @@ function Pages({ data }: { data: MySetup }) {
     navigate("/today", { replace: true });
   };
 
-  const total = plan.length;
-  const behind = passed.size + (ticked ? 1 : 0);
+  // Coming back to it (from making the vault, or after the phone dropped the
+  // page), what they had already been through still counts.
+  const [before] = useState(() => (data.finished ? 0 : answeredHere(data.steps, device)));
+  const total = before + plan.length;
+  const behind = before + plan.filter((k) => passed.has(k) || k === ticked).length;
   const bar = { filled: behind, total };
   const aside =
     current || picture ? (
@@ -127,7 +132,12 @@ function Pages({ data }: { data: MySetup }) {
   if (picture) {
     return (
       <Frame {...bar} aside={aside}>
-        <PictureStep onNext={() => setPicture(false)} />
+        <PictureStep
+          onNext={() => {
+            setPicture(false);
+            navigate("/welcome", { replace: true }); // asked once, also after a reload
+          }}
+        />
       </Frame>
     );
   }
@@ -141,7 +151,6 @@ function Pages({ data }: { data: MySetup }) {
   }
 
   if (!current) {
-    const left = whatIsLeft(data.steps.filter((s) => passed.has(s.key) || s.state !== "todo"));
     const rest = data.steps.some((s) => s.state !== "done");
     return (
       <Frame {...bar}>
@@ -152,11 +161,9 @@ function Pages({ data }: { data: MySetup }) {
           actions={<Main onClick={() => void leave()}>Go to Promptly</Main>}
         >
           <Words>
-            {rest && left
-              ? `You can still do ${left} whenever you like. It’s waiting on your Today page.`
-              : rest
-                ? "What’s left is waiting on your Today page."
-                : "Your day, your messages and everyone here are one tap away."}
+            {rest
+              ? "What you left for later is waiting on your Today page, whenever you like."
+              : "Your day, your messages and everyone here are one tap away."}
           </Words>
         </Page>
       </Frame>

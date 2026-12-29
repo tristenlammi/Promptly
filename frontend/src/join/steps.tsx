@@ -508,7 +508,7 @@ export function NotificationsStep({ onDone, onLater, setup, device, inApp }: Ste
     </Page>
   );
 
-  if (!viaApp && !asking) {
+  if (!viaApp) {
     if (device === "iphone" && !inApp) {
       return cannot(
         "Notifications come with the icon",
@@ -524,10 +524,10 @@ export function NotificationsStep({ onDone, onLater, setup, device, inApp }: Ste
         </>
       );
     }
-    if (!push.supported || push.loading) {
+    if (!asking && (!push.supported || push.loading)) {
       return cannot("Not in this browser", "This browser can’t show notifications. Another one, or the app, can.");
     }
-    if (push.serverConfigured === false) {
+    if (!asking && push.serverConfigured === false) {
       return cannot("Notifications aren’t on yet", `Nobody here gets them so far. Ask ${hostName(setup)} about it.`);
     }
   }

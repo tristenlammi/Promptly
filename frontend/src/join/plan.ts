@@ -17,13 +17,23 @@ const ON_A_PHONE: StepKey[] = ["app", "photos"];
  * The pages to show on this device, in order. The first time round, what
  * hasn't been answered; when they come back to it later, what they put off
  * too. A computer offers the phone first, and leaves the phone's own steps
- * for it.
+ * for it. On Android it's the app that backs photos up: whoever put the app
+ * off isn't asked about photos until they come back to it.
  */
 export function planFor(steps: SetupStep[], device: Device, again: boolean): Screen[] {
-  const left = steps.filter((s) => s.state === "todo" || (again && s.state === "skipped")).map((s) => s.key);
+  const noApp = device === "android" && !again && steps.some((s) => s.key === "app" && s.state === "skipped");
+  const left = steps
+    .filter((s) => s.state === "todo" || (again && s.state === "skipped"))
+    .map((s) => s.key)
+    .filter((k) => !(noApp && k === "photos"));
   if (device !== "computer") return left;
   const phone = left.some((k) => ON_A_PHONE.includes(k));
   return [...(phone ? (["phone"] as const) : []), ...left.filter((k) => !ON_A_PHONE.includes(k))];
+}
+
+/** How many of this device's pages were answered before this one opened. */
+export function answeredHere(steps: SetupStep[], device: Device): number {
+  return steps.filter((s) => s.state !== "todo" && (device !== "computer" || !ON_A_PHONE.includes(s.key))).length;
 }
 
 const WORDS: Record<StepKey, string> = {

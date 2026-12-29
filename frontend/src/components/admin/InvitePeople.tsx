@@ -20,7 +20,7 @@ const KINDS: { kind: InviteKind; label: string; icon: typeof Smile; what: string
     kind: "child",
     label: "A child",
     icon: Baby,
-    what: "The assistant within limits: one model, so much a day, no making pictures. Study speaks to a child.",
+    what: "The assistant within limits: your default model, so much a day, no making pictures. Study speaks to a child.",
   },
   {
     kind: "guest",
@@ -29,6 +29,9 @@ const KINDS: { kind: InviteKind; label: string; icon: typeof Smile; what: string
     what: "Messages with everyone, and a little of the assistant. 5 GB of space.",
   },
 ];
+
+/** The list of users below stays near. */
+const FEW = 5;
 
 const STEP_WORDS: Record<string, string> = {
   app: "the app",
@@ -89,7 +92,9 @@ export function InvitePeople() {
   };
 
   // Joined and all done: they're simply in the list of users below.
-  const shown = invites.filter((i) => i.state !== "joined" || i.steps.some((s) => s.state !== "done"));
+  const current = invites.filter((i) => i.state !== "joined" || i.steps.some((s) => s.state !== "done"));
+  const [all, setAll] = useState(false);
+  const shown = all ? current : current.slice(0, FEW);
 
   return (
     <>
@@ -117,6 +122,17 @@ export function InvitePeople() {
             {shown.map((i) => (
               <InviteRow key={i.id} invite={i} onNewLink={() => void newLink(i)} onTakeBack={() => void takeBack(i)} />
             ))}
+            {current.length > shown.length && (
+              <li className="px-4 py-2">
+                <button
+                  type="button"
+                  onClick={() => setAll(true)}
+                  className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
+                >
+                  Show {current.length - shown.length} more
+                </button>
+              </li>
+            )}
           </ul>
         )}
       </section>

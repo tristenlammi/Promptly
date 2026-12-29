@@ -57,6 +57,13 @@ object Api {
         }
     }
 
+    /** An invite, or a computer's "carry on with your phone" code (`https://host/join#…`),
+     *  scanned here by mistake: the browser is where it belongs. Null for anything else. */
+    fun joinPage(raw: String): Uri? = Uri.parse(raw.trim()).takeIf {
+        it.scheme in setOf("http", "https") && !it.host.isNullOrEmpty() &&
+            it.path?.trimEnd('/') == "/join" && !it.fragment.isNullOrEmpty()
+    }
+
     fun deviceName(): String {
         val maker = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
         val model = Build.MODEL

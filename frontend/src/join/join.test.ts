@@ -1,9 +1,10 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { SetupStep, StepKey, StepState } from "@/api/invites";
 
 import { backToJoining, rememberJoining } from "./comeBack";
-import { planFor, reachOf, whatIsLeft } from "./plan";
+import { answeredHere, planFor, reachOf, whatIsLeft } from "./plan";
 import { forgetTicket, parseTicket, takeTicket } from "./ticket";
 
 const TOKEN = "abcdefghijklmnopqrstuvwxy2";
@@ -39,6 +40,9 @@ describe("the secret in an invite link", () => {
 
 describe("which pages", () => {
   it("on a phone: what hasn't been answered, in order", () => {
+    expect(planFor(steps({ app: "skipped" }), "android", false)[0]).toBe("notifications"); // no app: nothing to back up with
+    expect(planFor(steps({ app: "skipped" }), "iphone", false)[0]).toBe("photos");
+    expect(planFor(steps({ app: "skipped" }), "android", true).slice(0, 2)).toEqual(["app", "photos"]);
     expect(planFor(steps({ app: "done", photos: "skipped" }), "android", false)).toEqual([
       "notifications",
       "passwords",
@@ -57,6 +61,10 @@ describe("which pages", () => {
   it("on a computer: the phone first, and its own steps are left for it", () => {
     expect(planFor(steps({}), "computer", false)).toEqual(["phone", "notifications", "passwords", "calendar", "hi"]);
     expect(planFor(steps({ app: "done", photos: "done" }), "computer", false)[0]).toBe("notifications");
+  });
+  it("counts what was answered before, for the bar", () => {
+    const some = steps({ app: "done", photos: "skipped", notifications: "done" });
+    expect([answeredHere(some, "android"), answeredHere(some, "computer")]).toEqual([3, 1]);
   });
   it("says what's left in words", () => {
     expect(whatIsLeft(steps({ notifications: "done", passwords: "done", calendar: "done" }))).toBe(

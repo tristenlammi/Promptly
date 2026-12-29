@@ -23,4 +23,6 @@
   stroke-dashoffset: 40;
   animation: join-draw 360ms 180ms var(--ease-out) forwards;
 }
+/* Edge draws an eye of its own next to ours. */
+.join-screen input::-ms-reveal { display: none; }
 .join-bar > span { transition: transform 500ms var(--ease-out); }

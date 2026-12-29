@@ -837,15 +837,17 @@ function ActionMenu({
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
 
   useEffect(() => {
     if (!open) return;
     const trigger = triggerRef.current;
     if (trigger) {
       const rect = trigger.getBoundingClientRect();
+      // Low on the screen it opens upwards, or its last items are out of reach.
+      const low = rect.bottom > window.innerHeight / 2;
       setPos({
-        top: rect.bottom + 4,
+        ...(low ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
         right: window.innerWidth - rect.right,
       });
     }
@@ -892,7 +894,7 @@ function ActionMenu({
               "fixed z-50 min-w-[14rem] overflow-hidden rounded-card border shadow-lg",
               "border-[var(--border)] bg-[var(--surface)]"
             )}
-            style={{ top: pos.top, right: pos.right }}
+            style={pos}
           >
             <MenuItem
               icon={<KeyRound className="h-3.5 w-3.5" />}

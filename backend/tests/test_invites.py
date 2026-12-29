@@ -533,3 +533,34 @@ async def test_the_phone_code_dies_with_the_session_and_the_setup(client, db, ad
     assert r.status_code == 409
     # Someone who didn't join with an invite never gets one.
     assert (await client.post("/api/join/phone/start", headers=_auth(admin), json={"origin": ORIGIN})).status_code == 404
+
+
+async def test_what_the_assistant_can_say(client, db, admin):
+    """Who has joined and what's left, for an admin; their own, for anyone
+    else. Never a link, and never anybody else's to a member."""
+    from app.chat.tools.base import ToolContext
+    from app.chat.tools.family import offered
+    from app.chat.tools.registry import get_tool
+
+    tool = get_tool("family_setup")
+
+    async def say(user):
+        got = await tool.run(ToolContext(db=db, user=user, conversation_id=uuid.uuid4(), user_message_id=uuid.uuid4()), {})
+        return got.content
+
+    _, secret = await _invite(client, admin, name="Kim", kind="child")
+    sam = await _sam(client, db, admin)
+    await client.post("/api/join/setup", headers=_auth(sam), json={"key": "calendar", "state": "done"})
+    await db.refresh(sam)
+
+    said = await say(admin)
+    assert "Kim (child): hasn't joined yet" in said
+    assert "Sam (adult): joined" in said and "Done: their calendar" in said and "photo backup" in said
+    assert "/join" not in said and secret not in said
+
+    own = await say(sam)
+    assert "Left: the app on their phone" in own and "Kim" not in own and "Admin" not in own
+
+    other = await _person(db, "Bo")
+    assert offered(admin) and offered(sam) and not offered(other)
+    assert "Kim" not in await say(other)

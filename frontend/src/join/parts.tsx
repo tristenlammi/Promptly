@@ -123,7 +123,7 @@ export function Tick() {
   );
 }
 
-const TALL = "min-h-[3.25rem] w-full rounded-2xl text-[1.0625rem]";
+const TALL = "min-h-[3.25rem] w-full rounded-2xl !text-[1.0625rem]";
 
 export function Main({
   children,
