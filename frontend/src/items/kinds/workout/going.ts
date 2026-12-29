@@ -15,7 +15,7 @@ export function strength(h: Session, ex: Exercise, s: Settings): number {
 
 export interface Lift {
   ex: Exercise;
-  /** One number per session since then, oldest first. */
+  /** One number per session since then, oldest first: the same weeks as `say`. */
   line: number[];
   /** Heaviest of the last sessions against the first ones, in kg (or reps). */
   by: number;
@@ -54,7 +54,7 @@ export function lifts(data: WorkoutData, ctx: Ctx, most = 5, today = todayISO())
     const reps = ex.log !== "weight_reps";
     const say = by > 0.01 && grew > 0 ? `+${reps ? plural(by, "rep") : fmtW(by, s)}` : flat ? "about the same" : grew > 0 ? "more reps" : by < -0.01 ? `${reps ? plural(-by, "rep") : fmtW(-by, s)} less` : "fewer reps";
     const last = list[list.length - 1].we.sets.filter(isHard).sort((x, y) => (y.kg ?? 0) - (x.kg ?? 0) || (y.reps ?? 0) - (x.reps ?? 0))[0];
-    rows.push({ ex, line: list.slice(-14).map(drawn), by, say, now: reps ? plural(last.reps ?? 0, "rep") : `${fmtW(last.kg ?? 0, s)} × ${last.reps ?? 0}`, up: !flat && grew > 0, down: !flat && grew < 0, n: list.length + (ex.compound ? 100 : 0), first: list[0].workout.date });
+    rows.push({ ex, line: list.map(drawn), by, say, now: reps ? plural(last.reps ?? 0, "rep") : `${fmtW(last.kg ?? 0, s)} × ${last.reps ?? 0}`, up: !flat && grew > 0, down: !flat && grew < 0, n: list.length + (ex.compound ? 100 : 0), first: list[0].workout.date });
   }
   rows.sort((x, y) => y.n - x.n || y.line.length - x.line.length);
   const list = rows.slice(0, most);
