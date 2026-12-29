@@ -3,6 +3,8 @@ import { Mic, Square, Volume2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { studyApi, type VoiceSupport } from "@/api/study";
+import { Button } from "@/components/shared/Button";
+import { IconButton } from "@/components/shared/IconButton";
 import { useDictation } from "@/hooks/useDictation";
 import { useTextToSpeech } from "@/hooks/useTextToSpeech";
 import { cn } from "@/utils/cn";
@@ -44,7 +46,7 @@ export function writeListenPref(on: boolean): void {
  * The read-aloud button. ``text`` is what it says; when ``auto`` is on, a new
  * ``speakKey`` (a new step) is read without being asked.
  */
-export function ReadAloud({ text, speakKey, auto, className }: { text: string; speakKey: string; auto: boolean; className?: string }) {
+export function ReadAloud({ text, speakKey, auto, label }: { text: string; speakKey: string; auto: boolean; /** Words on the button; without them it is a small round one. */ label?: string }) {
   const tts = useTextToSpeech();
   const latest = useRef({ text, tts });
   latest.current = { text, tts };
@@ -55,36 +57,31 @@ export function ReadAloud({ text, speakKey, auto, className }: { text: string; s
     if (auto && say) void t.speak(say);
     return () => latest.current.tts.stop();
     // Only when the step (or the setting) changes, not on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [speakKey, auto]);
   if (!tts.supported || !text) return null;
   const on = tts.speaking || tts.loading;
-  return (
-    <button
-      type="button"
-      onClick={() => (on ? tts.stop() : void tts.speak(text))}
-      aria-pressed={on}
-      aria-label={on ? "Stop reading" : "Read this aloud"}
-      title={on ? "Stop reading" : "Read this aloud"}
-      data-testid="study-read-aloud"
-      className={cn(
-        "flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-        on ? "bg-[var(--st-soft)] text-[var(--st-accent-text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]",
-        className
-      )}
-    >
-      {on ? <Square className="h-4 w-4" aria-hidden /> : <Volume2 className="h-5 w-5" aria-hidden />}
-    </button>
-  );
+  const press = () => (on ? tts.stop() : void tts.speak(text));
+  if (label)
+    return (
+      <Button leftIcon={on ? <Square className="h-3.5 w-3.5 fill-current" /> : <Volume2 className="h-4 w-4" />} onClick={press} data-testid="study-read-aloud">
+        {on ? "Stop" : label}
+      </Button>
+    );
+  return <IconButton label={on ? "Stop reading" : "Read this aloud"} icon={on ? Square : Volume2} active={on} onClick={press} data-testid="study-read-aloud" />;
 }
 
-/** The mic on a written answer: tap, speak, tap again; the words are added. */
+/** The mic in an answer box: tap, speak, tap again; the words are added. */
 export function DictateButton({ onText, disabled }: { onText: (spoken: string) => void; disabled?: boolean }) {
   const d = useDictation({ onFinal: onText });
   if (!d.supported) return null;
   const working = d.status === "transcribing";
   return (
-    <span className="flex items-center gap-2">
+    <>
+      {(d.error || working) && (
+        <span role={d.error ? "alert" : "status"} className="mr-auto self-center text-sm text-[var(--text-muted)]">
+          {d.error || "Writing it down…"}
+        </span>
+      )}
       <button
         type="button"
         onClick={d.toggle}
@@ -92,19 +89,10 @@ export function DictateButton({ onText, disabled }: { onText: (spoken: string) =
         aria-pressed={d.isRecording}
         aria-label={d.isRecording ? "Stop and add what you said" : "Speak your answer"}
         data-testid="study-dictate"
-        className={cn(
-          "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60",
-          d.isRecording ? "border-[var(--st-bad)] bg-[var(--st-bad-bg)] text-[var(--st-bad)]" : "border-[var(--border)] text-[var(--text)] hover:border-[var(--highlight)]"
-        )}
+        className={cn("ui-ib", d.isRecording && "!bg-[var(--accent)] !text-[var(--on-accent)]")}
       >
-        {d.isRecording ? <Square className="h-3.5 w-3.5" aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}
-        {d.isRecording ? "Stop" : working ? "Writing it down…" : "Speak"}
+        {d.isRecording ? <Square className="h-4 w-4 fill-current" aria-hidden /> : <Mic className="h-5 w-5" aria-hidden />}
       </button>
-      {d.error && (
-        <span role="alert" className="text-xs text-[var(--st-bad)]">
-          {d.error}
-        </span>
-      )}
-    </span>
+    </>
   );
 }

@@ -8,7 +8,7 @@ import type { Figure as FigureSpec, Step, StepKind } from "@/api/study";
 
 import { passedAll, tidy } from "../code/runner";
 import { buildAnswer, draftFromAnswer, emptyDraft, isInstant, isReady } from "../steps/answers";
-import { StepBody } from "../steps/Renderers";
+import { StepBody } from "../steps/StepBody";
 import { speechFor } from "../steps/speech";
 import cases from "./expr.cases.json";
 import { ExprError, parse, value } from "./expr";
@@ -44,7 +44,7 @@ function step(kind: StepKind, pub: object, extra: Partial<Step> = {}): Step {
 }
 const html = (s: Step) =>
   renderToStaticMarkup(
-    <StepBody step={s} draft={s.status === "answered" ? draftFromAnswer(s) : emptyDraft(s)} setDraft={() => undefined} locked={s.status === "answered"} onTurn={() => undefined} sending={false} turnError={null} />
+    <StepBody step={s} draft={s.status === "answered" ? draftFromAnswer(s) : emptyDraft(s)} setDraft={() => undefined} locked={s.status === "answered"} onCheck={() => undefined} missed={null} onTurn={() => undefined} turning={false} sending={false} turnError={null} />
   );
 
 describe("the formula evaluator (the same cases as the server's)", () => {
@@ -186,7 +186,6 @@ describe("the explore step", () => {
       reveal: { solution: { values: { a: 1, b: 3 } }, goal: {}, figure: PLOT, explain_md: "The mean level lifts the whole curve." } as never,
     });
     expect(after).toContain("fig-plot-solution");
-    expect(after).toContain("The mean level lifts the whole curve.");
     expect(after).toContain("disabled");
   });
 

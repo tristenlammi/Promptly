@@ -3,19 +3,22 @@
 * Mastery: what one answer does, the gate, hints, confidence, test-out,
   and a recall that slips.
 * What is taught next: prerequisites, staying on a concept, gaps first,
-  the step kind that follows what just happened.
+  what the small lesson gives after what just happened.
 * Gaps: when one is called for, and the caps.
-* Placement: the search, and what it marks as known.
+* Time: what fits in five minutes, and when to stop.
 * Step kinds: every kind builds from a valid raw step, hides its answer,
   and the ones with a right answer grade it here.
 """
 from __future__ import annotations
+
+from dataclasses import replace
 
 import pytest
 
 from app.study import rules, steps
 from app.study.rules import ConceptState as C
 from app.study.rules import Evidence as E
+from app.study.rules import Item as I
 from tests.study_kit import answer_for, raw_step
 
 
@@ -82,14 +85,6 @@ def test_one_slip_on_recall_keeps_it_mastered_two_send_it_back():
     assert c.state == "learning" and c.production_ok == 0
 
 
-def test_compressed_entry_needs_one_answer_in_their_own_words():
-    # Placement left it "likely known": mastery 0.6 and one piece of evidence.
-    c = C("a", 1, mastery=rules.LIKELY_MASTERY, evidence_count=1)
-    assert rules.choose_kind(c, []) [0] in rules.PRODUCTION
-    rules.apply_evidence(c, ev("explain_back"))
-    assert c.state == "mastered"
-
-
 # -------------------------------------------------------------- what's next
 
 
@@ -121,37 +116,115 @@ def test_a_ready_gap_concept_comes_first():
     assert rules.pick_concept(cs, focus="b").id == "g"
 
 
-def test_step_kinds_follow_what_just_happened():
-    c = C("a", 1, nature="principle")
-    assert rules.choose_kind(c, []) == ("explain", "plain")
-    assert rules.choose_kind(c, [("explain", None)])[0] == "predict"
-    assert rules.choose_kind(c, [("explain", None), ("predict", "correct")])[0] == "explain_back"
-    # A miss: explained again another way, then a recognition step not used yet.
-    again = [("explain", None), ("predict", "wrong")]
-    assert rules.choose_kind(c, again) == ("explain", "analogy")
-    assert rules.choose_kind(c, again + [("explain", None)])[0] == "mcq"
-    # A partial answer in their own words: the same.
-    assert rules.choose_kind(c, [("explain", None), ("predict", "correct"), ("explain_back", "partial")])[0] == "explain"
-
-
-def test_production_kinds_rotate_and_never_repeat_back_to_back():
-    c = C("a", 1, nature="skill")
-    hist = [("explain", None), ("mcq", "correct")]
-    seen = []
-    for _ in range(6):
-        k, _a = rules.choose_kind(c, hist)
-        seen.append(k)
-        hist.append((k, "correct"))
-    assert seen[:4] == list(rules.PRODUCTION_FOR["skill"])
-    assert all(a != b for a, b in zip(seen, seen[1:]))
-
-
 def test_recall_comes_every_few_graded_steps_and_picks_the_oldest():
     cs = [C("a", 1, state="mastered", last_seen=5), C("b", 2, state="known", last_seen=1), C("c", 3, state="learning")]
     assert rules.recall_due(3, 3, cs, "c") is None
     assert rules.recall_due(4, rules.RECALL_EVERY, cs, "c").id == "b"
     assert rules.recall_due(4, 4, [cs[2]], "c") is None
-    assert rules.recall_kind(cs[0], [("mcq", "correct")]) in ("match_pairs", "order_steps")
+
+
+LESSON = [
+    I("o", "predict", "open"), I("e", "explain", "explain"), I("w1", "explain", "way"), I("w2", "explain", "way"),
+    I("c1", "mcq", "check"), I("c2", "mcq", "check"), I("c3", "number", "check"), I("c4", "explain_back", "check"), I("h", "scenario", "hard"),
+]
+
+
+def play(c, outcomes, items=LESSON, **kw):
+    """The ids given one after the other, answered with ``outcomes``."""
+    items, done, recent, out = list(items), [], [], []
+    for outcome in outcomes:
+        i = rules.next_item(items, c, done, recent, **kw)
+        if i is None:
+            break
+        out.append(i.id)
+        items = [replace(x, used=x.used or x.id == i.id) for x in items]
+        if i.kind != "explain":
+            rules.apply_evidence(c, ev(i.kind, outcome, before=i.use == "open"))
+            recent.append(i.kind)
+        done.append(rules.Done(i.kind, i.use, None if i.kind == "explain" else outcome))
+    return out
+
+
+def test_a_small_lesson_starts_with_trying_something():
+    ids = play(C("a", 1), ["correct"] * 4)
+    assert ids[:2] == ["o", "e"]  # tried first, told second
+    assert ids[2] in ("c3", "c4")  # and then something they make themselves
+
+
+def test_a_miss_is_followed_by_another_way_and_never_the_same_one():
+    ids = play(C("a", 1), ["wrong"] * 8)
+    assert ids[:2] == ["o", "e"] and ids[3] == "w1" and ids[5] == "w2"
+    assert len(set(ids)) == len(ids)
+
+
+def test_the_same_kind_of_question_never_comes_twice_in_a_row_when_there_is_another():
+    ids = play(C("a", 1), ["partial"] * 9)
+    kinds = [next(x.kind for x in LESSON if x.id == i) for i in ids]
+    assert all(a != b for a, b in zip(kinds, kinds[1:]) if a != "explain")
+
+
+def test_a_fast_learner_skips_the_telling_and_goes_to_the_hard_one():
+    assert play(C("a", 1), ["correct"] * 2, pace=1)[1] == "h"
+    assert play(C("a", 1), ["wrong"] * 2, pace=1)[1] == "e"  # unless the first try missed
+
+
+def test_a_child_is_never_asked_to_write_when_there_is_another_way():
+    ids = play(C("a", 1), ["correct"] * 5, child=True)
+    assert "c4" not in ids
+
+
+def test_what_is_already_known_is_asked_not_told():
+    c = C("a", 1, mastery=rules.COMPRESS_AT, evidence_count=1)
+    first = rules.next_item(LESSON, c, [])
+    assert first.kind in rules.PRODUCTION
+    assert rules.apply_evidence(c, ev(first.kind)).state == "mastered"
+
+
+def test_a_miss_before_anything_was_explained_is_no_evidence():
+    c = rules.apply_evidence(C("a", 1), ev("predict", "wrong", before=True, confidence=3))
+    assert (c.mastery, c.evidence_count, c.state) == (0.0, 0, "learning")
+    assert rules.apply_evidence(c, ev("predict", before=True)).mastery > 0
+
+
+def test_asking_for_another_way_or_a_harder_one_is_answered_at_once():
+    c = C("a", 1, state="learning")
+    done = [rules.Done("predict", "open", "correct"), rules.Done("explain", "explain")]
+    left = [replace(x, used=x.id in ("o", "e")) for x in LESSON]
+    assert rules.next_item(left, c, done, want="way").id == "w1" and rules.next_item(left, c, done, want="hard").id == "h"
+
+
+def test_showing_you_know_it_gets_one_question_you_have_to_work_for():
+    assert rules.test_out_item(LESSON).id == "h"
+    assert rules.test_out_item([I("a", "mcq", "check"), I("b", "number", "check"), I("h", "mcq", "hard")]).id == "b"
+    assert rules.test_out_item([]) is None
+
+
+def test_reviews_ask_something_new_and_never_something_for_the_hands():
+    used = [replace(x, used=x.id == "c1") for x in LESSON]
+    assert rules.review_item(used, "mcq").kind != "mcq"
+    assert rules.review_item([I("a", "do_it", "check")], None) is None
+    assert rules.review_item([replace(x, used=True) for x in LESSON], "mcq") is not None  # rather an old one than none
+    assert rules.review_item(LESSON, None, child=True).kind not in rules.WRITING
+
+
+def test_something_for_the_hands_takes_three_goes():
+    c = C("a", 1, nature="physical")
+    for _ in range(2):
+        rules.apply_evidence(c, ev("do_it"))
+    assert c.state == "learning"
+    for _ in range(2):
+        rules.apply_evidence(c, ev("do_it"))
+    assert c.state == "mastered"
+
+
+def test_time_decides_how_long_a_lesson_is():
+    assert rules.reviews_that_fit(5, 0) == 0 and rules.reviews_that_fit(5, 1) == 1
+    assert rules.reviews_that_fit(5, 40) == 3 and rules.reviews_that_fit(20, 40) == 12
+    assert not rules.time_is_up(5, 290, almost=False) and rules.time_is_up(5, 300, almost=False)
+    assert not rules.time_is_up(5, 330, almost=True) and rules.time_is_up(5, 380, almost=True)
+    assert rules.minutes_left(5, 0) == 5 and rules.minutes_left(5, 290) == 1 and rules.minutes_left(5, 400) == 0
+    # A page left open over lunch isn't an hour of lesson.
+    assert rules.seconds_of("mcq", 3600) < 70 and rules.seconds_of("mcq", 1) >= 10
 
 
 def test_parking():
@@ -181,46 +254,6 @@ def test_gap_caps_and_duplicates():
     assert not rules.gap_allowed(title="Gravity", **{**ok, "target_is_gap": True}).ok
 
 
-# ---------------------------------------------------------------- placement
-
-
-def run_placement(n, knows_up_to):
-    p = rules.Placement(n=n)
-    while (i := p.next_probe()) is not None:
-        p.record(i, i <= knows_up_to)
-    return p
-
-
-@pytest.mark.parametrize("knows", [-1, 0, 2, 3, 6])
-def test_placement_finds_the_frontier_in_a_few_questions(knows):
-    p = run_placement(7, knows)
-    assert p.frontier == knows and len(p.asked) <= 3
-    assert rules.Placement.from_json(p.to_json()).frontier == knows
-
-
-def test_placement_result_marks_known_and_likely():
-    cs = [C(str(i), float(i)) for i in range(1, 11)]
-    probes = rules.pick_probes(cs, want=4)
-    assert probes == ["1", "4", "7", "10"]
-    p = run_placement(4, 1)  # knows up to the probe on concept 4
-    res = rules.placement_result(cs, probes, p)
-    assert set(res) == {"1", "2", "3", "4"}
-    assert res["4"] == (rules.KNOWN_MASTERY, "known") and res["2"] == (rules.LIKELY_MASTERY, "new")
-    assert rules.placement_result(cs, probes, run_placement(4, -1)) == {}
-
-
-def test_a_probe_answered_wrong_is_not_marked_even_before_the_frontier():
-    cs = [C(str(i), float(i)) for i in range(1, 8)]
-    probes = [c.id for c in cs]
-    p = rules.Placement(n=7)
-    p.record(3, True)
-    p.record(5, True)
-    p.record(6, False)
-    p.asked[1] = False  # a miss recorded early (not how the search runs, but safe)
-    res = rules.placement_result(cs, probes, p)
-    assert "2" not in res and "7" not in res and res["6"][1] == "known"
-
-
 # --------------------------------------------------------------- step kinds
 
 
@@ -242,8 +275,8 @@ def test_every_kind_builds_and_keeps_its_answer_out_of_the_public_part(kind):
     text = str(pub)
     for secret in ("correct", "error_id", "rubric", "model_answer", "misconception", "hints", "pairs", "'order'"):
         assert secret not in text, (kind, secret)
-    if kind != "explain":
-        assert "hints" in payload["key"]
+    if kind not in ("explain", "do_it", "teach_student"):
+        assert payload["key"]["hints"]
         assert "hints" not in steps.reveal_view(kind, payload)
 
 
@@ -257,6 +290,8 @@ def test_kinds_with_a_right_answer_are_graded_here(kind):
     good = steps.grade_local(kind, st.payload, steps.check_answer(kind, st.payload, answer_for(st, "good")))
     bad = steps.grade_local(kind, st.payload, steps.check_answer(kind, st.payload, answer_for(st, "bad")))
     assert good["outcome"] == "correct" and bad["outcome"] in ("wrong", "partial")
+    if kind == "do_it":
+        return  # nothing to not know: they say how it went
     dunno = steps.grade_local(kind, st.payload, steps.check_answer(kind, st.payload, {"dont_know": True}))
     assert dunno["outcome"] == "wrong"
 
@@ -351,18 +386,6 @@ def test_sources_cited_must_exist():
     assert p["public"]["sources"] == [1, 2]
 
 
-def test_placement_state_survives_being_saved_at_every_point():
-    # Saved and loaded after each answer (as the engine does), all wrong.
-    p = rules.Placement(n=6)
-    asked = []
-    while (i := p.next_probe()) is not None:
-        asked.append(i)
-        p.record(i, False)
-        p = rules.Placement.from_json(p.to_json())
-        assert len(asked) < 10
-    assert asked == [2, 0] and p.frontier == -1
-
-
 # ---- Reading a model's answer --------------------------------------------------
 
 
@@ -432,28 +455,3 @@ def test_half_the_points_made_is_never_graded_wrong():
     g = steps.clean_written_grade({"outcome": "wrong", "met": [0, 2], "feedback": "ok"}, rubric)
     assert g["outcome"] == "partial"
     assert steps.clean_written_grade({"outcome": "wrong", "met": [0], "feedback": "ok"}, rubric)["outcome"] == "wrong"
-
-
-def test_placement_confirms_below_where_the_search_ended():
-    p = rules.Placement(n=10, confirm=rules.PLACEMENT_CONFIRM)
-    asked = []
-    while (i := p.next_probe()) is not None:
-        asked.append(i)
-        p.record(i, i <= 6)
-        p = rules.Placement.from_json(p.to_json())
-    # The search (4, 7, 5, 6), then the two nearest unasked below the frontier.
-    assert asked == [4, 7, 5, 6, 3, 2] and p.frontier == 6 and p.confirmed == 2
-
-
-def test_a_missed_confirming_question_keeps_that_idea_in_the_course():
-    cs = [C(str(i), float(i)) for i in range(1, 8)]
-    probes = [c.id for c in cs]
-    p = rules.Placement(n=7, confirm=2)
-    while (i := p.next_probe()) is not None:
-        p.record(i, i in (3, 5, 4))  # the search (3, 5, 6) ends knowing up to probe 5; then 4 right, 2 missed
-    res = rules.placement_result(cs, probes, p)
-    assert p.frontier == 5 and "3" not in res and res["5"][1] == "known" and res["6"][1] == "known" and res["2"][1] == "new"
-
-
-def test_a_long_course_gets_more_probes():
-    assert rules.probe_count(7) == 7 and rules.probe_count(28) == 7 and rules.probe_count(41) == 10 and rules.probe_count(200) == 11

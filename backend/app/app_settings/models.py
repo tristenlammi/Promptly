@@ -347,6 +347,14 @@ class AppSettings(Base):
         nullable=True,
     )
     study_model_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # 0620: a second model for marking and looking again. NULL = the one above
+    # does everything.
+    study_mark_provider_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("model_providers.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    study_mark_model_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # Describing photos (PH-2, 0217): the model that writes each photo's
     # sentence and tags for the people who turned it on. A cloud model only
@@ -482,6 +490,11 @@ class AppSettings(Base):
     def study_configured(self) -> bool:
         """True when the admin has designated a model for the Study app."""
         return bool(self.study_provider_id and self.study_model_id)
+
+    @property
+    def study_mark_configured(self) -> bool:
+        """True when marking in Study has a model of its own."""
+        return bool(self.study_mark_provider_id and self.study_mark_model_id)
 
     @property
     def photos_vision_configured(self) -> bool:

@@ -42,6 +42,8 @@ def _kept(n: Notification, actor: User | None) -> live.Line:
     data = n.data or {}
     do = settle.buttons_of(n)
     app = data.get("app") or APP.get(n.category, "server")
+    if "dose_taken" in do:
+        app = "health"
     if "habit_done" in do or "habit_join" in do:
         app = "habits"
     kind = data.get("kind") or n.category
@@ -91,7 +93,11 @@ async def collect(db: AsyncSession, user: User) -> dict[str, Any]:
         await db.execute(update(Notification).where(Notification.id.in_(done)).values(dealt_at=func.now()))
     marks = dict((await db.execute(select(BellMark.key, BellMark.upto).where(BellMark.user_id == user.id))).all())
     all_: list[live.Line] = [_kept(n, a) for n, a in rows if n.id not in done]
+    # The doses of today with a line of their own (and buttons) aren't said twice.
+    doses = sum(1 for x in all_ if "dose_taken" in dict(x["do"]))
     for line in await live.lines(db, user, prefs):
+        if line["kind"] == "med" and doses >= int(line.get("n") or 1):
+            continue
         line["at"] = _when(line["at"])
         upto = marks.get(line["key"])
         line["read"] = bool(line.get("quiet")) or (upto is not None and upto >= line["at"])

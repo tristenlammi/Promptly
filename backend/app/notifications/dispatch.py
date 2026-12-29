@@ -873,6 +873,9 @@ def _about(category: str, payload: PushPayload) -> tuple[str | None, list[list[s
         return f"task:{first['task_done']}"[:200], do
     if "habit_done" in first:
         return "habit:" + "|".join(first["habit_done"].split("|")[:2])[:190], do
+    if "dose_taken" in first:
+        # A medicine's second nudge takes the place of its first.
+        return f"dose:{first['dose_taken']}"[:200], do
     return (payload.tag or "")[:200] or None, do
 
 

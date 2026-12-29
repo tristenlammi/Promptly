@@ -267,6 +267,10 @@ class AppSettingsResponse(BaseModel):
     study_provider_id: uuid.UUID | None = None
     study_model_id: str | None = None
     study_configured: bool = False
+    # Marking and looking again; null = the one above does everything.
+    study_mark_provider_id: uuid.UUID | None = None
+    study_mark_model_id: str | None = None
+    study_mark_configured: bool = False
 
     # ----- Photos vision (PH-2) -----
     photos_vision_provider_id: uuid.UUID | None = None
@@ -389,6 +393,8 @@ class AppSettingsUpdate(BaseModel):
     # Same paired semantics. Favor a strong model: it plans courses and grades.
     study_provider_id: uuid.UUID | None = None
     study_model_id: str | None = Field(default=None, max_length=255)
+    study_mark_provider_id: uuid.UUID | None = None
+    study_mark_model_id: str | None = Field(default=None, max_length=255)
 
     # ----- Photos vision (PH-2) -----
     # Same paired semantics; the limit is photos a cloud model may describe

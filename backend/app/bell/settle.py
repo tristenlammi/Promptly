@@ -44,11 +44,13 @@ async def settled(db: AsyncSession, user: User, rows: list[Notification]) -> set
     want: dict[str, list[tuple[Notification, str]]] = defaultdict(list)
     for n in left:
         do = buttons_of(n)
-        for action in ("task_done", "habit_done", "cal_going", "ws_join", "habit_join"):
+        for action in ("task_done", "habit_done", "dose_taken", "cal_going", "ws_join", "habit_join"):
             if action in do:
                 want[action].append((n, do[action]))
     if want["task_done"] or want["habit_done"]:
         out |= await _items(db, want["task_done"], want["habit_done"])
+    if want["dose_taken"]:
+        out |= await _doses(db, want["dose_taken"])
     if want["cal_going"]:
         out |= await _events(db, user, want["cal_going"])
     if want["ws_join"]:
@@ -82,6 +84,25 @@ async def _items(db: AsyncSession, tasks: list[tuple[Notification, str]], habits
         fid, hid, day = (target.split("|") + ["", ""])[:3]
         try:
             open_ = fid in docs and still_wanted(docs[fid], hid, day)
+        except (ValueError, KeyError, TypeError):
+            open_ = False
+        if not open_:
+            out.add(n.id)
+    return out
+
+
+async def _doses(db: AsyncSession, rows: list[tuple[Notification, str]]) -> set[uuid.UUID]:
+    """Marked in Health, not on the plan any more, or from before yesterday."""
+    from app.items.kinds.health.reminders import still_wanted
+    from app.items.models import ItemDocument
+
+    ids = {i for _, t in rows if (i := _uuid(t.split("|")[0]))}
+    docs: dict[str, Any] = {str(d.file_id): d.data or {} for d in (await db.execute(select(ItemDocument).where(ItemDocument.file_id.in_(ids)))).scalars()}
+    out = set()
+    for n, target in rows:
+        fid, mid, day, slot = (target.split("|") + ["", "", ""])[:4]
+        try:
+            open_ = fid in docs and still_wanted(docs[fid], mid, day, slot)
         except (ValueError, KeyError, TypeError):
             open_ = False
         if not open_:

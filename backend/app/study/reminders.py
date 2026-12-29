@@ -2,7 +2,7 @@
 only when there is something to do and they haven't studied yet today.
 
 Off unless turned on (``user.settings.study.remind = {"on", "time"}``). It
-goes out as an ``item_reminder`` (the "Reminders" switch in Account →
+goes out as an ``item_reminder`` (the "Reminders" switch in Settings,
 Notifications, and each device's own switch, apply to it like any other).
 The day is claimed with one atomic write before sending, so a restart or an
 overlapping pass never sends twice. Run by the arq worker
@@ -24,7 +24,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
-from app.study import rules, service
+from app.study import base, rules, service
 from app.study.models import StudyDay, StudySession, StudySubject
 
 logger = logging.getLogger("promptly.study")
@@ -98,7 +98,7 @@ async def what_to_do(db: AsyncSession, user: User, now: datetime) -> dict[str, A
     subject = open_lesson or recent
     lesson = None
     if subject is not None:
-        nxt = rules.pick_concept([service._state(c) for c in await service.concepts_of(db, subject.id)])
+        nxt = rules.pick_concept([base.state_of(c) for c in await service.concepts_of(db, subject.id)])
         title = None
         if nxt is not None:
             from app.study.models import StudyConcept
@@ -141,7 +141,7 @@ async def send_due(db: AsyncSession, now: datetime | None = None) -> int:
             if not await _claim(db, u.id, day):
                 continue
             await dispatch.notify_user(
-                user_id=u.id, category="item_reminder", title=msg["title"], body=msg["body"], url=msg["url"], tag=f"study:{day}",
+                user_id=u.id, category="item_reminder", title=msg["title"], body=msg["body"], url=msg["url"], tag=f"study:{day}", extra={"app": "study"},
             )
             sent += 1
         except Exception:  # noqa: BLE001 — one person's nudge mustn't stop the rest

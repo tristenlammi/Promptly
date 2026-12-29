@@ -463,7 +463,7 @@ async def trends_endpoint(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict:
-    """Weight (this file's weigh-ins + the owner's Body & Health item), the
+    """Weight (this file's weigh-ins + the owner's Health item), the
     smoothed trend and the adaptive TDEE — for the Trends tab."""
     from datetime import timedelta
 
