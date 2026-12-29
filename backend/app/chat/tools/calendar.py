@@ -534,7 +534,11 @@ class CalendarAddEventTool(Tool):
         guests = f" Invited: {', '.join(str(a) for a in args.get('guests') or [])}." if f.guests else ""
         return ToolResult(
             content=f"Added “{ev.title}” — {when}.{guests} (event_id {ev.id})",
-            meta={"url": f"/calendar?event={ev.id}", "summary": f"Added {ev.title}"},
+            meta={
+                "url": f"/calendar?event={ev.id}", "summary": f"Added {ev.title}", "event": str(ev.id),
+                # Guests have been told already: that's not undone by a tap.
+                **({} if f.guests else {"undo": {"event": str(ev.id)}}),
+            },
         )
 
 
