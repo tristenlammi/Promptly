@@ -546,8 +546,8 @@ class PostToRoomTool(Tool):
     max_per_turn = 3
     timeout_seconds = 20.0
     description = (
-        "Send a message as the user in a room of theirs ('general', 'Family/general'). It goes at once and everyone there "
-        "sees it: only what they asked to say, in their words. For one person use tell_person. You can't read Rooms."
+        "Send a message as the user in a room of theirs ('general', 'Family/general'). Everyone there sees it, and the "
+        "user is asked first: only what they asked to say, in their words. For one person use tell_person. You can't read Rooms."
     )
     area = "messages"
     words = (
@@ -565,9 +565,13 @@ class PostToRoomTool(Tool):
     }
 
     async def settle(self, ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
-        """A person by name → their username."""
+        """A person by name → their username; a room → its full name."""
         if not str(args.get("to") or "").strip():
-            return args
+            if not str(args.get("room") or "").strip():
+                raise ToolError("Say which room, or who to message.")
+            room = await _find_room(ctx, str(args["room"]))
+            label = next((lab for r, lab, _s, _p in await _labelled_rooms(ctx) if r.id == room.id), room.name)
+            return {**args, "room": label or args["room"]}
         from app.chat.tools import who
 
         return {**args, "to": (await who.account(ctx, args["to"])).username}
@@ -577,19 +581,19 @@ class PostToRoomTool(Tool):
 
         from app.rooms import router as rooms_router
 
-        from app.chat.tools.base import guard_write
+        from app.chat.tools.base import guard_send
 
-        guard_write(ctx, "posting")
         body = str(args.get("message") or "").strip()
         if not body:
             raise ToolError("The message is empty.")
+        guard_send(ctx)
         to = str(args.get("to") or "").strip().lstrip("@")
         ref = str(args.get("room") or "").strip()
         try:
             if to:
                 from app.chat.tools import who
 
-                other = await who.account(ctx, to, sending=True)
+                other = await who.account(ctx, to)
                 dm = await rooms_router.open_dm(rooms_router.DmIn(user_ids=[other.id]), db=ctx.db, user=ctx.user)
                 room_id, label = uuid.UUID(dm["id"]), f"your DM with @{other.username}"
             elif ref:

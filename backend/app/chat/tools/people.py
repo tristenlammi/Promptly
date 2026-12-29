@@ -14,7 +14,7 @@ import uuid
 from typing import Any
 
 from app.chat.tools import who
-from app.chat.tools.base import Tool, ToolContext, ToolError, ToolResult, guard_write
+from app.chat.tools.base import Tool, ToolContext, ToolError, ToolResult, guard_send
 
 
 class TellPersonTool(Tool):
@@ -30,7 +30,8 @@ class TellPersonTool(Tool):
     )
     brings = ("find_person",)
     description = (
-        "Tell one person something for the user: a message in Rooms when they're on this Promptly (sent at once), else an "
+        "Tell one person something for the user: a message in Rooms when they're on this Promptly (the user is asked first, so "
+        "don't ask yourself), else an "
         "email for the user to check and send. `who` is how the user calls them; you don't need to look them up first. "
         "Only what they asked to say, written as the user would. One call each for several people."
     )
@@ -54,12 +55,11 @@ class TellPersonTool(Tool):
         body = str(args.get("message") or "").strip()[:8000]
         if not body:
             raise ToolError("What should the message say?")
-        # Held for a yes, the question names the person; else it's sent at once.
-        person = await who.one(ctx, args.get("who"), sending=not (ctx.turn or {}).get("untrusted"))
+        person = await who.one(ctx, args.get("who"))
         if person.user is None:
             # Nothing is sent: the user checks it and presses Send in Mail.
             return await self._otherwise(ctx, person, body)
-        guard_write(ctx, "sending a message")
+        guard_send(ctx)
         from app.rooms import router as rooms_router
 
         try:

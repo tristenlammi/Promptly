@@ -186,6 +186,7 @@ async def test_the_browsers_chat_never_sees_contacts(db, family):
 
 async def test_telling_someone_the_way_they_can_be_reached(db, family):
     tool, ctx = TellPersonTool(), _ctx(db, family.alex)
+    ctx.turn["user_approved"] = True
     assert "Sent to Sam" in (await tool.run(ctx, {"who": "Sam", "message": "On my way"})).content
     (msg,) = await _rows(db, family, "message")
     assert msg == {"by": "alex", "to": ["sam"], "text": "On my way"}
@@ -200,16 +201,30 @@ async def test_telling_someone_the_way_they_can_be_reached(db, family):
 
 
 async def test_a_name_that_only_starts_the_same_is_asked_about(db, family):
+    turn = _ctx(db, family.alex).turn
+    for name, key in (("tell_person", "who"), ("post_to_room", "to")):
+        _args, problem = await holds.settle(db, family.alex, name, {key: "Chri", "message": "Hi"}, turn)
+        assert "could be 2 people" in (problem or "")
+        # One it can only be: the question names them.
+        exact, problem = await holds.settle(db, family.alex, name, {key: "Sa", "message": "Hi"}, turn)
+        assert (exact[key].lstrip("@"), problem) == ("sam", None)
+        assert "@sam" in holds.question(name, exact)
+
+
+async def test_a_message_always_waits_for_a_yes(db, family):
+    """Owner decision 2026-12-29: also when nothing from outside was read."""
     ctx = _ctx(db, family.alex)
-    for tool, args in ((TellPersonTool(), {"who": "Chri"}), (PostToRoomTool(), {"to": "Chri"})):
-        with pytest.raises(ToolError, match="Nothing sent|could be 2 people"):
+    for tool, args in ((TellPersonTool(), {"who": "Sam"}), (PostToRoomTool(), {"to": "sam"}), (PostToRoomTool(), {"room": "general"})):
+        with pytest.raises(HoldForApproval):
             await tool.run(ctx, {**args, "message": "Hi"})
-    with pytest.raises(ToolError, match="Nothing sent.*Ask the user"):
-        await TellPersonTool().run(ctx, {"who": "Sa", "message": "Hi"})
     assert not await _rows(db, family, "message")
-    # Held for a yes, the question itself names the person.
-    exact, problem = await holds.settle(db, family.alex, "tell_person", {"who": "Sa", "message": "Hi"}, _ctx(db, family.alex, untrusted=True).turn)
-    assert (exact["who"], problem) == ("@sam", None)
+    # The card doesn't blame an email that was never read.
+    meta = holds.meta_for("tell_person", {"who": "@sam", "message": "Hi"}, "?", spoken=False, outside=False)
+    assert meta["held"] == "always_asked" and "why" not in meta
+    assert "outside content" not in holds.note_for_model("?", outside=False)
+    # A room that isn't there is said instead of asked about.
+    _args, problem = await holds.settle(db, family.alex, "post_to_room", {"room": "nowhere", "message": "Hi"}, ctx.turn)
+    assert problem
 
 
 async def test_a_new_email_is_only_ever_a_draft(db, family):

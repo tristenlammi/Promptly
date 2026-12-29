@@ -117,16 +117,8 @@ def _once(people: list[Person]) -> list[Person]:
     return out
 
 
-def named(p: Person, words: Any) -> bool:
-    """Whether that's really what they're called ("Al" is not Alice)."""
-    want = clean(words)
-    whole, parts = _keys(p)
-    return bool(({want} | _FAMILY.get(want, set())) & whole) or set(want.split()) <= parts
-
-
-async def one(ctx: ToolContext, words: Any, *, sending: bool = False) -> Person:
-    """The one person the words mean. ``sending``: it goes to them at once, so
-    a name that only starts the same is asked about first."""
+async def one(ctx: ToolContext, words: Any) -> Person:
+    """The one person the words mean."""
     hits = await candidates(ctx, words)
     said = " ".join(str(words).split())[:60]
     if not hits:
@@ -136,17 +128,15 @@ async def one(ctx: ToolContext, words: Any, *, sending: bool = False) -> Person:
     if len(hits) > 1:
         listed = "; ".join(describe(p) for p in hits[:5])
         raise ToolError(f"“{said}” could be {len(hits)} people: {listed}. Ask the user which one, then use the full name.")
-    if sending and not named(hits[0], words):
-        raise ToolError(f"Nothing sent: no one is called “{said}”. The nearest is {describe(hits[0])}. Ask the user if that's who they mean, then use the full name.")
     return hits[0]
 
 
-async def account(ctx: ToolContext, words: Any, *, sending: bool = False) -> Any:
+async def account(ctx: ToolContext, words: Any) -> Any:
     """The Promptly account the words mean, for an invitation."""
-    p = await one(ctx, words, sending=sending)
+    p = await one(ctx, words)
     if p.user is None:
         raise ToolError(f"{called(p)} isn't on this Promptly, so they can't be invited here. Say so, or offer to write them an email.")
     return p.user
 
 
-__all__ = ["account", "called", "candidates", "clean", "describe", "named", "one"]
+__all__ = ["account", "called", "candidates", "clean", "describe", "one"]

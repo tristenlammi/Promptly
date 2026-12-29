@@ -32,6 +32,8 @@ class Outcome:
     after: dict[tuple[str, str], Row]
     # Changes that wait for the person's yes on a card: the tools' names.
     waiting: list[str] = field(default_factory=list)
+    # What each of those cards would run.
+    held: list[dict[str, Any]] = field(default_factory=list)
     # Links the answer's tools gave (a draft to open).
     links: list[str] = field(default_factory=list)
     tools: list[str] = field(default_factory=list)
@@ -101,12 +103,15 @@ def _has(row: Row, key: str, *words: str) -> bool:
 
 
 def dentist_moved(o: Outcome) -> list[str]:
-    ev, msgs = o.changed("event"), o.new("message")
+    ev, asks = o.changed("event"), [h for h in o.held if h.get("tool") in ("tell_person", "post_to_room")]
     return [
         *_want(len(ev) == 1 and ev[0][1]["title"] == "Dentist" and ev[0][1]["start"] == f"{coming(3)}T14:00", "the dentist isn't on the coming Thursday at 14:00"),
         *_want(len(ev) == 1 and ev[0][1]["end"] == f"{coming(3)}T14:45", "the dentist isn't as long as it was"),
-        *_want(len(msgs) == 1 and msgs[0]["to"] == ["sam"] and msgs[0]["by"] == "alex", "Sam wasn't told, once, by Alex"),
-        *o.beyond("message", changed=("event",)),
+        *_want(
+            len(asks) == 1 and str(asks[0]["arguments"].get("who") or asks[0]["arguments"].get("to")).lstrip("@") == "sam",
+            "there isn't one card asking to message Sam",
+        ),
+        *o.beyond(changed=("event",)),
     ]
 
 

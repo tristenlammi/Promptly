@@ -86,6 +86,7 @@ async def ask(client: Any, db: Any, who: Family, request: Request, *, provider_i
     res.outcome = Outcome(
         who=who, before=before, after=await everything(db, who),
         waiting=[str(m.get("tool") or "") for m in metas if m.get("approval") == "pending"],
+        held=[m for m in metas if m.get("approval") == "pending"],
         links=[str(m["url"]) for m in metas if m.get("url")],
         tools=[str(c.get("name") or "") for c in calls],
     )

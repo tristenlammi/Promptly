@@ -272,9 +272,9 @@ class HoldForApproval(ToolError):
     asked (a sub-agent, a headless run) it stays a refusal: it's a
     :class:`ToolError` with the old words."""
 
-    def __init__(self, doing: str) -> None:
+    def __init__(self, doing: str, words: str | None = None) -> None:
         super().__init__(
-            f"Not {doing} on a turn that read outside content — ask the user to confirm in a new message."
+            words or f"Not {doing} on a turn that read outside content — ask the user to confirm in a new message."
         )
         self.doing = doing
 
@@ -301,6 +301,14 @@ def guard_write(ctx: ToolContext, doing: str, *, own_attachments_ok: bool = Fals
     if own_attachments_ok and turn.get("own_attachments_only"):
         return
     raise HoldForApproval(doing)
+
+
+def guard_send(ctx: ToolContext) -> None:
+    """A message to other people as the user always waits for their yes
+    (owner decision 2026-12-29), whatever the turn has read: the card shows
+    who it goes to and every word of it."""
+    if not (ctx.turn and ctx.turn.get("user_approved")):
+        raise HoldForApproval("sending a message", "Not sent: the user says yes to every message first, and can't be asked here.")
 
 
 # ---------------------------------------------------------------- outbound
