@@ -5537,6 +5537,11 @@ async def _stream_generator(
 
                     if await _vision(db) is None:
                         no_inspect = True
+                # Invites and getting set up: admins, and who has just joined.
+                from app.chat.tools.family import offered as _family_setup
+
+                if _family_setup(user):
+                    enabled_categories.add("family")
                 if conv.workspace_id is not None and caller_has_workspace:
                     enabled_categories.add("workspace")
                     if caller_workspace_role in ("owner", "admin", "editor"):

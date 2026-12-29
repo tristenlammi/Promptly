@@ -26,6 +26,7 @@ import aiosmtplib
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.app_settings.models import SINGLETON_APP_SETTINGS_ID, AppSettings
+from app.auth.email_address import is_real_email
 from app.auth.utils import decrypt_secret
 from app.config import get_settings
 
@@ -80,6 +81,8 @@ async def send_message(
     SmtpSendError
         Anything went wrong on the wire. Original cause attached.
     """
+    if not is_real_email(to):  # someone who joined without giving one
+        raise SmtpSendError("That person has no email address in Promptly.")
     cfg = await _load_settings(db)
     if not cfg.smtp_configured:
         raise SmtpNotConfiguredError(

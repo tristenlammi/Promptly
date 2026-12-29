@@ -140,6 +140,13 @@ EVENT_WORKSPACE_SHARE_REVOKED = "workspace_share_revoked"
 # a folder delete logs once with its subtree count, not per child).
 EVENT_WORKSPACE_ITEM_DELETED = "workspace_item_deleted"
 
+# Invites (app/invites): a link was made (or made anew), taken back, used.
+# ``detail`` holds the invite's id, adult/child/guest and the role; never the
+# link or anything of its secret.
+EVENT_INVITE_MADE = "invite_made"
+EVENT_INVITE_TAKEN_BACK = "invite_taken_back"
+EVENT_INVITE_USED = "invite_used"
+
 
 class AuthEvent(UUIDPKMixin, CreatedAtMixin, Base):
     __tablename__ = "auth_events"

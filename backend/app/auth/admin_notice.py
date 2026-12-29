@@ -28,6 +28,7 @@ from urllib.parse import urlparse
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.email_address import is_real_email
 from app.auth.models import User
 
 logger = logging.getLogger("promptly.auth.admin_notice")
@@ -67,7 +68,7 @@ def _message(user: User, kind: str, *, at: datetime, old_email: str | None, issu
         para = (
             f"An administrator of your Promptly server changed your account's email "
             f"address on {when}"
-            + (f", from {old_email}" if old_email else "")
+            + (f", from {old_email}" if is_real_email(old_email) else "")
             + f" to {user.email}. Sign-in codes and password reset links now go there."
         )
     elif kind == ROLE_CHANGED:
@@ -141,7 +142,7 @@ async def tell(
             logger.exception("admin notice: banner not saved (kind=%s)", kind)
             await db.rollback()
     targets = [user.email]
-    if old_email and old_email.lower() != (user.email or "").lower():
+    if old_email and is_real_email(old_email) and old_email.lower() != (user.email or "").lower():
         targets.append(old_email)
     for to in targets:
         await _email(db, to, user, title, para)

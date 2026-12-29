@@ -61,6 +61,12 @@ ADMIN_ROUTES: dict[str, str] = {
     "PATCH /api/admin/groups/{group_id}": "account",
     "DELETE /api/admin/groups/{group_id}": "account",
     "PUT /api/admin/groups/{group_id}/members": "account",
+    # Invites: a name, a link shown once, and which setup steps are done.
+    "GET /api/admin/invites": "account",
+    "GET /api/admin/invites/new": "account",  # the admin's own shared calendars
+    "POST /api/admin/invites": "account",
+    "POST /api/admin/invites/{invite_id}/renew": "account",
+    "DELETE /api/admin/invites/{invite_id}": "account",
     # --- usage and analytics
     "GET /api/admin/analytics/by-model": "counts",  # server-wide, from the usage ledger; no per-user version
     "GET /api/admin/analytics/by-source": "counts",  # server-wide totals per feature

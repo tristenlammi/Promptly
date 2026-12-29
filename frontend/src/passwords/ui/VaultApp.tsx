@@ -40,6 +40,7 @@ import { BrowserSyncScreen } from "./BrowserSync";
 import { DuplicatesScreen, useDuplicates } from "./Duplicates";
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { backToJoining } from "../../join/comeBack";
 import { ApiError, OfflineError } from "../core/api";
 import { hostOf } from "../core/match";
 import { type Item, type ItemKind, newBody } from "../core/model";
@@ -171,7 +172,7 @@ export function VaultApp({ platform, onOpen }: { platform: Platform; onOpen?: ()
         </main>
       );
     case "onboarding":
-      return <Onboarding vault={vault} username={username || "you"} preview={preview} serverUrl={platform.baseUrl} onDone={(password) => { typed.current = password; setPhase("open"); }} />;
+      return <Onboarding vault={vault} username={username || "you"} preview={preview} serverUrl={platform.baseUrl} onDone={(password) => { const back = backToJoining(); if (back) return location.assign(back); typed.current = password; setPhase("open"); }} />;
     case "join":
       return <JoinDevice vault={vault} deviceName={deviceLabel(platform.kind)} onReady={(password) => { typed.current = password; setPhase("open"); }} />;
     case "locked":

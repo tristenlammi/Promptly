@@ -31,6 +31,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.email_address import shown_email
 from app.auth.models import User
 from app.auth.utils import decrypt_secret, encrypt_secret
 from app.breach_watch.models import BreachAddress, BreachCatalog, BreachConfig, BreachHit, BreachWatch
@@ -101,7 +102,7 @@ async def addresses_for(db: AsyncSession, user: User) -> dict[str, str]:
     from app.mail.models import MailAccount
 
     out: dict[str, str] = {}
-    mine = _clean(user.email)
+    mine = _clean(shown_email(user.email))
     if mine:
         out[mine] = "account"
     for email in (await db.execute(select(MailAccount.email).where(MailAccount.user_id == user.id))).scalars():

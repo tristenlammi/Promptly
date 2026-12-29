@@ -7,6 +7,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.auth.email_address import ShownEmail
+
 MessageRole = Literal["user", "assistant", "system"]
 
 # Per-conversation web-search behaviour (Phase D1):
@@ -199,7 +201,7 @@ class ConversationParticipantBrief(BaseModel):
 
     user_id: uuid.UUID
     username: str
-    email: str
+    email: ShownEmail
 
 
 class ConversationDetail(ConversationSummary):

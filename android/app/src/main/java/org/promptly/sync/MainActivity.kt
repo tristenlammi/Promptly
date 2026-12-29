@@ -247,7 +247,10 @@ private fun PairScreen(incoming: PairLink?, consumed: () -> Unit, onPaired: (Sto
                     GmsBarcodeScanning.getClient(ctx, opts).startScan()
                         .addOnSuccessListener { code ->
                             val parsed = code.rawValue?.let { Api.parseLink(it) }
-                            if (parsed == null) error = "That isn't a Promptly backup code." else link = parsed
+                            val join = code.rawValue?.let { Api.joinPage(it) }
+                            if (parsed != null) link = parsed
+                            else if (join == null || runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, join)) }.isFailure)
+                                error = "That isn't a Promptly backup code."
                         }
                         .addOnFailureListener { e -> error = e.message ?: "The scanner didn't start." }
                 },

@@ -26,16 +26,22 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Under it at most one button, for something one tap settles: Directions, Reply to Kate, Move to tomorrow, Remind me to get one. Moving and reminding can be undone. "Not now" puts it away for good.
 - If you like, a model you pick can put those sentences in better words (Customise, "How your day is written"). It gets the lines and nothing else, normally once a morning, and what it writes is checked against them: a wrong name, time or amount and you see Promptly's own words. Off until you turn it on.
 - Morning summary: you can have the whole of it in the notification. Off unless you tick it, because it also shows on a locked phone.
+- Invite someone: in Admin → Users, type a name, say whether it's an adult, a child or a guest, and send a link or let them scan the code. No email address needed. They choose their own password and are in. The link works once, for a week, and you can take it back. You see who has joined and which steps they've done, never what's in them.
+- Joining sets up the phone too, one thing on a page: a picture, the app, photo backup, notifications, their own password vault, the calendar, and a first message to you. Every page can be left for later, and what's left waits as one card on their Today. Started on a computer? It shows a code, and the phone carries on where they were.
+- A child you invite starts with your default model only, so much of the assistant a day, no making pictures, and Study at a child's level. A guest gets messages and a little of the assistant. All of it can be changed under Edit.
+- The assistant can tell an admin who has joined and what they still have to set up. It never makes or shows an invite link.
 
 ### Changed
 - "Read me my day" reads the same sentences you see on Today, instead of counting things up.
 - Today no longer says the same thing twice: what the sentences at the top say is left out of the rows under them.
 - Today: "Finish setting up" and "Install Promptly" moved under the sentences about your day.
+- Signing in with your name no longer minds capitals: "sam" finds "Sam".
 - Windows app, browser: a tab you drag stays on the bar and slides along it, into groups and among the pinned ones, instead of floating anywhere. Pull it clearly away, onto the page or the bookmarks, and it comes off as before.
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
 
 ### Fixed
 - Today: when one part can't be read, the others still show, and it says so instead of calling the day empty.
+- Admin → Users: the menu of someone low on the screen opens upwards, so Delete can be reached.
 - Windows app, browser: the icons of websites are there again from the start. They were saved all along, but the tabs and bookmarks could be drawn before the app had read them, and then stayed letters.
 - Windows app, browser: bookmarks no longer lose their icons when old history is removed just after the app starts.
 

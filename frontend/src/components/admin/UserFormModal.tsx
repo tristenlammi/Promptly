@@ -236,8 +236,11 @@ export function UserFormModal({
     return ids.size;
   }, [groups, groupIds]);
 
+  // Someone who joined with an invite may not have one; it can stay that way.
+  const emailOptional = mode === "edit" && !!user && !user.email;
+
   const canSubmit =
-    email.trim().length > 0 &&
+    (email.trim().length > 0 || emailOptional) &&
     username.trim().length >= 3 &&
     (mode === "edit"
       ? password.length === 0 || passwordMeetsRules(password, policy.min_length)
@@ -364,7 +367,7 @@ export function UserFormModal({
             type="email"
             value={email}
             onChange={setEmail}
-            required
+            required={!emailOptional}
             autoComplete="off"
           />
           <LabeledInput

@@ -161,6 +161,10 @@ REGISTRY.extend(TALK_PHONE_TOOLS)
 from app.chat.tools.home import HOME_TOOLS  # noqa: E402
 
 REGISTRY.extend(HOME_TOOLS)
+# Who has joined and what's left to set up (category "family"): admins, and people still getting set up.
+from app.chat.tools.family import FAMILY_TOOLS  # noqa: E402
+
+REGISTRY.extend(FAMILY_TOOLS)
 
 # Quick name -> instance lookup so dispatch isn't an O(n) scan over the
 # registry on every model-emitted call. Built once at import time and

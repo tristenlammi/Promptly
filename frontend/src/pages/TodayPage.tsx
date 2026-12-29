@@ -32,6 +32,7 @@ import { Brief, BriefSettingsButton } from "@/components/today/Brief";
 import { CardBoard, TakeOff } from "@/components/today/CardBoard";
 import { RecentStrip } from "@/components/today/RecentStrip";
 import { ReadMyDayButton } from "@/components/today/ReadMyDay";
+import { FinishJoiningCard } from "@/components/today/FinishJoiningCard";
 import { InstallNudge } from "@/components/today/InstallNudge";
 import { SetupCard } from "@/components/today/SetupCard";
 import { SuggestionStrip } from "@/components/today/Suggestions";
@@ -381,7 +382,7 @@ export function TodayBody({ data, editing, start = false, aside }: { data: Today
       {start ? null : (
         <>
           <SetupCard />
-          <InstallNudge />
+          <FinishJoiningCard otherwise={<InstallNudge />} />
         </>
       )}
 

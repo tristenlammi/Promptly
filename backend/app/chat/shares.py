@@ -28,6 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.email_address import ShownEmail
 from app.auth.models import User
 from app.chat.models import Conversation, WorkspaceShare
 
@@ -220,7 +221,7 @@ class ShareUserBrief(BaseModel):
 
     user_id: uuid.UUID
     username: str
-    email: str
+    email: ShownEmail
     # Appearance for chips — signed picture URL (None = initials) and
     # the chosen chip colour (None = deterministic palette hash).
     avatar_url: str | None = None

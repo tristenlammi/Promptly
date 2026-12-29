@@ -49,6 +49,9 @@ const EVENT_LABELS: Record<string, string> = {
   // R-145 — admin account actions.
   user_created: "User created",
   user_deleted: "User deleted",
+  invite_made: "Invite made",
+  invite_taken_back: "Invite taken back",
+  invite_used: "Joined with an invite",
   role_changed: "Role changed",
   email_changed: "Email changed",
   users_imported: "Users imported",
@@ -292,7 +295,7 @@ function FilterBar({
         <option value="">All users</option>
         {users.map((u) => (
           <option key={u.id} value={u.id}>
-            {u.username} · {u.email}
+            {u.username}{u.email && ` · ${u.email}`}
           </option>
         ))}
       </Select>

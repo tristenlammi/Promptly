@@ -960,3 +960,10 @@ app.include_router(badges_router, prefix="/api/badges", tags=["badges"])
 from app.clips.router import router as clips_router  # noqa: E402
 
 app.include_router(clips_router, prefix="/api/clips", tags=["clips"])
+
+# --- Inviting someone, joining, and getting their phone ready (app/invites) ---
+from app.invites.admin_router import router as invites_admin_router  # noqa: E402
+from app.invites.router import router as join_router  # noqa: E402
+
+app.include_router(invites_admin_router, prefix="/api/admin/invites", tags=["invites"])
+app.include_router(join_router, prefix="/api/join", tags=["invites"])

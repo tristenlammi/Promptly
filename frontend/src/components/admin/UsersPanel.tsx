@@ -26,6 +26,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 import { createPortal } from "react-dom";
 
 import { DeleteUserModal } from "@/components/admin/DeleteUserModal";
+import { InvitePeople } from "@/components/admin/InvitePeople";
 import { ResetPasswordModal } from "@/components/admin/ResetPasswordModal";
 import { UserUsageModal } from "@/components/admin/UserUsageModal";
 import {
@@ -282,6 +283,7 @@ export function UsersPanel() {
 
   return (
     <>
+      <InvitePeople />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-xs">
           {lockedCount > 0 && (
@@ -376,7 +378,7 @@ export function UsersPanel() {
             {importing ? "Importing…" : "Import CSV"}
           </Button>
           <Button
-            variant="primary"
+            variant="ghost"
             size="sm"
             leftIcon={<Plus className="h-3.5 w-3.5" />}
             onClick={() => setModal({ kind: "create" })}
@@ -529,7 +531,7 @@ export function UsersPanel() {
             ? handleResetPassword(modal.user, password)
             : Promise.resolve()
         }
-        canEmail={!!appSettings?.smtp_configured}
+        canEmail={!!appSettings?.smtp_configured && modal.kind === "reset" && !!modal.user.email}
         onSendLink={async () => {
           if (modal.kind !== "reset") return;
           await sendResetLink.mutateAsync(modal.user.id);
@@ -835,15 +837,17 @@ function ActionMenu({
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
 
   useEffect(() => {
     if (!open) return;
     const trigger = triggerRef.current;
     if (trigger) {
       const rect = trigger.getBoundingClientRect();
+      // Low on the screen it opens upwards, or its last items are out of reach.
+      const low = rect.bottom > window.innerHeight / 2;
       setPos({
-        top: rect.bottom + 4,
+        ...(low ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
         right: window.innerWidth - rect.right,
       });
     }
@@ -890,7 +894,7 @@ function ActionMenu({
               "fixed z-50 min-w-[14rem] overflow-hidden rounded-card border shadow-lg",
               "border-[var(--border)] bg-[var(--surface)]"
             )}
-            style={{ top: pos.top, right: pos.right }}
+            style={pos}
           >
             <MenuItem
               icon={<KeyRound className="h-3.5 w-3.5" />}

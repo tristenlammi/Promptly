@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.auth.email_address import EmailAddress
+from app.auth.email_address import EmailAddress, ShownEmail
 
 from app.auth.password_policy import (
     MAX_PASSWORD_LENGTH,
@@ -128,7 +128,7 @@ class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    email: str
+    email: ShownEmail
     username: str
     role: UserRole
     # NULL = full access to the admin's curated pool. Admins effectively

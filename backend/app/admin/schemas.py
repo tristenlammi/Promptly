@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.auth.email_address import EmailAddress
+from app.auth.email_address import EmailAddress, ShownEmail
 
 from app.auth.password_policy import (
     MAX_PASSWORD_LENGTH,
@@ -28,7 +28,8 @@ class AdminUserResponse(BaseModel):
     # / seeded / test accounts can hold non-RFC addresses (e.g. ``@x.test``),
     # and one such row must not 500 the entire admin user list. Input schemas
     # (create/update) validate new addresses with the shared lenient rule.
-    email: str
+    # "" for someone who joined with an invite and gave none.
+    email: ShownEmail
     username: str
     role: UserRole
     # NULL = full access to the admin-curated pool. Admins always have
@@ -573,7 +574,7 @@ class AnalyticsUserRow(BaseModel):
 
     user_id: uuid.UUID
     username: str
-    email: str
+    email: ShownEmail
     messages_window: int
     prompt_tokens_window: int
     completion_tokens_window: int
