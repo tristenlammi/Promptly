@@ -62,7 +62,9 @@ export function UserAvatar({
   const [failed, setFailed] = useState(false);
   const showImage = Boolean(avatarUrl) && !failed;
   const chipColor = color || defaultColorForUserId(userId);
-  const initials = (name || "?").slice(0, initialsCount).toUpperCase();
+  // "Bea Smith" is BS; one word gives as many letters as asked for.
+  const words = (name || "?").split(/\s+/).filter(Boolean);
+  const initials = (initialsCount === 2 && words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, initialsCount)).toUpperCase();
 
   if (showImage) {
     return (

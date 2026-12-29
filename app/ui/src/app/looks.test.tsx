@@ -31,7 +31,7 @@ it("wears the look of the side that shows", () => {
   expect(css()).toBe("");
   act(() => useWebStore.setState({ state: { showing: true } as PpWebState }));
   const ocean = css();
-  expect(ocean).toContain('html[data-theme="dark"]{--canvas:');
+  expect(ocean).toContain('html[data-theme="dark"]{--ground:');
   expect(document.documentElement.dataset.theme).toBe("dark");
   // Promptly's page said what it wears; the row above it follows.
   act(() => {

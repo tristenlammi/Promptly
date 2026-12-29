@@ -23,8 +23,8 @@ import { Popover, type PopoverAnchor, type PopoverPlacement } from "./Popover";
      to the next row starting with it, Enter or Space picks, Escape closes
      (only the menu, not the dialog or sheet under it), Tab closes.
    - Focus goes to the first row on open and back to the trigger on close.
-   - Pops in and out (motion set); stays on screen; 40px rows under a
-     finger, 36px with a mouse.
+   - Pops in and out (motion set); stays on screen; 44px rows under a
+     finger, 34px with a mouse.
    - Dividers, section labels, red "danger" rows, ticks for the chosen row
      of a sort menu, a right-hand hint (a shortcut, a count).
 
@@ -219,14 +219,14 @@ export function Menu({ open, onClose, anchor, items, label, placement = "bottom-
       aria-label={label}
       focusOnOpen="panel"
       panelRef={panel}
-      className={cn("min-w-[11rem] max-w-[min(20rem,calc(100vw-16px))] py-1", className)}
+      className={cn("ui-menu", className)}
     >
       <div onKeyDown={onKeyDown} onContextMenu={(e) => e.preventDefault()}>
         {rows.map((row, i) => {
-          if (row.type === "divider") return <div key={`d${i}`} role="separator" className="my-1 h-px bg-[var(--border)]" />;
+          if (row.type === "divider") return <div key={`d${i}`} role="separator" className="mx-2.5 my-1 h-px bg-[var(--line)]" />;
           if (row.type === "label")
             return (
-              <div key={`l${i}`} role="presentation" className="px-3 pb-1 pt-2 text-xs font-semibold text-[var(--text-muted)]">
+              <div key={`l${i}`} role="presentation" className="ui-small px-2.5 pb-1 pt-2 font-medium">
                 {row.label}
               </div>
             );
@@ -246,11 +246,8 @@ export function Menu({ open, onClose, anchor, items, label, placement = "bottom-
                 // The pointer and the keyboard share one highlight.
                 if (e.pointerType === "mouse" && document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true });
               }}
-              className={cn(
-                "promptly-menu-row flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-sm outline-none",
-                "focus:bg-[var(--hover)] disabled:cursor-default disabled:opacity-40",
-                row.danger ? "text-[var(--danger)]" : "text-[var(--text)]",
-              )}
+              data-danger={row.danger || undefined}
+              className="ui-menu-row"
             >
               {anyTick && (
                 <span className="flex h-4 w-4 shrink-0 items-center justify-center text-[var(--accent)]">
@@ -263,7 +260,7 @@ export function Menu({ open, onClose, anchor, items, label, placement = "bottom-
                 </span>
               )}
               <span className="min-w-0 flex-1 truncate">{row.label}</span>
-              {row.hint !== undefined && <span className="shrink-0 pl-3 text-xs text-[var(--text-muted)]">{row.hint}</span>}
+              {row.hint !== undefined && <span className="ui-small shrink-0 pl-3">{row.hint}</span>}
             </button>
           );
         })}
@@ -274,7 +271,7 @@ export function Menu({ open, onClose, anchor, items, label, placement = "bottom-
 
 /**
  * A button that opens a Menu. With no ``children`` it is the standard "⋯"
- * icon button (40px on touch via the global tap-target rule). See the
+ * icon button, the size of every other IconButton. See the
  * comment at the top of this file.
  */
 export function MenuButton({
@@ -324,14 +321,8 @@ export function MenuButton({
             setOpen(true);
           }
         }}
-        className={
-          className ??
-          cn(
-            "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition",
-            "hover:bg-[var(--hover)] hover:text-[var(--text)] disabled:opacity-40",
-            open && "bg-[var(--hover)] text-[var(--text)]",
-          )
-        }
+        data-on={open || undefined}
+        className={className ?? "ui-ib ui-reach"}
       >
         {children ?? <MoreHorizontal className="h-5 w-5" aria-hidden />}
       </button>

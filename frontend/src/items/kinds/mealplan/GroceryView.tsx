@@ -503,7 +503,7 @@ function InStore({ item, onClose }: { item: ItemHandle<MealPlanData>; onClose: (
         <div className="mx-auto max-w-2xl">
           {groups.map((g) => (
             <section key={g.aisle}>
-              <h2 className="sticky top-0 z-10 flex items-baseline gap-2 border-b border-[var(--border)] bg-[var(--bg)] px-4 pb-2 pt-4 text-sm font-semibold uppercase tracking-wide text-[var(--item-accent)]">
+              <h2 className="sticky top-0 z-10 flex items-baseline gap-2 border-b border-[var(--border)] bg-[var(--on,var(--bg))] px-4 pb-2 pt-4 text-sm font-semibold uppercase tracking-wide text-[var(--item-accent)]">
                 {AISLES[g.aisle] ?? "Other"}
                 <span className="text-xs font-medium normal-case tracking-normal text-[var(--text-muted)] tabular-nums">{g.items.length} left</span>
               </h2>

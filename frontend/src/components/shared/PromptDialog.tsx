@@ -4,7 +4,8 @@ import { create } from "zustand";
 import { cn } from "@/utils/cn";
 
 import { Button } from "./Button";
-import { Modal } from "./Modal";
+import { Dialog } from "./Dialog";
+import { TextArea, TextInput } from "./Field";
 
 /**
  * The small "name it" dialog (UI plan A5): a styled, promise-based
@@ -95,9 +96,9 @@ export function PromptHost() {
   const current = usePromptStore((s) => s.current);
   const settle = usePromptStore((s) => s.settle);
   return (
-    <Modal open={!!current} onClose={() => settle(null)} title={current?.title} description={undefined} widthClass="max-w-sm" layer="top">
+    <Dialog open={!!current} onClose={() => settle(null)} title={current?.title} size="sm" layer="top">
       {current && <PromptForm key={current.id} opts={current} onDone={settle} />}
-    </Modal>
+    </Dialog>
   );
 }
 
@@ -129,11 +130,6 @@ function PromptForm({ opts, onDone }: { opts: PromptOptions; onDone: (value: str
     if (canSave) onDone(out);
   };
 
-  const fieldClass = cn(
-    "w-full rounded-xl border bg-[var(--bg)] px-3 text-sm text-[var(--text)] outline-none transition",
-    "placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)]",
-    problem && touched ? "border-[var(--danger)]" : "border-[var(--border)]",
-  );
   const label = opts.label ?? opts.title;
 
   return (
@@ -144,11 +140,11 @@ function PromptForm({ opts, onDone }: { opts: PromptOptions; onDone: (value: str
       }}
       className="flex flex-col gap-3"
     >
-      {opts.message && <p className="text-sm leading-relaxed text-[var(--text-muted)]">{opts.message}</p>}
+      {opts.message && <p className="leading-relaxed text-[var(--text-muted)]">{opts.message}</p>}
       <label className="flex flex-col gap-1.5">
-        <span className={cn("text-xs font-medium text-[var(--text-muted)]", !opts.label && "sr-only")}>{label}</span>
+        <span className={cn("ui-small font-medium", !opts.label && "sr-only")}>{label}</span>
         {opts.multiline ? (
-          <textarea
+          <TextArea
             ref={field}
             value={value}
             rows={4}
@@ -161,10 +157,11 @@ function PromptForm({ opts, onDone }: { opts: PromptOptions; onDone: (value: str
                 submit();
               }
             }}
-            className={cn(fieldClass, "resize-none py-2")}
+            aria-invalid={!!problem && touched}
+            className="resize-none"
           />
         ) : (
-          <input
+          <TextInput
             ref={field}
             type="text"
             value={value}
@@ -172,19 +169,19 @@ function PromptForm({ opts, onDone }: { opts: PromptOptions; onDone: (value: str
             placeholder={opts.placeholder}
             autoComplete="off"
             onChange={(e) => setValue(e.target.value)}
-            className={cn(fieldClass, "h-10")}
+            aria-invalid={!!problem && touched}
           />
         )}
       </label>
       {/* Always present so a late message is announced. */}
-      <p role="alert" className={cn("text-xs text-[var(--danger)]", !(problem && (touched || value !== (opts.initialValue ?? ""))) && "hidden")}>
+      <p role="alert" className={cn("ui-small !text-[var(--danger-ink)]", !(problem && (touched || value !== (opts.initialValue ?? ""))) && "hidden")}>
         {problem}
       </p>
-      <div className="flex items-center justify-end gap-2 pt-1">
-        <Button type="button" variant="ghost" size="sm" onClick={() => onDone(null)}>
+      <div className="flex items-center justify-end gap-2 pt-1 max-md:[&>button]:flex-1">
+        <Button type="button" variant="ghost" onClick={() => onDone(null)}>
           {opts.cancelLabel ?? "Cancel"}
         </Button>
-        <Button type="submit" variant="primary" size="sm" disabled={!canSave}>
+        <Button type="submit" variant="primary" disabled={!canSave}>
           {opts.confirmLabel ?? "Save"}
         </Button>
       </div>

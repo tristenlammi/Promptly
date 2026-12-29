@@ -28,7 +28,7 @@ test.describe("account", () => {
     for (const item of ["Account", "Archived chats", "Send feedback", "Log out"]) {
       await expect(menu.getByRole("menuitem", { name: item })).toBeVisible();
     }
-    await expect(menu.getByRole("tablist", { name: "Colour theme" })).toBeVisible();
+    await expect(menu.getByRole("radiogroup", { name: "Colour theme" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
     await expect(menuButton).toBeFocused();

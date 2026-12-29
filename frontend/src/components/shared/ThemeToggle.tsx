@@ -3,7 +3,8 @@ import { Monitor, Moon, Sun } from "lucide-react";
 
 import { applyTheme, useThemeStore, type Theme } from "@/store/themeStore";
 import { chooseTheme } from "@/theme/choose";
-import { cn } from "@/utils/cn";
+
+import { Segmented } from "./Segmented";
 
 const OPTIONS: Array<{ value: Theme; icon: typeof Sun; label: string }> = [
   { value: "light", icon: Sun, label: "Light" },
@@ -36,33 +37,12 @@ export function ThemeToggle() {
   useThemeSync();
 
   return (
-    <div
-      className="inline-flex items-center gap-0.5 rounded-input border border-[var(--border)] p-0.5"
-      role="tablist"
-      aria-label="Colour theme"
-    >
-      {OPTIONS.map((opt) => {
-        const Icon = opt.icon;
-        const active = theme === opt.value;
-        return (
-          <button
-            key={opt.value}
-            role="tab"
-            aria-selected={active}
-            aria-label={opt.label}
-            title={opt.label}
-            onClick={() => chooseTheme({ mode: opt.value })}
-            className={cn(
-              "inline-flex h-7 w-7 items-center justify-center rounded-full transition",
-              active
-                ? "bg-[var(--accent-strong)] text-white"
-                : "text-[var(--text-muted)] hover:bg-[var(--hover)]"
-            )}
-          >
-            <Icon className="h-3.5 w-3.5" />
-          </button>
-        );
-      })}
-    </div>
+    <Segmented
+      size="sm"
+      label="Colour theme"
+      value={theme}
+      onChange={(mode) => chooseTheme({ mode })}
+      options={OPTIONS.map(({ value, icon: Icon, label }) => ({ value, name: label, label: <Icon className="h-4 w-4" /> }))}
+    />
   );
 }

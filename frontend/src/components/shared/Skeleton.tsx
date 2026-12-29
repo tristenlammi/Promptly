@@ -8,7 +8,8 @@ import { cn } from "@/utils/cn";
  * so the first paint reads as "loading this layout" rather than a bare
  * spinner. Decorative, so it's hidden from assistive tech — pair the
  * surrounding container with an `aria-busy`/`aria-live` hint where the
- * loading state matters to screen-reader users.
+ * loading state matters to screen-reader users. Nothing shows for the first
+ * 300 ms (shared.css): most things are there by then.
  */
 export function Skeleton({ className, style }: { className?: string; style?: CSSProperties }) {
   return (
@@ -143,7 +144,7 @@ export function SkeletonCardGrid({
   return (
     <Busy label={label} className={cn("grid gap-4", className)} style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${minWidth}px, 100%), 1fr))` }}>
       {range(count).map((i) => (
-        <div key={i} className="overflow-hidden rounded-card border border-[var(--border)] bg-[var(--surface)]">
+        <div key={i} className="ui-card overflow-hidden">
           {media && <Skeleton className={cn("w-full !rounded-none", mediaClassName)} />}
           <div className="flex flex-col gap-2 p-3">
             <Skeleton className="h-3.5" style={{ width: WIDTHS[i % WIDTHS.length] }} />

@@ -99,7 +99,7 @@ export function CategoryPicker({
   }, [data, q, kinds]);
   return (
     <Sheet open={open} onClose={onClose} title={title} footer={footer} size="md">
-      <div className="sticky top-0 z-10 -mx-5 bg-[var(--bg)] px-5 pb-2">
+      <div className="sticky top-0 z-10 -mx-5 bg-[var(--on,var(--bg))] px-5 pb-2">
         {header && <div className="mb-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">{header}</div>}
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />

@@ -26,7 +26,7 @@ import { cn } from "@/utils/cn";
 import { CALLOUT_VARIANTS, type CalloutVariant } from "./CalloutExtension";
 import { PromptPopover } from "./PromptPopover";
 import { useEditorFormatState } from "./useEditorFormatState";
-import { useIsPhone } from "./useKeyboardInset";
+import { useIsPhone } from "@/hooks/useKeyboardInset";
 
 /**
  * The block-specific controls (WP-4.5, R-226): a strip under the toolbar

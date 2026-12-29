@@ -197,8 +197,7 @@ export function Popover(props: PopoverProps) {
       tabIndex={-1}
       style={style}
       className={cn(
-        "fixed z-[80] max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain rounded-xl border outline-none",
-        "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-[var(--shadow-lg)]",
+        "ui-pop fixed z-[80] max-h-[calc(100dvh-16px)]",
         pos && (closing ? "motion-pop-out pointer-events-none" : "motion-pop-in"),
         className,
       )}

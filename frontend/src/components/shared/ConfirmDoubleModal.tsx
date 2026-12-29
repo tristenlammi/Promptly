@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 
 import { Button } from "@/components/shared/Button";
-import { Modal } from "@/components/shared/Modal";
+import { Dialog } from "@/components/shared/Dialog";
+import { TextInput } from "@/components/shared/Field";
 
 interface ConfirmDoubleModalProps {
   open: boolean;
@@ -68,7 +69,7 @@ export function ConfirmDoubleModal({
   const variant = destructive ? "danger" : "primary";
 
   return (
-    <Modal
+    <Dialog
       open={open}
       onClose={handleClose}
       title={step === 1 ? firstTitle : secondTitle}
@@ -109,11 +110,11 @@ export function ConfirmDoubleModal({
     >
       <div className="flex gap-3">
         {destructive && (
-          <div className="mt-0.5 flex h-9 w-9 flex-none items-center justify-center rounded-full bg-red-500/10 text-red-600 dark:text-red-400">
+          <div className="mt-0.5 flex h-9 w-9 flex-none items-center justify-center rounded-full bg-[var(--danger-soft)] text-[var(--danger-ink)]">
             <AlertTriangle className="h-4 w-4" />
           </div>
         )}
-        <div className="flex-1 text-sm text-[var(--text)]">
+        <div className="flex-1 text-[var(--text)]">
           {step === 1 ? (
             <p>{firstDescription}</p>
           ) : (
@@ -121,15 +122,14 @@ export function ConfirmDoubleModal({
               <p>{secondDescription}</p>
               {typeToConfirm && (
                 <label className="block">
-                  <span className="mb-1 block text-xs text-[var(--text-muted)]">
+                  <span className="ui-small mb-1 block">
                     Type <span className="font-mono text-[var(--text)]">{typeToConfirm}</span> to confirm.
                   </span>
-                  <input
+                  <TextInput
                     autoFocus
                     value={typed}
                     onChange={(e) => setTyped(e.target.value)}
                     placeholder={typeToConfirm}
-                    className="block w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
                   />
                 </label>
               )}
@@ -137,6 +137,6 @@ export function ConfirmDoubleModal({
           )}
         </div>
       </div>
-    </Modal>
+    </Dialog>
   );
 }

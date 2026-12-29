@@ -242,7 +242,7 @@ function SendTo({ onClose, target, canGrant }: { onClose: () => void; target: Sh
 }
 
 function Heading({ children }: { children: string }) {
-  return <div className="sticky top-0 z-[1] bg-[var(--bg)] px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{children}</div>;
+  return <div className="sticky top-0 z-[1] bg-[var(--on,var(--bg))] px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{children}</div>;
 }
 
 function Row({ selected, onClick, icon, title, sub }: { selected: boolean; onClick: () => void; icon: React.ReactNode; title: string; sub: string }) {

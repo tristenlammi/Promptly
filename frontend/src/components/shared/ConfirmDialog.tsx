@@ -2,7 +2,7 @@ import { type ReactNode } from "react";
 import { create } from "zustand";
 
 import { Button } from "./Button";
-import { Modal } from "./Modal";
+import { Dialog } from "./Dialog";
 
 export interface ConfirmOptions {
   /** Dialog heading. Defaults to "Are you sure?". */
@@ -69,11 +69,11 @@ export function ConfirmHost() {
   const settle = useConfirmStore((s) => s.settle);
 
   return (
-    <Modal
+    <Dialog
       open={!!current}
       onClose={() => settle(false)}
       title={current?.title ?? "Are you sure?"}
-      widthClass="max-w-sm"
+      size="sm"
       // Above sheets and menus: a confirm can be raised from inside either.
       layer="top"
       footer={
@@ -82,7 +82,6 @@ export function ConfirmHost() {
               delete anything (R-124). */}
           <Button
             variant="ghost"
-            size="sm"
             onClick={() => settle(false)}
             autoFocus={!!current?.danger}
           >
@@ -90,7 +89,6 @@ export function ConfirmHost() {
           </Button>
           <Button
             variant={current?.danger ? "danger" : "primary"}
-            size="sm"
             onClick={() => settle(true)}
             autoFocus={!current?.danger}
           >
@@ -99,9 +97,9 @@ export function ConfirmHost() {
         </>
       }
     >
-      <div className="text-sm leading-relaxed text-[var(--text-muted)]">
+      <div className="leading-relaxed text-[var(--text-muted)]">
         {current?.message}
       </div>
-    </Modal>
+    </Dialog>
   );
 }

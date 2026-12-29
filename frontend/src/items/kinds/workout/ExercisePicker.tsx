@@ -140,7 +140,7 @@ export function ExercisePicker({
         }
       >
         {/* Phone: the sheet opens on this (no keyboard covering half the list). */}
-        <div tabIndex={-1} data-autofocus={isPhone ? "" : undefined} className="sticky top-0 z-10 flex flex-col gap-2 bg-[var(--bg)] pb-2 outline-none">
+        <div tabIndex={-1} data-autofocus={isPhone ? "" : undefined} className="sticky top-0 z-10 flex flex-col gap-2 bg-[var(--on,var(--bg))] pb-2 outline-none">
           {hint && <p className="text-xs text-[var(--text-muted)]">{hint}</p>}
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />

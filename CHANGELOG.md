@@ -22,6 +22,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- For who builds screens: one set of shared parts (page top, buttons, rows, tiles, dialogs, sharing, the box you write in) with a page that shows them all in every state, `/dev/parts`.
 - Android: Promptly has its own timers and alarms. They ring without your server or a connection, start softly and get louder, show over the lock screen with big Snooze and Stop buttons, and set themselves again when the phone restarts, even before it's unlocked. A running timer counts down in your notifications, with Pause, 1 more minute and Stop. Without permission for notifications and exact alarms, the phone's own clock app is used as before.
 - Talk: ask about your timers and alarms. "How long's left on the pasta?", "add five minutes", "pause it", "cancel all timers", "what alarms have I got", "skip tomorrow's alarm", "wake me at six every weekday". On a locked phone too.
 - Talk: timers, alarms and the weather are answered at once, without the AI model. "Set a pasta timer for nine minutes", "wake me up at half past six", "will it rain tomorrow", "what's the weather this week". An alarm at a clear time is set straight away and said back with its day; one that could be morning or evening is still asked about. The weather is for your Home place in P Maps, with the hours or days on the phone's screen.
@@ -48,6 +49,11 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Chat: puts things on a trip's packing list, and tells you what's still on it.
 
 ### Changed
+- A new look, first step: buttons, switches, lists, menus, dialogs and short messages are drawn the same everywhere. Buttons are softly rounded, plain ones are grey, and what you chose is marked in grey.
+- Dialogs come up from the bottom on a phone, everywhere. Pull them down to close them, and they stay above the keyboard.
+- Short messages at the bottom are one dark line with one button, such as Undo.
+- Empty pages say so without a box around it, and grey waiting shapes only show when something takes longer than a moment.
+- The colours of the web app, the Windows app and the Android browser come from one place (`design/tokens.json`), so they can't drift apart.
 - Talk on a locked phone: everything that's yours now needs an unlock, not only email, files, photos and your timeline. That covers your day, calendar, tasks, notes, contacts, what it remembers, your own commands and every message it sends. It asks for the unlock when it needs one, and then carries on with what you asked. Timers, alarms, the shopping list, lights and music at home, and general questions work without. Locking the phone halfway through a conversation counts too, and clears it from the lock screen. Needs the new Android app for that last part.
 - "Read me my day" reads the same sentences you see on Today, instead of counting things up.
 - Today no longer says the same thing twice: what the sentences at the top say is left out of the rows under them.

@@ -22,9 +22,7 @@ import { cn } from "@/utils/cn";
  *   action           the main next step (one primary button).
  *   secondaryAction  a quieter second step; sits beside the first.
  *   compact          a smaller version for side panels, cards, popovers and
- *                    "no results" inside a list: less padding, no dashed card.
- *   bare             keep the full size but drop the dashed card (when the
- *                    state already sits in its own card or fills a page).
+ *                    "no results" inside a list.
  *   className        extra classes on the wrapper (margins, min-height).
  *
  * Writing: say what will show up here, not that something failed. One
@@ -38,7 +36,6 @@ export function EmptyState({
   action,
   secondaryAction,
   compact = false,
-  bare = false,
   className,
 }: {
   icon?: ReactNode;
@@ -47,37 +44,19 @@ export function EmptyState({
   action?: ReactNode;
   secondaryAction?: ReactNode;
   compact?: boolean;
-  bare?: boolean;
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "text-center",
-        compact ? "px-4 py-6" : "px-6 py-12",
-        !compact && !bare && "rounded-card border border-dashed border-[var(--border)] bg-[var(--surface)]",
-        className,
-      )}
-    >
+    <div data-compact={compact || undefined} className={cn("ui-empty", className)}>
       {icon && (
-        <div
-          className={cn(
-            "mx-auto inline-flex items-center justify-center rounded-full text-[var(--text-muted)]",
-            compact ? "mb-2 h-8 w-8 bg-[var(--surface-2)]" : "mb-3 h-10 w-10",
-            !compact && (bare ? "bg-[var(--surface-2)]" : "bg-[var(--bg)]"),
-          )}
-        >
+        <div aria-hidden className="ui-empty-icon">
           {icon}
         </div>
       )}
-      <h2 className={cn("font-semibold text-[var(--text)]", compact ? "text-sm" : "text-base")}>{title}</h2>
-      {description && (
-        <p className={cn("mx-auto mt-1 text-[var(--text-muted)]", compact ? "max-w-xs text-xs" : "max-w-md text-sm")}>
-          {description}
-        </p>
-      )}
+      <h2 className="ui-empty-title">{title}</h2>
+      {description && <p className={cn("ui-small text-balance", compact ? "max-w-xs" : "max-w-[340px]")}>{description}</p>}
       {(action || secondaryAction) && (
-        <div className={cn("flex flex-wrap items-center justify-center gap-2", compact ? "mt-3" : "mt-4")}>
+        <div className={cn("flex flex-wrap items-center justify-center gap-2", compact ? "mt-2" : "mt-3.5")}>
           {action}
           {secondaryAction}
         </div>
