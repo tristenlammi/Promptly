@@ -19,6 +19,7 @@ import {
 
 import { chatApi } from "@/api/chat";
 import { workspacesApi } from "@/api/workspaces";
+import { togetherApi, type FoundPage } from "@/api/together";
 import { todayApi, type EverydaySearch } from "@/api/today";
 import { TagSearchHits } from "@/components/tags/TagSearchHits";
 import type { ConversationSearchHit } from "@/api/types";
@@ -82,6 +83,8 @@ export function SearchPalette({ open, onClose }: SearchPaletteProps) {
   // messages, which stay private to each room. Mouse-driven like the
   // workspace hits.
   const [everyday, setEveryday] = useState<EverydaySearch | null>(null);
+  // Trips and people: the pages with everything about them (/api/together).
+  const [pages, setPages] = useState<FoundPage[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pick, setPick] = useState<PalettePick | null>(null);
@@ -109,6 +112,7 @@ export function SearchPalette({ open, onClose }: SearchPaletteProps) {
       setHits([]);
       setWsGroups([]);
       setEveryday(null);
+      setPages([]);
       setError(null);
       setPick(null);
       setLoading(false);
@@ -129,6 +133,7 @@ export function SearchPalette({ open, onClose }: SearchPaletteProps) {
       setHits([]);
       setWsGroups([]);
       setEveryday(null);
+      setPages([]);
       setError(null);
       setLoading(false);
       return;
@@ -163,9 +168,18 @@ export function SearchPalette({ open, onClose }: SearchPaletteProps) {
           .catch(() => {
             if (seq === fetchSeq.current) setEveryday(null);
           });
+        void togetherApi
+          .find(trimmed, dctrl.signal)
+          .then((res) => {
+            if (seq === fetchSeq.current) setPages(res);
+          })
+          .catch(() => {
+            if (seq === fetchSeq.current) setPages([]);
+          });
       } else {
         setWsGroups([]);
         setEveryday(null);
+        setPages([]);
       }
       try {
         const results = await chatApi.search(trimmed, 30, {
@@ -200,6 +214,7 @@ export function SearchPalette({ open, onClose }: SearchPaletteProps) {
   // without having to worry about section boundaries.
   const flat = useMemo(() => [...owned, ...shared], [owned, shared]);
   const everydayCount =
+    pages.length +
     (everyday?.notes?.length ?? 0) +
     (everyday?.mail?.length ?? 0) +
     (everyday?.events.length ?? 0) +
@@ -476,7 +491,16 @@ export function SearchPalette({ open, onClose }: SearchPaletteProps) {
               ))}
             </div>
           )}
-          {!dateRange && everyday && everydayCount > 0 && (
+          {!dateRange && pages.length > 0 && (
+            <PagesSection
+              pages={pages}
+              onOpen={(url) => {
+                onClose();
+                navigate(url);
+              }}
+            />
+          )}
+          {!dateRange && everyday && everydayCount > pages.length && (
             <EverydaySection
               data={everyday}
               onOpen={(url) => {
@@ -506,6 +530,26 @@ export function SearchPalette({ open, onClose }: SearchPaletteProps) {
           <span>Keyword + meaning · ranked</span>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A trip or a person: the page with everything about them. */
+function PagesSection({ pages, onOpen }: { pages: FoundPage[]; onOpen: (url: string) => void }) {
+  return (
+    <div className="border-t border-[var(--border)] pb-1" data-testid="palette-pages">
+      <div className="px-3 pb-1 pt-2 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Everything about</div>
+      {pages.map((p) => (
+        <button key={`${p.kind}:${p.id}`} type="button" onClick={() => onOpen(p.url)} className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left transition hover:bg-[var(--surface-2)]">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--surface-2)] text-sm text-[var(--text-muted)]" aria-hidden>
+            {p.thumb ? <img src={p.thumb} alt="" className="h-full w-full object-cover" /> : p.emoji || <UserIcon className="h-3.5 w-3.5" />}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium text-[var(--text)]">{p.title}</span>
+            {p.detail && <span className="block truncate text-xs text-[var(--text-muted)]">{p.detail}</span>}
+          </span>
+        </button>
+      ))}
     </div>
   );
 }

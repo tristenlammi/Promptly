@@ -25,6 +25,7 @@ import {
   ChevronRight,
   Clock,
   Footprints,
+  Sparkle,
   GripVertical,
   Lightbulb,
   ListOrdered,
@@ -35,13 +36,15 @@ import {
   Sparkles,
   TriangleAlert,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { SendToSheet } from "@/components/share/SendToSheet";
 
 import type { ItemViewProps } from "@/items/types";
 import type { ItemHandle } from "@/items/useItem";
 import { Avatar, Card, Chip, EmptyState, Fab, IconButton, ItemButton, List, Page, ScrollRow, Section, Segmented, Sheet, TextInput, todayISO, uid } from "@/items/ui";
+import { TogetherGroups, TogetherNext } from "@/together/Together";
+import { useTogether } from "@/together/useTogether";
 import { cn } from "@/utils/cn";
 
 import { requestBooking, takeDay } from "./bus";
@@ -155,7 +158,6 @@ export function TripHero({ item, title, issues, onIssues, compact }: { item: Ite
           </div>
         </div>
       </div>
-      <TripAlbumStrip item={item} />
       {item.canEdit && <TripSheet item={item} open={edit} onClose={() => setEdit(false)} fallbackTitle={title} />}
       <SendToSheet open={sending} onClose={() => setSending(false)} target={{ kind: "trip", id: t.id, file_id: item.fileId, title: t.title || title }} />
     </>
@@ -817,6 +819,38 @@ function ScheduleSheet({ idea, dates, trip, onClose, onPick }: { idea: Idea | nu
   );
 }
 
+/* ========================================================= overview */
+
+const OWN_ALBUM = ["photos"] as const;
+
+/** Everything about the trip, from every app, as this person sees it. The
+ *  trip's own album stands in for the gathered photos. */
+function Overview({ item, nextUp: offline, onBooking, onDay, goTo }: { item: ItemHandle<Trip>; nextUp: ReactNode; onBooking: (id: string) => void; onDay: (day: string) => void; goTo: (tab: string) => void }) {
+  const about = useMemo(() => ({ kind: "trip" as const, id: `${item.fileId}:${item.data.id}` }), [item.fileId, item.data.id]);
+  const t = useTogether(about, { stamp: item.revision, hide: OWN_ALBUM });
+  return (
+    <div className="flex flex-col gap-5" data-testid="trip-overview">
+      {t.broken ? (
+        offline
+      ) : t.loading ? (
+        <div aria-hidden className="h-[88px] rounded-2xl border border-[var(--border)] bg-[var(--surface)]" />
+      ) : (
+        <TogetherNext
+          t={t}
+          onOpen={(n) => {
+            if (n.kind === "booking") onBooking(n.id);
+            else if (n.kind === "plan") onDay(n.day);
+            else return false;
+            return true;
+          }}
+          onReady={(key) => goTo(key === "packing" ? "packing" : "bookings")}
+        />
+      )}
+      <TogetherGroups t={t} title="From your apps" extra={<TripAlbumStrip item={item} />} empty="Emails, events, files and notes about this trip show up here by themselves." />
+    </div>
+  );
+}
+
 /* ============================================================== tab */
 
 // Pointer drags land only where the pointer is (dropping back on the ideas
@@ -835,9 +869,11 @@ export function PlanTab({ item, isPhone, ask, goTo, doc }: ItemViewProps<Trip>) 
   const noStay = useMemo(() => new Set(nightsWithoutStay(t)), [t]);
   const issues = useIssues(item);
   const [showIssues, setShowIssues] = useState(false);
-  const [view, setView] = useState<"days" | "ideas">("days");
+  const [asked] = useState(takeDay);
+  // A trip opens on everything about it; one without dates or a day asked
+  // for opens on its days.
+  const [view, setView] = useState<"all" | "days" | "ideas">(asked || !dates.length ? "days" : "all");
   const [selected, setSelected] = useState<string>(() => {
-    const asked = takeDay();
     if (asked) return asked;
     if (dates.includes(today)) return today;
     return dates[0] ?? today;
@@ -1042,6 +1078,24 @@ export function PlanTab({ item, isPhone, ask, goTo, doc }: ItemViewProps<Trip>) 
     />
   );
 
+  const overview = (
+    <Overview
+      item={item}
+      nextUp={<NextUpCard trip={t} now={now} onOpen={openNext} onShow={(b) => setShowing(b.id)} />}
+      onBooking={(id) => {
+        if (narrow) setShowing(id);
+        else {
+          requestBooking(id);
+          goTo("bookings");
+        }
+      }}
+      onDay={(d) => {
+        setSelected(d);
+        setView("days");
+      }}
+      goTo={goTo}
+    />
+  );
   const hero = <TripHero item={item} title={doc.title} issues={issues} onIssues={() => setShowIssues(true)} compact={false} />;
   const next = <NextUpCard trip={t} now={now} onOpen={openNext} onShow={(b) => setShowing(b.id)} />;
 
@@ -1050,24 +1104,27 @@ export function PlanTab({ item, isPhone, ask, goTo, doc }: ItemViewProps<Trip>) 
       {narrow ? (
         <Page>
           {hero}
-          {next}
           <Segmented
             value={view}
             onChange={setView}
             options={[
+              { value: "all", label: "Overview" },
               { value: "days", label: <span className="inline-flex items-center gap-1.5"><ListOrdered className="h-4 w-4" /> Itinerary</span> },
               { value: "ideas", label: <span className="inline-flex items-center gap-1.5"><Lightbulb className="h-4 w-4" /> Ideas{t.ideas.length ? ` · ${t.ideas.length}` : ""}</span> },
             ]}
           />
-          {view === "days" ? (
+          {view === "all" ? (
+            overview
+          ) : view === "days" ? (
             <>
+              {next}
               {dates.length > 0 && <DayStrip dates={dates} selected={selected} onSelect={setSelected} today={today} />}
               {dayView}
             </>
           ) : (
             ideasPanel
           )}
-          {item.canEdit && (
+          {item.canEdit && view !== "all" && (
             <Fab
               label={view === "ideas" ? "Idea" : "Add"}
               icon={Plus}
@@ -1080,9 +1137,20 @@ export function PlanTab({ item, isPhone, ask, goTo, doc }: ItemViewProps<Trip>) 
           {hero}
           <div className={cn("grid gap-6", three ? "grid-cols-[232px_minmax(0,1fr)_320px]" : "grid-cols-[220px_minmax(0,1fr)]")}>
             <aside className="flex flex-col gap-4">
+              <button
+                type="button"
+                onClick={() => setView("all")}
+                aria-pressed={view === "all"}
+                className={cn(
+                  "flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                  view === "all" ? "bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]",
+                )}
+              >
+                <Sparkle className="h-4 w-4" /> Overview
+              </button>
               {dates.length > 0 && (
                 <Section title="Days">
-                  <DayList trip={t} dates={dates} selected={view === "days" || three ? selected : ""} onSelect={(d) => { setSelected(d); setView("days"); }} today={today} noStay={noStay} />
+                  <DayList trip={t} dates={dates} selected={view === "days" || (three && view !== "all") ? selected : ""} onSelect={(d) => { setSelected(d); setView("days"); }} today={today} noStay={noStay} />
                 </Section>
               )}
               {!three && (
@@ -1099,8 +1167,8 @@ export function PlanTab({ item, isPhone, ask, goTo, doc }: ItemViewProps<Trip>) 
               )}
             </aside>
             <main className="flex min-w-0 flex-col gap-4">
-              {next}
-              {three || view === "days" ? dayView : ideasPanel}
+              {view !== "all" && next}
+              {view === "all" ? overview : three || view === "days" ? dayView : ideasPanel}
             </main>
             {three && <aside className="flex flex-col gap-4">{ideasPanel}</aside>}
           </div>

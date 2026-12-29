@@ -1,5 +1,6 @@
 import { CalendarRange, Luggage, Plane, Plus, Receipt, Wallet } from "lucide-react";
 import { useEffect, useState, type ComponentType } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import type { ItemModule, ItemViewProps } from "@/items/types";
 import { EmptyState, todayISO } from "@/items/ui";
@@ -57,11 +58,24 @@ function useTripEnv(file: ItemHandle<TripFile>, trip: ItemHandle<Trip> | null, i
  *  one until something is picked; on a phone the trips list until then. The
  *  header's "Add expense" opens the current trip if none is open. */
 function useTripChoice(file: ItemHandle<TripFile>, isPhone: boolean): { id: string | null; home: boolean } {
+  const [params, setParams] = useSearchParams();
+  const linked = params.get("trip");
   const picked = useSelectedTrip(file.fileId);
   const trips = file.data.trips ?? [];
   const [, bump] = useState(0);
   useEffect(() => onAddExpense(() => bump((n) => n + 1)), []);
   const fallback = defaultTripId(trips, todayISO());
+  // ?trip=<id>: a link to one trip opens that one, then leaves the address.
+  const asked = linked && trips.some((t) => t.id === linked) ? linked : null;
+  useEffect(() => {
+    if (!linked || !trips.length) return;
+    if (asked) selectTrip(file.fileId, asked);
+    const p = new URLSearchParams(params);
+    p.delete("trip");
+    setParams(p, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linked, asked, trips.length]);
+  if (asked) return { id: asked, home: false };
   const valid = picked && trips.some((t) => t.id === picked) ? picked : null;
   if (valid) return { id: valid, home: false };
   if (picked === undefined && !isPhone) return { id: fallback, home: !fallback };

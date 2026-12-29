@@ -26,7 +26,10 @@ export type ThingKind =
   | "chat_msg"
   // A note in Notes.
   | "note"
-  | "porch_post";
+  | "porch_post"
+  // An email conversation and a place saved in P Maps (only their owner's).
+  | "mail"
+  | "place";
 
 /** A thing, named the way a mention or link stores it. Things inside an app
  *  file are ``<file id>:<id inside it>`` (see :func:`subRef`). */

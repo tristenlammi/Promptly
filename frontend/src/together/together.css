@@ -1,0 +1,22 @@
+/* A group arriving: it fades in where it will stay, rising a touch. */
+.tg-in {
+  animation: tg-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes tg-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+/* Waiting shows only if it takes a moment, so a quick answer doesn't flicker. */
+.tg-wait {
+  animation: tg-wait 400ms ease 250ms both, tg-breathe 1.8s ease-in-out 650ms infinite;
+}
+@keyframes tg-wait {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes tg-breathe {
+  50% { opacity: 0.55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tg-in, .tg-wait { animation: none; }
+}

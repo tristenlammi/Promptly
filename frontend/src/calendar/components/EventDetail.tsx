@@ -2,7 +2,7 @@ import { mapsSearchLink } from "@/maps/links";
 import { useMapsReady } from "@/maps/useMapsReady";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, BellOff, CalendarDays, ClipboardList, Clock, EyeOff, Hash, Mail, MapPin, Palette, Pencil, Repeat as RepeatIcon, Send, Tag as TagIcon, Text, Trash2, Users, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { calendarApi, type CalendarBootstrap, type RsvpStatus } from "@/api/calendar";
@@ -10,14 +10,15 @@ import { calendarReachApi, ROOM_REMIND_OPTIONS, type EventReachFields } from "@/
 import { formsApi } from "@/api/forms";
 import { trashApi } from "@/api/trash";
 import { extractError } from "@/components/files/helpers";
-import { LinkedSection } from "@/components/links/LinkedSection";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { EntityTags } from "@/components/tags/TagPicker";
 import { Chip } from "@/items/ui";
 import { UserAvatar } from "@/rooms/components/ui";
 import { toast } from "@/store/toastStore";
+import { TogetherGroups, TogetherNext } from "@/together/Together";
+import { useTogether } from "@/together/useTogether";
 
-import { zoneNote } from "../dates";
+import { parseYmd, ymd, zoneNote } from "../dates";
 import { addUsers, useCalUsers, useRefreshEvents } from "../data";
 import { describeRepeat, describeWhen, REMINDER_OPTIONS, reminderLabel, type ViewEvent } from "../model";
 import { EventPhotos } from "./EventPhotos";
@@ -363,7 +364,7 @@ export function EventDetail({
       )}
 
       {!v.extra && !ev.busy_only && (
-        <LinkedSection thing={{ kind: "event", id: ev.event_id }} className="border-t border-[var(--border)] pt-3" />
+        <EventTogether eventId={ev.event_id} on={ev.repeat ? ymd(ev.all_day ? parseYmd(ev.start) : new Date(ev.start)) : undefined} />
       )}
 
       {ev.can_edit && !v.extra && !ev.busy_only && <RsvpFormAction eventId={ev.event_id} form={full ? full.event.rsvp_form ?? null : undefined} />}
@@ -466,6 +467,18 @@ function Row({ icon, children }: { icon: ReactNode; children: ReactNode }) {
     <div className="flex gap-3">
       <span className="mt-0.5 shrink-0 text-[var(--text-muted)]">{icon}</span>
       <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
+/** Everything about the event, from every app, as this person sees it. */
+function EventTogether({ eventId, on }: { eventId: string; on?: string }) {
+  const about = useMemo(() => ({ kind: "event" as const, id: eventId }), [eventId]);
+  const t = useTogether(about, { on });
+  return (
+    <div className="flex flex-col gap-3 border-t border-[var(--border)] pt-3">
+      <TogetherNext t={t} />
+      <TogetherGroups t={t} panel />
     </div>
   );
 }
