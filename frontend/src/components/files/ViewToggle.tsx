@@ -15,7 +15,7 @@ export function ViewToggle({
       "px-2 py-1.5 transition",
       leading && "border-l border-[var(--border)]",
       active
-        ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
+        ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--text)]"
         : "text-[var(--text-muted)] hover:bg-[var(--hover)]"
     );
   return (

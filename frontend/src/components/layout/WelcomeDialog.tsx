@@ -55,8 +55,8 @@ const WHAT: { icon: typeof MessageCircle; label: string }[] = [
 /** First sign-in for a new member (not admins — they set the place up): a
  *  short welcome — what Promptly is, putting it on this device, and saying
  *  hi to the person who invited them — then they land on Today. Answered
- *  once (``settings.features_chosen``); the sidebar's optional apps keep
- *  their new-member defaults and live in Account → Sidebar features. */
+ *  once (``settings.features_chosen``); the optional apps keep
+ *  their new-member defaults and live in Settings, Dock & apps. */
 export function WelcomeDialog() {
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);

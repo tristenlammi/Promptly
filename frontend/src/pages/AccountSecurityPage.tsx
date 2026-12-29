@@ -87,7 +87,7 @@ export function AccountSecurityPage() {
       ) },
     { id: "chat", label: "Chat defaults", icon: SlidersHorizontal, node: <ChatPreferencesPanel /> },
     { id: "memory", label: "Memory", icon: Brain, node: <MemoryPanel /> },
-    { id: "data", label: "Import & export", icon: FolderInput, node: <ImportExportPanel /> },
+    { id: "data", label: "Import and export", icon: FolderInput, node: <ImportExportPanel /> },
     { id: "interface", label: "Dock & apps", icon: LayoutGrid, node: <DockPanel /> },
     { id: "voice", label: "Voice & video", icon: Volume2, node: <div className="space-y-4"><VoiceSettingsPanel /><TestCallsPanel /><VoicePanel /></div> },
     { id: "usage", label: "AI usage", icon: BarChart3, node: <UsagePanel /> },

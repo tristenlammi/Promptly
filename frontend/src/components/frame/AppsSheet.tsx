@@ -9,7 +9,7 @@ import { useInbox, useMarkAllNotificationsRead } from "@/hooks/useInbox";
 import { useNavBadges } from "@/hooks/useNavBadges";
 import { useAllApps, useNavApps } from "@/items/navApps";
 
-import { AppFace, dockLabel, type DockIcons } from "./dockParts";
+import { AppFace, dockLabel, shortName, type DockIcons } from "./dockParts";
 import { useFrame } from "./dockState";
 import { MeMenu, MyFace, useInviteCount } from "./MeMenu";
 import { NewsRow } from "./News";
@@ -113,7 +113,7 @@ function Inside({ close }: { close: () => void }) {
         {all.map((a) => (
           <Link key={a.id} to={a.to} onClick={close} aria-label={dockLabel(a, badges[a.id])} className="apps-one">
             <AppFace app={a} icons={iconStyle as DockIcons} size={42} n={badges[a.id]} />
-            <span>{a.name}</span>
+            <span>{shortName(a)}</span>
           </Link>
         ))}
       </div>

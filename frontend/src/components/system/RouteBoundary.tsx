@@ -4,13 +4,13 @@ import { AlertTriangle, Copy } from "lucide-react";
 
 import { ErrorBoundary } from "./ErrorBoundary";
 
-/** Error boundary around the page content (inside the app shell).
+/** Error boundary around the page content (inside the frame).
  *
  *  There used to be one boundary, outside the router: any render crash
- *  replaced the whole app — sidebar included — and since its fallback sat
+ *  replaced the whole app, dock and all, and since its fallback sat
  *  outside the router it couldn't even navigate away, which in the
  *  installed app meant no way out (R-085/R-106). This one keeps the
- *  sidebar, and resets when you go somewhere else. */
+ *  dock, and resets when you go somewhere else. */
 export function RouteBoundary({ children }: { children: ReactNode }) {
   const location = useLocation();
   return (

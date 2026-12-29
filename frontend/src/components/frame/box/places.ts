@@ -21,7 +21,7 @@ const SETTINGS: [id: string, name: string, words: string][] = [
   ["about", "About you", "units time format metric height weight home address personal context timezone"],
   ["chat", "Chat defaults", "model ai default web search answers"],
   ["memory", "Memory", "remember forget facts"],
-  ["data", "Import & export", "takeout download backup move data"],
+  ["data", "Import and export", "takeout download backup move data"],
   ["interface", "Dock & apps", "dock icons names pages hide show pinned order today morning brief"],
   ["voice", "Voice & video", "microphone camera speaker sound calls push talk noise"],
   ["usage", "AI usage", "tokens cost limit money spent"],

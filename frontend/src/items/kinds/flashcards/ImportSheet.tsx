@@ -93,7 +93,7 @@ export function ImportSheet({ item, open, onClose }: { item: ItemHandle<Data>; o
     <Sheet
       open={open}
       onClose={onClose}
-      title="Import & export"
+      title="Import and export"
       size="lg"
       footer={
         tab === "import" && source === "apkg" && !done ? undefined : tab === "import" ? (

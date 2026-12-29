@@ -20,9 +20,8 @@ import { prefersReducedMotion } from "./usePresence";
  *
  * - Phone: bottom-centre, above the safe area and above any bottom bar the
  *   page declares with ``useBottomBarInset`` (a tab bar, a composer).
- * - Desktop: bottom-left of the content area, just right of the sidebar
- *   (measured from ``#main``, so it follows the sidebar collapsing). An
- *   app with a sidebar of its own marks its content column with
+ * - Desktop: bottom-left of the content area, above the dock
+ *   (measured from ``#main``). An app with a list beside its page marks its content column with
  *   ``data-toast-anchor`` and toasts start there instead, in a browser tab
  *   and on its own alike.
  *
@@ -61,8 +60,8 @@ export function ToastViewport() {
     return () => window.clearTimeout(t);
   }, [anyLeaving, shown.length]);
 
-  // Desktop: start just right of the sidebar(s). An app's own content
-  // column (``data-toast-anchor``) wins over ``#main``, the app layout's;
+  // Desktop: start where the page starts. An app's own content
+  // column (``data-toast-anchor``) wins over ``#main``, the frame's;
   // pages with neither (sign-in, shared links) get the plain bottom-left
   // corner. Looked up again for each new toast: the page may have changed.
   const count = shown.length;

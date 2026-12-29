@@ -12,9 +12,9 @@ const list = vi.hoisted(() => ({ computers: [] as OpenComputer[], asleep: [] as 
 vi.mock("./computers", async (real) => ({ ...(await real<object>()), useOpenComputers: () => ({ ...list, known: true }) }));
 vi.mock("./device", async (real) => ({ ...(await real<object>()), canHoldKey: () => true }));
 
-const app = vi.hoisted(() => ({ own: false, beside: false }));
+const app = vi.hoisted(() => ({ own: false }));
 vi.mock("@/lib/appLaunch", async (real) => ({ ...(await real<object>()), isOwnAppWindow: (k: string) => app.own && k === "projects" }));
-vi.mock("@/rtc/voice/androidApp", async (real) => ({ ...(await real<object>()), projectsIsItsOwnApp: () => app.own || app.beside }));
+vi.mock("@/rtc/voice/androidApp", async (real) => ({ ...(await real<object>()), projectsIsItsOwnApp: () => app.own }));
 
 /** Each connection that is made, for the test to say what comes of it. */
 const made = vi.hoisted(() => [] as { ways: import("./connection").Ways; stand: import("./connection").Stand; said: { id: number; method: string }[]; answers: unknown[]; to(s: import("./connection").Stand): void }[]);
@@ -103,7 +103,7 @@ beforeEach(() => {
   made.length = 0;
   list.computers = [desk];
   list.asleep = [];
-  app.own = app.beside = false;
+  app.own = false;
   useAuthStore.setState({ user: { id: "u1" } as never });
   // A phone.
   window.matchMedia = ((q: string) => ({ matches: q.includes("max-width"), addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
@@ -208,22 +208,21 @@ test("a notification's chat opens at once, also with an older app that keeps its
   expect(button("Back to your projects")).toBeDefined();
 });
 
-const names = (where: string) => [...host.querySelectorAll(`${where} button`)].map((b) => b.textContent);
-
-test("in a browser the switch is over the list; as the phone's own app it is not", () => {
+test("in Promptly's frame it has the way back to the board; as an app of its own it has not", () => {
   open();
-  expect(names("header")).toEqual(["Promptly", "Projects"]);
+  expect(button("Back to the board")).toBeDefined();
+  expect(host.querySelector(".fr-over")).not.toBeNull();
   act(() => root.unmount());
   document.body.innerHTML = "";
   app.own = true;
   open();
-  expect(host.querySelector("header")).toBeNull();
+  expect(button("Back to the board")).toBeUndefined();
+  expect(host.querySelector(".fr-over")).toBeNull();
 });
 
-test("opened inside Promptly on that phone, Projects has the way back", () => {
-  app.beside = true;
+test("back on the board it is hidden, and stays as it was", () => {
   open();
-  expect(names("header")).toEqual(["Promptly"]);
-  press("Promptly");
+  press("Back to the board");
+  expect(at).toBe("/today");
   expect(host.querySelector("header")?.closest("[hidden]")).not.toBeNull();
 });

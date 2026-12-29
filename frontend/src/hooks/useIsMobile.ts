@@ -7,8 +7,8 @@ import { useEffect, useState } from "react";
  * wide. Updates live as the viewport resizes (or the device rotates), so
  * components using this hook re-render when crossing the threshold.
  *
- * Used to swap the static desktop sidebar for a slide-in drawer on
- * phone-sized viewports — the desktop layout is left byte-identical.
+ * What is drawn differently on a phone (the bar instead of the dock, one of
+ * list and detail at a time) asks this.
  *
  * Default breakpoint matches Tailwind's ``md`` so the cutoff lines up
  * with the rest of the design system.

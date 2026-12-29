@@ -1,7 +1,7 @@
 import { apiClient } from "./client";
 
-/** ``{app: count}`` for the sidebar's app rows (``GET /api/badges``).
- *  Keys are sidebar app ids; a row that isn't for you is left out. */
+/** ``{app: count}`` for the dock's apps (``GET /api/badges``).
+ *  Keys are app ids; one that isn't for you is left out. */
 export type BadgeCounts = Record<string, number>;
 
 /** The rows the server counts (app/badges/providers.py). */

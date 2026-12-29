@@ -60,7 +60,7 @@ export function HabitsView({ item, isPhone, ask }: ItemViewProps<HabitsData>) {
           </p>
         </div>
         <div className="flex items-center gap-1">
-          <IconButton label="Import & export" icon={ArrowDownUp} onClick={() => setDataOpen(true)} />
+          <IconButton label="Import and export" icon={ArrowDownUp} onClick={() => setDataOpen(true)} />
           <IconButton label="Settings" icon={Settings2} onClick={() => setSettingsOpen(true)} />
           {item.canEdit && !isPhone && (
             <ItemButton variant="primary" icon={<Plus className="h-4 w-4" />} onClick={tools.openNew}>

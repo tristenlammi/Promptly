@@ -41,13 +41,13 @@ const MORE = [
 const iconButton = (active: boolean) =>
   cn(
     "flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition sm:h-8 sm:w-8",
-    active ? "bg-[var(--accent-soft)] text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
+    active ? "bg-[var(--active)] text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
   );
 
 const pill = (active: boolean) =>
   cn(
     "flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs transition sm:min-h-8",
-    active ? "bg-[var(--accent-soft)] font-medium text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]",
+    active ? "bg-[var(--active)] font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]",
   );
 
 /** ``app``: inside the standalone Promptly Photos app — on a phone the menu

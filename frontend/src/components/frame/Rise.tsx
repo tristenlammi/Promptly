@@ -44,10 +44,15 @@ export function Rise({
   // Shows what it last showed while it goes.
   const last = useRef(children);
   if (open) last.current = children;
+  // Where the keyboard was: looked at now, because what is inside may take it
+  // before the effect below runs.
+  const back = useRef<HTMLElement | null>(null);
+  const was = useRef(false);
+  if (open && !was.current) back.current = document.activeElement as HTMLElement | null;
+  was.current = open;
 
   useEffect(() => {
     if (!open) return;
-    const back = document.activeElement as HTMLElement | null;
     const id = pushLayer();
     layer.current = id;
     const unlock = lockScroll();
@@ -68,7 +73,7 @@ export function Rise({
       unlock();
       removeLayer(id);
       const now = document.activeElement;
-      if (!now || now === document.body || box.current?.contains(now)) back?.focus?.({ preventScroll: true });
+      if (!now || now === document.body || box.current?.contains(now)) back.current?.focus?.({ preventScroll: true });
     };
   }, [open]);
 

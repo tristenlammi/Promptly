@@ -141,7 +141,7 @@ export function DataSheet({ open, onClose, item, onDone }: { open: boolean; onCl
     <Sheet
       open={open}
       onClose={close}
-      title="Import & export"
+      title="Import and export"
       footer={
         report && item.canEdit ? (
           <>

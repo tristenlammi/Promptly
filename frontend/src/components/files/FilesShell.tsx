@@ -209,7 +209,7 @@ function FilesRail() {
         )}
 
         <RailHeading>Tools</RailHeading>
-        <RailLink to="/files/import" icon={Import} label="Import & export" />
+        <RailLink to="/files/import" icon={Import} label="Import and export" />
         <RailLink to="/files/devices" icon={Smartphone} label="Devices" hint="Back up your phone with the Promptly app" />
         {appsFolder && (
           <RailLink to={`/files/folder/${appsFolder.id}`} icon={Blocks} label="Apps" hint="Each app's data, one folder per app" />
@@ -280,7 +280,7 @@ function RailHeading({ children, first }: { children: string; first?: boolean })
   return (
     <div
       className={cn(
-        "px-2 pb-1 text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]",
+        "px-2 pb-1 text-[12.5px] font-medium text-[var(--text-muted)]",
         !first && "mt-3"
       )}
     >

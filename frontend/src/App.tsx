@@ -26,7 +26,7 @@ import { lazyWithRetry } from "@/utils/lazyWithRetry";
 import { partsPageEnabled, voiceHarnessEnabled } from "@/pages/dev/flags";
 import { useDesktopApp } from "@/hooks/useDesktopApp";
 import { VoiceRoot } from "@/rtc/ui/VoiceRoot";
-import { ProjectsHost } from "@/projects/ProjectsHost";
+import { ProjectsHost, ProjectsPlace } from "@/projects/ProjectsHost";
 import { CallRoot } from "@/rtc/call/ui/CallRoot";
 import { desktopInfoNow } from "@/lib/desktop";
 import { openInNewTab, useKeepVoiceForPasswords, voiceIsLive } from "@/rtc/voice/keepVoice";
@@ -803,6 +803,9 @@ export default function App() {
       <Route path="/work" element={<Navigate to="/today" replace />} />
       {/* Only in the Windows app, which lays its own vault over this. */}
       <Route path="/vault" element={<DesktopVaultPage />} />
+      {/* The projects on the person's own computers: ProjectsHost lies on this
+          page's place, and stays loaded when they go elsewhere. */}
+      <Route path="/projects" element={<ProjectsPlace />} />
       {/* Promptly Home: your home's devices (off until an admin turns it on). */}
       <Route path="/home" element={<HomePage />} />
       <Route path="/home/automations/:homeId/:autoId" element={<HomeAutomationPage />} />
@@ -936,9 +939,6 @@ export default function App() {
       />
       {/* Passwords is its own page with a stricter CSP, never part of this bundle. */}
       <Route path="/passwords/*" element={<LeaveForPasswords />} />
-      {/* The projects on the person's own computer: ProjectsHost lies over
-          everything here, and stays when they go back to Promptly. */}
-      <Route path="/projects" element={null} />
       {/* The Android app download page (the "Add device" QR lands here). */}
       <Route
         path="/sync"

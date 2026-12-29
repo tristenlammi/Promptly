@@ -33,6 +33,10 @@
 /* The page ends above the dock; the paper goes on under it. */
 .fr-sheet > .fr-room { flex: none; height: max(0px, calc(var(--dock-room, 0px) - var(--edge))); transition: height var(--motion-base) var(--ease-out); }
 
+/* Projects is kept loaded outside the frame, and lies where the page is. */
+.fr-over { position: fixed; z-index: 10; inset: 14px 14px var(--dock-room, 0px); overflow: hidden; border-radius: 24px 24px 0 0; background: var(--sheet); animation: motion-fade-in var(--motion-base) 160ms backwards; }
+.fr-over[data-keys] { bottom: var(--keys); }
+
 /* ---- The dock ------------------------------------------------------------ */
 .dock {
   --on: var(--card);
@@ -191,6 +195,7 @@ html.dark .rise { box-shadow: 0 0 0 1px var(--border), 0 24px 60px -12px rgba(0,
 @media (max-width: 768px) {
   .fr-sheet { --edge: 0px; border-radius: 0; box-shadow: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
   .fr-sheet > .fr-room { height: var(--dock-room, 0px); transition: none; }
+  .fr-over { inset: 0 0 var(--dock-room, 0px); padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); border-radius: 0; }
   .dock, .dock[data-names] { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); gap: 6px; max-width: none; padding: 7px; border-radius: 28px; transform: none; }
   .dock[data-off] { transform: translateY(140px); }
   .dk { width: 48px; }

@@ -1,14 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Laptop, Loader2, LockKeyhole, Moon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-import { useKeyboardInset } from "@/hooks/useKeyboardInset";
+import { InFrame, useOwnBar } from "@/components/frame/dockState";
 import { Button } from "@/components/shared/Button";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Sheet } from "@/components/shared/Sheet";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useKeyboardInset } from "@/hooks/useKeyboardInset";
 import { isOwnAppWindow } from "@/lib/appLaunch";
-import { projectsIsItsOwnApp } from "@/rtc/voice/androidApp";
 import { useThemeStore } from "@/store/themeStore";
 import { cn } from "@/utils/cn";
 
@@ -18,7 +19,7 @@ import { isFinal, type Stand } from "./connection";
 import { canHoldKey } from "./device";
 import { answerDoor, apply, LET_IN_FIRST, letIn, listed, rest, stopKnocking, useFar, wakeAll, ways, type Computer } from "./far";
 import { ProjectList } from "./ProjectList";
-import { ProjectsMark, SidesSwitch } from "./SidesSwitch";
+import { ProjectsMark } from "./ProjectsMark";
 import { sayWhy, since } from "./words";
 
 /** Left alone this long on Promptly's side, Projects is put away; opening it again starts it anew. */
@@ -27,10 +28,10 @@ const KEPT_MS = 10 * 60_000;
 const SLOW_MS = 30_000;
 
 /**
- * Projects, the other side of Promptly: the projects on the person's own computers, listed by
- * computer, and the one that is open as the Promptly desktop app there shows it, in a frame. It
- * lies over the whole app and stays as it was while Promptly is showing, so going back and forth
- * loses nothing.
+ * Projects: the projects on the person's own computers, listed by computer, and the one that is
+ * open as the Promptly desktop app there shows it, in a frame. It lies on the page's place in
+ * Promptly's frame but is kept outside it, so that it stays as it was while something else is
+ * open: going back and forth loses nothing.
  */
 export function ProjectsHost() {
   const { pathname } = useLocation();
@@ -45,6 +46,13 @@ export function ProjectsHost() {
     return () => window.clearTimeout(t);
   }, [here]);
   return open || here ? <Projects here={here} /> : null;
+}
+
+/** The page under it, in Promptly's frame. On a phone an open project has a box to write in. */
+export function ProjectsPlace() {
+  const { search } = useLocation();
+  useOwnBar(useIsMobile() && new URLSearchParams(search).has("computer"));
+  return null;
 }
 
 /** What is open: a chat, a project, or (neither) a computer this device is not let in at yet. */
@@ -67,10 +75,8 @@ function Projects({ here }: { here: boolean }) {
   }, [silent, queries]);
   const keyboard = useKeyboardInset();
   const phone = useIsMobile();
-  // In Promptly for Android it is an app of its own, without the switch. Opened inside Promptly
-  // there all the same (from its list of notifications), it has the way back.
+  // In a window of its own (P Projects on Android) it has all of it, and no way to the board.
   const own = isOwnAppWindow("projects");
-  const apart = own || projectsIsItsOwnApp();
   const [beside, setBeside] = useState(true);
   const secure = canHoldKey();
 
@@ -115,22 +121,12 @@ function Projects({ here }: { here: boolean }) {
     [place, fromList, navigate],
   );
 
-  const top = apart ? (
-    own ? null : (
-      <button type="button" onClick={() => navigate("/today")} className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
-        <ArrowLeft className="h-4 w-4" aria-hidden />
-        Promptly
-      </button>
-    )
-  ) : (
-    <SidesSwitch side="projects" className="w-full" />
-  );
-
   return (
     <div
       hidden={!here}
-      className={cn("fixed inset-x-0 top-0 z-[65] bg-[var(--bg)] text-[var(--text)]", here && "block")}
-      style={{ height: keyboard ? `calc(100dvh - ${keyboard}px)` : "100dvh", paddingTop: "env(safe-area-inset-top)", paddingBottom: keyboard ? 0 : "env(safe-area-inset-bottom)" }}
+      className={cn("text-[var(--text)]", own ? "fixed inset-x-0 top-0 z-[65] bg-[var(--bg)]" : "fr-over", here && "block")}
+      style={{ "--safe-t": "0px", "--keys": `${keyboard}px`, ...(own ? { height: keyboard ? `calc(100dvh - ${keyboard}px)` : "100dvh", paddingTop: "env(safe-area-inset-top)", paddingBottom: keyboard ? 0 : "env(safe-area-inset-bottom)" } : {}) } as CSSProperties}
+      data-keys={keyboard ? "" : undefined}
     >
       <div className="relative flex h-full overflow-hidden">
         <aside
@@ -138,8 +134,9 @@ function Projects({ here }: { here: boolean }) {
           {...(showsList ? {} : { inert: "" })}
           className={cn("flex-col bg-[var(--bg)]", phone ? "absolute inset-0 flex" : showsList ? "flex w-[19rem] shrink-0 border-r border-[var(--border)]" : "")}
         >
-          {top ? <header className="flex shrink-0 items-center px-3 py-2">{top}</header> : null}
-          <h1 className={cn("shrink-0 px-4 pb-2 text-lg font-semibold", top ? "pt-1" : "pt-3")}>Projects</h1>
+          <InFrame.Provider value={!own}>
+            <PageHeader title="Projects" />
+          </InFrame.Provider>
           {!secure ? (
             <Why why="insecure" name="" />
           ) : list.length > 0 ? (

@@ -66,7 +66,7 @@ export function DecksTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
           }}
         />
       )}
-      {item.canEdit && <IconButton label="Import & export" icon={Import} onClick={() => setImporting(true)} />}
+      {item.canEdit && <IconButton label="Import and export" icon={Import} onClick={() => setImporting(true)} />}
       <IconButton label="Study settings" icon={Settings2} onClick={() => setSettings(true)} />
     </div>
   );

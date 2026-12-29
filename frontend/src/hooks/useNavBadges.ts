@@ -1,11 +1,11 @@
 /**
- * The sidebar's count badges (``GET /api/badges``) for the apps pinned to it.
+ * The counts on the dock's apps (``GET /api/badges``).
  *
  * Kept fresh three ways, cheapest first:
  *  - after your own actions: any successful change you make in Mail, Rooms,
  *    Porch, Calls or an Item Store app (Tasks) marks the counts stale, so
  *    reading a message or ticking a task off clears its badge straight away;
- *  - live, for Rooms: while Rooms is in the sidebar the shared Rooms stream
+ *  - live, for Rooms: while Rooms is in the dock the shared Rooms stream
  *    (the one calls already keep open) says when a message arrives, a room
  *    is read on another device or a call is missed;
  *  - otherwise: on window focus and every 60 s while the page is visible
@@ -55,7 +55,7 @@ function watchWrites(): void {
   });
 }
 
-/** ``{app: count}`` for these sidebar app ids (only the ones with badges are asked). */
+/** ``{app: count}`` for these app ids (only the ones with badges are asked). */
 export function useNavBadges(appIds: readonly string[]): BadgeCounts {
   const qc = useQueryClient();
   const signedIn = useAuthStore((s) => Boolean(s.user));

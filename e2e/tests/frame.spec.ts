@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 
 import { allApps, box, dock, expect, ready, stamp, test } from "../fixtures";
+import { bearer, call } from "../lib/home";
 
 /** Promptly's frame, "Board and dock": the board under everything, an app
  *  growing out of its tile, the dock that never covers anything, and the one
@@ -39,8 +40,9 @@ test.describe("the frame", () => {
       }
     }
     await page.setViewportSize({ width: 1366, height: 860 });
-    await page.goto("/maps");
-    await ready(page);
+    const made = await call(page, await bearer(page), "POST", "/files/office", { kind: "sheet", title: `E2E room ${stamp}` });
+    await page.goto(`/files/sheet/${(await made.json()).id}`);
+    await expect(page.locator(".fortune-name-box")).toBeVisible({ timeout: 20_000 });
     const handle = page.getByRole("button", { name: "Show the dock" });
     await expect(handle).toBeVisible();
     await expect(dock(page)).toHaveAttribute("data-off", "true");

@@ -13,7 +13,7 @@ const OPTIONS: Array<{ value: Theme; icon: typeof Sun; label: string }> = [
 ];
 
 /** Apply the chosen theme, and follow the OS when it's "system". Mount
- *  once somewhere always on screen (the sidebar footer) — the toggle
+ *  once somewhere always on screen (the frame) — the toggle
  *  itself may live in a closed menu. */
 export function useThemeSync() {
   const theme = useThemeStore((s) => s.theme);

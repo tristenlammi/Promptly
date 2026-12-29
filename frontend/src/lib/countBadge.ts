@@ -1,6 +1,6 @@
-// The sidebar's count badges: what the little terracotta circle says and
-// what a screen reader hears. Pure, so the vault's own nav (no main-app
-// code) and the main sidebar say the same thing.
+// The counts on the dock's apps: what the little orange circle says and
+// what a screen reader hears. Pure, so the vault's own dock (no main-app
+// code) and the main one say the same thing.
 
 /** The number as shown: nothing for 0, "99+" past 99. */
 export function badgeText(n: number | null | undefined): string {

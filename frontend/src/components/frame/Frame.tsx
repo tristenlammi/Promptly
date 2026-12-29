@@ -14,7 +14,7 @@ import { prefersReducedMotion } from "@/components/shared/usePresence";
 import { RouteBoundary } from "@/components/system/RouteBoundary";
 import { useConversationsQuery } from "@/hooks/useConversations";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import { appKeyFor, isFilesAlone } from "@/lib/appLaunch";
+import { appKeyFor, isFilesAlone, isOwnAppWindow } from "@/lib/appLaunch";
 import { useComposerStore } from "@/store/composerStore";
 import { useUIStore } from "@/store/uiStore";
 
@@ -54,9 +54,8 @@ export function Frame({ board, pages }: { board: ReactNode; pages: ReactNode }) 
   const navigate = useNavigate();
   const phone = useIsMobile();
   const onBoard = location.pathname === BOARD;
-  // Files opened as an app of its own (from the desktop app's browser): only
-  // Files, without the dock around it.
-  const bare = isFilesAlone(location.pathname);
+  // Files or Projects as an app of its own: only that, without the dock around it.
+  const bare = isFilesAlone(location.pathname) || (location.pathname === "/projects" && isOwnAppWindow("projects"));
 
   const at = useRef<Location | null>(null);
   if (!onBoard) at.current = location;
