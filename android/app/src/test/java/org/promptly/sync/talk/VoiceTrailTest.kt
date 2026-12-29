@@ -1,6 +1,11 @@
 package org.promptly.sync.talk
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
 import android.provider.AlarmClock
 import androidx.test.core.app.ApplicationProvider
 import org.json.JSONObject
@@ -70,12 +75,29 @@ class VoiceTrailTest {
         assertEquals("java.lang.IllegalStateException: boom", report.message)
     }
 
+    /** The phone's own clock beside Promptly, which can't ring in these tests. */
+    private fun otherClock() = shadowOf(context.packageManager).run {
+        val clock = ComponentName("com.other.clock", "com.other.clock.Set")
+        addOrUpdateActivity(ActivityInfo().apply {
+            packageName = clock.packageName; name = clock.className; exported = true
+            applicationInfo = ApplicationInfo().apply { packageName = clock.packageName }
+        })
+        for (a in listOf(AlarmClock.ACTION_SET_TIMER, AlarmClock.ACTION_SET_ALARM)) addIntentFilterForActivity(clock, IntentFilter(a).apply { addCategory(Intent.CATEGORY_DEFAULT) })
+    }
+
+    @Test
+    fun without_another_clock_it_says_what_to_allow() {
+        assertEquals("Promptly isn't allowed to ring on this phone yet. Open Clock to allow it.", PhoneActions.carry(context, JSONObject().put("type", "set_timer").put("seconds", 60)))
+    }
+
     @Test
     fun a_timer_goes_to_the_clock_app() {
+        otherClock()
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
         assertNull(PhoneActions.carry(app, JSONObject().put("type", "set_timer").put("seconds", 600).put("label", "Tea")))
         val sent = shadowOf(app).nextStartedActivity
         assertNotNull(sent)
+        assertEquals("com.other.clock", sent.component?.packageName)
         assertEquals(AlarmClock.ACTION_SET_TIMER, sent.action)
         assertEquals(600, sent.getIntExtra(AlarmClock.EXTRA_LENGTH, 0))
         assertEquals("Tea", sent.getStringExtra(AlarmClock.EXTRA_MESSAGE))
@@ -84,6 +106,7 @@ class VoiceTrailTest {
 
     @Test
     fun an_alarm_after_a_yes_goes_to_the_clock_app() {
+        otherClock()
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
         assertNull(PhoneActions.carry(app, JSONObject().put("type", "set_alarm").put("hour", 6).put("minute", 30)))
         val sent = shadowOf(app).nextStartedActivity
@@ -116,6 +139,7 @@ class VoiceTrailTest {
             assertEquals(type, unlock, PhoneActions.carry(context, JSONObject().put("type", type).put("number", "123").put("app", "mail"), locked = true))
         }
         // A timer doesn't need the screen.
+        otherClock()
         assertNull(PhoneActions.carry(context, JSONObject().put("type", "set_timer").put("seconds", 60), locked = true))
     }
 }

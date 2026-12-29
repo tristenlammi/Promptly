@@ -173,7 +173,11 @@ private fun ClockScreen(asked: Intent?, taken: () -> Unit) {
             part = at to System.nanoTime()
         }
         i.getStringExtra(ClockActivity.EXTRA_ROOM)?.let { r -> Room.entries.firstOrNull { it.name.equals(r, true) } }?.let { room = it }
-        i.getStringExtra(ClockActivity.EXTRA_ALARM)?.let { room = Room.CLOCK; open = it }
+        i.getStringExtra(ClockActivity.EXTRA_ALARM)?.let {
+            room = Room.CLOCK
+            part = null // it brings itself into view
+            open = it
+        }
         taken()
     }
     BackHandler(room != Room.CLOCK || open != null) { if (room != Room.CLOCK) room = Room.CLOCK else open = null }
@@ -307,8 +311,7 @@ private fun Main(s: ClockState, now: Now, room: Room, onRoom: (Room) -> Unit, pa
                     is Typed.Alarm -> {
                         val a = toAlarm(typed)
                         // The same one again turns that one on, not a second beside it.
-                        val same = s.alarms.firstOrNull { it.hour == a.hour && it.minute == a.minute && it.days == a.days && it.label.equals(a.label, true) }
-                        Clock.save(context, a.copy(id = same?.id ?: a.id))
+                        AskedActivity.put(context, a)
                         asking.first()
                     }
                     null -> failed++
