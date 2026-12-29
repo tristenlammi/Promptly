@@ -274,6 +274,7 @@ The in-app version tag (in the You menu) reads the injected
 - Today no longer counts muted chats.
 - Rooms: a video is called a video, not a file.
 - Rooms: "Plan" from a message keeps the day that was named in it.
+- Rooms: when somebody answers a plan, or it moves, everyone in the chat sees it at once. It used to need a reload.
 - Contacts: a group you share with somebody is listed once, not once for every topic.
 - A group call nobody joined isn't shown as a missed call.
 - Macros: food always lands on today in your own time zone, unless you clearly name another day. The answer always says which day it used, and a wrong date from the assistant is put right.

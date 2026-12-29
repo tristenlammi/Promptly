@@ -180,6 +180,9 @@ export function applyRoomEvent(qc: QueryClient, ev: RoomEvent) {
       store.patchMessage(ev.room_id, ev.message_id, (m) => ({ ...m, poll: { ...ev.poll, mine: m.poll?.mine } }));
       void qc.invalidateQueries({ queryKey: COMING_KEY });
       return;
+    case "plan":
+      for (const queryKey of [["calendar", "event", ev.event_id], ["calendar", "room-upcoming"], COMING_KEY]) void qc.invalidateQueries({ queryKey });
+      return;
     case "read":
       // Read on another of your devices (or from a notification's "Mark as
       // read"): this device's notification for the room goes too.

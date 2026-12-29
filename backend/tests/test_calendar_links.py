@@ -106,6 +106,37 @@ async def test_plan_in_a_room_invites_everyone_and_posts_a_card(client, db, peop
     assert (await client.get(f"/api/calendar/rooms/{rid}/upcoming", headers=H(outsider))).status_code == 404
 
 
+async def test_an_answer_shows_at_once_for_who_has_the_card(client, db, people, pushes, monkeypatch):
+    """Open chats are told to ask for a plan again: only its id, and only to
+    the people whose chat has the card (not who came in after it)."""
+    import app.rooms.core as rooms_core
+
+    ann, bob, cat = people
+    dan = await mk_user(db, "dan")
+    sid, rid = await make_space(client, ann, bob)
+    ev = (await client.post("/api/calendar/events", headers=H(ann), json={
+        "title": "BBQ", "start": "2026-11-14T03:00:00Z", "end": "2026-11-14T06:00:00Z", "room_id": rid,
+    })).json()["event"]
+    await client.post(f"/api/rooms/spaces/{sid}/members", headers=H(ann), json={"user_ids": [str(dan.id)]})
+    told: list = []
+
+    async def _publish(user_ids, event):
+        if event["type"] == "plan":
+            told.append((sorted(str(u) for u in user_ids), event))
+
+    monkeypatch.setattr(rooms_core, "publish", _publish)
+    here = (sorted([str(ann.id), str(bob.id)]), {"type": "plan", "event_id": ev["event_id"]})
+    url = f"/api/calendar/events/{ev['event_id']}"
+    assert (await client.post(f"{url}/rsvp", headers=H(bob), json={"status": "going"})).status_code == 200
+    assert (await client.patch(url, headers=H(ann), json={"title": "Big BBQ"})).status_code == 200
+    assert (await client.delete(url, headers=H(ann))).status_code == 204
+    assert told == [here] * 3
+    # An event that is in no chat tells nobody.
+    own = await add(client, ann, title="Dentist", guests=[str(cat.id)])
+    await client.post(f"/api/calendar/events/{own['event_id']}/rsvp", headers=H(cat), json={"status": "going"})
+    assert len(told) == 3
+
+
 async def test_share_existing_event_to_a_room(client, people, pushes):
     ann, bob, cat = people
     _sid, rid = await make_space(client, ann, bob)

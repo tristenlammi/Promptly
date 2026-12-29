@@ -62,6 +62,27 @@ async def publish_card(db: AsyncSession, room_id: uuid.UUID, message_id: uuid.UU
     spawn(fan_out(msg.id), name=f"rooms-push-{msg.id}")
 
 
+async def card_viewers(db: AsyncSession, event_id: uuid.UUID) -> set[uuid.UUID]:
+    """Everyone with a card of this event in one of their chats."""
+    from app.rooms import core as rooms_core
+    from app.rooms.models import Room, RoomMessage
+
+    q = select(Room, RoomMessage.seq).join(CalEventRoom, CalEventRoom.room_id == Room.id).join(RoomMessage, RoomMessage.id == CalEventRoom.message_id)
+    who: set[uuid.UUID] = set()
+    for room, seq in (await db.execute(q.where(CalEventRoom.event_id == event_id))).all():
+        who.update(await rooms_core.who_sees(db, room, seq))
+    return who
+
+
+async def cards_changed(event_id: uuid.UUID, who: set[uuid.UUID]) -> None:
+    """Somebody answered, or it moved: open chats ask for the card again. Only
+    its id is sent; what each may see of it is decided when they ask."""
+    from app.rooms import core as rooms_core
+
+    if who:
+        await rooms_core.publish(who, {"type": "plan", "event_id": str(event_id)})
+
+
 async def rooms_out(db: AsyncSession, ev: CalEvent, user: User) -> list[dict]:
     """The chats you're in that this event was shared to: "Planned in Family"."""
     from app.rooms import names

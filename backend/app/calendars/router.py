@@ -625,6 +625,7 @@ async def update_event(event_id: uuid.UUID, body: EventPatch, db: AsyncSession =
     await porch_plans.renamed(db, ev)
     await db.commit()
     await porch_plans.changed(db, ev.id)
+    await sharing.cards_changed(ev.id, await sharing.card_viewers(db, ev.id))
     return await get_event(ev.id, db, user)
 
 
@@ -642,9 +643,11 @@ async def delete_event(
 
     posts = await porch_plans.post_ids(db, event_id)
     who = await porch_plans.post_audiences(db, event_id) if posts else set()
+    chats = await sharing.card_viewers(db, event_id)
     await service.delete_event(db, user, event_id, scope=scope, occurrence=occurrence)
     await db.commit()
     await porch_plans.tell(posts, who)
+    await sharing.cards_changed(event_id, chats)
 
 
 class RsvpIn(BaseModel):
@@ -658,6 +661,7 @@ async def rsvp(event_id: uuid.UUID, body: RsvpIn, db: AsyncSession = Depends(get
     from app.porch.plans import changed
 
     await changed(db, event_id)
+    await sharing.cards_changed(event_id, await sharing.card_viewers(db, event_id))
     return await get_event(event_id, db, user)
 
 

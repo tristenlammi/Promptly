@@ -212,6 +212,9 @@ export function Lift({ m, el, ctx, onClose }: { m: Message; el: HTMLElement; ctx
   const mine = (e: string) => m.reactions.some((r) => r.emoji === e && r.user_ids.includes(ctx.meId));
   const voice = voiceOf(m);
 
+  // Whether a finger went down here, not only came up.
+  const pressed = useRef(false);
+
   return createPortal(
     <div
       ref={root}
@@ -219,7 +222,15 @@ export function Lift({ m, el, ctx, onClose }: { m: Message; el: HTMLElement; ctx
       role="dialog"
       aria-modal="true"
       aria-label={`${own ? "Your message" : "Message"}: ${voice ? "Voice message" : saidWords({ body: m.body, what: whatOf(m) }, own, 80)}`}
+      onPointerDownCapture={() => void (pressed.current = true)}
       onPointerDown={(e) => e.target === e.currentTarget && close()}
+      onMouseDownCapture={(e) => !pressed.current && e.preventDefault()}
+      onClickCapture={(e) => {
+        // The finger that lifted it lets go over a button: that isn't a choice.
+        if (pressed.current || (e.nativeEvent as PointerEvent).pointerType !== "touch") return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
       onContextMenu={(e) => e.preventDefault()}
     >
       <div ref={clone} aria-hidden {...({ inert: "" } as object)} />

@@ -505,6 +505,8 @@ export type RoomEvent =
   | { type: "message_edit"; message: Message }
   | { type: "message_delete"; room_id: string; id: string }
   | { type: "reaction"; room_id: string; message_id: string; reactions: Reaction[] }
+  /** An answer to a plan, or it moved. */
+  | { type: "plan"; event_id: string }
   | { type: "poll"; room_id: string; message_id: string; poll: PollState }
   | { type: "read"; room_id: string; seq: number }
   /** Someone else in a conversation got / read further. */

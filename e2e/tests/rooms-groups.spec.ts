@@ -14,7 +14,7 @@ test.describe.configure({ mode: "serial" });
 
 const log = (page: Page) => page.getByRole("log");
 const box = (page: Page) => page.getByRole("textbox", { name: /^Message/ }).first();
-const row = (page: Page, words: string) => log(page).locator("[data-id]", { hasText: words }).last();
+const row = (page: Page, words: string) => log(page).locator("[data-id]", { hasText: words }).first();
 const title = `Trip ${stamp}`;
 let main = "";
 let space = "";
@@ -25,9 +25,10 @@ async function bearer(page: Page): Promise<string> {
   return (await seen).headers()["authorization"];
 }
 
+/** (On a phone Enter begins a new line, so with the button.) */
 async function say(page: Page, words: string) {
   await box(page).fill(words);
-  await box(page).press("Enter");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
 }
 
 async function phone(browser: Browser, who: "alice" | "bob" | "dana") {
@@ -82,7 +83,7 @@ test("a group with two others; the same people again and it offers the one you h
   await start();
   // Earlier runs left a group of the same three: it says so, and another can be started.
   const offered = alice.getByRole("dialog", { name: "You have a group with them" });
-  await expect(offered.or(box(alice))).toBeVisible({ timeout: 15_000 });
+  await expect(offered.or(alice.getByRole("button", { name: `About ${title}` }))).toBeVisible({ timeout: 15_000 });
   if (await offered.isVisible()) await offered.getByRole("button", { name: "Start another one" }).click();
   await expect(alice.getByRole("button", { name: `About ${title}` })).toBeVisible({ timeout: 15_000 });
   main = new URL(alice.url()).pathname.split("/").pop()!;
@@ -101,7 +102,7 @@ test("a group with two others; the same people again and it offers the one you h
   }
 });
 
-test("a topic is for the same people, and Back from it goes to the list", async ({ alice, bob }) => {
+test("a topic is for the same people, and the list says what was said there", async ({ alice, bob }) => {
   const auth = await bearer(alice);
   const boot = await (await alice.request.get("/api/rooms/bootstrap", { headers: { Authorization: auth } })).json();
   space = boot.spaces.find((s: { main_room_id: string }) => s.main_room_id === main).id;
@@ -121,8 +122,6 @@ test("a topic is for the same people, and Back from it goes to the list", async 
   await line.click();
   await bob.getByRole("tab", { name: /^Packing/ }).click();
   await expect(row(bob, `Sunscreen ${stamp}`)).toBeVisible();
-  await bob.goBack();
-  await expect(bob).toHaveURL(/\/rooms\/?$/);
   expect(space).toBeTruthy();
 });
 
@@ -157,12 +156,15 @@ test("with a finger: swipe to answer, twice for a heart, hold and it lifts", asy
     await f.hold(p.x, p.y);
     const lifted = page.getByRole("dialog", { name: new RegExp("^Message: Beach at nine") });
     await expect(lifted).toBeVisible();
+    // Letting go over a button that came up under the finger chooses nothing.
+    await page.waitForTimeout(500);
+    await expect(lifted).toBeVisible();
     for (const name of ["Reply", "Forward", "Make it a task", "Keep for everyone", "Copy", "Ask Promptly"]) await expect(lifted.getByRole("button", { name, exact: true })).toBeVisible();
     const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(["wcag2a", "wcag2aa"]).analyze();
     expect(await seriousFindings(page, "a lifted message", violations)).toEqual([]);
 
     // Ask Promptly: it says what it will see, before anything is sent.
-    await lifted.getByRole("button", { name: "Ask Promptly" }).click();
+    await lifted.getByRole("button", { name: "Ask Promptly" }).tap();
     await expect(page.getByText("Promptly will see the words of these two messages, and nothing else here.")).toBeVisible();
     await box(page).fill("");
     await expect(page.getByText(/^Promptly will see/)).toHaveCount(0);
@@ -183,10 +185,10 @@ test("the same with a mouse and with only the keyboard", async ({ alice }) => {
   await alice.keyboard.press("Escape");
   await expect(lifted).toHaveCount(0);
 
-  // From the box, Tab alone gets to a message and Enter lifts it.
-  await row(alice, words).focus().catch(() => undefined);
-  const inside = row(alice, words).locator("[tabindex='0'], button:not([tabindex='-1'])").first();
-  if (!(await row(alice, words).evaluate((el) => el === document.activeElement))) await inside.focus();
+  // One stop with Tab, the arrows go through the messages, Enter lifts one.
+  await box(alice).focus();
+  for (let i = 0; i < 6 && !(await log(alice).evaluate((el) => el === document.activeElement)); i++) await alice.keyboard.press("Shift+Tab");
+  await alice.keyboard.press("ArrowUp");
   await alice.keyboard.press("Enter");
   await expect(lifted).toBeVisible();
   await lifted.getByRole("button", { name: "Make it a task" }).press("Enter");
@@ -272,6 +274,9 @@ test("on a phone, Back goes to the place in the list where you were", async ({ b
     await expect(line).toBeVisible({ timeout: 20_000 });
     await line.tap();
     await expect(box(page)).toBeVisible();
+    // Another topic isn't a step further in.
+    await page.getByRole("tab", { name: /^Packing/ }).tap();
+    await expect(row(page, `Sunscreen ${stamp}`)).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/\/rooms\/?$/);
     await expect(line).toBeInViewport();

@@ -129,6 +129,12 @@ async def _latecomers(db: AsyncSession, room_id: uuid.UUID) -> dict[uuid.UUID, i
     return {uid: start for uid, start in (await db.execute(q)).all()}
 
 
+async def who_sees(db: AsyncSession, room: Room, seq: int) -> list[uuid.UUID]:
+    """The people in a chat who can see its message ``seq``."""
+    late = await _latecomers(db, room.id)
+    return [u for u in await member_ids(db, room) if late.get(u, 0) < seq]
+
+
 async def tell(db: AsyncSession, room: Room, event: dict, seq: int, *, only: Iterable[uuid.UUID] | None = None) -> None:
     """Send an event about message ``seq`` to the people who can see it. Who
     came after the message it quotes gets it without the quote."""
