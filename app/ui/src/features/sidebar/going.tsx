@@ -91,10 +91,10 @@ export function ListKeys() {
   useShortcut(SIDEBAR_ACTIONS.nextNeedsYou, needs);
   useRegisterCommands(
     [
-      { id: "sidebar.search", title: "Search threads", group: "Thread", shortcut: SIDEBAR_ACTIONS.search, run: search },
-      { id: "sidebar.nextThread", title: "Next thread", group: "Thread", shortcut: SIDEBAR_ACTIONS.nextThread, run: next },
-      { id: "sidebar.prevThread", title: "Previous thread", group: "Thread", shortcut: SIDEBAR_ACTIONS.prevThread, run: prev },
-      { id: "sidebar.nextNeedsYou", title: "Next thread that needs you", group: "Thread", shortcut: SIDEBAR_ACTIONS.nextNeedsYou, run: needs },
+      { id: "sidebar.search", title: "Search chats", group: "Chat", shortcut: SIDEBAR_ACTIONS.search, run: search },
+      { id: "sidebar.nextThread", title: "Next chat", group: "Chat", shortcut: SIDEBAR_ACTIONS.nextThread, run: next },
+      { id: "sidebar.prevThread", title: "Previous chat", group: "Chat", shortcut: SIDEBAR_ACTIONS.prevThread, run: prev },
+      { id: "sidebar.nextNeedsYou", title: "Next chat that needs you", group: "Chat", shortcut: SIDEBAR_ACTIONS.nextNeedsYou, run: needs },
     ],
     [projects, threads, organising, open, waiting, threadId, projectId],
   );

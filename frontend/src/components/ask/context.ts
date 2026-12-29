@@ -1,5 +1,3 @@
-import { useEffect } from "react";
-
 /** What the open page tells the Ask panel. A small reference, never the page's text. */
 export interface AskPage {
   /** The app's id in the dock ("notes", "contacts"), or an open thing's kind. */
@@ -12,16 +10,6 @@ export interface AskPage {
   closed?: boolean;
 }
 
-let shown: AskPage | null = null;
-
 /** Register what the page shows, while it is shown. */
-export function useAskPage(page: AskPage | null): void {
-  const key = JSON.stringify(page);
-  useEffect(() => {
-    const mine = JSON.parse(key) as AskPage | null;
-    shown = mine;
-    return () => {
-      if (shown === mine) shown = null;
-    };
-  }, [key]);
-}
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function useAskPage(_page: AskPage | null): void {}

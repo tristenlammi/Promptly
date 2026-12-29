@@ -234,7 +234,7 @@ async fn commits_since(
 
 fn busy_folder() -> ApiError {
     ApiError::conflict(
-        "A turn is running in this folder (in this thread or another thread of the project). \
+        "A turn is running in this folder (in this chat or another chat of the project). \
          Stop it before going back to a saved point.",
     )
 }

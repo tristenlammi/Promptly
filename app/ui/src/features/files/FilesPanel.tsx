@@ -18,7 +18,7 @@ export const SIDE_BY_SIDE_WIDTH = 640;
 /** The Files panel: browse, read and lightly edit the workspace, and search it. */
 export function FilesPanel({ workspace }: { workspace: WorkspaceRef | null }) {
   if (!workspace) {
-    return <EmptyState compact icon={<FolderTree />} title="No project open" description="Open a project or a thread to browse its files." />;
+    return <EmptyState compact icon={<FolderTree />} title="No project open" description="Open a project or a chat to browse its files." />;
   }
   return <WorkspaceFiles key={workspaceKey(workspace)} workspace={workspace} />;
 }

@@ -1421,8 +1421,9 @@ class TalkSession:
                     r.cut = found
             if isinstance(meta.get("followup"), dict):
                 self.sent += 1
-        if ev.get("ok") and ev.get("name") in lists.QUICK and isinstance(meta.get("undo"), dict):
-            self.undoable = {"undo": meta["undo"], "items": meta.get("items") or [], "title": meta.get("title"), "at": time.monotonic()}
+        back = meta.get("take_back") or meta.get("undo")  # a habit's days, else what a list got
+        if ev.get("ok") and ev.get("name") in lists.QUICK and isinstance(back, dict):
+            self.undoable = {"undo": back, "items": meta.get("items") or [], "title": meta.get("title"), "at": time.monotonic()}
         card = voice_tools.card_of(ev)
         if card is not None:
             r.cards.append(card)

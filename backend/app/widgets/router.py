@@ -226,18 +226,20 @@ async def log_habit(body: HabitBody, db: AsyncSession = Depends(get_db), user: U
         entry: dict[str, Any] = {"habit": habit["id"], "day": body.day.isoformat()}
         if body.add is not None:
             entry.update(value=body.add, add=True)
-        elif not body.done:
-            entry["value"] = 0
+        action = "log_habit"
+        if body.done is False:  # not done after all: the day is empty again
+            action = "unlog_habit" if engine.logs_by_day(habit).get(body.day) else ""
         ctx = items.make_context(db, user, row.id, spec)
         try:
-            out = await items.run_action(ctx, spec, data, "log_habit", entry)
+            said = (await items.run_action(ctx, spec, data, action, entry)).summary if action else f"{habit['name']}: not done"
             await items.save_data(db, user, row, doc, data, base_revision=None)
         except (ActionError, items.ItemError) as exc:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
         await db.commit()
         now = next(h for h in data["habits"] if h["id"] == habit["id"])
         log = engine.logs_by_day(now).get(body.day)
-        answer = {"ok": True, "result": out.summary, "habit": {"id": now["id"], "day": body.day.isoformat(), "value": float(log["value"]) if log else 0.0, "done": engine.is_met(now, log, body.day, body.day)}}
+        rules = engine.config_on(now, body.day)
+        answer = {"ok": True, "result": said, "habit": {"id": now["id"], "day": body.day.isoformat(), "value": float(log["value"]) if log else 0.0, "done": engine.is_met(rules, log, body.day, body.day)}}
     except BaseException:
         await _forget(user, body.client_id)
         raise

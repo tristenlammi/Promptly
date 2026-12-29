@@ -26,7 +26,7 @@ function thread(list: Item[]) {
   return { rows, itemIds, items };
 }
 
-describe("finding in a thread's data", () => {
+describe("finding in a chat's data", () => {
   const list = [
     item("u1", { type: "user_message", parts: [{ type: "text", text: "Fix the Invoice total" }, { type: "file", path: "/d/1-spec.pdf", name: "billing-spec.pdf" }] }),
     item("c1", { type: "command", command: "npm test", cwd: null, output: "FAIL invoice.test.js", exit_code: 1, duration_ms: 10 }),
@@ -93,7 +93,7 @@ describe("marking the words on the page", () => {
   });
 });
 
-describe("the find bar in a thread", () => {
+describe("the find bar in a chat", () => {
   const sizes = {
     clientHeight: Object.getOwnPropertyDescriptor(Element.prototype, "clientHeight"),
     clientWidth: Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth"),
@@ -137,7 +137,7 @@ describe("the find bar in a thread", () => {
     await show();
     expect(screen.queryByRole("search")).not.toBeInTheDocument();
     expect(press({ key: "f", ctrlKey: true })).toBe(true);
-    const box = await screen.findByRole("textbox", { name: "Find in this thread" });
+    const box = await screen.findByRole("textbox", { name: "Find in this chat" });
     await waitFor(() => expect(box).toHaveFocus());
 
     await user.type(box, "the");
@@ -162,7 +162,7 @@ describe("the find bar in a thread", () => {
     const user = userEvent.setup();
     await show();
     openFind(SHOWCASE_THREAD_ID);
-    const box = await screen.findByRole("textbox", { name: "Find in this thread" });
+    const box = await screen.findByRole("textbox", { name: "Find in this chat" });
     await user.type(box, "zzzz-not-in-here");
     expect(within(screen.getByRole("search")).getByRole("status")).toHaveTextContent("Not found");
     expect(screen.getByRole("button", { name: "Next (Enter)" })).toBeDisabled();
@@ -189,7 +189,7 @@ describe("the find bar in a thread", () => {
     const words = out.split("\n").map((l) => l.trim()).find((l) => l.length > 12 && Object.values(data.items).filter((i) => i && itemText(i).includes(l)).length === 1);
     expect(words).toBeTruthy();
     openFind(SHOWCASE_THREAD_ID);
-    const box = await screen.findByRole("textbox", { name: "Find in this thread" });
+    const box = await screen.findByRole("textbox", { name: "Find in this chat" });
     await user.click(box);
     await user.paste(words!);
     await waitFor(() => expect(getExpanded(cmd!.id)).toBe(true));

@@ -57,13 +57,13 @@ import org.promptly.sync.look.Tokens
 /** Promptly's own colours (design/tokens.json, through look/Tokens.kt), and its font. */
 @Immutable
 class Look(
-    val dark: Boolean, val bg: Color, val surface: Color, val raised: Color, val hover: Color, val line: Color, val text: Color, val muted: Color,
+    val dark: Boolean, val bg: Color, val surface: Color, val raised: Color, val hover: Color, val well: Color, val line: Color, val text: Color, val muted: Color,
     /** Under the switch, and the side of it that is showing: always the lighter of the two. */
     val track: Color, val lifted: Color, val accent: Color, val accentText: Color, val onAccent: Color, val danger: Color, val good: Color, val warn: Color,
 )
 
 private fun lookFrom(dark: Boolean, c: Colours) = Look(
-    dark, c.sheet, c.card, c.inset, c.hover, c.border, c.text, c.textMuted,
+    dark, c.sheet, c.card, c.inset, c.hover, c.well, c.border, c.text, c.textMuted,
     if (dark) c.sheet else c.inset, c.thumb, c.accent, c.accentText, c.onAccent, c.dangerInk, c.successInk, c.warningInk,
 )
 private val Light = lookFrom(false, Tokens.light)
@@ -71,7 +71,7 @@ private val Dark = lookFrom(true, Tokens.dark)
 
 /** A private tab looks different at a glance, in light and dark alike. */
 private val Private = Look(
-    true, Color(0xFF17151C), Color(0xFF24212D), Color(0xFF2E2A39), Color(0x14FFFFFF), Color(0x33A79FC4), Color(0xFFF4F3F7), Color(0xFFABA5BC),
+    true, Color(0xFF17151C), Color(0xFF24212D), Color(0xFF2E2A39), Color(0x14FFFFFF), Color(0x14FFFFFF), Color(0x33A79FC4), Color(0xFFF4F3F7), Color(0xFFABA5BC),
     Color(0xFF17151C), Color(0xFF413B51), Color(0xFFA594E0), Color(0xFFB9ABEB), Color(0xFF17151C), Color(0xFFF87171), Color(0xFF34D399), Color(0xFFFBBF24),
 )
 

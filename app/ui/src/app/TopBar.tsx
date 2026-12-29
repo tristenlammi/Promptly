@@ -15,6 +15,7 @@ import { ProjectTile } from "@/features/sidebar/ProjectTile";
 import { UsageChip } from "@/features/usage";
 import { useWantsYou } from "@/features/overview/OverviewPanel";
 import { useCurrentProjectId, useCurrentThreadId, useCurrentWorkspace } from "./context";
+import { hasDock } from "./dockPrefs";
 import { PHONE_WIDTH, showRightTab, toggleSidebar, toggleTerminal, useLayout, useWindowWidth, type RightTab } from "./layout";
 import { href, navigate } from "./router";
 
@@ -74,6 +75,8 @@ export function TopBar({ framed = false }: { /** On a sheet, with the start page
       {/* The sidebar has its own button to hide it. */}
       {phone && isBare() ? (
         <IconButton className="no-drag" label="Back to your projects" icon={<ArrowLeft />} onClick={() => tell({ pp: "back" })} />
+      ) : phone && hasDock() ? (
+        <IconButton className="no-drag" label="Back to Start" icon={<ArrowLeft />} onClick={() => navigate({ name: "home" })} />
       ) : layout.sidebarOpen && !phone ? null : (
         <>
           {framed ? <IconButton className="no-drag" label="Back to Start" icon={<Minimize2 />} onClick={() => navigate({ name: "home" })} /> : null}
@@ -136,7 +139,7 @@ export function TopBar({ framed = false }: { /** On a sheet, with the start page
         )}
       >
         <Search className="size-3.5" />
-        <span className="flex-1 truncate whitespace-nowrap text-left">Find or ask</span>
+        <span className="flex-1 truncate whitespace-nowrap text-left">Ask or find</span>
         {paletteChord ? <Kbd chord={paletteChord} /> : null}
       </button>
       <div className="no-drag ml-1 flex items-center gap-0.5">

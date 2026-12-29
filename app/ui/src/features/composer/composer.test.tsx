@@ -129,7 +129,7 @@ describe("sending", () => {
 });
 
 describe("drafts and history", () => {
-  it("keeps a draft per thread across unmounts and in storage", async () => {
+  it("keeps a draft per chat across unmounts and in storage", async () => {
     const first = await renderComposer(IDLE);
     await first.user.keyboard("half a thought");
     first.unmount();
@@ -144,7 +144,7 @@ describe("drafts and history", () => {
     expect(again.box.value).toBe("half a thought");
   });
 
-  it("↑ in an empty box recalls this thread's earlier messages, ↓ goes back", async () => {
+  it("↑ in an empty box recalls this chat's earlier messages, ↓ goes back", async () => {
     const { user, box } = await renderComposer(IDLE);
     // The message waiting (held) in this thread comes first, then what was said before it.
     await user.keyboard("{ArrowUp}");
@@ -299,10 +299,10 @@ describe("pickers", () => {
     const { user } = await renderComposer(IDLE);
     await user.click(screen.getByRole("button", { name: /^Model:/ }));
     const list = await screen.findByRole("listbox", { name: "Model" });
-    expect(within(list).getByText(/A thread keeps its agent/)).toBeInTheDocument();
+    expect(within(list).getByText(/A chat keeps its agent/)).toBeInTheDocument();
     const gpt = within(list).getByRole("option", { name: /GPT-5 Codex/ });
     expect(gpt).not.toHaveAttribute("aria-disabled");
-    expect(within(list).getByRole("option", { name: /New thread with GitHub Copilot CLI/ })).toHaveAttribute("aria-disabled", "true");
+    expect(within(list).getByRole("option", { name: /New chat with GitHub Copilot CLI/ })).toHaveAttribute("aria-disabled", "true");
     await user.click(within(list).getByRole("option", { name: /Claude Opus/ }));
     await waitFor(() => expect(callsOf("threads.update")).toHaveLength(1));
     expect(callsOf("threads.update")[0]!.params).toEqual({ thread_id: IDLE, model: "claude-opus-4-5", effort: "high" });
@@ -356,7 +356,7 @@ describe("pickers", () => {
     expect(box).not.toHaveFocus();
   });
 
-  it("full access asks first, then updates the thread", async () => {
+  it("full access asks first, then updates the chat", async () => {
     const { user } = await renderComposer(IDLE);
     await user.click(screen.getByRole("button", { name: "Access: Auto-edit" }));
     const list = await screen.findByRole("listbox", { name: "Access" });
@@ -461,7 +461,7 @@ describe("/ commands", () => {
     expect(callsOf("turns.start")[0]!.params.input).toEqual([{ type: "text", text: "/release-notes v1.2" }]);
   });
 
-  it("shows the thread's own list when the agent has more to say there", async () => {
+  it("shows the chat's own list when the agent has more to say there", async () => {
     // The engine knows a skill of this thread's folder that the look at the agents did not.
     await waitFor(() => expect(useProvidersStore.getState().status).toBe("ready"));
     env.engine.data.providers.find((p) => p.id === "claude")!.capabilities.slash_commands = [
@@ -501,7 +501,7 @@ describe("a goal", () => {
     await patchProvider("claude", (p) => (p.capabilities.goals = true));
   });
 
-  it("shows the thread's goal and how the checks stand; clearing it tells the agent", async () => {
+  it("shows the chat's goal and how the checks stand; clearing it tells the agent", async () => {
     env.engine.data.threads.get(IDLE)!.thread.goal = {
       condition: "the tests pass",
       state: "not_yet",
@@ -622,7 +622,7 @@ describe("documents", () => {
 });
 
 describe("status line", () => {
-  it("shows the context meter from the thread's usage and the workspace", async () => {
+  it("shows the context meter from the chat's usage and the workspace", async () => {
     await renderComposer("t-pagination");
     expect(screen.getByRole("meter", { name: "Context used" })).toHaveAttribute("aria-valuenow", "12");
     expect(screen.getByLabelText(/Workspace: Worktree, branch pp\/invoice-pagination/)).toBeInTheDocument();

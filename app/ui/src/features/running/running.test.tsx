@@ -114,7 +114,7 @@ describe("the running button", () => {
     expect(screen.getByRole("button", { name: "Running, 1 server" })).toBeInTheDocument();
   });
 
-  it("opens a server in the thread's preview", async () => {
+  it("opens a server in the chat's preview", async () => {
     const user = show();
     await user.click(await screen.findByRole("button", { name: "Running, 1 server" }));
     await user.click(screen.getByRole("button", { name: "Open localhost:5173" }));
@@ -122,7 +122,7 @@ describe("the running button", () => {
     await waitFor(() => expect((env.engine.data.settings.ui as { layout?: { rightTab?: string; rightOpen?: boolean } }).layout).toMatchObject({ rightTab: "preview", rightOpen: true }));
   });
 
-  it("opens it in the browser when no thread is in view", async () => {
+  it("opens it in the browser when no chat is in view", async () => {
     const opened = vi.spyOn(window, "open").mockReturnValue(null);
     const user = show({ projectId: NOTES });
     await user.click(await screen.findByRole("button", { name: "Running, 1 server" }));
@@ -141,7 +141,7 @@ describe("the mock engine", () => {
 describe("the preview panel", () => {
   const address = () => screen.getByRole("textbox", { name: "Address" });
 
-  it("offers what is running for the thread's project, and goes there on a click", async () => {
+  it("offers what is running for the chat's project, and goes there on a click", async () => {
     await loadThreadDetail(THREAD);
     const user = userEvent.setup();
     render(<PreviewPanel threadId={THREAD} />, { wrapper: TooltipProvider });

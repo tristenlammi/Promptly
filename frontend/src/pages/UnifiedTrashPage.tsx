@@ -58,6 +58,8 @@ function kindLabel(it: TrashItem): string {
       return "Task";
     case "contact":
       return "Contact";
+    case "habit":
+      return "Habit";
     case "note":
       // A workspace "note" is a Page; a Notes note is a Note (N1.7).
       return it.type === "workspace_item" ? "Page" : "Note";

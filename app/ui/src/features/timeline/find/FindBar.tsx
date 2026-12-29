@@ -38,7 +38,7 @@ export function FindBar({
   return (
     <div
       role="search"
-      aria-label="Find in this thread"
+      aria-label="Find in this chat"
       className="flex shrink-0 items-center justify-end gap-1 border-b border-border-subtle bg-surface px-3 py-1"
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -59,8 +59,8 @@ export function FindBar({
         leading={<Search />}
         value={find.query}
         onChange={(e) => setFindQuery(threadId, e.target.value)}
-        placeholder="Find in this thread"
-        aria-label="Find in this thread"
+        placeholder="Find in this chat"
+        aria-label="Find in this chat"
         spellCheck={false}
         autoComplete="off"
       />

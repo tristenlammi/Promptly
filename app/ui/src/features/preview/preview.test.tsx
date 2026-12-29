@@ -159,7 +159,7 @@ describe("history", () => {
 });
 
 describe("remembering addresses", () => {
-  it("keeps the newest 50 threads", () => {
+  it("keeps the newest 50 chats", () => {
     for (let i = 0; i < 60; i++) rememberUrl(`t${i}`, `http://localhost:${3000 + i}/`);
     const ui = useSettingsStore.getState().settings?.ui;
     expect(rememberedFor(ui, "t59")).toBe("http://localhost:3059/");
@@ -170,9 +170,9 @@ describe("remembering addresses", () => {
 });
 
 describe("the panel", () => {
-  it("explains itself without a thread", () => {
+  it("explains itself without a chat", () => {
     renderPanel(<PreviewPanel threadId={null} />);
-    expect(screen.getByText("No thread open")).toBeInTheDocument();
+    expect(screen.getByText("No chat open")).toBeInTheDocument();
   });
 
   it("starts empty, suggests ports and opens the terminal drawer", async () => {
@@ -185,7 +185,7 @@ describe("the panel", () => {
     expect(document.querySelector("iframe")).toBeNull();
   });
 
-  it("frames a local address in a sandboxed iframe and remembers it for the thread", async () => {
+  it("frames a local address in a sandboxed iframe and remembers it for the chat", async () => {
     const user = userEvent.setup();
     const { unmount } = renderPanel(<PreviewPanel threadId={SHOWCASE_THREAD_ID} />);
     await visitAddress(user, "localhost:5173");
@@ -205,7 +205,7 @@ describe("the panel", () => {
     await waitFor(() => expect(document.querySelector("iframe")).toHaveAttribute("src", "http://localhost:5173/"));
   });
 
-  it("starts afresh for another thread", async () => {
+  it("starts afresh for another chat", async () => {
     rememberUrl("t-other", "http://localhost:3000/");
     const { rerender } = renderPanel(<PreviewPanel threadId={SHOWCASE_THREAD_ID} />);
     expect(address()).toHaveValue("");
@@ -273,7 +273,7 @@ describe("the panel", () => {
     expect(document.querySelector("iframe")).toHaveClass("size-full");
   });
 
-  it("offers an address a terminal of the thread printed", async () => {
+  it("offers an address a terminal of the chat printed", async () => {
     const user = userEvent.setup();
     const term = await call("terminal.open", { workspace: { kind: "thread", thread_id: SHOWCASE_THREAD_ID }, cols: 80, rows: 24, title: null, command: null });
     renderPanel(<PreviewPanel threadId={SHOWCASE_THREAD_ID} />);
@@ -360,7 +360,7 @@ describe("when nothing answers", () => {
 });
 
 describe("commands", () => {
-  it("registers open address and reload for a thread, and they reach the panel", async () => {
+  it("registers open address and reload for a chat, and they reach the panel", async () => {
     expect(getCommands().some((c) => c.id === "preview.openAddress")).toBe(false);
     window.location.hash = `#/t/${SHOWCASE_THREAD_ID}`;
     const titles = getCommands().map((c) => c.title);
@@ -548,7 +548,7 @@ describe("what an agent asks of the preview", () => {
     expect(answers[1]!.text).toMatch(/Only addresses on this computer/);
   });
 
-  it("does what is asked for a thread that is not on screen out of sight, and shows it when the person comes", async () => {
+  it("does what is asked for a chat that is not on screen out of sight, and shows it when the person comes", async () => {
     const { frame } = await open();
     const { onPreviewCommand } = await import("./agent");
     setLayout({ rightOpen: false, rightTab: "files" });
@@ -626,7 +626,7 @@ describe("the app's browser window", () => {
     expect(browser.show).toHaveBeenCalled();
   });
 
-  it("does what an agent asks there whichever thread is on screen, and passes on the shell's refusal", async () => {
+  it("does what an agent asks there whichever chat is on screen, and passes on the shell's refusal", async () => {
     const browser = shell();
     const answers: { request_id: string; ok: boolean; text: string }[] = [];
     vi.spyOn(env.engine, "call").mockImplementation(((method: string, params: Record<string, unknown>) => {

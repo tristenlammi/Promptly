@@ -113,7 +113,7 @@ export function ProviderCard({ provider: p }: { provider: ProviderInfo }) {
 function SignIn({ provider: p }: { provider: ProviderInfo }) {
   const { status, account, plan, method } = p.auth;
   if (status === "signed_out") return <>Not signed in</>;
-  if (status === "unknown") return <>Not checked. It shows up once you start a thread.</>;
+  if (status === "unknown") return <>Not checked. It shows up once you start a chat.</>;
   const how = method === "api_key" ? "API key" : method === "subscription" ? "subscription" : null;
   const parts = [account, plan, how].filter(Boolean);
   return <>Signed in{parts.length ? `: ${parts.join(", ")}` : ""}</>;

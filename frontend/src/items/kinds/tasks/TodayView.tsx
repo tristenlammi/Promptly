@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import type { ItemViewProps } from "@/items/types";
 import { EmptyState, Fab, ItemButton, Page, ProgressRing, parseDay, todayISO } from "@/items/ui";
 
+import { HabitsAboveTasks } from "@/items/kinds/habits/Strip";
+
 import { buckets, doneOn, sortKey } from "./logic";
 import { AddSheet, Fold, QuickAdd, SectionHead, TaskGroup, TaskRow, useQuickAddRequest, useToggle } from "./parts";
 import { moveMany, useReschedule } from "./reschedule";
@@ -12,7 +14,7 @@ import type { TasksData } from "./types";
 
 /* Today: what's overdue, what's due today (timed first), and what's been
  * done today. Adding here makes it due today. */
-export function TodayView({ item, isPhone, ask }: ItemViewProps<TasksData>) {
+export function TodayView({ item, isPhone, ask, doc }: ItemViewProps<TasksData>) {
   const today = todayISO();
   const data = item.data;
   const [open, setOpen] = useState<string | null>(null);
@@ -46,6 +48,8 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<TasksData>) {
       </header>
 
       {item.canEdit && !isPhone && <QuickAdd item={item} due={today} placeholder="Add a task for today — or “… tomorrow 3pm”, “… every Mon”" />}
+
+      {doc.is_owner && <HabitsAboveTasks />}
 
       {b.overdue.length > 0 && (
         <section className="flex flex-col gap-2">

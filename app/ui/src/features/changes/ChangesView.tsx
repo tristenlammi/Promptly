@@ -151,7 +151,7 @@ export function ChangesView({ threadId }: { threadId: string }) {
     if (!confirm || !checkpointScope) return;
     const paths = confirm.all && checkpointScope.revertAllWholeWorkspace ? null : restorePaths(confirm.files);
     const result = await restore(threadId, checkpointScope.revertTo, paths);
-    const what = confirm.all ? (paths === null ? "the thread's changes" : `${confirm.files.length} file${confirm.files.length === 1 ? "" : "s"}`) : confirm.files[0]!.path;
+    const what = confirm.all ? (paths === null ? "the chat's changes" : `${confirm.files.length} file${confirm.files.length === 1 ? "" : "s"}`) : confirm.files[0]!.path;
     announceRevert(threadId, result, what, paths, data.refresh);
     data.refresh();
   };
@@ -245,7 +245,7 @@ export function ChangesView({ threadId }: { threadId: string }) {
                 : `This branch has nothing that ${resolved.label.replace(/^Against /, "")} doesn't.`
               : resolved.turnId
                 ? "This turn didn't change any files."
-                : "No files have changed since the thread's first turn."
+                : "No files have changed since the chat's first turn."
           }
         />
       );
@@ -348,7 +348,7 @@ export function ChangesView({ threadId }: { threadId: string }) {
       {canRevertAll ? (
         <div className="flex h-8 shrink-0 items-center gap-2 border-t border-border-subtle px-2 text-xs text-fg-muted">
           <span className="min-w-0 flex-1 truncate">
-            {checkpointScope.turnId ? "Changes of this turn" : "Changes since the thread began"}
+            {checkpointScope.turnId ? "Changes of this turn" : "Changes since the chat began"}
           </span>
           <Tooltip content={revertDisabled ? "Wait for the turn to finish (or stop it) before reverting." : "Put these files back as they were"}>
             <span>
@@ -378,7 +378,7 @@ export function ChangesView({ threadId }: { threadId: string }) {
 }
 
 function revertSentence(c: { files: FileDiff[]; all: boolean }, scope: Extract<ResolvedScope, { source: "checkpoints" }>): string {
-  const when = scope.turnId ? `before ${scope.label.toLowerCase()}` : "before this thread's first turn";
+  const when = scope.turnId ? `before ${scope.label.toLowerCase()}` : "before this chat's first turn";
   const later = scope.live ? "" : " Changes made to them after that turn are undone too.";
   if (c.all && scope.revertAllWholeWorkspace)
     return `The whole folder goes back to how it was ${when}: these ${c.files.length} file${c.files.length === 1 ? "" : "s"} change. You can undo it right after.`;
@@ -424,10 +424,10 @@ function ScopeUnavailable({ resolved, isRepo, threadId }: { resolved: Extract<Re
         <EmptyState
           compact
           icon={<FileDiffIcon />}
-          title="That turn isn't in this thread anymore"
+          title="That turn isn't in this chat anymore"
           action={
             <Button size="sm" onClick={() => setScope(threadId, { kind: "thread" })}>
-              Show the whole thread
+              Show the whole chat
             </Button>
           }
         />

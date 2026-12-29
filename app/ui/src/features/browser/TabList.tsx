@@ -326,7 +326,7 @@ function GroupHead({ group, tabs }: { group: PpWebGroup; tabs: PpWebTab[] }) {
   const on = useProjectsOn() && !window.__PP_PRIVATE__;
   const sync = useSync((s) => s.now);
   const set = (args: Parameters<typeof web>[1]) => void web("group-set", { group: group.id, ...args });
-  const called = chat && chat.title !== "New thread" ? chat.title : undefined;
+  const called = chat && chat.title !== "New chat" ? chat.title : undefined;
   const name = group.name || called || tabs[0]?.title || "Group";
   const named = () => {
     setNaming(false);

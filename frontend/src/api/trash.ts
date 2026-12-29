@@ -13,6 +13,7 @@ export type TrashType =
   | "album"
   | "task"
   | "contact"
+  | "habit"
   // A note in Notes (trashed in place, by its id).
   | "note";
 

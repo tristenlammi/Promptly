@@ -140,7 +140,7 @@ pub fn left_out_notice(saved: &Saved) -> String {
     let total = named.len();
     named.truncate(NAMED_IN_NOTICE);
     let mut text = format!(
-        "Some files are not kept in this thread's saved points, so going back to an earlier \
+        "Some files are not kept in this chat's saved points, so going back to an earlier \
          point leaves them as they are: {}",
         named.join(", ")
     );

@@ -76,6 +76,17 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: "cancel swimming" finds every swimming event in the next four months and asks which one, "paid the rego" ticks it off, and a reminder is written in the language you asked in.
 - Chat: writes a new email for you to check and send, not only replies.
 - Chat: puts things on a trip's packing list, and tells you what's still on it.
+- Habits is one page now: today's habits as circles, and the last five weeks underneath. Tap a circle and it fills like water from under your finger. Tap a name for its month, where a tap puts a forgotten day right.
+- Habits: the same circles stand above your tasks, on the board and in Tasks. Hold one to take it off there.
+- Habits: add one in a line, "read 20 minutes every evening". The picture, colour, days, time and the rest are one tap away.
+- Habits: some tick themselves. Finish a workout, write in your journal, finish a lesson, or reach your protein, water, steps or sleep. Promptly offers it when you add the habit, and you can still tick it yourself.
+- Habits: do one together. Ask the people you live with, and everyone gets a piece of the circle. They see that habit only, who's done it today and the days you all did; never who missed one.
+- Habits: say it and it's ticked. "Did my vitamins and two glasses of water" works in any chat and out loud, and you can undo it.
+- Habits: when one keeps slipping, Promptly offers one small change with a button, such as ten minutes at weekends. On Sunday it looks at whether any needs one. Ask "why does reading keep slipping?" for the same in a chat.
+- Habits: rest one, or all of them, until a day you choose. A habit can have a smaller goal at weekends.
+- Habits: a reminder has Done and Later on it. For something you count, Done adds one.
+- Tasks: a repeating task has one choice, what happens if you miss it: keep it waiting, or start fresh next time. Starting fresh makes it a habit and brings the days you've ticked along. It goes back the same way.
+- A habit you delete goes to the Trash.
 - Contacts: everything about a person on one page, whichever app you come from: what's coming up, what's worth remembering, your last calls, emails and plans, your photos together and their details. Only you see it, and you can hide any part.
 - Contacts: one Message and one Call button. Message opens a chat on Promptly if they're here, and otherwise a text or an email; it says which before anything is sent. Hold it for the other ways.
 - Contacts: add someone by typing or pasting a line, such as "Nina, 0412 555 777, met at swimming". On an Android phone you can pick people from your phone, and only those are brought in. Someone you already have is added to, not added twice.
@@ -91,6 +102,10 @@ The in-app version tag (in the You menu) reads the injected
 - Windows app, Projects: the app opens on the start page, no longer in the last project. "Go on with" there leads back to it.
 - Windows app: settings are lists of rows like in Promptly, and buttons, menus, dialogs, switches and fields have the same shape and movement everywhere.
 - Windows app, browser: the same colours, corners and buttons as Promptly, and Ask is a sheet beside the page that says what it's looking at. Your tabs, bookmarks and the four layouts are as they were.
+- Projects: a conversation with an agent is called a chat everywhere now, also in the browser's Ask and in what the app tells you. "Thread" is gone.
+- Phone: Promptly, P Projects and P Browser have the same bar at the bottom, floating and round. In Projects it has the search and your own menu (light or dark, log out), and in a chat the message box lies in its place.
+- P Browser: the bar has new corners, colours and movement and still does all it did. A long address keeps its end, which says whose site it is, and menus come up as a round sheet.
+- Windows app, Projects in a narrow window: the start page with that same bar, everything else one tap away at the right, and the settings fit.
 - Every page starts the same way: its name, its parts, and on the left the way back to the board.
 - Opening Promptly brings you to the board. Before, it was a new chat.
 - Admin, settings, archive, trash, invites, feedback, light and dark, installing and logging out are in one menu behind your picture.
@@ -122,6 +137,9 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: small models, such as ones on your own computer, get a set share of tools, and long chats and looked-up text are shortened to fit, oldest first, and the model is told something was left out.
 - Windows app, browser: a tab you drag stays on the bar and slides along it, into groups and among the pinned ones, instead of floating anywhere. Pull it clearly away, onto the page or the bookmarks, and it comes off as before.
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
+- Habits: what counts is how many of the last 30 days you did it. A missed day is one small gap; nothing goes back to zero, and part of the goal shows as part.
+- Habits: a day of something you're giving up counts when you've ticked it. The clean days you had before are ticked for you.
+- Habits: line pictures instead of emoji. Yours were matched where one fits, and kept where none does.
 - Contacts: what you want to remember, questions for next time, gift ideas and notes are one short list with one box to write in. Everything you had is in it. Gift ideas come up before a birthday, questions before you meet.
 - Contacts: calls, emails and plans together count as having been in touch by themselves, and so does the day of your last message in Rooms (only the day, and the assistant doesn't get it). You get a gentle line at the top, only for people you chose. The Keep in touch tab is gone.
 - Contacts: a first name is never enough to say someone is on Promptly. It asks once if it's them, and remembers your answer.
@@ -151,6 +169,7 @@ The in-app version tag (in the You menu) reads the injected
 
 ### Removed
 - The sidebar, its narrow strip of icons, and the menu that slid in on a phone. Everything in them has a new place: see All apps and the menu behind your picture.
+- Habits: the Stats and Review tabs, the scores and runs, and the warning after two missed days. The weekly reviews you wrote are still there to read, under More.
 
 ## [0.73.0] - 2026-12-29
 

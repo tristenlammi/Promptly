@@ -173,7 +173,7 @@ class MyDayTool(Tool):
                 except Exception:  # noqa: BLE001
                     h = None
                 if h:
-                    left = [x["name"] for x in h["habits"] if not x["done"]]
+                    left = [x["name"] for x in h["habits"] if not x["done"] and x["must"]]
                     put(today, "23:59", f"habits left today: {', '.join(left)}" if left else "habits: all done today")
 
         # ---- workouts

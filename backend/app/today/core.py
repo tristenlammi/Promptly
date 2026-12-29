@@ -270,31 +270,45 @@ def tasks_section(file_id: uuid.UUID, data: dict, today: date) -> dict:
 
 
 def habits_section(file_id: uuid.UUID, data: dict, now: datetime) -> dict | None:
+    """Today's habits, as their circles are drawn above the tasks (Today, the
+    Tasks app, the widgets). ``left`` counts what has to be today: one that's
+    on "3 times a week" with days to spare is there to tap, but isn't to go."""
     from app.items.kinds.habits import engine as E
 
     s = data.get("settings") or {}
     today = E.logical_today(now, int(s.get("day_ends_at") or 0))
     week_start = int(s.get("week_start") or 0)
     out = []
+    left = 0
     for h in E.active(data):
         try:
             st = E.today_status(h, today, week_start)
+            goal = E.target_on(h, today)
         except Exception:  # noqa: BLE001 — one odd habit mustn't hide the rest
             logger.exception("habit today_status failed")
             continue
         if st.get("skipped") or not (st.get("due") or st.get("done")):
             continue
+        per = st.get("period")
+        must = not per or per["required"] - per["done"] >= per["left"]
+        left += not st.get("done") and must
         out.append(
             {
                 "id": h["id"],
                 "name": h["name"],
                 "emoji": h.get("emoji", ""),
+                "icon": h.get("icon", ""),
                 "color": h.get("color"),
                 "type": h.get("type", "yes_no"),
-                "target": h.get("target", 1),
+                "target": goal,
                 "unit": h.get("unit", ""),
                 "done": bool(st.get("done")),
                 "value": st.get("value", 0),
+                "must": must,
+                "in_tasks": h.get("in_tasks", True) is not False,
+                "source": h.get("source"),
+                "circle_id": h.get("circle_id"),
+                "timer": (h.get("active_timer") or {}).get("started_at"),
             }
         )
     if not out:
@@ -304,8 +318,17 @@ def habits_section(file_id: uuid.UUID, data: dict, now: datetime) -> dict | None
         "url": item_url("habits", file_id),
         "day": today.isoformat(),
         "habits": out,
-        "left": sum(1 for h in out if not h["done"]),
+        "left": left,
     }
+
+
+async def habit_circles(db: AsyncSession, user: User, section: dict) -> list[dict]:
+    """Who has done the habits we do together today: a piece of the circle each."""
+    if not any(h["circle_id"] for h in section["habits"]):
+        return []
+    from app.items.kinds.habits.together import state
+
+    return (await state(db, user, date.fromisoformat(section["day"])))["circles"]
 
 
 def workout_section(file_id: uuid.UUID, data: dict, today: date) -> dict | None:
@@ -540,6 +563,11 @@ async def build(db: AsyncSession, user: User, now: datetime | None = None, *, ph
 
     await app("tasks", "tasks", lambda fid, d: tasks_section(fid, d, today))
     await app("habits", "habits", lambda fid, d: habits_section(fid, d, now))
+    if "habits" in sec:
+        try:
+            sec["habits"]["circles"] = await habit_circles(db, user, sec["habits"])
+        except Exception:  # noqa: BLE001
+            await trouble(db, user, out, "habits")
     await app("workout", "workout", lambda fid, d: workout_section(fid, d, today))
     await app("meals", "mealplan", lambda fid, d: meals_section(fid, d, today))
 
@@ -567,5 +595,5 @@ async def build(db: AsyncSession, user: User, now: datetime | None = None, *, ph
 
 __all__ = [
     "build", "day_bounds", "directions_url", "event_days", "events_on", "occurrences_between", "greeting", "local_clock", "on_this_day", "photos_taken_on",
-    "rooms_unread", "tasks_section", "habits_section", "workout_section", "meals_section", "trouble", "zone_of",
+    "rooms_unread", "tasks_section", "habits_section", "habit_circles", "workout_section", "meals_section", "trouble", "zone_of",
 ]

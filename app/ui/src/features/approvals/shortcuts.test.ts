@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 describe("whose request a key is for", () => {
-  it("never crosses between a thread and its side chat", () => {
+  it("never crosses between a chat and its side chat", () => {
     useThreadsStore.setState({
       byId: { main: { id: "main", side_of: null } as Thread, side: { id: "side", side_of: "main" } as Thread },
       lists: {},

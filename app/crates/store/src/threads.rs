@@ -7,6 +7,11 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use crate::codec::{from_name, name, opt_from_json, opt_from_name, opt_json, opt_name};
 use crate::{Result, Store};
 
+/// What a chat is called until its first message names it. The engine's `DEFAULT_TITLE`.
+pub const DEFAULT_TITLE: &str = "New chat";
+/// And what it was up to 0.10: kept so in the database, and read as the name of today.
+const OLD_TITLE: &str = "New thread";
+
 const COLUMNS: &str = "id, project_id, title, status, provider_id, model, effort, mode, access, \
                        workspace_kind, workspace_path, branch, base_branch, created_at, \
                        updated_at, archived, unread, usage_json, preview, side_of, goal_json, helper_json, \
@@ -73,7 +78,11 @@ impl Raw {
         Ok(Thread {
             id: self.id,
             project_id: self.project_id,
-            title: self.title,
+            title: if self.title == OLD_TITLE {
+                DEFAULT_TITLE.to_owned()
+            } else {
+                self.title
+            },
             status: from_name(&self.status)?,
             provider_id: self.provider_id,
             model: self.model,
@@ -520,6 +529,7 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
+    use super::{DEFAULT_TITLE, OLD_TITLE};
     use crate::testutil::{project, thread};
     use crate::Store;
     use pp_protocol::api::threads::ThreadStatus;
@@ -579,5 +589,24 @@ mod tests {
 
         assert!(store.delete_thread("a").await.unwrap());
         assert!(store.thread("a").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_chat_without_a_name_has_the_one_of_today() {
+        let store = Store::in_memory().unwrap();
+        store.insert_project(&project("p", "/p", 1)).await.unwrap();
+        for (id, title) in [("a", OLD_TITLE), ("b", "New thread of wool")] {
+            let mut t = thread(id, "p");
+            t.title = title.into();
+            store.insert_thread(&t).await.unwrap();
+        }
+        assert_eq!(
+            store.thread("a").await.unwrap().unwrap().title,
+            DEFAULT_TITLE
+        );
+        assert_eq!(
+            store.thread("b").await.unwrap().unwrap().title,
+            "New thread of wool"
+        );
     }
 }

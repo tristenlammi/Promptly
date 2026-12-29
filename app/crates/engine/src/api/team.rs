@@ -98,7 +98,7 @@ async fn hand(engine: &Arc<Engine>, p: TeamHandParams) -> Result<TurnsStartResul
     let team = crate::team::team_for(engine, &thread).await;
     let Some(helper) = team.iter().find(|h| h.name == p.helper) else {
         return Err(ApiError::invalid(format!(
-            "There is no helper called \"{}\" in this thread's team.",
+            "There is no helper called \"{}\" in this chat's team.",
             p.helper
         )));
     };

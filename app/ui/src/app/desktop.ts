@@ -41,7 +41,7 @@ function clip(s: string, n: number): string {
 
 /** What a notification says for a finished turn, or null when it is not worth one. */
 export function turnNotice(thread: Thread | undefined, turn: Turn): { title: string; body: string } | null {
-  const title = thread?.title || "A thread";
+  const title = thread?.title || "A chat";
   if (turn.status === "completed") return { title, body: thread?.preview ? clip(thread.preview, 200) : "The agent finished." };
   if (turn.status === "failed") return { title, body: turn.error ? `It stopped: ${clip(turn.error, 180)}` : "The turn failed." };
   // Interrupted: the person did that.
