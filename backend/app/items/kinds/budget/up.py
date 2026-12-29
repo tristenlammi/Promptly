@@ -50,6 +50,7 @@ import httpx
 
 from app.items.kinds.budget import logic, subscriptions
 from app.items.kinds.budget.defaults import UP_CATEGORY_MAP, UP_PARENT_FALLBACK
+from app.items.kinds.budget.kinds import OLD_TO_NEW
 from app.items.kinds.budget.models import MAX_TRANSACTIONS, slim_txn
 
 logger = logging.getLogger("promptly.items.budget.up")
@@ -280,9 +281,13 @@ def map_category(data: dict, up_cat: str | None, up_parent: str | None) -> str |
             return custom[key]
     if up_cat and UP_CATEGORY_MAP.get(up_cat) in known:
         return UP_CATEGORY_MAP[up_cat]
+    new = OLD_TO_NEW.get(UP_CATEGORY_MAP.get(up_cat or "", ""))
+    if new in known:
+        return new
     if up_parent and UP_PARENT_FALLBACK.get(up_parent) in known:
         return UP_PARENT_FALLBACK[up_parent]
-    return None
+    new = OLD_TO_NEW.get(UP_PARENT_FALLBACK.get(up_parent or "", ""))
+    return new if new in known else None
 
 
 _TRANSFER_TYPES = ("transfer", "round up", "round-up", "roundup", "cover", "quick save", "forward")
@@ -302,8 +307,11 @@ def classify(a: dict, transfer_acct: str | None, cents: int) -> tuple[bool, bool
         return True, False
     if desc in ("round up", "round-up", "roundup") and cents != 0:
         return True, False
-    if a.get("isCategorizable") is False and not income:
-        return True, False  # Up's own moves (round-ups, covers, savers) can't be categorised
+    if a.get("isCategorizable") is False and not income and not kind:
+        # Older answers name no type: Up's own moves (round-ups, covers,
+        # savers) can't be categorised. When Up does name one (a deposit, a
+        # payment to somebody), it's money in or out like any other.
+        return True, False
     return False, income
 
 
@@ -876,6 +884,13 @@ async def sync_file(db, owner, file_id: uuid.UUID, *, event: tuple[str, str] | N
                             pending_carry = [carry_of(t)] + pending_carry
             left[:] = pending_carry
             subs = subscriptions.merge(d, now.date())
+            if not d.get("pays"):
+                # What they're paid is usually plain from what came in; they're
+                # asked once whether it's right.
+                from app.items.kinds.budget.upgrade import guess_pays
+
+                d["pays"] = guess_pays(d, now.date())
+                d.setdefault("settings", {})["pay_guess"] = bool(d["pays"])
             _mark("ok", connected=True)(d)
             return {"ok": True, **total, "subscriptions": subs}
 

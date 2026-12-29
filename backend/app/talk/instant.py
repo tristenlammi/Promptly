@@ -1,4 +1,4 @@
-"""Timers, alarms and the weather, answered without a model.
+"""Timers, alarms, the weather and what's free to spend, answered without a model.
 
 "Set a timer for ten minutes", "wake me up at half past six", "will it rain
 tomorrow": said to Talk, these are worked out here, so they happen as soon as
@@ -17,6 +17,10 @@ could be morning or evening goes to the model too, which asks.
 * The weather is Home's (``app/today/weather.py``: the same forecast as Today,
   and nothing new leaves the server). No Home place, weather off, on a trip, or
   a phone in another time zone: the model answers.
+
+* What's free to spend is Budget's own number, and "can we afford it" its own
+  answer (``items/kinds/budget``). It's :attr:`Answer.private`: a locked phone
+  is asked to unlock first. Nobody without a budget gets here.
 
 Pure, apart from :func:`answer` and :func:`warm`: :func:`parse` takes the words
 and :func:`weather_words` the forecast.
@@ -49,7 +53,7 @@ TOO_FAR = "I can only set an alarm up to a day ahead. Ask me to remind you inste
 
 @dataclass
 class Ask:
-    """What was asked. ``kind``: timer | alarm | clock | weather."""
+    """What was asked. ``kind``: timer | alarm | clock | weather | money."""
 
     kind: str
     seconds: int = 0
@@ -61,6 +65,7 @@ class Ask:
     when: str = ""  # alarm: "" | today | tonight | tomorrow. weather: see _WHEN
     about: str = ""  # weather: sky | temp | rain | storm
     days: list[int] = field(default_factory=list)  # alarm: every one of these (1 Monday)
+    cents: int = 0  # money: the price of what they'd like
 
 
 @dataclass
@@ -70,6 +75,7 @@ class Answer:
     ok: bool = True
     action: dict[str, Any] | None = None
     cards: list[dict[str, Any]] = field(default_factory=list)
+    private: bool = False  # not on a locked phone
 
 
 # ------------------------------------------------------------------ words
@@ -348,13 +354,53 @@ def _weather(s: str) -> Ask | None:
     return None
 
 
+# ------------------------------------------------------------------ money
+_WE = r"(?:i|we)"
+_TILL = r"(?: (?:today|now|right now|this week|this fortnight|this month|(?:until|till|before) (?:the next |next )?payday))?"
+_LEFT = re.compile(
+    rf"how much (?:money )?(?:can|could) {_WE} (?:still )?spend{_TILL}"
+    rf"|how much (?:money )?(?:do {_WE} have|have {_WE} got|have {_WE}|is there|is) (?:left |free )?to spend{_TILL}"
+    rf"|how much money (?:do {_WE} have|have {_WE} got|have {_WE}|is|is there) left{_TILL}"
+    r"|how much (?:do (?:i|we) have|have (?:i|we) got|is|is there) left (?:in (?:the|my|our) budget|(?:until|till|before) payday)"
+    r"|(?:what is|how is|check|tell me) (?:my|our|the) budget(?: (?:looking|going|doing|at))?(?: like)?"
+    r"|what is (?:free|left) to spend"
+)
+_AFFORD = re.compile(rf"can {_WE} afford (?:(?!\d)[a-z ]+? (?:at|for|that is) )?(?:about |around )?(?P<n>\d{{1,6}}(?::\d{{2}})?)(?: (?:dollars|bucks))?(?: (?:for|on) [a-z ]+)?")
+
+
+def _money(s: str) -> Ask | None:
+    if _LEFT.fullmatch(s):
+        return Ask("money")
+    m = _AFFORD.fullmatch(s)
+    if m is None or re.search(r"\bhundred|thousand|grand\b", s):
+        return None
+    whole, _, part = m["n"].partition(":")
+    return Ask("money", cents=int(whole) * 100 + int(part or 0))
+
+
+async def _budget(user: User, ask: Ask) -> Answer | None:
+    from app.database import SessionLocal
+    from app.items import service
+    from app.items.kinds.budget import money
+    from app.items.kinds.budget.glance import owner_today
+
+    async with SessionLocal() as db:
+        found = await service.primary_file(db, user, "budget")
+        if found is None:
+            return None
+        today = await owner_today(db, found[0])
+        data = found[1].data
+        say = money.can_afford(data, today, ask.cents)["say"] if ask.cents else money.free_to_spend(data, today)["say"]
+    return Answer(say, "my_money", private=True)
+
+
 def parse(text: Any) -> Ask | None:
     s = norm(text)
     if not s or len(s) > 120:
         return None
     if _CLOCK.fullmatch(s):
         return Ask("clock")
-    return _timer(s) or _alarm(s) or _weather(s)
+    return _timer(s) or _alarm(s) or _weather(s) or _money(s)
 
 
 # ------------------------------------------------------------------ the forecast, in words
@@ -628,6 +674,8 @@ async def answer(
         return None
     if ask.kind == "clock" and clock is not None:
         return None
+    if ask.kind == "money":
+        return await _budget(user, ask)
     if ask.kind != "weather":
         return clock_answer(ask, caps, now, own=clock is not None)
     if away:

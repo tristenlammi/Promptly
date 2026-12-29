@@ -73,7 +73,7 @@ export function Tile({
       {(title || mark || aside) && (
         <div className="ui-tile-cap">
           {mark}
-          {title && name}
+          {title && (typeof title === "string" ? <h2 className="ui-tile-name">{name}</h2> : name)}
           {aside !== undefined && aside !== null && <span className="ui-row-second ml-auto shrink-0 pl-2">{aside}</span>}
         </div>
       )}

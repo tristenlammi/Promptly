@@ -124,6 +124,15 @@ def timer():
     return room(x)
 
 
+def soft():
+    """Two wooden notes, once: the rest between sets is over."""
+    x = loop(1.8)
+    for at, n in ((0, "D5"), (0.17, "G5")):
+        put(x, at, ring(note(n), 1.4, BAR))
+    put(x, 0, 0.5 * ring(note("G3"), 1.4, ((1, 1, 0.4), (3.93, 0.1, 0.1))))
+    return room(x, 0.18)
+
+
 LOUD = 0.211851338216218
 
 
@@ -135,7 +144,7 @@ def loud(x):
 
 
 def main():
-    for name in sys.argv[1:] or ("marimba", "kalimba", "harp", "piano", "handpan", "timer"):
+    for name in sys.argv[1:] or ("marimba", "kalimba", "harp", "piano", "handpan", "timer", "soft"):
         x = globals()[name]()
         x -= x.mean()
         x *= LOUD / loud(x)

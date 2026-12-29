@@ -41,6 +41,8 @@ data class ClockTimer(
     val sent: Boolean = false,
     /** The server's number for the version this phone last had from it. */
     val rev: Int = 0,
+    /** A rest between sets: a buzz and one short sound, then it's over by itself. */
+    val soft: Boolean = false,
 ) {
     val paused: Boolean get() = leftMs != null
     val mine: Boolean get() = owner.isEmpty()
@@ -146,6 +148,12 @@ object Clock {
     const val LATE_MS = 10 * 60_000L
     const val SNOOZE_MS = 10 * 60_000L
 
+    /** A rest that was over longer ago than this isn't worth a buzz. */
+    const val SOFT_LATE_MS = 15_000L
+
+    /** The longest a page can ask for by itself ([SoftTimerActivity]). */
+    const val SOFT_LONGEST_MS = 15 * 60_000L
+
     /** It rings for ten minutes ([RingService]); marked as ringing for longer than this, it isn't. */
     private const val STALE_MS = 15 * 60_000L
 
@@ -173,6 +181,9 @@ object Clock {
     /** Told when somebody's shared timer is done. */
     @Volatile var ended: ((Context, List<ClockTimer>) -> Unit)? = null
 
+    /** Told when a soft timer is over. */
+    @Volatile var softly: ((Context, ClockTimer) -> Unit)? = null
+
     /** Told which alarms began to ring that start something at home (not again after a snooze). */
     @Volatile var rang: ((Context, List<ClockAlarm>) -> Unit)? = null
 
@@ -199,10 +210,11 @@ object Clock {
         val lateAlarms = mutableListOf<ClockAlarm>()
         val lateTimers = mutableListOf<ClockTimer>()
         val done = mutableListOf<ClockTimer>()
+        val soft = mutableListOf<ClockTimer>()
         var began = emptyList<ClockAlarm>()
         val state = synchronized(lock) {
             val was = load(ctx)
-            val due = lapsed(was, settle(was, now, lateAlarms, lateTimers, done))
+            val due = lapsed(was, settle(was, now, lateAlarms, lateTimers, done, soft))
             val changed = how(due)
             val made = plan(if (fromServer) changed else mark(due, changed, now), now)
             if (made == was) return@synchronized was
@@ -215,6 +227,7 @@ object Clock {
         ringer?.invoke(ctx.applicationContext, state)
         if (lateAlarms.isNotEmpty() || lateTimers.isNotEmpty()) missed?.invoke(ctx.applicationContext, lateAlarms, lateTimers)
         if (done.isNotEmpty()) ended?.invoke(ctx.applicationContext, done)
+        soft.lastOrNull()?.let { softly?.invoke(ctx.applicationContext, it) }
         if (began.isNotEmpty()) rang?.invoke(ctx.applicationContext, began)
         if (state.unsent && !fromServer) tell?.invoke(ctx.applicationContext)
         return state
@@ -267,9 +280,12 @@ object Clock {
     /** Due now: it rings. Due long ago: it was missed. */
     internal fun settle(
         s: ClockState, now: Long, lateAlarms: MutableList<ClockAlarm>, lateTimers: MutableList<ClockTimer>, done: MutableList<ClockTimer> = mutableListOf(),
+        soft: MutableList<ClockTimer> = mutableListOf(),
     ): ClockState = s.copy(
         timers = s.timers.mapNotNull { t ->
             when {
+                // Said once and gone; much later there's nothing left to say.
+                t.soft && !t.paused && t.endsAt <= now -> null.also { if (t.ringsHere && now - t.endsAt <= SOFT_LATE_MS) soft += t }
                 // The app was stopped while it rang, and only starts now: that was then.
                 t.ringing && now - t.endsAt > STALE_MS -> null.also { lateTimers += t }
                 t.ringing || t.paused || t.endsAt > now -> t
@@ -324,6 +340,14 @@ object Clock {
             s.copy(timers = s.timers + t, recent = if (t.label.isEmpty()) s.recent else (listOf(again) + s.recent.filterNot { it.name.equals(again.name, true) }).take(4))
         }
         return t
+    }
+
+    /** The rest a page on this phone started while the server couldn't be reached: the same timer,
+     *  with the same [id], that the page tells the server about later. */
+    fun rest(ctx: Context, id: String, ms: Long, label: String, now: Long = System.currentTimeMillis()) = change(ctx, now) { s ->
+        val t = ClockTimer(id, label.trim().take(60), ms, now + ms, device = WEB, soft = true)
+        // One at a time: the last one stands.
+        s.copy(timers = s.timers.filterNot { it.id == id || it.soft && it.device == WEB } + t)
     }
 
     fun pause(ctx: Context, id: String, now: Long = System.currentTimeMillis()) = timer(ctx, id, now) { if (it.paused || it.ringing) it else it.copy(leftMs = it.left(now)) }
@@ -392,7 +416,7 @@ object Clock {
         .put("timers", JSONArray(s.timers.map {
             JSONObject().put("id", it.id).put("label", it.label).put("total", it.totalMs).put("ends", it.endsAt).put("left", it.leftMs ?: JSONObject.NULL).put("ringing", it.ringing)
                 .put("device", it.device).put("device_name", it.deviceName).put("owner", it.owner).put("group", it.group).put("group_name", it.groupName)
-                .put("told", it.told).put("hidden", it.hidden).put("changed", it.changed).put("sent", it.sent).put("rev", it.rev)
+                .put("told", it.told).put("hidden", it.hidden).put("changed", it.changed).put("sent", it.sent).put("rev", it.rev).put("soft", it.soft)
         }))
         .put("alarms", JSONArray(s.alarms.map {
             JSONObject().put("id", it.id).put("label", it.label).put("hour", it.hour).put("minute", it.minute).put("days", JSONArray(it.days.map(DayOfWeek::getValue).sorted()))
@@ -412,7 +436,7 @@ object Clock {
             timers = j.optJSONArray("timers").each().map {
                 ClockTimer(it.getString("id"), it.optString("label"), it.getLong("total"), it.getLong("ends"), if (it.isNull("left")) null else it.getLong("left"), it.optBoolean("ringing"),
                     it.optString("device"), it.optString("device_name"), it.optString("owner"), it.optString("group"), it.optString("group_name"),
-                    it.optBoolean("told"), it.optBoolean("hidden"), it.optLong("changed"), it.optBoolean("sent"), it.optInt("rev"))
+                    it.optBoolean("told"), it.optBoolean("hidden"), it.optLong("changed"), it.optBoolean("sent"), it.optInt("rev"), it.optBoolean("soft"))
             },
             alarms = j.optJSONArray("alarms").each().map { a ->
                 val days = a.optJSONArray("days")

@@ -26,7 +26,7 @@ describe("sending", () => {
     const t = startTimer(600_000, "  Pasta  al  forno ");
     vi.setSystemTime(T0 + 4000);
     const out = outgoing(s(), Date.now()) as { timers: object[] };
-    expect(out.timers).toEqual([{ id: t.id, label: "Pasta al forno", total_ms: 600_000, left_ms: 596_000, paused: false, device: "web", group: null, ago_ms: 4000, rev: 0 }]);
+    expect(out.timers).toEqual([{ id: t.id, label: "Pasta al forno", total_ms: 600_000, left_ms: 596_000, paused: false, device: "web", group: null, ago_ms: 4000, rev: 0, soft: false }]);
     expect(JSON.stringify(out)).not.toContain(String(T0).slice(0, 6));
   });
   it("nothing, when there's nothing to say", () => expect(outgoing(s(), T0)).toBeNull());
@@ -138,5 +138,19 @@ describe("alarms", () => {
     expect(nextDay(s().alarms[0], T0)).toBe("2027-01-04");
     removeAlarm(id);
     expect(s().gone).toMatchObject([{ id, alarm: true }]);
+  });
+});
+
+describe("a rest between sets", () => {
+  it("is soft, stays soft in every answer, and is gone a moment after its sound", () => {
+    const t = startTimer(90_000, "Then rows", { from: "workout:1", soft: true });
+    expect(outgoing(s(), T0)).toMatchObject({ soft: true, timers: [{ soft: true }] });
+    useClock.setState(merged(s(), s(), { ...nothing, timers: [row(t.id, { left_ms: 90_000, soft: true })] }, T0));
+    expect(s().timers[0]).toMatchObject({ soft: true, here: true, from: "workout:1" });
+    tidy(T0 + 90_000 + 4000);
+    expect(s().timers).toHaveLength(1);
+    tidy(T0 + 90_000 + 5000);
+    expect(s().timers).toHaveLength(0);
+    expect(s().recent).toEqual([]);
   });
 });

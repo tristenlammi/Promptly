@@ -15,6 +15,26 @@ export interface Plate {
   pairs: number;
 }
 
+/** What there is to train with at one place (models.py ``KIT``). */
+export interface Kit {
+  equipment: Equip[];
+  dumbbells_kg: number[];
+  dumbbell_step_kg: number;
+  dumbbell_max_kg: number | null;
+  kettlebells_kg: number[];
+  machine_step_kg: number;
+  bar_kg: number;
+  ez_bar_kg: number;
+  trap_bar_kg: number;
+  plates: Plate[];
+}
+
+/** Somewhere you train ("Gym", "Home") and what is there. */
+export interface Place extends Kit {
+  id: string;
+  name: string;
+}
+
 /** A best the person stated for a lift not logged yet ("bench 90 × 5"):
  *  loads calibrate from it until the lift has logged sessions. */
 export interface Baseline {
@@ -24,7 +44,7 @@ export interface Baseline {
   date?: string | null;
 }
 
-export interface Settings {
+export interface Settings extends Kit {
   units: Unit;
   bodyweight_kg: number | null;
   sex: "" | "male" | "female";
@@ -36,16 +56,10 @@ export interface Settings {
   training_days: number[];
   /** What each training day is for: weekday ("0" = Monday) → "Upper", "Legs", … */
   day_focus?: Record<string, string>;
-  equipment: Equip[];
-  dumbbells_kg: number[];
-  dumbbell_step_kg: number;
-  dumbbell_max_kg: number | null;
-  kettlebells_kg: number[];
-  machine_step_kg: number;
-  bar_kg: number;
-  ez_bar_kg: number;
-  trap_bar_kg: number;
-  plates: Plate[];
+  /** Where they train, and where they are now: the kit in the settings is
+   *  that place's (``goToPlace``). */
+  places?: Place[];
+  place?: string;
   injuries: string;
   /** Stated bests (calibration only — the log wins once a lift is logged). */
   baselines?: Baseline[];
@@ -185,9 +199,15 @@ export interface Workout {
   effort?: number | null;
   /** A deload session — progression keys off the last non-deload one. */
   deload?: boolean;
+  /** A run, a swim, a class: how it felt. */
+  how?: How;
+  /** Made up as it went: after each exercise the next one is asked for. */
+  fly?: boolean;
   rest_until?: string | null;
   rest_total_s?: number | null;
 }
+
+export type How = "" | "easy" | "steady" | "hard";
 
 export interface WorkoutData {
   settings: Settings;
@@ -197,12 +217,16 @@ export interface WorkoutData {
   planned: PlannedSession[];
   workouts: Workout[];
   active: Workout | null;
+  /** What holds for one day only: how long there is. */
+  today?: { date: string; minutes: number } | null;
 }
 
 /** A library exercise (built-in from the catalog endpoint, or custom). */
 export interface Exercise {
   id: string;
   name: string;
+  /** As somebody at the gym says it: "Bench press". */
+  short?: string;
   equipment: string;
   needs: string[][];
   pattern: string;
@@ -213,6 +237,10 @@ export interface Exercise {
   start: number | null;
   aliases: string[];
   custom: boolean;
+  /** How to do it: two short sentences. */
+  tips?: string[];
+  /** A class or a sport ("Yoga"): how long is all there is to it. */
+  class?: boolean;
   archived?: boolean;
   notes?: string;
 }

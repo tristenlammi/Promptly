@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 
+import { serverAnswers } from "@/utils/lazyWithRetry";
+
 const CHECK_EVERY_MS = 10 * 60 * 1000;
 
 /**
@@ -40,11 +42,7 @@ export function UpdateBanner() {
       if (document.visibilityState === "visible") void check();
     };
     const onPreloadError = () => {
-      fetch(`/version.json?t=${Date.now()}`, { cache: "no-store" })
-        .then((res) => {
-          if (res.ok && !stopped) window.location.reload();
-        })
-        .catch(() => {});
+      void serverAnswers().then((yes) => yes && window.location.reload());
     };
     void check();
     const id = window.setInterval(check, CHECK_EVERY_MS);

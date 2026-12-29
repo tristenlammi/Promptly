@@ -99,6 +99,28 @@ async def test_private_things_ask_for_an_unlock(db, phone_user, sam, sidecars, t
     await finish(c)
 
 
+async def test_money_waits_for_an_unlock(db, phone_user, sidecars, talk_app, monkeypatch):
+    """What's free to spend is worked out without a model, and just as private."""
+    from datetime import date, timedelta
+
+    from app.items import service
+
+    await service.install(db, phone_user, "budget")
+    await service.create_item(db, phone_user, "budget", data={
+        "pays": [{"id": "p", "name": "Pay", "amount_cents": 200_000, "frequency": "fortnightly", "next": (date.today() + timedelta(days=9)).isoformat()}]})
+    await db.commit()
+    model = use_model(monkeypatch, Model(["Leaked."]))
+    c = await open_talk(talk_app, phone_user, **PHONE, locked=True)
+    await c.send({"type": "text", "words": "How much can I spend?"})
+    await c.expect("unlock", timeout=10)
+    await quiet(c)
+    assert lock.UNLOCK in sidecars.spoken and "free to spend" not in str(sidecars.spoken) and not model.calls
+    await lock_it(c, False)
+    await c.drain(1.0)
+    assert "free to spend until payday" in str(sidecars.spoken) and not model.calls
+    await finish(c)
+
+
 async def test_unlocking_answers_what_was_asked(db, phone_user, sidecars, talk_app, monkeypatch):
     model = use_model(monkeypatch, Model([ON_TODAY, ON_TODAY, "Nothing on today."]))
     c = await open_talk(talk_app, phone_user, **PHONE, locked=True)

@@ -150,7 +150,7 @@ test.describe("notes: sharing and reminders", () => {
     await bob.goto(`/notes/n/${pid}`);
     await expect(bodyOf(bp)).toContainText("Pack the tent");
     expect((await alice.request.delete(`/api/notes/${pid}/members/${run.users.bob.id}`, { headers: { Authorization: auth } })).ok()).toBe(true);
-    await expect(bob.getByText("This note isn't shared with you any more")).toBeVisible({ timeout: 15_000 });
+    await expect(bob.getByText("This note isn't shared with you any more", { exact: true })).toBeVisible({ timeout: 15_000 });
     await bob.getByRole("button", { name: "Keep a copy" }).click();
     const copy = bob.getByRole("dialog", { name: plan });
     await expect(copy).toBeVisible();

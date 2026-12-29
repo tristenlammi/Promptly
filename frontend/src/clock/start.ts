@@ -7,20 +7,34 @@
  *   const mine = useTimersFrom(`recipe:${id}`);   // to show them there too
  *   useSecond();                                  // …and count down
  *
+ * A rest between sets is "soft": a buzz and one short sound that follow the
+ * phone's silent setting, and nothing to stop.
+ *
+ *   startFrom(`workout:${id}`, 90_000, "Then bench press", { soft: true });
+ *
  * Call it from a press: a browser lets a page make a sound later only then.
  */
 import { useMemo } from "react";
 
 import { getReady } from "./sound";
-import { startTimer, useClock, type Timer } from "./store";
+import { handOver } from "./softly";
+import { stopTimer as stop, startTimer, useClock, type Timer } from "./store";
 
 export { useSecond } from "./now";
-export { addTime, isOver, leftOf, pause, resume, stopTimer, type Timer } from "./store";
+export { addTime, isOver, leftOf, pause, resume, type Timer } from "./store";
 export { counted, length, short } from "./words";
 
-export function startFrom(from: string, ms: number, label: string): Timer {
+export function startFrom(from: string, ms: number, label: string, how: { soft?: boolean } = {}): Timer {
   getReady();
-  return startTimer(ms, label, { from });
+  const t = startTimer(ms, label, { from, ...(how.soft ? { soft: true } : {}) });
+  if (how.soft) handOver(t, ms);
+  return t;
+}
+
+export function stopTimer(id: string) {
+  const t = useClock.getState().timers.find((x) => x.id === id);
+  stop(id);
+  if (t?.soft) handOver(t, 0);
 }
 
 /** The ones this browser started from there, in order. */

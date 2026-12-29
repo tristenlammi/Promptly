@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { authApi } from "@/api/auth";
 import { homeApi } from "@/api/home";
 import { porchApi } from "@/api/porch";
+import type { User } from "@/api/types";
 import { extractError } from "@/components/files/helpers";
 import { useCanUseAutomations } from "@/hooks/useCanUseAutomations";
 import { useOpenComputers } from "@/projects/computers";
@@ -54,24 +55,38 @@ export function useNavApps() {
   const patchSettings = useAuthStore((s) => s.patchSettings);
   const setUser = useAuthStore((s) => s.setUser);
   const [saving, setSaving] = useState(false);
-  const turn = useRef(0);
+  const sending = useRef(false);
+  const waiting = useRef<string[] | null>(null);
   const { all } = useAllApps();
   const pinned = useMemo(() => dockIds(saved), [saved]);
   const apps = useMemo(() => pinned.map((id) => all.find((a) => a.id === id)).filter((a): a is NavApp => Boolean(a)), [pinned, all]);
 
   const save = async (next: string[]) => {
     const list = [DOCK_MARK, ...next];
-    const mine = ++turn.current;
     patchSettings({ nav_apps: list });
+    // One at a time: a quicker second change goes after the first, and isn't
+    // undone by its reply.
+    if (sending.current) {
+      waiting.current = list;
+      return;
+    }
+    sending.current = true;
     setSaving(true);
+    let good = saved;
     try {
-      const user = await authApi.updatePreferences({ nav_apps: list });
-      // A quicker second change mustn't be undone by the first one's reply.
-      if (mine === turn.current) setUser(user);
+      let user: User | null = null;
+      for (let now: string[] | null = list; now; now = waiting.current) {
+        waiting.current = null;
+        user = await authApi.updatePreferences({ nav_apps: now });
+        good = user.settings?.nav_apps;
+      }
+      if (user) setUser(user);
     } catch (err) {
-      if (mine === turn.current) patchSettings({ nav_apps: saved });
+      waiting.current = null;
+      patchSettings({ nav_apps: good });
       toast.error(extractError(err));
     } finally {
+      sending.current = false;
       setSaving(false);
     }
   };

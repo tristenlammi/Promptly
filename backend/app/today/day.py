@@ -307,6 +307,7 @@ async def gather(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
         due = [c for c in work.get("cards") or [] if c.get("due") and c["due"] <= today.isoformat()]
         raw["cards"] = {"count": work["due_count"], "title": due[0]["title"] if due else "", "url": due[0]["url"] if due else "/workspaces"}
     b = sec.get("budget") or {}
+    raw["money"] = b if b.get("ok") else None
     raw["bills"] = [{**x, "date": date.fromisoformat(x["date"]), "url": b.get("url")} for x in b.get("bills") or [] if x.get("kind") == "bill"]
 
     known: dict[str, str] = {}
@@ -490,16 +491,17 @@ def start(user_id: uuid.UUID, picked: dict[str, Any], lines: list[brief.Fact], t
 
 
 async def for_today(
-    db: AsyncSession, user: User, out: dict[str, Any], *, may_ask: bool = True, button: bool = True, leave_out: frozenset[str] | set[str] = frozenset()
+    db: AsyncSession, user: User, out: dict[str, Any], *, may_ask: bool = True, button: bool = True, asked: bool = False,
+    leave_out: frozenset[str] | set[str] = frozenset(),
 ) -> dict[str, Any] | None:
     """The brief as Today shows it, or None when there's nothing to go by (a
     new account). ``may_ask``: a model may be asked for next time, if they have
-    one. ``button``: it's for a page that can show one. ``leave_out``: parts of
-    "Read me my day" not wanted."""
+    one. ``button``: it's for a page that can show one. ``asked``: read out because
+    they asked. ``leave_out``: parts of "Read me my day" not wanted."""
     raw = await gather(db, user, out)
     now: datetime = raw["now"]
     today = now.date()
-    found = [f for f in brief.facts(raw) if f.section not in leave_out]
+    found = [f for f in brief.facts(raw, asked=asked) if f.section not in leave_out]
     chosen = brief.choose(found)
     gaps = list(dict.fromkeys(READS[k] for k in out.get("failed") or [] if k in READS and GAP_IN[k] not in leave_out))
     if not chosen and not gaps:

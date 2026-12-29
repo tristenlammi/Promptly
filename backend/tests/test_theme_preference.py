@@ -56,3 +56,14 @@ async def test_the_theme_is_kept_with_the_account(user, client):
 )
 async def test_only_colours_are_taken(user, client, what):
     assert (await _choose(client, user, **what)).status_code == 422
+
+
+async def test_changes_at_the_same_moment_are_all_kept(user, client):
+    """Each one reads the settings, adds its own and writes them back."""
+    import asyncio
+
+    changes = [{"theme_mode": "dark"}, {"nav_app_icons": "line"}, {"dock_names": False}, {"nav_apps": ["today", "rooms"]}, {"theme_colours": {"name": "ocean"}}]
+    replies = await asyncio.gather(*(_choose(client, user, **c) for c in changes))
+    assert [r.status_code for r in replies] == [200] * len(changes)
+    me = (await client.get("/api/auth/me", headers=_auth(user))).json()["settings"]
+    assert (me["theme_mode"], me["nav_app_icons"], me["dock_names"], me["nav_apps"], me["theme_colours"]["name"]) == ("dark", "line", False, ["today", "rooms"], "ocean")

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { dock, expect, test } from "../fixtures";
+import { bearer } from "../lib/home";
 
 /** Apps → Edit: the apps in the dock can be put in order, by mouse or
  *  keyboard, without unpinning them. */
@@ -13,6 +14,8 @@ const dockOrder = (page: Page) =>
     .evaluateAll((links, names) => links.map((a) => (a.getAttribute("aria-label") ?? "").split(",")[0]).filter((n) => names.includes(n)), NAMES);
 
 test("the dock's apps can be put in order from Edit", async ({ alice: page }) => {
+  const headers = { Authorization: await bearer(page) };
+  const me = (await (await page.request.get("/api/auth/me", { headers })).json()) as { settings?: { nav_apps?: string[] } };
   await page.goto("/apps");
   await page.getByRole("button", { name: "Edit" }).click();
   // Start from an empty dock: a run that stopped part way (this one
@@ -58,15 +61,10 @@ test("the dock's apps can be put in order from Edit", async ({ alice: page }) =>
 
     // Taking one off from the list.
     await page.getByRole("button", { name: "Edit" }).click();
-    await page.getByRole("button", { name: "Take Calendar off the dock" }).click();
+    await page.getByRole("region", { name: "Dock order" }).getByRole("button", { name: "Take Calendar off the dock" }).click();
     await expect.poll(() => dockOrder(page)).toEqual(["Maps", "Rooms"]);
   } finally {
-    // Leave the shared test account as it was.
-    await page.goto("/apps");
-    await page.getByRole("button", { name: "Edit" }).click();
-    for (const name of NAMES) {
-      const row = page.getByRole("button", { name: `Take ${name} off the dock` });
-      if (await row.count()) await row.click();
-    }
+    // Leave the shared test account's dock as it was (Files and Chats in it).
+    await page.request.patch("/api/auth/me/preferences", { headers, data: { nav_apps: me.settings?.nav_apps ?? null } });
   }
 });
