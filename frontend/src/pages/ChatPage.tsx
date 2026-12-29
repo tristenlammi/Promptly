@@ -1559,7 +1559,8 @@ export function ChatPage({
               onDigDeeper={
                 id && isOwner && selectedModel ? handleDigDeeper : undefined
               }
-              onRetry={id && isOwner ? handleRetry : undefined}
+              // Not before there is a model to ask: the press would do nothing.
+              onRetry={id && isOwner && selectedModel ? handleRetry : undefined}
               onPickAnotherModel={handlePickAnotherModel}
               onDelete={id && isOwner ? handleDeleteMessage : undefined}
               onSelectVersion={id ? handleSelectVersion : undefined}

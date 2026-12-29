@@ -320,6 +320,9 @@ The in-app version tag (in the You menu) reads the injected
 - Passwords: the vault no longer locks in the middle of your work because its sign-in ran out.
 - Passwords: a wrong password for a file you bring in asks for the password again, not for the file.
 - Settings: a short explanation above a list without a heading shows again.
+- Notes: opening a shared note just as its owner took you off it said "isn't on this device yet"; it says what happened, and you can keep a copy.
+- Notes: a title typed into a new note while it was still opening could land in its text.
+- Chat: "No reply yet, send again" did nothing if you pressed it before the models had loaded.
 - The last four questions that still came up as a browser's own pop-up (deleting feedback, a group, a connector or a search provider) are asked in Promptly's own window.
 - Maps: a place without a date no longer says "Invalid Date".
 - Maps: "3D buildings" no longer jumps back when you tap it while the map is still loading.
