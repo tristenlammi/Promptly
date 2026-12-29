@@ -292,7 +292,7 @@ function AliasRow({ alias: a, onChange, onRemoved }: { alias: Alias; onChange: (
 
 /** In the item editor, next to the username: make an alias and use it. */
 export function NewAliasButton({ urls, itemId, onMade }: { urls: LoginUrl[]; itemId?: string; onMade: (a: Alias) => void }) {
-  const { vault, go } = useVault();
+  const { vault } = useVault();
   const api = useMemo(() => aliasApi(vault.api), [vault]);
   const [domains, setDomains] = useState<AliasDomain[] | null>(null);
   const [chosen, setChosen] = useState("");
@@ -306,13 +306,8 @@ export function NewAliasButton({ urls, itemId, onMade }: { urls: LoginUrl[]; ite
     }).catch(() => setDomains([]));
   }, [api]);
   if (domains === null) return null;
-  if (!domains.length) {
-    return (
-      <button type="button" className="w-fit ui-small underline" onClick={() => go("aliases")}>
-        Use an alias on your own domain…
-      </button>
-    );
-  }
+  // Set up under More tools. Without a domain there's nothing to offer here.
+  if (!domains.length) return null;
   const domain = domains.find((d) => d.id === chosen) ?? domains[0];
   const make = async () => {
     setError("");

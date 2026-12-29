@@ -642,8 +642,8 @@ object Importers {
 
     /** "Delete the old copy" instructions shown after an import from a browser. */
     val AFTER_IMPORT = mapOf(
-        "Browser" to "Your browser still has its copy. Once this looks right, remove it: Chrome or Edge, Settings, Passwords, and delete them there. Turn off offering to save passwords too.",
-        "Firefox" to "Firefox still has its copy. Once this looks right: Settings, Privacy & Security, Saved Passwords, Remove All.",
+        "Browser" to "Your browser still has its copy. Once this looks right, open its settings, delete the passwords there, and turn off its offer to save new ones.",
+        "Firefox" to "Firefox still has its copy. Once this looks right, open its Passwords page, choose Remove all, and turn off its offer to save new ones in Settings.",
     )
 }
 

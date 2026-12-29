@@ -816,8 +816,8 @@ export function dedupe(items: Imported[], existing: ItemBody[]): { fresh: Import
 
 /** "Delete the old copy" instructions shown after an import from a browser. */
 export const AFTER_IMPORT: Record<string, string> = {
-  Browser: "Your browser still has its copy. Once this looks right, remove it: Chrome or Edge, Settings → Passwords → delete them there; turn off offering to save passwords too.",
-  Firefox: "Firefox still has its copy. Once this looks right: Settings → Privacy & Security → Saved Passwords → Remove All.",
+  Browser: "Your browser still has its copy. Once this looks right, open its settings, delete the passwords there, and turn off its offer to save new ones.",
+  Firefox: "Firefox still has its copy. Once this looks right, open its Passwords page, choose Remove all, and turn off its offer to save new ones in Settings.",
 };
 
 export { fromB64u };

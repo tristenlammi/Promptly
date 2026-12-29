@@ -17,7 +17,7 @@ const SOURCES: Source[] = [
   { id: "google", name: "Google or Chrome", steps: ["Open passwords.google.com, or Google Password Manager in Chrome", "Choose Settings, then Export passwords", "Choose the file it saved"], note: "Edge, Brave and Opera have the same under their password settings." },
   { id: "1password", name: "1Password", steps: ["Open 1Password on a computer", "Choose File, Export, and your account", "Pick 1PUX, so notes and files come along", "Choose the file it saved"] },
   { id: "bitwarden", name: "Bitwarden", steps: ["Open Bitwarden, then Tools, Export vault", "Pick .json, or .json with a password", "Choose the file it saved"] },
-  { id: "apple", name: "Apple Passwords", steps: ["Open Passwords on a Mac", "Choose File, Export All Passwords", "Choose the file it saved"], note: "An iPhone can export them too: Settings, Apps, Safari, Export." },
+  { id: "apple", name: "Apple Passwords", steps: ["Open Passwords on a Mac", "Choose File, Export All Passwords", "Choose the file it saved"] },
   { id: "proton", name: "Proton Pass", steps: ["Open Proton Pass, then Settings, Export", "Pick ZIP without PGP", "Choose the file it saved"] },
   { id: "firefox", name: "Firefox", steps: ["Open Passwords from Firefox's menu", "Choose the three dots, then Export passwords", "Choose the file it saved"] },
 ];

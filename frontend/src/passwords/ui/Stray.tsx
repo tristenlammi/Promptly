@@ -8,13 +8,13 @@ import { canSave, prefill, STRAY_KIND_LABEL, STRAY_SOURCE_LABEL, STRAY_TRASH_WHE
 import { confirm } from "../../components/shared/ConfirmDialog";
 import { EntrySheet } from "./EntrySheet";
 import { Button, Callout, errorText, Modal, Spinner, useVault } from "./kit";
-import { DrawnTick } from "./parts";
+import { DrawnTick, momentText } from "./parts";
 import { decodeQrFile } from "./qr";
 
 const POLL_MS = 3000;
 
 function when(at: string | null): string {
-  return at ? new Date(at).toLocaleString() : "";
+  return at ? momentText(at) : "";
 }
 
 const LOOK_TEXT: Partial<Record<StrayFinding["kind"], string>> = {
