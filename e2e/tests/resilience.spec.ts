@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, ready, run, test } from "../fixtures";
+import { dock, expect, ready, run, test } from "../fixtures";
 
 async function aChat(page: Page): Promise<string> {
   await page.goto("/chat");
@@ -46,8 +46,8 @@ test.describe("resilience", () => {
     await page.reload();
 
     await expect(page.getByText("This page hit a problem")).toBeVisible();
-    // The sidebar is still there, and leaving the page recovers.
-    await page.getByRole("link", { name: "Files" }).click();
+    // The dock is still there, and leaving the page recovers.
+    await dock(page).getByRole("link", { name: "Files" }).click();
     await expect(page).toHaveURL(/\/files/);
     await expect(page.getByRole("button", { name: "New", exact: true })).toBeVisible();
   });
@@ -74,8 +74,8 @@ test.describe("resilience", () => {
         : route.fallback()
     );
     // Pin has no error handling of its own — it used to fail silently.
-    const row = page.locator("aside").getByRole("button", { name: "Pin conversation" }).first();
-    await row.click({ force: true });
+    await page.getByRole("navigation", { name: "Chats" }).getByRole("button", { name: /^More about / }).first().click({ force: true });
+    await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
 
     const toasts = page.locator('[aria-live="polite"]');
     await expect(toasts.getByRole("alert")).toContainText("Database is having a moment");

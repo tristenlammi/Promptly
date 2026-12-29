@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, ready, run, stamp, test } from "../fixtures";
+import { allApps, expect, ready, run, stamp, test } from "../fixtures";
 
 /** Comments on every office file (WP-6.1): sheets (cells) and whiteboards (shapes). */
 
@@ -49,7 +49,7 @@ test.describe("comments", () => {
     // Bob is told, and the notification opens the sheet on that cell.
     await bob.goto("/chat");
     await ready(bob);
-    await bob.locator("aside").getByRole("button", { name: "Open notification inbox" }).click();
+    await allApps(bob); // What's new is above the apps
     const note = bob.getByText(`${run.users.alice.username} mentioned you in a comment on “${title}”`);
     await expect(note).toBeVisible({ timeout: 20_000 });
     await note.click();

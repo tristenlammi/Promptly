@@ -44,7 +44,7 @@ test("says what matters, each thing opens, and Not now is for good", async ({ br
     /^Dentist and Call with Sam overlap at 11:15\. Besides that, Standup at 9, School pick-up at 3 and Book club at 7:30 pm\. Leave by 10:30 for Dentist\. Kate Lin asked you something on \w+ and hasn't heard back\. Renew the rego was due yesterday\.$/,
   );
   // What the brief says isn't said again right under it.
-  await expect(page.getByRole("list", { name: "Needs you" }).getByText(/overdue/i)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Needs you" }).getByText(/overdue/i)).toHaveCount(0);
 
   const reply = page.getByRole("button", { name: "Reply to Kate Lin" });
   await expect(reply).toBeVisible();

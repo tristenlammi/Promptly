@@ -4,7 +4,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
-import { expect, ready, run, stamp, test } from "../fixtures";
+import { box, expect, ready, run, stamp, test } from "../fixtures";
 import { wordPhoto } from "../lib/files";
 
 /** Porch hand-offs (WP-P1.6): Ctrl+K and Porch's own search find a post you
@@ -97,12 +97,10 @@ test("Ctrl+K and Porch search find a post you can see, never one you can't", asy
   expect(made.status(), await made.text()).toBe(201);
   const post = (await made.json()).id as string;
 
-  // Bob: Ctrl+K in Promptly shows it under Porch, and opens it.
+  // Bob: Ctrl+K in Promptly shows it, and opens it.
   await bob.goto("/files");
   await ready(bob);
-  await bob.keyboard.press("Control+k");
-  await bob.getByPlaceholder(/^Search chats, /).fill(`lighthouse ${stamp}`);
-  const row = bob.getByRole("button", { name: new RegExp(`Lighthouse picnic ${stamp}`) });
+  const row = (await box(bob, `lighthouse ${stamp}`)).getByRole("option", { name: new RegExp(`Lighthouse picnic ${stamp}`) });
   await expect(row).toBeVisible({ timeout: 15_000 });
   await shot(bob, "ctrl-k");
   await row.click();
@@ -262,7 +260,7 @@ test("Photos warns before trashing a photo that's in a Porch post; a phone and a
   const card = bob.locator("section").filter({ has: bob.getByRole("heading", { name: "Porch", exact: true }) });
   await expect(card.getByRole("link", { name: `${run.users.alice.username} Birthday today` })).toBeVisible({ timeout: 20_000 });
   await shot(bob, "today-card");
-  await card.getByRole("link", { name: /^Post for / }).click();
+  await card.getByRole("link", { name: `Write something for ${run.users.alice.username}` }).click();
   await expect(bob.getByRole("combobox", { name: "What's new?" })).toHaveValue(new RegExp(`^Happy birthday @${run.users.alice.username}! `));
   expect((await api(alice, aAuth).patch("/porch/me/profile", { show_birthday: false })).ok()).toBe(true);
 

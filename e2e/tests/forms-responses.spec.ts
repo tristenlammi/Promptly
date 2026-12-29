@@ -30,7 +30,7 @@ const q = (id: string, kind: string, title: string, config: Record<string, unkno
   id, kind, title, description: "", image_asset_id: null, required, config, deleted: false,
 });
 
-/** The Responses panel only: the app's shell (sidebar, the accent Send
+/** The Responses panel only: the page around it (the accent Send
  *  button) has its own known contrast item, tracked separately. */
 async function scan(page: Page, what: string): Promise<string[]> {
   const { violations } = await new AxeBuilder({ page }).include("#form-panel-responses").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

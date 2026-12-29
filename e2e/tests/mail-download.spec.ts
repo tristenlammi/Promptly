@@ -1,7 +1,6 @@
 import { expect, test } from "../fixtures";
 
-/** Downloading an attachment shows it working, ticks, and says where the file went.
- *  And the sidebar scrolls as one list, so a short window still shows the chats. */
+/** Downloading an attachment shows it working, ticks, and says where the file went. */
 
 const ACCOUNT = "11111111-1111-4111-8111-111111111111";
 const MESSAGE = "33333333-3333-4333-8333-333333333333";
@@ -43,25 +42,4 @@ test("a download spins, ticks and says it's in Downloads; a failed one says so",
   await expect(button).toHaveAttribute("data-state", "idle", { timeout: 5_000 });
   await button.click();
   await expect(page.getByText(/Couldn't download payslip\.txt/)).toBeVisible();
-});
-
-test("in a short window the pages and chats scroll together", async ({ alice: page }) => {
-  await page.setViewportSize({ width: 1100, height: 520 });
-  await page.goto("/chat");
-  const scroll = page.getByTestId("sidebar-scroll");
-  await expect(scroll).toBeVisible();
-  const box = await scroll.evaluate((el) => {
-    const nav = el.querySelector("nav");
-    return { scrolls: getComputedStyle(el).overflowY, tall: el.scrollHeight > el.clientHeight, navInside: !!nav, height: el.clientHeight };
-  });
-  expect(box.scrolls).toBe("auto");
-  expect(box.navInside).toBe(true);
-  expect(box.tall).toBe(true);
-  // The whole space between the search box and the footer scrolls, not a strip.
-  expect(box.height).toBeGreaterThan(200);
-  // Scrolled down, the pages go up out of sight with everything else.
-  const today = scroll.getByRole("link", { name: "Today" });
-  await expect(today).toBeInViewport();
-  await scroll.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-  await expect(today).not.toBeInViewport();
 });

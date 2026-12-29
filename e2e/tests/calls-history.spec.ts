@@ -365,9 +365,9 @@ test.describe("Call history and missed calls", () => {
 
     await alice.keyboard.press("Control+k");
     await alice.keyboard.type("call mum");
-    const mum = alice.getByRole("button", { name: /^Call Mum Margaret Lee/ });
+    const mum = alice.getByRole("option", { name: /^Call Mum Margaret Lee/ });
     await expect(mum).toBeVisible({ timeout: 15_000 });
-    await shot(alice, "palette-call-mum-desktop-light.png");
+    await shot(alice, "box-call-mum-desktop-light.png");
     await alice.keyboard.press("Enter");
     await expect(status(alice)).toHaveText("Calling…", { timeout: 20_000 });
     await expect(incoming(bob)).toBeVisible({ timeout: 20_000 });
@@ -377,7 +377,7 @@ test.describe("Call history and missed calls", () => {
     await alice.keyboard.press("Control+k");
     await alice.keyboard.type("video call bob");
     // Bob is "Margaret Lee" in Alice's Contacts: the row says so, with his username.
-    await expect(alice.getByRole("button", { name: new RegExp(`^Video call Margaret Lee @${name("bob")}`) })).toBeVisible({ timeout: 15_000 });
+    await expect(alice.getByRole("option", { name: new RegExp(`^Video call Margaret Lee @${name("bob")}`) })).toBeVisible({ timeout: 15_000 });
     await alice.keyboard.press("Enter");
     await expect(incoming(bob)).toContainText("Incoming video call", { timeout: 20_000 });
     await decline(bob);
@@ -390,8 +390,8 @@ test.describe("Call history and missed calls", () => {
     try {
       await alice.keyboard.press("Control+k");
       await alice.keyboard.type("call dana");
-      await expect(alice.getByRole("button", { name: /No one called “dana” you can call/ })).toBeVisible({ timeout: 15_000 });
-      await expect(alice.getByRole("button", { name: new RegExp(`^Call ${name("dana")}`) })).toHaveCount(0);
+      await expect(alice.getByRole("option", { name: /No one called “dana” you can call/ })).toBeVisible({ timeout: 15_000 });
+      await expect(alice.getByRole("option", { name: new RegExp(`^Call ${name("dana")}`) })).toHaveCount(0);
       await alice.keyboard.press("Escape");
       await alice.goto(`/people/u/${run.users.dana.id}`);
       await expect(alice.getByText(`You've blocked`)).toBeVisible({ timeout: 20_000 });

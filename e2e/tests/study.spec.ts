@@ -4,7 +4,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
-import { expect, ready, stamp, test } from "../fixtures";
+import { dock, expect, ready, stamp, test } from "../fixtures";
 import { seriousFindings } from "../lib/axe";
 import { BACKEND, E2E_ROOT, readRun } from "../lib/stack";
 
@@ -843,21 +843,22 @@ test.describe("study: figures, code, giving a course, its own app", () => {
     expect(found, found.join("\n")).toEqual([]);
   });
 
-  test("Study as its own app: its manifest, and no Promptly menu when it is opened from its own icon", async ({ alice: page }) => {
+  test("Study as its own app: its manifest, and no dock when it is opened from its own icon", async ({ alice: page }) => {
     const manifest = await page.request.get("/study.webmanifest");
     expect(manifest.ok()).toBeTruthy();
     expect((await manifest.json()).scope).toBe("/study/");
     expect(await (await page.request.get("/study")).text()).toContain('href="/study.webmanifest"');
 
-    // Inside Promptly: the sidebar is there.
+    // Inside Promptly: the dock is there.
     await page.goto("/study");
     await ready(page);
     await expect(page.locator(".study-own")).toHaveCount(0);
+    await expect(dock(page)).toBeVisible();
     // From the P Study icon: Study alone.
     await page.goto("/study/?source=android");
     await expect(page.locator(".study-own")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("heading", { name: "Study" }).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Workspaces" })).toHaveCount(0);
+    await expect(dock(page)).toHaveCount(0);
     await page.screenshot({ path: shot3("own-app") });
     // The launch is remembered for the window: forget it so later tests see Promptly.
     await page.evaluate(() => sessionStorage.removeItem("promptly:launched-app"));
@@ -942,7 +943,8 @@ test.describe("study: the later screens on a phone, in the light theme, and on p
         await page.emulateMedia({ media: "print" });
         await expect(report).toBeVisible();
         await expect(page.getByRole("button", { name: "Print" })).toBeHidden();
-        await expect(page.getByRole("button", { name: /Open navigation menu/ })).toBeHidden();
+        await expect(page.getByRole("button", { name: "Back to the board" })).toBeHidden();
+        await expect(dock(page)).toBeHidden();
         await page.screenshot({ path: shot3("report-print"), fullPage: true });
         await page.emulateMedia({ media: "screen" });
         await page.setViewportSize({ width: 390, height: 844 });

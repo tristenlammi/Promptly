@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page, Route } from "@playwright/test";
 
-import { expect, ready, run, stamp, test } from "../fixtures";
+import { dock, expect, ready, run, stamp, test } from "../fixtures";
 import { seriousFindings } from "../lib/axe";
 
 /** Porch (WP-P1.3): the app's feed, groups, invites, live "new posts" pill,
@@ -36,7 +36,7 @@ async function say(page: Page, auth: string, groups: string[] | "all", body: str
   return (await r.json()).id as string;
 }
 
-/** The Porch area only (Promptly's own sidebar is checked elsewhere). */
+/** The Porch area only (Promptly's dock is checked elsewhere). */
 async function scan(page: Page, what: string): Promise<string[]> {
   await page.mouse.move(0, 0);
   const { violations } = await new AxeBuilder({ page })
@@ -236,8 +236,9 @@ test("on a phone: its own app with a bottom bar, and the screens pass an accessi
 
   await bar.getByRole("link", { name: "Profile" }).click();
   await expect(alice.getByRole("heading", { name: "Your profile" })).toBeVisible();
-  // Inside Promptly on a phone: Promptly's menu in the header (no "Back to Promptly").
-  await expect(alice.getByRole("button", { name: "Open navigation menu" })).toBeVisible();
+  // Inside Promptly on a phone: the way back in the header, and Promptly's bar.
+  await expect(alice.getByRole("button", { name: "Back to the board" })).toBeVisible();
+  await expect(dock(alice)).toBeVisible();
   found.push(...(await scan(alice, "phone profile")));
 
   await alice.goto(`/porch/p/${pid}`);

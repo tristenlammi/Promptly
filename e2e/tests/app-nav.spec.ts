@@ -1,4 +1,4 @@
-// Every app opened from inside Promptly keeps Promptly's navigation; only an
+// Every app opened from inside Promptly keeps Promptly's dock; only an
 // app running as its own installed app goes bare (lib/appLaunch.ts).
 //
 // "Installed" is simulated: the window reports display-mode standalone (as
@@ -10,7 +10,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
 import { BACKEND, BASE_URL, storageStateFile } from "../lib/stack";
-import { expect, ready, run, stamp, test } from "../fixtures";
+import { allApps, dock, expect, ready, test } from "../fixtures";
 
 const PHONE = { width: 375, height: 812 };
 
@@ -33,27 +33,15 @@ async function aliceWindow(browser: Browser, opts: { installed?: boolean; phone?
   return { ctx, page: await ctx.newPage() };
 }
 
-/** Promptly's own sidebar (AppLayout) is on the page. */
-async function expectPromptlySidebar(page: Page) {
-  await expect(page.getByRole("button", { name: "New chat" }).first()).toBeVisible({ timeout: 20_000 });
+/** Promptly's frame is around the page: its dock, and the way back to the board. */
+async function expectDock(page: Page) {
+  await expect(dock(page)).toBeVisible({ timeout: 20_000 });
 }
 
-async function expectNoPromptlySidebar(page: Page) {
+async function expectNoDock(page: Page) {
   await page.waitForTimeout(1500);
-  await expect(page.getByRole("button", { name: "New chat" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Open navigation menu" })).toHaveCount(0);
-}
-
-/** The vault page's own drawing of Promptly's navigation: the page links. */
-const vaultRail = (page: Page) => page.getByRole("navigation", { name: "Promptly" });
-/** …and the whole sidebar around them (chats, account). */
-const vaultSidebar = (page: Page) => page.getByRole("complementary", { name: "Promptly" });
-
-/** The signed-in page's bearer token, from its own next API call. */
-async function bearer(page: Page, go: () => Promise<unknown>): Promise<string> {
-  const seen = page.waitForRequest((r) => !!r.headers()["authorization"] && r.url().includes("/api/"));
-  await go();
-  return (await seen).headers()["authorization"];
+  await expect(dock(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Back to the board" })).toHaveCount(0);
 }
 
 /** A user with no vault yet, signed in by a minted refresh cookie (the
@@ -118,9 +106,9 @@ async function makeVault(page: Page) {
 }
 
 /** WCAG A/AA problems, less the known accent-button contrast (the same
- *  exception photos-a11y.spec.ts makes) and the avatar's initials: the
- *  sidebar footer uses everyone's avatar colour (UserAvatar's palette, white
- *  initials, some under 4.5:1), beside the name written out in full. */
+ *  exception photos-a11y.spec.ts makes) and the avatar's initials: white on
+ *  everyone's avatar colour (UserAvatar's palette), some under 4.5:1, and
+ *  decoration beside "You". */
 async function axe(page: Page, what: string): Promise<string[]> {
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   const accent = (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent"))).trim().toLowerCase();
@@ -142,122 +130,32 @@ async function axe(page: Page, what: string): Promise<string[]> {
 test.describe("app navigation", () => {
   test.describe.configure({ timeout: 180_000 });
 
-  test("Passwords opened from Promptly shows Promptly's full sidebar and links back", async ({ alice: page }) => {
-    const auth = await bearer(page, () => page.goto("/chat"));
-    await ready(page);
-    const title = `Vault nav chat ${stamp}`;
-    const made = await page.request.post("/api/chat/conversations", { headers: { Authorization: auth }, data: { title } });
-    expect(made.ok()).toBe(true);
-    const chatId = (await made.json()).id as string;
-
+  test("Passwords opened from Promptly has Promptly's dock, drawn by itself", async ({ alice: page }) => {
     // The way Promptly opens it: a full page load into the vault's own document.
     await page.goto("/passwords");
-    const side = vaultSidebar(page);
-    await expect(side).toBeVisible({ timeout: 30_000 });
-    // Expanded, as wide as the main sidebar.
-    expect(Math.round((await side.boundingBox())!.width)).toBe(288);
-    await expect(side.getByText("Promptly", { exact: true })).toBeVisible();
-    await expect(side.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
-    // .first(): chats from other specs can be called "New chat" too.
-    await expect(side.getByRole("link", { name: "New chat", exact: true }).first()).toHaveAttribute("href", "/chat");
-    await expect(side.getByRole("link", { name: "Search", exact: true })).toHaveAttribute("href", "/chat?search=1");
-    const rail = vaultRail(page);
-    for (const [name, href] of [
-      ["Today", "/today"],
-      ["Places", "/places"],
-      ["Workspaces", "/workspaces"],
-      ["Files", "/files"],
-      ["Apps", "/apps"],
-    ])
-      await expect(rail.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
-    // The main sidebar's line icons, no coloured app pictures.
-    await expect(rail.locator("img")).toHaveCount(0);
+    const bar = dock(page);
+    await expect(bar).toBeVisible({ timeout: 30_000 });
+    await expect(bar.getByRole("link", { name: "Board", exact: true })).toHaveAttribute("href", "/today");
+    await expect(bar.getByRole("link", { name: "Passwords", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(bar.getByRole("link", { name: "Chats", exact: true })).toHaveAttribute("href", "/chat");
+    await expect(bar.getByRole("link", { name: /^You/ })).toHaveAttribute("href", "/account");
+    // Never covered by the dock: the page ends above it.
+    const sheet = (await page.locator(".fr-page").boundingBox())!;
+    expect(sheet.y + sheet.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
 
-    // New chat's other kinds, as the main sidebar's caret offers them.
-    await side.getByRole("button", { name: "More chat types" }).click();
-    await expect(side.getByRole("menuitem", { name: /Temporary chat/ })).toHaveAttribute("href", "/chat?temporary=ephemeral");
-    await expect(side.getByRole("menuitem", { name: /Temporary \(1 hour\)/ })).toHaveAttribute("href", "/chat?temporary=one_hour");
-    await page.keyboard.press("Escape");
-    await expect(side.getByRole("menuitem", { name: /Temporary chat/ })).toHaveCount(0);
+    // The box is Promptly's own, and opens there.
+    await bar.getByRole("link", { name: "Ask or find anything" }).click();
+    await expect(page.getByRole("dialog", { name: "Ask or find anything" })).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL(/\/today$/);
 
-    // Chats, grouped by day as the main sidebar groups them.
-    const chat = side.getByRole("link", { name: title, exact: true });
-    await expect(chat).toHaveAttribute("href", `/chat/${chatId}`);
-    await expect(side.getByText("Today", { exact: true }).last()).toBeVisible();
-    await expect(side.getByText("Older", { exact: true })).toBeVisible(); // the seed's old chats
-    await expect(side.getByRole("button", { name: "Load older chats" })).toBeVisible();
-    // Folders, closed until opened, with their own chats.
-    const folder = side.getByRole("button", { name: /^E2E old folder 1/ });
-    await expect(folder).toHaveAttribute("aria-expanded", "false");
-    await folder.click();
-    await expect(side.getByRole("link", { name: "E2E filed chat", exact: true })).toBeVisible();
-
-    // You, and the account menu.
-    const account = side.getByRole("button", { name: "Account menu" });
-    await expect(account).toContainText(run.users.alice.username);
-    await account.click();
-    const menu = side.getByRole("menu", { name: "Account" });
-    await expect(menu.getByRole("menuitem", { name: "Account", exact: true })).toHaveAttribute("href", "/account");
-    await expect(menu.getByRole("menuitem", { name: "Archived chats" })).toHaveAttribute("href", "/archive");
-    await page.keyboard.press("Escape");
-    await expect(menu).toHaveCount(0);
-
-    // A chat opens in Promptly.
-    await chat.click();
-    await expect(page).toHaveURL(new RegExp(`/chat/${chatId}$`));
-    await ready(page);
-
-    // Search opens Promptly's search.
+    // So are all apps.
     await page.goto("/passwords");
-    await vaultSidebar(page).getByRole("link", { name: "Search", exact: true }).click();
-    await expect(page.getByRole("dialog", { name: "Search conversations" })).toBeVisible({ timeout: 20_000 });
-    await expect(page).toHaveURL(/\/chat$/);
-
-    // New folder opens Promptly's new-folder box.
-    await page.goto("/passwords");
-    await vaultSidebar(page).getByRole("link", { name: "New folder", exact: true }).first().click(); // the heading's button
-    const newFolder = page.getByRole("dialog", { name: "New folder" });
-    await expect(newFolder).toBeVisible({ timeout: 20_000 });
-    await expect(page).toHaveURL(/\/chat$/);
-    await newFolder.getByRole("button", { name: "Cancel" }).click();
-    await expect(newFolder).toHaveCount(0);
-
-    // And the pages are links into Promptly.
-    await page.goto("/passwords");
-    await vaultRail(page).getByRole("link", { name: "Files", exact: true }).click();
+    await dock(page).getByRole("link", { name: /^All apps/ }).click();
+    const apps = page.getByRole("dialog", { name: "All apps" });
+    await expect(apps).toBeVisible({ timeout: 20_000 });
+    await apps.getByRole("link", { name: "Files", exact: true }).click();
     await expect(page).toHaveURL(/\/files$/);
     await ready(page);
-  });
-
-  test("the vault's Promptly sidebar collapses, and remembers it like the main one", async ({ browser }) => {
-    const { ctx, page } = await freshWindow(browser);
-    await page.goto("/passwords");
-    const side = vaultSidebar(page);
-    await expect(side).toBeVisible({ timeout: 30_000 });
-    await expect(side.getByText("No personal chats yet. Start a new chat or open a workspace.")).toBeVisible();
-    await side.getByRole("button", { name: "Collapse sidebar" }).click();
-    await expect(side.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
-    expect(Math.round((await side.boundingBox())!.width)).toBe(56);
-    await expect(vaultRail(page).getByRole("link", { name: "Files", exact: true })).toBeVisible();
-    await expect(side.getByRole("link", { name: "New chat", exact: true })).toBeVisible();
-    await page.waitForTimeout(1000); // the setting saves
-
-    // Remembered here…
-    await page.reload();
-    await expect(vaultSidebar(page).getByRole("button", { name: "Expand sidebar" })).toBeVisible({ timeout: 30_000 });
-    // …and it's the main sidebar's own setting.
-    await page.goto("/files");
-    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible({ timeout: 20_000 });
-    // A new person's first visit shows the welcome.
-    const welcome = page.getByRole("dialog").filter({ has: page.getByTestId("welcome-dialog") });
-    await welcome.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(welcome).toHaveCount(0);
-    await page.getByRole("button", { name: "Expand sidebar" }).click();
-    await expect(page.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
-    await page.waitForTimeout(1000);
-    await page.goto("/passwords");
-    await expect(vaultSidebar(page).getByRole("button", { name: "Collapse sidebar" })).toBeVisible({ timeout: 30_000 });
-    await ctx.close();
   });
 
   test("…in the installed Promptly window too, and not as the installed Passwords app", async ({ browser }) => {
@@ -266,7 +164,7 @@ test.describe("app navigation", () => {
     await main.page.goto("/");
     await ready(main.page);
     await main.page.goto("/passwords");
-    await expect(vaultRail(main.page)).toBeVisible({ timeout: 30_000 });
+    await expect(dock(main.page)).toBeVisible({ timeout: 30_000 });
     await main.ctx.close();
 
     // The installed Passwords app: its start_url, then a reload in that window.
@@ -274,20 +172,19 @@ test.describe("app navigation", () => {
     await own.page.goto("/passwords/?source=pwa");
     await expect(own.page.locator("#root")).not.toBeEmpty({ timeout: 30_000 });
     await own.page.waitForTimeout(1500);
-    await expect(vaultRail(own.page)).toHaveCount(0);
-    await expect(own.page.getByRole("button", { name: "Open navigation menu" })).toHaveCount(0);
+    await expect(dock(own.page)).toHaveCount(0);
     await own.page.goto("/passwords/");
     await own.page.waitForTimeout(1500);
-    await expect(vaultRail(own.page)).toHaveCount(0);
+    await expect(dock(own.page)).toHaveCount(0);
     // Leaving its scope for a Promptly page brings Promptly's navigation.
     await own.page.goto("/files");
-    await expectPromptlySidebar(own.page);
+    await expectDock(own.page);
     await own.ctx.close();
 
     // A copied start URL in a browser tab is still a tab.
     const tab = await aliceWindow(browser);
     await tab.page.goto("/passwords/?source=pwa");
-    await expect(vaultRail(tab.page)).toBeVisible({ timeout: 30_000 });
+    await expect(dock(tab.page)).toBeVisible({ timeout: 30_000 });
     await tab.ctx.close();
   });
 
@@ -300,7 +197,7 @@ test.describe("app navigation", () => {
     test(`${app.path} keeps Promptly's navigation inside Promptly, and not as its own installed app`, async ({ browser }) => {
       const tab = await aliceWindow(browser);
       await tab.page.goto(app.path);
-      await expectPromptlySidebar(tab.page);
+      await expectDock(tab.page);
       await tab.ctx.close();
 
       // The installed Promptly window, opened at the app's address (as a
@@ -309,28 +206,23 @@ test.describe("app navigation", () => {
       await main.page.goto("/chat");
       await ready(main.page);
       await main.page.goto(app.path);
-      await expectPromptlySidebar(main.page);
+      await expectDock(main.page);
       await main.ctx.close();
 
       const own = await aliceWindow(browser, { installed: true });
       await own.page.goto(app.start);
       await expect(own.page.getByText(app.seen).first()).toBeVisible({ timeout: 30_000 });
-      await expectNoPromptlySidebar(own.page);
+      await expectNoDock(own.page);
       await own.ctx.close();
     });
   }
 
-  test("phone: Rooms, Mail and Maps open Promptly's menu; their installed apps don't have it", async ({ browser }) => {
+  test("phone: Rooms, Mail and Maps have the bar with all apps; their installed apps don't", async ({ browser }) => {
     const phone = await aliceWindow(browser, { phone: true, installed: true });
     for (const path of ["/rooms", "/mail", "/maps"]) {
       await phone.page.goto(path);
-      const button = phone.page.getByRole("button", { name: "Open navigation menu" });
-      await expect(button).toBeVisible({ timeout: 30_000 });
-      await button.click();
-      const drawer = phone.page.getByRole("dialog", { name: "Navigation menu" });
-      await expect(drawer).toBeVisible();
-      await expect(drawer.getByRole("button", { name: "New chat", exact: true }).first()).toBeVisible();
-      await drawer.getByRole("link", { name: "Files", exact: true }).click();
+      await expectDock(phone.page);
+      await (await allApps(phone.page)).getByRole("link", { name: "Files", exact: true }).click();
       await expect(phone.page).toHaveURL(/\/files$/);
     }
     await phone.ctx.close();
@@ -339,54 +231,34 @@ test.describe("app navigation", () => {
       const own = await aliceWindow(browser, { phone: true, installed: true });
       await own.page.goto(start);
       await expect(own.page.locator("#root")).not.toBeEmpty({ timeout: 30_000 });
-      await expectNoPromptlySidebar(own.page);
+      await expectNoDock(own.page);
       await own.ctx.close();
     }
   });
 
-  test("the vault's Promptly navigation on a phone and a big screen, with no accessibility problems", async ({ browser }) => {
+  test("the vault's dock on a phone and a big screen, with no accessibility problems", async ({ browser }) => {
     const { ctx, page } = await freshWindow(browser, { phone: true });
     await makeVault(page);
-    // The vault's own phone header: Promptly's menu button beside the vault's menu.
+    // The vault's own phone header: the way back beside the vault's menu.
     const header = page.locator("header").filter({ has: page.getByRole("button", { name: "Menu", exact: true }) });
-    const open = header.getByRole("button", { name: "Open navigation menu" });
-    await expect(open).toBeVisible();
-    await expect(vaultSidebar(page)).toBeHidden(); // no squeezed sidebar on a phone
+    await expect(header.getByRole("link", { name: "Back to the board" })).toHaveAttribute("href", "/today");
+    await expect(dock(page)).toBeVisible();
     const bad: string[] = [...(await axe(page, "phone"))];
-    await open.click();
-    // The main app's phone menu: the whole sidebar in a drawer.
-    const drawer = page.getByRole("dialog", { name: "Navigation menu" });
-    await expect(drawer).toBeVisible();
-    for (const name of ["New chat", "Search", "Today", "Workspaces", "Files", "Apps"]) await expect(drawer.getByRole("link", { name, exact: true })).toBeVisible();
-    await expect(drawer.getByText("No personal chats yet. Start a new chat or open a workspace.")).toBeVisible();
-    await expect(drawer.getByRole("button", { name: "Account menu" })).toBeVisible();
-    bad.push(...(await axe(page, "phone, menu open")));
-    await page.keyboard.press("Escape");
-    await expect(drawer).toBeHidden(); // slid away, and inert
-    // Its close button closes it too, as the main app's does.
-    await open.click();
-    await drawer.getByRole("button", { name: "Collapse sidebar" }).click();
-    await expect(drawer).toBeHidden(); // slid away, and inert
 
-    // Lock still works, and the menu stays on the unlock screen.
+    // Lock still works, and the way back stays on the unlock screen.
     await page.getByRole("button", { name: "Menu", exact: true }).click();
     await page.getByRole("button", { name: "Lock", exact: true }).click();
     await expect(page.getByLabel("Master password")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Open navigation menu" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Back to the board" })).toBeVisible();
+    await expect(dock(page)).toBeVisible();
 
-    // A big screen: Promptly's sidebar, expanded, then the vault's own sidebar, in light and dark.
+    // A big screen: the vault's own list of places, and the dock under it, in light and dark.
     await page.setViewportSize({ width: 1366, height: 860 });
     await page.getByLabel("Master password").fill(MASTER);
     await page.getByRole("button", { name: "Unlock", exact: true }).click();
     const vaultNav = page.getByRole("navigation", { name: "Passwords" });
     await expect(vaultNav).toBeVisible({ timeout: 30_000 });
-    const side = vaultSidebar(page);
-    await expect(side).toBeVisible();
-    await expect(side.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
-    expect((await side.boundingBox())!.x + 288).toBeLessThanOrEqual(Math.ceil((await vaultNav.boundingBox())!.x));
-    await side.getByRole("button", { name: "Account menu" }).click();
-    bad.push(...(await axe(page, "desktop, account menu open")));
-    await page.keyboard.press("Escape");
+    await expect(dock(page)).toBeVisible();
     bad.push(...(await axe(page, "desktop")));
     await page.evaluate(() => document.documentElement.classList.add("dark"));
     await page.waitForTimeout(800); // let the buttons' colour transitions finish

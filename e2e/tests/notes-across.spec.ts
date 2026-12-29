@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, ready, stamp, test } from "../fixtures";
+import { box, expect, ready, stamp, test } from "../fixtures";
 import { notesReady, scan } from "../lib/notes";
 
 /** Promptly Notes (N1.5): across Promptly — the Today card, Ctrl+K, a [[
@@ -61,11 +61,7 @@ test.describe("notes: across Promptly", () => {
     // Ctrl+K finds it by a word inside it.
     await page.goto("/today");
     await ready(page);
-    await page.keyboard.press("Control+k");
-    const box = page.getByPlaceholder("Search chats, notes, events, people, tasks…");
-    await expect(box).toBeVisible();
-    await box.fill(`4471${stamp}`);
-    const hit = page.getByRole("button", { name: new RegExp(gate) });
+    const hit = (await box(page, `4471${stamp}`)).getByRole("option", { name: new RegExp(gate) });
     await expect(hit).toBeVisible({ timeout: 15_000 });
     await page.screenshot({ path: shots("ctrl-k") });
     await hit.click();

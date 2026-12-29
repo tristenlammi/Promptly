@@ -237,7 +237,7 @@ test("a home automation: made in the flow editor, run by its button, its phrase 
     const wav = clip("home-movie-time", [2.0, await say(alice.request, aAuth, "It's movie time."), 8]);
     const first = await talker(wav, { width: 390, height: 844 });
     try {
-      await first.page.goto("/chat");
+      await first.page.goto("/chat?new=1"); // on a phone /chat is the list
       await expect(first.page.getByText("Loading Promptly...")).toHaveCount(0, { timeout: 20_000 });
       await first.page.getByRole("button", { name: "Talk to Promptly" }).first().click();
       await expect(panel(first.page)).toBeVisible();

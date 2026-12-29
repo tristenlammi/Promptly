@@ -301,7 +301,7 @@ test("works at phone width", async ({ browser }) => {
   await ctx.close();
 });
 
-test("the main app reaches the vault by a full page load, and palette and sidebar find it", async ({ browser }) => {
+test("the main app reaches the vault by a full page load", async ({ browser }) => {
   const [u] = makeUsers(["wire"]);
   const ctx = await signedIn(browser, u);
   const page = await ctx.newPage();

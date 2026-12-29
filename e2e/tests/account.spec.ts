@@ -1,12 +1,11 @@
-import { expect, ready, test } from "../fixtures";
+import { dock, expect, ready, test, youMenu } from "../fixtures";
 
 test.describe("account", () => {
-  test("the account page has its own address, and a section link opens at that section", async ({ alice: page }) => {
+  test("the settings page has its own address, and a section link opens at that section", async ({ alice: page }) => {
     // V25: it lived at /account/security while showing Profile.
-    await page.goto("/chat");
+    await page.goto("/files");
     await ready(page);
-    await page.locator("aside").getByRole("button", { name: "Account menu" }).click();
-    await page.getByRole("menu", { name: "Account" }).getByRole("menuitem", { name: "Account" }).click();
+    await (await youMenu(page)).getByRole("menuitem", { name: "Settings" }).click();
     await expect(page).toHaveURL(/\/account$/);
 
     await page.goto("/account/security");
@@ -14,23 +13,16 @@ test.describe("account", () => {
     await expect(page.locator("#section-security")).toBeInViewport();
   });
 
-  test("the sidebar footer is one account menu", async ({ alice: page }) => {
-    // V6: seven footer rows took about a third of the sidebar.
-    await page.goto("/chat");
+  test("everything about you is one menu in the dock", async ({ alice: page }) => {
+    await page.goto("/files");
     await ready(page);
-    const aside = page.locator("aside");
-    const menuButton = aside.getByRole("button", { name: "Account menu" });
-    await expect(aside.getByRole("button", { name: "Open notification inbox" })).toBeVisible();
-    await expect(aside.getByRole("button", { name: "Log out" })).toHaveCount(0);
-
-    await menuButton.click();
-    const menu = page.getByRole("menu", { name: "Account" });
-    for (const item of ["Account", "Archived chats", "Send feedback", "Log out"]) {
+    const menu = await youMenu(page);
+    for (const item of ["Settings", "What's new", "Colours", "Archived chats", "Trash", "Send feedback", "Log out"]) {
       await expect(menu.getByRole("menuitem", { name: item })).toBeVisible();
     }
-    await expect(menu.getByRole("radiogroup", { name: "Colour theme" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: /^(Light|Dark)$/ })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
-    await expect(menuButton).toBeFocused();
+    await expect(dock(page).getByRole("button", { name: /^You/ })).toBeFocused();
   });
 });

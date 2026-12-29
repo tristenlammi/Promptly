@@ -44,10 +44,39 @@ async function signedIn(browser: Browser, user: keyof RunInfo["users"]): Promise
   return context;
 }
 
-/** Wait until the signed-in shell has rendered. */
+/** Promptly's dock (the bar at the bottom on a phone): on every page inside
+ *  Promptly, and never in an app's own installed window. */
+export const dock = (page: Page): Locator => page.getByRole("navigation", { name: "Dock" });
+
+/** Opens "All apps" from the dock. On a phone "You" is in there too. */
+export async function allApps(page: Page): Promise<Locator> {
+  await dock(page).getByRole("button", { name: /^All apps/ }).click();
+  const sheet = page.getByRole("dialog", { name: "All apps" });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+/** Opens the You menu in the dock: settings, trash, log out and so on. */
+export async function youMenu(page: Page): Promise<Locator> {
+  await dock(page).getByRole("button", { name: /^You/ }).click();
+  const menu = page.getByRole("menu", { name: "You" });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** Opens the box (Ctrl+K) and types ``words``. What it offers are options. */
+export async function box(page: Page, words: string): Promise<Locator> {
+  await page.keyboard.press("Control+k");
+  const field = page.getByRole("combobox", { name: "Ask or find anything" });
+  await expect(field).toBeFocused();
+  await field.fill(words);
+  return page.getByRole("listbox", { name: "Found" });
+}
+
+/** Wait until the signed-in frame has rendered. */
 export async function ready(page: Page): Promise<void> {
   await expect(page.getByText("Loading Promptly...")).toHaveCount(0, { timeout: 20_000 });
-  await expect(page.getByRole("button", { name: "New chat" }).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".fr-page, #board").first()).toBeVisible({ timeout: 20_000 });
 }
 
 /** A per-run suffix so names never collide with earlier runs' leftovers. */

@@ -1,4 +1,4 @@
-import { expect, ready, test } from "../fixtures";
+import { allApps, dock, expect, ready, test } from "../fixtures";
 
 function contrast(a: string, b: string): number {
   const lum = (hex: string) => {
@@ -61,7 +61,8 @@ test.describe("design system", () => {
     await page.getByRole("button", { name: "Send message" }).click();
     await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}/);
     await expect(page.getByRole("button", { name: "Send message" })).toBeVisible();
-    await page.locator("aside").getByRole("button", { name: "Archive conversation" }).first().click({ force: true });
+    await page.getByRole("navigation", { name: "Chats" }).getByRole("button", { name: /^More about / }).first().click({ force: true });
+    await page.getByRole("menuitem", { name: "Archive" }).click();
 
     await page.goto("/archive");
     await ready(page);
@@ -77,16 +78,14 @@ test.describe("design system", () => {
     await expect(del).toBeFocused();
   });
 
-  test("the phone menu is out of reach while closed and Escape closes it", async ({ alice: page }) => {
+  test("All apps on a phone: Escape closes it, and focus goes back to the button", async ({ alice: page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/chat");
-    await expect(page.getByText("Loading Promptly...")).toHaveCount(0);
-    const drawer = page.getByRole("dialog", { name: "Navigation menu", includeHidden: true });
-    await expect(drawer).toHaveAttribute("inert", "");
-
-    await page.getByRole("button", { name: "Open navigation menu" }).click();
-    await expect(drawer).not.toHaveAttribute("inert", "");
+    await page.goto("/files");
+    await ready(page);
+    const sheet = await allApps(page);
+    expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
     await page.keyboard.press("Escape");
-    await expect(drawer).toHaveAttribute("inert", "");
+    await expect(sheet).toHaveCount(0);
+    await expect(dock(page).getByRole("button", { name: /^All apps/ })).toBeFocused();
   });
 });

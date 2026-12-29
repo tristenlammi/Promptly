@@ -41,8 +41,8 @@ async function talker(wav: string, viewport: { width: number; height: number }):
 }
 
 async function startTalk(page: Page): Promise<void> {
-  // Phone width: the sidebar (and its New chat button) is tucked away.
-  await page.goto("/chat");
+  // Straight to a new chat: on a phone /chat is the list of chats.
+  await page.goto("/chat?new=1");
   await expect(page.getByText("Loading Promptly...")).toHaveCount(0, { timeout: 20_000 });
   await page.getByRole("button", { name: "Talk to Promptly" }).first().click();
   await expect(panel(page)).toBeVisible();

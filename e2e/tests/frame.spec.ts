@@ -1,0 +1,129 @@
+import AxeBuilder from "@axe-core/playwright";
+
+import { allApps, box, dock, expect, ready, stamp, test } from "../fixtures";
+
+/** Promptly's frame, "Board and dock": the board under everything, an app
+ *  growing out of its tile, the dock that never covers anything, and the one
+ *  box to find, ask or do. */
+
+test.describe("the frame", () => {
+  test("an app opens over the board, and Back, Escape or the button bring the board back", async ({ alice: page }) => {
+    await page.goto("/today");
+    await ready(page);
+    const board = page.getByRole("main", { name: "Your board" });
+    await expect(board).toBeVisible();
+    await expect(dock(page).getByRole("link", { name: "Board" })).toHaveAttribute("aria-current", "page");
+
+    await (await allApps(page)).getByRole("link", { name: "Files", exact: true }).click();
+    await expect(page).toHaveURL(/\/files$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/today$/);
+    await expect(board).toBeVisible();
+    await page.goForward();
+    await expect(page).toHaveURL(/\/files$/);
+    await page.getByRole("button", { name: "Back to the board" }).first().click();
+    await expect(page).toHaveURL(/\/today$/);
+    await expect(board).toBeVisible();
+  });
+
+  test("a page ends above the dock; a document has all the room, and the dock comes when asked", async ({ alice: page }) => {
+    for (const size of [{ width: 1366, height: 860 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      for (const path of ["/files", "/tasks", "/calendar", "/chat"]) {
+        await page.goto(path);
+        await ready(page);
+        const bar = (await dock(page).boundingBox())!;
+        const sheet = (await page.locator(".fr-page").boundingBox())!;
+        expect(sheet.y + sheet.height, `${path} at ${size.width}`).toBeLessThanOrEqual(bar.y);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), path).toBeLessThanOrEqual(0);
+      }
+    }
+    await page.setViewportSize({ width: 1366, height: 860 });
+    await page.goto("/maps");
+    await ready(page);
+    const handle = page.getByRole("button", { name: "Show the dock" });
+    await expect(handle).toBeVisible();
+    await expect(dock(page)).toHaveAttribute("data-off", "true");
+    await handle.focus();
+    await page.keyboard.press("Enter");
+    await expect(dock(page)).not.toHaveAttribute("data-off", "true");
+  });
+
+  test("the box finds, opens, does, and asks", async ({ alice: page }) => {
+    await page.goto("/today");
+    await ready(page);
+    // Something it knows by name: Enter opens it.
+    let found = await box(page, "calen");
+    await expect(found.getByRole("option", { name: /^Calendar/ }).first()).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/calendar/);
+
+    // A question: Enter asks it, in a new chat.
+    const question = `what is a quokka ${stamp}?`;
+    found = await box(page, question);
+    await expect(found.getByRole("option", { name: /^Ask “/ })).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}/, { timeout: 20_000 });
+    await expect(page.locator(".promptly-message").filter({ hasText: question }).first()).toBeVisible();
+
+    // Escape closes it.
+    await box(page, "x");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Ask or find anything" })).toHaveCount(0);
+  });
+
+  test("names or only icons, and a right click takes an app off", async ({ alice: page }) => {
+    await page.goto("/files");
+    await ready(page);
+    const icon = dock(page).getByRole("link", { name: /^Calendar/ });
+    // Kept there first, whatever an earlier run left.
+    await dock(page).getByRole("button", { name: /^All apps/ }).click();
+    const sheet = page.getByRole("dialog", { name: "All apps" });
+    await sheet.getByRole("button", { name: "Get and arrange apps" }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const keep = page.getByRole("button", { name: "Keep Calendar in the dock" });
+    if (await keep.count()) await keep.click();
+    await page.goto("/files");
+    await ready(page);
+    await expect(icon).toBeVisible();
+    await icon.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Take off the dock" }).click();
+    await expect(icon).toHaveCount(0);
+    await page.goto("/apps");
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: "Keep Calendar in the dock" }).click();
+    await expect(icon).toBeVisible();
+  });
+
+  test("the board, the apps and the box have no accessibility problems, light and dark", async ({ alice: page }) => {
+    test.setTimeout(120_000);
+    const bad: string[] = [];
+    const scan = async (what: string) => {
+      await page.waitForTimeout(600);
+      const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      for (const v of violations.filter((x) => x.impact === "serious" || x.impact === "critical"))
+        for (const n of v.nodes) {
+          // White on the brand's own orange, and on people's colours: known.
+          if (v.id === "color-contrast" && /data-variant="primary"|ui-count|avatar/i.test(n.html)) continue;
+          bad.push(`${what}: ${v.id} — ${n.target.join(" ")} — ${n.html.slice(0, 160)}`);
+        }
+    };
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      for (const width of [1366, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto("/today");
+        await ready(page);
+        await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), colorScheme === "dark");
+        await scan(`board ${width} ${colorScheme}`);
+        await allApps(page);
+        await scan(`all apps ${width} ${colorScheme}`);
+        await page.keyboard.press("Escape");
+        await box(page, "tasks");
+        await scan(`box ${width} ${colorScheme}`);
+        await page.keyboard.press("Escape");
+      }
+    }
+    expect(bad, bad.join("\n")).toEqual([]);
+  });
+});

@@ -94,7 +94,7 @@ test("folders can be renamed and deleted, keeping their items; vaults get their 
   await expect(page.getByRole("navigation", { name: "Passwords" }).getByText("Office", { exact: true })).toHaveCount(0);
   await expect(page.getByText("In a folder").first()).toBeVisible();
 
-  // A second vault: a section in the sidebar, its own list, and items say where they live.
+  // A second vault: a section in the vault's list of places, its own list, and items say where they live.
   await nav(page, "Shared vaults");
   await page.getByRole("button", { name: "New vault" }).click();
   await page.getByLabel("Name").fill("Team");

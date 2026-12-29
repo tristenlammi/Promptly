@@ -1,4 +1,4 @@
-// Duplicates: found on the device, counted in the sidebar, merged one at a time or all at once,
+// Duplicates: found on the device, counted in the vault's list of places, merged one at a time or all at once,
 // "Not a duplicate" kept in the vault, and the merged copies in Trash.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";

@@ -281,19 +281,18 @@ test.describe("voice channels", () => {
     await expect(bob.getByTestId(`voice-members-${games}`)).toContainText(A, { timeout: 20_000 });
     await expect(bob.getByTestId(`voice-members-${lounge}`)).not.toContainText(A);
 
-    // Another app: the call comes along as a card in Promptly's sidebar dock,
-    // still connected.
-    // (Not Calendar: apps with their own side list fold the sidebar to its icon
-    // rail, where the dock is icons, not cards.)
+    // Another app: the call comes along in Promptly's dock, still connected.
     await go(alice, "/workspaces");
     await expect(alice).toHaveURL(/\/workspaces/);
-    const card = alice.getByTestId("dock-card-voice").first();
+    const pill = alice.getByTestId("live-pill");
+    await pill.getByRole("button", { expanded: false }).first().click();
+    const card = alice.getByTestId("live-card-voice");
     await expect(card).toContainText(games, { timeout: 15_000 });
     await shot(alice, "desktop-light-panel-in-calendar.png");
     // Mute from there works too.
-    await card.getByTestId("dock-action-mute").click();
+    await card.getByTestId("live-action-mute").click();
     await expect(memberRow(bob, A).locator('[aria-label="Muted"]')).toBeVisible({ timeout: 15_000 });
-    await card.getByTestId("dock-action-mute").click();
+    await card.getByTestId("live-action-mute").click();
     // Back to Rooms in one click from the card.
     await card.getByRole("button", { name: new RegExp(games) }).click();
     await expect(alice).toHaveURL(new RegExp(`/rooms/r/${ids.games}`));
@@ -395,7 +394,7 @@ test.describe("voice channels", () => {
     // Theatre: the stream takes the window; Escape comes back.
     await focus.getByRole("button", { name: "Theatre mode" }).click();
     await expect(bob.getByTestId("voice-channel-view")).toHaveAttribute("data-theatre", "true");
-    // It covers the whole window (the lists and sidebar are out of the way).
+    // It covers the whole window (the lists and the dock are out of the way).
     expect((await bob.getByTestId("voice-channel-view").boundingBox())?.x).toBe(0);
     await shot(bob, "desktop-dark-theatre.png");
     await bob.keyboard.press("Escape");
@@ -489,16 +488,16 @@ test.describe("voice channels", () => {
     // Ctrl+K: join a channel by name.
     await alice.keyboard.press("Control+k");
     await alice.keyboard.type(`join ${lounge.toLowerCase()}`);
-    const joinRow = alice.getByRole("button", { name: new RegExp(`Join ${lounge}.*Lads`) });
+    const joinRow = alice.getByRole("option", { name: new RegExp(`Join ${lounge}.*Lads`) });
     await expect(joinRow).toBeVisible();
     // One Enter, the moment the row shows. (It used to be lost while the list
-    // was still settling: the palette's selection was a render behind its rows.)
+    // was still settling: the box's selection was a render behind its rows.)
     await alice.keyboard.press("Enter");
     await expect(joinRow).toBeHidden();
     await expect(panel(alice).getByTestId("voice-status")).toHaveText("Voice connected", { timeout: 30_000 });
     await alice.keyboard.press("Control+k");
     await alice.keyboard.type("leave");
-    await expect(alice.getByRole("button", { name: /Leave voice.*Disconnect from/ })).toBeVisible();
+    await expect(alice.getByRole("option", { name: /Leave voice.*Disconnect from/ })).toBeVisible();
     await alice.keyboard.press("Escape");
 
     found.push(...(await axe(alice, "voice channel stage (light)", "main")));

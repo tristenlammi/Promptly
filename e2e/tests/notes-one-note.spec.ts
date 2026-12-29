@@ -1,23 +1,19 @@
 import type { Page } from "@playwright/test";
 
-import { expect, ready, stamp, test } from "../fixtures";
+import { box, expect, ready, stamp, test } from "../fixtures";
 import { notesReady } from "../lib/notes";
 
 /** Promptly Notes (N1.7): one thing is called a note. A workspace's
- *  documents are Pages; Files' New → Note and its home tile, and the Ctrl+K
- *  palette's New note / New list / Record a voice note, all start a note in
+ *  documents are Pages; Files' New → Note and its home tile, and the box's
+ *  New note / New list / Record a voice note, all start a note in
  *  Notes. */
 
 const NOTE_URL = /\/notes\/n\/[0-9a-f-]{36}/;
 
-async function palette(page: Page, typed: string) {
+async function type(page: Page, typed: string) {
   await page.goto("/today");
   await ready(page);
-  await page.keyboard.press("Control+k");
-  const box = page.getByPlaceholder("Search chats, notes, events, people, tasks…");
-  await expect(box).toBeVisible();
-  await box.fill(typed);
-  return box;
+  return box(page, typed);
 }
 
 test.describe("notes: one thing called a note", () => {
@@ -67,10 +63,9 @@ test.describe("notes: one thing called a note", () => {
 
     // "new list" with items: each comma is an item.
     const milk = `Milk ${stamp}`;
-    await palette(page, `new list ${milk}, Bread`);
-    const doRow = page.getByRole("button", { name: new RegExp(`New list: “${milk}, Bread”`) });
+    const doRow = (await type(page, `new list ${milk}, Bread`)).getByRole("option", { name: new RegExp(`New list: “${milk}, Bread”`) });
     await expect(doRow).toBeVisible();
-    await page.screenshot({ path: "test-results/notes-one-note-palette.png" });
+    await page.screenshot({ path: "test-results/notes-one-note-box.png" });
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(NOTE_URL, { timeout: 20_000 });
     const dlg = page.getByRole("dialog").filter({ has: page.getByText(milk) });
@@ -81,13 +76,11 @@ test.describe("notes: one thing called a note", () => {
     await expect(page.getByRole("article", { name: milk, exact: true })).toBeVisible({ timeout: 20_000 });
 
     // The plain Create rows.
-    await palette(page, "new note");
-    await page.getByRole("button", { name: /^New note/ }).first().click();
+    await (await type(page, "new note")).getByRole("option", { name: /^New note/ }).first().click();
     await expect(page).toHaveURL(NOTE_URL, { timeout: 20_000 });
     await expect(page.getByRole("textbox", { name: "Note text" })).toBeVisible({ timeout: 20_000 });
 
-    await palette(page, "record a voice note");
-    await page.getByRole("button", { name: /^Record a voice note/ }).first().click();
+    await (await type(page, "record a voice note")).getByRole("option", { name: /^Record a voice note/ }).first().click();
     await expect(page).toHaveURL(NOTE_URL, { timeout: 20_000 });
     await expect(page.getByRole("dialog", { name: "Record a voice note" })).toBeVisible({ timeout: 20_000 });
   });

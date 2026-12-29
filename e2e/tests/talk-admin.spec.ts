@@ -129,7 +129,7 @@ test.describe("talk admin", () => {
 
       // On a phone there's no + menu: the empty send slot opens voice mode.
       await alice.setViewportSize({ width: 390, height: 844 });
-      await alice.goto("/chat");
+      await alice.goto("/chat?new=1");
       await expect(alice.getByText("Loading Promptly...")).toHaveCount(0, { timeout: 20_000 });
       await expect(alice.getByRole("button", { name: "Talk to Promptly" })).toHaveCount(0);
       await alice.getByRole("button", { name: "Voice mode (tap to talk)" }).click();

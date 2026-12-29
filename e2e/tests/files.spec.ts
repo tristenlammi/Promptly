@@ -2,7 +2,7 @@ import type { Page, WebSocketRoute } from "@playwright/test";
 
 import fs from "node:fs";
 
-import { expect, ready, run, showRow, stamp, test } from "../fixtures";
+import { allApps, expect, ready, run, showRow, stamp, test } from "../fixtures";
 import { pdf, png, wordDoc, xlsxDoc } from "../lib/files";
 
 async function openDrive(page: Page): Promise<void> {
@@ -232,7 +232,7 @@ test.describe("files", () => {
     // view-only, and lands in his Recent.
     await bob.goto("/chat");
     await ready(bob);
-    await bob.locator("aside").getByRole("button", { name: "Open notification inbox" }).click();
+    await allApps(bob); // What's new is above the apps
     await expect(bob.getByText(`${run.users.alice.username} shared “${title}” with you`)).toBeVisible();
     await bob.goto("/files/shared");
     await ready(bob);

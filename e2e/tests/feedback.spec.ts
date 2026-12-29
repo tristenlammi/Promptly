@@ -1,17 +1,16 @@
-import { expect, ready, stamp, test } from "../fixtures";
+import { expect, ready, stamp, test, youMenu } from "../fixtures";
 
 /** Send feedback goes to this server's admin and nowhere else: a person
- *  writes it from the account menu, the admin reads it under
+ *  writes it from the You menu, the admin reads it under
  *  Admin → Feedback. Replies in chat have no thumbs any more. */
 
-test("feedback from the account menu reaches the admin's Feedback list", async ({ alice: page, dana: admin }) => {
+test("feedback from the You menu reaches the admin's Feedback list", async ({ alice: page, dana: admin }) => {
   test.setTimeout(90_000);
   const words = `The calendar is lovely ${stamp}`;
 
   await page.goto("/");
   await ready(page);
-  await page.locator("aside").getByRole("button", { name: "Account menu" }).click();
-  await page.getByRole("menu", { name: "Account" }).getByRole("menuitem", { name: "Send feedback" }).click();
+  await (await youMenu(page)).getByRole("menuitem", { name: "Send feedback" }).click();
   const dialog = page.getByRole("dialog", { name: "Send feedback" });
   await expect(dialog.getByText("This goes to your server's admin.")).toBeVisible();
   // No outside address, no "include my email" box.

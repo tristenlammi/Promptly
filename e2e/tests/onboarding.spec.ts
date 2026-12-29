@@ -207,7 +207,7 @@ test("an admin finds what is left to set up, on Today and in Admin", async ({ da
   await admin.goto("/today");
   const card = admin.getByTestId("today-setup-card");
   await expect(card).toBeVisible({ timeout: 20_000 });
-  await expect(card.getByRole("heading", { name: "Finish setting up Promptly" })).toBeVisible();
+  await expect(card).toContainText("Finish setting up");
   await expect(card.getByRole("link", { name: /See/ })).toHaveAttribute("href", "/admin?tab=setup");
   await card.getByRole("button", { name: /Hide this/ }).click();
   await expect(card).toHaveCount(0);
@@ -226,7 +226,7 @@ test("an admin finds what is left to set up, on Today and in Admin", async ({ da
   await alice.waitForTimeout(1500);
   await expect(alice.getByTestId("today-setup-card")).toHaveCount(0);
   await alice.goto("/setup?step=models");
-  await expect(alice).toHaveURL(/\/chat/);
+  await expect(alice).toHaveURL(/\/today$/);
 });
 
 /** The built-in Promptly model before an admin has chosen the model behind

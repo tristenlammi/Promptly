@@ -4,7 +4,7 @@ import path from "node:path";
 
 import type { Page } from "@playwright/test";
 
-import { expect, ready, test } from "../fixtures";
+import { box, expect, ready, test } from "../fixtures";
 import { BACKEND, E2E_ROOT } from "../lib/stack";
 
 /** Everything about a trip, an event and a person, on their own pages: found by
@@ -74,8 +74,6 @@ test("an event and a person have theirs, and Ctrl+K opens the pages", async ({ a
 
   await alice.goto("/chat");
   await ready(alice);
-  await alice.keyboard.press("Control+k");
-  await alice.getByRole("dialog").getByRole("textbox").first().fill("bali");
-  await alice.getByTestId("palette-pages").getByRole("button", { name: /Bali trip/ }).click();
+  await (await box(alice, "bali trip")).getByRole("option", { name: /^Bali trip/ }).first().click();
   await expect(alice.getByTestId("trip-overview")).toBeVisible({ timeout: 20_000 });
 });
