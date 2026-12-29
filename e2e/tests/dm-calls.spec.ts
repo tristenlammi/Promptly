@@ -2,8 +2,8 @@
 // (both of Bob's tabs ring, he answers in one and the other stops), video
 // on and off, screen sharing, mute, the small window; decline; a missed
 // call after the ring times out ("Missed call" in the conversation); busy
-// ("End and answer"); a group call of three with a late joiner from the
-// "Call in progress · Join" bar; a blocked caller refused; the phone
+// ("End and answer"); a group call of three that rings nobody by itself, with
+// people joining from the bar in the chat; a blocked caller refused; the phone
 // layout; axe on the incoming call and the call screen. Screenshots land
 // in .stacks/dm-calls/ (gitignored). Needs the calls service in the stack
 // (scripts/stack.sh up <name> --with calls); skipped without it.
@@ -208,10 +208,9 @@ test.describe("DM calls", () => {
     const dm = await page.request.post("/api/rooms/dms", { headers, data: { user_ids: [run.users.bob.id] } });
     expect(dm.ok()).toBe(true);
     ids.dm = (await dm.json()).id;
-    const group = await page.request.post("/api/rooms/dms", { headers, data: { user_ids: [run.users.bob.id, run.users.dana.id] } });
+    const group = await page.request.post("/api/rooms/spaces", { headers, data: { name: `Weekend ${stamp}`, user_ids: [run.users.bob.id, run.users.dana.id] } });
     expect(group.ok()).toBe(true);
-    ids.group = (await group.json()).id;
-    await page.request.patch(`/api/rooms/rooms/${ids.group}`, { headers, data: { name: `Weekend ${stamp}` } });
+    ids.group = (await group.json()).room_id;
     await ctx.close();
     // Dana and Bob's own conversation (for "End and answer").
     const cctx = await browser.newContext({ storageState: storageStateFile("dana") });
@@ -285,7 +284,7 @@ test.describe("DM calls", () => {
     // The other tab knows: "You're in this call on another device".
     await go(bob2, `/rooms/r/${ids.dm}`);
     await expect(bob2.getByTestId("call-in-progress")).toContainText("You're in this call on another device", { timeout: 20_000 });
-    await expect(bob2.getByTestId("call-join")).toHaveText("Switch here");
+    await expect(bob2.getByTestId("call-join")).toHaveText("Bring it here");
     await bob2.close();
 
     // Camera off: Alice sees his picture go.
@@ -328,9 +327,9 @@ test.describe("DM calls", () => {
     await expect(bob.getByTestId("call-ended")).toContainText("Call ended", { timeout: 15_000 });
     await expect(screen(bob)).toHaveCount(0, { timeout: 15_000 });
     await expect(screen(alice)).toHaveCount(0, { timeout: 15_000 });
-    await expect(bob.getByTestId("call-line").last()).toContainText("Video call ·", { timeout: 15_000 });
+    await expect(bob.getByTestId("call-line").last()).toContainText("Video call, ", { timeout: 15_000 });
     await go(alice, `/rooms/r/${ids.dm}`);
-    await expect(alice.getByTestId("call-line").last()).toContainText("Video call ·", { timeout: 15_000 });
+    await expect(alice.getByTestId("call-line").last()).toContainText("Video call, ", { timeout: 15_000 });
   });
 
   test("Bob declines; then a missed call shows in the conversation", async () => {
@@ -408,20 +407,27 @@ test.describe("DM calls", () => {
     await dana.waitForTimeout(1000);
 
     await alice.getByTestId("room-call-video").click();
-    await expect(status(alice)).toHaveText("Ringing everyone…", { timeout: 20_000 });
-    for (const page of [bob, dana]) await expect(incoming(page)).toContainText(`${A} is starting a video call`, { timeout: 20_000 });
+    // It's on, and nobody's device makes a sound: they see it in the chat.
+    await expect(status(alice)).toHaveText("Waiting for somebody to join", { timeout: 20_000 });
+    for (const page of [bob, dana]) {
+      await expect(page.getByTestId("call-in-progress")).toContainText(`${A} is in a video call`, { timeout: 20_000 });
+      await expect(incoming(page)).toHaveCount(0);
+    }
+    await shot(alice, "call-group-waiting-desktop-light.png");
+    // She can still ring somebody, or everybody.
+    await alice.getByTestId("call-ring-somebody").getByRole("button", { name: `Ring ${B}` }).click();
+    await expect(incoming(bob)).toContainText(`${A} is starting a video call`, { timeout: 20_000 });
+    await expect(incoming(dana)).toHaveCount(0);
     await expect(alice.getByTestId(`call-ringing-${B}`)).toBeVisible();
     await incoming(bob).getByRole("button", { name: "Answer with video" }).click();
-    // Dana says no for now: the call carries on for the others.
-    await incoming(dana).getByRole("button", { name: "Decline" }).click();
-    await expect(status(alice)).toHaveText(/^2 people · \d+:\d{2}$/, { timeout: 30_000 });
+    await expect(status(alice)).toHaveText(/^2 people, \d+:\d{2}$/, { timeout: 30_000 });
 
-    // The bar: "Call in progress · 2 people · Join".
+    // The bar in the chat: who is in it, and Join.
     const bar = dana.getByTestId("call-in-progress");
-    await expect(bar).toContainText("Video call in progress · 2 people", { timeout: 20_000 });
+    await expect(bar).toContainText("in a video call", { timeout: 20_000 });
     await shot(dana, "call-in-progress-bar-desktop-light.png");
-    await bar.getByRole("button", { name: "Join" }).click();
-    await expect(status(dana)).toHaveText(/^3 people · \d+:\d{2}$/, { timeout: 30_000 });
+    await bar.getByTestId("call-join").click();
+    await expect(status(dana)).toHaveText(/^3 people, \d+:\d{2}$/, { timeout: 30_000 });
     await dana.getByTestId("call-camera").click();
     for (const page of [alice, bob, dana]) {
       await expect(page.getByTestId("call-grid")).toBeVisible();
@@ -436,10 +442,10 @@ test.describe("DM calls", () => {
 
     // Bob leaves: it carries on for Alice and Dana.
     await bob.getByTestId("call-hangup").click();
-    await expect(status(alice)).toHaveText(/^2 people · /, { timeout: 20_000 });
+    await expect(status(alice)).toHaveText(/^2 people, /, { timeout: 20_000 });
     for (const page of [alice, dana]) await page.getByTestId("call-hangup").click();
-    await expect(alice.getByTestId("call-line").last()).toContainText("You started a video call ·", { timeout: 20_000 });
-    await expect(bob.getByTestId("call-line").last()).toContainText(`${A} started a video call ·`, { timeout: 20_000 });
+    await expect(alice.getByTestId("call-line").last()).toContainText("You started a video call, ", { timeout: 20_000 });
+    await expect(bob.getByTestId("call-line").last()).toContainText(`${A} started a video call, `, { timeout: 20_000 });
   });
 
   test("a blocked person can't call; the person who blocked sees why", async () => {
@@ -452,12 +458,16 @@ test.describe("DM calls", () => {
     expect(r.ok()).toBe(true);
     try {
       await alice.reload();
-      await alice.getByTestId("room-call-audio").click({ timeout: 20_000 });
-      await expect(alice.getByText("Calls can't be made in this conversation.")).toBeVisible({ timeout: 15_000 });
-      await expect(screen(alice)).toHaveCount(0);
+      // Her chat only says that nothing can be sent: no call buttons, and not why.
+      await expect(alice.getByText("Messages can't be sent in this chat.")).toBeVisible({ timeout: 20_000 });
+      await expect(alice.getByTestId("room-call-audio")).toHaveCount(0);
+      const no = await alice.request.post("/api/calls", { headers: { Authorization: auth.alice! }, data: { room_id: ids.dm, media: "audio" } });
+      expect(no.status()).toBe(403);
+      expect((await no.text()).toLowerCase()).not.toContain("block");
       await bob.goto(`/rooms/r/${ids.dm}`);
-      await expect(bob.getByTestId("room-call-audio")).toBeDisabled({ timeout: 20_000 });
-      await expect(bob.getByTestId("room-call-audio")).toHaveAttribute("title", `Unblock ${name("alice")} to call`);
+      // His chat says he blocked her, with the way back, instead of the call buttons.
+      await expect(bob.getByRole("button", { name: "Unblock", exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(bob.getByTestId("room-call-audio")).toHaveCount(0);
     } finally {
       await bob.request.delete(`/api/people/blocks/${run.users.alice.id}`, { headers: { Authorization: auth.bob! } });
     }
@@ -469,9 +479,9 @@ test.describe("DM calls", () => {
     const phone = await person("bob", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     await open(alice, "alice", `/rooms/r/${ids.dm}`);
     await open(phone, "bob", `/rooms/r/${ids.dm}`);
-    // The header keeps the call buttons; the rest is under More.
+    // The header keeps the call buttons; the rest is behind the name.
     await expect(phone.getByTestId("room-call-audio")).toBeVisible({ timeout: 20_000 });
-    await expect(phone.getByRole("button", { name: "More" })).toBeVisible();
+    await expect(phone.getByRole("button", { name: /^About / })).toBeVisible();
     expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await phone.waitForTimeout(1000);
 

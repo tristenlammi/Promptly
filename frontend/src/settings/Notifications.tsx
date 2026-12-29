@@ -46,7 +46,7 @@ interface Kind {
 
 /** Who may tell you something, as you know them. */
 const KINDS: Kind[] = [
-  { id: "room_message", app: "rooms", name: "Messages", detail: "Each room can be quieter, in Rooms" },
+  { id: "room_message", app: "rooms", name: "Messages", detail: "Each chat can be quieter, in Rooms" },
   { id: "call", app: "rooms", name: "Calls", icon: Phone, loud: true },
   { id: "calendar", app: "calendar", name: "Calendar" },
   { id: "item_reminder", app: "tasks", name: "Reminders", detail: "Tasks, habits, medicine, birthdays" },

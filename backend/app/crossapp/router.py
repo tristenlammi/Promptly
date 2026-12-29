@@ -49,7 +49,7 @@ async def share(body: ShareIn, db: AsyncSession = Depends(get_db), user: User = 
     from app.rooms.push import fan_out
 
     if body.kind not in shares.KINDS:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That can't be shared to a room.")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That can't be sent to a chat.")
     snap: dict = {"kind": body.kind, "id": body.id, "label": shares.LABELS[body.kind]}
     if body.kind in shares.IN_ITEM:
         if body.file_id is None:

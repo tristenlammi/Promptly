@@ -501,7 +501,7 @@ export function PhotoViewer({
                   <SlidersHorizontal className="h-5 w-5" />
                 </button>
               )}
-              <button type="button" aria-label="Send to…" title="Send to a room or person" onClick={() => { setPlaying(false); setSending(true); }} className={wide}>
+              <button type="button" aria-label="Send to…" title="Send to a chat" onClick={() => { setPlaying(false); setSending(true); }} className={wide}>
                 <Send className="h-5 w-5" />
               </button>
               {links?.original && (

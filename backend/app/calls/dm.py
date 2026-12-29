@@ -191,6 +191,11 @@ def call_out(call: Call, parts: dict[uuid.UUID, CallParticipant], room: Room | N
     if ringing and call.ended_at is None:
         last = max((p.rung_at for p in ringing if p.rung_at), default=None)
         ring_until = _iso(last + timedelta(seconds=RING_SECONDS)) if last else None
+    # A group's call that rings nobody is on from its first moment: no "Calling…"
+    # and no ringing tone while you wait for somebody to join.
+    through = call.answered_at
+    if through is None and not ringing and call.ended_at is None and room is not None and is_group(room):
+        through = call.started_at
     order = sorted(parts.values(), key=lambda p: (p.first_joined_at is None, p.first_joined_at or p.rung_at or call.started_at))
     return {
         "id": str(call.id),
@@ -200,7 +205,7 @@ def call_out(call: Call, parts: dict[uuid.UUID, CallParticipant], room: Room | N
         "media": call.media or "audio",
         "started_by": str(call.started_by) if call.started_by else None,
         "started_at": _iso(call.started_at),
-        "answered_at": _iso(call.answered_at),
+        "answered_at": _iso(through),
         "ended_at": _iso(call.ended_at),
         "ended_reason": call.ended_reason,
         "live": call.ended_at is None,
@@ -430,7 +435,7 @@ async def refusal(db: AsyncSession, room: Room, user_id: uuid.UUID) -> str | Non
         if await has_blocked(db, user_id, other):
             return "You've blocked this person. Unblock them to call."
         if await has_blocked(db, other, user_id):
-            return "Calls can't be made in this conversation."
+            return "Calls can't be made in this chat."
     return None
 
 
@@ -515,7 +520,7 @@ async def start(db: AsyncSession, user: User, room: Room, cs: access.CallsSettin
         if room.kind == "dm":
             name = skipped[0].username if skipped else "They"
             raise CallError(409, f"{name} can't take calls right now")
-        raise CallError(409, "Nobody in this conversation can take a call right now")
+        raise CallError(409, "Nobody in this chat can take a call right now")
     await leave_elsewhere(db, user, keep_call=existing.id if existing else None)
     # The room's row lock makes two people calling at once meet in one call.
     await db.execute(select(Room.id).where(Room.id == room.id).with_for_update())

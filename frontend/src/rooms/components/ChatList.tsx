@@ -7,7 +7,6 @@ import { roomsApi, type Bootstrap, type ComingUp } from "@/api/rooms";
 import { Count } from "@/components/shared/Count";
 import { Menu, useContextMenu, type MenuItem } from "@/components/shared/Menu";
 import { useCallStore } from "@/rtc/call/store";
-import { cn } from "@/utils/cn";
 
 import { shortName } from "../cache";
 import { COMING_KEY, hideChat, markChatRead, setMuted, setPinned } from "../chatActions";
@@ -131,7 +130,7 @@ function ChatRow({ b, chat, open, next, onMenu }: { b: Bootstrap; chat: Chat; op
             <time>{shortWhen(chat.at)}</time>
           </span>
           <span className="rm-row-mid">
-            <span className={cn("rm-row-said", fresh && "text-[var(--text)]")}>
+            <span className="rm-row-said" data-new={fresh || undefined}>
               {busy ? (
                 <span className="text-[var(--text)]">{busy}</span>
               ) : words ? (

@@ -39,7 +39,7 @@ export function CallLine({
     <div data-seq={m.seq} data-id={m.id} className="rm-line" data-missed={w.missed || undefined} data-testid="call-line">
       <Icon aria-hidden />
       <span>
-        {w.text}, {time}
+        {w.text} <time>{time}</time>
       </span>
       {w.again && canCall && (
         <button type="button" className="ui-reach" onClick={() => void calls.start(m.room_id, meta.media)}>

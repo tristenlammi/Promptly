@@ -77,6 +77,8 @@ export function callLineWords(c: CallLineMeta, meId: string, names: Record<strin
     if (group) return { text: `${starter} started a ${kind}, ${length}`, missed: false, again: null };
     return { text: `${Kind}, ${length}`, missed: false, again: null };
   }
+  // A group's call is there to join: it's only missed by whoever was rung.
+  if (group && !c.missed.includes(meId) && !c.declined.includes(meId)) return { text: `${starter} started a ${kind}, nobody joined`, missed: false, again: null };
   if (mine) {
     if (c.outcome === "cancelled") return { text: `You cancelled a ${kind}`, missed: false, again: "Call again" };
     if (c.outcome === "declined" && !group) return { text: CANT_TALK, missed: false, again: "Call again" };
@@ -104,6 +106,9 @@ export function historyWords(e: Pick<CallHistoryEntry, "media" | "direction" | "
   const seconds = e.duration || e.my_seconds;
   const length = seconds > 0 ? lengthWords(seconds) : "";
   switch (e.outcome) {
+    case "cancelled":
+    case "no_answer":
+      return { text: `Outgoing ${kind}`, detail: e.group ? "Nobody joined" : e.outcome === "cancelled" ? "Cancelled" : "No answer", missed: false };
     case "missed":
       return { text: `Missed ${kind}`, detail: "", missed: true };
     case "declined":
@@ -112,10 +117,6 @@ export function historyWords(e: Pick<CallHistoryEntry, "media" | "direction" | "
       return { text: e.direction === "outgoing" ? `Calling…` : `Incoming ${kind}`, detail: "Ringing", missed: false };
     case "live":
       return { text: `${Kind} in progress`, detail: "", missed: false };
-    case "no_answer":
-      return { text: `Outgoing ${kind}`, detail: "No answer", missed: false };
-    case "cancelled":
-      return { text: `Outgoing ${kind}`, detail: "Cancelled", missed: false };
     default:
       return { text: `${e.direction === "outgoing" ? "Outgoing" : "Incoming"} ${kind}`, detail: length, missed: false };
   }

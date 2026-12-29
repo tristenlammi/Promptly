@@ -112,11 +112,11 @@ test("a form sent to a person in Rooms shows Fill in", async ({ alice, bob }) =>
   const fileId = (await made.json()).file.id as string;
   await alice.request.patch(`/api/forms/${fileId}/settings`, { headers, data: { accepting: true } });
 
-  // Send ▸ To a room or person ▸ Bob.
+  // Send ▸ To a chat in Rooms ▸ Bob.
   await alice.goto(`/files/form/${fileId}`);
   await alice.getByRole("button", { name: "Send", exact: true }).click();
   // The link is made as Send opens; then it can go to a room.
-  await alice.getByRole("button", { name: "To a room or person" }).click({ timeout: 20_000 });
+  await alice.getByRole("button", { name: "To a chat in Rooms" }).click({ timeout: 20_000 });
   const bobUser = (await (await alice.request.get("/api/rooms/people?q=bob", { headers })).json())[0];
   await alice.getByPlaceholder(/Search/).fill(bobUser.username.slice(0, 6));
   await alice.getByRole("button", { name: new RegExp(bobUser.username) }).first().click();

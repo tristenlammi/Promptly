@@ -231,7 +231,7 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
                   </Button>
                 </>
               ) : (
-                "Messages can't be sent in this conversation."
+                "Messages can't be sent in this chat."
               )}
             </div>
           ) : (

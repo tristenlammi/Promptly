@@ -510,10 +510,10 @@ function Seen({ mark, ctx, onSeen }: { mark: ReceiptMark; ctx: MessageCtx; onSee
         {faces}
       </button>
     ) : (
-      <div className="rm-seen">{faces}</div>
+      <div className="rm-seen" role="note">{faces}</div>
     );
   }
-  return mark.state ? <div className="rm-seen">{RECEIPT_WORD[mark.state]}</div> : null;
+  return mark.state ? <div className="rm-seen" role="note">{RECEIPT_WORD[mark.state]}</div> : null;
 }
 
 /** The top of a chat, when there is nothing older. */

@@ -546,6 +546,8 @@ async def test_a_group_call_is_there_to_join_and_rings_nobody(client, db, lk, jo
     j = await start(client, w.ann, w.group)
     cid = j["call"]["id"]
     assert j["call"]["group"] is True and j["call"]["ringing"] == [] and j["call"]["in_call"] == [str(w.ann.id)]
+    # It's on from the start: no "Calling…", and the Android app plays no ringing tone.
+    assert j["call"]["answered_at"] == j["call"]["started_at"] and (await call_row(db, cid)).answered_at is None
     assert [p for p in pushes if p["extra"].get("kind") == "call_ring"] == []
     for u in (w.ben, w.cat, w.dan):
         assert [c["id"] for c in (await client.get("/api/rooms/bootstrap", headers=H(u))).json()["calls"]] == [cid]

@@ -31,8 +31,9 @@ describe("call lines", () => {
   it("a declined call tells the caller they can't talk, not that it was declined or rang out", () => {
     const m = meta({ outcome: "declined", declined: [BOB], joined: [ALICE], media: "video" });
     expect(callLineWords(m, ALICE, names, false)).toEqual({ text: "Can't talk right now", missed: false, again: "Call again" });
-    // A group call rang several people: it only ever says "No answer".
-    expect(callLineWords(m, ALICE, names, true).text).toBe("No answer");
+    // A group's call is there to join: nobody came.
+    expect(callLineWords(m, ALICE, names, true)).toEqual({ text: "You started a video call, nobody joined", missed: false, again: null });
+    expect(callLineWords(meta({ outcome: "cancelled", joined: [ALICE] }), DANA, names, true)).toEqual({ text: "alice started a call, nobody joined", missed: false, again: null });
     expect(callLineWords(m, BOB, names, false).text).toBe("You declined a video call from alice");
   });
 

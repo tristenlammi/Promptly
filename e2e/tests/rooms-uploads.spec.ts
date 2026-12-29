@@ -71,7 +71,7 @@ test("a file bigger than one request goes up in pieces and arrives", async ({ al
   const viaTus = alice.waitForRequest((r) => r.url().includes("/api/files/tus/") && r.method() === "POST");
   await alice.locator('input[type="file"]').first().setInputFiles(big);
   await viaTus;
-  await expect(alice.getByRole("button", { name: `Remove ${bigName}` })).toBeVisible();
+  await expect(alice.getByRole("button", { name: `Leave out ${bigName}` })).toBeVisible();
   const caption = `The big one ${stamp}`;
   await box(alice).fill(caption);
   const send = alice.getByRole("button", { name: "Send", exact: true });
@@ -145,6 +145,6 @@ test("a file over the limit is refused with where to put it instead", async ({ a
   });
   await alice.locator('input[type="file"]').first().setInputFiles({ name, mimeType: "application/octet-stream", buffer: Buffer.alloc(2 * 1024 * 1024, 1) });
   await expect(alice.getByText(/the most a file can be in Rooms.*Send to/)).toBeVisible();
-  await expect(alice.getByRole("button", { name: `Remove ${name}` })).toHaveCount(0);
+  await expect(alice.getByRole("button", { name: `Leave out ${name}` })).toHaveCount(0);
   expect(sent.any).toBe(false);
 });

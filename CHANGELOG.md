@@ -22,6 +22,17 @@ The in-app version tag (in the You menu) reads the injected
 ## [Unreleased]
 
 ### Added
+- Rooms: one list of chats. People, groups and the family are in one list, newest first, with the last thing said and how much is new. Up to three chats stay at the top, larger, with what's coming up in them.
+- Rooms: groups with a name, a picture and people. Whoever started one decides who may add people and rename it, and hands it on when they leave. Starting a group with the same people offers the one you have.
+- Rooms: a big group can have topics, like Holidays or School, as tabs over the chat.
+- Rooms: swipe a message to answer it, tap it twice for a heart, or hold it: it lifts up with everything you can do with it. Send it on to another chat, make it a task, keep it for everyone, ask Promptly about it. With a mouse or the keyboard too.
+- Rooms: a call in a group rings nobody. It's on, everyone sees who's in it, and whoever has time joins. You can still ring somebody from the call.
+- Rooms: tap a chat's name for all its photos, files, plans and kept messages. Swipe through every photo, save one to your own Photos, or post one to the Porch.
+- Rooms: when everyone has voted in a poll, one button makes the winner a plan everybody can answer. Planning from a message picks up words like Saturday and 6pm.
+- Rooms: the plus button has your newest photos right there, then a file, a GIF, a poll, a plan and where you are: one spot, or live until you arrive. Live says so clearly, stops with one tap, and ends by itself.
+- Rooms: one search finds people, chats, messages, polls, plans and files.
+- Rooms: people have the name you gave them in your Contacts, also in notifications, calls and when you mention them. Nobody sees what you call them.
+- Rooms: a message is on your screen the moment you send it. Without a connection it waits, also when you close the page, and goes out later, once and in order.
 - One Settings for everything: you, how it looks, notifications, your apps, the browser, Projects, your passwords and devices, and for an admin the server. The list is at the left and one part at the right; on a phone one after the other. Search at the top finds a single setting and takes you to it, and so does Ctrl+K.
 - One bell. Messages, reminders, invitations, missed calls, Projects that need you, pages sent from your phone and mail that waits are in one list, newest first, with their buttons right there: Done, Later, Join, Yes. What you deal with in its own app leaves the list by itself.
 - Read on one device is read on all, at once, and the notification goes from your other screens too. "Mark all as read" can be undone.
@@ -142,6 +153,9 @@ The in-app version tag (in the You menu) reads the injected
 - Budget: pays every week, fortnight or month, on the last working day, or more than one at once. One that's late or a different amount is taken as it comes.
 
 ### Changed
+- Rooms: spaces became groups. The main room is the group's chat and the other rooms are its topics; voice rooms became group calls. Everything said, every photo and who can see it stayed as it was, and old links and notifications open the right place.
+- Rooms: sending from another app of Promptly (a file, a photo, an event, a form) picks from your chats, newest first.
+- Rooms: asking Promptly in a chat says beforehand exactly what it will see. If it can't answer, only you are told.
 - The board's "Needs you" and the number on All apps come from the bell, so they always say the same.
 - Every setting has one place and a plain name. What nobody should have to set has a good standard and is under More. An app's own settings are in the app, and linked from Settings.
 - What an admin sets for everyone is in Settings, This Promptly. Links to the old Account and Admin pages lead to the new places.
@@ -215,6 +229,11 @@ The in-app version tag (in the You menu) reads the injected
 - Today: the Budget tile and the brief say the same number. The brief speaks of money only on payday or when you're over.
 
 ### Fixed
+- Today no longer counts muted chats.
+- Rooms: a video is called a video, not a file.
+- Rooms: "Plan" from a message keeps the day that was named in it.
+- Contacts: a group you share with somebody is listed once, not once for every topic.
+- A group call nobody joined isn't shown as a missed call.
 - Macros: food always lands on today in your own time zone, unless you clearly name another day. The answer always says which day it used, and a wrong date from the assistant is put right.
 - Macros: "same as yesterday" copies yesterday's food onto today.
 - Macros: undoing a message takes back only what that message logged, and leaves the rest of the day alone.

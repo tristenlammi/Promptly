@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardList, File, FileText, Film, Hash, Image, LayoutGrid, MessageCircle, MessagesSquare, Music, PenTool, Table2, type LucideIcon } from "lucide-react";
+import { ClipboardList, File, FileText, Film, Image, LayoutGrid, MessageCircle, MessagesSquare, Music, PenTool, Table2, Users, type LucideIcon } from "lucide-react";
 
 import { recentsApi, type RecentEntry } from "@/api/recents";
 import { Mark } from "@/components/shared/Mark";
@@ -29,7 +29,7 @@ function look(e: RecentEntry): { app: string; icon: LucideIcon } {
     case "chat":
       return { app: "chat", icon: MessagesSquare };
     case "room":
-      return { app: "rooms", icon: e.icon === "dm" ? MessageCircle : Hash };
+      return { app: "rooms", icon: e.icon === "dm" ? MessageCircle : Users };
     case "workspace_item":
       return { app: "workspaces", icon: e.icon === "sheet" ? Table2 : e.icon === "canvas" ? PenTool : e.icon === "note" ? FileText : LayoutGrid };
     default:
