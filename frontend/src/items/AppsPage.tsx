@@ -37,8 +37,7 @@ import "./ui/items.css";
  * arrange (drag in Edit, or long-press a tile on a phone). Tap a tile to
  * open the app; the last tile gets more apps. Each app's data lives in
  * ``My files/Apps/<App>``. In Edit, the pin on a tile puts that app in the
- * sidebar — so it can be used from Promptly without installing it — and the
- * list under the tiles sets their order there.
+ * dock, and the list under the tiles sets their order there.
  */
 export function AppsPage() {
   const navigate = useNavigate();

@@ -72,7 +72,7 @@ export function useCallPaletteRows(query: string, navigate: (to: string) => void
           title: `${verb} ${shown}`,
           detail: [shown !== p.name ? p.name : null, `@${p.user.username}`, media === "video" ? "Video call on Promptly" : "Voice call on Promptly"]
             .filter(Boolean)
-            .join(" · "),
+            .join(", "),
           // Said outright and only one person it can be: Enter calls.
           sure: i === 0 && exact && people.length === 1,
           group: "Calls",
@@ -99,7 +99,7 @@ export function useCallPaletteRows(query: string, navigate: (to: string) => void
         key: "calls-open",
         icon: <PhoneMissed className="h-4 w-4" />,
         title: "Your calls",
-        detail: missed > 0 ? `${missed} missed · Rooms › Calls` : "Call history · Rooms › Calls",
+        detail: missed > 0 ? `${missed} missed` : "Everyone you called",
         sure: false,
         group: "Calls",
         run: async () => {

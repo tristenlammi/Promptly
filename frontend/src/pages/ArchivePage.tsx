@@ -46,7 +46,7 @@ export function ArchivePage() {
     setBusyId(conv.id);
     try {
       await unarchive.mutateAsync(conv.id);
-      toast.success("Chat restored to your sidebar");
+      toast.success("Back in your chats");
     } catch {
       toast.error("Couldn't restore this chat. Try again.");
     } finally {
@@ -78,7 +78,7 @@ export function ArchivePage() {
     <>
       <TopNav
         title="Archive"
-        subtitle="Chats you've archived are kept here, out of your sidebar and search. Restore them anytime, or delete them forever."
+        subtitle="Chats you've archived are kept here, out of your list and out of search. Restore them anytime, or delete them forever."
       />
 
       <div className="promptly-scroll flex-1 overflow-y-auto">
@@ -105,7 +105,7 @@ export function ArchivePage() {
             <EmptyState
               icon={<Archive className="h-5 w-5" />}
               title="No archived chats"
-              description="Archive a chat from the sidebar and it'll show up here — you can restore it anytime."
+              description="Archive a chat and it shows up here. You can bring it back anytime."
             />
           )}
 
@@ -198,8 +198,8 @@ function ArchiveRow({
           onClick={onRestore}
           disabled={busy}
           className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--hover-strong)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-50"
-          title="Restore to sidebar"
-          aria-label="Restore to sidebar"
+          title="Bring back"
+          aria-label="Bring back"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           <span className="hidden md:inline">Restore</span>

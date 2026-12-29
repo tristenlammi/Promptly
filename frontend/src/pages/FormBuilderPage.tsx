@@ -33,6 +33,7 @@ import { ResponsesTab } from "@/components/forms/responses/ResponsesTab";
 import { SendDialog } from "@/components/forms/builder/SendDialog";
 import { SettingsTab } from "@/components/forms/builder/SettingsTab";
 import { Menu, MenuItem, Switch, iconBtnCls } from "@/components/forms/builder/ui";
+import { useDockAside } from "@/components/frame/dockState";
 import { useFormDoc, type FormDoc, type SaveStatus } from "@/components/forms/builder/useFormDoc";
 import { downloadAuthed, extractError } from "@/components/files/helpers";
 import { ShareGrantsModal } from "@/components/files/ShareGrantsModal";
@@ -53,6 +54,8 @@ import { cn } from "@/utils/cn";
  * only see the form gets Questions (read-only) and Responses.
  */
 export function FormBuilderPage() {
+  // Its own bar to add a question is at the bottom of a phone.
+  useDockAside(useIsMobile());
   const { fileId = "" } = useParams<{ fileId: string }>();
   const { data: view, error, isLoading } = useQuery({
     queryKey: ["form", fileId],

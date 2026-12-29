@@ -7,12 +7,11 @@ import type { AttachedFile } from "@/components/chat/AttachmentPickerModal";
  * Persists the chat composer's in-progress draft (typed text + pending
  * attachments) outside the React tree.
  *
- * Why this exists: ``AppLayout`` renders two structurally different
- * trees for desktop vs mobile (static sidebar vs slide-in drawer),
- * switched on ``useIsMobile`` (768px). Rotating a phone to landscape
+ * Why this exists: pages render different trees for a computer and a
+ * phone, switched on ``useIsMobile`` (768px). Rotating a phone to landscape
  * frequently crosses that breakpoint — most phones are wider than
- * 768px in landscape — which unmounts the entire ``Outlet`` → page →
- * ``InputBar`` subtree and would wipe any local component state. The
+ * 768px in landscape — which unmounts the ``InputBar`` subtree and would
+ * wipe any local component state. The
  * uploaded files behind an attachment chip still exist on the server,
  * but the chips (and the typed message) used to vanish on rotation.
  *
@@ -78,6 +77,10 @@ interface ComposerState {
   insertNonce: number;
   insertText: string;
   requestComposerInsert: (text: string) => void;
+  /** Asked from the box in the dock: the new-chat page sends it as soon as it
+   *  is there, and takes it. In memory only. */
+  ask: { text: string; web?: boolean } | null;
+  setAsk: (ask: { text: string; web?: boolean } | null) => void;
 }
 
 /** Text-only shape written to localStorage, with a TTL stamp. */
@@ -135,6 +138,8 @@ export const useComposerStore = create<ComposerState>()(
           insertText: text,
           insertNonce: state.insertNonce + 1,
         })),
+      ask: null,
+      setAsk: (ask) => set({ ask }),
     }),
     {
       name: "promptly.composer-drafts",

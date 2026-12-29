@@ -48,7 +48,6 @@ vi.mock("./connection", async (real) => ({
 }));
 
 import { ProjectsHost } from "./ProjectsHost";
-import { SidebarSides } from "./SidesSwitch";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -78,9 +77,6 @@ function open(path = "/projects") {
     root.render(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter initialEntries={[path]}>
-          <nav>
-            <SidebarSides />
-          </nav>
           <ProjectsHost />
           <Where />
         </MemoryRouter>
@@ -214,9 +210,8 @@ test("a notification's chat opens at once, also with an older app that keeps its
 
 const names = (where: string) => [...host.querySelectorAll(`${where} button`)].map((b) => b.textContent);
 
-test("in a browser the switch is there, in the menu and over the list; as the phone's own app it is not", () => {
+test("in a browser the switch is over the list; as the phone's own app it is not", () => {
   open();
-  expect(names("nav:first-child")).toEqual(["Promptly", "Projects"]);
   expect(names("header")).toEqual(["Promptly", "Projects"]);
   act(() => root.unmount());
   document.body.innerHTML = "";
@@ -225,10 +220,9 @@ test("in a browser the switch is there, in the menu and over the list; as the ph
   expect(host.querySelector("header")).toBeNull();
 });
 
-test("Promptly on that phone has no switch either; opened inside it, Projects has the way back", () => {
+test("opened inside Promptly on that phone, Projects has the way back", () => {
   app.beside = true;
   open();
-  expect(names("nav:first-child")).toEqual([]);
   expect(names("header")).toEqual(["Promptly"]);
   press("Promptly");
   expect(host.querySelector("header")?.closest("[hidden]")).not.toBeNull();

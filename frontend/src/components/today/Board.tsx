@@ -9,9 +9,13 @@ import "./board.css";
 
 /** What a tile gets to know about the room it has. */
 export interface Room {
+  /** Columns and rows. On a phone always one of each: a list there has one
+   *  column, and is as high as what is in it. */
   w: number;
   h: number;
   phone: boolean;
+  /** On a phone: the whole width, not half of it. */
+  full: boolean;
 }
 
 export interface BoardTile {
@@ -105,7 +109,7 @@ export function Board({
     const t = of.get(key)!;
     const w = wide(key) ? 2 : wide(key) === false ? 1 : phone && t.full ? 2 : t.w;
     // Its lines need as much room as before, so half as wide is higher.
-    return { key, w, h: w === 1 && t.w === 2 && t.h < 3 && !t.fixed ? t.h + 1 : t.h, grows: !t.fixed && wide(key) !== false };
+    return { key, w, h: phone ? 1 : w === 1 && t.w === 2 && t.h < 3 && !t.fixed ? t.h + 1 : t.h, grows: !t.fixed && wide(key) !== false };
   });
   const { cols, max } = shapeOf(pieces, room.w, room.h - 190);
   const { places } = pack(pieces, cols);
@@ -252,6 +256,7 @@ export function Board({
               ref={refOf(key)}
               data-tile={key}
               data-to={t.to}
+              data-full={p.w > 1 || undefined}
               data-editing={(editing && !t.fixed) || undefined}
               data-held={held === key || undefined}
               onPointerDown={t.fixed ? undefined : (e) => take(e, key, false)}
@@ -259,7 +264,7 @@ export function Board({
               style={{ gridColumn: `${p.col + 1} / span ${p.w}`, gridRow: `${p.row + 1} / span ${p.h}`, "--i": Math.min(i, 12) } as CSSProperties}
             >
               <div {...(editing && !t.fixed ? { inert: "" } : {})} className={cn("board-in", editing && !t.fixed && "pointer-events-none")}>
-                {t.body({ w: p.w, h: p.h, phone })}
+                {t.body({ w: phone ? 1 : p.w, h: p.h, phone, full: p.w > 1 })}
               </div>
               {editing && !t.fixed && (
                 <>

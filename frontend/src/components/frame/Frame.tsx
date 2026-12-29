@@ -1,7 +1,6 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Route, Routes, useLocation, useNavigate, useSearchParams, type Location } from "react-router-dom";
 
-import { SearchPalette } from "@/components/chat/SearchPalette";
 import { UploadProgressPanel } from "@/components/files/UploadProgressPanel";
 import { UploadQueueWatcher } from "@/components/files/UploadQueueWatcher";
 import { AdminNoticeBanner } from "@/components/layout/AdminNoticeBanner";
@@ -27,6 +26,10 @@ import { FrameDialogs } from "./FrameDialogs";
 import { comesFrom, goesTo, growFrom, rememberTile, shrinkInto } from "./grow";
 import { LiveFeeds } from "./live/LiveFeeds";
 import "./frame.css";
+
+// Comes a moment after the first page, so that it doesn't slow that down.
+const loadBox = () => import("./box/Box").then((m) => ({ default: m.Box }));
+const Box = lazy(loadBox);
 
 /** Pages that show the full upload list themselves. */
 const DRIVE_ROUTE = /^\/(files|workspaces|photos)(\/|$)/;
@@ -106,8 +109,14 @@ export function Frame({ board, pages }: { board: ReactNode; pages: ReactNode }) 
   useKeys(navigate);
   useArrivals();
   useThemeSync();
-  const boxOpen = useUIStore((s) => s.searchPaletteOpen);
-  const closeBox = useUIStore((s) => s.closeSearchPalette);
+  const boxOpen = useUIStore((s) => s.boxOpen);
+  const closeBox = useUIStore((s) => s.closeBox);
+  const [boxSeen, setBoxSeen] = useState(false);
+  if (boxOpen && !boxSeen) setBoxSeen(true);
+  useEffect(() => {
+    const t = window.setTimeout(() => void loadBox().catch(() => undefined), 1500);
+    return () => window.clearTimeout(t);
+  }, []);
   const screen = useScreen(phone);
 
   const showPage = phase !== "board";
@@ -143,7 +152,11 @@ export function Frame({ board, pages }: { board: ReactNode; pages: ReactNode }) 
       <FrameDialogs />
       <NetworkStatusToast />
       <WelcomeDialog />
-      <SearchPalette open={boxOpen} onClose={closeBox} />
+      {boxSeen && (
+        <Suspense fallback={null}>
+          <Box open={boxOpen} onClose={closeBox} />
+        </Suspense>
+      )}
       {/* The watcher is always there, so that what an upload adds shows up
           everywhere; the list itself only where files are. Elsewhere the dock
           says it (a phone keeps the pill). */}
@@ -218,7 +231,7 @@ function useScreen(phone: boolean): CSSProperties | undefined {
  *  it), and Ctrl+K anywhere. */
 function useArrivals() {
   const [params, setParams] = useSearchParams();
-  const open = useUIStore((s) => s.openSearchPalette);
+  const open = useUIStore((s) => s.openBox);
   useEffect(() => {
     if (params.get("search") !== "1") return;
     open();
@@ -235,7 +248,7 @@ const isField = (el: EventTarget | null) => {
 
 /** The keys that work everywhere. */
 function useKeys(navigate: ReturnType<typeof useNavigate>) {
-  const open = useUIStore((s) => s.openSearchPalette);
+  const open = useUIStore((s) => s.openBox);
   const on = useCallback(
     (e: KeyboardEvent) => {
       // Something nearer (a workspace's own box) may have taken it already.

@@ -99,10 +99,20 @@ async def test_a_run_for_someone_without_automations_fails_and_the_clock_skips_t
 async def test_today_layout_saves_and_drops_unknown_cards(db, user, client):
     r = await client.patch(
         "/api/auth/me/preferences", headers=_auth(user),
-        json={"today_hidden": ["photos", "nope", "Photos"], "today_order": ["rooms", "events", "bogus"], "today_wide": ["events", "bogus"]},
+        json={"today_hidden": ["photos", "nope", "Photos"], "today_order": ["rooms", "events", "bogus"], "today_wide": ["tasks", "-events", "-bogus", "bogus", "tasks"]},
     )
     assert r.status_code == 200, r.text
     st = r.json()["settings"]
     assert st["today_hidden"] == ["photos"]
     assert st["today_order"] == ["rooms", "events"]
-    assert st["today_wide"] == ["events"]
+    # With a "-": made one column wide.
+    assert st["today_wide"] == ["tasks", "-events"]
+
+
+async def test_the_dock_is_kept_as_it_was_put(db, user, client):
+    apps = ["today", "mail", "chat", *[f"app{i}" for i in range(50)]]
+    r = await client.patch("/api/auth/me/preferences", headers=_auth(user), json={"nav_apps": [*apps, "Mail", "no such/app"], "dock_names": False})
+    assert r.status_code == 200, r.text
+    st = r.json()["settings"]
+    assert st["nav_apps"] == apps[:40]
+    assert st["dock_names"] is False

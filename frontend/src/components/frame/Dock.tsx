@@ -130,7 +130,7 @@ export function Dock() {
   const panel = useFrame((s) => s.panel);
   const setPanel = useFrame((s) => s.open);
   const ownAsk = useFrame((s) => s.asks > 0);
-  const openBox = useUIStore((s) => s.openSearchPalette);
+  const openBox = useUIStore((s) => s.openBox);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { apps, toggle, reorder, iconStyle } = useNavApps();
@@ -294,7 +294,7 @@ export function Dock() {
         {!phone && <span className="dock-line" aria-hidden />}
         {!phone && live && <LivePill cards={cards} />}
         {ask && (
-          <button type="button" onClick={openBox} aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog" className="dock-ask">
+          <button type="button" onClick={() => openBox()} aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog" className="dock-ask">
             <Sparkles className="h-[17px] w-[17px]" aria-hidden />
             <span>{phone ? "Ask or find" : "Ask or find anything"}</span>
           </button>

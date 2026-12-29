@@ -1,7 +1,8 @@
 /* The board (components/today/Board.tsx) and what lies in its tiles. */
 
 .board { position: relative; display: grid; width: 100%; margin-inline: auto; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: minmax(9.625rem, auto); gap: 14px; }
-.board[data-phone] { grid-auto-rows: minmax(9.875rem, auto); gap: 12px; }
+.board[data-phone] { grid-auto-rows: auto; gap: 12px; }
+.board[data-phone] > .board-at:not([data-full]) { min-height: 9.875rem; }
 .board-at { position: relative; min-width: 0; scroll-margin: 24px 0 140px; }
 .board-in { display: grid; height: 100%; }
 .board-in > .ui-tile { height: 100%; }

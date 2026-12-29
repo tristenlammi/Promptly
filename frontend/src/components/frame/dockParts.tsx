@@ -15,7 +15,7 @@ import "./frame.css";
 export type DockIcons = "color" | "line";
 
 /** Names that are too long to stand under an icon. */
-const SHORT: Record<string, string> = { health: "Health", workspaces: "Spaces", flashcards: "Cards", boardgames: "Games" };
+const SHORT: Record<string, string> = { tasks: "Tasks", health: "Health", workspaces: "Spaces", flashcards: "Cards", meals: "Macros", trip: "Trips", boardgames: "Games" };
 export const shortName = (app: Pick<NavApp, "id" | "name">) => SHORT[app.id] ?? app.name;
 
 /** What a screen reader calls it: "Mail, 3 unread". */

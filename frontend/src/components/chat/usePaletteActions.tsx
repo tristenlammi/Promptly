@@ -15,7 +15,6 @@ import {
   StickyNote,
   Table2,
   Wallet,
-  Zap,
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
@@ -42,15 +41,15 @@ import { useCallPaletteRows } from "@/rtc/call/ui/paletteCalls";
 import { useVoicePaletteRows } from "@/rtc/ui/paletteVoice";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
-import { cn } from "@/utils/cn";
 import { openNewNote } from "@/notes/newNote";
 
 /*
- * The palette's "Do" rows (see ``lib/paletteCommands``): the typed command
- * on top, then the plain Create… actions. Nothing is made until the person
- * presses Enter (or clicks) on a row. Tasks and Budget write to the app's
- * default file — the one picked last time, else the most recently used —
- * and Tab on the row switches between files when there are several.
+ * What the box in the dock can do (see ``lib/paletteCommands``): the typed
+ * command first, then what it might have meant and the plain "New ..." rows.
+ * Nothing is made until the person presses Enter (or clicks) on a row. Tasks
+ * and Budget write to the app's default file: the one picked last time, else
+ * the most recently used. Tab on the row switches between files when there
+ * are several.
  */
 
 export interface PaletteAction {
@@ -62,9 +61,9 @@ export interface PaletteAction {
   sure: boolean;
   /** Which file it goes to, when there's a choice (Tab cycles). */
   target?: { label: string; count: number };
-  /** Runs it. Resolves true when the palette should close. */
+  /** Runs it. Resolves true when the box should close. */
   run: () => Promise<boolean>;
-  /** A heading of its own (e.g. "Voice"); else Do / Suggestion / Create. */
+  /** Where it comes from (e.g. "Voice"), for whoever lists them. */
   group?: string;
 }
 
@@ -150,8 +149,9 @@ export function usePaletteActions(
   const createRows = useMemo<PaletteAction[]>(() => {
     const t = query.trim();
     // A letter or two is the start of a search, not of "new …".
-    if (cmd || (t && t.length < 3) || t.split(/\s+/).length > 3) return [];
-    return matchCreate(t).slice(0, t ? 4 : undefined).map((a) => ({
+    if (cmd || !t || t.length < 3 || t.split(/\s+/).length > 3) return [];
+    // "new" alone lists everything there is to make.
+    return matchCreate(t).slice(0, /^(new|make|create|add)$/i.test(t) ? undefined : 4).map((a) => ({
       key: `create-${a.kind}`,
       icon: ICONS[a.kind],
       title: a.label,
@@ -193,15 +193,15 @@ export function usePaletteActions(
     };
   }, [cmd, query, navigate]);
 
-  // Talk to Promptly (WP-T4): on an empty palette, or when you look for it.
+  // Talk to Promptly (WP-T4), when you look for it. The microphone in the box does the same.
   const talkRow = useMemo<PaletteAction | null>(() => {
     const t = query.trim().toLowerCase();
-    if (cmd || (t && !"talk to promptly voice speak".split(" ").some((w) => w.startsWith(t) || t.startsWith(w)))) return null;
+    if (cmd || t.length < 2 || !"talk to promptly voice speak".split(" ").some((w) => w.startsWith(t) || t.startsWith(`${w} `))) return null;
     return {
       key: "talk",
       icon: <AudioLines className="h-4 w-4" />,
       title: "Talk to Promptly",
-      detail: "A spoken conversation in a new chat · Ctrl+Shift+Space",
+      detail: "A spoken conversation in a new chat",
       sure: false,
       run: async () => {
         navigate("/chat?talk=1");
@@ -217,15 +217,14 @@ export function usePaletteActions(
   const callFirst = !doRow && callRows.length > 0 && callRows[0].sure;
   const voiceFirst = !doRow && !callFirst && voiceRows.length > 0 && voiceRows[0].sure;
 
-  const actions = useMemo(
-    () =>
-      callFirst
-        ? [...callRows, ...voiceRows, ...createRows, ...(mapRow ? [mapRow] : []), ...(talkRow ? [talkRow] : [])]
-        : voiceFirst
-          ? [...voiceRows, ...callRows, ...createRows, ...(mapRow ? [mapRow] : []), ...(talkRow ? [talkRow] : [])]
-          : [...(doRow ? [doRow] : []), ...callRows, ...createRows, ...voiceRows, ...(mapRow ? [mapRow] : []), ...(talkRow ? [talkRow] : [])],
-    [doRow, createRows, mapRow, voiceRows, voiceFirst, callRows, callFirst, talkRow],
-  );
+  const { top, more } = useMemo(() => {
+    const command = doRow?.sure ? [doRow] : [];
+    const talking = callFirst || !voiceFirst ? [...callRows, ...voiceRows] : [...voiceRows, ...callRows];
+    return {
+      top: query.trim() ? [...command, ...talking] : [],
+      more: [...(doRow && !doRow.sure ? [doRow] : []), ...createRows, ...(talkRow ? [talkRow] : []), ...(mapRow ? [mapRow] : [])],
+    };
+  }, [query, doRow, createRows, mapRow, voiceRows, voiceFirst, callRows, callFirst, talkRow]);
 
   /** Tab on the Do row: the next file to write to. */
   const cycleTarget = (dir: 1 | -1): boolean => {
@@ -237,7 +236,10 @@ export function usePaletteActions(
     return true;
   };
 
-  return { actions, sureTop: !!doRow?.sure || voiceFirst || callFirst, cycleTarget };
+  /** ``top`` comes before what was found: a command, someone to call, a room to
+   *  join. With ``sure`` it was said outright, and Enter does it. ``more`` is
+   *  what the words might also mean, only offered. */
+  return { top, sure: !!doRow?.sure || voiceFirst || callFirst, more, cycleTarget };
 }
 
 interface Ctx {
@@ -311,7 +313,7 @@ function buildDo(cmd: Command, c: Ctx): PaletteAction {
       return {
         ...base,
         title: `New event: “${q.title}”`,
-        detail: bits.filter(Boolean).join(" · "),
+        detail: bits.filter(Boolean).join(", "),
         run: async () => {
           try {
             const r = await calendarApi.create({
@@ -325,7 +327,7 @@ function buildDo(cmd: Command, c: Ctx): PaletteAction {
               guests: q.guests.map((g) => g.id),
             });
             const id = r.event.event_id;
-            toast.success(`Added “${q.title}” · ${q.allDay ? shortDay(q.start) : `${shortDay(q.start)}, ${timeLabel(q.start)}`}`, {
+            toast.success(`Added “${q.title}” for ${q.allDay ? shortDay(q.start) : `${shortDay(q.start)}, ${timeLabel(q.start)}`}`, {
               action: { label: "Open", onClick: () => c.navigate(`/calendar?event=${id}`) },
             });
             return true;
@@ -344,7 +346,7 @@ function buildDo(cmd: Command, c: Ctx): PaletteAction {
         ...base,
         icon: cmd.sure ? base.icon : <CheckSquare className="h-4 w-4" />,
         title: `Add task: “${p.title}”`,
-        detail: [due, p.time && timeLabel(new Date(`2000-01-01T${p.time}`)), p.repeat ? "repeats" : "", p.tags.map((t) => `#${t}`).join(" ")].filter(Boolean).join(" · "),
+        detail: [due, p.time && timeLabel(new Date(`2000-01-01T${p.time}`)), p.repeat ? "repeats" : "", p.tags.map((t) => `#${t}`).join(" ")].filter(Boolean).join(", "),
         target: targetInfo,
         run: async () => {
           try {
@@ -368,7 +370,7 @@ function buildDo(cmd: Command, c: Ctx): PaletteAction {
                 },
               ],
             });
-            toast.success(`Added task “${plan.title}”${plan.due ? ` · ${plan.due === today ? "today" : shortDay(parseYmd(plan.due))}` : ""}`, {
+            toast.success(`Added task “${plan.title}”${plan.due ? ` for ${plan.due === today ? "today" : shortDay(parseYmd(plan.due))}` : ""}`, {
               action: { label: "Open", onClick: () => c.navigate(`/apps/tasks/${fileId}`) },
             });
             return true;
@@ -385,8 +387,8 @@ function buildDo(cmd: Command, c: Ctx): PaletteAction {
       if (!m.payee) return fill(`log ${cmd.text.trim()} `, `Log ${money(m.amount)}`, "Add what it was for — e.g. fuel");
       return {
         ...base,
-        title: `Log ${money(m.amount)} · ${m.payee}`,
-        detail: [m.date === today ? "Today" : shortDay(parseYmd(m.date)), m.amount > 0 ? "Money in" : "Spending"].join(" · "),
+        title: `Log ${money(m.amount)} for ${m.payee}`,
+        detail: [m.date === today ? "Today" : shortDay(parseYmd(m.date)), m.amount > 0 ? "Money in" : "Spending"].join(", "),
         target: targetInfo,
         run: async () => {
           try {
@@ -412,7 +414,7 @@ function buildDo(cmd: Command, c: Ctx): PaletteAction {
       return {
         ...base,
         title: words && kind !== "voice" ? `${label}: “${words.length > 80 ? `${words.slice(0, 80)}…` : words}”` : label,
-        detail: kind === "voice" ? "Start recording in Notes" : kind === "list" && words ? "Each comma starts a new item · opens in Notes" : "Opens in Notes",
+        detail: kind === "voice" ? "Start recording in Notes" : kind === "list" && words ? "Each comma starts a new item. Opens in Notes" : "Opens in Notes",
         run: async () => {
           openNewNote(c.navigate, kind, kind === "voice" ? "" : words);
           return true;
@@ -498,81 +500,4 @@ function buildDo(cmd: Command, c: Ctx): PaletteAction {
       };
     }
   }
-}
-
-/** The Do / Create rows, at the top of the palette. */
-export function ActionRows({
-  actions,
-  cursor,
-  busyKey,
-  onRun,
-  onHover,
-  onCycle,
-}: {
-  actions: PaletteAction[];
-  cursor: number;
-  busyKey: string | null;
-  onRun: (a: PaletteAction) => void;
-  onHover: (idx: number) => void;
-  onCycle: () => void;
-}) {
-  if (!actions.length) return null;
-  const groupOf = (a: PaletteAction) => a.group ?? (a.key.startsWith("do-") ? (a.sure ? "Do" : "Suggestion") : "Create");
-  return (
-    <div className="py-1">
-      {actions.map((a, idx) => {
-        const active = idx === cursor;
-        const label = idx === 0 || groupOf(actions[idx - 1]) !== groupOf(a) ? groupOf(a) : null;
-        return (
-          <div key={a.key}>
-            {label && (
-              <div className="flex items-center gap-1.5 px-3 py-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                {label === "Do" ? <Zap className="h-3 w-3" /> : null}
-                {label}
-              </div>
-            )}
-            <button
-              type="button"
-              data-idx={idx}
-              onMouseEnter={() => onHover(idx)}
-              onClick={() => onRun(a)}
-              disabled={busyKey !== null}
-              className={cn(
-                "flex w-full items-center gap-2.5 px-3 py-2 text-left transition",
-                active ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)]" : "hover:bg-[var(--surface-2)]"
-              )}
-            >
-              <span className={cn("shrink-0", a.sure || active ? "text-[var(--accent)]" : "text-[var(--text-muted)]")}>{a.icon}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm text-[var(--text)]">{a.title}</span>
-                {a.detail && <span className="mt-0.5 block truncate text-xs text-[var(--text-muted)]">{a.detail}</span>}
-              </span>
-              {a.target && (
-                <span
-                  role="button"
-                  tabIndex={-1}
-                  title={a.target.count > 1 ? "Change file (Tab)" : undefined}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (a.target!.count > 1) onCycle();
-                  }}
-                  className={cn(
-                    "max-w-[10rem] shrink-0 truncate rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] text-[var(--text-muted)]",
-                    a.target.count > 1 && "hover:border-[var(--highlight)] hover:text-[var(--text)]"
-                  )}
-                >
-                  in {a.target.label}
-                  {a.target.count > 1 ? " ⇥" : ""}
-                </span>
-              )}
-              {active && busyKey === null && (
-                <kbd className="shrink-0 rounded border border-[var(--border)] bg-[var(--surface-2)] px-1 py-px font-mono text-[10px] text-[var(--text)]">⏎</kbd>
-              )}
-              {busyKey === a.key && <span className="shrink-0 text-[10px] text-[var(--text-muted)]">Working…</span>}
-            </button>
-          </div>
-        );
-      })}
-    </div>
-  );
 }

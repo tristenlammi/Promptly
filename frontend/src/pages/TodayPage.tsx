@@ -199,9 +199,8 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
   const shown = order.filter((k) => !hidden.has(k) && defs[k]);
   const brief = hidden.has("brief") ? null : (data.brief ?? null);
   const letters = brief?.lines.reduce((n, l) => n + l.parts.reduce((m, [w]) => m + w.length, 1), 0) ?? 0;
-  const long = letters > 130 || !!brief?.action || !!brief?.gaps.length || (!!brief?.offer && !(data.suggestions && !data.suggestions.on));
   const tiles: BoardTile[] = [
-    { key: "brief", label: "Your day", w: 2, h: long ? 2 : 1, full: true, fixed: true, body: () => <Brief data={{ ...data, brief }} /> },
+    { key: "brief", label: "Your day", w: 2, h: letters > 300 || (brief?.gaps.length ?? 0) > 1 ? 2 : 1, full: true, fixed: true, body: () => <Brief data={{ ...data, brief }} /> },
     ...(setup ? [{ key: "setup", label: "Finish setting up", ...setup }] : []),
     ...(joining ? [{ key: "joining", label: "Finish setting up", ...joining }] : []),
     ...shown.map((key) => ({ key, label: labelOf(key), ...defs[key]! })),
@@ -216,7 +215,7 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
       <header className="mx-auto flex h-9 w-full items-center gap-1 pl-2 md:max-w-[1158px]">
         <p className="min-w-0 flex-1 truncate text-sm text-[var(--text-muted)]">
           {longDate(data.date)}
-          {p && p.total > 0 ? `, ${p.done === p.total ? "all done" : `${p.done} of ${p.total} done`}` : ""}
+          {p && p.total > 0 && <span className="max-sm:sr-only">, {p.done === p.total ? "all done" : `${p.done} of ${p.total} done`}</span>}
         </p>
         {!start && !editing && (
           <>

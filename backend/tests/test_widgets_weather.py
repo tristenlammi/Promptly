@@ -116,3 +116,34 @@ def test_an_older_cached_forecast_still_reads():
     assert got and got["days"][0] == {"date": "2026-12-29", "code": 95, "high": 31.4, "low": 20.6}
     assert got["at"] == NOW.isoformat()
     assert weather.week({"hourly": {}, "daily": {}}, NOW) is None
+
+
+def test_the_tile_says_this_hour_and_what_is_coming():
+    got = weather.tile(_answer(), datetime(2026, 12, 29, 9, 30))
+    assert got == {"temp": 23, "words": weather.sky(1), "high": 31, "low": 21, "later": {"kind": "storm", "hour": 16}}
+    # Past it: nothing more is coming, and an hour the forecast hasn't got is no tile.
+    assert weather.tile(_answer(), datetime(2026, 12, 29, 17, 5))["later"] is None
+    assert weather.tile(_answer(), datetime(2027, 3, 1, 9, 0)) is None
+    assert weather.tile({}, datetime(2026, 12, 29, 9, 0)) is None
+
+
+async def test_the_board_has_the_weather_unless_it_was_taken_off(db, monkeypatch):
+    from app.today.router import today
+
+    asked = []
+
+    async def held(_db, _user, *, wait=True):
+        asked.append(wait)
+        return {"some": "forecast"}
+
+    monkeypatch.setattr(weather, "forecast", held)
+    monkeypatch.setattr(weather, "tile", lambda data, now: {"temp": 24})
+    ann = await mk_user(db, "ann")
+    assert (await today(db=db, user=ann))["weather"] == {"temp": 24}
+    # The page doesn't wait for a forecast it hasn't got.
+    assert asked and not any(asked[-1:])
+    ann.settings = {**(ann.settings or {}), "today_hidden": ["weather", "brief"]}
+    await db.commit()
+    asked.clear()
+    assert (await today(db=db, user=ann))["weather"] is None
+    assert asked == []

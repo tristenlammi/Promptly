@@ -315,7 +315,7 @@ function FirstTimeTip() {
       role="dialog"
       aria-label="You're in voice"
       style={VOICE_ACCENT_STYLE}
-      className="fixed bottom-4 left-1/2 z-[85] w-[min(26rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-lg)] md:left-auto md:right-4 md:translate-x-0"
+      className="fixed bottom-[calc(16px+var(--dock-room,0px))] left-1/2 z-[85] w-[min(26rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-lg)] md:left-auto md:right-4 md:translate-x-0"
       data-testid="voice-tip"
     >
       <p className="text-sm font-semibold text-[var(--text)]">You're in voice</p>

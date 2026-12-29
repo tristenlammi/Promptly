@@ -38,7 +38,7 @@ export function useVoicePaletteRows(query: string, navigate: (to: string) => voi
             key: `voice-join-${r.id}`,
             icon: <Volume2 className="h-4 w-4" />,
             title: `${inVoice ? "Switch to" : "Join"} ${r.name}`,
-            detail: `${space.name} · ${people === 0 ? "no one's there yet" : `${people} in voice`}`,
+            detail: `${space.name}, ${people === 0 ? "no one's there yet" : `${people} in voice`}`,
             sure: !!joinish && !!term,
             group: "Voice",
             run: async () => {
@@ -57,7 +57,7 @@ export function useVoicePaletteRows(query: string, navigate: (to: string) => voi
           key: "voice-mute",
           icon: s.muted ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />,
           title: s.muted ? "Unmute" : "Mute",
-          detail: `Your microphone · ${SHORTCUTS.mute}`,
+          detail: `Your microphone, ${SHORTCUTS.mute}`,
           sure: q === "mute" || q === "unmute",
           group: "Voice",
           run: async () => {
@@ -71,7 +71,7 @@ export function useVoicePaletteRows(query: string, navigate: (to: string) => voi
           key: "voice-deafen",
           icon: s.deafened ? <Headphones className="h-4 w-4" /> : <HeadphoneOff className="h-4 w-4" />,
           title: s.deafened ? "Undeafen" : "Deafen",
-          detail: `Hear nothing, and mute you too · ${SHORTCUTS.deafen}`,
+          detail: `Hear nothing, and mute you too, ${SHORTCUTS.deafen}`,
           sure: q === "deafen" || q === "undeafen",
           group: "Voice",
           run: async () => {

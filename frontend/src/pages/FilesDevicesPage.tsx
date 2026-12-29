@@ -7,6 +7,7 @@ import { appPasswordsApi } from "@/api/appPasswords";
 import { devicesApi, type PairStart } from "@/api/devices";
 import { DriveListSkeleton } from "@/components/files/DriveListSkeleton";
 import { formatRelativeTime } from "@/components/files/helpers";
+import { TopNav } from "@/components/layout/TopNav";
 import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { Modal } from "@/components/shared/Modal";
@@ -45,18 +46,18 @@ export function FilesDevicesPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-6 md:px-6">
-      <div className="mb-4 flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-lg font-semibold text-[var(--text)]">Devices</h1>
-          <p className="text-sm text-[var(--text-muted)]">
-            Back up your phone's photos and videos to Photos with the Promptly Android app.
-          </p>
-        </div>
+    <>
+    <TopNav
+      title="Devices"
+      subtitle="Back up your phone's photos and videos to Photos with the Promptly Android app."
+      actions={
         <Button variant="primary" size="sm" leftIcon={<Plus className="h-3.5 w-3.5" />} onClick={() => setAdding(true)}>
           Add device
         </Button>
-      </div>
+      }
+    />
+    <div className="promptly-scroll min-h-0 flex-1 overflow-y-auto">
+    <div className="mx-auto w-full max-w-3xl px-4 py-6 md:px-6">
 
       {isLoading ? (
         <DriveListSkeleton rows={2} card />
@@ -109,6 +110,8 @@ export function FilesDevicesPage() {
         />
       )}
     </div>
+    </div>
+    </>
   );
 }
 

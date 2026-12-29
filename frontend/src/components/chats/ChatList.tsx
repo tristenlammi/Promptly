@@ -38,7 +38,7 @@ export const NEW_CHAT = "/chat?new=1";
 /** Your chats: folders, pinned ones, then by day. */
 export function ChatList({ activeId }: { activeId: string | undefined }) {
   const navigate = useNavigate();
-  const openBox = useUIStore((s) => s.openSearchPalette);
+  const openBox = useUIStore((s) => s.openBox);
   const query = useConversationsQuery();
   const all = useChatStore((s) => s.conversations);
   const { data: folders } = useChatFoldersQuery();
@@ -59,7 +59,7 @@ export function ChatList({ activeId }: { activeId: string | undefined }) {
     <>
       <PageHeader
         title="Chats"
-        end={<IconButton label="Find a chat" icon={Search} onClick={openBox} />}
+        end={<IconButton label="Find a chat" icon={Search} onClick={() => openBox()} />}
         more={[
           { label: "New folder", icon: FolderPlus, onSelect: () => setEditing({ folder: null }) },
           { type: "divider" },

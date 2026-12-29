@@ -27,6 +27,7 @@ export function Header({
   onNew,
   onMenu,
   showMenu,
+  toBoard,
   isPhone,
   onSearch,
   searchOpen,
@@ -43,6 +44,8 @@ export function Header({
   onNew: () => void;
   onMenu: () => void;
   showMenu: boolean;
+  /** Inside Promptly, where the side panel doesn't show it: back to the board. */
+  toBoard: boolean;
   isPhone: boolean;
   onSearch: () => void;
   searchOpen: boolean;
@@ -67,7 +70,7 @@ export function Header({
     };
     return (
       <header className="flex h-14 shrink-0 items-center gap-1 border-b border-[var(--border)] bg-[var(--bg)] px-2">
-        <BoardButton />
+        {toBoard && <BoardButton />}
         <button type="button" aria-label="Calendars" onClick={onMenu} className={cn(tap, "w-10 text-[var(--text-muted)]")}>
           <SlidersHorizontal className="h-[18px] w-[18px]" />
         </button>
@@ -124,6 +127,7 @@ export function Header({
   }
   return (
     <header className="flex h-16 shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--bg)] px-4">
+      {toBoard && <BoardButton className="-ml-1.5" />}
       {showMenu && (
         <button type="button" aria-label="Calendars" onClick={onMenu} className={navBtn}>
           <Menu className="h-5 w-5" />

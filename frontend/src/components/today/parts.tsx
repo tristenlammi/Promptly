@@ -48,6 +48,8 @@ const GLYPHS: Record<string, LucideIcon> = {
   ...Object.fromEntries([...BUILT_IN_APPS, ...CORE_APPS].map((a) => [a.id, a.glyph])),
 };
 
+export const appIcon = (app: string): LucideIcon => GLYPHS[app] ?? LayoutGrid;
+
 /** The app an address belongs to: "/apps/tasks/3f…" is "tasks". */
 export const appAt = (url: string) => /^\/(?:apps\/)?([a-z_-]+)/.exec(url)?.[1] ?? "";
 

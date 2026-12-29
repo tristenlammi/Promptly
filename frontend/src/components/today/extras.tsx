@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ClipboardList, Download, File, FileText, Film, Hash, Image, LayoutGrid, MessageCircle, MessagesSquare, Music, PenTool, Table2, X, type LucideIcon } from "lucide-react";
+import { Download, X } from "lucide-react";
 
 import { authApi } from "@/api/auth";
 import { JOIN_SETUP_KEY, joinApi } from "@/api/invites";
-import { recentsApi, type RecentEntry } from "@/api/recents";
+import { recentsApi } from "@/api/recents";
 import { SETUP_QUERY_KEY, setupApi, type SetupChecklist, type SetupRow } from "@/api/setup";
 import { IconButton } from "@/components/shared/IconButton";
 import { ProgressBar } from "@/components/shared/Progress";
@@ -18,6 +18,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 
 import type { BoardTile } from "./Board";
 import { AppMark, Line, Lines } from "./parts";
+import { RECENTS_KEY, RecentMark, recentWords, useRecents } from "./recents";
 
 /** Tiles that don't come from ``/api/today``: what was opened last, what a
  *  half-done setup still needs, and where to begin. */
@@ -31,44 +32,6 @@ const LinkButton = ({ to, children, main, label }: { to: string; children: React
 );
 
 // ------------------------------------------------------------- opened last
-
-export const RECENTS_KEY = ["today-recents"];
-
-export function recentIcon(e: RecentEntry): LucideIcon {
-  switch (e.kind) {
-    case "document":
-      return FileText;
-    case "sheet":
-      return Table2;
-    case "whiteboard":
-      return PenTool;
-    case "form":
-      return ClipboardList;
-    case "item":
-      return LayoutGrid;
-    case "chat":
-      return MessagesSquare;
-    case "room":
-      return e.icon === "dm" ? MessageCircle : Hash;
-    case "workspace_item":
-      return e.icon === "sheet" ? Table2 : e.icon === "canvas" ? PenTool : e.icon === "note" ? FileText : LayoutGrid;
-    default:
-      return e.icon === "image" ? Image : e.icon === "video" ? Film : e.icon === "audio" ? Music : File;
-  }
-}
-
-export function ago(iso: string): string {
-  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  const d = Math.floor(s / 86400);
-  if (d < 7) return d === 1 ? "yesterday" : `${d} days ago`;
-  return new Date(iso).toLocaleDateString([], { day: "numeric", month: "short" });
-}
-
-/** The last things you opened across Promptly, newest first. */
-export const useRecents = (enabled = true) => useQuery({ queryKey: RECENTS_KEY, queryFn: () => recentsApi.list(12), refetchOnWindowFocus: true, staleTime: 30_000, enabled });
 
 export function useRecentTile(on: boolean): Def | undefined {
   const qc = useQueryClient();
@@ -90,8 +53,8 @@ export function useRecentTile(on: boolean): Def | undefined {
     body: (r) => (
       <Tile title="Go on with" aside={<IconButton label="Clear this list" icon={X} onClick={() => void clear()} className="!-my-2 !-mr-2" />}>
         <Lines two={r.w > 1}>
-          {data.slice(0, r.h === 1 ? 2 * r.w : 5 * r.w).map((e) => (
-            <Line key={`${e.kind}:${e.id}`} to={e.url} icon={recentIcon(e)} title={e.title} second={`${e.detail}, ${ago(e.opened_at)}`} />
+          {data.slice(0, r.phone ? 5 : r.h === 1 ? 2 * r.w : 5 * r.w).map((e) => (
+            <Line key={`${e.kind}:${e.id}`} to={e.url} lead={<RecentMark e={e} />} title={e.title} second={recentWords(e)} />
           ))}
         </Lines>
       </Tile>

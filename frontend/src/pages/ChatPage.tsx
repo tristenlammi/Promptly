@@ -800,9 +800,10 @@ export function ChatPage({
     async (
       text: string,
       attachments: AttachedFile[] = [],
-      opts?: { voice?: boolean; indexAttachments?: boolean }
+      opts?: { voice?: boolean; indexAttachments?: boolean; web?: boolean }
     ) => {
       if (!selectedModel) return;
+      const webMode: WebSearchMode = opts?.web ? "always" : webSearchMode;
 
       // 1. Optimistic user bubble + thinking state, BEFORE any network call.
       //    This is the whole point — users clicking Send must see instant
@@ -843,7 +844,7 @@ export function ChatPage({
           const conv = await chatApi.create({
             provider_id: selectedModel.provider_id,
             model_id: selectedModel.model_id,
-            web_search_mode: webSearchMode,
+            web_search_mode: webMode,
             // Only seed reasoning_effort on creation when the user has
             // a DeepSeek model selected — for every other provider we
             // leave the column NULL so the API default applies.
@@ -889,7 +890,7 @@ export function ChatPage({
           content: text,
           provider_id: selectedModel.provider_id,
           model_id: selectedModel.model_id,
-          web_search_mode: webSearchMode,
+          web_search_mode: webMode,
           reasoning_effort:
             reasoningSupported && reasoningEffort
               ? reasoningEffort
@@ -921,6 +922,20 @@ export function ChatPage({
       queryClient,
     ]
   );
+
+  // Asked in the box in the dock: send it here. With no model to send it to,
+  // it stays in the message box.
+  const ask = useComposerStore((s) => s.ask);
+  const { isLoading: modelsLoading } = useChatModels();
+  useEffect(() => {
+    if (!ask || id || modelsLoading) return;
+    const now = useModelStore.getState();
+    // The model of the chat that was open, about to change to your usual one.
+    if (selectedModel && (now.selectedModelId !== selectedModel.model_id || now.selectedProviderId !== selectedModel.provider_id)) return;
+    useComposerStore.getState().setAsk(null);
+    if (selectedModel) void handleSend(ask.text, [], { web: ask.web });
+    else useComposerStore.getState().requestComposerInsert(ask.text);
+  }, [ask, id, modelsLoading, selectedModel, handleSend]);
 
   const handleEditAndResend = useCallback(
     async (messageId: string, newText: string) => {

@@ -1,0 +1,33 @@
+/* The box to find, ask and do in (Box.tsx). It lies on ``Rise``. */
+.bx-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 10px 4px; }
+.bx-group + .bx-group { margin-top: 10px; }
+.bx-group[data-last] { margin-top: 8px; padding-top: 8px; }
+.bx-group[data-last]:not(:first-child) { box-shadow: inset 0 1px 0 var(--line); }
+.bx-head { padding: 2px 10px 6px; color: var(--text-muted); font-size: 13px; font-weight: 600; }
+.bx-row { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 5px 10px; border-radius: 12px; color: var(--text); font-size: 14px; line-height: 1.3; text-decoration: none; cursor: pointer; outline: none; }
+.bx-row[aria-selected="true"] { background: var(--active); }
+.bx-icon { display: grid; flex: none; place-items: center; width: 28px; height: 28px; color: var(--text-muted); }
+.bx-icon > svg { width: 18px; height: 18px; }
+.bx-face { display: grid; flex: none; place-items: center; width: 28px; height: 28px; overflow: hidden; border-radius: 50%; background: var(--well); color: var(--text-muted); font-size: 15px; }
+.bx-face > svg { width: 15px; height: 15px; }
+.bx-face > img { width: 100%; height: 100%; object-fit: cover; }
+.bx-dot { flex: none; width: 12px; height: 12px; margin: 0 8px; border-radius: 50%; }
+.bx-words { min-width: 0; flex: 1; }
+.bx-words > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bx-words[data-done] > :first-child { color: var(--text-muted); text-decoration: line-through; }
+.bx-second, .bx-end, .bx-target { color: var(--text-muted); font-size: 12.5px; }
+.bx-end { flex: none; }
+.bx-target { flex: none; max-width: 10rem; overflow: hidden; padding: 2px 9px; border-radius: 9px; background: var(--well); text-overflow: ellipsis; white-space: nowrap; }
+.bx-hit mark { padding: 0; background: none; color: var(--text); font-weight: 600; }
+.bx-say { margin: 0; padding: 8px 10px 14px; color: var(--text-muted); font-size: 14px; }
+.bx-ideas { display: flex; flex: none; flex-wrap: wrap; gap: 8px; padding: 8px 14px 4px; }
+.bx-in { display: flex; flex: none; align-items: center; gap: 2px; min-height: 46px; margin: 8px; padding: 0 6px 0 16px; border-radius: 19px; background: var(--well); }
+.bx-in > svg { flex: none; width: 18px; height: 18px; margin-right: 8px; color: var(--text-muted); }
+.bx-in > input { min-width: 0; flex: 1; height: 46px; border: 0; background: none; color: var(--text); font-size: 15px; outline: none; }
+.bx-in > input::placeholder { color: var(--text-muted); opacity: 1; }
+.bx-busy { flex: none; width: 16px; height: 16px; animation: spin 0.9s linear infinite; }
+@media (max-width: 768px) {
+  .bx-list { padding-inline: 8px; }
+  .bx-row { min-height: 48px; }
+  .bx-in > input { font-size: 16px; }
+}

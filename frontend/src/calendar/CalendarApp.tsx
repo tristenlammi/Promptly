@@ -4,6 +4,7 @@ import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 
 import { calendarApi, type CalEvent, type Calendar, type CalUser } from "@/api/calendar";
 import { peopleHubApi } from "@/api/peopleHub";
+import { BoardButton, useHasBoardButton } from "@/components/frame/BoardButton";
 import { extractError } from "@/components/files/helpers";
 import { NetworkStatusToast } from "@/components/layout/NetworkStatusToast";
 import { Skeleton } from "@/components/shared/Skeleton";
@@ -90,6 +91,7 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
   const isPhone = useIsMobile(767);
   // Below this the calendars panel becomes a sheet.
   const narrow = useIsMobile(1023);
+  const toBoard = useHasBoardButton();
   const { data: b, isLoading, isError, refetch } = useBootstrap();
   const calMap = useCalendarsMap(b?.calendars);
   const labelMap = useLabelsMap(b?.labels);
@@ -556,6 +558,12 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
       <div className="flex min-h-0 flex-1">
         {!narrow && (
           <aside className="flex w-64 shrink-0 flex-col overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)] p-3" aria-label="Calendars">
+            {toBoard && (
+              <div className="-ml-1 mb-2 flex h-10 shrink-0 items-center gap-1">
+                <BoardButton />
+                <span className="text-base font-semibold">Calendar</span>
+              </div>
+            )}
             {sidePanel}
           </aside>
         )}
@@ -570,6 +578,7 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
             onNew={() => openNew(defaultStart(cursor), false)}
             onMenu={() => setSide(true)}
             showMenu={narrow}
+            toBoard={toBoard && narrow}
             isPhone={isPhone}
             onSearch={() => setSearch((x) => !x)}
             searchOpen={search}

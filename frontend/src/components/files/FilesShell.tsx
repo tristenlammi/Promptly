@@ -22,10 +22,12 @@ import {
   X,
   Sparkles,
 } from "lucide-react";
-import { createContext, Suspense, useContext, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate, useSearchParams } from "react-router-dom";
 
 import { filesShellApi } from "@/api/filesShell";
+import { BoardButton } from "@/components/frame/BoardButton";
+import { BoardLead } from "@/components/frame/dockState";
 import { useSubfolders } from "@/hooks/useFiles";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useWorkspaces } from "@/hooks/useWorkspaces";
@@ -37,10 +39,6 @@ import { DriveAiDialog, useDriveAi } from "./DriveAiDialog";
 import { DriveFolderTree } from "./DriveFolderTree";
 import { formatRelativeTime, humanSize } from "./helpers";
 import { NewMenu } from "./NewMenu";
-
-/** True inside the Files shell — pages drop their own sub-nav then. */
-const FilesShellContext = createContext(false);
-export const useInFilesShell = () => useContext(FilesShellContext);
 
 /**
  * The Files area's frame (WP-3.5, Part C §2.2 / §2.4):
@@ -56,6 +54,7 @@ export const useInFilesShell = () => useContext(FilesShellContext);
  */
 export function FilesShell() {
   const isPhone = useIsMobile();
+  const wide = !useIsMobile(1023);
   const drawerOpen = useFilesShellStore((s) => s.drawerOpen);
   const setDrawerOpen = useFilesShellStore((s) => s.setDrawerOpen);
   const location = useLocation();
@@ -63,7 +62,7 @@ export function FilesShell() {
   useEffect(() => setDrawerOpen(false), [location.pathname, location.search, setDrawerOpen]);
 
   return (
-    <FilesShellContext.Provider value={true}>
+    <>
       <div className="flex min-h-0 flex-1">
         <aside
           aria-label="Files"
@@ -80,7 +79,10 @@ export function FilesShell() {
               </div>
             }
           >
-            <Outlet />
+            {/* Where the rail shows, it has the way back to the board. */}
+            <BoardLead.Provider value={!wide}>
+              <Outlet />
+            </BoardLead.Provider>
           </Suspense>
         </div>
       </div>
@@ -111,7 +113,7 @@ export function FilesShell() {
       )}
 
       {isPhone && !onPhotos && <FilesPhoneNew />}
-    </FilesShellContext.Provider>
+    </>
   );
 }
 
@@ -156,7 +158,12 @@ function FilesRail() {
 
   return (
     <div className="flex flex-col gap-3 p-3">
-      <NewMenu variant="rail" folderId={currentFolderId} onChanged={bumpTree} />
+      <div className="flex items-center gap-1">
+        <BoardButton className="-ml-1.5" />
+        <div className="min-w-0 flex-1">
+          <NewMenu variant="rail" folderId={currentFolderId} onChanged={bumpTree} />
+        </div>
+      </div>
 
       <nav aria-label="Files sections" className="flex flex-col gap-0.5 text-sm">
         <RailHeading first>Browse</RailHeading>

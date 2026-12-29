@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, EyeOff, Loader2, Plus, Search, Sparkles } from "lucide-react";
+import { Check, EyeOff, Loader2, Plus } from "lucide-react";
 import { useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { extractError } from "@/components/files/helpers";
+import { SearchField } from "@/components/shared/Field";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
@@ -77,32 +79,13 @@ export function StorePage() {
   const disabledKinds = items.filter((i) => i.disabled).map((i) => i.kind);
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-5 md:px-8 md:py-8">
-      <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div className="flex flex-col gap-1">
-          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-[var(--text)]">
-            <Sparkles className="h-6 w-6 text-[var(--accent)]" /> Item Store
-          </h1>
-          <p className="max-w-xl text-sm text-[var(--text-muted)]">
-            Apps that live in your files — each one keeps everything in a single file you own, with an assistant
-            built in, and your chats know about them too. All free.
-          </p>
-        </div>
-        <label className="relative w-full md:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search items"
-            aria-label="Search items"
-            className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
-          />
-        </label>
-      </header>
-
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader title="Get apps" middle={<SearchField value={q} onChange={setQ} label="Find an app" className="w-full max-w-sm" />} />
+      <div className="promptly-scroll min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-10 pt-3 md:px-8">
       {!!mine?.length && (
         <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold text-[var(--text)]">Your items</h2>
+          <h2 className="text-sm font-semibold text-[var(--text)]">Your apps</h2>
           <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-4 md:px-0">
             {mine.slice(0, 8).map((f) => {
               const it = byKind[f.kind];
@@ -155,7 +138,7 @@ export function StorePage() {
         </div>
       ) : shown.length === 0 ? (
         <p className="py-16 text-center text-sm text-[var(--text-muted)]">
-          {items.length ? "Nothing matches." : "No items are available on this server yet."}
+          {items.length ? "Nothing matches." : "No apps are available on this server yet."}
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -285,6 +268,8 @@ export function StorePage() {
           </div>
         )}
       </Sheet>
+        </div>
+      </div>
     </div>
   );
 }

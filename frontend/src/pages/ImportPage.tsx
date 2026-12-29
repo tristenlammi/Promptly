@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { importsApi, type ImportJob, type ImportReport, type ImportSource, type NotesReport } from "@/api/imports";
 import { humanSize } from "@/components/files/helpers";
 import { LibraryExport } from "@/components/files/LibraryExport";
+import { TopNav } from "@/components/layout/TopNav";
 import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { tusUpload } from "@/lib/tusUpload";
@@ -125,9 +126,11 @@ export function ImportsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted]);
   return (
+    <>
+    <TopNav title="Import and export" />
+    <div className="promptly-scroll min-h-0 flex-1 overflow-y-auto">
     <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
-      <h1 className="text-lg font-semibold text-[var(--text)]">Import &amp; export</h1>
-      <p className="mt-1 text-sm text-[var(--text-muted)]">
+      <p className="text-sm text-[var(--text-muted)]">
         Bring your photos, videos, files and notes across from another service. They land in your Files, Photos and
         Notes with their dates, places, albums and labels — and importing the same thing twice doesn't make copies.
       </p>
@@ -169,6 +172,8 @@ export function ImportsPage() {
       )}
       <LibraryExport />
     </div>
+    </div>
+    </>
   );
 }
 
@@ -238,12 +243,14 @@ export function ImportJobPage() {
   };
 
   return (
+    <>
+    <TopNav title={text.title} />
+    <div className="promptly-scroll min-h-0 flex-1 overflow-y-auto">
     <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
       <Link to="/files/import" className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)]">
         <ArrowLeft className="h-3.5 w-3.5" /> Imports
       </Link>
-      <div className="mt-2 flex items-center gap-2">
-        <h1 className="flex-1 text-lg font-semibold text-[var(--text)]">{text.title}</h1>
+      <div className="mt-2 flex items-center justify-end gap-2">
         <span role="status" className="text-xs text-[var(--text-muted)]">{STATE_LABEL[job.state]}</span>
       </div>
 
@@ -372,6 +379,8 @@ export function ImportJobPage() {
         )}
       </div>
     </div>
+    </div>
+    </>
   );
 }
 

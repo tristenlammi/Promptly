@@ -1,10 +1,7 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { projectsIsItsOwnApp } from "@/rtc/voice/androidApp";
 import { cn } from "@/utils/cn";
-
-import { useOpenComputers } from "./computers";
 
 type Side = "promptly" | "projects";
 
@@ -52,18 +49,6 @@ export function SidesSwitch({ side, className }: { side: Side; className?: strin
     <div role="group" aria-label="Promptly or Projects" className={cn("flex items-center gap-0.5 rounded-lg border border-[var(--border)] bg-[var(--hover)] p-0.5", className)}>
       {one("promptly", "Promptly", <PromptlyMark />)}
       {one("projects", "Projects", <ProjectsMark />)}
-    </div>
-  );
-}
-
-/** In Promptly's sidebar: there only while one of the person's computers has its projects open to them,
- *  and not on a phone where P Projects is an app of its own. */
-export function SidebarSides() {
-  const { computers } = useOpenComputers();
-  if (computers.length === 0 || projectsIsItsOwnApp()) return null;
-  return (
-    <div className="px-3 pb-3">
-      <SidesSwitch side="promptly" />
     </div>
   );
 }
