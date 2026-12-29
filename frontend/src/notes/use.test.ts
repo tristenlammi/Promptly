@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("./db", () => ({ notesDb: new Proxy({}, { get: () => async () => undefined }) }));
 
+import { aisleOf } from "./aisles";
 import { isCode, rowsOf } from "./card";
 import { fromLook, taskLines } from "./found";
 import { linesOf } from "./lists";
@@ -85,9 +86,18 @@ describe("in the shop", () => {
   });
 });
 
+describe("aisles", () => {
+  it("knows food, and what isn't", () => {
+    const of = (t: string) => aisleOf(t);
+    expect(["Milk", "Dishwasher tablets", "AA batteries", "Glad wrap", "Cat food", "Frozen veg", "Fruit juice", "Fruit", "Baked beans", "Gizmo"].map(of)).toEqual([
+      "dairy", "household", "household", "household", "household", "frozen", "drinks", "produce", "canned", "other",
+    ]);
+  });
+});
+
 describe("adding lines", () => {
   it("a comma starts a new thing in the shop, not in a list of other things", () => {
-    expect(linesOf("milk, eggs", true)).toEqual(["milk", "eggs"]);
+    expect(linesOf("milk, eggs", true)).toEqual(["Milk", "Eggs"]);
     expect(linesOf("Call Sam, about the car", false)).toEqual(["Call Sam, about the car"]);
     expect(linesOf("- one\n* two\n[ ] three\n\n☑ four", false)).toEqual(["one", "two", "three", "four"]);
   });

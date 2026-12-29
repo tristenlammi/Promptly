@@ -289,6 +289,13 @@ export function NoteSheet({ note, onClose, onShop, autoFocus, startWith }: { not
     setEditing(on);
   };
 
+  const someone = here.length > 0 && (
+    <p role="status" className="note-here">
+      <span aria-hidden />
+      <b className="truncate">{here.length === 1 ? here[0].username : `${here.length} others`}</b> {here.length === 1 ? "is" : "are"} here
+    </p>
+  );
+
   return createPortal(
     <div className="fixed inset-0 z-50">
       <button type="button" aria-label="Close note" tabIndex={-1} ref={shade} onClick={leave} className="note-shade" />
@@ -296,14 +303,7 @@ export function NoteSheet({ note, onClose, onShop, autoFocus, startWith }: { not
         <div ref={inner} className="note-sheet-in-box" style={covered ? { paddingBottom: covered } : undefined}>
           <div className="note-sheet-top">
             <IconButton label={phone ? "Back to notes" : "Close"} icon={phone ? ArrowLeft : X} tooltip={false} onClick={leave} className="h-11 w-11 rounded-full" />
-            <div className="min-w-0 flex-1">
-              {here.length > 0 && (
-                <p role="status" className="note-here">
-                  <span aria-hidden />
-                  <b className="truncate">{here.length === 1 ? here[0].username : `${here.length} others`}</b> {here.length === 1 ? "is" : "are"} here
-                </p>
-              )}
-            </div>
+            <div className="min-w-0 flex-1">{!phone && someone}</div>
             {editable && shop && left > 0 && !editing && !isDraft && (
               <button type="button" className="note-pill" onClick={() => (flush(), onShop())}>
                 <ShoppingBasket className="h-[18px] w-[18px]" aria-hidden />
@@ -333,10 +333,13 @@ export function NoteSheet({ note, onClose, onShop, autoFocus, startWith }: { not
             )}
           </div>
 
+          {phone && someone && <div className="-mt-1 pb-1 pl-[18px]">{someone}</div>}
           {offline && (
             <p role="status" className="note-strip">
               <CloudOff className="h-4 w-4 shrink-0" aria-hidden />
-              {sync === "retrying" ? "Couldn't save, trying again. Your changes are kept on this device." : sync === "signed_out" ? "Sign in again to save. Your changes are kept on this device." : "No connection. Your changes are kept and saved later."}
+              <span className="min-w-0 flex-1">
+                {sync === "retrying" ? "Couldn't save, trying again. Your changes are kept on this device." : sync === "signed_out" ? "Sign in again to save. Your changes are kept on this device." : "No connection. Your changes are kept and saved later."}
+              </span>
             </p>
           )}
           {trashed && (

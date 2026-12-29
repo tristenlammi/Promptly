@@ -337,7 +337,7 @@ export async function fetchNote(id: string, retry = true): Promise<"ok" | "gone"
     setHere(id, n.here ?? []);
     return "ok";
   } catch (e) {
-    if (status(e) === 404) {
+    if (status(e) === 404 || status(e) === 422) {
       lose([id]);
       return "gone";
     }

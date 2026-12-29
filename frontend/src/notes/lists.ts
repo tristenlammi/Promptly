@@ -21,7 +21,8 @@ export const linesOf = (text: string, shop: boolean) =>
   text
     .split(shop ? /[\n,;]+/ : /\n+/)
     .map((t) => t.replace(/^\s*(?:[-*•]|\[[ x]?\]|[☐☑])\s+/i, "").trim().slice(0, 1000))
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((t) => (shop ? t[0].toUpperCase() + t.slice(1) : t));
 
 /** Put these on the list, at its end (or in their aisle). In the shop, what
  *  is on it already is only pointed at, and what lies in the basket comes
