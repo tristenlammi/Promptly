@@ -44,6 +44,8 @@ class EffectiveDefaults:
     voice_model_id: str | None = None
     study_provider_id: uuid.UUID | None = None
     study_model_id: str | None = None
+    study_mark_provider_id: uuid.UUID | None = None
+    study_mark_model_id: str | None = None
 
     @property
     def study_configured(self) -> bool:
@@ -82,6 +84,7 @@ _PAIR_FIELDS = (
     ("image_gen_provider_id", "image_gen_model_id"),
     ("voice_provider_id", "voice_model_id"),
     ("study_provider_id", "study_model_id"),
+    ("study_mark_provider_id", "study_mark_model_id"),
 )
 
 

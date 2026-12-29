@@ -24,7 +24,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
-from app.study import rules, service
+from app.study import base, rules, service
 from app.study.models import StudyDay, StudySession, StudySubject
 
 logger = logging.getLogger("promptly.study")
@@ -98,7 +98,7 @@ async def what_to_do(db: AsyncSession, user: User, now: datetime) -> dict[str, A
     subject = open_lesson or recent
     lesson = None
     if subject is not None:
-        nxt = rules.pick_concept([service._state(c) for c in await service.concepts_of(db, subject.id)])
+        nxt = rules.pick_concept([base.state_of(c) for c in await service.concepts_of(db, subject.id)])
         title = None
         if nxt is not None:
             from app.study.models import StudyConcept

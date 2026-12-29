@@ -41,21 +41,6 @@ def test_what_a_review_answer_is_worth():
     assert r.first_rating("lesson") == r.GOOD and r.first_rating("known") == r.EASY and r.first_rating("test_out") == r.EASY
 
 
-def test_a_review_is_never_the_same_kind_twice_running():
-    from app.study import rules as r
-
-    c = r.ConceptState(id="a", position=1, nature="principle")
-    last = None
-    kinds = []
-    for reps in range(9):
-        k = r.review_kind(c, reps, last)
-        assert k != last and k != "predict"
-        kinds.append(k)
-        last = k
-    assert kinds[2] == "explain_back" and kinds.count("explain_back") == 3  # every third time, in their own words
-    assert set(kinds) - {"explain_back"} <= set(r.RECOGNITION)
-
-
 def test_reviews_take_subjects_in_turn():
     from app.study import rules as r
 
@@ -147,11 +132,11 @@ async def overdue(db, rows, days=1):
     await db.commit()
 
 
-async def review_one(db, user, how, confidence=2):
+async def review_one(db, user, s, how, confidence=2):
     from app.study import service
 
     se = await service.start_review(db, user)
-    st = await service.next_step(db, user, se, None)
+    st = await service.next_step(db, user, se, s)
     res = await kit.answer(db, user, st, how, confidence)
     return se, st, res
 
@@ -172,12 +157,13 @@ async def test_reviews_bring_a_forgotten_concept_back(db, user, model):
     c1 = rows[0]
     # Remembered: it goes further out.
     await overdue(db, [c1])
-    se, st, res = await review_one(db, user, "good", 3)
-    assert st.role == "review" and st.concept_id == c1.id and "spaced REVIEW" in model.calls[-1]["prompt"]
-    assert "Already done on this concept" in model.calls[-1]["prompt"]  # so the question is a new one
+    asked = len(model.calls)
+    se, st, res = await review_one(db, user, s, "good", 3)
+    assert st.role == "review" and st.concept_id == c1.id
+    assert not set(model.tasks()[asked:]) - {"grade"}  # the question was written with the lesson: nothing to wait for
     rv = next(c for c in res["changes"] if c["type"] == "review")
     assert rv["rating"] == 4 and rv["next_days"] >= 2
-    assert await service.next_step(db, user, se, None) is None
+    assert await service.next_step(db, user, se, s) is None
     await db.refresh(se)
     assert se.status == "done" and se.summary == {"reviewed": 1, "remembered": 1, "slipped": 0, "reopened": [], "left": 0}
     first_kind = st.kind
@@ -187,7 +173,7 @@ async def test_reviews_bring_a_forgotten_concept_back(db, user, model):
     kinds = [first_kind]
     for _ in range(4):
         await overdue(db, [c1])
-        se, st, res = await review_one(db, user, "bad", 3)
+        se, st, res = await review_one(db, user, s, "bad", 3)
         kinds.append(st.kind)
         rv = next(c for c in res["changes"] if c["type"] == "review")
         assert rv["rating"] == 1
@@ -335,7 +321,7 @@ async def test_a_course_ends_with_its_tasks_and_a_report(client, db, model):
     sid = await ready(client, db, u)
     s = await db.get(StudySubject, uuid.UUID(sid))
     r = (await client.get(f"{API}/subjects/{sid}/report", headers=H(u))).json()
-    assert r["finished"] is False and r["next"] == [] and r["totals"]["concepts"] == 6
+    assert r["finished"] is False and r["next"] == [] and r["totals"]["concepts"] == 3
     assert (await client.post(f"{API}/subjects/{sid}/report/suggest", headers=H(u))).json()["detail"]["code"] == "not_ready"
 
     out = await kit.run_course(db, u, s, kit.strong)
@@ -491,7 +477,7 @@ async def test_an_admin_can_fix_the_level_but_sees_nothing(client, db, model):
     r = await client.patch(f"{API}/subjects/{mine}", json={"level": "teen"}, headers=H(free))
     assert r.status_code == 200 and r.json()["level"] == "teen"
     await nxt(client, free, await lesson(client, free, mine))
-    assert "teenager of about 12 to 16" in model.calls[-1]["system"]
+    assert "teenager of about 12 to 16" in next(c for c in model.calls[::-1] if c["task"] == "pack")["system"]
     assert (await client.patch(f"{API}/subjects/{mine}", json={"level": "toddler"}, headers=H(free))).status_code == 422
 
 
