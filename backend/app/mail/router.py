@@ -34,7 +34,7 @@ from app.database import get_db
 from app.net.internal_hosts import may_reach_private_network
 from app.net.safe_fetch import safe_fetch
 
-from . import apps, compose, drafts, facts, imap, lists, parse, rules, search, sorting
+from . import apps, compose, drafts, facts, imap, lists, names, parse, rules, search, sorting
 from .models import MailAccount, MailDraft, MailDraftFile, MailFolder, MailLabel, MailMessage, MailOp, MailOutbox, MailRule, MailSnooze, MailThreadLabel
 
 router = APIRouter()
@@ -96,9 +96,9 @@ def _with_sources(answer: str, read: list[MailMessage]) -> tuple[str, list[dict[
 # ---- accounts
 
 
-def _account_out(a: MailAccount) -> dict[str, Any]:
+def _account_out(a: MailAccount, short: str) -> dict[str, Any]:
     return {
-        "id": str(a.id), "email": a.email, "display_name": a.display_name, "color": a.color, "provider": a.provider,
+        "id": str(a.id), "email": a.email, "name": a.name, "short": short, "display_name": a.display_name, "color": a.color, "provider": a.provider,
         "signature": a.signature, "notify_about": a.notify_about, "status": a.status, "status_detail": a.status_detail, "pinned": bool(a.cert_pin),
         "last_sync_at": a.last_sync_at.isoformat() if a.last_sync_at else None,
     }
@@ -109,6 +109,10 @@ async def _mine(db: AsyncSession, user: User, account_id: uuid.UUID) -> MailAcco
     if account is None or account.user_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Account not found.")
     return account
+
+
+async def _short_names(db: AsyncSession, user_id: uuid.UUID) -> dict[uuid.UUID, str]:
+    return names.short_names((await db.execute(select(MailAccount.id, MailAccount.email, MailAccount.name).where(MailAccount.user_id == user_id).order_by(MailAccount.position))).all())
 
 
 async def _my_account_ids(db: AsyncSession, user: User) -> list[uuid.UUID]:
@@ -187,10 +191,12 @@ async def add_account(body: AccountBody, db: AsyncSession = Depends(get_db), use
     )
     db.add(account)
     await db.commit()
-    return _account_out(account)
+    return _account_out(account, (await _short_names(db, user.id))[account.id])
 
 
 class AccountPatch(BaseModel):
+    # Its short name here; empty: the one made from its address.
+    name: str | None = Field(default=None, max_length=names.MOST)
     display_name: str | None = Field(default=None, max_length=120)
     color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     signature: str | None = Field(default=None, max_length=10_000)
@@ -201,6 +207,11 @@ class AccountPatch(BaseModel):
 @router.patch("/accounts/{account_id}")
 async def edit_account(account_id: uuid.UUID, body: AccountPatch, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
     account = await _mine(db, user, account_id)
+    if body.name is not None:
+        body.name = names.clean(body.name)
+        taken = body.name and await db.scalar(select(MailAccount.id).where(MailAccount.user_id == user.id, MailAccount.id != account_id, func.lower(MailAccount.name) == body.name.lower()).limit(1))
+        if taken:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail=f"Another mailbox is already called {body.name}.")
     for key, value in body.model_dump(exclude_none=True, exclude={"password"}).items():
         setattr(account, key, value)
     if body.password:
@@ -213,7 +224,7 @@ async def edit_account(account_id: uuid.UUID, body: AccountPatch, db: AsyncSessi
         account.secret_encrypted = encrypt_secret(body.password)
         account.status, account.status_detail = "syncing", ""
     await db.commit()
-    return _account_out(account)
+    return _account_out(account, (await _short_names(db, user.id))[account.id])
 
 
 @router.delete("/accounts/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -257,6 +268,7 @@ async def _subject_of(db: AsyncSession, item_id: uuid.UUID) -> str:
 async def overview(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
     accounts = (await db.execute(select(MailAccount).where(MailAccount.user_id == user.id).order_by(MailAccount.position))).scalars().all()
     ids = [a.id for a in accounts]
+    short = names.short_names(accounts)
     folders = (await db.execute(select(MailFolder).where(MailFolder.account_id.in_(ids)).order_by(MailFolder.name))).scalars().all() if ids else []
     unread: dict[uuid.UUID, int] = {}
     if ids:
@@ -272,7 +284,7 @@ async def overview(db: AsyncSession = Depends(get_db), user: User = Depends(get_
     going = (await db.execute(select(*columns).where(MailOutbox.user_id == user.id, MailOutbox.status.in_(("waiting", "sending"))).order_by(MailOutbox.later, MailOutbox.send_at).limit(20))).all() if ids else []
     subjects = {item.id: item.subject or await _subject_of(db, item.id) for item in [*failed, *going]}
     return {
-        "accounts": [_account_out(a) for a in accounts],
+        "accounts": [_account_out(a, short[a.id]) for a in accounts],
         "labels": await _labels_out(db, user, ids),
         "sorting": bool((user.settings or {}).get("mail_triage")),
         **(await _badges(db, ids) if ids else {"needs_reply": 0, "owed": 0, "later": 0, "drafts": 0}),

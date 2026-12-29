@@ -27,7 +27,7 @@ export function Mailboxes({ accounts, onAdd, onEdit }: { accounts: MailAccount[]
       {accounts.map((a) => (
         <button key={a.id} type="button" onClick={() => onEdit(a)}>
           <i aria-hidden style={{ background: a.color }} />
-          <span><b>{a.email}</b>{a.status === "error" && <small>{a.status_detail || "This mailbox needs a look."}</small>}</span>
+          <span><b>{accounts.length > 1 || a.name ? a.short : a.email}</b>{(accounts.length > 1 || a.name) && a.short !== a.email && <small className="truncate">{a.email}</small>}{a.status === "error" && <small>{a.status_detail || "This mailbox needs a look."}</small>}</span>
           {a.status === "error" ? <AlertCircle size={18} className="text-[var(--danger-ink)]" aria-label="Has a problem" /> : <Pencil size={16} aria-hidden />}
         </button>
       ))}

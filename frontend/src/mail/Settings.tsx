@@ -99,6 +99,7 @@ export function MailSettingsSheet({ phone, accounts, onAdd, onEdit, onClose }: {
 /** One mailbox: how you appear, a new password when it changes, and taking it out of Promptly. */
 export function EditMailboxSheet({ account, onClose, onRemoved }: { account: MailAccount; onClose: () => void; onRemoved: (id: string) => void }) {
   const qc = useQueryClient();
+  const [short, setShort] = useState(account.name);
   const [name, setName] = useState(account.display_name);
   const [colour, setColour] = useState(account.color);
   const [signature, setSignature] = useState(account.signature);
@@ -106,7 +107,7 @@ export function EditMailboxSheet({ account, onClose, onRemoved }: { account: Mai
   const [password, setPassword] = useState("");
   const wrong = account.status === "error";
   const save = useMutation({
-    mutationFn: () => mailApi.editAccount(account.id, { display_name: name, color: colour, signature, notify_about: about, ...(password ? { password } : {}) }),
+    mutationFn: () => mailApi.editAccount(account.id, { name: short.trim(), display_name: name, color: colour, signature, notify_about: about, ...(password ? { password } : {}) }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["mail-overview"] });
       onClose();
@@ -144,6 +145,7 @@ export function EditMailboxSheet({ account, onClose, onRemoved }: { account: Mai
         {wrong && account.status_detail && <p className="rounded-xl bg-[var(--danger-soft)] p-3 text-sm">{account.status_detail}</p>}
         {/* First, when the mailbox has stopped letting us in: it's what you came here for. */}
         {wrong && field}
+        <Field label="What you call it here"><TextInput value={short} onChange={(e) => setShort(e.target.value)} maxLength={20} placeholder={account.name ? "Work" : account.short} autoComplete="off" /></Field>
         <Field label="Your name, as people will see it"><TextInput value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /></Field>
         <Field label="Under your emails"><TextArea value={signature} onChange={(e) => setSignature(e.target.value)} rows={3} maxLength={10_000} /></Field>
         <div className="grid gap-1.5"><span className="ui-small font-medium">Colour</span><Colours value={colour} onChange={setColour} /></div>

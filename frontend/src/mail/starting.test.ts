@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import type { ServerDraft } from "./api";
 import { pastHello, subjectOf } from "./api";
-import { boxName } from "./places";
 import { addresses, answersOf, asParagraphs, fromServer, nudge } from "./starting";
 
 const draft = { id: "d", account_id: "a", reply_to: "m", forward_of: null, to: "kate@example.org", cc: "", bcc: "", subject: "Re: Hi", html: "<p>Hi</p>", thread_key: "t", from_alias: "" } as unknown as ServerDraft;
@@ -35,15 +34,5 @@ describe("in the list", () => {
     expect(pastHello("Hello, We have just moved")).toBe("We have just moved");
     expect(pastHello("Hi there")).toBe("Hi there");
     expect(pastHello("History is fun, they say")).toBe("History is fun, they say");
-  });
-});
-
-describe("a mailbox's short name", () => {
-  const box = (id: string, email: string) => ({ id, email });
-  it("is where it lives, and who when two live in one place", () => {
-    const [home, work, two] = [box("1", "kate@gmail.com"), box("2", "hello@leegardens.example"), box("3", "kate.lee@gmail.com")];
-    expect(boxName(home, [home, work])).toBe("Gmail");
-    expect(boxName(work, [home, work])).toBe("Leegardens");
-    expect([boxName(home, [home, two]), boxName(two, [home, two])]).toEqual(["kate", "kate.lee"]);
   });
 });

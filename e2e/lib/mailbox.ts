@@ -89,7 +89,7 @@ export async function fakeMail(page: Page, given: Partial<FakeMail>) {
 
     if (path === "/overview") {
       return json({
-        accounts: [{ id: ACCOUNT, email: ME.addr, display_name: "Me", color: "#4F7FE0", provider: "imap", signature: "", notify_about: "people", status: "ok", status_detail: "", last_sync_at: "2026-11-05T01:00:00+00:00", pinned: false }],
+        accounts: [{ id: ACCOUNT, email: ME.addr, name: "", short: "Example", display_name: "Me", color: "#4F7FE0", provider: "imap", signature: "", notify_about: "people", status: "ok", status_detail: "", last_sync_at: "2026-11-05T01:00:00+00:00", pinned: false }],
         folders: [], labels: given.labels ?? [], sorting: false, needs_reply: 0, owed: state.rows.filter((x) => x.place === "owed").length, later: 0, drafts: state.drafts.size, failed: [], outgoing: [], ...given.overview,
       });
     }
