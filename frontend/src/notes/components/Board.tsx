@@ -382,7 +382,7 @@ function DrawerRow({ drawer: d, current, onOpen }: { drawer: Drawer; current: bo
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[17px] font-semibold md:text-[16px]">{d.name}</span>
-        <span className="note-muted block truncate text-[14px]">{d.notes.length ? d.notes.slice(0, 4).map((n) => displayTitle(n)).join(", ") : "All of it is on the board"}</span>
+        <span className="note-muted block truncate text-[14px]">{d.notes.length ? d.notes.slice(0, 4).map((n) => displayTitle(n).replace(/[.,;:!]+$/, "")).join(", ") : "All of it is on the board"}</span>
       </span>
       {d.notes.length > 0 && <span className="note-muted text-[15px] tabular-nums">{d.notes.length}</span>}
     </button>

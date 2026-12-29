@@ -49,7 +49,7 @@ test.describe("notes: across Promptly", () => {
     // Today: the Notes card, a list with how much is left.
     await page.goto("/today");
     await ready(page);
-    const today = page.locator("section").filter({ has: page.getByRole("heading", { name: "Notes", exact: true }) });
+    const today = page.getByRole("region", { name: "Notes", exact: true });
     await expect(today).toBeVisible({ timeout: 20_000 });
     await expect(today.getByRole("link", { name: new RegExp(picnic) })).toContainText("2 left");
     await expect(today.getByRole("link", { name: new RegExp(gate) })).toContainText("then the side door");
@@ -116,7 +116,7 @@ test.describe("notes: across Promptly", () => {
     await expect(line(dlg, `Oat milk ${stamp}`)).toBeVisible();
   });
 
-  test("AI tidy with Undo, a day into the calendar, Make tasks, Make a copy", async ({ alice: page }) => {
+  test("AI tidies the words, with Undo", async ({ alice: page }) => {
     test.setTimeout(240_000);
     const auth = await notesReady(page);
 
@@ -124,7 +124,7 @@ test.describe("notes: across Promptly", () => {
     const title = `Plumber ${stamp}`;
     const words = "um so the plumber comes tuesday at ten";
     const id = await newNote(page, auth, { title, text: words });
-    let dlg = await openNote(page, id, title);
+    const dlg = await openNote(page, id, title);
     await more(page, dlg, "With AI…", "Tidy up the words");
     const sheet = page.getByRole("dialog", { name: "Tidy up" });
     await expect(sheet.getByLabel("Tidied note")).toContainText("The plumber comes tuesday at ten.", { timeout: 30_000 });
@@ -137,11 +137,16 @@ test.describe("notes: across Promptly", () => {
     await page.getByRole("button", { name: "Undo" }).click();
     await expect.poll(async () => (await serverNote(page, auth, id)).body_text, { timeout: 20_000 }).toBe(words);
     await expect(dlg.getByRole("textbox", { name: "Note text" })).toContainText(words);
+  });
+
+  test("a day into the calendar, Make tasks, Make a copy", async ({ alice: page }) => {
+    test.setTimeout(240_000);
+    const auth = await notesReady(page);
 
     // A day in a note, found without a model: into the calendar, and out again.
     const recital = `Recital ${stamp}`;
     const rid = await newNote(page, auth, { title: recital, text: "Doors open on 21 January at 6pm, 12 Smith Street, Baringa" });
-    dlg = await openNote(page, rid, recital);
+    let dlg = await openNote(page, rid, recital);
     const found = dlg.getByRole("region", { name: "What you can do with this note" });
     await expect(found.getByText("12 Smith Street, Baringa")).toBeVisible();
     await page.screenshot({ path: shots("event") });
