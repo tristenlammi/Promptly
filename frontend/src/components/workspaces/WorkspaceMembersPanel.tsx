@@ -354,8 +354,8 @@ function ReadOnlyRoster({
                 className={cn(
                   "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider",
                   role === "Owner"
-                    ? "bg-[var(--accent)]/15 text-[var(--accent-text)]"
-                    : "bg-[var(--border)]/40 text-[var(--text-muted)]"
+                    ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
+                    : "bg-[color-mix(in_srgb,var(--border)_40%,transparent)] text-[var(--text-muted)]"
                 )}
               >
                 {role}

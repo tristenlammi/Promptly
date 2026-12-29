@@ -278,7 +278,7 @@ export function SheetAiPanel({
       }}
       className={cn(
         "rounded-md px-2 py-1 text-xs",
-        mode === m ? "bg-[var(--accent)]/10 font-medium text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"
+        mode === m ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] font-medium text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"
       )}
     >
       {label}

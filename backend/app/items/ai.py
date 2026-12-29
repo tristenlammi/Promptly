@@ -385,6 +385,23 @@ def _thread_key(user: User) -> str:
     return f"ai:{user.id}"
 
 
+# What a turn changed, kept with it so Undo can take out just that. A change
+# bigger than this isn't kept, and can only be undone while it's the latest.
+_MADE_MAX = 60_000
+
+
+def _undo_note(version: Any, doc: Any) -> dict[str, Any]:
+    from .jsonpatch import diff
+
+    if version is None:
+        return {}
+    note: dict[str, Any] = {"rev": doc.revision}
+    made = diff(version.data, doc.data)
+    if len(json.dumps(made, ensure_ascii=False, default=str)) <= _MADE_MAX:
+        note["made"] = made
+    return note
+
+
 async def load_thread(db: AsyncSession, file_id: uuid.UUID, user: User) -> list[dict]:
     raw = await service.get_state(db, file_id, _thread_key(user))
     return raw if isinstance(raw, list) else []
@@ -402,7 +419,8 @@ async def get_thread(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), use
         if live is not None and not live.done
         else None
     )
-    return {"turns": await load_thread(db, file_id, user), "running": running}
+    turns = [{k: v for k, v in t.items() if k not in ("made", "rev")} for t in await load_thread(db, file_id, user)]
+    return {"turns": turns, "running": running}
 
 
 @router.delete("/{file_id}/ai")
@@ -854,6 +872,7 @@ async def run_turn(
     # ---- commit what it changed (once), replaying on a newer state if needed
     changed = bool(writes)
     version_id = None
+    undo: dict[str, Any] = {}
     done: dict[str, Any] = {"type": "done", "changed": False, "revision": doc.revision, "version_id": None}
     if changed and can_edit:
         try:
@@ -866,19 +885,20 @@ async def run_turn(
                 db, user, row, doc, target, base_revision=None, source="ai", keep_version=True, version_label=label
             )
             version_id = str(version.id) if version is not None else None
+            undo = _undo_note(version, doc)
             await db.commit()
             done = {"type": "done", "changed": True, "revision": doc.revision, "version_id": version_id, "data": doc.data}
         except (service.ItemError, service.ItemNotFound) as e:
             await db.rollback()
             yield {"type": "error", "message": f"Couldn't save the changes: {e}"}
-            changed = False
+            changed, version_id, undo = False, None, {}
 
     now = datetime.now(timezone.utc).isoformat()
     thread = await load_thread(db, file_id, user)
     mark = {"cid": client_id} if client_id else {}
     thread.append({"role": "user", "content": said, "at": now, **mark})
     thread.append(
-        {"role": "assistant", "content": answer, "actions": actions_log, "version_id": version_id, "at": now, **mark}
+        {"role": "assistant", "content": answer, "actions": actions_log, "version_id": version_id, "at": now, **undo, **mark}
     )
     await service.set_state(db, file_id, _thread_key(user), thread[-THREAD_TURNS:])
     await db.commit()

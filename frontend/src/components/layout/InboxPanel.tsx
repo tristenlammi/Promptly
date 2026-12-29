@@ -153,7 +153,7 @@ export function InboxPanel({
                             {n.body}
                           </span>
                         )}
-                        <span className="mt-0.5 block text-[11px] text-[var(--text-muted)]/70">
+                        <span className="mt-0.5 block text-[11px] text-[var(--text-muted)]">
                           {relativeTime(n.created_at)}
                         </span>
                       </span>

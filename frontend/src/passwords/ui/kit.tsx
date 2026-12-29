@@ -44,7 +44,7 @@ export function Button({ kind = "plain", small, className = "", ...rest }: BtnPr
   const looks = {
     primary: "bg-[var(--accent-strong)] text-white hover:bg-[var(--accent-strong-hover)] border-transparent",
     plain: "bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-1)] border-[var(--border)]",
-    danger: "bg-[var(--surface)] text-[var(--danger)] hover:bg-[var(--surface-1)] border-[var(--danger)]/40",
+    danger: "bg-[var(--surface)] text-[var(--danger)] hover:bg-[var(--surface-1)] border-[color-mix(in_srgb,var(--danger)_40%,transparent)]",
     ghost: "bg-transparent text-[var(--text)] hover:bg-[var(--surface-1)] border-transparent",
   }[kind];
   return (
@@ -87,8 +87,8 @@ export function Label({ text, children, hint }: { text: string; children: ReactN
 export function Callout({ kind = "info", children }: { kind?: "info" | "warn" | "danger"; children: ReactNode }) {
   const c = {
     info: "border-[var(--border)] bg-[var(--surface-1)] text-[var(--text)]",
-    warn: "border-[var(--warning)]/50 bg-[var(--warning)]/10 text-[var(--text)]",
-    danger: "border-[var(--danger)]/50 bg-[var(--danger)]/10 text-[var(--text)]",
+    warn: "border-[color-mix(in_srgb,var(--warning)_50%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] text-[var(--text)]",
+    danger: "border-[color-mix(in_srgb,var(--danger)_50%,transparent)] bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] text-[var(--text)]",
   }[kind];
   return <div className={`rounded-lg border px-3 py-2 text-sm ${c}`}>{children}</div>;
 }

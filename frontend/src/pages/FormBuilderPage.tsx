@@ -332,7 +332,7 @@ type Tab = "questions" | "responses" | "settings";
 function QuizBadge({ def }: { def: FormDefinition }) {
   const total = def.items.filter((i) => !i.deleted && keySet(i)).reduce((n, i) => n + itemPoints(i), 0);
   return (
-    <span className="hidden shrink-0 items-center gap-1 rounded-full bg-[var(--accent)]/10 px-2.5 py-1 text-xs font-medium text-[var(--accent-text)] sm:inline-flex" data-testid="quiz-badge">
+    <span className="hidden shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2.5 py-1 text-xs font-medium text-[var(--accent-text)] sm:inline-flex" data-testid="quiz-badge">
       <Award className="h-3.5 w-3.5" aria-hidden="true" /> Quiz · {total} {total === 1 ? "point" : "points"}
     </span>
   );
@@ -535,7 +535,7 @@ function BuilderActions({
       )}
       <button
         type="button"
-        className={cn(iconBtnCls, previewOpen && !isPhone && "bg-[var(--accent)]/10 text-[var(--accent-text)]")}
+        className={cn(iconBtnCls, previewOpen && !isPhone && "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]")}
         aria-pressed={isPhone ? undefined : previewOpen}
         onClick={onPreview}
         title="Preview"

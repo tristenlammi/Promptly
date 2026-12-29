@@ -470,7 +470,7 @@ function Main({ platform, vault, preview, typed, onLock }: { typed: { current: s
         <a href={platform.kind === "web" ? "/" : "#/all"} className="flex items-center gap-2 font-semibold text-[var(--text)]">
           <img src="/item-icons/passwords-192.png" alt="" className="h-6 w-6 rounded-md" /> Passwords
         </a>
-        {preview && <span data-testid="preview-badge" className="rounded bg-[var(--warning)]/20 px-1.5 py-0.5 text-[10px] font-medium text-[var(--text)]">Preview</span>}
+        {preview && <span data-testid="preview-badge" className="rounded bg-[color-mix(in_srgb,var(--warning)_20%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text)]">Preview</span>}
       </div>
       {SECTIONS.map((s) => (
         <NavRow key={s.id} active={route === s.id} icon={s.icon} label={s.label} onClick={() => go(s.id)} />
@@ -568,12 +568,12 @@ function Main({ platform, vault, preview, typed, onLock }: { typed: { current: s
             <PromptlyMenuSlot />
             <IconButton label="Menu" onClick={() => setDrawer(true)}><Menu className="h-5 w-5" /></IconButton>
             <span className="font-semibold text-[var(--text)]">Passwords</span>
-            {preview && <span className="rounded bg-[var(--warning)]/20 px-1.5 py-0.5 text-[10px] font-medium text-[var(--text)]">Preview</span>}
+            {preview && <span className="rounded bg-[color-mix(in_srgb,var(--warning)_20%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text)]">Preview</span>}
             <div className="ml-auto">
               <IconButton label="Search" onClick={() => setPalette(true)}><Search className="h-5 w-5" /></IconButton>
             </div>
           </header>
-          {offline && <div className="bg-[var(--warning)]/15 px-3 py-1 text-xs text-[var(--text)]">Working offline. Your changes will sync when the server's back.</div>}
+          {offline && <div className="bg-[color-mix(in_srgb,var(--warning)_15%,transparent)] px-3 py-1 text-xs text-[var(--text)]">Working offline. Your changes will sync when the server's back.</div>}
           {rollback && <Callout kind="danger">The server is showing an older copy of a vault than this device has seen. That can mean a restored backup, or something worse. Nothing was overwritten here.</Callout>}
           <div className="min-h-0 flex-1 overflow-auto p-3 md:p-4">
             <Suspense fallback={<Spinner label="Loading…" />}>{content}</Suspense>

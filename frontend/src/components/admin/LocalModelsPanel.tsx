@@ -167,7 +167,7 @@ function HardwareCard({
   return (
     <div className="rounded-card border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
       <div className="flex items-start gap-3">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)]/15 text-[var(--accent-text)]">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]">
           {probe.has_nvidia ? (
             <HardDrive className="h-4 w-4" />
           ) : (
@@ -305,7 +305,7 @@ function PullByNameForm({
       className="rounded-card border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
     >
       <div className="flex items-start gap-2">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)]/10 text-[var(--accent-text)]">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]">
           <Download className="h-4 w-4" />
         </div>
         <div className="min-w-0 flex-1">

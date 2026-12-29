@@ -328,7 +328,7 @@ export function WorkspaceDiscussionPane({
             </div>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
-              <MessagesSquare className="h-6 w-6 text-[var(--text-muted)]/60" />
+              <MessagesSquare className="h-6 w-6 text-[var(--text-muted)]" />
               <p className="text-sm text-[var(--text-muted)]">
                 {(threads.data ?? []).length === 0
                   ? canEdit

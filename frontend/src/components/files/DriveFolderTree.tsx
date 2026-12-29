@@ -218,7 +218,7 @@ export function DriveFolderTree({
         className={cn(
           "flex items-center gap-2 rounded-md px-2 py-1.5 text-left transition",
           currentFolderId === null
-            ? "bg-[var(--accent)]/10 font-medium text-[var(--text)]"
+            ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] font-medium text-[var(--text)]"
             : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
         )}
       >
@@ -319,7 +319,7 @@ function TreeRow({
       <div
         className={cn(
           "group flex items-center rounded-md transition",
-          active ? "bg-[var(--accent)]/10" : "hover:bg-[var(--hover)]"
+          active ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)]" : "hover:bg-[var(--hover)]"
         )}
         style={{ paddingLeft: 2 + node.depth * 14 }}
       >

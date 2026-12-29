@@ -2687,7 +2687,7 @@ function BacklinksPanel({
             key={b.id}
             type="button"
             onClick={() => onOpenItem(b)}
-            className="inline-flex max-w-xs items-center gap-1.5 truncate rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] transition hover:bg-[var(--accent)]/10"
+            className="inline-flex max-w-xs items-center gap-1.5 truncate rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] transition hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
             title={b.title || "Untitled"}
           >
             <FileText className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
@@ -2803,7 +2803,7 @@ function MobileHomeTabs({
           className={cn(
             "rounded-full px-3 py-1 text-xs font-medium",
             tab === t
-              ? "bg-[var(--accent)]/15 text-[var(--accent-text)]"
+              ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
               : "text-[var(--text-muted)]"
           )}
         >

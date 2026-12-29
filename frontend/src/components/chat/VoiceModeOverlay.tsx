@@ -498,7 +498,7 @@ export function VoiceModeOverlay({
   const shownReply = thinking ? streamingContent : replyText;
 
   return createPortal(
-    <div className="fixed inset-0 z-[120] flex flex-col bg-[var(--bg)]/95 backdrop-blur-md">
+    <div className="fixed inset-0 z-[120] flex flex-col bg-[color-mix(in_srgb,var(--bg)_95%,transparent)] backdrop-blur-md">
       {/* Header */}
       <div className="flex shrink-0 items-center justify-between px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-medium text-[var(--text-muted)]">
@@ -581,7 +581,7 @@ export function VoiceModeOverlay({
           {phase === "listening" && (
             <div
               ref={levelRingRef}
-              className="absolute -inset-1.5 rounded-full bg-[var(--accent)]/25"
+              className="absolute -inset-1.5 rounded-full bg-[color-mix(in_srgb,var(--text)_13%,transparent)]"
               style={{ transform: "scale(1)", opacity: 0.18 }}
             />
           )}

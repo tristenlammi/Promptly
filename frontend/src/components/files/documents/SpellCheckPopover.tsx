@@ -110,7 +110,7 @@ export function SpellCheckPopover({
             key={s}
             type="button"
             onClick={() => replace(s)}
-            className="block w-full px-3 py-1.5 text-left text-sm text-[var(--text)] transition hover:bg-[var(--accent)]/10"
+            className="block w-full px-3 py-1.5 text-left text-sm text-[var(--text)] transition hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
           >
             {s}
           </button>

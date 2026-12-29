@@ -427,7 +427,7 @@ function Captions({
         <div key={x.key} className="flex flex-col gap-1.5">
           {x.you && (
             <p
-              className={cn("text-sm", x.youFinal ? "text-[var(--text-muted)]" : "italic text-[var(--text-muted)]/80")}
+              className={cn("text-sm", x.youFinal ? "text-[var(--text-muted)]" : "italic text-[var(--text-muted)]")}
               data-caption="you"
             >
               {x.typed && <Keyboard className="mr-1 inline h-3 w-3 align-[-1px] opacity-60" aria-label="Typed" />}
@@ -458,7 +458,7 @@ function ReplyCaption({ x }: { x: Exchange }) {
   return (
     <p className="text-base leading-relaxed" data-caption="reply">
       <span className="text-[var(--text)]">{x.reply.slice(0, cut)}</span>
-      <span className="text-[var(--text-muted)]/70">{x.reply.slice(cut)}</span>
+      <span className="text-[var(--text-muted)]">{x.reply.slice(cut)}</span>
     </p>
   );
 }
@@ -537,7 +537,7 @@ function Orb({ s }: { s: TalkUi }) {
     >
       {listening && (s.turnMode === "hands_free" || s.talking) && (
         <>
-          <div ref={haloRef} className="absolute -inset-1.5 rounded-full bg-[var(--accent)]/25" style={{ opacity: 0.15 }} />
+          <div ref={haloRef} className="absolute -inset-1.5 rounded-full bg-[color-mix(in_srgb,var(--text)_13%,transparent)]" style={{ opacity: 0.15 }} />
           <span className="promptly-orb-breathe" />
         </>
       )}
@@ -593,7 +593,7 @@ function AskCard({ ask }: { ask: NonNullable<TalkUi["ask"]> }) {
     <div className="mx-4 mb-3 rounded-card border border-[var(--highlight)] bg-[var(--surface)] p-3" role="group" aria-label="Waiting for a yes">
       <p className="text-sm font-medium text-[var(--text)]">{ask.question}</p>
       <div className="mt-1 h-1 overflow-hidden rounded-full bg-[var(--hover)]" aria-hidden>
-        <div className="h-full bg-[var(--accent)]/60 transition-[width] duration-200" style={{ width: `${frac * 100}%` }} />
+        <div className="h-full bg-[color-mix(in_srgb,var(--text)_30%,transparent)] transition-[width] duration-200" style={{ width: `${frac * 100}%` }} />
       </div>
       <div className="mt-3 flex gap-2">
         <button

@@ -137,12 +137,12 @@ export function VoicePanel() {
                     )}
                     <span className="font-medium">{voice.name}</span>
                     {voice.id === DEFAULT_VOICE_ID && (
-                      <span className="rounded-full bg-[var(--text-muted)]/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                      <span className="rounded-full bg-[color-mix(in_srgb,var(--text-muted)_15%,transparent)] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                         Default
                       </span>
                     )}
                     {voice.calm && (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--accent)]/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[var(--accent-text)]">
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[var(--accent-text)]">
                         <Sparkle className="h-2.5 w-2.5" />
                         Calm
                       </span>

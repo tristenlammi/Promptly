@@ -60,7 +60,7 @@ interface Tint {
 const NEUTRAL: Tint = {
   Icon: FileIcon,
   text: "text-[var(--text-muted)]",
-  tile: "bg-[var(--text-muted)]/10",
+  tile: "bg-[color-mix(in_srgb,var(--text-muted)_10%,transparent)]",
 };
 
 /** Public accessor for a file's kind colours — lets grid cards tint their

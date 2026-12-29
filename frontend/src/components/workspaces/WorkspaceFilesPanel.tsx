@@ -286,7 +286,7 @@ function FileStatus({
 }) {
   if (status === "embedding") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--border)]/40 px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--border)_40%,transparent)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
         <Loader2 className="h-2.5 w-2.5 animate-spin" />
         indexing
       </span>
@@ -294,7 +294,7 @@ function FileStatus({
   }
   if (status === "ready") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent)]/10 px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]">
         <Zap className="h-2.5 w-2.5" />
         searchable
       </span>

@@ -757,7 +757,7 @@ export function MailApp() {
     return (
       <div className="relative flex h-full flex-col items-center justify-center gap-3 bg-[var(--bg,transparent)] px-6 text-center">
         {isMobile && showsPromptlyNav("mail") && <PromptlyMenuButton className="absolute left-2 top-2" />}
-        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent)]/15"><Mail className="h-7 w-7 text-[var(--accent-text)]" /></span>
+        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--text)_9%,transparent)]"><Mail className="h-7 w-7 text-[var(--accent-text)]" /></span>
         <h1 className="text-xl font-semibold text-[var(--text)]">All your email, in one calm place</h1>
         <p className="max-w-sm text-sm text-[var(--text-muted)]">Connect any mailbox: Gmail, Proton, Fastmail, your work address. Your mail stays where it is, and you can add as many as you like.</p>
         <button type="button" onClick={() => setAdding(true)} className="mt-2 inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90"><Plus className="h-4 w-4" />Add a mailbox</button>
@@ -913,7 +913,7 @@ export function MailApp() {
     return undefined;
   };
   const CAN_LAND = new Set(["inbox", "snoozed", "archive", "trash"]);
-  const chip = (on: boolean) => `inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs md:h-7 ${on ? "border-transparent bg-[var(--accent)]/15 font-medium text-[var(--text)]" : "border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:bg-[var(--hover)]"}`;
+  const chip = (on: boolean) => `inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs md:h-7 ${on ? "border-transparent bg-[color-mix(in_srgb,var(--text)_9%,transparent)] font-medium text-[var(--text)]" : "border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:bg-[var(--hover)]"}`;
 
   const rail = (
     <nav aria-label="Mail folders" className="flex w-60 shrink-0 flex-col border-r border-[var(--border)] p-3">
@@ -921,7 +921,7 @@ export function MailApp() {
       <div data-mail-rail-scroll className="promptly-scroll flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden px-0.5">
       <button type="button" onClick={() => write(newMessage())} className="mb-3 inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--accent-strong)] text-sm font-medium text-white hover:opacity-90"><Pen className="h-4 w-4" />Compose</button>
       {ROLES.map(({ role, label, icon: Icon }) => (
-        <button key={role} type="button" onClick={() => showRole(role)} onContextMenu={(e) => openPlaceMenu(e, [markAllItem({ role })])} aria-current={!view.label && view.role === role ? "page" : undefined} {...(CAN_LAND.has(role) ? dropTarget(`role:${role}`, role === "snoozed" ? "Snooze" : `Move to ${label}`) : {})} style={dropStyle(`role:${role}`)} className={`flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-[background-color,box-shadow,transform,opacity] duration-150 ease-out ${dragging && !CAN_LAND.has(role) ? "opacity-40 " : ""}${!view.label && view.role === role ? "bg-[var(--accent)]/15 font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}>
+        <button key={role} type="button" onClick={() => showRole(role)} onContextMenu={(e) => openPlaceMenu(e, [markAllItem({ role })])} aria-current={!view.label && view.role === role ? "page" : undefined} {...(CAN_LAND.has(role) ? dropTarget(`role:${role}`, role === "snoozed" ? "Snooze" : `Move to ${label}`) : {})} style={dropStyle(`role:${role}`)} className={`flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-[background-color,box-shadow,transform,opacity] duration-150 ease-out ${dragging && !CAN_LAND.has(role) ? "opacity-40 " : ""}${!view.label && view.role === role ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}>
           <Icon className="h-4 w-4" /><span className="flex-1 text-left">{label}</span>
           {role === "inbox" && unreadInbox > 0 && <span className="text-xs font-medium text-[var(--accent-text)]">{unreadInbox}</span>}
         </button>
@@ -940,7 +940,7 @@ export function MailApp() {
         return (
           <div key={r.path} className="relative shrink-0">
             {l ? (
-              <button type="button" onClick={() => showLabel(l.id)} onContextMenu={(e) => openPlaceMenu(e, [markAllItem({ labels: [l.id, ...(isFolded ? labelsInside(labels, r.path).map((x) => x.id) : [])] }), { label: "Manage labels and rules…", icon: <Settings className={icon} />, onClick: () => setLabelsOpen(true) }])} aria-current={view.label === l.id ? "page" : undefined} aria-label={l.name} title={l.name} {...dropTarget(`label:${l.id}`, `Move to ${l.name}`, l.color)} style={{ ...padding, ...dropStyle(`label:${l.id}`, l.color) }} className={`flex h-8 w-full items-center gap-2.5 rounded-lg text-sm transition-[background-color,box-shadow,transform] duration-150 ease-out ${r.hasChildren ? "pr-8" : "pr-2.5"} ${view.label === l.id ? "bg-[var(--accent)]/15 font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}>
+              <button type="button" onClick={() => showLabel(l.id)} onContextMenu={(e) => openPlaceMenu(e, [markAllItem({ labels: [l.id, ...(isFolded ? labelsInside(labels, r.path).map((x) => x.id) : [])] }), { label: "Manage labels and rules…", icon: <Settings className={icon} />, onClick: () => setLabelsOpen(true) }])} aria-current={view.label === l.id ? "page" : undefined} aria-label={l.name} title={l.name} {...dropTarget(`label:${l.id}`, `Move to ${l.name}`, l.color)} style={{ ...padding, ...dropStyle(`label:${l.id}`, l.color) }} className={`flex h-8 w-full items-center gap-2.5 rounded-lg text-sm transition-[background-color,box-shadow,transform] duration-150 ease-out ${r.hasChildren ? "pr-8" : "pr-2.5"} ${view.label === l.id ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}>
                 <span style={{ backgroundColor: l.color }} className="h-2 w-2 shrink-0 rounded-full" /><span className="min-w-0 flex-1 truncate text-left">{r.name}</span>
                 {count > 0 && <span className="text-xs font-medium text-[var(--accent-text)]">{count}</span>}
               </button>
@@ -994,7 +994,7 @@ export function MailApp() {
         </div>
         {/* A phone has no Ctrl or Shift, so picking several gets a button of its own. */}
         {isMobile && rows.length > 0 && (
-          <button type="button" onClick={() => { if (selectMode) setPicked(NONE); setSelectMode((v) => !v); }} aria-pressed={selectMode} aria-label="Select conversations" title="Select" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${selectMode ? "bg-[var(--accent)]/15 text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}><CheckSquare className="h-5 w-5" /></button>
+          <button type="button" onClick={() => { if (selectMode) setPicked(NONE); setSelectMode((v) => !v); }} aria-pressed={selectMode} aria-label="Select conversations" title="Select" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${selectMode ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}><CheckSquare className="h-5 w-5" /></button>
         )}
       </div>
       {search && (
@@ -1025,9 +1025,9 @@ export function MailApp() {
           ))}
         </div>
       )}
-      {problem && <p className="mx-3 mb-2 rounded-lg bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--text)]"><strong>{problem.email}:</strong> {problem.status_detail} <button type="button" onClick={() => setEditing(problem)} className="font-medium text-[var(--accent-text)] underline">Update password</button></p>}
+      {problem && <p className="mx-3 mb-2 rounded-lg bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-3 py-2 text-xs text-[var(--text)]"><strong>{problem.email}:</strong> {problem.status_detail} <button type="button" onClick={() => setEditing(problem)} className="font-medium text-[var(--accent-text)] underline">Update password</button></p>}
       {(overview?.failed ?? []).map((f) => (
-        <div key={f.id} role="alert" className="mx-3 mb-2 rounded-lg bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--text)]">
+        <div key={f.id} role="alert" className="mx-3 mb-2 rounded-lg bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-3 py-2 text-xs text-[var(--text)]">
           <p><strong>{f.subject || "(No subject)"}:</strong> {f.error}</p>
           <div className="mt-1 flex gap-3 font-medium">
             <button type="button" onClick={() => void mailApi.retrySend(f.id).then(refresh)} className="text-[var(--accent-text)]">Try again</button>
@@ -1040,8 +1040,8 @@ export function MailApp() {
       ))}
       {overview?.sorting && !view.label && view.role === "inbox" && !search && (
         <div className="flex gap-1.5 px-3 pb-2">
-          <button type="button" aria-pressed={!view.needsReply} onClick={() => setView((v) => ({ ...v, needsReply: false }))} className={`h-10 rounded-full px-3 text-xs md:h-7 ${!view.needsReply ? "bg-[var(--accent)]/15 font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}>Everything</button>
-          <button type="button" aria-pressed={!!view.needsReply} onClick={() => setView((v) => ({ ...v, needsReply: true }))} className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-xs md:h-7 ${view.needsReply ? "bg-[var(--accent)]/15 font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}>
+          <button type="button" aria-pressed={!view.needsReply} onClick={() => setView((v) => ({ ...v, needsReply: false }))} className={`h-10 rounded-full px-3 text-xs md:h-7 ${!view.needsReply ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}>Everything</button>
+          <button type="button" aria-pressed={!!view.needsReply} onClick={() => setView((v) => ({ ...v, needsReply: true }))} className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-xs md:h-7 ${view.needsReply ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}>
             <Sparkles className="h-3 w-3 text-[var(--accent-text)]" />Needs a reply{(overview.needs_reply ?? 0) > 0 && <span className="font-medium text-[var(--accent-text)]">{overview.needs_reply}</span>}
           </button>
         </div>
@@ -1365,7 +1365,7 @@ function ThreadItem({ row, selected, picked, colour, people, labels, onOpen, onM
         <>
           <span className={`w-44 shrink-0 truncate text-sm ${unread ? "font-bold text-[var(--text)]" : "text-[var(--text-muted)]"}`}>{unread && <span aria-hidden className="mr-1.5 inline-block h-2 w-2 rounded-full bg-[var(--accent)] align-middle" />}{shownName(row.from, people)}{row.count > 1 && <span className="ml-1 font-normal text-[var(--text-muted)]">{row.count}</span>}</span>
           <span className="flex min-w-0 flex-1 items-center gap-2">
-            {row.needs_reply && <span className="shrink-0 rounded-full bg-[var(--accent)]/15 px-1.5 py-px text-xs font-medium text-[var(--accent-text)]">Reply</span>}
+            {row.needs_reply && <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-px text-xs font-medium text-[var(--accent-text)]">Reply</span>}
             <span className="min-w-0 truncate text-sm">
               <span className={unread ? "font-bold text-[var(--text)]" : "text-[var(--text-muted)]"}>{row.subject || "(No subject)"}</span>
               {(row.summary || row.snippet) && <span className="text-[var(--text-muted)]"><span aria-hidden className="mx-1.5">·</span>{row.summary || row.snippet}</span>}
@@ -1386,7 +1386,7 @@ function ThreadItem({ row, selected, picked, colour, people, labels, onOpen, onM
         </span>
         <span className={`block truncate text-sm ${unread ? "font-semibold text-[var(--text)]" : "text-[var(--text-muted)]"}`}>{row.subject || "(No subject)"}</span>
         <span className="flex items-center gap-1.5">
-          {row.needs_reply && <span className="shrink-0 rounded-full bg-[var(--accent)]/15 px-1.5 py-px text-xs font-medium text-[var(--accent-text)]">Reply</span>}
+          {row.needs_reply && <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-px text-xs font-medium text-[var(--accent-text)]">Reply</span>}
           <span className="min-w-0 flex-1 truncate text-xs text-[var(--text-muted)]">{row.summary || row.snippet}</span>
           {labels.slice(0, 2).map((l) => <LabelPill key={l.id} label={l} />)}
           {row.attachments && !hasFiles && <Paperclip className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
@@ -1651,19 +1651,19 @@ function ConversationPane({ open, showBack, panel, labels, mine, prefill, onPref
           <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-sm text-[var(--text)]">
             {data.suggest === "bill" ? <CheckSquare className="h-4 w-4 shrink-0 text-[var(--accent-text)]" /> : <CalendarPlus className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />}
             <span className="min-w-0 flex-1">{data.suggest === "bill" ? "This looks like a bill." : "This looks like a booking or a date to keep."}</span>
-            <button type="button" onClick={() => (data.suggest === "bill" ? onRemind(data.subject) : onAddEvent(data.subject))} className="inline-flex min-h-10 shrink-0 items-center rounded-lg bg-[var(--accent)]/15 px-3 text-xs font-medium text-[var(--accent-text)] md:min-h-8">
+            <button type="button" onClick={() => (data.suggest === "bill" ? onRemind(data.subject) : onAddEvent(data.subject))} className="inline-flex min-h-10 shrink-0 items-center rounded-lg bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-3 text-xs font-medium text-[var(--accent-text)] md:min-h-8">
               {data.suggest === "bill" ? "Remind me to pay it" : "Add to calendar"}
             </button>
             <button type="button" onClick={() => setOfferClosed(true)} aria-label="Not now" className="flex h-10 w-8 shrink-0 items-center justify-center text-[var(--text-muted)] md:h-8"><X className="h-4 w-4" /></button>
           </div>
         )}
         {data.summary && (
-          <p className="flex gap-2 rounded-xl bg-[var(--accent)]/10 px-3 py-2.5 text-sm text-[var(--text)]">
+          <p className="flex gap-2 rounded-xl bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-3 py-2.5 text-sm text-[var(--text)]">
             <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" /><span className="min-w-0">{data.summary}</span>
           </p>
         )}
         {data.snoozed_until && (
-          <p className="flex items-center gap-2 rounded-lg bg-[var(--accent)]/10 px-3 py-2 text-xs text-[var(--text)]">
+          <p className="flex items-center gap-2 rounded-lg bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-3 py-2 text-xs text-[var(--text)]">
             <AlarmClock className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" /><span className="flex-1">Snoozed until {new Date(data.snoozed_until).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}</span>
             <button type="button" onClick={onUnsnooze} className="font-medium text-[var(--accent-text)]">Back to Inbox</button>
           </p>
@@ -1794,7 +1794,7 @@ function NotSent({ outboxId, error }: { outboxId: string; error: string }) {
     }
   };
   return (
-    <div className="mx-3 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--text)]">
+    <div className="mx-3 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-3 py-2 text-xs text-[var(--text)]">
       <span className="min-w-0 flex-1">{error || "This reply couldn't be sent."}</span>
       <button type="button" disabled={busy} onClick={() => void run("retry")} className="font-medium text-[var(--accent-text)] disabled:opacity-60">Try again</button>
       <button type="button" disabled={busy} onClick={() => void run("dismiss")} className="text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-60">Remove</button>
@@ -1815,7 +1815,7 @@ function MessageCard({ message, people, own, startOpen, onReply, onForward, repl
   const failed = outgoing?.status === "failed";
   const name = shownName(message.from, people);
   return (
-    <article className={failed ? "rounded-lg bg-[var(--danger)]/5" : ""}>
+    <article className={failed ? "rounded-lg bg-[color-mix(in_srgb,var(--danger)_5%,transparent)]" : ""}>
       <div className="flex items-center">
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-3 text-left">
           <Avatar person={message.from} people={people} own={own} />
@@ -1911,7 +1911,7 @@ function AskBar({ open, accounts, viewing, compactModel }: { open: Open | null; 
   return (
     <div className="border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2">
       {turns.length > 0 && (
-        <div className="relative mx-auto mb-2 max-w-3xl rounded-xl bg-[var(--accent)]/10 text-sm text-[var(--text)]">
+        <div className="relative mx-auto mb-2 max-w-3xl rounded-xl bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-sm text-[var(--text)]">
           <button type="button" onClick={() => setTurns([])} aria-label="Close this conversation" title="Close" className="absolute right-2 top-2 z-10 rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--hover)]"><X className="h-4 w-4" /></button>
           <div ref={thread} className="promptly-scroll flex max-h-[min(55vh,32rem)] flex-col gap-3 overflow-y-auto p-3 pr-9" aria-live="polite">
             {turns.map((t, i) => (

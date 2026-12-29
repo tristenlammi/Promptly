@@ -1415,7 +1415,7 @@ export function DocumentEditorModal({
                 className={cn(
                   // px-6 matches the ProseMirror content's 24px padding so
                   // the title's left edge lines up with the body text.
-                  "w-full bg-transparent px-6 pb-1 pt-6 text-3xl font-bold tracking-tight text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]/40",
+                  "w-full bg-transparent px-6 pb-1 pt-6 text-3xl font-bold tracking-tight text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]",
                   !titleEditable && "cursor-default"
                 )}
               />
@@ -1614,7 +1614,7 @@ function DownloadMenuItem({
       onClick={onClick}
       className={cn(
         "flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm",
-        "text-[var(--text)] transition hover:bg-[var(--accent)]/10"
+        "text-[var(--text)] transition hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
       )}
     >
       {icon}

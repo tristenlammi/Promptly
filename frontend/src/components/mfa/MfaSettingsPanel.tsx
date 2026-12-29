@@ -153,7 +153,7 @@ export function MfaSettingsPanel({ defaultEmail }: { defaultEmail?: string }) {
       {status?.enrolled && (
         <Card>
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--accent)]/15 text-[var(--accent-text)]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]">
               <KeyRound className="h-5 w-5" />
             </div>
             <div className="min-w-0 flex-1">
@@ -180,7 +180,7 @@ export function MfaSettingsPanel({ defaultEmail }: { defaultEmail?: string }) {
       {status?.enrolled && (
         <Card>
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--accent)]/15 text-[var(--accent-text)]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]">
               <Monitor className="h-5 w-5" />
             </div>
             <div className="min-w-0 flex-1">

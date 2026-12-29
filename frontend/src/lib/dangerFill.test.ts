@@ -20,7 +20,7 @@ describe("red fills", () => {
     const bad: string[] = [];
     for (const f of files(SRC)) {
       fs.readFileSync(f, "utf8").split("\n").forEach((line, i) => {
-        // The solid fill only: "bg-[var(--danger)]/20" is a tint, and fine.
+        // The solid fill only: "bg-[color-mix(in_srgb,var(--danger)_20%,transparent)]" is a tint, and fine.
         if (/bg-\[var\(--danger\)\](?!\/)/.test(line) && /\btext-white\b/.test(line)) bad.push(`${path.relative(SRC, f)}:${i + 1}`);
       });
     }

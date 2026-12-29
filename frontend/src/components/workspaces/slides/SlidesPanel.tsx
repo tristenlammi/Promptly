@@ -278,7 +278,7 @@ export function SlidesPanel({
               </button>
               {!readOnly && (
                 <button type="button" aria-label={`Delete slide ${i + 1}`} onClick={() => void deleteSlide(s)}
-                  className="absolute right-1 top-1 rounded bg-[var(--surface)]/90 p-0.5 text-[var(--text-muted)] opacity-0 hover:text-[var(--danger)] focus:opacity-100 group-hover:opacity-100">
+                  className="absolute right-1 top-1 rounded bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] p-0.5 text-[var(--text-muted)] opacity-0 hover:text-[var(--danger)] focus:opacity-100 group-hover:opacity-100">
                   <Trash2 className="h-3 w-3" />
                 </button>
               )}

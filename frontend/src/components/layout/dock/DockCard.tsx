@@ -7,7 +7,7 @@ import type { DockAction, DockCardData, DockTone } from "./types";
 
 export const TONE_CLASS: Record<DockTone, string> = {
   plain: "bg-[var(--hover)] text-[var(--text-muted)]",
-  accent: "bg-[var(--accent)]/10 text-[var(--accent)]",
+  accent: "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent)]",
   live: "bg-[var(--success-bg)] text-[var(--success)]",
   warn: "bg-[var(--warning-bg)] text-[var(--warning)]",
 };
@@ -50,7 +50,7 @@ export function actionClass(action: DockAction): string {
     action.danger
       ? "text-[var(--danger)] hover:bg-[var(--danger-bg)]"
       : action.pressed
-        ? "bg-[var(--accent)]/10 text-[var(--accent)] hover:bg-[var(--accent)]/15"
+        ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent)] hover:bg-[color-mix(in_srgb,var(--text)_9%,transparent)]"
         : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
   );
 }

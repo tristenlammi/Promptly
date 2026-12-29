@@ -596,7 +596,7 @@ function UserRow({
     <tr className="border-t border-[var(--border)] first:border-t-0 align-middle">
       <td className="px-4 py-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)]/20 text-xs font-semibold text-[var(--text)]">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_11%,transparent)] text-xs font-semibold text-[var(--text)]">
             {initials}
           </div>
           <div className="min-w-0">
@@ -620,7 +620,7 @@ function UserRow({
           className={cn(
             "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold",
             isAdmin
-              ? "bg-[var(--accent)]/10 text-[var(--accent-text)]"
+              ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
               : "bg-black/[0.04] text-[var(--text-muted)] dark:bg-white/[0.06]"
           )}
         >
@@ -1011,7 +1011,7 @@ function Pill({
 }) {
   const styles: Record<PillTone, string> = {
     success: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-    info: "bg-[var(--accent)]/10 text-[var(--accent-text)]",
+    info: "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]",
     warn: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
     danger: "bg-red-500/10 text-red-600 dark:text-red-400",
   };

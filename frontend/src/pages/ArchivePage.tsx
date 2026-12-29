@@ -177,7 +177,7 @@ function ArchiveRow({
         className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
         title="Open chat"
       >
-        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--accent)]/10 text-[var(--accent-text)]">
+        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]">
           <MessageSquare className="h-3.5 w-3.5" />
         </span>
         <span className="min-w-0 flex-1">

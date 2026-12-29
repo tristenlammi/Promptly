@@ -146,7 +146,7 @@ export function AskPanel({
         )}
         {turns.map((t, i) =>
           t.role === "user" ? (
-            <div key={i} className="ml-6 rounded-lg bg-[var(--accent)]/10 px-3 py-2 text-sm text-[var(--text)]">
+            <div key={i} className="ml-6 rounded-lg bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-3 py-2 text-sm text-[var(--text)]">
               {t.content}
             </div>
           ) : (

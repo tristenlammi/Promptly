@@ -152,7 +152,7 @@ function ApprovalCard({
     <div
       className={cn(
         "rounded-lg border bg-[var(--surface)] px-3 py-2.5",
-        shown === "pending" && !calm ? "border-[var(--warning)]/60" : "border-[var(--border)]"
+        shown === "pending" && !calm ? "border-[color-mix(in_srgb,var(--warning)_60%,transparent)]" : "border-[var(--border)]"
       )}
       role="group"
       aria-label={question ?? `${connector}: ${title}`}

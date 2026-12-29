@@ -261,8 +261,8 @@ function DrawerTab({
           className={cn(
             "rounded-full px-1.5 text-[10px]",
             active
-              ? "bg-[var(--accent)]/15 text-[var(--accent-text)]"
-              : "bg-[var(--border)]/40 text-[var(--text-muted)]"
+              ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
+              : "bg-[color-mix(in_srgb,var(--border)_40%,transparent)] text-[var(--text-muted)]"
           )}
         >
           {count}
@@ -785,7 +785,7 @@ function SettingsTab({
         {canManage && conflict && (
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-2 rounded-card border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-2 text-xs"
+            className="flex flex-wrap items-center gap-2 rounded-card border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] px-3 py-2 text-xs"
           >
             <span className="min-w-0 flex-1">
               {saveError} Your version hasn&apos;t been saved.
@@ -1345,7 +1345,7 @@ function WorkspaceInstructionsEditor({
       <div className="mb-1 flex items-center justify-between gap-2">
         <label className="block text-xs font-medium text-[var(--text-muted)]">
           Workspace instructions{" "}
-          <span className="text-[var(--text-muted)]/70">
+          <span className="text-[var(--text-muted)]">
             (shared across every chat in this workspace)
           </span>
         </label>

@@ -139,7 +139,7 @@ export const MentionTextarea = forwardRef<
               className={cn(
                 "flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs",
                 i === highlighted
-                  ? "bg-[var(--accent)]/10 text-[var(--text)]"
+                  ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)]"
                   : "text-[var(--text-muted)] hover:bg-[var(--hover)]"
               )}
             >

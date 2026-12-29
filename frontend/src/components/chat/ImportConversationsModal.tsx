@@ -172,7 +172,7 @@ export function ImportConversationsModal({
             <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)]">
               <LayoutGrid className="h-3.5 w-3.5" />
               Put imported chats into a workspace{" "}
-              <span className="text-[var(--text-muted)]/70">(optional)</span>
+              <span className="text-[var(--text-muted)]">(optional)</span>
             </label>
             <select
               value={workspaceId ?? ""}

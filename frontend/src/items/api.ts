@@ -234,6 +234,11 @@ export const itemsApi = {
     const { data } = await apiClient.post(`/items/${fileId}/restore/${versionId}`);
     return data;
   },
+  /** Take back what one of the assistant's messages changed; later changes stay. */
+  async undoTurn<T>(fileId: string, versionId: string): Promise<{ revision: number; data: T }> {
+    const { data } = await apiClient.post(`/items/${fileId}/undo/${versionId}`);
+    return data;
+  },
   async thread(fileId: string): Promise<{ turns: AiTurn[]; running: AiRunning | null }> {
     const { data } = await apiClient.get(`/items/${fileId}/ai`);
     return { turns: data.turns ?? [], running: data.running ?? null };

@@ -1765,7 +1765,7 @@ function SavePicker({ place, already, withList, onDone, onRemove, onEdited, onSa
  *  saved place can still be opened to rename or remove (the small "Edit"). */
 function SavedMark({ icon: Icon, children, onEdit, label }: { icon: typeof Car; children: React.ReactNode; onEdit?: () => void; label?: string }) {
   return (
-    <span className="inline-flex h-10 min-w-0 items-center gap-1.5 rounded-full bg-[var(--accent)]/15 pl-3 pr-1 text-xs font-medium text-[var(--accent-text)] md:h-8">
+    <span className="inline-flex h-10 min-w-0 items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] pl-3 pr-1 text-xs font-medium text-[var(--accent-text)] md:h-8">
       <Icon className="h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 truncate pr-2">{children}</span>
       {onEdit && (
@@ -2067,7 +2067,7 @@ function RoutePanel(p: {
 
       <div className="px-4 pt-2">
         {p.pickingStop && (
-          <div role="status" className="mb-1 flex items-center gap-2 rounded-lg bg-[var(--accent)]/10 px-3 py-2 text-sm text-[var(--accent-text)]">
+          <div role="status" className="mb-1 flex items-center gap-2 rounded-lg bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-3 py-2 text-sm text-[var(--accent-text)]">
             <MapPin className="h-4 w-4 shrink-0" />
             <span className="min-w-0 flex-1">{p.stops.length === 1 ? (p.addingEnd ? "Tap the map where you're going." : "Tap the map where you're starting from.") : "Tap the map to add a stop."}</span>
             <button type="button" onClick={() => p.onPickStop(false)} className="inline-flex min-h-10 items-center px-1 text-xs underline md:min-h-0">Cancel</button>

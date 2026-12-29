@@ -23,6 +23,8 @@ export function OverviewView({ item, isPhone, ask, goTo }: ItemViewProps<BudgetD
   const flow = useMemo(() => cashflowMonths(data, month, 6), [data, month]);
   const spend = useMemo(() => spendingByCategory(data, start, end), [data, start, end]);
   const bills = useMemo(() => upcoming(data, 14, today), [data, today]);
+  // Every bill still to come this month, not only the next fortnight's.
+  const toCome = useMemo(() => upcoming(data, Math.max(0, daysUntil(end, today)), today).reduce((n, b) => n + b.sub.amount_cents, 0), [data, end, today]);
   const cats = useMemo(() => catIndex(data), [data]);
   const thisFlow = flow[flow.length - 1] ?? { in: 0, out: 0 };
   const accounts = data.accounts.filter((a) => !a.archived);
@@ -30,11 +32,9 @@ export function OverviewView({ item, isPhone, ask, goTo }: ItemViewProps<BudgetD
   const netWorth = accounts.reduce((n, a) => n + a.balance_cents, 0);
   const daysLeft = Math.max(1, daysUntil(end, today) + 1);
   const payday = nextPayday(data, today);
-  const toPayday = payday ? Math.max(1, daysUntil(payday, today)) : null;
   const budgeted = table.assigned > 0;
   const left = table.assigned - table.spent;
-  const billsBeforeEnd = bills.filter((b) => b.date <= end).reduce((n, b) => n + b.sub.amount_cents, 0);
-  const safe = budgeted ? Math.max(0, left - billsBeforeEnd) : null;
+  const safe = budgeted ? Math.max(0, left - toCome) : null;
 
   const insights = useMemo(() => {
     const out: { tone: "warn" | "bad" | "good" | "neutral"; icon?: "tag" | "up" | "down"; text: string; action?: () => void; cta?: string }[] = [];
@@ -75,7 +75,7 @@ export function OverviewView({ item, isPhone, ask, goTo }: ItemViewProps<BudgetD
   const dayNo = Math.min(totalDays, daysUntil(today, start) + 1);
   const pace = Math.min(1, dayNo / Math.max(1, totalDays));
   const goals = data.goals.filter((g) => !g.done);
-  const perDay = safe !== null ? Math.floor(safe / (toPayday ?? daysLeft)) : null;
+  const perDay = safe !== null ? Math.floor(safe / daysLeft) : null;
 
   const hero = (
     <Card className="flex flex-col gap-3">
@@ -91,7 +91,7 @@ export function OverviewView({ item, isPhone, ask, goTo }: ItemViewProps<BudgetD
             {perDay !== null && left > 0 && (
               <div className="shrink-0 rounded-xl bg-[var(--surface-2)] px-3 py-2 text-right">
                 <p className="text-lg font-semibold leading-tight tabular-nums">{fmt(perDay, { whole: true })}</p>
-                <p className="text-[11px] text-[var(--text-muted)]">a day {toPayday ? "to payday" : "this month"}</p>
+                <p className="text-[11px] text-[var(--text-muted)]">a day this month</p>
               </div>
             )}
           </div>
@@ -118,7 +118,7 @@ export function OverviewView({ item, isPhone, ask, goTo }: ItemViewProps<BudgetD
               </ItemButton>
             </div>
           ) : (
-            billsBeforeEnd > 0 && <p className="text-xs text-[var(--text-muted)]">Allows for {fmt(billsBeforeEnd, { whole: true })} of bills still to come this month.</p>
+            toCome > 0 && <p className="text-xs text-[var(--text-muted)]">Allows for {fmt(toCome, { whole: true })} of bills still to come this month.</p>
           )}
         </>
       ) : (

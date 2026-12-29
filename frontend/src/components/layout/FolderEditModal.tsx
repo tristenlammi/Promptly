@@ -138,7 +138,7 @@ export function FolderEditModal({
         <div>
           <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
             Instructions{" "}
-            <span className="text-[var(--text-muted)]/70">
+            <span className="text-[var(--text-muted)]">
               (applied to every chat in this folder)
             </span>
           </label>

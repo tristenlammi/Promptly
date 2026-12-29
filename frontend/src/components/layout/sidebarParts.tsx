@@ -89,7 +89,7 @@ export function SearchBoxContent({ shortcut = true }: { shortcut?: boolean }) {
 // ---- Page and app rows ----
 
 const ROW_IDLE = "text-[var(--text-muted)] hover:bg-black/[0.04] hover:text-[var(--text)] dark:hover:bg-white/[0.06]";
-const ROW_CURRENT = "bg-[var(--accent)]/10 text-[var(--text)]";
+const ROW_CURRENT = "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)]";
 
 /** A page or pinned app in the expanded sidebar. */
 export function navRowClass(current: boolean): string {

@@ -228,7 +228,7 @@ function ToastItem({ toast, leaving }: { toast: Toast; leaving: boolean }) {
               className={cn(
                 "rounded-md px-2.5 py-1.5 text-xs font-semibold transition",
                 !slim && "mt-1.5",
-                "bg-[var(--accent)]/10 text-[var(--accent-text)] hover:bg-[var(--accent)]/20",
+                "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)] hover:bg-[color-mix(in_srgb,var(--text)_11%,transparent)]",
               )}
             >
               {a.label}

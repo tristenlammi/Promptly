@@ -210,7 +210,7 @@ export function ThingSearch({
                   onClick={() => onPick(t)}
                   className={cn(
                     "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition",
-                    i === hi ? "bg-[var(--accent)]/10" : "hover:bg-[var(--surface-2)]"
+                    i === hi ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)]" : "hover:bg-[var(--surface-2)]"
                   )}
                 >
                   <Icon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
@@ -299,7 +299,7 @@ export function LinkedSection({
             <button
               type="button"
               onClick={() => setPicking(true)}
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-[var(--accent)] transition hover:bg-[var(--accent)]/10"
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-[var(--accent)] transition hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
             >
               <Plus className="h-3.5 w-3.5" />
               Link…

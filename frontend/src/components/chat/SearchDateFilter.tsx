@@ -278,7 +278,7 @@ export function SearchDateFilter({ value, onChange, onOpenChange }: Props) {
                   clear();
                 }
               }}
-              className="-mr-0.5 ml-0.5 inline-flex rounded p-0.5 hover:bg-[var(--accent)]/20"
+              className="-mr-0.5 ml-0.5 inline-flex rounded p-0.5 hover:bg-[color-mix(in_srgb,var(--text)_11%,transparent)]"
             >
               <X className="h-3 w-3" />
             </span>

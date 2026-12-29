@@ -239,21 +239,21 @@ export function SearchProvidersPanel() {
                 </span>
                 <Globe className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
                 <span className="text-sm font-medium">{p.name}</span>
-                <span className="rounded bg-[var(--text-muted)]/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                <span className="rounded bg-[color-mix(in_srgb,var(--text-muted)_10%,transparent)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                   {TYPE_INFO[p.type]?.label ?? p.type}
                 </span>
                 {i === 0 && p.enabled && (
-                  <span className="inline-flex items-center gap-1 rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--accent-text)]">
+                  <span className="inline-flex items-center gap-1 rounded bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--accent-text)]">
                     <Star className="h-2.5 w-2.5" /> primary
                   </span>
                 )}
                 {isPaused(p) && (
-                  <span className="inline-flex items-center gap-1 rounded bg-[var(--warning)]/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--warning)]">
+                  <span className="inline-flex items-center gap-1 rounded bg-[color-mix(in_srgb,var(--warning)_15%,transparent)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--warning)]">
                     <PauseCircle className="h-2.5 w-2.5" /> paused
                   </span>
                 )}
                 {!p.enabled && (
-                  <span className="rounded bg-[var(--text-muted)]/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                  <span className="rounded bg-[color-mix(in_srgb,var(--text-muted)_10%,transparent)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                     disabled
                   </span>
                 )}

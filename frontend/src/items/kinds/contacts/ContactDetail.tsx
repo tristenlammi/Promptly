@@ -149,6 +149,16 @@ export function ContactDetail({
   const email = c.emails[0]?.value;
   const sub = [c.pronouns, workLine(c)].filter(Boolean).join(" · ");
   const birthdayAsk = () => ask(`Draft a thoughtful birthday message for ${name} (contact id ${c.id}) — their birthday is ${fmtDate(bdayNext, { year: false })}.`);
+  // Only their first name is somebody's username here: ask before saying so.
+  const guess = account?.match === "name";
+  const thatsThem = () => {
+    const u = account?.user;
+    if (!u) return;
+    editContact(item, c.id, (x) => {
+      x.promptly_user_id = u.id;
+      x.promptly_username = u.username;
+    });
+  };
   const setFavorite = () => {
     const target = !c.favorite; // what they saw, flipped
     editContact(item, c.id, (x) => {
@@ -243,7 +253,12 @@ export function ContactDetail({
             </h2>
             {c.nickname && c.nickname !== name && <p className="text-sm text-[var(--text-muted)]">“{c.nickname}”</p>}
             {sub && <p className="mt-0.5 text-sm text-[var(--text-muted)]">{sub}</p>}
-            {account?.user && <p className="mt-0.5 text-sm text-[var(--item-accent)]">@{account.user.username} on Promptly</p>}
+            {account?.user && !guess && <p className="mt-0.5 text-sm text-[var(--item-accent)]">@{account.user.username} on Promptly</p>}
+            {account?.user && guess && can && (
+              <button type="button" onClick={thatsThem} className="mt-0.5 inline-flex min-h-8 items-center text-left text-sm text-[var(--text-muted)] hover:text-[var(--text)]">
+                Is this @{account.user.username} on Promptly? <span className="ml-1 font-medium text-[var(--text)]">Yes</span>
+              </button>
+            )}
             <Link
               to={personPath({ kind: "c", fileId: item.fileId, contactId: c.id })}
               className="mt-1 inline-flex h-8 items-center gap-1 rounded-lg text-sm font-medium text-[var(--item-accent)] hover:underline"
@@ -305,7 +320,7 @@ export function ContactDetail({
         <QuickAction onClick={can ? () => setLogging(true) : undefined} icon={NotebookPen} label="Log" compact={!narrow} />
       </div>
       {/* Calls: they're on Promptly and you can call them there. */}
-      {account?.user && account.can_call && (
+      {account?.user && !guess && account.can_call && (
         <div className="flex flex-wrap items-center gap-2" data-testid="contact-promptly-call">
           <span className="w-full text-xs text-[var(--text-muted)]">Call {first} on Promptly</span>
           <ItemButton

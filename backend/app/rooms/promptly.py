@@ -150,15 +150,15 @@ async def answer(ask_id: uuid.UUID) -> uuid.UUID | None:
             except LookupError:
                 text = f"@{asker.username} I can't answer yet — no AI model is set up for you. Pick a default model in Promptly's settings."
             except Exception as e:  # noqa: BLE001 — resolve_model raises HTTPException
-                detail = getattr(e, "detail", None) or "your model isn't available"
-                text = f"@{asker.username} I couldn't answer: {detail}"
+                logger.info("@promptly has no model in %s: %s", room.id, e)
+                text = f"@{asker.username} I can't answer just now: your AI model isn't available. You can pick another in Promptly's settings."
             else:
                 system, messages = await build(db, room, ask, asker)
                 try:
                     text = await complete(provider, model_id, source="rooms", system=system, messages=messages, max_tokens=1200, temperature=0.4, timeout=90.0, user=asker)
                 except Exception as e:  # noqa: BLE001
                     logger.info("@promptly failed in %s: %s", room.id, e)
-                    text = f"@{asker.username} Sorry — the model didn't answer ({getattr(e, 'detail', 'error')})."
+                    text = f"@{asker.username} Sorry, I couldn't answer that just now. Try again in a minute."
                 text = (text or "").strip() or "…"
             reply = await post(db, room, text[: core.MAX_BODY], reply_to=ask, asked_by=asker.id)
             return reply.id

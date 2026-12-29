@@ -239,14 +239,14 @@ function ProposalCard({
           }
           className={cn(
             "group inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
-            "border-[var(--success)]/30 bg-[var(--success)]/10 text-[var(--success)]",
-            "transition hover:border-[var(--success)]/50 hover:bg-[var(--success)]/15"
+            "border-[color-mix(in_srgb,var(--success)_30%,transparent)] bg-[color-mix(in_srgb,var(--success)_10%,transparent)] text-[var(--success)]",
+            "transition hover:border-[color-mix(in_srgb,var(--success)_50%,transparent)] hover:bg-[color-mix(in_srgb,var(--success)_15%,transparent)]"
           )}
         >
           <Check className="h-3 w-3 shrink-0" />
           <span className="truncate font-medium">{appliedLabel}</span>
           {appliedContext && (
-            <span className="truncate text-[var(--success)]/70">
+            <span className="truncate text-[var(--success)]">
               · {appliedContext}
             </span>
           )}
@@ -258,7 +258,7 @@ function ProposalCard({
               e.stopPropagation();
               onDismiss();
             }}
-            className="ml-0.5 shrink-0 rounded-full p-0.5 text-[var(--success)]/60 opacity-0 transition hover:bg-[var(--success)]/20 hover:text-[var(--success)] group-hover:opacity-100"
+            className="ml-0.5 shrink-0 rounded-full p-0.5 text-[var(--success)] opacity-0 transition hover:bg-[color-mix(in_srgb,var(--success)_20%,transparent)] hover:text-[var(--success)] group-hover:opacity-100"
           >
             <X className="h-3 w-3" />
           </span>
@@ -285,7 +285,7 @@ function ProposalCard({
       className={cn(
         "overflow-hidden rounded-card border bg-[var(--surface)] transition-opacity duration-500",
         applied
-          ? "border-[var(--success)]/40"
+          ? "border-[color-mix(in_srgb,var(--success)_40%,transparent)]"
           : "border-[var(--highlight)]",
         phase === "fading" ? "opacity-0" : "opacity-100"
       )}
@@ -407,7 +407,7 @@ function ProposalCard({
             </div>
           ) : isUpdate ? (
             <>
-              <div className="mb-2 inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)]/10 px-2 py-1 text-xs font-medium text-[var(--accent-text)]">
+              <div className="mb-2 inline-flex items-center gap-1.5 rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2 py-1 text-xs font-medium text-[var(--accent-text)]">
                 <SquareKanban className="h-3.5 w-3.5" />
                 {changeSummary ?? "update cards"}
               </div>

@@ -234,7 +234,7 @@ export function NotificationsPanel() {
   return (
     <section className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5">
       <header className="mb-4 flex items-start gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent)]/15 text-[var(--accent-text)]">
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]">
           <BellRing className="h-4 w-4" />
         </div>
         <div className="min-w-0 flex-1">
@@ -844,7 +844,7 @@ function DeviceRow({
               {label}
             </button>
             {here && (
-              <span className="shrink-0 rounded-full bg-[var(--accent)]/15 px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">
+              <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">
                 This device
               </span>
             )}

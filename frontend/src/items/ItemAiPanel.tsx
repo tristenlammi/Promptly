@@ -8,6 +8,7 @@ import { filesApi } from "@/api/files";
 import { useAvailableModels } from "@/hooks/useProviders";
 import { NO_MODEL_MESSAGE, useEditorModel } from "@/lib/editorModel";
 import { toast } from "@/store/toastStore";
+import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
 import { itemsApi, type AiEvent, type AiTurn, type ItemSpecInfo } from "./api";
@@ -314,31 +315,36 @@ export function ItemAiPanel({
     }
   }, [saved, run, fileId]);
 
+  /** Words in the box, with the cursor after them, ready to change and send. */
+  const fill = useCallback((text: string) => {
+    setDraft(text);
+    window.setTimeout(() => {
+      const el = input.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    }, 50);
+  }, []);
+
   // A prompt from elsewhere in the item ("Ask AI to plan this week").
   useEffect(() => {
     if (pendingPrompt && !busy && !isLoading) {
       onPendingTaken?.();
       if (pendingPrompt.send) void send(pendingPrompt.text);
-      else {
-        setDraft(pendingPrompt.text);
-        window.setTimeout(() => {
-          const el = input.current;
-          if (!el) return;
-          el.focus();
-          el.setSelectionRange(el.value.length, el.value.length);
-        }, 50);
-      }
+      else fill(pendingPrompt.text);
     }
-  }, [pendingPrompt, busy, isLoading, onPendingTaken, send]);
+  }, [pendingPrompt, busy, isLoading, onPendingTaken, send, fill]);
 
   const undo = async (versionId: string) => {
     try {
-      const res = await itemsApi.restore(item.fileId, versionId);
+      const res = await itemsApi.undoTurn(item.fileId, versionId);
       item.accept(res.data, res.revision);
       setUndone((s) => new Set(s).add(versionId));
       toast.success("Undone");
-    } catch {
-      toast.error("Couldn't undo — the file may have changed since. Use version history instead.");
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "That couldn't be undone. An earlier version is in version history."));
     }
   };
 
@@ -411,7 +417,9 @@ export function ItemAiPanel({
                 <button
                   key={s}
                   type="button"
-                  onClick={() => void send(s)}
+                  // An example is put in the box, never sent: "BP 128/82 this
+                  // morning" would otherwise log a reading nobody took.
+                  onClick={() => fill(s)}
                   className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left text-sm text-[var(--text)] transition hover:border-[var(--highlight)]"
                 >
                   {s}

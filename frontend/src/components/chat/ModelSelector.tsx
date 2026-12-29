@@ -212,7 +212,7 @@ export function ModelSelector({ compact = false, upward = false, floating = fals
             className={cn(
               "flex w-full items-start gap-2 px-3 py-2 text-left text-sm transition",
               "hover:bg-[var(--hover)]",
-              active && "bg-[var(--accent)]/10"
+              active && "bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
             )}
           >
             <div className="min-w-0 flex-1">

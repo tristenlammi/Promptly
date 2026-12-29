@@ -246,7 +246,7 @@ export function ItemCommentsPanel({
         )}
 
         {canEdit && quote && (
-          <div className="mt-2 flex items-start gap-2 rounded-md border-l-2 border-[var(--accent)] bg-[var(--accent)]/5 px-2.5 py-1.5">
+          <div className="mt-2 flex items-start gap-2 rounded-md border-l-2 border-[var(--accent)] bg-[color-mix(in_srgb,var(--text)_4%,transparent)] px-2.5 py-1.5">
             <Quote className="mt-0.5 h-3 w-3 shrink-0 text-[var(--accent-text)]" />
             <span className="min-w-0 flex-1 text-xs italic text-[var(--text-muted)] line-clamp-2">
               {quote}
@@ -356,7 +356,7 @@ function CommentRow({
           )}
         </div>
         {c.quote && (
-          <div className="mt-1 border-l-2 border-[var(--accent)]/60 pl-2 text-xs italic text-[var(--text-muted)] line-clamp-2">
+          <div className="mt-1 border-l-2 border-[var(--highlight)] pl-2 text-xs italic text-[var(--text-muted)] line-clamp-2">
             {c.quote}
           </div>
         )}

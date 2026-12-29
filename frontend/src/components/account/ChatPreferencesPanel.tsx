@@ -293,7 +293,7 @@ function ToggleRow({
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--accent)]/10">
+        <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)]">
           {icon}
         </span>
         <div className="min-w-0 flex-1">
@@ -342,7 +342,7 @@ function WebSearchModeRow({
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--accent)]/10">
+        <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)]">
           <Globe className="h-4 w-4 text-[var(--accent-text)]" />
         </span>
         <div className="min-w-0 flex-1">
@@ -426,7 +426,7 @@ function CustomInstructionsRow({
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--accent)]/10">
+        <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)]">
           <MessageSquareText className="h-4 w-4 text-[var(--accent-text)]" />
         </span>
         <div className="min-w-0 flex-1">
@@ -511,7 +511,7 @@ function DefaultModelRow({
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--accent)]/10">
+        <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)]">
           <Cpu className="h-4 w-4 text-[var(--accent-text)]" />
         </span>
         <div className="min-w-0 flex-1">

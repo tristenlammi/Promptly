@@ -455,7 +455,7 @@ export function SubchatModal({
         style={{ cursor: "nwse-resize", touchAction: "none" }}
         aria-label="Resize"
       >
-        <span className="h-2 w-2 rounded-br border-b-2 border-r-2 border-[var(--text-muted)]/50" />
+        <span className="h-2 w-2 rounded-br border-b-2 border-r-2 border-[color-mix(in_srgb,var(--text-muted)_50%,transparent)]" />
       </div>
     </div>
   );

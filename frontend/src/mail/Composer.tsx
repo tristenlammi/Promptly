@@ -122,7 +122,7 @@ function PeopleInput({ label, icon, value, onChange, autoFocus }: { label: strin
 }
 
 function Toolbar({ editor }: { editor: Editor }) {
-  const button = (active: boolean) => `flex h-10 w-10 shrink-0 items-center md:h-8 md:w-8 justify-center rounded-lg ${active ? "bg-[var(--accent)]/15 text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`;
+  const button = (active: boolean) => `flex h-10 w-10 shrink-0 items-center md:h-8 md:w-8 justify-center rounded-lg ${active ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`;
   const [linking, setLinking] = useState(false);
   const [url, setUrl] = useState("");
   const link = () => {
@@ -412,7 +412,7 @@ export function Composer({ draft, accounts, minimised = false, inline = false, s
         {!inline && <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" aria-label="Subject" className="w-full bg-transparent py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]" />}
         <div>
           {asking && (
-            <form className="mt-2 flex items-center gap-2 rounded-lg bg-[var(--accent)]/10 p-2" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAsking(false); } }} onSubmit={(e) => { e.preventDefault(); void write(); }}>
+            <form className="mt-2 flex items-center gap-2 rounded-lg bg-[color-mix(in_srgb,var(--text)_7%,transparent)] p-2" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAsking(false); } }} onSubmit={(e) => { e.preventDefault(); void write(); }}>
               <input autoFocus value={wish} onChange={(e) => setWish(e.target.value)} placeholder={draft.reply_to ? "What should the reply say? (optional)" : "What's this email about?"} aria-label="What should it say" className="min-w-0 flex-1 bg-transparent text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]" />
               <button type="submit" disabled={drafting} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--accent-strong)] px-3 text-xs font-medium text-white disabled:opacity-60">{drafting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Write it</button>
               <button type="button" onClick={() => setAsking(false)} aria-label="Cancel" className="flex h-8 w-8 shrink-0 items-center justify-center text-[var(--text-muted)]"><X className="h-4 w-4" /></button>
@@ -445,12 +445,14 @@ export function Composer({ draft, accounts, minimised = false, inline = false, s
       </div>
       <div className={`flex items-center gap-0.5 ${inline ? "px-3 pb-3 pt-1" : "border-t border-[var(--border)] px-2 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:pb-2"}`}>
         {inline && sendButton}
+        {/* On a narrow phone these slide, so Send always keeps its place. */}
+        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
         {editor && <Toolbar editor={editor} />}
         <input ref={picker} type="file" multiple hidden onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
         <button type="button" onClick={() => picker.current?.click()} aria-label="Attach files" title="Attach files" className="flex h-10 w-10 shrink-0 items-center md:h-8 md:w-8 justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)]"><Paperclip className="h-4 w-4" /></button>
         <button type="button" onClick={() => setChoosing(true)} aria-label="Attach from Files" title="Attach from Files" className="flex h-10 w-10 shrink-0 items-center md:h-8 md:w-8 justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)]"><FolderOpen className="h-4 w-4" /></button>
         <button type="button" onClick={() => setAsking((v) => !v)} aria-label="Draft with AI" title={model ? `Draft with ${model.model_id}` : "Draft with AI"} className="flex h-10 w-10 shrink-0 items-center md:h-8 md:w-8 justify-center rounded-lg text-[var(--accent-text)] hover:bg-[var(--hover)]"><Sparkles className="h-4 w-4" /></button>
-        <span className="flex-1" />
+        </div>
         {inline ? discard : sendButton}
       </div>
       </div>

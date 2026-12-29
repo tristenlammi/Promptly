@@ -2071,7 +2071,7 @@ function NodePalette({
           />
         </div>
         {connecting && (
-          <p className="border-b border-[var(--border)] bg-[var(--accent)]/5 px-2.5 py-1 text-[10px] text-[var(--text-muted)]">
+          <p className="border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--text)_4%,transparent)] px-2.5 py-1 text-[10px] text-[var(--text-muted)]">
             The new step will be wired to the one you dragged from.
           </p>
         )}
@@ -3298,13 +3298,13 @@ export function TaskFlowEditor({
             </span>
           )}
           {runDone && activeRun?.status === "success" && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--success)]/40 bg-[var(--success)]/10 px-2.5 py-1 text-[11px] font-medium text-[var(--success)]">
+            <span className="inline-flex items-center gap-1 rounded-full border border-[color-mix(in_srgb,var(--success)_40%,transparent)] bg-[color-mix(in_srgb,var(--success)_10%,transparent)] px-2.5 py-1 text-[11px] font-medium text-[var(--success)]">
               ✓ Ran successfully
             </span>
           )}
           {runDone && activeRun?.status === "failed" && (
             <span
-              className="inline-flex max-w-xs items-center gap-1 truncate rounded-full border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-2.5 py-1 text-[11px] font-medium text-[var(--danger)]"
+              className="inline-flex max-w-xs items-center gap-1 truncate rounded-full border border-[color-mix(in_srgb,var(--danger)_40%,transparent)] bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-2.5 py-1 text-[11px] font-medium text-[var(--danger)]"
               title={activeRun.error ?? "Run failed"}
             >
               ✗ {activeRun.error ?? "Run failed"}
@@ -3312,7 +3312,7 @@ export function TaskFlowEditor({
           )}
           {testError && (
             <span
-              className="inline-flex max-w-xs items-center gap-1 truncate rounded-full border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-2.5 py-1 text-[11px] font-medium text-[var(--danger)]"
+              className="inline-flex max-w-xs items-center gap-1 truncate rounded-full border border-[color-mix(in_srgb,var(--danger)_40%,transparent)] bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-2.5 py-1 text-[11px] font-medium text-[var(--danger)]"
               title={testError}
             >
               ✗ {testError}
@@ -3333,7 +3333,7 @@ export function TaskFlowEditor({
           </div>
         )}
         {!save.isError && draftInfo && (
-          <div className="absolute left-3 top-12 z-10 flex max-w-md flex-wrap items-center gap-2 rounded-md border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-2.5 py-1.5 text-[11px] text-[var(--text)]">
+          <div className="absolute left-3 top-12 z-10 flex max-w-md flex-wrap items-center gap-2 rounded-md border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] px-2.5 py-1.5 text-[11px] text-[var(--text)]">
             <span>
               {draftInfo.graph
                 ? "There's an unfinished draft of this flow"
@@ -3820,7 +3820,7 @@ function NodeInspector({
     >
       {/* Build-time test loop: run up to here + see the data in/out, pin it. */}
       {!(node.type ?? "").startsWith("trigger.") && onRunToHere && (
-        <div className="rounded-md border border-[var(--border)] bg-[var(--surface-2)]/40 p-2">
+        <div className="rounded-md border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface-2)_40%,transparent)] p-2">
           <div className="flex items-center gap-2">
             <button
               type="button"

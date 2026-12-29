@@ -161,7 +161,7 @@ export function UploadProgressPanel() {
         )}
         aria-expanded={!collapsed}
       >
-        <div className="relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent)]/10 text-[var(--accent-text)]">
+        <div className="relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]">
           {active.length > 0 ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
@@ -193,7 +193,7 @@ export function UploadProgressPanel() {
           collapsed users still see a pulse while uploads are in
           flight. Hidden when nothing is active. */}
       {active.length > 0 && (
-        <div className="h-0.5 w-full bg-[var(--border)]/60">
+        <div className="h-0.5 w-full bg-[color-mix(in_srgb,var(--border)_60%,transparent)]">
           <div
             className="h-0.5 bg-[var(--accent-strong)] transition-[width] duration-300"
             style={{ width: `${Math.round(aggregate * 100)}%` }}
@@ -203,7 +203,7 @@ export function UploadProgressPanel() {
 
       {!collapsed && (
         <div className="max-h-[45vh] overflow-y-auto">
-          <ul className="divide-y divide-[var(--border)]/60">
+          <ul className="divide-y divide-[color-mix(in_srgb,var(--border)_60%,transparent)]">
             {unfinished.map((u) => (
               <UnfinishedRow
                 key={u.key}
@@ -273,7 +273,7 @@ export function UploadProgressPanel() {
           </ul>
 
           {finished.length > 0 && (
-            <div className="flex justify-end gap-3 border-t border-[var(--border)]/60 px-3 py-1.5">
+            <div className="flex justify-end gap-3 border-t border-[color-mix(in_srgb,var(--border)_60%,transparent)] px-3 py-1.5">
               {failedCount > 1 && (
                 <button
                   type="button"
@@ -332,7 +332,7 @@ function UploadRow({
           {task.name}
         </div>
         <div className="mt-1 flex items-center gap-2">
-          <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--border)]/60">
+          <div className="h-1 flex-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--border)_60%,transparent)]">
             <div
               className={cn(
                 "h-1 rounded-full transition-[width] duration-300",

@@ -8,7 +8,7 @@ import { cn } from "@/utils/cn";
 
 import { errorText } from "./api";
 import { Bar, Pill, useMoney, type H } from "./common";
-import { addMonths, assignedFor, budgetTable, currentMonth, goalProgress, monthLabel, monthRange, parseMoney, txnLines, type BudgetRow } from "./logic";
+import { addMonths, assignedFor, budgetTable, currentMonth, goalProgress, monthLabel, monthRange, parseMoney, txnLines, upcoming, type BudgetRow } from "./logic";
 import type { BudgetData, Category, Goal } from "./types";
 
 export function BudgetView({ item, isPhone, ask }: ItemViewProps<BudgetData>) {
@@ -37,6 +37,8 @@ export function BudgetView({ item, isPhone, ask }: ItemViewProps<BudgetData>) {
   const [start, end] = monthRange(month, sd);
   const daysLeft = month === thisMonth ? Math.max(0, Math.round((new Date(`${end}T00:00:00`).getTime() - new Date(`${todayISO()}T00:00:00`).getTime()) / 86_400_000) + 1) : null;
   const left = table.assigned - table.spent;
+  // The same number the first tab shows: bills still to come are spoken for.
+  const toCome = useMemo(() => (daysLeft ? upcoming(data, daysLeft - 1).reduce((n, b) => n + b.sub.amount_cents, 0) : 0), [data, daysLeft]);
 
   return (
     <Page wide>
@@ -84,7 +86,7 @@ export function BudgetView({ item, isPhone, ask }: ItemViewProps<BudgetData>) {
           {left < 0 ? (
             <span className="text-[11px] font-medium text-[var(--danger)]">Overspent</span>
           ) : daysLeft ? (
-            <span className="text-[11px] text-[var(--text-muted)]">{fmt(Math.floor(left / daysLeft), { whole: true })} a day</span>
+            <span className="text-[11px] text-[var(--text-muted)]">{fmt(Math.floor(Math.max(0, left - toCome) / daysLeft), { whole: true })} a day</span>
           ) : null}
         </Card>
       </div>

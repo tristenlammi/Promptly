@@ -36,7 +36,7 @@ export function JoinLocks() {
   });
   if (!data?.length) return null;
   return (
-    <section data-testid="join-locks" className="flex flex-col gap-2 rounded-xl border border-[var(--danger)]/40 p-3">
+    <section data-testid="join-locks" className="flex flex-col gap-2 rounded-xl border border-[color-mix(in_srgb,var(--danger)_40%,transparent)] p-3">
       <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
         <Lock className="h-4 w-4" aria-hidden /> Locked: adding devices with the vault password
       </h3>

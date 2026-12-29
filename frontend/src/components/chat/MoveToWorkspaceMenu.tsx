@@ -114,7 +114,7 @@ export function MoveToWorkspaceMenu({
                   disabled={busy}
                   className={cn(
                     "flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition",
-                    "hover:bg-[var(--accent)]/5",
+                    "hover:bg-[color-mix(in_srgb,var(--text)_4%,transparent)]",
                     active && "text-[var(--accent-text)]"
                   )}
                 >
@@ -131,7 +131,7 @@ export function MoveToWorkspaceMenu({
                 role="menuitem"
                 onClick={() => moveTo(null)}
                 disabled={busy}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-[var(--text-muted)] transition hover:bg-[var(--accent)]/5 hover:text-[var(--text)]"
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-[var(--text-muted)] transition hover:bg-[color-mix(in_srgb,var(--text)_4%,transparent)] hover:text-[var(--text)]"
               >
                 <FolderMinus className="h-3.5 w-3.5" />
                 Remove from workspace
@@ -141,7 +141,7 @@ export function MoveToWorkspaceMenu({
           <div className="border-t border-[var(--border)] py-1">
             <a
               href="/workspaces"
-              className="flex items-center gap-2 px-3 py-2 text-xs text-[var(--text-muted)] transition hover:bg-[var(--accent)]/5 hover:text-[var(--text)]"
+              className="flex items-center gap-2 px-3 py-2 text-xs text-[var(--text-muted)] transition hover:bg-[color-mix(in_srgb,var(--text)_4%,transparent)] hover:text-[var(--text)]"
             >
               <FolderPlus className="h-3.5 w-3.5" />
               Manage workspaces...

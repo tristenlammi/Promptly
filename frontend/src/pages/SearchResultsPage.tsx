@@ -179,7 +179,7 @@ export function SearchResultsPage() {
                     onClick={clearWithin}
                     aria-label="Search everywhere"
                     title="Search everywhere"
-                    className="rounded-full p-0.5 hover:bg-[var(--accent)]/20"
+                    className="rounded-full p-0.5 hover:bg-[color-mix(in_srgb,var(--text)_11%,transparent)]"
                   >
                     <X className="h-3 w-3" />
                   </button>

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -595,12 +595,21 @@ function TasksCard({ tasks }: { tasks: NonNullable<TodayData["sections"]["tasks"
 
 function HabitsCard({ habits }: { habits: NonNullable<TodayData["sections"]["habits"]> }) {
   const { busy, run } = useTick();
+  // Minutes there were before a tick filled them up, so unticking gives them back.
+  const had = useRef<Record<string, number>>({});
+  const log = (h: TodayHabit, more: object) => itemsApi.action(habits.file_id, "log_habit", { habit: h.id, day: habits.day, ...more });
+  /** Counted habits go up and down by one, as they do in Habits. */
   const tick = (h: TodayHabit) =>
-    run(h.id, () =>
-      h.done
-        ? itemsApi.action(habits.file_id, "unlog_habit", { habit: h.id, day: habits.day })
-        : itemsApi.action(habits.file_id, "log_habit", { habit: h.id, day: habits.day }),
-    );
+    run(h.id, () => {
+      const now = h.value || 0;
+      if (h.type === "count") return log(h, h.done ? { value: Math.max(0, now - 1) } : { add: true, value: 1 });
+      if (h.type === "duration") {
+        if (h.done) return log(h, { value: had.current[h.id] ?? 0 });
+        had.current[h.id] = now;
+      }
+      return h.done ? itemsApi.action(habits.file_id, "unlog_habit", { habit: h.id, day: habits.day }) : log(h, {});
+    });
+  const says = (h: TodayHabit) => (h.type === "count" ? `${h.done ? "Take one off" : "Add one to"} ${h.name}` : `${h.done ? "Undo" : "Tick"} ${h.name}`);
   return (
     <Card
       icon={<Repeat className="h-4 w-4" />}
@@ -611,7 +620,7 @@ function HabitsCard({ habits }: { habits: NonNullable<TodayData["sections"]["hab
       <ul>
         {habits.habits.map((h) => (
           <li key={h.id} className="flex items-center gap-3 px-2 py-1.5">
-            <TickBox done={h.done} busy={busy === h.id} label={h.done ? `Undo ${h.name}` : `Tick ${h.name}`} onClick={() => void tick(h)} />
+            <TickBox done={h.done} busy={busy === h.id} label={says(h)} onClick={() => void tick(h)} />
             <span className={cn("min-w-0 flex-1 truncate text-sm", h.done && "text-[var(--text-muted)]")}>
               {h.emoji ? `${h.emoji} ` : ""}
               {h.name}

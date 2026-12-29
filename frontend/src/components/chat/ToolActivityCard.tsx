@@ -764,7 +764,7 @@ function AgentFanout({ agents }: { agents: AgentProgress[] }) {
   return (
     <div className="mt-2 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
       <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2.5">
-        <span className="shrink-0 rounded-md bg-[var(--accent)]/10 px-2 py-0.5 font-mono text-[11px] text-[var(--accent-text)]">
+        <span className="shrink-0 rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2 py-0.5 font-mono text-[11px] text-[var(--accent-text)]">
           run_agents
         </span>
         <span className="text-[13px] text-[var(--text-muted)]">

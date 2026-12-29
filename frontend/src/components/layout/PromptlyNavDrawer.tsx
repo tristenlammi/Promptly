@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Menu } from "lucide-react";
 import { useLocation } from "react-router-dom";
 
+import { SearchPalette } from "@/components/chat/SearchPalette";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useUIStore } from "@/store/uiStore";
 import { cn } from "@/utils/cn";
@@ -19,6 +20,8 @@ export function PromptlyNavDrawer() {
   const isMobile = useIsMobile();
   const open = useUIStore((s) => s.mobileNavOpen);
   const close = useUIStore((s) => s.closeMobileNav);
+  const searching = useUIStore((s) => s.searchPaletteOpen);
+  const stopSearching = useUIStore((s) => s.closeSearchPalette);
   const location = useLocation();
   const ref = useRef<HTMLDivElement | null>(null);
 
@@ -26,6 +29,10 @@ export function PromptlyNavDrawer() {
   useEffect(() => {
     close();
   }, [location.pathname, location.search, close]);
+
+  useEffect(() => {
+    if (searching) close();
+  }, [searching, close]);
 
   useEffect(() => {
     const el = ref.current;
@@ -46,6 +53,8 @@ export function PromptlyNavDrawer() {
   if (!isMobile) return null;
   return (
     <>
+      {/* The menu's Search: AppLayout has its own, and isn't here. */}
+      <SearchPalette open={searching} onClose={stopSearching} />
       <div
         onClick={close}
         aria-hidden="true"

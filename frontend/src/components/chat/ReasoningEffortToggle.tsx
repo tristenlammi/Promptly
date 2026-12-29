@@ -121,7 +121,7 @@ export function ReasoningEffortToggle({
               className={cn(
                 "rounded-full px-1.5 py-px text-[10px] uppercase tracking-wide",
                 active
-                  ? "bg-[var(--accent)]/20 text-[var(--accent-text)]"
+                  ? "bg-[color-mix(in_srgb,var(--text)_11%,transparent)] text-[var(--accent-text)]"
                   : "bg-black/[0.04] text-[var(--text-muted)] dark:bg-white/[0.06]"
               )}
             >

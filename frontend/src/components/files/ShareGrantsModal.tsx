@@ -281,7 +281,7 @@ export function ShareGrantsModal({
               "shrink-0 rounded-full px-2 py-1 text-xs font-medium",
               atCap
                 ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                : "bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                : "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
             )}
           >
             {grants.length}/{MAX_GRANTS_PER_RESOURCE}
@@ -605,7 +605,7 @@ function RolePicker({
               padY,
               idx > 0 && "border-l border-[var(--border)]",
               selected
-                ? "bg-[var(--accent)]/15 text-[var(--accent-text)]"
+                ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
                 : "text-[var(--text-muted)] hover:bg-[var(--hover)]",
               disabled && "cursor-not-allowed"
             )}

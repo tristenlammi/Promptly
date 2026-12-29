@@ -274,7 +274,7 @@ export function UserPicker({
                     className={cn(
                       "flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition",
                       highlighted === i
-                        ? "bg-[var(--accent)]/10 text-[var(--text)]"
+                        ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)]"
                         : "text-[var(--text)] hover:bg-[var(--bg-muted)]"
                     )}
                   >

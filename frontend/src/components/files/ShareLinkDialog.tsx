@@ -358,7 +358,7 @@ function ModeButton({
         className={cn(
           "mt-0.5 shrink-0 rounded-md p-1.5",
           active
-            ? "bg-[var(--accent)]/20 text-[var(--accent-text)]"
+            ? "bg-[color-mix(in_srgb,var(--text)_11%,transparent)] text-[var(--accent-text)]"
             : "bg-[var(--surface)] text-[var(--text-muted)]"
         )}
       >
@@ -417,7 +417,7 @@ function ShareLinkRow({
           {link.access_mode === "public" ? "Anyone with link" : "Specific people"}
         </span>
         {link.role && link.role !== "view" && (
-          <span className="inline-flex items-center gap-1 rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">
+          <span className="inline-flex items-center gap-1 rounded bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">
             {link.role === "edit" ? <Pencil className="h-3 w-3" /> : <MessageSquare className="h-3 w-3" />}
             Can {link.role}
           </span>

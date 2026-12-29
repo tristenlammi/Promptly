@@ -24,7 +24,7 @@ function StepIndicator({
         className={cn(
           "flex h-4 w-4 shrink-0 items-center justify-center rounded-full",
           status === "done" && "bg-emerald-500 text-white",
-          status === "active" && "bg-[var(--accent)]/20 text-[var(--accent-text)]",
+          status === "active" && "bg-[color-mix(in_srgb,var(--text)_11%,transparent)] text-[var(--accent-text)]",
           status === "pending" && "bg-[var(--border)] text-[var(--text-muted)]"
         )}
       >
@@ -88,7 +88,7 @@ export function ResearchProgressCard({ conversationId, onCancel }: Props) {
   if (step === "error") {
     return (
       <div className="mx-4 my-3">
-        <div className="overflow-hidden rounded-card border border-[var(--danger)]/40 bg-[var(--surface)]">
+        <div className="overflow-hidden rounded-card border border-[color-mix(in_srgb,var(--danger)_40%,transparent)] bg-[var(--surface)]">
           <div className="flex items-start gap-2 px-4 py-3">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--danger)]" />
             <div className="min-w-0 flex-1">
@@ -186,7 +186,7 @@ export function ResearchProgressCard({ conversationId, onCancel }: Props) {
                       className={cn(
                         "mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full",
                         sq.status === "done" && "bg-emerald-500 text-white",
-                        sq.status === "searching" && "bg-[var(--accent)]/20 text-[var(--accent-text)]",
+                        sq.status === "searching" && "bg-[color-mix(in_srgb,var(--text)_11%,transparent)] text-[var(--accent-text)]",
                         sq.status === "reading" && "bg-amber-500/20 text-amber-600",
                         sq.status === "queued" && "border border-[var(--border)] text-[var(--text-muted)]"
                       )}

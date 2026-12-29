@@ -50,12 +50,12 @@ export function CsvPreview({ source }: { source: string }) {
             {rows.map((row, ri) => (
               <tr
                 key={ri}
-                className="even:bg-[var(--surface-1)]/40 hover:bg-[var(--accent)]/5"
+                className="even:bg-[color-mix(in_srgb,var(--surface-1)_40%,transparent)] hover:bg-[color-mix(in_srgb,var(--text)_4%,transparent)]"
               >
                 {header.map((_, ci) => (
                   <td
                     key={ci}
-                    className="whitespace-pre border-b border-[var(--border)]/60 px-3 py-1.5 align-top text-[var(--text)]"
+                    className="whitespace-pre border-b border-[color-mix(in_srgb,var(--border)_60%,transparent)] px-3 py-1.5 align-top text-[var(--text)]"
                   >
                     {row[ci] ?? ""}
                   </td>

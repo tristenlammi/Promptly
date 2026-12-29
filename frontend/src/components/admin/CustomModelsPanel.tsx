@@ -960,7 +960,7 @@ function CustomModelRow({
 
   return (
     <div className="flex items-start gap-3 rounded-card border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)]/10 text-[var(--accent-text)]">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]">
         <Sparkles className="h-4 w-4" />
       </div>
       <div className="min-w-0 flex-1">

@@ -491,7 +491,7 @@ function FileRowCompact({
           disabled
             ? "cursor-not-allowed opacity-60"
             : "hover:bg-[var(--hover)]",
-          selected && "bg-[var(--accent)]/10"
+          selected && "bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
         )}
       >
         <input
@@ -687,7 +687,7 @@ function MobileActionRow({
         "disabled:cursor-not-allowed disabled:opacity-60"
       )}
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)]/10 text-[var(--accent-text)]">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]">
         {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : icon}
       </span>
       <span className="min-w-0 flex-1">

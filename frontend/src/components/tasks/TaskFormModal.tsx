@@ -373,11 +373,11 @@ export function TaskFormModal({
                   />
                   <span className="text-[var(--text)]">{c.name}</span>
                   {c.kind !== "mcp" && (
-                    <span className="rounded-full bg-[var(--accent)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">
+                    <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">
                       {c.kind}
                     </span>
                   )}
-                  <span className="ml-auto text-[var(--text-muted)]/70">
+                  <span className="ml-auto text-[var(--text-muted)]">
                     {c.tool_count} tool{c.tool_count === 1 ? "" : "s"}
                   </span>
                 </label>

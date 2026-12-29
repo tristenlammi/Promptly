@@ -57,6 +57,13 @@ def _names(c: dict) -> list[str]:
     return [n.strip().lower() for n in out if n and n.strip()]
 
 
+def _somebody_else(contact: dict, u: User) -> bool:
+    """Chris Nolan in the contacts isn't the account "chris" of Chris Baker."""
+    mine = str(contact.get("last") or "").strip().lower().split()
+    theirs = str((u.settings or {}).get("display_name") or "").strip().lower().split()
+    return bool(mine) and len(theirs) > 1 and theirs[-1] != mine[-1]
+
+
 def _chosen(contact: dict) -> uuid.UUID | None:
     """The account picked on this contact, if it's a real id."""
     try:
@@ -71,7 +78,9 @@ async def match_accounts(
     """Contact id → (the Promptly account they are, "linked" | "email" | "name").
 
     The account you chose on the contact wins; else an email on the contact;
-    else the contact's name, first name or nickname equal to a username.
+    else the contact's name, first name or nickname equal to a username, which
+    is a guess ("name"): never for two contacts at once, nor when the surnames
+    differ.
     Disabled accounts never match."""
     emails = {e for c in contacts for e in _emails(c)}
     names = {n for c in contacts for n in _names(c)}
@@ -103,10 +112,13 @@ async def match_accounts(
             out[c["id"]] = (u, "email")
             continue
         for n in _names(c):
-            if n in by_name:
+            if n in by_name and not _somebody_else(c, by_name[n]):
                 out[c["id"]] = (by_name[n], "name")
                 break
-    return out
+    # Two Kates and one account "kate": it's a guess for both, so for neither.
+    guessed = [u.id for u, how in out.values() if how == "name"]
+    known = {u.id for u, how in out.values() if how != "name"}
+    return {k: (u, how) for k, (u, how) in out.items() if how != "name" or (guessed.count(u.id) == 1 and u.id not in known)}
 
 
 _PEOPLE_SQL = (

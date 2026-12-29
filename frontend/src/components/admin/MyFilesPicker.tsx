@@ -140,14 +140,14 @@ export function MyFilesPicker({
             {[...selected.values()].map((f) => (
               <span
                 key={f.id}
-                className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)]/10 px-2 py-0.5 text-xs text-[var(--accent-text)]"
+                className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2 py-0.5 text-xs text-[var(--accent-text)]"
               >
                 {f.filename}
                 <button
                   type="button"
                   aria-label={`Remove ${f.filename}`}
                   onClick={() => toggle(f)}
-                  className="rounded-full hover:bg-[var(--accent)]/20"
+                  className="rounded-full hover:bg-[color-mix(in_srgb,var(--text)_11%,transparent)]"
                 >
                   <X className="h-3 w-3" />
                 </button>

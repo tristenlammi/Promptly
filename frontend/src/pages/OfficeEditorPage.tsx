@@ -416,7 +416,7 @@ function OfficeActions({
     <div className="flex shrink-0 items-center gap-0.5">
       <button
         type="button"
-        className={cn(iconBtn, askOpen && "bg-[var(--accent)]/10 text-[var(--accent-text)]")}
+        className={cn(iconBtn, askOpen && "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]")}
         aria-pressed={askOpen}
         aria-label="Ask AI about this file"
         title="Ask AI about this file"

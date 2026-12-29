@@ -44,7 +44,7 @@ export function Unlock({ vault, preview, onOpen, hello, delegate, passkey, pin, 
       <h1 className="flex items-center gap-2 text-xl font-semibold text-[var(--text)]">
         <Lock className="h-6 w-6 text-[var(--accent)]" /> Your vault is locked
       </h1>
-      {preview && <span className="w-fit rounded bg-[var(--warning)]/20 px-2 py-0.5 text-xs font-medium text-[var(--text)]">Preview</span>}
+      {preview && <span className="w-fit rounded bg-[color-mix(in_srgb,var(--warning)_20%,transparent)] px-2 py-0.5 text-xs font-medium text-[var(--text)]">Preview</span>}
       <form onSubmit={submit} className="flex flex-col gap-3">
         <Label text="Master password">
           <input ref={input} className={inputClass} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />

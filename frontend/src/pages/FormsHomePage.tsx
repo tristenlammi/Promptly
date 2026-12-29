@@ -210,7 +210,7 @@ function StateChip({ form }: { form: FormCard }) {
     <span
       className={cn(
         "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium",
-        open ? "bg-emerald-600/10 text-emerald-700 dark:text-emerald-400" : "bg-[var(--text-muted)]/15 text-[var(--text-muted)]"
+        open ? "bg-emerald-600/10 text-emerald-700 dark:text-emerald-400" : "bg-[color-mix(in_srgb,var(--text-muted)_15%,transparent)] text-[var(--text-muted)]"
       )}
     >
       {open ? "Open" : "Closed"}
@@ -289,7 +289,7 @@ function FormTile({ form, scope }: { form: FormCard; scope: "mine" | "shared" })
           {scope === "shared" && form.owner && <span>· {form.owner}</span>}
         </div>
       </div>
-      <div className="absolute right-1.5 top-1.5 z-10 rounded-md bg-[var(--surface)]/90 opacity-100 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+      <div className="absolute right-1.5 top-1.5 z-10 rounded-md bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] opacity-100 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
         <Menu label={`More for ${form.title}`} icon={<MoreVertical className="h-4 w-4" />}>
           {(close) => (
             <>

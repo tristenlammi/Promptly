@@ -179,7 +179,7 @@ export function WorkspaceAutomationPane({
                   </span>
                   {/* Runs often share a title — the timestamp is what tells
                       them apart in the rail. */}
-                  <span className="block truncate text-[10px] text-[var(--text-muted)]/70">
+                  <span className="block truncate text-[10px] text-[var(--text-muted)]">
                     {new Date(r.created_at).toLocaleString([], {
                       day: "2-digit",
                       month: "short",

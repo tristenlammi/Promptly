@@ -468,7 +468,7 @@ export function TasksPage() {
                       e.stopPropagation();
                       void onRunNow(task);
                     }}
-                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[var(--accent-text)] hover:bg-[var(--accent)]/10"
+                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[var(--accent-text)] hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
                   >
                     <Play className="h-3 w-3" /> Run now
                   </button>

@@ -198,7 +198,7 @@ export function AccountSecurityPage() {
       />
       <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
         {/* Mobile: horizontal chip strip pinned under the top bar. */}
-        <div className="sticky top-0 z-10 border-b border-[var(--border)] bg-[var(--bg)]/95 px-3 py-2 backdrop-blur md:hidden">
+        <div className="sticky top-0 z-10 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_95%,transparent)] px-3 py-2 backdrop-blur md:hidden">
           <div className="promptly-scroll flex gap-1.5 overflow-x-auto">
             {sections.map((s) => (
               <button
@@ -231,7 +231,7 @@ export function AccountSecurityPage() {
                   className={cn(
                     "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition",
                     active === s.id
-                      ? "bg-[var(--accent)]/10 font-medium text-[var(--accent-text)]"
+                      ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] font-medium text-[var(--accent-text)]"
                       : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
                   )}
                 >
