@@ -1,26 +1,25 @@
-import { CalendarPlus, Check, ListChecks, Loader2, RotateCcw, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Check, ListChecks, Loader2, RotateCcw, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useEditorModel } from "@/lib/editorModel";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
-import { applyAi, eventLink, makeTasks } from "../across";
-import { notesApi } from "../api";
-import { grouped } from "../ops";
+import { applyAi, makeTasks } from "../across";
+import { notesApi, type ToTasksResult } from "../api";
+import { taskLines } from "../found";
 import { sentAll } from "../store";
-import { displayTitle, type AiAction, type AiProposal, type Note, type ProposedTask } from "../types";
+import { type AiAction, type AiProposal, type Note, type ProposedTask } from "../types";
 import { Sheet } from "./Sheet";
 
 /**
- * The note's "do something with it" sheets (N1.5): an AI proposal to look
- * at before anything changes (Tidy up, Make a list, Suggest a title), Turn
- * into tasks (pick which, and the list), and Make an event (reads the day
- * and time, then opens Calendar's new-event sheet to check and save).
+ * The note's "do something with it" sheets: an AI proposal to look at before
+ * anything changes (Tidy up, Pick out a list, Suggest a title), and Make
+ * tasks (pick which, and the list).
  */
 
-const btn = "flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium";
-const primary = `${btn} bg-[var(--accent-strong)] px-5 text-white disabled:opacity-50`;
+const btn = "flex h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium";
+const primary = `${btn} bg-[var(--accent-strong)] px-5 text-[var(--on-accent)] disabled:opacity-50`;
 const quiet = `${btn} hover:bg-[var(--hover)]`;
 
 /** Ask the model for a proposal (once on open, again on Try again). */
@@ -80,7 +79,7 @@ function Failed({ error, onRetry }: { error: string; onRetry: () => void }) {
   );
 }
 
-const AI_TITLES: Record<"tidy" | "to_list" | "title", string> = { tidy: "Tidy up", to_list: "Make a list", title: "Suggest a title" };
+const AI_TITLES: Record<"tidy" | "to_list" | "title", string> = { tidy: "Tidy up", to_list: "Pick out a list", title: "Suggest a title" };
 const AI_BUSY: Record<"tidy" | "to_list" | "title", string> = {
   tidy: "Tidying up the note…",
   to_list: "Picking out the items…",
@@ -152,19 +151,16 @@ function whenLabel(t: ProposedTask): string {
   return t.time ? `${day}, ${t.time}` : day;
 }
 
-/** Turn into tasks: a list's unticked items, or the to-dos AI finds in a
- *  text note (or its lines, with no model). Pick which, and the list. */
-export function TasksSheet({ note, onClose, onDone }: { note: Note; onClose: () => void; onDone?: () => void }) {
+/** Make tasks: the lines that could be one (``tasks``: the ones found in the
+ *  note), or what a model picks out when you ask it to. Pick which, and the
+ *  list they go on. */
+export function TasksSheet({ note, tasks: found, onClose, onDone }: { note: Note; tasks?: ProposedTask[]; onClose: () => void; onDone?: (out: ToTasksResult) => void }) {
   const { providerId, modelId } = useEditorModel();
-  const useModel = note.kind === "text" && !!providerId && !!modelId;
-  const local: ProposedTask[] | null =
-    note.kind === "list"
-      ? grouped(note.items).filter((i) => !i.checked && i.text.trim()).map((i) => ({ title: i.text.trim(), due: null, time: null }))
-      : !useModel
-        ? (note.body_text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 50).map((title) => ({ title, due: null, time: null }))
-        : null;
-  const ai = useProposal(note, local ? null : "to_tasks");
-  const tasks: ProposedTask[] = local ?? (ai.proposal?.action === "to_tasks" ? ai.proposal.tasks : []);
+  const [asked, setAsked] = useState(false);
+  const own = useMemo(() => found ?? taskLines(note), [found, note]);
+  const ai = useProposal(note, asked ? "to_tasks" : null);
+  const tasks: ProposedTask[] = !asked ? own : ai.proposal?.action === "to_tasks" ? ai.proposal.tasks : [];
+  const canAsk = !asked && !found && note.kind === "text" && !!providerId && !!modelId;
   const [off, setOff] = useState<Set<number>>(new Set());
   const [lists, setLists] = useState<{ id: string; name: string }[] | null>(null);
   const [available, setAvailable] = useState(true);
@@ -179,14 +175,13 @@ export function TasksSheet({ note, onClose, onDone }: { note: Note; onClose: () 
         if (!live) return;
         setAvailable(r.available);
         setLists(r.lists);
-        const shop = /shop|grocer/i.test(note.title) ? r.lists.find((l) => /shopping|groceries/i.test(l.name)) : null;
-        setList(shop?.name ?? r.lists[0]?.name ?? "Inbox");
+        setList(r.lists[0]?.name ?? "Inbox");
       })
       .catch(() => live && setLists([]));
     return () => {
       live = false;
     };
-  }, [note.title]);
+  }, []);
 
   const picked = tasks.filter((_, i) => !off.has(i));
   const add = async () => {
@@ -195,13 +190,13 @@ export function TasksSheet({ note, onClose, onDone }: { note: Note; onClose: () 
     setBusy(false);
     if (out) {
       onClose();
-      onDone?.();
+      onDone?.(out);
     }
   };
 
   return (
     <Sheet
-      title="Turn into tasks"
+      title="Make tasks"
       onClose={onClose}
       footer={
         <>
@@ -226,10 +221,10 @@ export function TasksSheet({ note, onClose, onDone }: { note: Note; onClose: () 
       ) : (
         <>
           <p className="mb-2 text-sm text-[var(--text-muted)]">They go into your own Tasks{note.shared ? " (not the other people's on this note)" : ""}, linked back to this note.</p>
-          <ul aria-label="Tasks to add" className="mb-4 space-y-0.5">
+          <ul aria-label="Tasks to add" className="mb-2 space-y-0.5">
             {tasks.map((t, i) => (
               <li key={i}>
-                <label className="flex cursor-pointer items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-[var(--hover)]">
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-[var(--hover)]">
                   <input
                     type="checkbox"
                     checked={!off.has(i)}
@@ -241,9 +236,9 @@ export function TasksSheet({ note, onClose, onDone }: { note: Note; onClose: () 
                         return n;
                       })
                     }
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                    className="h-5 w-5 shrink-0 accent-[var(--accent)]"
                   />
-                  <span className="min-w-0 flex-1 text-sm">
+                  <span className="min-w-0 flex-1 text-[15px]">
                     {t.title}
                     {t.due && <span className="block text-xs text-[var(--text-muted)]">{whenLabel(t)}</span>}
                   </span>
@@ -251,13 +246,19 @@ export function TasksSheet({ note, onClose, onDone }: { note: Note; onClose: () 
               </li>
             ))}
           </ul>
+          {canAsk && (
+            <button type="button" onClick={() => (setOff(new Set()), setAsked(true))} className={cn(quiet, "mb-3 -ml-2")}>
+              <Sparkles className="h-4 w-4" aria-hidden />
+              Let AI read the note and pick them
+            </button>
+          )}
           <label className="flex items-center gap-3 text-sm">
             <span className="shrink-0 font-medium">List</span>
             <select
               value={list}
               onChange={(e) => setList(e.target.value)}
               disabled={!lists}
-              className="h-10 min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm"
+              className="h-11 min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-base"
             >
               {(lists ?? [{ id: "inbox", name: "Inbox" }]).map((l) => (
                 <option key={l.id} value={l.name}>
@@ -268,44 +269,6 @@ export function TasksSheet({ note, onClose, onDone }: { note: Note; onClose: () 
           </label>
         </>
       )}
-    </Sheet>
-  );
-}
-
-/** Make an event: AI reads the day, time and place (when there's a
- *  model), then Calendar's new-event sheet opens filled in to check and save. */
-export function EventSheet({ note, onGo, onClose }: { note: Note; onGo: (href: string) => void; onClose: () => void }) {
-  const { providerId, modelId } = useEditorModel();
-  const withModel = !!providerId && !!modelId;
-  const ai = useProposal(note, withModel ? "to_event" : null);
-  const went = useRef(false);
-  const go = (p?: AiProposal | null) => {
-    if (went.current) return;
-    went.current = true;
-    onGo(eventLink(note, p?.action === "to_event" ? p : null));
-  };
-  useEffect(() => {
-    if (!withModel || ai.proposal) go(ai.proposal);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [withModel, ai.proposal]);
-  return (
-    <Sheet
-      title="Make an event"
-      onClose={onClose}
-      footer={
-        <>
-          <button type="button" onClick={onClose} className={quiet}>
-            Cancel
-          </button>
-          <button type="button" onClick={() => go(null)} className={primary}>
-            <CalendarPlus className="h-4 w-4" aria-hidden />
-            {ai.error ? "Open Calendar" : "Skip — just the title"}
-          </button>
-        </>
-      }
-    >
-      {ai.busy && <Thinking words={`Finding the day and time in “${displayTitle(note)}”…`} />}
-      {ai.error && <Failed error={ai.error} onRetry={ai.retry} />}
     </Sheet>
   );
 }

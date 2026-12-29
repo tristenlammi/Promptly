@@ -26,7 +26,7 @@ def test_the_notes_tools_are_in_both_allowlists():
     assert {"add_to_note", "create_note"} <= set(phone.WRITE_TOOLS)
     # Talk: making a note and ticking wait for a yes; an add to a checklist is
     # the quick kind (runs at once with "undo", asked about otherwise).
-    assert {"create_note", "tick_note_items"} <= set(voice.WRITES) and voice.QUICK == ("add_to_note",)
+    assert {"create_note", "tick_note_items"} <= set(voice.WRITES) and "add_to_note" in voice.QUICK
     assert "add_to_note" not in voice.WRITES and "add_to_note" in voice.GUARDED
     assert "tick_note_items" not in {*phone.READ_TOOLS, *phone.WRITE_TOOLS}  # the phone doesn't tick
     assert all(voice.approvable(n) for n in ("add_to_note", "create_note", "tick_note_items"))
@@ -40,7 +40,7 @@ async def test_the_read_back_names_the_real_note(client, db, live):  # noqa: F81
     args = {"note": "shopping list", "items": ["eggs", "oat milk"]}
     # No Shopping note: it's Tasks' Shopping list, and the question says so.
     q, problem = await readback.read_back(db, ann, "add_to_note", args)
-    assert problem is None and q == "Add eggs and oat milk to the Shopping list in Tasks?"
+    assert problem is None and q == "Add eggs and oat milk to a new shopping list in Notes?"
     await new_list(client, ann, title="Shopping", items=())
     q, _ = await readback.read_back(db, ann, "add_to_note", args)
     assert q == "Add eggs and oat milk to your Shopping note?"

@@ -209,6 +209,9 @@ AUDITED_TOOLS: frozenset[str] = frozenset(
         "create_note",
         "add_to_note",
         "tick_note_items",
+        "change_note",
+        "remind_about_note",
+        "share_note",
         "draft_form",
         "mail_reply",
         "mail_draft_reply",
@@ -221,6 +224,8 @@ AUDITED_TOOLS: frozenset[str] = frozenset(
         "open_app",
         "fetch_url",
         "my_habits",  # the same
+        "my_money",  # the same
+        "my_training",
         "my_tasks",  # not when it only listed them (meta ``only_read``)
         "tell_person",
         "mail_write",

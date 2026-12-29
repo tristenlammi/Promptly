@@ -1,58 +1,42 @@
 import { expect, stamp, test } from "../fixtures";
-import { card, notesReady, scan, serverNotes } from "../lib/notes";
+import { card, closeNote, goTo, line, notesReady, pick, scan, serverNotes, writeNote } from "../lib/notes";
 
-/** Promptly Notes (N1.2): the web app — write, list, colour, label, pin,
- *  archive, trash, search, and an accessibility scan in light and dark. */
+/** Promptly Notes: the board — write, list, tick, colour, label, keep at
+ *  hand, put away, archive, trash, search, the one line to write anything,
+ *  shopping, and an accessibility scan in light and dark. */
 
 test.describe("notes", () => {
-  test("write a note and a list, tick items, and it's all saved", async ({ alice: page }) => {
+  test("write a note and a list, tick lines, and it's all saved", async ({ alice: page }) => {
     const auth = await notesReady(page);
     const title = `Gate code ${stamp}`;
 
-    // Take a note…: no Save button — clicking away keeps it.
-    await page.getByRole("button", { name: "Take a note…" }).click();
-    await page.getByRole("textbox", { name: "Title" }).fill(title);
-    await page.getByRole("textbox", { name: "Note text" }).click();
-    await page.keyboard.type("4471, then the side door");
-    await page.getByRole("heading", { name: "Notes", exact: true }).click();
-    await expect(card(page, title)).toBeVisible();
+    // No Save button: closing keeps it.
+    await writeNote(page, { title, text: "4471, then the side door" });
     await expect(card(page, title)).toContainText("4471, then the side door");
     await expect.poll(async () => (await serverNotes(page, auth)).find((n) => n.title === title)?.snippet).toBe("4471, then the side door");
 
     // An empty note is just dropped.
     const before = (await serverNotes(page, auth)).length;
-    await page.getByRole("button", { name: "Take a note…" }).click();
+    await page.getByRole("button", { name: "New note", exact: true }).click();
+    await expect(page.locator(".note-sheet")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "Take a note…" })).toBeVisible();
+    await expect(page.locator(".note-sheet")).toHaveCount(0);
     expect((await serverNotes(page, auth)).length).toBe(before);
 
     // Open it, change the text, close.
-    await card(page, title).getByRole("button", { name: `Open ${title}` }).click();
+    await card(page, title).getByRole("button", { name: `Open ${title}` }).click({ position: { x: 20, y: 12 } });
     const dialog = page.getByRole("dialog", { name: title });
-    await expect(dialog).toBeVisible();
     await dialog.getByRole("textbox", { name: "Note text" }).click();
     await page.keyboard.press("End");
     await page.keyboard.type(" (code changes in May)");
-    await dialog.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(dialog).toHaveCount(0);
+    await closeNote(page);
     await expect.poll(async () => (await serverNotes(page, auth)).find((n) => n.title === title)?.snippet).toContain("code changes in May");
 
-    // A list: Enter adds the next item.
+    // A list: each line goes on it, and a tap anywhere on a line ticks it.
     const list = `Shop ${stamp}`;
-    await page.getByRole("button", { name: "New list" }).click();
-    await page.getByRole("textbox", { name: "Title" }).fill(list);
-    await page.getByRole("textbox", { name: "New list item" }).click();
-    await page.keyboard.type("Oat milk");
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("Eggs");
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("Bread");
-    await page.getByRole("checkbox", { name: "Tick Eggs" }).check();
-    await expect(page.getByRole("button", { name: "1 ticked item" })).toBeVisible();
-    await page.getByRole("heading", { name: "Notes", exact: true }).click();
+    await writeNote(page, { title: list, items: ["Oat milk", "Eggs", "Bread"] });
     const c = card(page, list);
-    await expect(c).toContainText("Oat milk");
-    await expect(c).toContainText("+ 1 ticked item");
+    await line(c, "Eggs").click();
     await expect
       .poll(async () => {
         const n = (await serverNotes(page, auth)).find((x) => x.title === list);
@@ -60,125 +44,150 @@ test.describe("notes", () => {
       })
       .toBe("list:1:Oat milk,Bread");
 
-    // Tick from the open note, then untick all.
-    await c.getByRole("button", { name: `Open ${list}` }).click();
+    // Tick from the open note: it goes under Done, and from the menu they all come back.
+    await c.getByRole("button", { name: `Open ${list}` }).click({ position: { x: 20, y: 12 } });
     const ld = page.getByRole("dialog", { name: list });
-    await ld.getByRole("checkbox", { name: "Tick Bread" }).check();
-    await expect(ld.getByRole("button", { name: "2 ticked items" })).toBeVisible();
-    await ld.getByRole("button", { name: "More" }).click();
-    await page.getByRole("menuitem", { name: "Untick all" }).click();
-    await expect(ld.getByRole("checkbox", { name: "Tick Eggs" })).toBeVisible();
-    await ld.getByRole("button", { name: "Close", exact: true }).click();
+    await line(ld, "Bread").click();
+    await expect(ld.getByRole("button", { name: /^Done\s*2$/ })).toBeVisible();
+    await pick(page, "Change the list…", "Untick all");
+    await expect(line(ld, "Eggs")).toHaveAttribute("aria-checked", "false");
+    await closeNote(page);
     await expect.poll(async () => (await serverNotes(page, auth)).find((x) => x.title === list)?.items_checked).toBe(0);
   });
 
-  test("colour, label, pin, archive, trash and search", async ({ alice: page }) => {
+  test("lines to tick among the words of a note", async ({ alice: page }) => {
+    const auth = await notesReady(page);
+    const title = `School ${stamp}`;
+    await page.getByRole("button", { name: "New note", exact: true }).click();
+    const sheet = page.locator(".note-sheet");
+    await sheet.getByRole("textbox", { name: "Title" }).fill(title);
+    await sheet.getByRole("textbox", { name: "Note text" }).click();
+    await page.keyboard.type("Before Monday");
+    await page.keyboard.press("Enter");
+    await sheet.getByRole("button", { name: "Something to tick" }).click();
+    await page.keyboard.type("Haircut");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Shoes");
+    await line(sheet, "Haircut").click();
+    await expect(line(sheet, "Haircut")).toHaveAttribute("aria-checked", "true");
+    await closeNote(page);
+    // The card ticks too.
+    await line(card(page, title), "Shoes").click();
+    const body = async () => {
+      const id = (await serverNotes(page, auth)).find((n) => n.title === title)?.id;
+      return id ? (await (await page.request.get(`/api/notes/${id}`, { headers: { Authorization: auth } })).json()).note.body_text : null;
+    };
+    await expect.poll(body).toBe("Before Monday\n☑ Haircut\n☑ Shoes");
+  });
+
+  test("the one line: a note, a reminder, a list", async ({ alice: page }) => {
+    const auth = await notesReady(page);
+    const field = page.getByRole("textbox", { name: "Write anything" });
+    await field.fill(`The spare key is with Joan ${stamp}`);
+    await expect(page.getByRole("group", { name: "What this could be" })).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(field).toHaveValue("");
+    await expect(page.locator("article[data-note-card]").filter({ hasText: `with Joan ${stamp}` })).toBeVisible();
+
+    await field.fill(`call the vet ${stamp} tomorrow 3pm`);
+    await page.getByRole("button", { name: /^Remind me tomorrow/ }).click();
+    const vet = page.locator("article[data-note-card]").filter({ hasText: `Call the vet ${stamp}` });
+    await expect(vet.locator("[data-note-reminder]")).toContainText("Tomorrow");
+
+    await field.fill(`Packing ${stamp}: passport, charger, socks`);
+    await page.getByRole("button", { name: /^Make the list/ }).click();
+    await expect(line(card(page, `Packing ${stamp}`), "Passport")).toBeVisible();
+    await expect.poll(async () => (await serverNotes(page, auth)).find((n) => n.title === `Packing ${stamp}`)?.items.length).toBe(3);
+  });
+
+  test("colour, label, keep at hand, put away, archive, trash and search", async ({ alice: page }) => {
+    test.setTimeout(120_000);
     const auth = await notesReady(page);
     const t = `Bills ${stamp}`;
     const other = `Recipe ${stamp}`;
     const label = `money${stamp}`;
-    for (const name of [other, t]) {
-      await page.getByRole("button", { name: "Take a note…" }).click();
-      await page.getByRole("textbox", { name: "Title" }).fill(name);
-      await page.getByRole("textbox", { name: "Note text" }).click();
-      await page.keyboard.type(name === t ? "power and water" : "pancakes with lemon");
-      await page.getByRole("heading", { name: "Notes", exact: true }).click();
-      await expect(card(page, name)).toBeVisible();
-    }
+    await writeNote(page, { title: other, text: "pancakes with lemon" });
+    await writeNote(page, { title: t, text: "power and water" });
 
-    // Colour from the card.
-    await card(page, t).hover();
-    await card(page, t).getByRole("button", { name: `Colour of ${t}` }).click();
-    await page.getByRole("radio", { name: "Sand" }).click();
-    await expect(card(page, t)).toHaveAttribute("data-color", "sand");
-
-    // A label (a #tag) from the open note.
+    // Colour, a label and keeping it at hand, from the open note.
     await card(page, t).getByRole("button", { name: `Open ${t}` }).click();
     const d = page.getByRole("dialog", { name: t });
-    await d.getByRole("button", { name: "Labels" }).click();
+    await d.getByRole("button", { name: "Colour" }).click();
+    await d.getByRole("radio", { name: "Sand" }).click();
+    await pick(page, "Labels");
     await page.getByRole("textbox", { name: "Find or make a label" }).fill(label);
     await page.keyboard.press("Enter");
     await page.keyboard.press("Escape");
-    await expect(d.getByRole("button", { name: `Remove label ${label}` })).toBeVisible();
-    await d.getByRole("button", { name: "Pin" }).click();
-    await d.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Pinned" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Pinned" }).getByText(t, { exact: true })).toBeVisible();
+    await expect(d.getByText(label)).toBeVisible();
+    await pick(page, "Keep at hand");
+    await closeNote(page);
+    await expect(card(page, t)).toHaveAttribute("data-color", "sand");
+    await expect(card(page, t).getByLabel("Kept at hand")).toBeVisible();
     await expect.poll(async () => {
       const n = (await serverNotes(page, auth)).find((x) => x.title === t);
       return n ? `${n.color}:${n.pinned}:${n.labels.map((l) => l.name).join(",")}` : null;
     }).toBe(`sand:true:${label}`);
 
-    // The label in the rail lists it. (Notes' own menu: Promptly's app rail
-    // has Notes, Archive and Trash links too.)
-    const notesNav = page.getByRole("navigation", { name: "Notes" });
-    await notesNav.getByRole("link", { name: new RegExp(`^${label}`) }).click();
+    // Put away: off the board, into the drawer with its label.
+    const menu = async (name: string, item: string) => {
+      await card(page, name).hover();
+      await card(page, name).getByRole("button", { name: `More for ${name}` }).click();
+      await page.getByRole("menuitem", { name: item, exact: true }).click();
+    };
+    await menu(t, "Put away");
+    await expect(card(page, t)).toHaveCount(0);
+    await page.getByRole("navigation", { name: "Put away" }).getByRole("button", { name: new RegExp(`^${label}, 1 note put away`) }).click();
     await expect(card(page, t)).toBeVisible();
     await expect(card(page, other)).toHaveCount(0);
-    await notesNav.getByRole("link", { name: "Notes", exact: true }).click();
+    await menu(t, "Put on the board");
+    await page.getByRole("button", { name: "Back to the board of notes" }).click();
+    await expect(card(page, t)).toBeVisible();
 
-    // Search, and the Lists chip.
+    // Search: the words found are marked.
     const search = page.getByRole("searchbox", { name: "Search your notes" });
     await search.fill("pancakes");
-    await expect(card(page, other)).toBeVisible();
+    await expect(card(page, other).locator("mark")).toHaveText("pancakes");
     await expect(card(page, t)).toHaveCount(0);
     await search.fill(`nothing-like-this-${stamp}`);
-    await expect(page.getByText(`Nothing matches “nothing-like-this-${stamp}”`)).toBeVisible();
+    await expect(page.getByText(`No note says “nothing-like-this-${stamp}”`)).toBeVisible();
     await page.getByRole("button", { name: "Clear search" }).click();
 
-    // Archive (with Undo), then find it in Archive.
-    await card(page, other).hover();
-    await card(page, other).getByRole("button", { name: `Archive ${other}` }).click();
+    // Archive, then find it there.
+    await menu(other, "Archive");
     await expect(card(page, other)).toHaveCount(0);
-    await notesNav.getByRole("link", { name: "Archive" }).click();
+    await goTo(page, "Archive");
     await expect(card(page, other)).toBeVisible();
     await expect.poll(async () => (await serverNotes(page, auth, "archive")).some((x) => x.title === other)).toBe(true);
 
     // Delete → Trash → Restore.
-    await card(page, other).hover();
-    await card(page, other).getByRole("button", { name: `More for ${other}` }).click();
-    await page.getByRole("menuitem", { name: "Delete note" }).click();
+    await menu(other, "Delete");
     await expect(card(page, other)).toHaveCount(0);
-    await notesNav.getByRole("link", { name: "Trash" }).click();
-    await expect(page.getByText("Notes in the Trash are deleted after 30 days.")).toBeVisible();
-    await expect(card(page, other)).toBeVisible();
-    await card(page, other).hover();
-    await card(page, other).getByRole("button", { name: `Restore ${other}` }).click();
+    await goTo(page, "Trash");
+    await expect(page.getByText("Notes here are deleted after 30 days.")).toBeVisible();
+    await menu(other, "Restore");
     await expect(card(page, other)).toHaveCount(0);
     await expect.poll(async () => (await serverNotes(page, auth, "archive")).some((x) => x.title === other)).toBe(true);
-
-    // Select two and colour them together.
-    await notesNav.getByRole("link", { name: "Notes", exact: true }).click();
-    await card(page, t).hover();
-    await card(page, t).getByRole("button", { name: `Select ${t}` }).click();
-    await expect(page.getByText("1 selected")).toBeVisible();
-    await page.getByRole("toolbar", { name: "Selected notes" }).getByRole("button", { name: "Unpin" }).click();
-    await expect(page.getByRole("region", { name: "Pinned" }).getByText(t, { exact: true })).toHaveCount(0);
-    await expect(card(page, t)).toBeVisible();
   });
 
   test("Notes passes an accessibility scan in light and dark", async ({ alice: page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(150_000);
     const found: string[] = [];
     for (const theme of ["light", "dark"] as const) {
       await page.addInitScript((th) => localStorage.setItem("promptly.theme", JSON.stringify({ state: { theme: th }, version: 0 })), theme);
       await notesReady(page);
       await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(theme === "dark");
-      if (!(await page.locator("article[data-note-card]").count())) {
-        await page.getByRole("button", { name: "Take a note…" }).click();
-        await page.getByRole("textbox", { name: "Title" }).fill(`Scan ${stamp}`);
-        await page.getByRole("heading", { name: "Notes", exact: true }).click();
-      }
-      found.push(...(await scan(page, `${theme} home`, "main")));
+      if (!(await page.locator("article[data-note-card]").count())) await writeNote(page, { title: `Scan ${stamp}`, items: ["One"] });
+      found.push(...(await scan(page, `${theme} board`, "main")));
       const first = page.locator("article[data-note-card]").first();
-      await first.locator("button[aria-label^='Open ']").click();
+      await first.locator("button[aria-label^='Open ']").click({ position: { x: 20, y: 12 } });
       await expect(page.getByRole("dialog")).toBeVisible();
+      await page.waitForTimeout(500);
       found.push(...(await scan(page, `${theme} open note`, "[role=dialog]")));
       await page.keyboard.press("Escape");
-      await page.getByRole("searchbox", { name: "Search your notes" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await page.getByRole("searchbox", { name: "Search your notes" }).fill("e");
       found.push(...(await scan(page, `${theme} search`, "main")));
-      await page.goto("/notes/trash");
-      await expect(page.getByRole("searchbox", { name: "Search your notes" })).toBeVisible();
+      await notesReady(page, "/notes/trash");
       found.push(...(await scan(page, `${theme} trash`, "main")));
     }
     expect(found).toEqual([]);

@@ -17,7 +17,16 @@ def _times(n: int) -> str:
 
 
 def from_workout(data: dict, today: date) -> str:
-    """"Trained three times this week", or "" when there's nothing to say."""
+    """What they trained today ("Push day today, 52 minutes, 18 sets"), else
+    how often lately, or "" when there's nothing to say. Finish in Workout
+    says it counts in Health, so today's is always here."""
+    from app.items.kinds.workout.science import in_short
+
+    done = [w for w in data.get("workouts") or [] if w["date"] == today.isoformat()]
+    if done:
+        names = " and ".join(dict.fromkeys(w.get("name") or "Workout" for w in done[-2:]))
+        short = in_short(done[0], data) if len(done) == 1 else ""
+        return f"{names} today" + (f", {short}" if short else "")
     since = (today - timedelta(days=6)).isoformat()
     n = sum(1 for w in data.get("workouts") or [] if since <= w["date"] <= today.isoformat())
     return f"Trained {_times(n)} in the last week" if n else ""

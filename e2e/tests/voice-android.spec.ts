@@ -147,7 +147,7 @@ test.describe("voice on a phone with the Promptly app", () => {
     expect(await slider.evaluate((el) => getComputedStyle(el).accentColor)).toBe(TERRACOTTA);
     const toggle = sheet.getByRole("switch", { name: "Echo cancellation" });
     await expect(toggle).toHaveAttribute("aria-checked", "true");
-    expect(await toggle.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(TERRACOTTA_STRONG);
+    expect(await toggle.locator(".ui-toggle-track").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(TERRACOTTA_STRONG);
     const noise = sheet.getByRole("radio", { name: /^Enhanced/ });
     expect(await noise.evaluate((el) => getComputedStyle(el).borderTopColor)).toMatch(new RegExp(GREY));
 
@@ -162,7 +162,7 @@ test.describe("voice on a phone with the Promptly app", () => {
     await alice.keyboard.press("Tab");
     await expect(ptt).toBeFocused();
     // (After the ring's transition.)
-    await expect.poll(() => ptt.evaluate((el) => getComputedStyle(el).boxShadow)).toMatch(new RegExp(`${GREY} 0px 0px 0px 2px`));
+    await expect.poll(() => ptt.evaluate((el) => { const c = getComputedStyle(el); return `${c.outlineStyle} ${c.outlineWidth} ${c.outlineColor}`; })).toMatch(new RegExp(`^solid 2px ${GREY}`));
     await alice.keyboard.press("Tab");
     const keybind = sheet.getByTestId("ptt-keybind");
     await expect(keybind).toBeFocused();

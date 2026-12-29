@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 
 import pytest
 
@@ -116,6 +117,33 @@ async def test_sent_twice_is_once_and_what_ran_out_goes(client, db, told):  # no
     assert [x["id"] for x in got["timers"]] == [t["id"]] and got["timers"][0]["left_ms"] < -MIN + 1000
     assert (await say(client, ann, timers=[T(left=-20 * MIN)]))["timers"][0]["id"] == t["id"]  # long over: not taken in
     assert len((await see(client, ann))["timers"]) == 1
+
+
+async def test_a_soft_timer_is_only_told_to_who_knows_it_and_is_over_by_itself(client, db):  # noqa: F811
+    from sqlalchemy import select
+
+    from app.clock.models import ClockTimer
+
+    ann = await mk_user(db, "ann")
+    t = T(90_000, device="web", soft=True)
+    got = (await say(client, ann, "web", soft=True, timers=[t]))["timers"][0]
+    assert got["soft"] is True
+    # A phone from before would ring it like any other: it isn't told, nor that it's gone.
+    old = await say(client, ann, PIXEL)
+    assert old["timers"] == [] and old["gone"] == [] and old["devices"][0]["soft"] is False
+    new = await say(client, ann, PIXEL, soft=True)
+    assert new["timers"][0]["soft"] and new["devices"][0]["soft"] is True
+    # A change from a device that says nothing about it leaves it soft.
+    await say(client, ann, TABLET, timers=[{**t, "soft": None, "left_ms": 60_000, "rev": got["rev"]}])
+    assert (await say(client, ann, "web", soft=True))["timers"][0]["soft"] is True
+    # A minute after its sound it's no longer there, and doesn't fill up the list.
+    late = T(-2 * MIN, device="web", soft=True)
+    assert len((await say(client, ann, "web", soft=True, timers=[late]))["timers"]) == 1
+    row = (await db.execute(select(ClockTimer).where(ClockTimer.id == uuid.UUID(late["id"])))).scalar_one()
+    row.ends_at -= timedelta(minutes=30)
+    await db.commit()
+    await say(client, ann, "web", soft=True)
+    assert (await db.execute(select(ClockTimer.id).where(ClockTimer.id == uuid.UUID(late["id"])))).first() is None
 
 
 async def test_an_alarm_rings_on_a_phone_it_knows(client, db):  # noqa: F811

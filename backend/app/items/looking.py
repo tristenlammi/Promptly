@@ -30,7 +30,7 @@ async def item(db: AsyncSession, user: User, id: str) -> Look | None:
     if spec is None or row.trashed_at is not None:
         return None
     edit = access == "edit"
-    tools = ("read_item", "use_item", "change_item")
+    tools = (*spec.looking_tools, "read_item", "use_item", "change_item")
     head = f"their {spec.name} app (`{doc.kind}`), file_id {row.id}"
     acts = "What use_item can do here:\n" + ("\n".join(_line(a) for a in _acts(spec, edit=edit, here=True)) or "(nothing)")
     if row.user_id != user.id:
@@ -40,8 +40,10 @@ async def item(db: AsyncSession, user: User, id: str) -> Look | None:
     parts = [head + ("." if edit else " (they can only read it).")]
     if spec.ai_brief.strip():
         parts.append(f"About {spec.name}:\n{spec.ai_brief.strip()[:BRIEF_CHARS]}")
-    raw = json.dumps(ai_view(spec, doc.data), ensure_ascii=False, separators=(",", ":"))
-    if len(raw) <= DATA_CHARS and not spec.ai_summary:
+    raw = "" if spec.looking is not None else json.dumps(ai_view(spec, doc.data), ensure_ascii=False, separators=(",", ":"))
+    if spec.looking is not None:
+        parts.append(spec.looking(doc.data, ctx)[:DATA_CHARS])
+    elif len(raw) <= DATA_CHARS and not spec.ai_summary:
         parts.append(f"What's in it now (JSON):\n{raw}")
     else:
         text = service.text_for(spec, service.title_of(row), doc.data, user)

@@ -1,6 +1,6 @@
 /**
  * A note going elsewhere in Promptly (N1.5): AI proposals applied with Undo,
- * Make a copy, Open as document, Turn into tasks, Make an event. Each one
+ * Make a copy, Open as document, Make tasks. Each one
  * says what it did and offers Undo where it can be undone.
  *
  * AI changes go through the normal outbox (so they sync and merge like
@@ -14,7 +14,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 
 import { notesApi, type ToTasksResult } from "./api";
 import { notesActions, receive, sentAll, useNotes } from "./store";
-import { displayTitle, docText, textDoc, uuid, type AiProposal, type Note, type ProposedTask } from "./types";
+import { displayTitle, textDoc, uuid, type AiProposal, type Note, type ProposedTask } from "./types";
 
 const offline = () => typeof navigator !== "undefined" && navigator.onLine === false;
 
@@ -150,22 +150,4 @@ export async function makeTasks(note: Note, list: string | null, tasks: Proposed
     toast.error(off ? "You're offline. Connect to add tasks." : apiErrorMessage(e, "Couldn't add the tasks. Try again."));
     return null;
   }
-}
-
-/** Where "Make an event" goes: Calendar's new-event sheet, filled in. */
-export function eventLink(note: Note, p?: Extract<AiProposal, { action: "to_event" }> | null): string {
-  const q = new URLSearchParams({ new: "1" });
-  const words = note.kind === "list"
-    ? note.items.filter((i) => !i.checked && i.text.trim()).map((i) => `• ${i.text.trim()}`).join("\n")
-    : (note.body_text ?? docText(note.body_doc) ?? "").trim();
-  const title = p?.title || (note.title.trim() || displayTitle(note));
-  q.set("title", title.slice(0, 200));
-  const description = (p?.description || words).slice(0, 4000);
-  if (description && description !== title) q.set("description", description);
-  if (p?.date) q.set("date", p.date);
-  if (p?.start && !p.all_day) q.set("start", p.start);
-  if (p?.end && !p.all_day) q.set("end", p.end);
-  if (p?.all_day && p.date) q.set("all_day", "1");
-  if (p?.location) q.set("location", p.location.slice(0, 300));
-  return `/calendar?${q.toString()}`;
 }

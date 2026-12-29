@@ -681,6 +681,21 @@ def _bill_facts(d: Day) -> list[Fact]:
     return out[:2]
 
 
+def _money_facts(d: Day) -> list[Fact]:
+    """What's free to spend, on the days it's news: payday, and when it's
+    below zero. The number is Budget's own, and never goes to a model."""
+    b = d.raw.get("money")
+    if not b:
+        return []
+    free, url, payday = str(b["free"]), b.get("url"), d.on(date.fromisoformat(b["payday"]))
+    if b.get("over"):
+        return [Fact("money", "money", 51, _s("You're over by ", (free, url), f", and payday is {payday}."), [Group((free,), free, url)], section="bills",
+                     local=True, covers=["budget:over"])]
+    if b.get("today_is_payday"):
+        return [Fact("money", "money", 54, _s("It's payday, and ", (free, url), " is free to spend."), [Group((free,), free, url)], section="bills", local=True)]
+    return []
+
+
 def _people_facts(d: Day) -> list[Fact]:
     out: list[Fact] = []
     todays = [p for p in d.raw.get("people") or [] if p["in_days"] == 0 and clean(p["name"]) and p["kind"] in ("birthday", "anniversary")]
@@ -786,8 +801,9 @@ def _weather_facts(d: Day) -> list[Fact]:
     return []
 
 
-def facts(raw: dict[str, Any]) -> list[Fact]:
-    """Everything worth saying about this day, most important first."""
+def facts(raw: dict[str, Any], *, asked: bool = False) -> list[Fact]:
+    """Everything worth saying about this day, most important first. ``asked``:
+    they want to hear it now, so the small hours are no reason to hold back."""
     d = Day(raw)
     out: list[Fact] = []
     leave = _leave_fact(d)
@@ -806,9 +822,9 @@ def facts(raw: dict[str, Any]) -> list[Fact]:
     spoken_for = [clean((raw.get("trip") or {}).get("title"))] if any(f.key == "trip" for f in out) else []
     spoken_for += [clean(p["name"]) for p in raw.get("people") or [] if p["in_days"] == 0]
     whole = _whole_day_facts(d, spoken_for)
-    todo = _task_facts(d) + _card_facts(d) + _bill_facts(d)
+    todo = _task_facts(d) + _card_facts(d) + _bill_facts(d) + _money_facts(d)
     out += people + whole + todo + _waiting_facts(d)
-    calm = d.phase == "night"
+    calm = d.phase == "night" and not asked
     others = any(f.day == "today" and f.kind not in ("whole", "sick") for f in out)
     told = list(clash) if clash else []
     if tight:

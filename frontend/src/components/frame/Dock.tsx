@@ -1,12 +1,13 @@
 import { ArrowLeft, ArrowRight, ExternalLink, House, LayoutGrid, PanelRight, Pin, PinOff, Sparkles, Tag, Tags } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 
 import { authApi } from "@/api/auth";
 import { ask as askBeside, useAsk } from "@/components/ask/state";
 import { Button } from "@/components/shared/Button";
 import { Menu, useContextMenu, type MenuItem } from "@/components/shared/Menu";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useTyping } from "@/hooks/useTyping";
 import { useNavBadges } from "@/hooks/useNavBadges";
 import { useInbox } from "@/hooks/useInbox";
 import type { NavApp } from "@/items/builtInApps";
@@ -16,7 +17,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useUIStore } from "@/store/uiStore";
 
 import { BOARD, goToBoard } from "./BoardButton";
-import { AppFace, dockLabel, PlainFace, shortName, type DockIcons } from "./dockParts";
+import { AppFace, dockLabel, isLow, isTight, PlainFace, shortName, type DockIcons } from "./dockParts";
 import { DOCK_ROOM, useDockRoom, useFrame, type DockMode } from "./dockState";
 import { rootOf } from "./grow";
 import { LivePill, useLiveCards } from "./live/LiveCards";
@@ -28,39 +29,11 @@ export function useDockMode(): DockMode {
   const asides = useFrame((s) => s.asides);
   const owns = useFrame((s) => s.owns);
   const typing = useTyping(phone);
+  const { tight } = useWindow();
+  const onBoard = useLocation().pathname === BOARD;
   if (phone && (owns > 0 || typing)) return "own";
-  return asides > 0 ? "aside" : "dock";
-}
-
-/** On a phone: the on-screen keyboard is up. It needs the room, and a bar
- *  between it and what is being typed is in the way. */
-function useTyping(phone: boolean): boolean {
-  const [typing, setTyping] = useState(false);
-  useEffect(() => {
-    if (!phone) return setTyping(false);
-    const tall: Record<string, number> = {};
-    const look = () => {
-      const h = window.visualViewport?.height ?? window.innerHeight;
-      const turned = String(window.innerWidth);
-      tall[turned] = Math.max(tall[turned] ?? 0, h, window.innerHeight);
-      const el = document.activeElement as HTMLElement | null;
-      const field = !!el && (el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === "INPUT" && !/^(button|checkbox|radio|range|file|submit)$/.test((el as HTMLInputElement).type)));
-      setTyping(field && tall[turned] - h > 120);
-    };
-    look();
-    const vv = window.visualViewport;
-    vv?.addEventListener("resize", look);
-    window.addEventListener("resize", look);
-    window.addEventListener("focusin", look);
-    window.addEventListener("focusout", look);
-    return () => {
-      vv?.removeEventListener("resize", look);
-      window.removeEventListener("resize", look);
-      window.removeEventListener("focusin", look);
-      window.removeEventListener("focusout", look);
-    };
-  }, [phone]);
-  return typing;
+  // A very low window: the page needs all of it. The board keeps its dock.
+  return asides > 0 || (tight && !phone && !onBoard) ? "aside" : "dock";
 }
 
 /** Names under the icons, until the person knows them (``settings.dock_names``). */
@@ -96,14 +69,20 @@ function knowsIt(): boolean {
   }
 }
 
-function useWidth(): number {
-  const [w, set] = useState(() => window.innerWidth);
+function useWindow(): { width: number; low: boolean; tight: boolean } {
+  const [width, setWidth] = useState(() => window.innerWidth);
+  const [low, setLow] = useState(isLow);
+  const [tight, setTight] = useState(isTight);
   useEffect(() => {
-    const on = () => set(window.innerWidth);
+    const on = () => {
+      setWidth(window.innerWidth);
+      setLow(isLow());
+      setTight(isTight());
+    };
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
-  return w;
+  return { width, low, tight };
 }
 
 /** The address's app is open: also from inside it (a chat, a file). */
@@ -147,20 +126,24 @@ export function Dock() {
   const invites = useInviteCount();
   const ids = useMemo(() => apps.map((a) => a.id), [apps]);
   const badges = useNavBadges(ids);
-  const width = useWidth();
+  const { width, low } = useWindow();
   const [me, setMe] = useState(false);
   const [face, setFace] = useState<HTMLButtonElement | null>(null);
   const bar = useRef<HTMLElement>(null);
 
-  const named = names.names && !phone;
+  // In a low window the page needs the room more than the icons need names.
+  const named = names.names && !phone && !low;
   const away = mode === "aside" && !peek && !panel && !me;
   useDockRoom(mode !== "dock" ? 0 : phone ? DOCK_ROOM.phone : named ? DOCK_ROOM.names : DOCK_ROOM.icons);
 
-  // Another page: back out of the way.
+  // Another page: back out of the way. Not when the page only goes on to its
+  // own first place (Rooms to your messages): what you just opened stays.
+  const same = useNavigationType() === "REPLACE";
   useEffect(() => {
+    if (same) return;
     setPeek(false);
     setPanel(null);
-  }, [pathname, setPeek, setPanel]);
+  }, [pathname, same, setPeek, setPanel]);
 
   // How many apps there is room for; the others are under All apps.
   const ask = !ownAsk;
@@ -190,7 +173,7 @@ export function Dock() {
         at >= 0 && at < ids.length - 1 && { label: "Move right", icon: ArrowRight, onSelect: () => move(1) },
         at >= 0 ? { label: "Take off the dock", icon: PinOff, onSelect: () => void toggle(target.id) } : { label: "Keep in the dock", icon: Pin, onSelect: () => void toggle(target.id) },
         { type: "divider" },
-        !phone && { label: named ? "Hide the names" : "Show the names", icon: named ? Tag : Tags, onSelect: () => names.choose(!named) },
+        !phone && !low && { label: names.names ? "Hide the names" : "Show the names", icon: names.names ? Tag : Tags, onSelect: () => names.choose(!names.names) },
       ]
     : [];
 

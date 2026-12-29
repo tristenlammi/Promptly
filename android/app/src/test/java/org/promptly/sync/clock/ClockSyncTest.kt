@@ -146,4 +146,13 @@ class ClockSyncTest {
         assertNull(Clock.state.value.alarms.first { it.id == "a" }.snoozedTo)
         Clock.rang = null
     }
+
+    @Test
+    fun a_rest_arrives_soft_and_is_told_of_soft() {
+        val s = ClockSync.merged(ClockState(), ClockState(), answer(listOf(timer("r", 60_000, "web").put("soft", true), timer("t", 60_000, "web"))), me, now)
+        assertEquals(mapOf("r" to true, "t" to false), s.timers.associate { it.id to it.soft })
+        val o = ClockSync.said(s.copy(timers = s.timers.map { it.copy(sent = false) }), me, "Pixel", now)
+        assertTrue(o.getBoolean("soft"))
+        assertTrue(o.getJSONArray("timers").getJSONObject(0).getBoolean("soft"))
+    }
 }

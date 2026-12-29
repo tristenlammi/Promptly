@@ -8,7 +8,8 @@ import { pdf, png, wordDoc, xlsxDoc } from "../lib/files";
 async function openDrive(page: Page): Promise<void> {
   await page.goto("/files");
   await ready(page);
-  await expect(page.getByRole("button", { name: "New", exact: true })).toBeVisible();
+  // (The rail's; an empty folder offers New in its middle too.)
+  await expect(page.getByRole("button", { name: "New", exact: true }).first()).toBeVisible();
 }
 
 /** The list row (<li>) whose open button is called `name` — not the
@@ -18,7 +19,7 @@ async function openDrive(page: Page): Promise<void> {
  *  new row may not be rendered where a test looks. Returns its row. */
 async function uploadAndFind(page: Page, file: string, name: string) {
   await openDrive(page);
-  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("button", { name: "New", exact: true }).first().click();
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("menuitem", { name: "Upload files" }).click();
   const uploaded = page.waitForResponse((r) => r.request().method() === "POST" && /\/api\/files\/$/.test(r.url()));

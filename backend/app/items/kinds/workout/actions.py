@@ -12,12 +12,15 @@ import math
 from datetime import date, datetime, time, timedelta
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
+from app.items.kinds.workout import fit
 from app.items.kinds.workout import science as sci
 from app.items.kinds.workout.catalog import EQUIPMENT, MUSCLES, PATTERNS
+from app.items.kinds.workout.changes import say_day, short_name
 from app.items.kinds.workout.models import (
     LB,
+    MAX_PLACES,
     DAY,
     HHMM,
     Equip,
@@ -30,6 +33,7 @@ from app.items.kinds.workout.models import (
     Settings,
     default_plates,
     expand_in_place,
+    go_to_place,
 )
 from app.items.spec import ActionError, ActionOutcome, ItemAction, ItemContext
 
@@ -296,7 +300,8 @@ class SetProfile(BaseModel):
     session_minutes: int | None = Field(default=None, ge=15, le=240)
     training_days: list[int] | None = Field(default=None, description="Preferred weekdays, 0 = Monday … 6 = Sunday.")
     day_focus: dict[str, str] | None = Field(default=None, description="What each training day is for, weekday ('0' = Monday … '6' = Sunday) → focus, e.g. {'0': 'Upper', '2': 'Lower', '4': 'Full body'}. Replaces the whole map.")
-    equipment: list[Equip] | None = Field(default=None, description="What they can use. 'full_gym' = everything.")
+    place: str | None = Field(default=None, min_length=1, max_length=40, description="Where they train now: 'home', 'gym', 'away'. One of their places, or a new one with the `equipment` given with it.")
+    equipment: list[Equip] | None = Field(default=None, description="What they can use there. 'full_gym' = everything.")
     dumbbells: list[float] | None = Field(default=None, description="Exact dumbbells they own (per hand, in units) — home gyms.")
     dumbbell_max: float | None = Field(default=None, gt=0, le=300, description="Heaviest dumbbell (per hand, in units).")
     dumbbell_step: float | None = Field(default=None, gt=0, le=25)
@@ -316,6 +321,23 @@ class SetProfile(BaseModel):
     reminders: bool | None = None
     reminder_time: str | None = Field(default=None, pattern=HHMM, description="When to nudge on a training day (HH:MM).")
     remind_before_min: int | None = Field(default=None, ge=0, le=720, description="For sessions with a time: minutes before.")
+
+
+def _be_at(ctx: ItemContext, data: dict, name: str, *, new_kit: bool) -> str:
+    """Go to a place they have, or make it."""
+    st = _settings(data)
+    places = st.setdefault("places", [])
+    want = sci._norm(name)
+    to = next((x for x in places if sci._norm(x["name"]) == want or x["id"] == name), None)
+    if to is None:
+        if not new_kit:
+            raise ActionError(f"They have no place called {name!r} yet ({', '.join(x['name'] for x in places)}). To add it, say what equipment is there.")
+        if len(places) >= MAX_PLACES:
+            raise ActionError(f"At most {MAX_PLACES} places.")
+        to = {**(places[0] if places else {}), "id": Ids(ctx, data, "place", name)("p"), "name": " ".join(name.split()).capitalize()}
+        places.append(to)
+    go_to_place(st, to["id"])
+    return f"at {to['name']}"
 
 
 def set_profile(ctx: ItemContext, data: dict, p: SetProfile) -> ActionOutcome:
@@ -355,6 +377,8 @@ def set_profile(ctx: ItemContext, data: dict, p: SetProfile) -> ActionOutcome:
     if p.day_focus is not None:
         st["day_focus"] = Settings.model_validate({"day_focus": p.day_focus}).day_focus
         changed.append("day plan")
+    if p.place is not None:
+        changed.append(_be_at(ctx, data, p.place, new_kit=p.equipment is not None))
     put("equipment", p.equipment, "equipment")
     put("dumbbells_kg", [_kg(x, unit) for x in p.dumbbells] if p.dumbbells is not None else None, "dumbbells")
     put("dumbbell_max_kg", _kg(p.dumbbell_max, unit), "heaviest dumbbell")
@@ -407,6 +431,8 @@ def _profile_out(data: dict) -> dict:
         "goal": st.get("goal"),
         "days_per_week": st.get("days_per_week"),
         "session_minutes": st.get("session_minutes"),
+        "place": next((x["name"] for x in st.get("places") or [] if x["id"] == st.get("place")), None),
+        "places": [x["name"] for x in st.get("places") or []],
         "equipment": st.get("equipment"),
         "bar": _show(st.get("bar_kg"), data),
         "plates": [_show(x["kg"], data) for x in st.get("plates", [])],
@@ -789,8 +815,18 @@ class LoggedExerciseIn(BaseModel):
     reps: int | None = Field(default=None, ge=0, le=1000)
     load: float | None = Field(default=None, ge=0, le=3000)
     seconds: int | None = Field(default=None, ge=0, le=86_400)
+    minutes: float | None = Field(default=None, gt=0, le=1440, description="A run, a swim, a class: how long.")
     meters: float | None = Field(default=None, ge=0, le=1_000_000)
+    km: float | None = Field(default=None, gt=0, le=1000)
     notes: str = Field(default="", max_length=500)
+
+    @model_validator(mode="after")
+    def _plain(self) -> "LoggedExerciseIn":
+        if self.minutes and self.seconds is None:
+            self.seconds = round(self.minutes * 60)
+        if self.km and self.meters is None:
+            self.meters = round(self.km * 1000, 1)
+        return self
 
 
 def _sets_from(e: LoggedExerciseIn, unit: str, ids: Ids, at: str) -> list[dict]:
@@ -809,8 +845,9 @@ def _sets_from(e: LoggedExerciseIn, unit: str, ids: Ids, at: str) -> list[dict]:
 class LogWorkout(BaseModel):
     date: str | None = Field(default=None, pattern=DAY, description="Default today.")
     name: str | None = Field(default=None, max_length=80)
-    exercises: list[LoggedExerciseIn] = Field(min_length=1, max_length=40)
+    exercises: list[LoggedExerciseIn] = Field(min_length=1, max_length=40, description="A run or a class is one exercise: {'exercise': 'yoga', 'minutes': 45}, {'exercise': 'run', 'km': 5, 'minutes': 28}.")
     duration_min: int | None = Field(default=None, ge=1, le=600)
+    how: Literal["", "easy", "steady", "hard"] = Field(default="", description="How a run or a class felt, if they said.")
     notes: str = Field(default="", max_length=2000)
     session_id: str | None = Field(default=None, description="The planned session this was (default: the one planned that day, if exactly one).")
     unit: Unitish = None
@@ -841,7 +878,10 @@ def _summary_of(w: dict, data: dict) -> dict:
     exs = sci.all_exercises(data)
     sets = sum(1 for we in w["exercises"] for s in we["sets"] if sci.is_hard(s))
     vol = sum((s.get("kg") or 0) * (s.get("reps") or 0) for we in w["exercises"] if exs.get(we["exercise_id"], {}).get("log") == "weight_reps" for s in we["sets"] if sci.is_hard(s))
-    return {"workout_id": w["id"], "date": w["date"], "name": w["name"], "sets": sets, "volume": _fmt(vol, data), "duration_min": round((w.get("duration_s") or 0) / 60) or None}
+    out = {"workout_id": w["id"], "date": w["date"], "name": w["name"], "sets": sets, "duration_min": round((w.get("duration_s") or 0) / 60) or None, "in_short": sci.in_short(w, data)}
+    if vol:
+        out["volume"] = _fmt(vol, data)
+    return out
 
 
 def _move_to(data: dict, s: dict, day: str) -> None:
@@ -860,7 +900,16 @@ def _link_session(data: dict, w: dict, session_id: str | None) -> None:
         if s is None:
             raise ActionError(f"No not-yet-done planned session with id {session_id!r}.")
     else:
-        same = [x for x in cands if x["date"] == w["date"]]
+        # A run on leg day isn't leg day: only what the plan was for ticks it.
+        exs = sci.all_exercises(data)
+        did = {we["exercise_id"] for we in w["exercises"]}
+        only_cardio = all(sci.is_cardio(exs.get(e, {})) for e in did)
+
+        def is_it(x: dict) -> bool:
+            plan = [rx["exercise_id"] for rx in x.get("exercises", [])]
+            return not only_cardio or bool(did & set(plan)) or bool(plan) and all(sci.is_cardio(exs.get(e, {})) for e in plan)
+
+        same = [x for x in cands if x["date"] == w["date"] and is_it(x)]
         s = same[0] if len(same) == 1 else None
     if s is not None:
         s["status"] = "done"
@@ -873,18 +922,37 @@ def _link_session(data: dict, w: dict, session_id: str | None) -> None:
             w["name"] = s["name"]
 
 
+def _done_thing(data: dict, e: LoggedExerciseIn) -> dict:
+    """The exercise they name. A sport or a class nobody wrote down is still
+    training: it goes in as one, by the name they gave it."""
+    try:
+        return _ex(data, e.exercise)
+    except ActionError:
+        if e.reps is not None or e.load is not None or any(s.reps is not None or s.load is not None for s in e.sets or []):
+            raise
+        return sci.all_exercises(data)["fitness_class" if "class" in e.exercise.lower() else "sport"]
+
+
 def log_workout(ctx: ItemContext, data: dict, p: LogWorkout) -> ActionOutcome:
     unit = _unit(data, p.unit)
     day = _day(p.date, ctx)
     ids = Ids(ctx, data, "log_workout", p.model_dump())
     at = ctx.now.isoformat() if day == ctx.today.isoformat() else datetime.combine(date.fromisoformat(day), time(12, 0), tzinfo=ctx.tz).isoformat()
     wexs = []
+    called = ""
     for e in p.exercises:
-        ex = _ex(data, e.exercise)
+        ex = _done_thing(data, e)
+        if sci.is_cardio(ex):
+            called = called or (ex["name"] if ex["id"] not in ("sport", "fitness_class") else " ".join(e.exercise.split())[:80].capitalize())
+            if e.seconds is None and p.duration_min and len(p.exercises) == 1 and not e.sets:
+                e.seconds = p.duration_min * 60
         wexs.append({"id": ids("e"), "exercise_id": ex["id"], "sets": _sets_from(e, unit, ids, at), "notes": e.notes, "superset": None, "rest_s": None, "rx": None})
+    exs = sci.all_exercises(data)
+    cardio = all(sci.is_cardio(exs.get(we["exercise_id"], {})) for we in wexs)
+    took = p.duration_min * 60 if p.duration_min else (sum(s["seconds"] or 0 for we in wexs for s in we["sets"]) or None) if cardio else None
     w = {
-        "id": ids("w"), "name": p.name or "Workout", "date": day, "started_at": at, "ended_at": at,
-        "duration_s": p.duration_min * 60 if p.duration_min else None, "exercises": wexs, "notes": p.notes,
+        "id": ids("w"), "name": p.name or (called if cardio else "") or "Workout", "date": day, "started_at": at, "ended_at": at,
+        "duration_s": took, "exercises": wexs, "notes": p.notes, "how": p.how if cardio else "",
         "session_id": None, "program_id": None, "bodyweight_kg": _settings(data).get("bodyweight_kg"),
         "rest_until": None, "rest_total_s": None,
     }
@@ -895,7 +963,7 @@ def log_workout(ctx: ItemContext, data: dict, p: LogWorkout) -> ActionOutcome:
     data["workouts"].append(w)
     data["workouts"].sort(key=lambda x: (x["date"], x.get("started_at") or ""))
     s = _summary_of(w, data)
-    text = f"Logged {w['name']} on {day} — saved to the history: {s['sets']} sets" + (f" · {_pr_label(prs)}: {_pr_text(prs, data)}" if prs else "")
+    text = f"Logged {w['name']} on {day} — saved to the history: {s['in_short'] or 'done'}" + (f" · {_pr_label(prs)}: {_pr_text(prs, data)}" if prs else "")
     return ActionOutcome(summary=text, result={**s, "saved": True, "note": "Saved once — the file you read next already includes it (not a duplicate).",
                                                 "pr_count": _pr_count(prs), "prs": prs})
 
@@ -1031,7 +1099,7 @@ def build_active(data: dict, ctx: ItemContext, ids: Ids, *, name: str, rxs: list
         "id": ids("w"), "name": name, "date": ctx.today.isoformat(), "started_at": ctx.now.isoformat(), "ended_at": None,
         "duration_s": None, "exercises": out, "notes": "", "session_id": session["id"] if session else None,
         "program_id": session.get("program_id") if session else None, "bodyweight_kg": st.get("bodyweight_kg"),
-        "deload": deload, "rest_until": None, "rest_total_s": None,
+        "deload": deload, "rest_until": None, "rest_total_s": None, "how": "", "fly": session is None and not out,
     }
 
 
@@ -1078,15 +1146,20 @@ def finish_active(data: dict, now: datetime, notes: str | None = None) -> tuple[
         raise ActionError("No workout is running.")
     if len(data.setdefault("workouts", [])) >= MAX_WORKOUTS:
         raise ActionError(FULL_MSG)
+    if not any(sci.is_hard(s) for we in w["exercises"] for s in we["sets"]):
+        warm = any(s.get("done", True) for we in w["exercises"] for s in we["sets"])
+        raise ActionError(
+            "Only warm-up sets are done so far, so there's nothing to save yet and the plan stays as it is. Do a set, or discard the workout."
+            if warm else "No sets are ticked yet — tick at least one, or discard the workout."
+        )
     for we in w["exercises"]:
         we["sets"] = [s for s in we["sets"] if s.get("done", True)]
         for s in we["sets"]:
             hint = s.pop("suggest_kg", None)
             if s.get("kg") is None and hint is not None:
                 s["kg"] = hint
-    w["exercises"] = [we for we in w["exercises"] if we["sets"]]
-    if not w["exercises"]:
-        raise ActionError("No sets are ticked yet — tick at least one, or discard the workout.")
+    # Only warmed up for it: that exercise wasn't done.
+    w["exercises"] = [we for we in w["exercises"] if any(sci.is_hard(s) for s in we["sets"])]
     w["ended_at"] = now.isoformat()
     try:
         w["duration_s"] = max(0, min(86_400, int((now - datetime.fromisoformat(w["started_at"])).total_seconds())))
@@ -1114,7 +1187,7 @@ def finish_session(ctx: ItemContext, data: dict, p: FinishSession) -> ActionOutc
     w, prs = finish_active(data, ctx.now, p.notes)
     s = _summary_of(w, data)
     return ActionOutcome(
-        summary=f"Finished {w['name']} and saved it to the history: {s['sets']} sets, {s['volume']}" + (f", {s['duration_min']} min" if s["duration_min"] else "") + (f" · {_pr_label(prs)}: {_pr_text(prs, data)}" if prs else ""),
+        summary=f"Finished {w['name']} and saved it to the history: {s['in_short']}" + (f", {s['volume']}" if s.get("volume") else "") + (f" · {_pr_label(prs)}: {_pr_text(prs, data)}" if prs else ""),
         result={**s, "saved": True, "pr_count": _pr_count(prs), "prs": prs},
     )
 
@@ -1158,8 +1231,17 @@ def swap_exercise(ctx: ItemContext, data: dict, p: SwapExercise) -> ActionOutcom
         w = data.get("active")
         if not w:
             raise ActionError("No workout is running.")
-        for we in w["exercises"]:
+        for we in list(w["exercises"]):
             if we["exercise_id"] == a["id"]:
+                if any(s.get("done", True) for s in we["sets"]):
+                    # What was done of the old one stays what it was.
+                    rest = [s for s in we["sets"] if not s.get("done", True)]
+                    if not rest:
+                        continue
+                    we["sets"] = [s for s in we["sets"] if s.get("done", True)]
+                    after = next(i for i, x in enumerate(w["exercises"]) if x is we) + 1
+                    we = {**we, "id": Ids(ctx, data, "swap", we["id"], b["id"])("e"), "sets": rest, "rx": dict(we["rx"]) if we.get("rx") else None}
+                    w["exercises"].insert(after, we)
                 we["exercise_id"] = b["id"]
                 if we.get("rx"):
                     swap_rx(we["rx"])
@@ -1203,6 +1285,194 @@ def swap_exercise(ctx: ItemContext, data: dict, p: SwapExercise) -> ActionOutcom
         raise ActionError(f"{a['name']} isn't in the {p.scope} {'workout' if p.scope == 'active' else 'plan'}.")
     _ = st
     return ActionOutcome(summary=f"Swapped {a['name']} → {b['name']} ({n} place{'s' if n != 1 else ''})", result={"swapped": n, "to": b["id"]})
+
+
+# --------------------------------------------------- what a real day does to it
+
+
+def _next_session(data: dict, session_id: str | None, today: str) -> dict:
+    """The one they mean: by id, else today's, else the next one."""
+    if session_id:
+        s = _session(data, session_id)
+        if s.get("status") != "planned":
+            raise ActionError(f"{s['name']} ({s['date']}) isn't still to do.")
+        return s
+    s = next((s for s in data.get("planned", []) if s.get("status") == "planned" and s["date"] >= today), None)
+    if s is None:
+        raise ActionError("Nothing is planned.")
+    return s
+
+
+def _say(changes: list[dict], data: dict) -> str:
+    exs = sci.all_exercises(data)
+
+    def name(eid: str) -> str:
+        return short_name(exs.get(eid), eid)
+
+    said = []
+    for c in changes[:8]:
+        if c["what"] == "swap":
+            said.append(f"{name(c['exercise_id'])} → {name(c['to'])}")
+        elif c["what"] == "sets":
+            said.append(f"{name(c['exercise_id'])} {c['from']} → {c['sets']} sets")
+        else:
+            said.append(f"without {name(c['exercise_id'])}")
+    return ", ".join(said)
+
+
+def _to_live(ctx: ItemContext, data: dict, how: Any) -> list[dict]:
+    """Do to the workout that's going what ``how`` does to a plan: only to
+    what isn't started yet."""
+    w = data["active"]
+    begun = [we for we in w["exercises"] if any(s.get("done", True) for s in we["sets"])]
+    todo = [we for we in w["exercises"] if we not in begun]
+
+    def as_rx(we: dict) -> dict:
+        n = sum(1 for s in we["sets"] if s.get("type", "working") != "warmup")
+        base = we.get("rx") or {"reps_min": 8, "reps_max": 12, "seconds": None, "meters": None, "rest_s": None, "drop_sets": 0, "warmup": None, "notes": "", "superset": None}
+        return {**base, "id": we["id"], "exercise_id": we["exercise_id"], "sets": max(1, n), "drop_sets": 0}
+
+    new, changes = how([as_rx(we) for we in todo])
+    by_id = {we["id"]: we for we in todo}
+    kept = []
+    for rx in new:
+        we = by_id[rx["id"]]
+        if rx["exercise_id"] != we["exercise_id"]:
+            old = {**data, "active": None}
+            fresh = build_active(old, ctx, Ids(ctx, data, "fit", rx["id"]), name="", rxs=[{**rx, "id": (we.get("rx") or rx)["id"]}], session=None)
+            we = {**fresh["exercises"][0], "id": we["id"]}
+        else:
+            extra = sum(1 for s in we["sets"] if s.get("type", "working") != "warmup") - rx["sets"]
+            while extra > 0:
+                i = max(i for i, s in enumerate(we["sets"]) if s.get("type", "working") != "warmup")
+                we["sets"].pop(i)
+                extra -= 1
+        kept.append(we)
+    w["exercises"] = begun + kept
+    return changes
+
+
+class FitSession(BaseModel):
+    minutes: int | None = Field(default=None, ge=10, le=240, description="How long they have.")
+    place: str | None = Field(default=None, max_length=40, description="Where they are, one of their places ('home'). It stays set until they go somewhere else.")
+    session_id: str | None = Field(default=None, description="Default: the workout that's going, else today's session, else the next.")
+
+
+def fit_session(ctx: ItemContext, data: dict, p: FitSession) -> ActionOutcome:
+    if p.minutes is None and p.place is None:
+        raise ActionError("Say how long they have, or where they are.")
+    where = _be_at(ctx, data, p.place, new_kit=False) if p.place else ""
+    if data.get("active") and not p.session_id:
+        spent = 0
+        if p.minutes and data["active"].get("started_at"):
+            spent = max(0, int((ctx.now - datetime.fromisoformat(data["active"]["started_at"])).total_seconds() / 60))
+        left = max(10, p.minutes - spent) if p.minutes else None
+        changes = _to_live(ctx, data, lambda rxs: fit.fit(data, rxs, left))
+        name, result = data["active"]["name"], {"workout_id": data["active"]["id"]}
+    else:
+        s = _next_session(data, p.session_id, ctx.today.isoformat())
+        s["exercises"], changes = fit.fit(data, s["exercises"], p.minutes)
+        name, result = s["name"], _session_out(s, data)
+    if not changes and not where:
+        raise ActionError(f"{name} fits already: nothing to change.")
+    return ActionOutcome(summary=f"{name}{f' {where}' if where else ''}{f' in {p.minutes} minutes' if p.minutes else ''}: {_say(changes, data) or 'nothing had to change'}", result={**result, "changes": changes})
+
+
+class MoveSession(BaseModel):
+    session_id: str | None = Field(default=None, description="Default: today's session, else the next.")
+    from_date: str | None = Field(default=None, pattern=DAY, description="Or the day that can't: 'I can't do Saturday'.")
+    to_date: str | None = Field(default=None, pattern=DAY, description="Leave out for the best free day near it.")
+
+
+def move_session(ctx: ItemContext, data: dict, p: MoveSession) -> ActionOutcome:
+    today = ctx.today.isoformat()
+    if p.from_date and not p.session_id:
+        s = next((s for s in data.get("planned", []) if s["date"] == p.from_date and s.get("status") == "planned"), None)
+        if s is None:
+            raise ActionError(f"Nothing is planned on {p.from_date}.")
+    else:
+        s = _next_session(data, p.session_id, today)
+    if p.to_date and p.to_date < today:
+        raise ActionError(f"{p.to_date} is over.")
+    to = p.to_date or fit.free_day(data, s, ctx.today)
+    if to is None:
+        raise ActionError(f"There's no free day near {s['date']}. Leave it out this week (edit_session, status skipped), or give a day.")
+    was, s["date"] = s["date"], to
+    data["planned"].sort(key=lambda x: (x["date"], x.get("time") or ""))
+    return ActionOutcome(summary=f"Moved {s['name']} from {say_day(was, ctx.today)} to {say_day(to, ctx.today)}", result={"session_id": s["id"], "from": was, "to": to})
+
+
+class EaseOff(BaseModel):
+    where: str = Field(description="What hurts, in their words: 'left shoulder', 'knee', 'lower back'.")
+    days: int = Field(default=7, ge=1, le=28, description="For how long to take it easy.")
+
+
+SEE_SOMEBODY = "If it's sharp, or still there after the easier days, a doctor or physiotherapist should look at it. Don't guess what it is."
+
+
+def ease_off(ctx: ItemContext, data: dict, p: EaseOff) -> ActionOutcome:
+    area = fit.area_of(p.where)
+    if area is None:
+        raise ActionError("Which part hurts? Shoulder, elbow, wrist, neck, back, hip, knee or ankle.")
+    end = (ctx.today + timedelta(days=p.days)).isoformat()
+    n, touched = 0, []
+    if data.get("active"):
+        changes = _to_live(ctx, data, lambda rxs: fit.ease(data, rxs, area))
+        n += len(changes)
+        touched += [data["active"]["name"]] if changes else []
+    for s in data.get("planned", []):
+        if s.get("status") == "planned" and ctx.today.isoformat() <= s["date"] < end:
+            s["exercises"], changes = fit.ease(data, s["exercises"], area)
+            n += len(changes)
+            touched += [f"{s['name']} ({say_day(s['date'], ctx.today)})"] if changes else []
+    if not n:
+        raise ActionError(f"Nothing in the next {p.days} days puts much load on the {area}. {SEE_SOMEBODY}")
+    return ActionOutcome(summary=f"Took load off the {area} for {p.days} days: {', '.join(touched)}", result={"sessions": touched, "say": SEE_SOMEBODY})
+
+
+class DoLater(BaseModel):
+    exercise: str = Field(description="The exercise in the workout that's going, whose place is taken.")
+
+
+def do_later(ctx: ItemContext, data: dict, p: DoLater) -> ActionOutcome:
+    w = data.get("active")
+    if not w:
+        raise ActionError("No workout is running.")
+    ex = _ex(data, p.exercise)
+    we = next((x for x in w["exercises"] if x["exercise_id"] == ex["id"]), None)
+    if we is None:
+        raise ActionError(f"{ex['name']} isn't in the workout.")
+    w["exercises"] = [x for x in w["exercises"] if x is not we] + [we]
+    return ActionOutcome(summary=f"{short_name(ex)} comes last now")
+
+
+class Step(BaseModel):
+    action: Literal[
+        "fit_session", "move_session", "ease_off", "do_later", "swap_exercise", "edit_session", "delete_sessions", "plan_week",
+        "create_program", "schedule_sessions", "set_profile",
+    ]
+    args: dict[str, Any] = Field(default_factory=dict)
+
+
+class ChangeTraining(BaseModel):
+    steps: list[Step] = Field(min_length=1, max_length=8, description="Actions of this app with their args, in order.")
+
+
+def change_training(ctx: ItemContext, data: dict, p: ChangeTraining) -> ActionOutcome:
+    """Several changes as one: all of them, or none."""
+    by_name = {a.name: a for a in ACTIONS}
+    said, results = [], []
+    for step in p.steps:
+        a = by_name[step.action]
+        try:
+            args = a.params.model_validate(step.args)
+        except ValidationError as e:
+            first = e.errors()[0]
+            raise ActionError(f"{step.action}: {'.'.join(str(x) for x in first['loc'])} {first['msg']}".strip()) from e
+        out = a.run(ctx, data, args)
+        said.append(out.summary)
+        results.append(out.result)
+    return ActionOutcome(summary=". ".join(said), result=results)
 
 
 # ------------------------------------------------------------------ exercises
@@ -1498,12 +1768,17 @@ ACTIONS = [
     ItemAction("delete_sessions", "Remove planned sessions by id, or every not-done one in a date range / program.", DeleteSessions, delete_sessions),
     ItemAction("delete_program", "Delete a program (and, by default, its upcoming sessions).", DeleteProgram, delete_program),
     ItemAction("delete_routine", "Delete a routine.", DeleteRoutine, delete_routine),
-    ItemAction("log_workout", "Log a workout they did (from chat: 'I did 3×8 bench at 80 and 3×10 rows at 60'). Shorthand per exercise (set_count/reps/load) or each set. Links to that day's planned session. Reports PRs.", LogWorkout, log_workout),
+    ItemAction("log_workout", "Log a workout they did (from chat: 'I did 3×8 bench at 80 and 3×10 rows at 60'), or a run, swim, class or sport ('45 minutes of yoga'). Shorthand per exercise (set_count/reps/load) or each set. Links to that day's planned session. Reports PRs.", LogWorkout, log_workout),
     ItemAction("log_sets", "Add sets of one exercise to the live session (fills unticked sets), or to today's / a given workout.", LogSets, log_sets),
     ItemAction("delete_workout", "Delete a logged workout.", DeleteWorkout, delete_workout),
     ItemAction("start_session", "Start the live workout logger: today's planned session by default, or a given session / routine, or empty. Sets show a suggested load from their history (empty when there's none yet) and warm-ups.", StartSession, start_session),
     ItemAction("finish_session", "Finish the live workout: unticked sets are dropped, it's saved to history, the planned session is marked done. Reports PRs, volume, duration.", FinishSession, finish_session),
     ItemAction("discard_session", "Throw away the live workout without saving it.", NoArgs, discard_session),
+    ItemAction("fit_session", "Make a session fit the time they have or the place they're at: swaps what isn't there, drops small lifts, then sets.", FitSession, fit_session),
+    ItemAction("move_session", "Move a session to another day, by itself to the best free one near it.", MoveSession, move_session),
+    ItemAction("ease_off", "Something hurts: take load off it in the coming days (leaves out what works it, halves what works it a little).", EaseOff, ease_off),
+    ItemAction("do_later", "In the workout that's going: do this exercise last (the machine is taken).", DoLater, do_later),
+    ItemAction("change_training", "Several of these changes as one, all or nothing.", ChangeTraining, change_training),
     ItemAction("swap_exercise", "Replace an exercise with another (injury, missing kit, preference) in the live workout, one session, every future session, or a routine.", SwapExercise, swap_exercise),
     ItemAction("add_custom_exercise", "Add an exercise that isn't in the library.", AddCustomExercise, add_custom_exercise),
     ItemAction("delete_custom_exercise", "Delete a custom exercise (archived instead if it's in their history).", DeleteCustomExercise, delete_custom_exercise),

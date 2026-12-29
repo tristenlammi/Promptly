@@ -103,7 +103,7 @@ async def around(db: AsyncSession = Depends(get_db), user: User = Depends(get_cu
             out["macros"] = True
             out["water"] = neighbours.water(data, today)
         if text := line(data, today):
-            out["lines"].append({"kind": kind, "text": text, "url": f"/files/item/{found[0].id}"})
+            out["lines"].append({"kind": kind, "text": text, "url": f"/apps/{kind}/{found[0].id}" + ("?tab=progress" if kind == "workout" else "")})
     mine = await service.primary_file(db, user, "health")
     if mine is not None:
         out["heard"] = await service.get_state(db, mine[0].id, HEARD) or {}

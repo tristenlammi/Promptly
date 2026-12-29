@@ -9,7 +9,7 @@ import { card, notesReady, serverNotes } from "../lib/notes";
 /** Promptly Notes (N1.6): moving in from Google Keep. A Keep Takeout (made
  *  here in the shape of a real one: a note's JSON and HTML, a picture, a
  *  recording, labels, a checklist, a note in Keep's trash) is imported from
- *  Notes' "Import from Google Keep"; the notes arrive with their colours,
+ *  "Bring notes from Google Keep" in Notes' menu; the notes arrive with their colours,
  *  pins, labels, ticks, pictures and recordings; a second import adds
  *  nothing. */
 
@@ -73,7 +73,8 @@ test.describe("notes: moving in from Google Keep", () => {
     const importOnce = async () => {
       await page.goto("/notes");
       await expect(page.getByRole("searchbox", { name: "Search your notes" })).toBeVisible({ timeout: 20_000 });
-      await page.getByRole("link", { name: "Import from Google Keep" }).click();
+      await page.getByRole("button", { name: "Notes menu" }).click();
+      await page.getByRole("menuitem", { name: "Bring notes from Google Keep" }).click();
       await expect(page).toHaveURL(/\/files\/import\/[0-9a-f-]{36}$/, { timeout: 20_000 });
       await ready(page);
       await expect(page.getByRole("heading", { name: "Google Keep" })).toBeVisible();
@@ -100,6 +101,8 @@ test.describe("notes: moving in from Google Keep", () => {
     // Open Notes: the cards, with Keep's colours, the pin and the list.
     await page.getByRole("link", { name: "Open Notes" }).click();
     await expect(page.getByRole("searchbox", { name: "Search your notes" })).toBeVisible({ timeout: 20_000 });
+    // Found by their name: old notes are in their drawers, not on the board.
+    await page.getByRole("searchbox", { name: "Search your notes" }).fill(tag);
     await expect(card(page, `Shopping ${tag}`)).toBeVisible({ timeout: 20_000 });
     await expect(card(page, `Gate code ${tag}`)).toHaveAttribute("data-color", "sand");
     await expect(card(page, `Shopping ${tag}`)).toHaveAttribute("data-color", "mint");
@@ -120,7 +123,7 @@ test.describe("notes: moving in from Google Keep", () => {
 
     // The picture shows on its card; the recording plays in the note.
     await expect(card(page, `Holiday ${tag}`).locator("img")).toHaveCount(1);
-    await card(page, `Song ${tag}`).click();
+    await card(page, `Song ${tag}`).getByRole("button", { name: `Open Song ${tag}` }).click({ position: { x: 20, y: 12 } });
     const dlg = page.getByRole("dialog", { name: `Song ${tag}` });
     await expect(dlg.locator("[data-note-audio]")).toHaveCount(1, { timeout: 20_000 });
     await dlg.getByRole("button", { name: "Close", exact: true }).click();

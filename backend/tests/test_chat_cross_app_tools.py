@@ -77,8 +77,8 @@ async def test_my_day_across_apps_and_private(client, db, trio, pushes):  # noqa
     ]})
     await _file(db, bob, "tasks", {"tasks": [{"id": "b1", "title": "Bob's private task", "due": today.isoformat()}]})
     budget = await _file(db, ann, "budget", {"settings": {"currency": "AUD"}, "subscriptions": [
-        {"id": "s1", "name": "Netflix", "kind": "subscription", "cadence": "monthly", "amount_cents": 1999, "next_due": tomorrow.isoformat()},
-        {"id": "s2", "name": "Old gym", "cadence": "monthly", "amount_cents": 5000, "next_due": tomorrow.isoformat(), "user_status": "cancelled"},
+        {"user_status": "confirmed", "id": "s1", "name": "Netflix", "kind": "subscription", "cadence": "monthly", "amount_cents": 1999, "next_due": tomorrow.isoformat()},
+        {"user_status": "confirmed", "id": "s2", "name": "Old gym", "cadence": "monthly", "amount_cents": 5000, "next_due": tomorrow.isoformat(), "user_status": "cancelled"},
     ]})
     await _file(db, ann, "workout", {"planned": [{"id": "w1", "date": tomorrow.isoformat(), "time": "07:00", "name": "Push day"}]})
     await _file(db, ann, "trip", {"trips": [{"id": "jp", "title": "Japan", "start": (today + timedelta(days=20)).isoformat(),

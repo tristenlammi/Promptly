@@ -281,7 +281,8 @@ async def test_what_the_other_apps_add_and_switching_a_watch_off(db, client):  #
     await put(db, ann, "workout", {"workouts": [{"id": f"w{i}", "name": "Legs", "date": day(i * 2), "started_at": f"{day(i * 2)}T08:00:00+00:00"} for i in range(3)]})
     await put(db, ann, "meals", {"days": {day(i): {"entries": [{"id": f"e{i}", "name": "Soup", "meal": "lunch", "n": {"kcal": 2150}}], "water_ml": 750} for i in range(5)}})
     got = (await client.get("/api/items/k/health/around", headers=H(ann))).json()
-    assert [x["text"] for x in got["lines"]] == ["Trained three times in the last week", "About 2,150 kcal a day"]
+    assert [x["text"] for x in got["lines"]] == ["Legs today", "About 2,150 kcal a day"]
+    assert "/apps/workout/" in got["lines"][0]["url"]
     assert got["water"]["ml"] == 750 and got["macros"]
     await client.post("/api/items/k/health/import", headers=H(ann), json={"days": [{"day": day(1), "metric": "steps", "value": 9000, "source": WATCH}]})
     [src] = (await get(db, ann, "health"))["sources"]
@@ -410,3 +411,15 @@ async def test_a_result_knows_its_report(db):
     a, b = (await get(db, ann, "health"))["labs"]
     f = await db.get(UserFile, uuid.UUID(a["source_file_id"]))
     assert f.user_id == ann.id and b["source_file_id"] is None
+
+
+def test_the_line_from_workout():
+    from app.items.kinds.health.neighbours import from_workout
+
+    today = date(2026, 12, 30)
+    one = lambda d, **k: {"id": d, "name": "Push day", "date": d, "duration_s": 3120, "exercises": [], **k}  # noqa: E731
+    assert from_workout({"workouts": []}, today) == ""
+    assert from_workout({"workouts": [one("2026-12-20")]}, today) == ""
+    assert from_workout({"workouts": [one("2026-12-25"), one("2026-12-28")]}, today) == "Trained twice in the last week"
+    assert from_workout({"workouts": [one("2026-12-28"), one("2026-12-30")]}, today) == "Push day today, 52 minutes"
+    assert from_workout({"workouts": [one("2026-12-30"), one("2026-12-30", name="Run")]}, today) == "Push day and Run today"

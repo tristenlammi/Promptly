@@ -162,7 +162,7 @@ def _new_note(args: dict[str, Any]) -> str:
 async def note_called(db, user: User, args: dict[str, Any]) -> tuple[str | None, str | None]:  # noqa: ANN001
     """Which note ``add_to_note`` would change, named the way the person
     knows it ("your Shopping note"), or why it can't. Looks only at notes
-    they can open; "shopping list" with no such note is Tasks' list."""
+    they can open; "shopping list" with no such note is one that is made."""
     from app.chat.tools.base import ToolContext, ToolError
     from app.chat.tools.notes import _resolve
     from app.notes import shopping
@@ -172,7 +172,7 @@ async def note_called(db, user: User, args: dict[str, Any]) -> tuple[str | None,
     if not note_texts(args):
         return None, "there's nothing to add"
     if shopping.means_shopping(ref) and await shopping.find_note(db, user) is None:
-        return f"the {shopping.TASKS_LIST} list in Tasks", None
+        return "a new shopping list in Notes", None
     ctx = ToolContext(db=db, user=user, conversation_id=uuid.uuid4(), user_message_id=uuid.uuid4(), turn={})
     try:
         note = await _resolve(ctx, ref)
@@ -338,6 +338,10 @@ async def read_back(db, user: User, name: str, args: dict[str, Any]) -> tuple[st
         from app.chat.tools.habits import question as about_habits
 
         return about_habits(args), None
+    if name == "my_money":
+        from app.chat.tools.money import question as about_money
+
+        return about_money(args), None
     if name == "add_to_note":
         # Notes phase 2 (N2.4): named from the real note, or why it can't.
         called, problem = await note_called(db, user, args)
@@ -404,9 +408,13 @@ _DONE = {
     "tell_person": "Sent.",
     "my_tasks": "Done.",
     "my_habits": "Done.",
+    "my_money": "Added.",
     "create_note": "Saved.",
     "add_to_note": "Added.",
     "tick_note_items": "Done.",
+    "change_note": "Done.",
+    "remind_about_note": "Set.",
+    "share_note": "Shared.",
     "draft_form": "Made the draft form. It's in Forms for you to check and send.",
     "timeline_day": "Here's what your timeline shows.",
     "timeline_visits": "Here's what your timeline shows.",

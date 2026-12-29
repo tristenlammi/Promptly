@@ -142,10 +142,11 @@ KNOWN_RECURRING: dict[str, str] = {
 
 RECURRING_CATEGORIES = {"subscriptions", "utilities", "internet", "mobile", "insurance", "rates", "rent", "fitness"}
 # Everyday spending that repeats by habit, not by contract.
-HABIT_CATEGORIES = {"groceries", "eating_out", "takeaway", "fuel", "drinks", "public_transport", "rideshare", "parking_tolls"}
+HABIT_CATEGORIES = {"groceries", "eating_out", "takeaway", "fuel", "drinks", "public_transport", "rideshare", "parking_tolls", "getting_around"}
 
 
-def default_structure() -> tuple[list[dict], list[dict]]:
+def classic_structure() -> tuple[list[dict], list[dict]]:
+    """What budgets started with before the ten kinds (``kinds.py``)."""
     groups: list[dict] = []
     cats: list[dict] = []
     for gid, gname, items in DEFAULT_GROUPS:

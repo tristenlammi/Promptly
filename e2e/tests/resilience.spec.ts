@@ -49,7 +49,7 @@ test.describe("resilience", () => {
     // The dock is still there, and leaving the page recovers.
     await dock(page).getByRole("link", { name: "Files" }).click();
     await expect(page).toHaveURL(/\/files/);
-    await expect(page.getByRole("button", { name: "New", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "New", exact: true }).first()).toBeVisible();
   });
 
   test("a message that can't be drawn shows its text instead", async ({ alice: page }) => {
@@ -74,7 +74,7 @@ test.describe("resilience", () => {
         : route.fallback()
     );
     // Pin has no error handling of its own — it used to fail silently.
-    await page.getByRole("navigation", { name: "Chats" }).getByRole("button", { name: /^More about / }).first().click({ force: true });
+    await page.getByRole("navigation", { name: "Chats" }).getByRole("region", { name: "Today" }).getByRole("button", { name: /^More about / }).first().click({ force: true });
     await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
 
     const toasts = page.locator('[aria-live="polite"]');

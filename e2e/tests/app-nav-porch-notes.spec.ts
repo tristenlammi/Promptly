@@ -62,6 +62,15 @@ async function goesElsewhere(page: Page) {
   await expect(page).toHaveURL(/\/files$/);
 }
 
+/** Notes on a phone has its own line at the bottom, in the dock's place: the
+ *  top of the page goes to the board. */
+async function goesToTheBoard(page: Page) {
+  await expect(page.getByRole("textbox", { name: "Write anything" })).toBeVisible({ timeout: 20_000 });
+  await expect(dock(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to the board" }).first().click();
+  await expectPromptlyNav(page);
+}
+
 test.describe("app navigation: Porch and Notes", () => {
   test.describe.configure({ timeout: 180_000 });
   test.beforeAll(async ({ browser }) => {
@@ -70,7 +79,7 @@ test.describe("app navigation: Porch and Notes", () => {
 
   for (const app of [
     { path: "/porch/", start: "/porch/?source=pwa", seen: /Feed|Porch/ },
-    { path: "/notes", start: "/notes/?source=pwa", seen: /Notes|Take a note/ },
+    { path: "/notes", start: "/notes/?source=pwa", seen: /Notes/ },
   ]) {
     test(`${app.path} keeps Promptly's navigation on a big screen, and not as its own installed app`, async ({ browser }) => {
       const tab = await aliceWindow(browser);
@@ -102,7 +111,7 @@ test.describe("app navigation: Porch and Notes", () => {
           await ready(phone.page);
         }
         await phone.page.goto(app.path);
-        await goesElsewhere(phone.page);
+        await (app.path === "/notes" ? goesToTheBoard : goesElsewhere)(phone.page);
         await phone.ctx.close();
       }
 

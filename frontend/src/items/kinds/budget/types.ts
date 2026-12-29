@@ -46,6 +46,8 @@ export interface Txn {
   review: string;
   /** The trip it was spent on ("<trip file id>:<trip id>"), for the trip's "Spent so far". */
   trip_ref?: string | null;
+  /** Who put it in by hand (a person's id), in a budget several share. */
+  added_by?: string;
 }
 
 export interface Account {
@@ -61,6 +63,8 @@ export interface Account {
   balance_at: string | null;
   ownership: "individual" | "joint";
   renamed: boolean;
+  /** What a saver is for; "" = go by its name. */
+  holds?: "" | "savings" | "bills";
 }
 
 export interface Group {
@@ -111,6 +115,21 @@ export interface Goal {
   emoji: string;
   created: string | null;
   done: boolean;
+  /** Goes in from every pay, and what went in this pay. */
+  each_pay_cents?: number;
+  put_cents?: number;
+}
+
+export type PayEvery = "weekly" | "fortnightly" | "monthly" | "last_workday" | "irregular";
+
+export interface Pay {
+  id: string;
+  name: string;
+  amount_cents: number;
+  frequency: PayEvery;
+  next: string | null;
+  day: number | null;
+  match: string;
 }
 
 export interface Subscription {
@@ -137,6 +156,8 @@ export interface Subscription {
   source: "detected" | "manual";
   remind: boolean;
   renamed: boolean;
+  /** The bill of theirs this found one may be the same as. */
+  same_as?: string | null;
 }
 
 export interface UpSync {
@@ -184,4 +205,7 @@ export interface BudgetData {
   subscriptions: Subscription[];
   up: UpSync;
   carry_in: CarryIn | null;
+  pays: Pay[];
+  /** Where the number stands: the server's (money.py). The app reads only these. */
+  money: { low_alerts?: boolean; dismissed?: string[]; start?: string | null };
 }
