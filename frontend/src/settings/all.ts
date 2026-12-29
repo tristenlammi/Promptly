@@ -52,7 +52,7 @@ const APP_NAMES: Record<string, string> = {
   mail: "Mail", tasks: "Tasks", notes: "Notes", photos: "Photos", contacts: "Contacts", budget: "Budget", habits: "Habits", journal: "Journal", workout: "Workout", macros: "Macros", flashcards: "Flashcards", home: "Home", porch: "Porch",
 };
 const APP_WORDS: Record<string, string> = {
-  mail: "mailbox signature reading replies", tasks: "lists reminders", notes: "find by meaning", photos: "faces places backup", contacts: "birthday reminders name order", budget: "accounts bank payday month", habits: "week start", journal: "prompt reminder",
+  mail: "mailbox signature reading replies layout undo send sorting newsletters notify me people", tasks: "lists reminders", notes: "find by meaning", photos: "faces places backup", contacts: "birthday reminders name order", budget: "accounts bank payday month", habits: "week start", journal: "prompt reminder",
   workout: "kit rest timer", macros: "meals calories food reminders", flashcards: "cards a day", home: "house assistant pin people", porch: "profile feed",
 };
 

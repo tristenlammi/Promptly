@@ -239,6 +239,7 @@ The in-app version tag (in the You menu) reads the injected
 - Mail: the dot that says which mailbox an email is in has its own colour and place, so it's no longer mistaken for the one that says unread.
 - Mail: coloured parts of some newsletters were missing, so white words stood on white.
 - Mail: plain emails are easy to read in the dark.
+- Mail: when a mail server says no to an address, you hear it right away, and an email that's being tried again says so above your list.
 - Today never noticed that somebody was waiting for an answer to a real email, and missed bookings in them.
 - With no reception, a page that is open stays open: Promptly no longer reloads itself when a part of it can't be fetched.
 - **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today." Asked just after midnight, it now reads the whole new day.
