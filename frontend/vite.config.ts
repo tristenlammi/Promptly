@@ -264,7 +264,8 @@ export default defineConfig({
       // our code. The patterns below just govern what ends up in the
       // precache list the SW consumes via ``self.__WB_MANIFEST``.
       injectManifest: {
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        // …and the sound that says a rest is over: gyms have no signal.
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}", "sounds/clock_soft.wav"],
         // Keep Excalidraw out of the SW precache: the lazy editor chunk
         // (~4.5 MB) and its self-hosted fonts/locales are only needed when
         // a canvas is opened (which requires the network for collab

@@ -27,6 +27,8 @@ const USER_SCOPED_KEYS = [
 const USER_SCOPED_PREFIXES = [
   "promptly.ws.recents.",
   "promptly.journal-draft.",
+  // Workout: the one that is going on.
+  "promptly.workout.live:",
   // Forms: answers being written, and ones waiting to be sent (per person).
   "promptly.form-draft.",
   "promptly.form-pending.",

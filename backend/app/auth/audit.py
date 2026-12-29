@@ -225,6 +225,7 @@ AUDITED_TOOLS: frozenset[str] = frozenset(
         "fetch_url",
         "my_habits",  # the same
         "my_money",  # the same
+        "my_training",
         "my_tasks",  # not when it only listed them (meta ``only_read``)
         "tell_person",
         "mail_write",

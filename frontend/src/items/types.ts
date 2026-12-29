@@ -32,6 +32,9 @@ export interface ItemModule<T = any> {
     h: ItemHandle<T>,
     nav: { goTo: (tabId: string) => void; ask: (prompt: string, opts?: { send?: boolean }) => void },
   ) => { label: string; icon?: ReactNode; onClick: () => void } | null;
+  /** How full the file is by the app's own limit (0–1), when it reaches that
+   *  before it's too large: the page then offers to archive older data. */
+  filled?: (data: T) => number;
   /** Extra, kind-specific setup the first time a new file opens (a goal
    *  picker…) — shown full-screen instead of the tabs while it returns true. */
   needsOnboarding?: (data: T) => boolean;

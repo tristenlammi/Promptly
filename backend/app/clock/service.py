@@ -27,6 +27,10 @@ the page may be long closed. The others show it as done. Stopping it anywhere is
 any other, and :mod:`live` tells the rest, so the phone that is ringing goes quiet. An alarm
 rings on its own phone only.
 
+**Soft.** A rest between sets (``soft``) is a buzz and one short sound where it would have rung,
+and is over by itself: nobody has to stop it. A phone or page that doesn't say it knows them
+(``SyncIn.soft``) isn't told of any, or it would ring for minutes.
+
 **Shared.** A timer can be shown to one Porch group. The people in it see its name, what's left
 and whose it is, never the owner's other timers, alarms or devices, and can only put it out of
 sight. Leaving the group, or blocking one another, ends it at once: who may see it is worked out
@@ -58,6 +62,8 @@ DONE_FOR = timedelta(minutes=15)
 #: How long a stopped timer, and a deleted alarm, are remembered for devices that are offline.
 KEEP_TIMER = timedelta(days=7)
 KEEP_ALARM = timedelta(days=60)
+#: A soft one makes one sound and is over: a whole session of them shouldn't pile up.
+SOFT_DONE_FOR, KEEP_SOFT = timedelta(minutes=1), timedelta(days=1)
 MAX_TIMERS, MAX_ALARMS, MAX_CITIES, MAX_DEVICES = 50, 100, 12, 12
 _AGO_MAX = int(KEEP_ALARM.total_seconds() * 1000)
 
@@ -90,6 +96,8 @@ class TimerIn(_Change):
     paused: bool = False
     device: str = WEB
     group: uuid.UUID | None = None
+    #: None: this device doesn't know about soft ones, so it stays what it was.
+    soft: bool | None = None
 
     @field_validator("device")
     @classmethod
@@ -145,6 +153,8 @@ class SyncIn(BaseModel):
     gone_timers: list[_Change] = Field(default_factory=list, max_length=400)
     gone_alarms: list[_Change] = Field(default_factory=list, max_length=400)
     cities: CitiesIn | None = None
+    #: This device knows soft timers.
+    soft: bool = False
 
     @field_validator("device")
     @classmethod
@@ -182,13 +192,14 @@ async def merge(db: AsyncSession, user: User, said: SyncIn, now: datetime | None
         was = known.get(said.device) or {}
         name = " ".join(said.device_name.split()) or was.get("name") or "Phone"
         # A page that's open was saying "open the Clock on your phone once": it hears that you did.
-        changed = was.get("name") != name
+        changed = was.get("name") != name or bool(was.get("soft")) != said.soft
         if changed or was.get("seen") != now.date().isoformat():
-            known[said.device] = {"name": name, "seen": now.date().isoformat()}
+            known[said.device] = {"name": name, "seen": now.date().isoformat(), **({"soft": True} if said.soft else {})}
             newest = sorted(known.items(), key=lambda kv: str(kv[1].get("seen")), reverse=True)[:MAX_DEVICES]
             me.devices = dict(newest)
     await db.execute(delete(ClockTimer).where(ClockTimer.user_id == user.id, or_(
-        ClockTimer.gone_at < now - KEEP_TIMER, and_(ClockTimer.left_ms.is_(None), ClockTimer.ends_at < now - KEEP_TIMER))))
+        ClockTimer.gone_at < now - KEEP_TIMER, and_(ClockTimer.left_ms.is_(None), ClockTimer.ends_at < now - KEEP_TIMER),
+        and_(ClockTimer.soft, or_(ClockTimer.gone_at < now - KEEP_SOFT, and_(ClockTimer.gone_at.is_(None), ClockTimer.left_ms.is_(None), ClockTimer.ends_at < now - DONE_FOR))))))
     await db.execute(delete(ClockAlarm).where(ClockAlarm.user_id == user.id, ClockAlarm.gone_at < now - KEEP_ALARM))
     timers = {t.id: t for t in (await db.execute(select(ClockTimer).where(ClockTimer.user_id == user.id))).scalars()}
     alarms = {a.id: a for a in (await db.execute(select(ClockAlarm).where(ClockAlarm.user_id == user.id))).scalars()}
@@ -238,6 +249,8 @@ async def merge(db: AsyncSession, user: User, said: SyncIn, now: datetime | None
         elif t.group_id:
             groups.add(t.group_id)
         t.label, t.total_ms, t.ends_at, t.left_ms = _plain(c.label), max(c.total_ms, c.left_ms), ends, max(0, c.left_ms) if c.paused else None
+        if c.soft is not None:
+            t.soft = c.soft
         t.device, t.group_id, t.changed_at, t.rev, changed = c.device, group, at(c), t.rev + 1, True
         if group:
             groups.add(group)
@@ -277,7 +290,8 @@ def _plain(s: str) -> str:
 # ------------------------------------------------------------------ what a device is told
 
 
-async def everything(db: AsyncSession, user: User, now: datetime | None = None) -> dict[str, Any]:
+async def everything(db: AsyncSession, user: User, now: datetime | None = None, *, soft: bool = False) -> dict[str, Any]:
+    """``soft``: whoever asks knows soft timers. Else they're left out."""
     now = now or _now()
     me = await db.get(ClockPerson, user.id)
     names = {k: str(v.get("name") or "Phone") for k, v in ((me.devices if me else None) or {}).items()}
@@ -291,15 +305,16 @@ async def everything(db: AsyncSession, user: User, now: datetime | None = None) 
         return {
             "id": str(t.id), "label": t.label, "total_ms": t.total_ms, "paused": t.left_ms is not None,
             "left_ms": t.left_ms if t.left_ms is not None else _ms(t.ends_at - now), "ago_ms": max(0, _ms(now - t.changed_at)), "rev": t.rev,
+            **({"soft": t.soft} if soft else {}),
         }
 
     return {
         "timers": [
             {**base(t), "device": t.device, "device_name": names.get(t.device, ""), "group": str(t.group_id or ""), "group_name": called.get(t.group_id, "") if t.group_id else "", "owner": ""}
-            for t in timers if t.gone_at is None and _going(t, now)
+            for t in timers if t.gone_at is None and _going(t, now) and (soft or not t.soft)
         ] + [
             {**base(t), "device": "", "device_name": "", "group": str(t.group_id), "group_name": called.get(t.group_id, ""), "owner": owner}
-            for t, owner in await _shown_to(db, user, list(called), now)
+            for t, owner in await _shown_to(db, user, list(called), now) if soft or not t.soft
         ],
         "alarms": [
             {
@@ -314,12 +329,12 @@ async def everything(db: AsyncSession, user: User, now: datetime | None = None) 
         "gone": [str(x.id) for x in (*timers, *alarms) if x.gone_at is not None],
         "cities": {"places": me.cities, "ago_ms": max(0, _ms(now - me.cities_at)), "rev": me.cities_rev} if me is not None and me.cities_at is not None else None,
         "groups": [{"id": str(g.id), "name": g.name} for g in groups],
-        "devices": [{"id": k, "name": v} for k, v in names.items()],
+        "devices": [{"id": k, "name": v, "soft": bool(((me.devices if me else None) or {}).get(k, {}).get("soft"))} for k, v in names.items()],
     }
 
 
 def _going(t: ClockTimer, now: datetime) -> bool:
-    return t.left_ms is not None or t.ends_at > now - DONE_FOR
+    return t.left_ms is not None or t.ends_at > now - (SOFT_DONE_FOR if t.soft else DONE_FOR)
 
 
 async def _routine_names(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID | None, str]:
