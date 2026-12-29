@@ -31,13 +31,13 @@ test.describe("backups", () => {
     }
     await expect(connected).toBeVisible();
 
-    await on.click();
+    await on.check();
     await card.getByRole("button", { name: "Copy now" }).click();
     await expect(card.getByText(/^OK, /).first()).toBeVisible({ timeout: 150_000 });
     await expect(card.getByText(/Last off-site copy/)).toBeVisible();
 
     // Leave the dev instance as it was.
-    await on.click();
+    await on.uncheck();
     await expect(card.getByText(/Not a real backup yet/)).toBeVisible();
   });
 });

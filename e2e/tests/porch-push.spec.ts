@@ -159,7 +159,7 @@ test("report a post in a group; the group's admin removes it from that group; th
   // Dana runs this Promptly but isn't in Mates: nothing in Settings, This Promptly, Porch.
   await dana.goto("/settings/server/porch");
   await expect(dana.getByRole("heading", { name: "Reports" })).toBeVisible();
-  await expect(dana.getByText(/Reports made in other groups go to those groups' own admins/)).toBeVisible();
+  await expect(dana.getByText(/Reports in other groups go to those groups' own admins/)).toBeVisible();
   await expect(dana.locator("[data-report]").filter({ hasText: words })).toHaveCount(0);
   expect(await (await porch(dana, dAuth).get("/admin/porch/reports")).text()).not.toContain(words);
   errs.push(...(await scan(dana, "admin porch", "main")));

@@ -91,7 +91,7 @@ export function You() {
           />
         </Row>
         <Row at="colour" title="Your colour" detail="Behind your initials, and your cursor in things you share." under>
-          <div role="radiogroup" aria-label="Your colour" className="flex flex-wrap items-center gap-1">
+          <div role="radiogroup" aria-label="Your colour" className="flex flex-wrap items-center sm:gap-1">
             {SWATCHES.map(([c, name]) => {
               const on = (user?.avatar_color || auto).toUpperCase() === c;
               return (

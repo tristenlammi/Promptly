@@ -290,7 +290,7 @@ test.describe("files", () => {
     await expect(preview.locator("#preview-title")).toHaveText(`${name}.pdf`);
   });
 
-  test("Home shows Recent, and asking about a file starts a chat with it attached", async ({ alice: page }) => {
+  test("Home shows Recent, and asking about a file opens Ask with it attached", async ({ alice: page }) => {
     const name = `e2e-home-${stamp}`;
     await openDrive(page);
     await page.getByRole("button", { name: "New", exact: true }).click();
@@ -307,8 +307,9 @@ test.describe("files", () => {
     await page.getByLabel(`Pick ${name} to ask about`).check();
     await page.getByLabel("Ask about your files").fill("What is this about?");
     await page.getByRole("button", { name: "Ask", exact: true }).click();
-    await expect(page).toHaveURL(/\/chat/);
-    await expect(page.getByText(`${name}.pdf`).first()).toBeVisible();
+    const panel = page.getByRole("complementary", { name: "Ask" });
+    await expect(panel.getByText(`${name}.pdf`).first()).toBeVisible();
+    await expect(panel.getByText(/Echo #/).last()).toBeVisible({ timeout: 30_000 });
   });
 
 

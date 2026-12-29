@@ -106,8 +106,8 @@ test.describe("editor AI", () => {
     if (await fresh.count()) await fresh.click();
     await ask.getByRole("textbox", { name: "Ask" }).fill("When is the launch?");
     await ask.getByRole("button", { name: "Send" }).click();
-    await expect(ask.getByText(/Echo #/).first()).toBeVisible({ timeout: 30_000 });
-    await ask.getByRole("button", { name: "Put it in" }).click();
+    await expect(ask.getByText(/Echo #\d+: When is the launch\?/)).toBeVisible({ timeout: 30_000 });
+    await ask.getByRole("button", { name: "Put it in" }).last().click();
     await expect(editor).toContainText("Echo #");
     await expect(editor).toContainText("When is the launch?");
   });

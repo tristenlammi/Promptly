@@ -385,7 +385,7 @@ test.describe("DM calls polish (WP-D5)", () => {
     const box = bob.getByRole("switch", { name: /Calls wait too/ });
     await expect(box).toBeVisible({ timeout: 20_000 });
     await expect(box).not.toBeChecked();
-    await box.click();
+    await box.check();
     await expect
       .poll(async () => (await (await bob.request.get("/api/notifications/preferences", { headers: { Authorization: auth } })).json()).call_quiet_hold, { timeout: 10_000 })
       .toBe(true);
