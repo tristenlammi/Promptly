@@ -141,7 +141,7 @@ async def _new(client, user, **kw):
 
 async def test_nothing_is_on_until_you_add_it(client, user):
     r = await client.post("/api/items", headers=_auth(user), json={"kind": "testtodo"})
-    assert r.status_code == 400 and "Item Store" in r.json()["detail"]
+    assert r.status_code == 400 and "from Apps first" in r.json()["detail"]
     store = (await client.get("/api/items/store", headers=_auth(user))).json()["items"]
     assert any(i["kind"] == "testtodo" and not i["installed"] for i in store)
     item = await _new(client, user)

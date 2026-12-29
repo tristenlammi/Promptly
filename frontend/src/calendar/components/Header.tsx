@@ -2,6 +2,7 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, Menu, PenLine, Plus, Sea
 import { useState, type ReactNode } from "react";
 
 import { BoardButton } from "@/components/frame/BoardButton";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { ItemButton, Segmented } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
@@ -59,6 +60,8 @@ export function Header({
   const navBtn = "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]";
   // Phone: the view switch's menu (views, search, and stepping without a swipe).
   const [menu, setMenu] = useState<DOMRect | null>(null);
+  const noBox = useIsMobile(1535);
+  const tight = useIsMobile(1279);
   const label = (v: View) => (v === "week" ? weekLabel : VIEWS.find((x) => x.value === v)!.label);
 
   if (isPhone) {
@@ -125,6 +128,7 @@ export function Header({
       </header>
     );
   }
+  // Room for the box, for its name, or just for the pen.
   return (
     <header className="flex h-16 shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--bg)] px-4">
       {toBoard && <BoardButton className="-ml-1.5" />}
@@ -148,14 +152,18 @@ export function Header({
         </button>
       </div>
       <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-[var(--text)]">{title}</h1>
-      {quickAdd && <div className="hidden w-72 shrink 2xl:block min-[1800px]:w-96">{quickAdd}</div>}
+      {quickAdd && !noBox && <div className="w-72 shrink min-[1800px]:w-96">{quickAdd}</div>}
       {/* When the box doesn't fit: a plainly labelled button (just the pen where it's tight). */}
-      <ItemButton icon={<PenLine className="h-4 w-4" />} onClick={onQuickAdd} title="Type it in one line, like “Lunch with Sam tomorrow 1pm” (q)" className="!hidden xl:!inline-flex 2xl:!hidden">
-        Quick add
-      </ItemButton>
-      <button type="button" aria-label="Quick add" title="Quick add (q)" onClick={onQuickAdd} className={`${navBtn} xl:hidden`}>
-        <PenLine className="h-[18px] w-[18px]" />
-      </button>
+      {noBox && !tight && (
+        <ItemButton icon={<PenLine className="h-4 w-4" />} onClick={onQuickAdd} title="Type it in one line, like “Lunch with Sam tomorrow 1pm” (q)">
+          Quick add
+        </ItemButton>
+      )}
+      {tight && (
+        <button type="button" aria-label="Quick add" title="Quick add (q)" onClick={onQuickAdd} className={navBtn}>
+          <PenLine className="h-[18px] w-[18px]" />
+        </button>
+      )}
       <button
         type="button"
         aria-label="Search"

@@ -246,15 +246,8 @@ async def catalog(_user=Depends(get_current_user)) -> dict:  # noqa: ANN001
 SPEC = ItemSpec(
     kind="workout",
     name="Workout",
-    tagline="A Strong/Hevy-style lifting log with an AI coach that plans your week.",
-    description=(
-        "A phone-first strength log with an AI coach, in one file. Start today's session and the logger has the "
-        "weights ready — last time's numbers, double-progression loads, warm-ups, a plate calculator and a rest "
-        "timer — and it works offline at the gym. Programs run in mesocycles with double progression and deloads; progress "
-        "shows estimated 1RMs, PRs and weekly sets per muscle against volume landmarks. Ask the coach to plan your "
-        "week and it prescribes concrete loads from your own history, fitted to your goal, schedule, equipment and "
-        "injuries. Not included yet: importing from other apps, exercise instructions or videos, and a watch app."
-    ),
+    tagline="Your training, with the weights ready for you.",
+    description="Start today's session and last time's numbers are there, with a suggestion for each set and a timer for the rest between. Ask for a plan, and it fits your days, your equipment and what you've lifted.",
     category="Health & fitness",
     icon="dumbbell",
     color="#E2725B",
@@ -269,16 +262,15 @@ SPEC = ItemSpec(
     reminders=reminders,
     archive=archive,
     router=router,
-    replaces="A Strong/Hevy-style logger with an AI coach",
+    replaces="Instead of Strong, Hevy or Fitbod",
     highlights=[
-        "Live logger with last time's numbers, a suggested weight on every set, warm-ups and a rest timer — works offline",
-        "AI coach plans your week around the days you pick — sets × reps, double progression, deloads",
-        "Suggested weights come only from what you've actually lifted (or a best you tell it) — never a guess",
-        "Programs: mesocycles, routines, scheduled sessions and reminders before each workout",
-        "~170 built-in exercises (names and muscles) plus your own, filtered to the equipment you have",
-        "Plate calculator rounded to your bar and plates (kg or lb)",
-        "Estimated 1RM charts, a PR board and weekly sets per muscle vs MEV / MAV / MRV",
-        "Logs from chat: “I did 3×8 bench at 80” just works",
+        "Works without internet, at the gym",
+        "A suggested weight only from what you've really lifted",
+        "A plan for the week, with lighter weeks in between",
+        "About 170 exercises, and your own",
+        "Which plates to put on the bar",
+        "Your best lifts, and how much each muscle did",
+        "“I did 3×8 bench at 80” writes it down",
     ],
 )
 

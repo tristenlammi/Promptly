@@ -644,7 +644,7 @@ function ImageGenModelCard({ settings, onSubmit, busy }: CardProps) {
     >
       <p className="mb-3 text-xs text-[var(--text-muted)]">
         The model used whenever a user asks the chat to make a picture,
-        illustration, logo, or edit an attached image — the assistant
+        illustration, logo, or edit an attached image — the AI
         calls the image tool and renders with this model. Users don't
         select image models themselves, so this one applies to everyone
         who has image generation enabled on their account.

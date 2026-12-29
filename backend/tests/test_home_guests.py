@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from app.looking import look
 from tests.test_calendar import H, client, mk_user, people, pushes  # noqa: F401
 from tests.test_chat_cross_app_tools import _ctx
 from tests.test_contacts_house import PLUMBER, add
@@ -56,8 +57,31 @@ async def test_a_guest_finds_nothing_of_house_anywhere(client, db, people, guest
     for q in ("dave", "okoro"):
         said = (await FindPersonTool().run(_ctx(db, guest), {"name": q})).content
         assert "Plumbing" not in said and "0412" not in said and "in House" not in said, said
+    # Beside the Ask panel: their own card, and nobody from House.
+    seen = await look(db, guest, {"app": "contacts", "kind": "contact", "id": "d"})
+    assert "Dave" in seen.says and "House" not in seen.says
+    assert "can't be opened" in (await look(db, guest, {"app": "contacts", "kind": "contact", "id": virtual})).says
+    said = (await FindPersonTool().run(_ctx(db, guest), {"name": virtual})).content
+    assert "Okoro" not in said and "0412" not in said
     # Nothing they tried changed it for the people who do live here.
     assert [p["card"]["last"] for p in (await client.get("/api/people/house", headers=H(ann))).json()["people"]] == ["Okoro"]
+
+
+async def test_the_ask_panel_beside_somebody_from_house(client, db, people):
+    """Others at home wrote the card: it is named, and opened with a tool."""
+    from app.chat.tools.crossapp import FindPersonTool
+
+    ann = people[0]
+    card = await add(client, ann, PLUMBER)
+    virtual = f"house-{uuid.UUID(card['id']).hex}"
+    await mk_item(db, ann, "contacts", {"contacts": [{"id": "s1", "first": "Sam", "last": "One"}, {"id": "s2", "first": "Sam", "last": "Two"}]})
+    seen = await look(db, ann, {"app": "contacts", "kind": "contact", "id": virtual})
+    assert "House" in seen.says and virtual in seen.says and "find_person" in seen.tools
+    assert "Okoro" not in seen.says and "0412" not in seen.says
+    assert "Okoro" in (await FindPersonTool().run(_ctx(db, ann), {"name": virtual})).content
+    # By id it is that Sam, and no other.
+    said = (await FindPersonTool().run(_ctx(db, ann), {"name": "s2"})).content
+    assert "Sam Two" in said and "Sam One" not in said
 
 
 async def test_only_an_admin_says_who_lives_here(client, db, people, guest):

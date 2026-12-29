@@ -226,7 +226,7 @@ class MyTasksTool(Tool):
     async def _run(self, ctx: ToolContext, calls: list[tuple[str, dict[str, Any]]], *, make: bool) -> ToolResult:
         import copy
 
-        from app.items import service
+        from app.items import service, undo
         from app.items.registry import get_spec
         from app.items.spec import ActionError
 
@@ -241,9 +241,10 @@ class MyTasksTool(Tool):
                 out = await service.run_action(sctx, spec, data, name, call)
                 said.append(out.summary)
                 touched += [x["id"] for x in (out.result if isinstance(out.result, list) else [out.result]) if isinstance(x, dict) and x.get("id")]
-            await service.save_data(
+            version = await service.save_data(
                 ctx.db, ctx.user, row, doc, data, base_revision=None, source="ai", keep_version=True, version_label="Before a change from chat"
             )
+            kept = await undo.remember(ctx.db, ctx.user, row, version, doc)
             await ctx.db.commit()
         except (ActionError, service.ItemError) as e:
             raise ToolError(str(e)) from e
@@ -251,7 +252,7 @@ class MyTasksTool(Tool):
         summary = "; ".join(said) if len(said) < 4 else f"Updated {len(said)} tasks"
         return ToolResult(
             content=f"{summary}." + (f" Now:\n{now}" if now else ""),
-            meta={"item": str(row.id), "kind": "tasks", "url": f"/files/item/{row.id}", "summary": summary},
+            meta={"item": str(row.id), "kind": "tasks", "url": f"/files/item/{row.id}", "summary": summary, **({"undo": kept} if kept else {})},
         )
 
     async def _list(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:

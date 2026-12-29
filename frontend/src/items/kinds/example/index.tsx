@@ -64,8 +64,8 @@ function Today({ item, ask }: ItemViewProps<Data>) {
           <EmptyState
             icon={ListChecks}
             title="No counters yet"
-            text="Add one, or ask the assistant to set some up."
-            action={<ItemButton onClick={() => ask("Set up three useful daily counters for me")}>Ask the assistant</ItemButton>}
+            text="Add one, or ask for some."
+            action={<ItemButton onClick={() => ask("Set up three useful daily counters for me")}>Ask</ItemButton>}
           />
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

@@ -11,7 +11,7 @@ import { authHeader } from "@/api/client";
 import { memoryApi } from "@/api/memory";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
-import { useChatStore } from "@/store/chatStore";
+import { useChatStore, type ChatStore } from "@/store/chatStore";
 import type {
   ChatMessage,
   ContextUsage,
@@ -204,6 +204,8 @@ interface SendMessageOptions {
    *  we'll swap the optimistic message for the real persisted one in-place
    *  so React keeps the same DOM node and nothing flickers. */
   optimisticUserId?: string;
+  /** The server said no. True: the caller deals with it, no error is shown. */
+  onRefused?: (err: unknown) => boolean;
 }
 
 interface UseStreamingChatResult {
@@ -395,7 +397,9 @@ async function readAfterReply(
   }
 }
 
-export function useStreamingChat(): UseStreamingChatResult {
+/** ``chat``: whose messages these are, the chat page's unless said otherwise
+ *  (the Ask panel has its own). */
+export function useStreamingChat(chat: ChatStore = useChatStore): UseStreamingChatResult {
   const qc = useQueryClient();
   const abortRef = useRef<AbortController | null>(null);
   // Which server-side stream the local reader is attached to. Needed by
@@ -424,12 +428,12 @@ export function useStreamingChat(): UseStreamingChatResult {
       streamId: string,
       ac: AbortController
     ): Promise<void> => {
-      const store = useChatStore.getState();
+      const store = chat.getState();
       liveRef.current = { conversationId, streamId };
       // Tag the stream with its conversation so the UI can scope streaming
       // state to it — switching to a different conversation mid-stream must
       // show *that* conversation, not this streaming one.
-      useChatStore.setState({ streamingConversationId: conversationId });
+      chat.setState({ streamingConversationId: conversationId });
 
       // ``asks=1``: this page shows a card the reply stops at, and can
       // answer it (``tool_ask`` below), so the server may wait for one.
@@ -466,7 +470,7 @@ export function useStreamingChat(): UseStreamingChatResult {
       const flushDelta = () => {
         rafHandle = null;
         if (pendingDelta) {
-          useChatStore.getState().appendStreamingDelta(pendingDelta);
+          chat.getState().appendStreamingDelta(pendingDelta);
           pendingDelta = "";
         }
       };
@@ -600,7 +604,7 @@ export function useStreamingChat(): UseStreamingChatResult {
           // just once the assistant message lands.
           if (data.ok && data.sources && data.sources.length > 0) {
             store.appendStreamingSources(data.sources);
-            finalSources = useChatStore.getState().streamingSources;
+            finalSources = chat.getState().streamingSources;
           }
           continue;
         }
@@ -626,7 +630,7 @@ export function useStreamingChat(): UseStreamingChatResult {
           // synthesis-retry answer, so the accumulated deltas can be
           // stale/dirty. Older backends omit the field → keep the deltas.
           const currentContent =
-            data.content ?? useChatStore.getState().streamingContent;
+            data.content ?? chat.getState().streamingContent;
           if (data.sources) finalSources = data.sources;
           if (data.attachments) finalAttachments = data.attachments;
           if (data.message_id && data.created_at) {
@@ -671,7 +675,7 @@ export function useStreamingChat(): UseStreamingChatResult {
         // picked up when they return (the conversation query is invalidated
         // in the send's finally block) — appending here would inject this
         // conversation's reply into whatever they're now viewing.
-        if (useChatStore.getState().activeId === conversationId) {
+        if (chat.getState().activeId === conversationId) {
           store.appendMessage(finalMessage);
         }
         // Either way, land it in the detail cache so browsing back shows
@@ -679,7 +683,7 @@ export function useStreamingChat(): UseStreamingChatResult {
         appendToConversationCache(qc, conversationId, finalMessage);
       }
     },
-    [qc]
+    [qc, chat]
   );
 
   const sendMessage = useCallback(
@@ -688,7 +692,7 @@ export function useStreamingChat(): UseStreamingChatResult {
       payload: SendMessagePayload,
       options?: SendMessageOptions
     ) => {
-      const store = useChatStore.getState();
+      const store = chat.getState();
       cancel();
       const ac = new AbortController();
       abortRef.current = ac;
@@ -701,7 +705,7 @@ export function useStreamingChat(): UseStreamingChatResult {
       // scoped to this chat during the send POST round-trip.
       store.resetStream();
       store.setStreaming(true);
-      useChatStore.setState({ streamingConversationId: conversationId });
+      chat.setState({ streamingConversationId: conversationId });
 
       try {
         const { stream_id, user_message } = await chatApi.sendMessage(
@@ -713,7 +717,7 @@ export function useStreamingChat(): UseStreamingChatResult {
           // hydrated out of the visible list — the cache write below still
           // records the turn against its conversation.
           store.replaceMessage(options.optimisticUserId, user_message);
-        } else if (useChatStore.getState().activeId === conversationId) {
+        } else if (chat.getState().activeId === conversationId) {
           store.appendMessage(user_message);
         }
         appendToConversationCache(qc, conversationId, user_message);
@@ -724,6 +728,7 @@ export function useStreamingChat(): UseStreamingChatResult {
           // Caller cancelled — partial content is already in streamingContent.
           return;
         }
+        if (options?.onRefused?.(err)) return;
         const msg = apiErrorMessage(err, "Couldn't send that. Try again.");
         store.setStreamError(msg);
       } finally {
@@ -734,8 +739,8 @@ export function useStreamingChat(): UseStreamingChatResult {
         // tear down a successor's live streaming state.
         if (abortRef.current === ac) {
           abortRef.current = null;
-          useChatStore.getState().setStreaming(false);
-          useChatStore.setState({
+          chat.getState().setStreaming(false);
+          chat.setState({
             streamingContent: "",
             streamingSources: null,
             streamingAttachments: null,
@@ -748,7 +753,7 @@ export function useStreamingChat(): UseStreamingChatResult {
         qc.invalidateQueries({ queryKey: ["conversation", conversationId] });
       }
     },
-    [cancel, drainStream, qc]
+    [cancel, drainStream, qc, chat]
   );
 
   const editAndResend = useCallback(
@@ -757,14 +762,14 @@ export function useStreamingChat(): UseStreamingChatResult {
       messageId: string,
       payload: EditMessagePayload
     ) => {
-      const store = useChatStore.getState();
+      const store = chat.getState();
       cancel();
       const ac = new AbortController();
       abortRef.current = ac;
 
       store.resetStream();
       store.setStreaming(true);
-      useChatStore.setState({ streamingConversationId: conversationId });
+      chat.setState({ streamingConversationId: conversationId });
 
       try {
         // POST the edit. Phase 2.6 — the backend now inserts the edited
@@ -797,8 +802,8 @@ export function useStreamingChat(): UseStreamingChatResult {
         // tear down a successor's live streaming state.
         if (abortRef.current === ac) {
           abortRef.current = null;
-          useChatStore.getState().setStreaming(false);
-          useChatStore.setState({
+          chat.getState().setStreaming(false);
+          chat.setState({
             streamingContent: "",
             streamingSources: null,
             streamingAttachments: null,
@@ -811,12 +816,12 @@ export function useStreamingChat(): UseStreamingChatResult {
         qc.invalidateQueries({ queryKey: ["conversation", conversationId] });
       }
     },
-    [cancel, drainStream, qc]
+    [cancel, drainStream, qc, chat]
   );
 
   const reattach = useCallback(
     async (conversationId: string, streamId: string) => {
-      const store = useChatStore.getState();
+      const store = chat.getState();
       cancel();
       const ac = new AbortController();
       abortRef.current = ac;
@@ -826,7 +831,7 @@ export function useStreamingChat(): UseStreamingChatResult {
       // start from a known-clean slate.
       store.resetStream();
       store.setStreaming(true);
-      useChatStore.setState({ streamingConversationId: conversationId });
+      chat.setState({ streamingConversationId: conversationId });
 
       try {
         await drainStream(conversationId, streamId, ac);
@@ -842,8 +847,8 @@ export function useStreamingChat(): UseStreamingChatResult {
         // tear down a successor's live streaming state.
         if (abortRef.current === ac) {
           abortRef.current = null;
-          useChatStore.getState().setStreaming(false);
-          useChatStore.setState({
+          chat.getState().setStreaming(false);
+          chat.setState({
             streamingContent: "",
             streamingSources: null,
             streamingAttachments: null,
@@ -856,7 +861,7 @@ export function useStreamingChat(): UseStreamingChatResult {
         qc.invalidateQueries({ queryKey: ["conversation", conversationId] });
       }
     },
-    [cancel, drainStream, qc]
+    [cancel, drainStream, qc, chat]
   );
 
   const regenerate = useCallback(
@@ -865,14 +870,14 @@ export function useStreamingChat(): UseStreamingChatResult {
       assistantMessageId: string,
       payload: RegenerateMessagePayload = {}
     ) => {
-      const store = useChatStore.getState();
+      const store = chat.getState();
       cancel();
       const ac = new AbortController();
       abortRef.current = ac;
 
       store.resetStream();
       store.setStreaming(true);
-      useChatStore.setState({ streamingConversationId: conversationId });
+      chat.setState({ streamingConversationId: conversationId });
 
       try {
         // Kicks off the fresh stream on the server. The returned
@@ -905,8 +910,8 @@ export function useStreamingChat(): UseStreamingChatResult {
         // tear down a successor's live streaming state.
         if (abortRef.current === ac) {
           abortRef.current = null;
-          useChatStore.getState().setStreaming(false);
-          useChatStore.setState({
+          chat.getState().setStreaming(false);
+          chat.setState({
             streamingContent: "",
             streamingSources: null,
             streamingAttachments: null,
@@ -919,7 +924,7 @@ export function useStreamingChat(): UseStreamingChatResult {
         qc.invalidateQueries({ queryKey: ["conversation", conversationId] });
       }
     },
-    [cancel, drainStream, qc]
+    [cancel, drainStream, qc, chat]
   );
 
   const continueGenerate = useCallback(
@@ -928,7 +933,7 @@ export function useStreamingChat(): UseStreamingChatResult {
       assistantMessageId: string,
       payload: RegenerateMessagePayload = {}
     ) => {
-      const store = useChatStore.getState();
+      const store = chat.getState();
       cancel();
       const ac = new AbortController();
       abortRef.current = ac;
@@ -944,7 +949,7 @@ export function useStreamingChat(): UseStreamingChatResult {
 
       store.resetStream();
       store.setStreaming(true);
-      useChatStore.setState({ streamingConversationId: conversationId });
+      chat.setState({ streamingConversationId: conversationId });
 
       try {
         const { stream_id, user_message } = await chatApi.continueMessage(
@@ -957,7 +962,7 @@ export function useStreamingChat(): UseStreamingChatResult {
         // bubble (seeded below) renders in its place and `done` re-adds
         // the merged message under the same id.
         store.truncateAfter(user_message.id);
-        useChatStore.setState({
+        chat.setState({
           streamingContent: partial,
           streamingSources: partialSources,
           streamingAttachments: partialAttachments,
@@ -976,8 +981,8 @@ export function useStreamingChat(): UseStreamingChatResult {
         // tear down a successor's live streaming state.
         if (abortRef.current === ac) {
           abortRef.current = null;
-          useChatStore.getState().setStreaming(false);
-          useChatStore.setState({
+          chat.getState().setStreaming(false);
+          chat.setState({
             streamingContent: "",
             streamingSources: null,
             streamingAttachments: null,
@@ -990,12 +995,12 @@ export function useStreamingChat(): UseStreamingChatResult {
         qc.invalidateQueries({ queryKey: ["conversation", conversationId] });
       }
     },
-    [cancel, drainStream, qc]
+    [cancel, drainStream, qc, chat]
   );
 
   const stop = useCallback(async () => {
     const live = liveRef.current;
-    const store = useChatStore.getState();
+    const store = chat.getState();
     // Fall back to the conversation the stream was tagged with. The gap
     // this covers: Stop pressed during the send POST, before the drain
     // loop has a stream id. The turn is already enqueued server-side by
@@ -1012,8 +1017,8 @@ export function useStreamingChat(): UseStreamingChatResult {
       // its teardown (it can't tell itself from a successor). Owning the
       // teardown here is what actually takes the UI out of the streaming
       // state — without it the composer sits on the Stop button forever.
-      useChatStore.getState().setStreaming(false);
-      useChatStore.setState({
+      chat.getState().setStreaming(false);
+      chat.setState({
         streamingContent: "",
         streamingSources: null,
         streamingAttachments: null,
@@ -1038,8 +1043,8 @@ export function useStreamingChat(): UseStreamingChatResult {
       // real bubble — clearing first would blank the reply for a round trip
       // and read as "Stop threw my answer away".
       if (saved && conversationId) {
-        if (useChatStore.getState().activeId === conversationId) {
-          useChatStore.getState().appendMessage(saved);
+        if (chat.getState().activeId === conversationId) {
+          chat.getState().appendMessage(saved);
         }
         appendToConversationCache(qc, conversationId, saved);
       }
@@ -1051,7 +1056,7 @@ export function useStreamingChat(): UseStreamingChatResult {
     } finally {
       finish();
     }
-  }, [cancel, qc]);
+  }, [cancel, qc, chat]);
 
   return {
     sendMessage,

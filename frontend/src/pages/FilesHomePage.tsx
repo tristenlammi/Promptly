@@ -59,7 +59,7 @@ export function FilesHomePage() {
   const ask = () => {
     const files = recent.filter((f) => picked.has(f.id));
     if (!files.length) return;
-    askAboutFiles(files, navigate, question.trim());
+    askAboutFiles(files, question.trim());
   };
 
   const tiles: { label: string; icon: typeof FileText; tint: string; onClick: () => void; busy?: boolean }[] = [

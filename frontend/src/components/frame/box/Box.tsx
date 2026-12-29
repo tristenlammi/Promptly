@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type M
 import { useNavigate } from "react-router-dom";
 
 import type { TodayData } from "@/api/today";
+import { ask } from "@/components/ask/state";
 import { usePaletteActions, type PaletteAction } from "@/components/chat/usePaletteActions";
 import { openFile } from "@/components/files/helpers";
 import { Chip } from "@/components/shared/Chip";
@@ -102,6 +103,8 @@ function Inside({ close }: { close: () => void }) {
       if (first < 0) first = rows.length;
     };
     if (!q && !dates) {
+      // A computer has its own button for it, in the dock.
+      if (phone) rows.push({ key: "ask-beside", group: "Go on with", lead: plain(<Sparkles />), title: "Ask", second: "Beside this page, where you left off", run: () => ask() });
       for (const e of (recents ?? []).slice(0, 3)) rows.push({ key: `recent-${e.kind}-${e.id}`, group: "Go on with", lead: <RecentMark e={e} size={28} />, title: e.title, second: recentWords(e), to: e.url });
       rows.push(
         { key: "new-event", group: "New", lead: plain(<CalendarPlus />), title: "New event", run: () => (setQuery("new event "), false) },
@@ -146,7 +149,7 @@ function Inside({ close }: { close: () => void }) {
       { key: "web", group: "Ask", lead: plain(<Globe />), title: "Search the web", run: () => askInChat(q, go, true) },
     );
     return { rows, first };
-  }, [q, dates, recents, top, sure, more, places, mine, whole, go]);
+  }, [q, dates, recents, top, sure, more, places, mine, whole, go, phone]);
 
   const keys = useMemo(() => rows.map((r) => r.key), [rows]);
   const cursor = cursorFor(pick, query, keys, first);

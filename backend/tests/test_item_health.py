@@ -813,7 +813,7 @@ async def test_archive_moves_old_logs_and_keeps_the_rest():
 
 def test_store_copy_is_honest():
     blob = " ".join([SPEC.description, SPEC.replaces, *SPEC.highlights])
-    assert "manual" in blob.lower() and "pharmacist" in blob.lower() and "no data leaves" not in blob
+    assert "by hand" in blob.lower() and "pharmacist" in blob.lower() and "no data leaves" not in blob
     assert "higher than 180 and/or higher than 120" in SPEC.ai_brief and "92% or less" in SPEC.ai_brief
 
 

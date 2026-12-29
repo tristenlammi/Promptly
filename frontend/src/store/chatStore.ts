@@ -1,4 +1,5 @@
-import { create } from "zustand";
+import { createContext, useContext } from "react";
+import { create, useStore } from "zustand";
 
 import type {
   ChatMessage,
@@ -9,7 +10,7 @@ import type {
   VisionRelayInvocation,
 } from "@/api/types";
 
-interface ChatState {
+export interface ChatState {
   conversations: ConversationSummary[];
   activeId: string | null;
   messages: ChatMessage[];
@@ -171,7 +172,10 @@ export interface StreamErrorMeta {
   retryAfter?: number | null;
 }
 
-export const useChatStore = create<ChatState>((set) => ({
+/** One chat on screen: its messages and the answer coming in. The chat page
+ *  has one (``useChatStore``) and so has the Ask panel, so an answer can come
+ *  in beside a page while another does on the page. */
+export const createChatStore = () => create<ChatState>((set) => ({
   conversations: [],
   activeId: null,
   messages: [],
@@ -357,3 +361,16 @@ export const useChatStore = create<ChatState>((set) => ({
   setStreamError: (streamError, streamErrorMeta = null) =>
     set({ streamError, streamErrorMeta }),
 }));
+
+export type ChatStore = ReturnType<typeof createChatStore>;
+
+/** The chat page's. */
+export const useChatStore: ChatStore = createChatStore();
+
+/** Which chat the parts of a chat (the messages, their cards) belong to. */
+export const ChatStoreContext = createContext<ChatStore>(useChatStore);
+
+/** For the parts of a chat: read from the chat they are drawn in. */
+export function useThisChat<T>(pick: (s: ChatState) => T): T {
+  return useStore(useContext(ChatStoreContext), pick);
+}

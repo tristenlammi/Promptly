@@ -1012,6 +1012,8 @@ export interface ChatMessage {
    *  / system rows. The UI looks this up against the conversation's
    *  participants to render "from Jane" chips on shared chats. */
   author_user_id?: string | null;
+  /** Asked in the Ask panel, not sent yet: what was open. */
+  looking_at?: { app: string; kind?: string; id?: string } | null;
   /** Phase 2.6 — in-thread regeneration versioning. ``parent_id`` is the
    *  lineage link. The pager fields are only present when a message has
    *  more than one sibling version: ``version_index`` is 1-based,

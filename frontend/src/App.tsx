@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 
+import { AskHost } from "@/components/ask/AskHost";
 import { Frame } from "@/components/frame/Frame";
 import { isOwnAppWindow, launchedAppKey } from "@/lib/appLaunch";
 import { ToastViewport } from "@/components/shared/ToastViewport";
@@ -369,7 +370,12 @@ const PhotosInPromptly = lazyWithRetry(
 function ownAppRoute() {
   const key = launchedAppKey();
   if (!key || !isOwnAppWindow(key)) return null;
-  const alone = (element: ReactNode) => <Suspense fallback={<FullScreenLoading />}>{element}</Suspense>;
+  // Ask makes room for itself beside the app here too.
+  const alone = (element: ReactNode) => (
+    <div className="ask-alone">
+      <Suspense fallback={<FullScreenLoading />}>{element}</Suspense>
+    </div>
+  );
   if (key.startsWith("app:")) return <Route path={`/app/${key.slice(4)}/*`} element={alone(<ItemAppPage />)} />;
   switch (key) {
     case "rooms":
@@ -1016,6 +1022,8 @@ export default function App() {
       <VoiceRoot />
       {/* Calls: DM calls ringing and the call screen, on every page. */}
       <CallRoot />
+      {/* Ask: one conversation beside every page. */}
+      <AskHost />
       {status === "authenticated" && (
         <Suspense fallback={null}>
           <ClockRinger />

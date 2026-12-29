@@ -138,6 +138,9 @@ export interface SendMessagePayload {
    *  length (no markdown/lists/code) and applies a token backstop. Omit
    *  / false for typed messages. */
   voice?: boolean;
+  /** Only in the Ask panel: what the person has open. A small reference, never
+   *  a name or any text (`components/ask/page.ts`). */
+  looking_at?: { app: string; kind?: string; id?: string } | null;
 }
 
 /** Edit-and-resend payload. Attachments aren't sent — the backend

@@ -1,4 +1,4 @@
-import { API_BASE_URL, apiClient, authHeader } from "@/api/client";
+import { apiClient } from "@/api/client";
 
 import type { PatchOp } from "./jsonpatch";
 
@@ -72,75 +72,6 @@ export interface AiTurn {
   version_id?: string | null;
   undone?: boolean;
   at?: string;
-  /** Only in the panel: this reply failed with nothing changed; the message to send again. */
-  retry?: string;
-  /** The panel's id for the turn these two rows belong to. */
-  cid?: string;
-}
-
-/** A turn the server is still working on (the panel reconnects to it). */
-export interface AiRunning {
-  message: string;
-  started: string;
-  client_id: string | null;
-}
-
-export type AiEvent =
-  | { type: "text"; text: string }
-  | { type: "action"; name: string; summary: string; ok: boolean }
-  | { type: "status"; text: string }
-  | { type: "done"; changed: boolean; revision: number; version_id: string | null; data?: Record<string, unknown> }
-  | { type: "error"; message: string; retry?: boolean }
-  /** Only from this client: the stream stopped (or went silent) before the turn ended. */
-  | { type: "lost" }
-  /** Only from this client: the server is still on the previous message. */
-  | { type: "busy" };
-
-/** No bytes for this long (the server sends a keep-alive every 10 s) means the connection is gone. */
-const STREAM_SILENCE_MS = 35_000;
-
-/** Server-sent events off a fetch response, ending with ``lost`` when the
- *  stream stops or goes silent before a ``done`` / ``error``. A phone that
- *  slept, a dropped connection and a proxy timeout all look like that; the
- *  turn itself carries on on the server. */
-async function* readAiEvents(res: Response): AsyncGenerator<AiEvent> {
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let buf = "";
-  let ended = false;
-  try {
-    for (;;) {
-      let timer = 0;
-      const silent = new Promise<"silent">((resolve) => {
-        timer = window.setTimeout(() => resolve("silent"), STREAM_SILENCE_MS);
-      });
-      const got = await Promise.race([reader.read(), silent]);
-      window.clearTimeout(timer);
-      if (got === "silent" || got.done) break;
-      buf += decoder.decode(got.value, { stream: true });
-      let cut: number;
-      while ((cut = buf.indexOf("\n\n")) >= 0) {
-        const chunk = buf.slice(0, cut);
-        buf = buf.slice(cut + 2);
-        const line = chunk.split("\n").find((l) => l.startsWith("data: "));
-        if (!line) continue; // a keep-alive comment
-        try {
-          const ev = JSON.parse(line.slice(6)) as AiEvent;
-          if (ev.type === "done" || ev.type === "error") ended = true;
-          yield ev;
-        } catch {
-          /* a partial frame */
-        }
-      }
-      if (ended) return;
-    }
-  } catch (e) {
-    if ((e as Error).name === "AbortError") throw e;
-    /* the connection dropped: lost, below */
-  } finally {
-    void reader.cancel().catch(() => undefined);
-  }
-  if (!ended) yield { type: "lost" };
 }
 
 /** The file, from the server — or, with no connection, the copy this
@@ -234,61 +165,12 @@ export const itemsApi = {
     const { data } = await apiClient.post(`/items/${fileId}/restore/${versionId}`);
     return data;
   },
-  /** Take back what one of the assistant's messages changed; later changes stay. */
-  async undoTurn<T>(fileId: string, versionId: string): Promise<{ revision: number; data: T }> {
-    const { data } = await apiClient.post(`/items/${fileId}/undo/${versionId}`);
-    return data;
-  },
-  async thread(fileId: string): Promise<{ turns: AiTurn[]; running: AiRunning | null }> {
+  /** What was asked inside this app before the one Ask panel. */
+  async thread(fileId: string): Promise<{ turns: AiTurn[] }> {
     const { data } = await apiClient.get(`/items/${fileId}/ai`);
-    return { turns: data.turns ?? [], running: data.running ?? null };
-  },
-  /** Stop the turn that's running (what it changed so far isn't saved). */
-  async stopTurn(fileId: string): Promise<void> {
-    await apiClient.post(`/items/${fileId}/ai/stop`);
-  },
-  /** The turn that's running on the server, from its first event. Yields
-   *  nothing when none is. */
-  async *followTurn(fileId: string, signal?: AbortSignal): AsyncGenerator<AiEvent> {
-    await apiClient.get(`/items/${fileId}/revision`);
-    const res = await fetch(`${API_BASE_URL}/items/${fileId}/ai/live`, { headers: authHeader(), credentials: "include", signal });
-    if (res.status === 204 || !res.ok || !res.body) return;
-    yield* readAiEvents(res);
+    return { turns: data.turns ?? [] };
   },
   async clearThread(fileId: string): Promise<void> {
     await apiClient.delete(`/items/${fileId}/ai`);
-  },
-  /** One AI-panel turn, streamed. Yields events until ``done`` / ``error``. */
-  async *ask(
-    fileId: string,
-    body: { message: string; provider_id: string | null; model_id: string | null; attachment_ids?: string[]; client_id?: string },
-    signal?: AbortSignal,
-  ): AsyncGenerator<AiEvent> {
-    // A cheap authed call first, so an expired access token is refreshed
-    // by the axios interceptor before fetch() (which has no refresh) runs.
-    await apiClient.get(`/items/${fileId}/revision`);
-    const res = await fetch(`${API_BASE_URL}/items/${fileId}/ai`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeader() },
-      credentials: "include",
-      body: JSON.stringify(body),
-      signal,
-    });
-    if (res.status === 409) {
-      yield { type: "busy" };
-      return;
-    }
-    if (!res.ok || !res.body) {
-      let detail = `The assistant isn't available (${res.status}).`;
-      try {
-        const j = await res.json();
-        if (typeof j?.detail === "string") detail = j.detail;
-      } catch {
-        /* not JSON */
-      }
-      yield { type: "error", message: detail };
-      return;
-    }
-    yield* readAiEvents(res);
   },
 };

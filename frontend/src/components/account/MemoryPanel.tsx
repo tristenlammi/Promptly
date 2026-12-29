@@ -937,7 +937,7 @@ export function MemoryPanel() {
                       setActionError(null);
                       setPasteOpen(true);
                     }}
-                    title="Paste facts from another assistant, one per line"
+                    title="Paste facts from another AI, one per line"
                     className="border border-[var(--border)] text-[var(--text-muted)]"
                   >
                     <ClipboardPaste className="h-3.5 w-3.5" />
@@ -947,7 +947,7 @@ export function MemoryPanel() {
                     open={pasteOpen}
                     onClose={() => setPasteOpen(false)}
                     title="Paste facts"
-                    description="One fact per line — for example, memories copied from another assistant. Bullets and numbering are removed, and facts you already have are skipped."
+                    description="One fact per line — for example, memories copied from another AI. Bullets and numbering are removed, and facts you already have are skipped."
                     dismissible={!pasteText.trim()}
                     footer={
                       <>

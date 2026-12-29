@@ -121,7 +121,7 @@ export function BudgetView({ item, isPhone, ask }: ItemViewProps<BudgetData>) {
         <EmptyState
           icon={PiggyBank}
           title="No budgets set yet"
-          text="Tap a category to set its monthly amount, or let the assistant draft a budget from your last three months of spending."
+          text="Tap a category to set its monthly amount, or ask for a budget drafted from your last three months of spending."
           action={
             <ItemButton variant="primary" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Build me a monthly budget from my last 3 months of spending, including sinking funds and savings.")}>
               Draft my budget

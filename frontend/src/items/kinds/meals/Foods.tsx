@@ -114,7 +114,7 @@ export function Foods({ item, isPhone, ask }: ItemViewProps<MealsData>) {
             icon={UtensilsCrossed}
             title="No saved meals yet"
             text="Save a breakfast you eat often from its ⋯ menu in the diary, then log it in one tap."
-            action={<ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Create a saved meal for my usual breakfast — ask me what it is.")}>Ask the assistant</ItemButton>}
+            action={<ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Create a saved meal for my usual breakfast — ask me what it is.")}>Ask</ItemButton>}
           />
         )
       ) : (

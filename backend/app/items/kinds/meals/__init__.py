@@ -65,16 +65,8 @@ Most messages are "I had X" from someone on their phone who wants it in the diar
 SPEC = ItemSpec(
     kind="meals",
     name="Meals & Macros",
-    tagline="Log food fast, hit your macros, and let your real data set your calories.",
-    description=(
-        "A complete food diary: search a built-in list of everyday foods, your own library and Open Food Facts, "
-        "scan barcodes (camera scanning in Chrome on Android; type the number anywhere else), or just describe what "
-        "you ate and the assistant logs it. Calorie and macro targets come from your profile, then an adaptive "
-        "expenditure estimate learns your real maintenance calories from your intake and weight trend. "
-        "Vitamins and minerals are totalled from foods that list them (the built-in foods carry the main ones; "
-        "packaged foods only what their label gives), and the app tells you when a day's micronutrient totals are "
-        "incomplete. Saved meals, copy-a-meal, water, per-weekday targets, trends and gentle logging reminders included."
-    ),
+    tagline="What you eat, and what you can still have today.",
+    description="Say what you ate, scan the packet or look it up, and see what's left for today. Your daily amounts follow from your goal, and adjust to how your weight really goes.",
     category="Food",
     icon="salad",
     color="#4E9F5B",
@@ -99,16 +91,13 @@ SPEC = ItemSpec(
     reminders=reminders,
     router=router,
     archive=archive,
-    replaces="Replaces MyFitnessPal and MacroFactor",
+    replaces="Instead of MyFitnessPal or MacroFactor",
     highlights=[
-        "Describe a meal in plain words — the assistant logs it with clearly marked estimates",
-        "Barcode scanning and Open Food Facts search, plus 180+ built-in everyday foods",
-        "Calorie, protein, carb, fat and fibre rings with remaining-at-a-glance",
-        "Adaptive TDEE: learns your true maintenance from intake + weight trend",
-        "Targets from Mifflin-St Jeor, your goal pace and diet style — or set your own, per weekday",
-        "Sodium, sugar, fibre and key vitamins & minerals vs daily values (from foods that list them, flagged when incomplete)",
-        "Saved meals, favourites, recents and copy-from-another-day",
-        "Your recipes are foods here: log a serving, or half, or two",
-        "Water tracking and optional meal-logging reminders",
+        "“Two eggs and toast” is enough to write it down",
+        "Scan a barcode, or search everyday foods",
+        "Calories, protein, carbs, fat and fibre at a glance",
+        "Amounts that adjust to you",
+        "Your own recipes count as food",
+        "Water, favourites, and the same as yesterday",
     ],
 )

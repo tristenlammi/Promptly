@@ -155,6 +155,10 @@ class Conversation(UUIDPKMixin, TimestampMixin, Base):
     temporary_mode: Mapped[str | None] = mapped_column(
         String(16), nullable=True
     )
+    # The Ask panel (``ask_panel.py``): "now" is the one conversation that
+    # goes along from page to page, "past" an earlier one. Neither is in the
+    # Chats list. NULL: any other chat.
+    ask_state: Mapped[str | None] = mapped_column(String(8), nullable=True)
     expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -1282,6 +1286,10 @@ class Message(UUIDPKMixin, CreatedAtMixin, Base):
     # heard_chars, stt_ms}``. On a reply cut off by the person talking over
     # it, ``content`` holds only what they heard. NULL on typed turns.
     voice: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+
+    # What was open when this was asked in the Ask panel: ``{app, kind, id}``
+    # (``app.looking``), never a name or a text. Checked again on every use.
+    looking_at: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
     def __repr__(self) -> str:
         return f"<Message id={self.id} role={self.role}>"

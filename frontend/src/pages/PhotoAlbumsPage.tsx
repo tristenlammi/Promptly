@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { ArrowDownUp, ArrowLeft, BookImage, Download, ImageMinus, ImagePlus, LogOut, MoreHorizontal, PauseCircle, Plus, Send, Share2, Sparkles, Star, Trash2, Upload } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { useAskPage } from "@/components/ask/context";
 import { usePhotosPath } from "@/components/photos/photosPath";
 import { albumsApi, type Album, type AlbumPhoto } from "@/api/albums";
 import { filesApi } from "@/api/files";
@@ -138,6 +139,7 @@ export function PhotoAlbumPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { data: album, error } = useQuery({ queryKey: ["album", albumId], queryFn: () => albumsApi.get(albumId) });
+  useAskPage(album ? { app: "photos", open: { name: album.title, ref: { kind: "album", id: albumId } }, ideas: ["Add photos of…", "Find more from the same days"] } : null);
   const pages = useInfiniteQuery({
     queryKey: ["album", albumId, "items"],
     queryFn: ({ pageParam }) => albumsApi.items(albumId, pageParam),

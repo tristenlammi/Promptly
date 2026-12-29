@@ -90,16 +90,8 @@ You are a meticulous health-logging assistant and a well-read guide to self-trac
 SPEC = ItemSpec(
     kind="health",
     name="Body & Health",
-    tagline="Weight, vitals, meds and doctor visits — all in one private place.",
-    description=(
-        "Log weight, blood pressure, glucose, sleep, mood and anything else you track by hand (there's no wearable or "
-        "Apple Health / Google Fit sync), and see the real trend behind the daily noise. Keep your medicines and "
-        "supplements on schedule with dose reminders, adherence, tapers and refill warnings. Track symptoms (and your "
-        "cycle, if you want), keep appointments, lab results and vaccinations in one binder, and walk into the GP with "
-        "a printable report and a CSV of your numbers. The built-in assistant logs from plain language and explains "
-        "readings against recognised references — it's a record keeper, not a doctor, and its answers about "
-        "interactions are general information: ask your pharmacist."
-    ),
+    tagline="Weight, blood pressure, medicines and doctor visits, in one private place.",
+    description="Write down your weight, blood pressure, sleep or how you feel, and see how it's going. Get a reminder for each medicine and before it runs out. Take a clear page along to the doctor. You write things down by hand: it doesn't read a watch. And it isn't a doctor, so ask your pharmacist whether medicines go together.",
     category="Health & fitness",
     icon="heart-pulse",
     color="#D9506A",
@@ -121,15 +113,13 @@ SPEC = ItemSpec(
     reads=("workout", "meals"),
     reminders=reminders,
     archive=archive,
-    replaces="Replaces manual logging in Apple Health / Google Fit, Happy Scale, Medisafe and Bearable",
+    replaces="Instead of Happy Scale, Medisafe or Bearable",
     highlights=[
-        "Fast manual logging for weight, blood pressure, glucose, sleep, water, mood, SpO₂ and your own metrics (no wearable sync)",
-        "Smoothed weight trend and weekly rate, like Happy Scale — the signal, not the daily noise",
-        "Blood pressure charted by AHA category, glucose by meal context, goal lines on every chart",
-        "Medication schedules with dose reminders and a follow-up nudge, different doses per time, tapers, as-needed limits, adherence % and refill warnings",
-        "Symptoms with triggers, optional cycle tracking, appointments with questions, labs and vaccinations",
-        "A printable doctor-visit report and CSV export, and an assistant that logs from plain language",
-        "Interaction questions answered as general AI information, never a substitute for asking your pharmacist",
-        "Kept on your own server, with discreet reminders that leave medicine names out",
+        "Say it in a sentence and it's written down",
+        "The line through the daily ups and downs",
+        "Reminders for medicines that don't say which one",
+        "Symptoms, appointments, test results and vaccinations together",
+        "A page to print for the doctor",
+        "Stays on your own server",
     ],
 )

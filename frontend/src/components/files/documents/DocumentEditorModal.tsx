@@ -702,7 +702,7 @@ export function DocumentEditorModal({
   }, [collabStatus, synced, file.id]);
   const showOfflineCopy = !synced && offlineHtml !== null;
 
-  // The editor page's Ask panel (WP-5.5): what's selected, and inserting
+  // For the Ask panel beside this page: what's selected, and inserting
   // an answer (Markdown → the document's own blocks) after the selection.
   useRegisterEditorAi({
     getSelection: () => {
@@ -711,13 +711,10 @@ export function DocumentEditorModal({
       const text = editor.state.doc.textBetween(from, to, "\n").trim();
       if (!text) return null;
       const words = text.split(/\s+/).length;
-      return { label: `${words} word${words === 1 ? "" : "s"} selected`, text: text.slice(0, 8000) };
+      return { label: words === 1 ? "the selected word" : `the ${words} selected words`, text: text.slice(0, 8000) };
     },
-    insert: (markdown: string) => {
-      if (!editor || !canEdit) {
-        toast.info("You can't edit this document.");
-        return;
-      }
+    insert: !canEdit ? undefined : (markdown: string) => {
+      if (!editor) return;
       const html = DOMPurify.sanitize(markdownToHtml(markdown));
       editor.chain().focus().insertContentAt(editor.state.selection.to, html).run();
     },

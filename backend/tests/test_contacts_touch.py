@@ -136,10 +136,11 @@ async def test_the_day_of_the_last_rooms_message_is_for_you_alone(client, db, pe
         (await FindPersonTool().run(ctx, {"name": "bob"})).content,
         items.text_for(items.get_spec("contacts"), "Contacts", doc.data, ann),
     ]
-    from app.people.describe import describe
+    from app.looking import look
 
-    told.append(await describe(db, ann, f"{fid}:bob"))
-    assert await describe(db, ann, "bob") == told[-1]
+    # ...and what the Ask panel says when bob's page, or the whole app, is open.
+    told.append((await look(db, ann, {"app": "contacts", "kind": "contact", "id": "bob"})).says)
+    told.append((await look(db, ann, {"app": "contacts", "kind": "item", "id": str(fid)})).says)
     spec = items.get_spec("contacts")
     for name, args in (("contact_brief", {"contact_id": "bob"}), ("due_to_reconnect", {"within_days": 0}), ("find_contacts", {"query": "bob"})):
         action = spec.action(name)
@@ -148,7 +149,7 @@ async def test_the_day_of_the_last_rooms_message_is_for_you_alone(client, db, pe
         told.append(str(out.result))
     for words in told:
         assert said not in words and "4471" not in words, words
-    assert ago(40).date().isoformat() in told[0] and '"bob"' in told[5].replace("'", '"')
+    assert ago(40).date().isoformat() in told[0] and '"bob"' in told[6].replace("'", '"')
     # Not theirs to ask, and not in the other direction.
     assert (await client.get(f"/api/people/c/{fid}/bob/moments", headers=H(cat))).status_code == 404
 

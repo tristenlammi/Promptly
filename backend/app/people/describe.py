@@ -1,7 +1,7 @@
 """One person, told to the assistant: who they are, how to reach them, what
 the user wrote about them, and what's between the two of them.
 
-For ``find_person`` and for the page the user has open (:func:`describe`).
+For ``find_person``. (The page the user has open: ``items/looking.py``.)
 Everything is the user's own view, and it says nothing about Rooms or Porch
 but the names of rooms they share: the day of the last message there stays
 with the user (``rooms_day.py``).
@@ -9,11 +9,9 @@ with the user (``rooms_day.py``).
 from __future__ import annotations
 
 import logging
-import uuid
 from datetime import timedelta
 from typing import Any
 
-from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
@@ -120,25 +118,4 @@ async def about(db: AsyncSession, user: User, p: Person, *, detailed: bool = Tru
     return bits
 
 
-async def describe(db: AsyncSession, user: User, id_: str, *, turn: dict | None = None) -> str | None:
-    """The person whose page is open (``ref`` = ``{kind: "contact", id}``, the
-    id being the contact's, or ``<file>:<contact>`` for another file than their
-    own), or None when it isn't one this user may open."""
-    from app.items import service as items
-
-    from .router import _by_contact
-
-    fid, _, cid = (id_ or "").rpartition(":")
-    try:
-        if not fid:
-            found = await items.primary_file(db, user, "contacts")
-            if found is None:
-                return None
-            fid = str(found[0].id)
-        p = await _by_contact(db, user, uuid.UUID(fid), cid[:40])
-    except (HTTPException, ValueError):
-        return None
-    return " · ".join(await about(db, user, p, lately=True, turn=turn))
-
-
-__all__ = ["about", "describe"]
+__all__ = ["about"]

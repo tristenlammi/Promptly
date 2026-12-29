@@ -66,6 +66,9 @@ import {
 } from "@/components/codeArtifacts/previewable";
 import { useEditorStore } from "@/store/editorStore";
 import { useModelStore } from "@/store/modelStore";
+
+import { AnswerActs } from "./answerActs";
+import { UndoChanges } from "./UndoChanges";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { usePopoverFlip } from "@/hooks/usePopoverFlip";
 import { useTextToSpeech } from "@/hooks/useTextToSpeech";
@@ -762,7 +765,7 @@ function Avatar({ role }: { role: ChatMessage["role"] }) {
     return (
       <div
         className={cn(
-          "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+          "promptly-face flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
           "bg-[color-mix(in_srgb,var(--text)_11%,transparent)] text-[var(--accent-text)]"
         )}
       >
@@ -773,7 +776,7 @@ function Avatar({ role }: { role: ChatMessage["role"] }) {
   return (
     <div
       className={cn(
-        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+        "promptly-face flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
         "bg-[var(--accent-strong)] text-white"
       )}
     >
@@ -961,6 +964,7 @@ function MessageBubbleImpl({
   // Mobile collapses the action row to icon-only buttons and tucks the
   // low-frequency actions (Branch, Delete) behind a ⋯ overflow menu so
   // the row never wraps on a phone.
+  const answerActs = useContext(AnswerActs);
   const isMobile = useIsMobile();
 
   const [editing, setEditing] = useState(false);
@@ -1087,7 +1091,7 @@ function MessageBubbleImpl({
           isUser ? "flex max-w-[80%] flex-col items-end" : "flex-1"
         )}
       >
-        <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
+        <div className="promptly-who mb-1 flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
           <span>
             {computeAuthorLabel(isUser, authorUserId, authorLookup, currentUserId)}
           </span>
@@ -1224,6 +1228,7 @@ function MessageBubbleImpl({
         {!streaming && messageId && toolCalls && toolCalls.length > 0 && (
           <ToolApprovalCards messageId={messageId} toolCalls={toolCalls} />
         )}
+        {!streaming && messageId && toolCalls && toolCalls.length > 0 && <UndoChanges messageId={messageId} toolCalls={toolCalls} />}
         {streaming && toolInvocations && toolInvocations.some((t) => t.ask) && (
           <LiveApprovalCards toolInvocations={toolInvocations} />
         )}
@@ -1242,7 +1247,7 @@ function MessageBubbleImpl({
           canRemember ||
           canReadAloud ||
           (showVersionPager && !streaming)) && (
-          <div className="mt-1.5 flex items-center gap-1">
+          <div className="promptly-acts mt-1.5 flex items-center gap-1">
             {showVersionPager && !streaming && (
               <VersionPager
                 index={versionIndex!}
@@ -1285,6 +1290,7 @@ function MessageBubbleImpl({
                 {!isMobile && <span>{copyClicked ? "Copied" : "Copy"}</span>}
               </button>
             )}
+            {!isUser && !streaming && canCopy && answerActs?.(content)}
             {/* Remember / Read-aloud / Edit live in the ⋯ overflow (both
                 form factors) — the row was ten controls wide on desktop.
                 Exception: while audio is playing the Stop control must be

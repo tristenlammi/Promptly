@@ -342,7 +342,7 @@ class FindPersonTool(Tool):
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "name": {"type": "string"},
+            "name": {"type": "string", "description": "A name, or the contact id of someone whose page is open."},
             "before_seeing": {"type": "boolean", "description": "Also what happened lately between them, to get ready for seeing them."},
         },
         "required": ["name"],
@@ -358,7 +358,13 @@ class FindPersonTool(Tool):
         needle = raw.lower().removeprefix("my ").lstrip("@").strip()
         if len(needle) < 2:
             raise ToolError("Give at least two letters of a name.")
-        people = [p for p in await directory(ctx.db, ctx.user) if _hits(p, needle)]
+        everyone = await directory(ctx.db, ctx.user)
+        # The person whose page is open comes by contact id: never another Sam.
+        people = [p for p in everyone if p.contact and p.contact.get("id") == raw]
+        if people:
+            p = await complete(ctx.db, ctx.user, people[0])
+            return ToolResult(content="- " + " · ".join(await about(ctx.db, ctx.user, p, lately=bool(args.get("before_seeing")), turn=ctx.turn)))
+        people = [p for p in everyone if _hits(p, needle)]
         people.sort(key=lambda p: (needle not in {(p.label or "").lower(), p.name.lower()}, p.user is None, p.name.lower()))
         seen = {p.user.id for p in people if p.user is not None}
         esc = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

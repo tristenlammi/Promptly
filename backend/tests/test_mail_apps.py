@@ -389,3 +389,28 @@ async def test_an_office_attachment_can_be_previewed_by_its_owner_only(client, d
     assert (await client.get(url, headers=H(other))).status_code == 404
     monkeypatch.setattr(convert, "enabled", lambda: False)
     assert (await client.get(url, headers=H(u))).status_code == 404
+
+
+async def test_chat_searches_mail_by_other_words_and_dates(db):
+    from datetime import datetime, timezone
+
+    from app.chat.tools.mail import MailSearchTool
+
+    u = await mk_user(db, "owner")
+    account = await mk_account(db, u)
+    old = await mk_message(db, account, subject="Your booking", body="Lockbox by the door")
+    old.uid, old.sent_at = 2, datetime(2026, 1, 5, tzinfo=timezone.utc)
+    await db.commit()
+    new = await mk_message(db, account, subject="Check-in from three", body="The code is on the door")
+    new.sent_at = datetime(2026, 11, 5, tzinfo=timezone.utc)
+    await db.commit()
+
+    async def find(**args):
+        return (await MailSearchTool().run(_ctx(db, u), args)).content
+
+    assert str(old.id) not in await find(query="holiday house")
+    both = await find(query="holiday house", also=["booking", "check-in"])
+    assert str(old.id) in both and str(new.id) in both
+    later = await find(query="booking", also=["check-in"], after="2026-06-01")
+    assert str(new.id) in later and str(old.id) not in later
+    assert str(new.id) not in await find(query="check-in", before="2026-06-01")
