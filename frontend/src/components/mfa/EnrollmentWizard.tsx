@@ -310,7 +310,7 @@ export function EnrollmentWizard({
         >
           I've saved my codes — continue
         </Button>
-        <p className="mt-3 text-center text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+        <p className="mt-3 text-center text-[13px] text-[var(--text-muted)]">
           Method enrolled: {final.method === "totp" ? "Authenticator app" : "Email"}
           {method ? ` (${method})` : ""}
         </p>
@@ -341,7 +341,7 @@ function Wrap({
   return (
     <div className="w-full max-w-md">
       <div className="mb-5 flex items-center gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-strong)] text-white">
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--well)] text-[var(--text)]">
           <ShieldCheck className="h-4 w-4" />
         </div>
         <div>
@@ -349,14 +349,14 @@ function Wrap({
           <p className="text-xs text-[var(--text-muted)]">{subheading}</p>
         </div>
       </div>
-      <div className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm">
+      <div className="ui-card !p-6">
         {children}
       </div>
       {(onBack || onCancel) && (
         <div className="mt-4 flex items-center justify-between text-xs text-[var(--text-muted)]">
           {onBack ? (
             <button onClick={onBack} className="underline-offset-2 hover:underline">
-              ← Back
+              Back
             </button>
           ) : (
             <span />
@@ -432,7 +432,7 @@ function ErrorBanner({ children }: { children: React.ReactNode }) {
   return (
     <div
       role="alert"
-      className="mt-3 rounded-card border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400"
+      className="mt-3 rounded-[var(--r-btn)] bg-[var(--danger-bg)] px-3 py-2.5 text-[13px] text-[var(--danger-ink)]"
     >
       {children}
     </div>

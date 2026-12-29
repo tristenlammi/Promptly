@@ -27,6 +27,7 @@ import {
 import { shareApi } from "@/api/share";
 import { Button } from "@/components/shared/Button";
 import { useAuthStore } from "@/store/authStore";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { cn } from "@/utils/cn";
 import { normalizeApiDetail } from "@/utils/apiError";
 
@@ -968,25 +969,21 @@ function Chrome({
   wide?: boolean;
 }) {
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      <header className="border-b border-[var(--border)] bg-[var(--surface)]">
+    <div className="min-h-[100dvh] bg-[var(--bg)] text-[var(--text)]">
+      <header>
         <div
           className={cn(
             "mx-auto flex items-center gap-2 px-4 py-3",
             wide ? "max-w-5xl" : "max-w-3xl"
           )}
         >
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--on-accent)]">
-            <span className="text-sm font-bold">P</span>
-          </div>
-          <div className="text-sm font-semibold tracking-tight">
-            Promptly Drive
-          </div>
+          <img src="/promptly-icon.svg" alt="" className="h-7 w-7 rounded-lg" />
+          <div className="text-sm font-semibold">Promptly</div>
         </div>
       </header>
       <main
         className={cn(
-          "mx-auto flex min-h-[calc(100vh-3rem)] items-center justify-center px-4 py-8",
+          "mx-auto flex min-h-[calc(100dvh-3rem)] items-center justify-center px-4 py-8",
           wide ? "max-w-5xl" : "max-w-3xl"
         )}
       >
@@ -996,32 +993,12 @@ function Chrome({
   );
 }
 
-function EmptyState({
-  icon,
-  title,
-  description,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="text-center">
-      <div className="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--text-muted)]">
-        {icon}
-      </div>
-      <h1 className="text-base font-semibold">{title}</h1>
-      <p className="mt-1 text-sm text-[var(--text-muted)]">{description}</p>
-    </div>
-  );
-}
-
 function FileLandingIcon({ mime }: { mime: string }) {
   if (mime.startsWith("image/")) {
-    return <ImageIcon className="h-10 w-10 shrink-0 text-violet-500" />;
+    return <ImageIcon className="h-10 w-10 shrink-0 text-[var(--text-muted)]" />;
   }
   if (mime.startsWith("text/") || mime === "application/json") {
-    return <FileText className="h-10 w-10 shrink-0 text-sky-500" />;
+    return <FileText className="h-10 w-10 shrink-0 text-[var(--text-muted)]" />;
   }
   return <FileIcon className="h-10 w-10 shrink-0 text-[var(--text-muted)]" />;
 }

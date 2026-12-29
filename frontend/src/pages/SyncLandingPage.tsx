@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, Smartphone } from "lucide-react";
+import { Download } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
 /**
@@ -40,15 +40,15 @@ export function SyncLandingPage() {
 
   return (
     <div className="flex min-h-[100dvh] items-center justify-center bg-[var(--bg)] px-4 py-10">
-      <div className="w-full max-w-sm rounded-card border border-[var(--border)] bg-[var(--surface)] p-6 text-center shadow-sm">
-        <Smartphone className="mx-auto mb-3 h-10 w-10 text-[var(--accent)]" />
+      <div className="w-full max-w-sm ui-card !p-6 text-center">
+        <img src="/promptly-icon.svg" alt="" className="mx-auto mb-3 h-12 w-12 rounded-[13px]" />
         <h1 className="text-lg font-semibold text-[var(--text)]">Promptly for Android</h1>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
           Backs up your phone's photos and videos to Promptly, in the background.
         </p>
 
         {info === "missing" ? (
-          <p className="mt-5 rounded-md border border-[var(--border)] px-3 py-2 text-xs text-[var(--text-muted)]">
+          <p className="mt-5 rounded-[var(--r-btn)] bg-[var(--well)] px-3 py-2 text-[13px] text-[var(--text-muted)]">
             The app isn't available on this server yet. Ask whoever runs it to update Promptly.
           </p>
         ) : (
@@ -73,7 +73,7 @@ export function SyncLandingPage() {
         <ol className="mt-5 list-decimal space-y-1.5 pl-5 text-left text-sm text-[var(--text)]">
           <li>Download and open the file. If Android asks, allow installing from your browser.</li>
           <li>Long-press the Promptly icon, choose Photo backup (or tap below), and scan the QR code on your computer again.</li>
-          <li>Choose the folders to back up, syncing starts right away.</li>
+          <li>Choose the folders to back up. It starts right away.</li>
         </ol>
 
         {openApp && isAndroid && (

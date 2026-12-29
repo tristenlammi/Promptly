@@ -91,7 +91,7 @@ export function PublicAlbum({ token, unlockToken }: { token: string; unlockToken
 
   if (error) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-2 bg-[var(--bg)] p-8 text-center text-[var(--text)]">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-2 bg-[var(--bg)] p-8 text-center text-[var(--text)]">
         <Images className="h-10 w-10 text-[var(--text-muted)]" />
         <p className="text-sm">{error}</p>
       </div>
@@ -99,13 +99,13 @@ export function PublicAlbum({ token, unlockToken }: { token: string; unlockToken
   }
   if (!page) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--bg)]">
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[var(--bg)]">
         <Loader2 className="h-6 w-6 animate-spin text-[var(--text-muted)]" />
       </div>
     );
   }
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+    <div className="min-h-[100dvh] bg-[var(--bg)] text-[var(--text)]">
       <header className="mx-auto flex max-w-6xl flex-wrap items-end gap-3 px-4 pb-4 pt-8">
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-semibold">{page.title}</h1>

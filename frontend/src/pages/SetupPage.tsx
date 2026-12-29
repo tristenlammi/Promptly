@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Door, DoorNote } from "@/components/account/Door";
+import { TextInput, Field } from "@/components/shared/Field";
 import { usePasswordPolicy } from "@/hooks/usePasswordPolicy";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -9,7 +11,6 @@ import {
   ListChecks,
   Mail,
   ShieldCheck,
-  Sparkles,
   Check,
 } from "lucide-react";
 
@@ -260,31 +261,18 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
   const back = single ? null : before(step);
 
   return (
-    <div className="flex min-h-screen items-start justify-center bg-[var(--bg)] px-4 py-6 text-[var(--text)] sm:items-center sm:py-10">
-      <div
-        className={[
-          "w-full rounded-card border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm sm:p-8",
-          wide ? "max-w-xl" : "max-w-md",
-        ].join(" ")}
-        data-testid="setup-wizard"
-        data-step={step}
-      >
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--on-accent)]">
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-lg font-semibold tracking-tight">
-              {single ? "Finish setting up" : step === "summary" ? "You're in" : "Welcome to Promptly"}
-            </h1>
-            <p className="text-xs text-[var(--text-muted)]">{SUBTITLE[step]}</p>
-          </div>
-        </div>
+    <Door
+      title={single ? "Finish setting up" : step === "summary" ? "You're in" : "Welcome to Promptly"}
+      say={SUBTITLE[step]}
+      wide={wide}
+      data-testid="setup-wizard"
+      data-step={step}
+    >
 
         {single ? (
           <Link
             to="/settings/server"
-            className="mb-4 inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
+            className="mb-4 inline-flex min-h-[44px] items-center gap-1 text-[length:var(--t-small)] text-[var(--text-muted)] md:min-h-0 hover:text-[var(--text)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
             Back to the list
@@ -297,7 +285,7 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
           <button
             type="button"
             onClick={() => setStep(back)}
-            className="mb-3 inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
+            className="mb-3 inline-flex min-h-[44px] items-center gap-1 text-[length:var(--t-small)] text-[var(--text-muted)] md:min-h-0 hover:text-[var(--text)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
             Back
@@ -348,8 +336,7 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
         {step === "mfa" && <MfaStep email={email || user?.email || ""} onFinish={next("mfa")} />}
 
         {step === "summary" && <SummaryStep onStep={(s) => setStep(s as Step)} onFinish={finish} />}
-      </div>
-    </div>
+    </Door>
   );
 }
 
@@ -359,7 +346,7 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
 
 function PathStep({ onFull, onLook }: { onFull: () => void; onLook: () => void }) {
   const card =
-    "w-full rounded-card border border-[var(--border)] px-4 py-4 text-left transition hover:border-[var(--highlight)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
+    "ui-card w-full !p-4 text-left transition-colors hover:bg-[var(--hover)]";
   return (
     <div className="space-y-3" data-testid="setup-path">
       <p className="text-sm text-[var(--text)]">Your account is ready. What next?</p>
@@ -550,12 +537,7 @@ function AccountStep({
         />
 
         {error && (
-          <div
-            role="alert"
-            className="rounded-card border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400"
-          >
-            {error}
-          </div>
+          <DoorNote>{error}</DoorNote>
         )}
 
         <Button
@@ -710,12 +692,7 @@ function EmbeddingStep({ onDone }: { onDone: () => void }) {
       />
 
       {error && (
-        <div
-          role="alert"
-          className="rounded-card border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400"
-        >
-          {error}
-        </div>
+        <DoorNote>{error}</DoorNote>
       )}
 
       {/* Confirm what actually happened — picking a tile used to do nothing
@@ -726,7 +703,7 @@ function EmbeddingStep({ onDone }: { onDone: () => void }) {
             "rounded-card border px-3 py-2 text-xs",
             choice === "local" || choice === "cloud"
               ? "border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)]"
-              : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+              : "border-transparent bg-[var(--warning-bg)] text-[var(--warning-ink)]",
           ].join(" ")}
         >
           {choice === "local" || choice === "cloud"
@@ -959,12 +936,7 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
       )}
 
       {error && (
-        <div
-          role="alert"
-          className="rounded-card border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400"
-        >
-          {error}
-        </div>
+        <DoorNote>{error}</DoorNote>
       )}
 
       {done && !error && (
@@ -980,7 +952,7 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
       {skipped && (
         <div
           role="alert"
-          className="rounded-card border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400"
+          className="rounded-card border border-transparent bg-[var(--warning-bg)] px-3 py-2 text-[length:var(--t-small)] text-[var(--warning-ink)]"
         >
           Chats, Ask and Talk won't answer until an AI
           service is connected. Everything else works. You can connect one any
@@ -1290,17 +1262,12 @@ function EmailStep({ onDone }: { onDone: () => void }) {
       </label>
 
       {providerNote && (
-        <div className="rounded-card border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+        <div className="rounded-card border border-transparent bg-[var(--warning-bg)] px-3 py-2 text-[length:var(--t-small)] text-[var(--warning-ink)]">
           {providerNote}
         </div>
       )}
       {error && (
-        <div
-          role="alert"
-          className="rounded-card border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400"
-        >
-          {error}
-        </div>
+        <DoorNote>{error}</DoorNote>
       )}
       {testResult && (
         <div
@@ -1309,7 +1276,7 @@ function EmailStep({ onDone }: { onDone: () => void }) {
             "rounded-card border px-3 py-2 text-xs",
             testResult.ok
               ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-              : "border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400",
+              : "border-transparent bg-[var(--danger-bg)] text-[var(--danger-ink)]",
           ].join(" ")}
         >
           {testResult.msg}
@@ -1448,17 +1415,13 @@ function LabeledInput({
   onChange: (v: string) => void;
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
   return (
-    <label className="block">
-      <span className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
-        {label}
-      </span>
-      <input
+    <Field label={label}>
+      <TextInput
         {...rest}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
       />
-    </label>
+    </Field>
   );
 }
 

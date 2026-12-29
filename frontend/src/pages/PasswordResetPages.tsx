@@ -1,9 +1,10 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Sparkles } from "lucide-react";
 
 import { authApi } from "@/api/auth";
+import { Door, DoorNote } from "@/components/account/Door";
 import { Button } from "@/components/shared/Button";
+import { TextInput, Field } from "@/components/shared/Field";
 import { apiErrorMessage } from "@/utils/apiError";
 
 /**
@@ -31,7 +32,7 @@ export function ForgotPasswordPage() {
   };
 
   return (
-    <Card title="Reset your password">
+    <Door title="Reset your password">
       {sent ? (
         <p className="text-sm text-[var(--text-muted)]">
           If that address has an account, we've emailed a link to reset the
@@ -40,8 +41,8 @@ export function ForgotPasswordPage() {
         </p>
       ) : (
         <form onSubmit={submit} className="space-y-3">
-          <Field label="Your email address" type="email" value={email} onChange={setEmail} autoComplete="email" />
-          {error && <Alert>{error}</Alert>}
+          <Entry label="Your email address" type="email" value={email} onChange={setEmail} autoComplete="email" />
+          {error && <DoorNote>{error}</DoorNote>}
           <Button type="submit" variant="primary" className="w-full" loading={busy} disabled={!email.trim()}>
             Email me a link
           </Button>
@@ -52,7 +53,7 @@ export function ForgotPasswordPage() {
           Back to sign in
         </Link>
       </p>
-    </Card>
+    </Door>
   );
 }
 
@@ -84,74 +85,27 @@ export function ResetPasswordPage() {
   };
 
   return (
-    <Card title="Choose a new password">
+    <Door title="Choose a new password">
       {!token ? (
-        <Alert>This link is incomplete. Open the link from the email again.</Alert>
+        <DoorNote>This link is incomplete. Open the link from the email again.</DoorNote>
       ) : (
         <form onSubmit={submit} className="space-y-3">
-          <Field label="New password" type="password" value={password} onChange={setPassword} autoComplete="new-password" />
-          <Field label="Confirm new password" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
-          {error && <Alert>{error}</Alert>}
+          <Entry label="New password" type="password" value={password} onChange={setPassword} autoComplete="new-password" />
+          <Entry label="Confirm new password" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
+          {error && <DoorNote>{error}</DoorNote>}
           <Button type="submit" variant="primary" className="w-full" loading={busy} disabled={!password || !confirm}>
             Set password
           </Button>
         </form>
       )}
-    </Card>
+    </Door>
   );
 }
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
+function Entry({ label, onChange, ...rest }: { label: string; onChange: (v: string) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, "onChange">) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-4 text-[var(--text)]">
-      <div className="w-full max-w-md rounded-card border border-[var(--border)] bg-[var(--surface)] p-8 shadow-sm">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--on-accent)]">
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <h1 className="text-lg font-semibold tracking-tight">{title}</h1>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function Field({
-  label,
-  type,
-  value,
-  onChange,
-  autoComplete,
-}: {
-  label: string;
-  type: string;
-  value: string;
-  onChange: (v: string) => void;
-  autoComplete?: string;
-}) {
-  return (
-    <label className="block">
-      <span className="mb-1 block text-xs font-medium text-[var(--text-muted)]">{label}</span>
-      <input
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        autoComplete={autoComplete}
-        required
-        className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
-      />
-    </label>
-  );
-}
-
-function Alert({ children }: { children: ReactNode }) {
-  return (
-    <div
-      role="alert"
-      className="rounded-card border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400"
-    >
-      {children}
-    </div>
+    <Field label={label}>
+      <TextInput {...rest} required onChange={(e) => onChange(e.target.value)} />
+    </Field>
   );
 }

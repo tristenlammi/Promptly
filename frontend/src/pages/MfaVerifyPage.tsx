@@ -1,8 +1,10 @@
+import { Door, DoorNote } from "@/components/account/Door";
+import { CheckRow } from "@/components/shared/CheckRow";
+import { TextInput } from "@/components/shared/Field";
 import { peekReturnTo } from "@/lib/returnTo";
 import { usePasswordPolicy } from "@/hooks/usePasswordPolicy";
 import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { Mail, ShieldCheck, Smartphone } from "lucide-react";
 
 import { mfaApi } from "@/api/mfa";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -99,70 +101,38 @@ export function MfaVerifyPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-4 text-[var(--text)]">
-      <div className="w-full max-w-md rounded-card border border-[var(--border)] bg-[var(--surface)] p-8 shadow-sm">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--on-accent)]">
-            <ShieldCheck className="h-4 w-4" />
-          </div>
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight">
-              Two-step verification
-            </h1>
-            <p className="text-xs text-[var(--text-muted)]">
-              {useBackup
+    <Door
+      title="Two-step verification"
+      say={
+        useBackup
                 ? "Enter one of your backup codes."
                 : isTotp
                   ? "Enter the 6-digit code from your authenticator app."
-                  : `We sent a code to ${pendingMfa.emailHint ?? "your inbox"}.`}
-            </p>
-          </div>
-        </div>
+                  : `We sent a code to ${pendingMfa.emailHint ?? "your inbox"}.`
+      }
+    >
 
         <form onSubmit={onSubmit} className="space-y-4">
-          <div className="flex items-center gap-2 rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2">
-            {useBackup ? (
-              <ShieldCheck className="h-4 w-4 text-[var(--text-muted)]" />
-            ) : isTotp ? (
-              <Smartphone className="h-4 w-4 text-[var(--text-muted)]" />
-            ) : (
-              <Mail className="h-4 w-4 text-[var(--text-muted)]" />
-            )}
-            <input
-              autoFocus
-              autoComplete="one-time-code"
-              inputMode={useBackup ? "text" : "numeric"}
-              pattern={useBackup ? undefined : "[0-9]*"}
-              maxLength={useBackup ? 20 : 6}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder={useBackup ? "XXXX-XXXX" : "123456"}
-              className="w-full bg-transparent text-base tracking-[0.3em] outline-none placeholder:text-[var(--text-muted)]"
-            />
-          </div>
+          <TextInput
+            autoFocus
+            aria-label={useBackup ? "Backup code" : "6-digit code"}
+            autoComplete="one-time-code"
+            inputMode={useBackup ? "text" : "numeric"}
+            pattern={useBackup ? undefined : "[0-9]*"}
+            maxLength={useBackup ? 20 : 6}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder={useBackup ? "XXXX-XXXX" : "123456"}
+            className="text-center tracking-[0.3em]"
+          />
 
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-muted)]">
-            <input
-              type="checkbox"
-              checked={trustDevice}
-              onChange={(e) => setTrustDevice(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[var(--accent)]"
-            />
-            Trust this device for {trustedDays} days
-          </label>
+          <CheckRow plain done={trustDevice} onChange={setTrustDevice} title={`Trust this device for ${trustedDays} days`} />
 
           {error && (
-            <div
-              role="alert"
-              className="rounded-card border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400"
-            >
-              {error}
-            </div>
+            <DoorNote>{error}</DoorNote>
           )}
           {resendInfo && (
-            <div className="rounded-card border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-600 dark:text-emerald-400">
-              {resendInfo}
-            </div>
+            <DoorNote tone="success">{resendInfo}</DoorNote>
           )}
 
           <Button
@@ -176,7 +146,7 @@ export function MfaVerifyPage() {
           </Button>
         </form>
 
-        <div className="mt-4 flex items-center justify-between text-xs text-[var(--text-muted)]">
+        <div className="mt-4 flex items-center justify-between text-[length:var(--t-small)] text-[var(--text-muted)]">
           <button
             type="button"
             onClick={() => {
@@ -195,7 +165,7 @@ export function MfaVerifyPage() {
               disabled={resending}
               className="underline-offset-2 hover:underline disabled:opacity-50"
             >
-              {resending ? "Sending..." : "Resend code"}
+              {resending ? "Sending…" : "Send it again"}
             </button>
           )}
         </div>
@@ -206,11 +176,10 @@ export function MfaVerifyPage() {
             clear();
             navigate("/login", { replace: true });
           }}
-          className="mt-6 block w-full text-center text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
+          className="mt-6 block w-full text-center text-[length:var(--t-small)] text-[var(--text-muted)] hover:text-[var(--text)]"
         >
-          Cancel and return to sign-in
+          Back to signing in
         </button>
-      </div>
-    </div>
+    </Door>
   );
 }
