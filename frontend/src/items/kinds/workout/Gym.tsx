@@ -6,11 +6,11 @@ import { Button } from "@/components/shared/Button";
 import { Dialog } from "@/components/shared/Dialog";
 import { TextArea } from "@/components/shared/Field";
 import { IconButton } from "@/components/shared/IconButton";
+import { useBottomBarInset } from "@/components/shared/ToastViewport";
 import { useDockAside } from "@/components/frame/dockState";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import type { ItemHandle } from "@/items/useItem";
 import { uid } from "@/items/ui";
-import { toast } from "@/store/toastStore";
 
 import type { Ctx } from "./ctx";
 import { Dial, Keypad, type Typing } from "./Dial";
@@ -108,6 +108,9 @@ export function Gym({ item, ctx, isPhone, onLeave, onFinish, onDrop, onAsk, aski
   const w = item.data.active;
   const [picking, setPicking] = useState(!!w?.fly && allDone(w));
   const [list, setList] = useState(false);
+  const [swapped, setSwapped] = useState<Swapped | null>(null);
+  // Nothing that pops up may cover the one big button.
+  useBottomBarInset(132, isPhone);
   useDockAside();
   useWakeLock();
   const change = useChange(item, w?.id);
@@ -166,7 +169,7 @@ export function Gym({ item, ctx, isPhone, onLeave, onFinish, onDrop, onAsk, aski
         {asksNext ? (
           <NextUp item={item} ctx={ctx} w={w} onBack={w && here && !allDone(w) ? () => setPicking(false) : undefined} onStarted={go} onFinish={finish} />
         ) : (
-          <OneExercise key={here.id} item={item} ctx={ctx} w={w} we={here} change={change} onGo={go} onPickNext={() => setPicking(true)} onFinish={finish} />
+          <OneExercise key={here.id} item={item} ctx={ctx} w={w} we={here} change={change} instead={swapped?.to === here.exercise_id ? swapped : null} onSwapped={setSwapped} onGo={go} onPickNext={() => setPicking(true)} onFinish={finish} />
         )}
       </div>
       {isPhone && w && (
@@ -231,7 +234,16 @@ function Exercises({ w, ctx, s, here, onGo }: { w: Workout; ctx: Ctx; s: Setting
 
 /* ---------------------------------------------------------- one exercise */
 
-function OneExercise({ item, ctx, w, we, change, onGo, onPickNext, onFinish }: { item: ItemHandle<WorkoutData>; ctx: Ctx; w: Workout; we: WorkoutExercise; change: ReturnType<typeof useChange>; onGo: (id: string | null) => void; onPickNext: () => void; onFinish: () => void }) {
+/** One was taken, and this is done in its place. */
+interface Swapped {
+  from: string;
+  to: string;
+  always: boolean;
+  /** The plan has the old one on other days as well. */
+  again: boolean;
+}
+
+function OneExercise({ item, ctx, w, we, change, instead, onSwapped, onGo, onPickNext, onFinish }: { item: ItemHandle<WorkoutData>; ctx: Ctx; w: Workout; we: WorkoutExercise; change: ReturnType<typeof useChange>; instead: Swapped | null; onSwapped: (x: Swapped) => void; onGo: (id: string | null) => void; onPickNext: () => void; onFinish: () => void }) {
   const s = item.data.settings;
   const ex = ctx.lib.get(we.exercise_id);
   const hist = ctx.hist.get(ex.id);
@@ -323,17 +335,17 @@ function OneExercise({ item, ctx, w, we, change, onGo, onPickNext, onFinish }: {
     change((x) => swapIn(x, we.id, made));
     setSheet(null);
     onGo(made.id);
-    if (always) forGood(to);
-    else if (item.data.planned.some((p) => p.status === "planned" && p.id !== w.session_id && p.exercises.some((r) => r.exercise_id === ex.id)))
-      toast.success(`${nameOf(to)}, just for today`, { action: { label: "Always", onClick: () => forGood(to) } });
+    const again = item.data.planned.some((p) => p.status === "planned" && p.id !== w.session_id && p.exercises.some((r) => r.exercise_id === ex.id));
+    onSwapped({ from: ex.id, to: to.id, always, again });
+    if (always) forGood(ex.id, to.id);
   };
-  const forGood = (to: Exercise) => {
+  /** The rest of the plan too, not only today. */
+  const forGood = (from: string, to: string) => {
     const today = w.date;
     item.update((d) => {
-      for (const p of d.planned) if (p.status === "planned" && p.date >= today && p.id !== w.session_id) for (const r of p.exercises) if (r.exercise_id === ex.id) Object.assign(r, { exercise_id: to.id, load_kg: null, load_pct: null });
-      for (const r of d.routines.flatMap((x) => x.exercises)) if (r.exercise_id === ex.id) Object.assign(r, { exercise_id: to.id, load_kg: null, load_pct: null });
+      for (const p of d.planned) if (p.status === "planned" && p.date >= today && p.id !== w.session_id) for (const r of p.exercises) if (r.exercise_id === from) Object.assign(r, { exercise_id: to, load_kg: null, load_pct: null });
+      for (const r of d.routines.flatMap((x) => x.exercises)) if (r.exercise_id === from) Object.assign(r, { exercise_id: to, load_kg: null, load_pct: null });
     });
-    toast.success(`${nameOf(to)} from now on, instead of ${lower(nameOf(ex))}`);
   };
   const doLater = () => {
     change((x) => later(x, we.id));
@@ -370,6 +382,16 @@ function OneExercise({ item, ctx, w, we, change, onGo, onPickNext, onFinish }: {
               ex.tips?.[0] ?? ""
             )}
           </p>
+          {instead && !done.length && (instead.always || instead.again) && (
+            <p className="wk-instead" role="status">
+              {instead.always ? "From now on" : "Just today"}, instead of {lower(nameOf(ctx.lib.get(instead.from)))}
+              {!instead.always && (
+                <button type="button" onClick={() => (forGood(instead.from, instead.to), onSwapped({ ...instead, always: true }))}>
+                  Always
+                </button>
+              )}
+            </p>
+          )}
           {note && (
             <button type="button" className="wk-note" onClick={() => setSheet("note")}>
               <NotebookPen className="h-4 w-4" aria-hidden />

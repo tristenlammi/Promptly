@@ -1,5 +1,5 @@
 import { Settings2, Sparkles } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useAskPage } from "@/components/ask/context";
@@ -170,12 +170,18 @@ export function WorkoutPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Wo
 
   useAskPage(useMemo(() => askWorkout(item.fileId, data), [item.fileId, data]));
 
-  if (gym) return <Gym item={item} ctx={ctx} isPhone={isPhone || width < 760} onLeave={leave} onFinish={end} onDrop={() => drop()} onAsk={shell?.toggleAsk} asking={shell?.asking} />;
-  if (ended && data.workouts.some((w) => w.id === ended)) return <Finish item={item} ctx={ctx} id={ended} onDone={leave} onReopen={goOn} />;
+  // One box around whatever is shown, so its width is known from the start.
+  const boxed = (what: ReactNode) => (
+    <div ref={ref} className="h-full">
+      {what}
+    </div>
+  );
+  if (gym) return boxed(<Gym item={item} ctx={ctx} isPhone={isPhone || width < 760} onLeave={leave} onFinish={end} onDrop={() => drop()} onAsk={shell?.toggleAsk} asking={shell?.asking} />);
+  if (ended && data.workouts.some((w) => w.id === ended)) return boxed(<Finish item={item} ctx={ctx} id={ended} onDone={leave} onReopen={goOn} />);
 
   const wide = !isPhone && width >= 860;
   const menu: MenuItem[] = [canEdit && { label: "Settings", icon: Settings2, onSelect: () => setSheet("settings") }, ...(shell?.menu.length ? [{ type: "divider" } as MenuItem, ...shell.menu] : [])];
-  return (
+  return boxed(
     <div className="flex h-full flex-col">
       <PageHeader
         title={doc.is_owner ? "Workout" : doc.title}
@@ -189,7 +195,7 @@ export function WorkoutPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Wo
         end={shell && <IconButton label="Ask the coach" icon={Sparkles} active={shell.asking} onClick={shell.toggleAsk} />}
         more={menu}
       />
-      <div className="wk-scroll" ref={ref} key={section}>
+      <div className="wk-scroll" key={section}>
         <div className="wk-page" data-wide={wide || undefined}>
           {section === "today" && (
             <TodayView
@@ -221,6 +227,6 @@ export function WorkoutPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Wo
       <PlansSheet open={sheet === "plans"} onClose={() => setSheet(null)} item={item} ctx={ctx} onAsk={() => ask("Make me a plan for the coming weeks: ", { send: false })} />
       <PlacesSheet open={sheet === "places"} onClose={() => setSheet(null)} item={item} ctx={ctx} />
       <SettingsSheet open={sheet === "settings"} onClose={() => setSheet(null)} item={item} ctx={ctx} onPlaces={() => setSheet("places")} />
-    </div>
+    </div>,
   );
 }

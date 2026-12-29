@@ -152,6 +152,21 @@ describe("a workout from start to end", () => {
     expect(now.active?.exercises[0].sets.filter((x) => x.done && x.type !== "warmup")).toHaveLength(1);
   });
 
+  it("one that's taken: swapped for today, and with one more tap always", async () => {
+    const d = planned();
+    d.planned.push({ ...structuredClone(d.planned[0]), id: "s2", date: "2099-01-01" });
+    await open(d);
+    await press("Start");
+    await press("Taken?");
+    await press(/^Dumbbell bench press/);
+    expect(now.active?.exercises.map((x) => x.exercise_id)).toContain("db_bench");
+    expect(text()).toContain("Just today, instead of bench press");
+    expect(now.planned[1].exercises[0].exercise_id).toBe("bench_press");
+    await press("Always");
+    expect(text()).toContain("From now on, instead of bench press");
+    expect(now.planned[1].exercises[0].exercise_id).toBe("db_bench");
+  });
+
   it("nothing done yet: it isn't kept as a workout", async () => {
     await open(planned());
     await press("Start");

@@ -21,6 +21,8 @@
 .wk-aim { margin-top: 5px; font-size: 16px; }
 .wk-was { margin-top: 2px; color: var(--text-muted); font-size: 16px; font-variant-numeric: tabular-nums; }
 .wk-was b { color: var(--text); font-weight: 600; }
+.wk-instead { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-height: 44px; font-size: 15px; animation: motion-rise-in 260ms var(--ease-out); }
+.wk-instead button { min-height: 44px; padding: 0 10px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--highlight); text-underline-offset: 4px; }
 .wk-note { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 32px; margin-top: 4px; color: var(--text-muted); font-size: 14.5px; text-align: left; }
 .wk-note svg { flex: none; }
 .wk-note span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
