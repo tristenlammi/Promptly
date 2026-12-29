@@ -244,9 +244,9 @@ async def test_without_a_model_it_says_so_and_strangers_get_nothing(client, db, 
 
     fid = await macros(db, user)
     r = await client.post(f"/api/items/k/meals/guess/{fid}", headers=H(user), json={"foods": ["beef wellington"]})
-    assert r.status_code == 409 and "type the calories yourself" in r.json()["detail"]
+    assert r.status_code == 200 and r.json()["lines"] == [None] and "type the calories yourself" in r.json()["why"]
     other = await _other(db, role="admin")
-    for how, path in (("GET", "today"), ("POST", "box"), ("POST", "do"), ("POST", "guess")):
+    for how, path in (("GET", "today"), ("GET", "older"), ("POST", "box"), ("POST", "do"), ("POST", "guess")):
         r = await client.request(how, f"/api/items/k/meals/{path}/{fid}", headers=H(other), **({"json": {"text": "x", "foods": ["x"]}} if how == "POST" else {}))
         assert r.status_code == 404
     assert (await client.get(f"/api/items/k/meals/today/{uuid.uuid4()}", headers=H(user))).status_code == 404

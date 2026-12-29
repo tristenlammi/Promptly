@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, CheckCircle2, ChevronDown, FileText, Hash, Mail, NotebookPen, Phone, Plane, StickyNote, Video, X, type LucideIcon } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronDown, FileText, Mail, NotebookPen, Phone, Plane, StickyNote, Users, Video, X, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -222,7 +222,7 @@ export function YouAnd({
           {rooms.length > 0 && (
             <div>
               {rooms.map((r) => (
-                <Line key={r.room_id} icon={Hash} title={r.name} small={r.space ? `A room in ${r.space}` : "A room you're both in"} url={`/rooms/r/${r.room_id}`} />
+                <Line key={r.room_id} icon={Users} title={r.name} small="A group you're both in" url={`/rooms/r/${r.room_id}`} />
               ))}
             </div>
           )}

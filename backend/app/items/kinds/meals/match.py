@@ -12,6 +12,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from functools import lru_cache
 
+from app.items.parts import newest
+
 from .search import _WORD, CANON, _fold, stem
 
 # Words that say "the one I always have" and not which one.
@@ -136,7 +138,7 @@ def times_logged(data: dict, last: int = 60) -> Counter:
     """How often each saved meal was logged on the last ``last`` days in the diary."""
     out: Counter = Counter()
     days = data.get("days") or {}
-    for d in sorted(days)[-last:]:
+    for d in newest(days, last):
         seen = {}
         for e in days[d].get("entries") or []:
             if e.get("meal_id"):

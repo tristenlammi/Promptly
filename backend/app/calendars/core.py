@@ -125,16 +125,20 @@ async def load_event(db: AsyncSession, event_id: uuid.UUID, user: User, *, lock:
 
 
 async def shared_rooms(db: AsyncSession, event_id: uuid.UUID, user: User) -> list[uuid.UUID]:
-    """The rooms this event was planned in or shared to that you're in."""
-    from app.rooms.core import visible_room_ids
+    """The chats this event was planned in or shared to that you're in, and
+    were in when it was: somebody added later doesn't get to see it (it may be
+    the surprise party for them)."""
+    from app.rooms.core import from_seq, visible_room_ids
+    from app.rooms.models import RoomMessage
 
     from .models import CalEventRoom
 
-    rooms = list((await db.execute(select(CalEventRoom.room_id).where(CalEventRoom.event_id == event_id))).scalars())
+    q = select(CalEventRoom.room_id, RoomMessage.seq).outerjoin(RoomMessage, RoomMessage.id == CalEventRoom.message_id).where(CalEventRoom.event_id == event_id)
+    rooms = (await db.execute(q)).all()
     if not rooms:
         return []
     mine = set(await visible_room_ids(db, user.id))
-    return [r for r in rooms if r in mine]
+    return [r for r, seq in rooms if r in mine and (seq or 0) >= await from_seq(db, r, user.id) + (1 if seq else 0)]
 
 
 async def shared_with_me(db: AsyncSession, event_id: uuid.UUID, user: User) -> bool:

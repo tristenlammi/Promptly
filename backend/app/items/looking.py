@@ -21,11 +21,11 @@ BRIEF_CHARS = 5_000
 @thing("item")
 async def item(db: AsyncSession, user: User, id: str) -> Look | None:
     from app.chat.tools.items import _acts, _line
-    from app.items import service
+    from app.items import parts, service
     from app.items.ai import ai_view
     from app.items.registry import get_spec
 
-    row, doc, access = await service.load(db, user, as_uuid(id))
+    row, doc, access = await service.load(db, user, as_uuid(id), recent=True)
     spec = get_spec(doc.kind)
     if spec is None or row.trashed_at is not None:
         return None
@@ -37,24 +37,25 @@ async def item(db: AsyncSession, user: User, id: str) -> Look | None:
         head += f", which someone shared with them ({'they can change it' if edit else 'to read only'}). Use read_item to see what's in it"
         return Look(f"{head}.\n{acts}", tools=tools, item=row.id)
     ctx = service.make_context(db, user, row.id, spec)
-    parts = [head + ("." if edit else " (they can only read it).")]
+    told = [head + ("." if edit else " (they can only read it).")]
     if spec.ai_brief.strip():
-        parts.append(f"About {spec.name}:\n{spec.ai_brief.strip()[:BRIEF_CHARS]}")
-    raw = "" if spec.looking is not None else json.dumps(ai_view(spec, doc.data), ensure_ascii=False, separators=(",", ":"))
+        told.append(f"About {spec.name}:\n{spec.ai_brief.strip()[:BRIEF_CHARS]}")
+    long = parts.guard(doc.data) is not None  # years of days: they don't fit anyway
+    raw = "" if spec.looking is not None or long else json.dumps(ai_view(spec, doc.data), ensure_ascii=False, separators=(",", ":"))
     if spec.looking is not None:
-        parts.append(spec.looking(doc.data, ctx)[:DATA_CHARS])
-    elif len(raw) <= DATA_CHARS:
-        parts.append(f"What's in it now (JSON):\n{raw}")
+        told.append(spec.looking(doc.data, ctx)[:DATA_CHARS])
+    elif not long and len(raw) <= DATA_CHARS and not spec.ai_summary:
+        told.append(f"What's in it now (JSON):\n{raw}")
     else:
-        text = service.text_for(spec, service.title_of(row), doc.data, user)
-        parts.append(f"It's large, so this is a summary; read_item with a `path` gives the exact part.\n{text[:DATA_CHARS]}")
+        text = await parts.ask(db, doc.data, lambda data: service.text_for(spec, service.title_of(row), data, user))
+        told.append(f"This is a summary; read_item with a `path` gives the exact part.\n{text[:DATA_CHARS]}")
     if spec.ai_context is not None:
         try:
-            parts.append(spec.ai_context(doc.data, ctx)[:6000])
+            told.append((await parts.ask(db, doc.data, lambda data: spec.ai_context(data, ctx)))[:6000])
         except Exception:  # noqa: BLE001 — a help, never a reason to fail the turn
             pass
-    parts.append(acts)
-    text = "\n\n".join(p for p in parts if p)
+    told.append(acts)
+    text = "\n\n".join(p for p in told if p)
     return Look(text[:MAX_CHARS], tools=tools, private=not spec.chat_raw, item=row.id)
 
 

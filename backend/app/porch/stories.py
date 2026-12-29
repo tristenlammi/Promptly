@@ -565,7 +565,7 @@ async def reply(story_id: uuid.UUID, body: ReplyIn, db: AsyncSession = Depends(g
     await db.commit()
     await db.refresh(msg)
     out = await rooms_core.message_out(db, msg)
-    await rooms_core.publish(members, {"type": "message", "message": out})
+    await rooms_core.tell(db, room, {"type": "message", "message": out}, msg.seq)
     for uid in members:
         if uid != user.id:
             u = await db.get(User, uid)

@@ -7,7 +7,7 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
 /**
- * Block and Unblock, shared by the Rooms conversation header, the person
+ * Block and Unblock, shared by a chat in Rooms, the person
  * page and Settings, You, Blocked people (``/api/people/blocks``). A block is
  * private: the other person isn't told.
  */
@@ -19,11 +19,11 @@ function refresh(qc: QueryClient) {
 }
 
 /** Ask, then block. True when they're now blocked. */
-export async function blockPerson(qc: QueryClient, person: { id: string; username: string }): Promise<boolean> {
-  const name = person.username;
+export async function blockPerson(qc: QueryClient, person: { id: string; username: string; name?: string }): Promise<boolean> {
+  const name = person.name || person.username;
   const ok = await confirm({
     title: `Block ${name}?`,
-    message: `You won't be able to message each other one-to-one, and you won't get notifications about what ${name} does. You'll both stay in any spaces and group conversations you share. ${name} won't be told, and you can unblock them any time.`,
+    message: `You won't be able to message each other one-to-one, and you won't get notifications about what ${name} does. You'll both stay in the groups you share. ${name} won't be told, and you can unblock them any time.`,
     confirmLabel: "Block",
     danger: true,
   });
@@ -40,10 +40,10 @@ export async function blockPerson(qc: QueryClient, person: { id: string; usernam
 }
 
 /** Unblock straight away (nothing is lost by undoing it). */
-export async function unblockPerson(qc: QueryClient, person: { id: string; username: string }): Promise<boolean> {
+export async function unblockPerson(qc: QueryClient, person: { id: string; username: string; name?: string }): Promise<boolean> {
   try {
     await peopleHubApi.unblock(person.id);
-    toast.success(`Unblocked. You and ${person.username} can message each other again.`);
+    toast.success(`Unblocked. You and ${person.name || person.username} can message each other again.`);
     refresh(qc);
     return true;
   } catch (e) {

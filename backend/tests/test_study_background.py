@@ -43,11 +43,12 @@ def quick(monkeypatch):
 
 async def settle():
     """Every background job done."""
-    from app.study import service
+    from app.study import course, service, writing
 
-    tasks = [*service._marking_jobs.values(), *(w.task for w in service._ahead.values())]
-    if tasks:
-        await asyncio.wait(tasks, timeout=20)
+    for _ in range(3):  # one may start another
+        tasks = [*service._marking_jobs.values(), *(w.task for w in service._ahead.values()), *(j.task for j in writing._jobs.values()), *course._more_jobs.values()]
+        if tasks:
+            await asyncio.wait(tasks, timeout=20)
 
 
 async def answered(client, u, step_id, text="GOOD", **q):  # noqa: F811
@@ -142,46 +143,56 @@ async def test_finishing_the_lesson_while_an_answer_is_marked_still_counts_it(cl
     assert s["summary"]["graded"] == 1 and s["summary"]["correct"] == 1 and s["steps"][0]["status"] == "answered"
 
 
-async def test_a_slow_step_says_it_is_still_coming(client, db, model, monkeypatch, quick):  # noqa: F811
+async def unwritten(db, sid, only=None):
+    """The course with no lessons written yet."""
+    from app.study.models import StudyConcept
+
+    rows = (await db.execute(select(StudyConcept).where(StudyConcept.subject_id == uuid.UUID(sid)).order_by(StudyConcept.position).execution_options(populate_existing=True))).scalars().all()
+    for c in rows:
+        c.pack = None
+    await db.commit()
+    return rows
+
+
+async def test_a_slow_lesson_says_it_is_still_coming(client, db, model, monkeypatch, quick):  # noqa: F811
     u = await mk_user(db, "ana")
     sid = await ready(client, db, u)
+    await unwritten(db, sid)
     se = await lesson(client, u, sid)
-    gate = Gate(model, monkeypatch, "step:explain")
+    n = model.tasks().count("pack")
+    gate = Gate(model, monkeypatch, "pack")
     for _ in range(2):
         r = (await client.post(f"{API}/sessions/{se}/next", params={"poll": 1}, headers=H(u))).json()
         assert r["preparing"] is True and r["done"] is False and r["step"] is None
     gate.open.set()
     await settle()
     r = (await client.post(f"{API}/sessions/{se}/next", params={"poll": 1}, headers=H(u))).json()
-    assert r["preparing"] is False and r["step"]["kind"] == "explain" and model.tasks().count("step:explain") == 1
+    assert r["preparing"] is False and r["step"]["use"] == "open" and model.tasks().count("pack") == n + 1
 
 
-async def test_what_follows_an_explanation_is_written_while_it_is_read(client, db, model):  # noqa: F811
-    from app.study import service
+async def test_nobody_waits_for_ever(client, db, model, monkeypatch, quick):  # noqa: F811
+    """A model that never answers: a simple lesson after a while, the real one once it is there."""
+    from datetime import timedelta
+
+    from app.study import writing
 
     u = await mk_user(db, "ana")
     sid = await ready(client, db, u)
+    await unwritten(db, sid)
+    monkeypatch.setattr(writing, "PATIENCE", timedelta(seconds=0.1))
     se = await lesson(client, u, sid)
-    step = (await nxt(client, u, se))["step"]
-    assert step["kind"] == "explain"
-    before = model.tasks()
-    for _ in range(2):  # looking ahead twice writes it once
-        await service.prepare_ahead(uuid.UUID(se), u.id)
-        await settle()
-    assert model.tasks() == before + ["step:predict"]
-    # Looking ahead changed nothing: the explanation is still the step, unread.
-    same = (await nxt(client, u, se))
-    assert same["step"]["id"] == step["id"] and same["concept"]["state"] == "new"
-
+    gate = Gate(model, monkeypatch, "pack")
+    step = None
+    for _ in range(3):
+        step = step or (await client.post(f"{API}/sessions/{se}/next", params={"poll": 1}, headers=H(u))).json()["step"]
+    assert step["plain"] is True and step["kind"] == "explain"
+    gate.open.set()
+    await settle()
     await client.post(f"{API}/steps/{step['id']}/answer", json={}, headers=H(u))
-    assert (await nxt(client, u, se))["step"]["kind"] == "predict"
-    assert model.tasks() == before + ["step:predict"]  # the one written ahead
-    # A question's next step hangs on the answer: nothing is written before it.
-    await service.prepare_ahead(uuid.UUID(se), u.id)
-    assert uuid.UUID(se) not in service._ahead
+    assert (await nxt(client, u, se))["step"]["plain"] is False
 
 
-async def test_a_step_written_ahead_is_dropped_when_the_course_wants_another(client, db, model):  # noqa: F811
+async def test_the_next_ideas_lesson_is_written_while_this_one_is_learned(client, db, model):  # noqa: F811
     from app.study import service
     from app.study.models import StudyConcept
 
@@ -189,15 +200,32 @@ async def test_a_step_written_ahead_is_dropped_when_the_course_wants_another(cli
     sid = await ready(client, db, u)
     se = await lesson(client, u, sid)
     step = (await nxt(client, u, se))["step"]
+    before = model.tasks()
+    for _ in range(2):  # looking ahead twice writes it once
+        await service.prepare_ahead(uuid.UUID(se), u.id)
+        await settle()
+    assert [t for t in model.tasks()[len(before):] if t == "pack"] == ["pack"]
+    rows = (await db.execute(select(StudyConcept).where(StudyConcept.subject_id == uuid.UUID(sid)).order_by(StudyConcept.position).execution_options(populate_existing=True))).scalars().all()
+    assert [bool(c.pack) for c in rows[:3]] == [True, True, False]
+    # Looking ahead changed nothing on screen.
+    assert (await nxt(client, u, se))["step"]["id"] == step["id"]
+
+
+async def test_the_next_chapter_is_planned_before_it_is_needed(client, db, model):  # noqa: F811
+    from app.study import base, service
+
+    u = await mk_user(db, "ana")
+    sid = await ready(client, db, u)
+    rows = await base.concepts_of(db, uuid.UUID(sid))
+    for c in rows[:-1]:
+        c.state, c.mastery, c.evidence_count, c.production_ok = "mastered", 0.9, 3, 1
+    await db.commit()
+    se = await lesson(client, u, sid)
+    await nxt(client, u, se)
     await service.prepare_ahead(uuid.UUID(se), u.id)
     await settle()
-    c = await db.get(StudyConcept, uuid.UUID(step["concept_id"]), populate_existing=True)
-    c.mastery = 0.5  # something else happened to the concept meanwhile
-    await db.commit()
-    await client.post(f"{API}/steps/{step['id']}/answer", json={}, headers=H(u))
-    n = len(model.calls)
-    await nxt(client, u, se)
-    assert len(model.calls) == n + 1 and "0.50" in model.calls[-1]["prompt"]
+    s = (await client.get(f"{API}/subjects/{sid}", headers=H(u))).json()
+    assert [len(x["concepts"]) for x in s["units"]] == [3, 3] and model.tasks().count("more") == 1
 
 
 async def test_a_failure_nobody_waited_for_is_tried_again_quietly(client, db, model):  # noqa: F811
@@ -205,24 +233,39 @@ async def test_a_failure_nobody_waited_for_is_tried_again_quietly(client, db, mo
 
     u = await mk_user(db, "ana")
     sid = await ready(client, db, u)
+    rows = await unwritten(db, sid)
     se = await lesson(client, u, sid)
+    model.garbage["pack"] = 3  # rubbish until it has given up
     step = (await nxt(client, u, se))["step"]
-    model.garbage["step:predict"] = 3
+    assert step is not None and rows
     await service.prepare_ahead(uuid.UUID(se), u.id)
     await settle()
     await client.post(f"{API}/steps/{step['id']}/answer", json={}, headers=H(u))
-    assert (await nxt(client, u, se))["step"]["kind"] == "predict"
+    assert (await nxt(client, u, se))["step"]
 
 
-async def test_ending_a_lesson_stops_what_was_being_written(client, db, model, monkeypatch):  # noqa: F811
-    from app.study import service
-
+async def test_ending_a_lesson_while_it_is_being_written(client, db, model, monkeypatch):  # noqa: F811
     u = await mk_user(db, "ana")
     sid = await ready(client, db, u)
+    await unwritten(db, sid)
     se = await lesson(client, u, sid)
-    gate = Gate(model, monkeypatch, "step:explain")
+    gate = Gate(model, monkeypatch, "pack")
     asking = asyncio.create_task(client.post(f"{API}/sessions/{se}/next", headers=H(u)))
     await asyncio.wait_for(gate.reached.wait(), 10)
     await client.post(f"{API}/sessions/{se}/end", headers=H(u))
+    gate.open.set()
     r = await asyncio.wait_for(asking, 10)
-    assert r.status_code == 200 and r.json()["done"] is True and uuid.UUID(se) not in service._ahead
+    assert r.status_code == 200 and r.json()["done"] is True
+
+
+async def test_a_written_answer_nobody_could_mark_can_be_compared(client, db, model):  # noqa: F811
+    u = await mk_user(db, "ana")
+    sid = await ready(client, db, u)
+    step_id = await make_step(db, sid, "explain_back")
+    model.down.add("grade")
+    assert (await answered(client, u, step_id, "The moon pulls")).status_code == 503
+    se = str((await db.get(kit_step(), uuid.UUID(step_id))).session_id)
+    step = (await nxt(client, u, se))["step"]
+    assert step["self_check"]["points"] and step["self_check"]["model_answer_md"]
+    out = (await client.post(f"{API}/steps/{step_id}/self", json={"went": "easy"}, headers=H(u))).json()
+    assert out["step"]["status"] == "answered" and out["step"]["grade"]["outcome"] == "correct" and out["concept"]["mastery"] > 0

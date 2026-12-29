@@ -560,17 +560,26 @@ async def share_event(event_id: uuid.UUID, body: ShareIn, db: AsyncSession = Dep
 
 @router.get("/rooms/{room_id}/upcoming")
 async def room_upcoming(room_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    """Events planned in or shared to a room, from now on (for the room's panel)."""
+    """Events planned in or shared to a chat (its topics too), from now on:
+    for its panel, and the line under a chat kept at the top."""
     from app.rooms import core as rooms_core
+    from app.rooms.models import RoomMessage
 
-    await rooms_core.load_room(db, room_id, user)
+    room, _sm = await rooms_core.load_room(db, room_id, user)
+    chats = await rooms_core.group_room_ids(db, room)
     now = core.now()
     events = list(
         (
             await db.execute(
                 select(CalEvent)
-                .join(CalEventRoom, CalEventRoom.event_id == CalEvent.id)
-                .where(CalEventRoom.room_id == room_id, (CalEvent.last_end.is_(None)) | (CalEvent.last_end > now))
+                .where(
+                    CalEvent.id.in_(
+                        select(CalEventRoom.event_id)
+                        .outerjoin(RoomMessage, RoomMessage.id == CalEventRoom.message_id)
+                        .where(CalEventRoom.room_id.in_(chats), RoomMessage.id.is_(None) | rooms_core.readable(user.id))
+                    )
+                )
+                .where((CalEvent.last_end.is_(None)) | (CalEvent.last_end > now))
                 .order_by(CalEvent.start_at)
                 .limit(50)
             )
@@ -587,7 +596,7 @@ async def room_upcoming(room_id: uuid.UUID, db: AsyncSession = Depends(get_db), 
     out.sort(key=lambda o: o["start"])
     await labels.fill(db, user, out)
     people = {uuid.UUID(a["user_id"]) for o in out for a in o["attendees"]} | {uuid.UUID(o["created_by"]) for o in out if o["created_by"]}
-    return {"events": out[:20], "users": await core.users_map(db, people)}
+    return {"events": out[:20], "users": await rooms_core.users_map(db, people, user)}
 
 
 @router.patch("/events/{event_id}")
@@ -616,6 +625,7 @@ async def update_event(event_id: uuid.UUID, body: EventPatch, db: AsyncSession =
     await porch_plans.renamed(db, ev)
     await db.commit()
     await porch_plans.changed(db, ev.id)
+    await sharing.cards_changed(ev.id, await sharing.card_viewers(db, ev.id))
     return await get_event(ev.id, db, user)
 
 
@@ -633,9 +643,11 @@ async def delete_event(
 
     posts = await porch_plans.post_ids(db, event_id)
     who = await porch_plans.post_audiences(db, event_id) if posts else set()
+    chats = await sharing.card_viewers(db, event_id)
     await service.delete_event(db, user, event_id, scope=scope, occurrence=occurrence)
     await db.commit()
     await porch_plans.tell(posts, who)
+    await sharing.cards_changed(event_id, chats)
 
 
 class RsvpIn(BaseModel):
@@ -649,6 +661,7 @@ async def rsvp(event_id: uuid.UUID, body: RsvpIn, db: AsyncSession = Depends(get
     from app.porch.plans import changed
 
     await changed(db, event_id)
+    await sharing.cards_changed(event_id, await sharing.card_viewers(db, event_id))
     return await get_event(event_id, db, user)
 
 

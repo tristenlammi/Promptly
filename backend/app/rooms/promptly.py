@@ -13,6 +13,10 @@ attachments or pictures. There is no switch that widens this (owner rule,
 2026-11-15: Rooms and Porch are never read or indexed by AI;
 ``tests/test_social_no_ai.py`` holds it).
 
+When it can't answer, only the person who asked is told
+(``meta.unanswered``, which nobody else's page is sent, and a live event to
+them alone): the chat isn't bothered with somebody's settings.
+
 No tools: it can't reach anyone's files, photos, memories or other rooms.
 """
 from __future__ import annotations
@@ -102,7 +106,12 @@ async def build(db, room: Room, ask: RoomMessage, asker) -> tuple[str, list[dict
     and the one message it replies to if it is a reply (:func:`quoted`).
     Nothing else of the room is loaded here, on purpose."""
     space = await db.get(RoomSpace, room.space_id) if room.space_id else None
-    where = (f"the voice channel {room.name}’s text chat" if room.kind == "voice" else f"the room #{room.name}") + f" in the space “{space.name}”" if space else ("a direct message" if room.kind == "dm" else "a group conversation")
+    if space is None:
+        where = "a chat between two people"
+    else:
+        where = f"the group “{space.name}”" if space.name else "a group"
+        if room.id != space.main_room_id:
+            where += f", in its topic “{room.name}”"
     question = strip_send_keys(ask.body)[-MAX_CHARS:]
     quote = await quoted(db, ask)
     sees = (
@@ -142,28 +151,45 @@ async def answer(ask_id: uuid.UUID) -> uuid.UUID | None:
         asker = await db.get(User, ask.author_id)
         if room is None or asker is None:
             return None
-        members = await core.member_ids(db, room)
+        members = await core.readers(db, room, ask.seq)
         await core.publish(members, {"type": "promptly_thinking", "room_id": str(room.id), "on": True})
         try:
+            why = None
             try:
                 provider, model_id = await model_for(db, asker)
             except LookupError:
-                text = f"@{asker.username} I can't answer yet — no AI model is set up for you. Pick a default model in Promptly's settings."
+                why = "There's no AI model set up for you yet. Pick one in Settings."
             except Exception as e:  # noqa: BLE001 — resolve_model raises HTTPException
                 logger.info("@promptly has no model in %s: %s", room.id, e)
-                text = f"@{asker.username} I can't answer just now: your AI model isn't available. You can pick another in Promptly's settings."
+                why = "Your AI model isn't available. Pick another in Settings."
             else:
                 system, messages = await build(db, room, ask, asker)
                 try:
                     text = await complete(provider, model_id, source="rooms", system=system, messages=messages, max_tokens=1200, temperature=0.4, timeout=90.0, user=asker)
+                    if not (text or "").strip():
+                        why = "It came back without an answer."
                 except Exception as e:  # noqa: BLE001
                     logger.info("@promptly failed in %s: %s", room.id, e)
-                    text = f"@{asker.username} Sorry, I couldn't answer that just now. Try again in a minute."
-                text = (text or "").strip() or "…"
-            reply = await post(db, room, text[: core.MAX_BODY], reply_to=ask, asked_by=asker.id)
+                    why = "It couldn't answer just now. Try again in a minute."
+            await _unanswered(db, room, ask, why)
+            if why is not None:
+                return None
+            reply = await post(db, room, text.strip()[: core.MAX_BODY], reply_to=ask, asked_by=asker.id)
             return reply.id
         finally:
             await core.publish(members, {"type": "promptly_thinking", "room_id": str(room.id), "on": False})
+
+
+async def _unanswered(db, room: Room, ask: RoomMessage, why: str | None) -> None:  # noqa: ANN001
+    """Kept on the asker's own message for as long as it isn't answered, and
+    told to them alone (``core.messages_out`` sends it to nobody else)."""
+    await db.refresh(ask)  # a link preview may have been added meanwhile
+    before = (ask.meta or {}).get("unanswered")
+    if before == why:
+        return
+    ask.meta = {**{k: v for k, v in (ask.meta or {}).items() if k != "unanswered"}, **({"unanswered": why} if why else {})}
+    await db.commit()
+    await core.publish([ask.author_id], {"type": "message_edit", "message": await core.message_out(db, ask, ask.author_id)})
 
 
 async def post(db, room: Room, body: str, *, reply_to: RoomMessage, asked_by: uuid.UUID) -> RoomMessage:  # noqa: ANN001
@@ -189,6 +215,6 @@ async def post(db, room: Room, body: str, *, reply_to: RoomMessage, asked_by: uu
     await db.commit()
     await db.refresh(msg)
     out = await core.message_out(db, msg)
-    await core.publish(await core.member_ids(db, room), {"type": "message", "message": out})
+    await core.tell(db, room, {"type": "message", "message": out}, msg.seq)
     spawn(fan_out(msg.id), name=f"rooms-push-{msg.id}")
     return msg

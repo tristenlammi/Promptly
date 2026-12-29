@@ -29,7 +29,17 @@ _ATTRS = {
     "a": ["href", "title"],
     "img": ["src", "alt", "title", "data-remote-src"],
 }
-_CSS = CSSSanitizer(allowed_css_properties=[
+# "background: #3f6b45" says a colour in other words. Without it the white words on it
+# are white on white. Only a plain colour: a picture there tells the sender you looked.
+_PLAIN_BACKGROUND = re.compile(r"(?<![\w-])background\s{0,4}:\s{0,4}(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]{5,40}\)|[a-z]{3,20})\s{0,4}(?=;|!|$)", re.IGNORECASE)
+
+
+class _Css(CSSSanitizer):
+    def sanitize_css(self, style: str) -> str:
+        return super().sanitize_css(_PLAIN_BACKGROUND.sub(r"background-color:\1", style))
+
+
+_CSS = _Css(allowed_css_properties=[
     "background-color", "border", "border-bottom", "border-collapse", "border-color", "border-left", "border-radius",
     "border-right", "border-spacing", "border-style", "border-top", "border-width", "color", "direction", "display",
     "font", "font-family", "font-size", "font-style", "font-weight", "height", "letter-spacing", "line-height", "list-style",
@@ -151,6 +161,11 @@ class Parsed:
     snippet: str = ""
     attachments: list[dict[str, Any]] = field(default_factory=list)
     unsubscribe: str = ""
+    # One press is enough to leave the list (RFC 8058), a program sent it to many, a
+    # program sent it at all (an out-of-office reply, a system message).
+    unsubscribe_post: bool = False
+    bulk: bool = False
+    automatic: bool = False
     reply_to: str = ""
     invite: dict[str, Any] | None = None
 
@@ -305,6 +320,22 @@ def message_id_of(raw_headers: bytes) -> str:
     return _clean_header(msg.get("Message-ID"))[:500]
 
 
+_AWAY = re.compile(r"^(automatic reply|auto(matic)?[- ]?(reply|response)|out of (the )?office|abwesenheit|afwezig|absence|respuesta autom)", re.IGNORECASE)
+
+
+def _by_a_program(msg: EmailMessage, found: Parsed) -> tuple[bool, bool]:
+    """(to many, automatic). A list people write to each other on (a street's or a
+    club's) says where to post: that's people, however it's delivered."""
+    def said(name: str) -> str:
+        return _clean_header(msg.get(name)).lower()
+
+    precedence = said("Precedence")
+    to_talk_on = "mailto:" in said("List-Post")
+    bulk = bool(found.unsubscribe or said("List-Id") or precedence in ("bulk", "list", "junk")) and not to_talk_on
+    automatic = said("Auto-Submitted") not in ("", "no") or bool(said("X-Autoreply") or said("X-Autorespond")) or precedence == "auto_reply" or bool(_AWAY.match(found.subject))
+    return bulk, automatic
+
+
 def parse(raw: bytes) -> Parsed:
     # Here rather than at the top, so the cleaning child (clean.py) starts quickly.
     from . import invites
@@ -320,6 +351,8 @@ def parse(raw: bytes) -> Parsed:
         out.from_name, out.from_addr = senders[0]["name"], senders[0]["addr"]
     out.to, out.cc = _people(msg, "To"), _people(msg, "Cc")
     out.unsubscribe = _clean_header(msg.get("List-Unsubscribe"))[:1000]
+    out.unsubscribe_post = "one-click" in _clean_header(msg.get("List-Unsubscribe-Post")).lower()
+    out.bulk, out.automatic = _by_a_program(msg, out)
     answer_to = _people(msg, "Reply-To")
     out.reply_to = answer_to[0]["addr"][:320] if answer_to else ""
     try:

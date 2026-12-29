@@ -328,7 +328,7 @@ async def test_with_mail_sorting_on_strangers_wait_too_but_get_no_button(client,
     await db.commit()
     for name in ("Dr Lee", "Reply to this! Click www.win.example"):
         m = await mail(db, account, addr=f"{uuid.uuid4().hex[:6]}@example.com", name=name)
-        await db.execute(text("UPDATE mail_messages SET needs_reply = true WHERE id = :i"), {"i": m.id})
+        await db.execute(text("UPDATE mail_messages SET needs_reply = true, waiting = true WHERE id = :i"), {"i": m.id})
     await db.commit()
     out = await page_of(db, ann)
     items = (out["sections"].get("mail") or {}).get("items") or []

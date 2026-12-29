@@ -501,7 +501,9 @@ self.addEventListener("notificationclick", (event) => {
   // A ringing call's Answer: open the conversation and answer there (the
   // call needs a page for the microphone).
   if (event.action === "call_answer" && data.answer_url) url = data.answer_url as string;
-  const token = event.action ? (data.tokens as Record<string, string> | undefined)?.[event.action] : undefined;
+  // An email's Reply opens it with an answer started. Nothing goes until you press Send.
+  if (event.action === "mail_reply") url += `${url.includes("?") ? "&" : "?"}reply=1`;
+  const token = event.action && event.action !== "mail_reply" ? (data.tokens as Record<string, string> | undefined)?.[event.action] : undefined;
   // A reply typed into the notification (Android). Where there's no box to
   // type in, "Reply" has no words: open the room instead, below.
   const typed = ((event as NotificationEvent & { reply?: string | null }).reply ?? "").trim();

@@ -76,69 +76,73 @@ def _porch_actor(p: dict[str, Any] | None) -> dict[str, Any] | None:
 
 @source("rooms", "room_message")
 async def rooms(db: AsyncSession, user: User) -> list[Line]:
-    """One line per conversation with something unread that you hear from
-    (``receipts.level``, the rule of the Rooms badge): the last message."""
+    """One line per chat with something unread that you hear from (the rule of
+    the Rooms badge, ``core.unread_rooms``): its last message, in the names
+    this person knows people by. A topic says its group first."""
     from app.people import blocks
-    from app.rooms import core, receipts
-    from app.rooms.models import Room, RoomMember, RoomMessage, RoomSpace, RoomSpaceMember
-    from app.rooms.push import _plain
+    from app.rooms import core, names, push
+    from app.rooms.models import RoomAttachment, RoomMember, RoomMessage
 
-    spaces = {m.space_id: m for m in (await db.execute(select(RoomSpaceMember).where(RoomSpaceMember.user_id == user.id))).scalars()}
-    mine = {m.room_id: m for m in (await db.execute(select(RoomMember).where(RoomMember.user_id == user.id))).scalars()}
-    dms = [rid for rid, m in mine.items() if not m.hidden]
-    q = (
-        select(Room)
-        .where(Room.space_id.in_(list(spaces)) | (Room.space_id.is_(None) & Room.id.in_(dms)))
-        .order_by(Room.last_message_at.desc().nulls_last())
-    )
-    unread: dict[uuid.UUID, tuple[Room, str]] = {}
-    for r in (await db.execute(q)).scalars():
-        st = mine.get(r.id)
-        level = receipts.level(st, spaces.get(r.space_id) if r.space_id else None)
-        if level != "none" and r.last_seq > (st.last_read_seq if st else 0):
-            unread[r.id] = (r, "all" if r.space_id is None else level)
-        if len(unread) >= MOST_ROOMS:
-            break
-    if not unread:
+    never = datetime.min.replace(tzinfo=timezone.utc)
+    news = sorted(await core.unread_rooms(db, user.id), key=lambda x: x[0].last_message_at or never, reverse=True)[:MOST_ROOMS]
+    if not news:
         return []
-    seen = func.coalesce(RoomMember.last_read_seq, 0)
-    only = [rid for rid, (_r, level) in unread.items() if level == "mentions"]
-    hidden = await blocks.hidden_ids(db, user.id)
+    unread = {r.id: r for r, _level, _n in news}
+    only = [r.id for r, level, _n in news if level == "mentions" and r.space_id is not None]
+    you = RoomMessage.mentions.op("?|")(core._mention_keys(user.id))
     base = (
         select(
             RoomMessage.id,
             func.row_number().over(partition_by=RoomMessage.room_id, order_by=RoomMessage.seq.desc()).label("nth"),
             func.count().over(partition_by=RoomMessage.room_id).label("n"),
+            func.bool_or(func.coalesce(you, False)).over(partition_by=RoomMessage.room_id).label("you"),
         )
         .outerjoin(RoomMember, (RoomMember.room_id == RoomMessage.room_id) & (RoomMember.user_id == user.id))
         .where(
             RoomMessage.room_id.in_(list(unread)),
-            RoomMessage.seq > seen,
+            RoomMessage.seq > func.coalesce(RoomMember.last_read_seq, 0),
+            # Not what was said before you came.
+            RoomMessage.seq > func.coalesce(RoomMember.from_seq, 0),
             RoomMessage.deleted_at.is_(None),
-            or_(RoomMessage.author_id.is_(None), RoomMessage.author_id.not_in({user.id, *hidden})),
-            or_(RoomMessage.room_id.not_in(only), RoomMessage.mentions.op("?|")(core._mention_keys(user.id))),
+            or_(RoomMessage.author_id.is_(None), RoomMessage.author_id.not_in({user.id, *await blocks.hidden_ids(db, user.id)})),
+            or_(RoomMessage.room_id.not_in(only), you),
         )
         .subquery()
     )
     found = (
-        await db.execute(select(RoomMessage, base.c.n, User).join(base, base.c.id == RoomMessage.id).outerjoin(User, User.id == RoomMessage.author_id).where(base.c.nth == 1))
+        await db.execute(select(RoomMessage, base.c.n, base.c.you, User).join(base, base.c.id == RoomMessage.id).outerjoin(User, User.id == RoomMessage.author_id).where(base.c.nth == 1))
     ).all()
-    names = dict((await db.execute(select(RoomSpace.id, RoomSpace.name).where(RoomSpace.id.in_(list(spaces))))).all()) if spaces else {}
+    mimes: dict[uuid.UUID, list[str]] = {}
+    q = select(RoomAttachment.message_id, RoomAttachment.mime).where(RoomAttachment.message_id.in_([m.id for m, *_ in found]), RoomAttachment.removed_at.is_(None))
+    for mid, mime in (await db.execute(q)).all():
+        mimes.setdefault(mid, []).append(mime)
+    called = await names.labels(db, user, [unread[m.room_id] for m, *_ in found])
+    by = {m.id: _who_added(m) or m.author_id for m, *_ in found}
+    people = await names.of(db, user, [i for i in by.values() if i])
     out = []
-    for msg, n, author in found:
-        room = unread[msg.room_id][0]
-        who = "Promptly" if msg.kind == "promptly" else (author.username if author else "Someone")
-        said = _plain(msg.body) or "sent something"
-        if room.kind == "dm":
-            title, body = who, said
+    for msg, n, mentioned, author in found:
+        room = unread[msg.room_id]
+        whose = by[msg.id]
+        who = "Promptly" if msg.kind == "promptly" else people[whose].full if whose in people else "Someone"
+        said, ours = push.said(msg, mimes.get(msg.id, []))
+        said = said or "sent something"
+        if _who_added(msg):
+            body = f"{who} added you"
+        elif room.space_id is None:
+            body = said[:1].upper() + said[1:] if ours else said
         else:
-            title = f"{names.get(room.space_id, '')} · {room.name}" if room.space_id else room.name or await _people_in(db, room, user)
-            body = f"{who}: {said}"
+            body = f"{who} {said}" if ours else f"{who}: {said}"
         out.append({
-            "key": f"room:{room.id}", "app": "rooms", "kind": "message", "title": title, "body": body, "url": f"/rooms/r/{room.id}", "at": msg.created_at,
-            "count": int(n), "actor": _actor(author), "do": [["room_read", f"{room.id}|{msg.seq}"]], "rank": 50 if room.space_id is None else None,
+            "key": f"room:{room.id}", "app": "rooms", "kind": "message", "title": called[room.id].name, "body": body, "url": f"/rooms/r/{room.id}", "at": msg.created_at,
+            "count": int(n), "actor": _actor(author), "do": [["room_read", f"{room.id}|{msg.seq}"]], "rank": 50 if room.space_id is None or mentioned else None,
         })
     return out
+
+
+def _who_added(msg: Any) -> uuid.UUID | None:
+    """A group's own line that's news for you: somebody put you in it."""
+    who = (msg.meta or {}).get("who") if msg.kind == "system" else None
+    return uuid.UUID(who["by"]) if who and who.get("act") == "added" else None
 
 
 async def _people_in(db: AsyncSession, room: Any, user: User) -> str:
@@ -155,6 +159,7 @@ async def calls(db: AsyncSession, user: User) -> list[Line]:
     from app.calls import access, dm
     from app.calls.models import Call
     from app.calls.ring import missed_url
+    from app.rooms import names
     from app.rooms.models import Room
 
     if not await access.voice_allowed(db, user):
@@ -168,10 +173,12 @@ async def calls(db: AsyncSession, user: User) -> list[Line]:
         .limit(MOST_ROOMS)
     )
     out = []
-    for call, room, caller in (await db.execute(q)).all():
-        who = caller.username if caller else "Someone"
+    rows = (await db.execute(q)).all()
+    people = await names.of(db, user, [c.id for _, _, c in rows if c])
+    for call, room, caller in rows:
+        who = people[caller.id].full if caller and caller.id in people else "Someone"
         what = "video call" if call.media == "video" else "call"
-        group = room.kind == "group"
+        group = room.space_id is not None
         out.append({
             "key": f"call:{call.id}", "app": "rooms", "kind": "missed_call", "title": who, "body": f"Missed {what}" + (f" in {await _people_in(db, room, user)}" if group else ""),
             "url": missed_url(call), "at": call.started_at, "actor": _actor(caller), "rank": 40, "place": f"calls:{room.id}",
@@ -235,31 +242,41 @@ async def porch(db: AsyncSession, user: User) -> list[Line]:
 
 @source("mail", "mail")
 async def mail(db: AsyncSession, user: User) -> list[Line]:
-    """New email in mailboxes that may tell you (their own switch in Mail), and
-    who waits for an answer, in all of them."""
+    """Who waits for your answer, in all your mailboxes, and new email as each
+    mailbox may tell you (Mail's settings): from people, or everything but
+    newsletters and receipts. The same rules as Mail's own Inbox."""
+    from app.mail import lists, names, sorting
     from app.mail.models import MailAccount
-    from app.mail.router import _NEEDS_REPLY, _NOT_SNOOZED_M
 
-    accounts = (await db.execute(select(MailAccount.id, MailAccount.notify).where(MailAccount.user_id == user.id))).all()
+    accounts = (await db.execute(select(MailAccount.id, MailAccount.notify_about, MailAccount.email, MailAccount.name).where(MailAccount.user_id == user.id).order_by(MailAccount.position))).all()
     if not accounts:
         return []
-    needs = _NEEDS_REPLY.replace("account_id", "m.account_id", 1).replace("thread_key", "m.thread_key", 1)
+    ids = [a.id for a in accounts]
+    # With several mailboxes a line says which.
+    box = names.short_names(accounts) if len(accounts) > 1 else {}
+    folders = await lists.inbox_folders(db, ids)
+    waits = set(await lists.waiting(db, ids, folders))
     rows = (await db.execute(text(
-        "SELECT * FROM (SELECT DISTINCT ON (m.account_id, m.thread_key) m.account_id, m.thread_key, m.subject, m.from_name, m.from_addr, m.sent_at, "
-        f"m.seen, ({needs}) AS waits FROM mail_messages m JOIN mail_folders f ON f.id = m.folder_id "
-        f"WHERE m.account_id = ANY(:accounts) AND f.role = 'inbox' AND {_NOT_SNOOZED_M} ORDER BY m.account_id, m.thread_key, m.sent_at DESC) t "
-        "WHERE t.waits OR (NOT t.seen AND t.account_id = ANY(:tell) AND t.sent_at > now() - interval '14 days') ORDER BY t.sent_at DESC LIMIT :most"
-    ), {"accounts": [a for a, _ in accounts], "tell": [a for a, tell in accounts if tell], "most": MOST_MAIL})).all()
-    return [
-        {
-            "key": f"mail:{r.account_id}:{r.thread_key}"[:120], "app": "mail", "kind": "waits" if r.waits else "email", "title": r.from_name or r.from_addr,
-            "body": ("Waits for your answer: " if r.waits else "") + (r.subject or "(No subject)"), "url": f"/mail?open={r.account_id}/{r.thread_key}", "at": r.sent_at,
+        "SELECT * FROM (SELECT DISTINCT ON (m.account_id, m.thread_key) m.account_id, m.thread_key, m.subject, m.from_name, m.from_addr, m.sent_at, m.seen, m.kind "
+        "FROM mail_messages m WHERE m.folder_id = ANY(:folders) AND (NOT m.seen AND m.sent_at > now() - interval '14 days' OR m.thread_key = ANY(:waits)) "
+        f"AND {lists.not_put_elsewhere('m')} ORDER BY m.account_id, m.thread_key, m.sent_at DESC) t "
+        "WHERE t.thread_key = ANY(:waits) OR (NOT t.seen AND ((t.account_id = ANY(:people) AND coalesce(t.kind, 'person') = 'person') "
+        "OR (t.account_id = ANY(:all) AND coalesce(t.kind, 'person') IN ('person', 'other')))) ORDER BY t.sent_at DESC LIMIT :most"
+    ), {
+        "folders": folders, "waits": [k for _, k in waits], "people": [a.id for a in accounts if a.notify_about == "people"], "all": [a.id for a in accounts if a.notify_about == "all"], "most": MOST_MAIL,
+    })).all()
+    out: list[Line] = []
+    for r in rows:
+        waiting = (r.account_id, r.thread_key) in waits
+        target = f"{r.account_id}/{r.thread_key}"
+        out.append({
+            "key": f"mail:{r.account_id}:{r.thread_key}"[:120], "app": "mail", "kind": "waits" if waiting else "email", "title": r.from_name or r.from_addr,
+            "body": ("Waits for your answer: " if waiting else "") + sorting.said(r.subject) + (f" ({box[r.account_id]})" if box else ""), "url": f"/mail?open={target}", "at": r.sent_at,
             # What waits is no news: it was new when it came.
-            "quiet": bool(r.waits and r.seen), "rank": 70 if r.waits else None, "about": "mail" if r.waits else None,
-            "place": "mail:waits" if r.waits else "mail:new", "all": "/mail", "tag": f"mail-{r.thread_key}",
-        }
-        for r in rows
-    ]
+            "quiet": bool(waiting and r.seen), "rank": 70 if waiting else None, "about": "mail" if waiting else None,
+            "place": "mail:waits" if waiting else "mail:new", "all": "/mail", "tag": f"mail-{r.thread_key}", "do": [["mail_done", target], ["mail_later", target]],
+        })
+    return out
 
 
 # ------------------------------------------------------------------ pages from your other devices
@@ -346,6 +363,6 @@ async def day(db: AsyncSession, user: User) -> list[Line]:
             "key": f"day:{f['kind']}:{f['title']}"[:120], "app": _DAY_APP.get(f["kind"], "today"), "kind": f["kind"], "title": f["title"], "body": f.get("detail") or "",
             # The first of them on top, below whatever came today.
             "url": f["url"], "at": max(start, now - timedelta(days=1)) + timedelta(seconds=30 - i), "rank": i, "level": f.get("level"), "about": f.get("key"),
-            "anchor": f.get("anchor"), "quiet": True,
+            "anchor": f.get("anchor"), "quiet": True, "n": f.get("n"),
         })
     return out

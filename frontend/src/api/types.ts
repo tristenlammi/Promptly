@@ -465,6 +465,10 @@ export interface AppSettings {
   study_provider_id: string | null;
   study_model_id: string | null;
   study_configured: boolean;
+  /** Reads and marks written answers. Both NULL = the Study model does it all. */
+  study_mark_provider_id: string | null;
+  study_mark_model_id: string | null;
+  study_mark_configured: boolean;
   /**
    * Admin-selected model the `generate_image` chat tool renders with.
    * Image-output models are never user-selectable — the tool fires when

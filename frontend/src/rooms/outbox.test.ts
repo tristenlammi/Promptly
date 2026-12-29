@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const sent: string[] = [];
 vi.mock("./actions", () => ({
-  sendMessage: vi.fn(async (_qc: unknown, _roomId: string, p: { client_id: string }) => {
-    sent.push(p.client_id);
+  sendWaiting: vi.fn((_qc: unknown, only: (p: { client_id: string }) => boolean) => {
+    for (const p of Object.values(useRoomsStore.getState().pending).flat()) if (!p.refused && only(p)) sent.push(p.client_id);
   }),
 }));
 

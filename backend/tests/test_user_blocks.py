@@ -177,11 +177,11 @@ async def test_room_pushes_dropped_for_blocked_sender_in_a_space(client, db, sen
     m = await say(client, bob, room, "dinner at 7")
     assert m.status_code == 201
     await fan_out(uuid.UUID(m.json()["id"]))
-    # …but Ann gets no push for it; Cat does.
-    assert to(sent, ann) == [] and len(to(sent, cat)) == 1
+    # …but Ann gets no push for it; Cat does (after the one that says she's in a group).
+    assert to(sent, ann) == [] and [p["body"].split()[-3:] for p in to(sent, cat)][-1] == ["dinner", "at", "7"]
     # And Ann can read it.
     msgs = (await client.get(f"/api/rooms/rooms/{room}/messages", headers=H(ann))).json()["messages"]
-    assert [x["body"] for x in msgs] == ["dinner at 7"]
+    assert [x["body"] for x in msgs if x["kind"] == "user"] == ["dinner at 7"]
 
 
 # ------------------------------------------------------------------ Rooms (D7)
@@ -225,9 +225,12 @@ async def test_block_closes_one_to_one_both_ways_and_unblock_restores(client, db
     r = await dm(client, ann, bob)
     assert r.status_code == 403 and r.json()["detail"] == YOU_BLOCKED
 
-    # Group conversations are unchanged.
+    # A group: Bob can't pull Ann into a new one to get round it (and isn't
+    # told why). One somebody else has them both in goes on for everyone.
     r = await client.post("/api/rooms/dms", headers=H(bob), json={"user_ids": [str(ann.id), str(cat.id)]})
-    assert r.status_code == 200 and r.json()["kind"] == "group"
+    assert r.status_code == 409 and "block" not in r.text.lower() and ann.username in r.text
+    r = await client.post("/api/rooms/dms", headers=H(cat), json={"user_ids": [str(ann.id), str(bob.id)]})
+    assert r.status_code == 200 and r.json()["space_id"]
     assert (await say(client, bob, r.json()["id"], "group hello")).status_code == 201
     assert (await say(client, ann, r.json()["id"], "hi all")).status_code == 201
 

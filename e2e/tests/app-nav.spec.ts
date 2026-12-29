@@ -217,14 +217,21 @@ test.describe("app navigation", () => {
     });
   }
 
-  test("phone: Rooms, Mail and Maps have the bar with all apps; their installed apps don't", async ({ browser }) => {
+  test("phone: Rooms and Maps have the bar with all apps, Mail its own with the way back; their installed apps don't", async ({ browser }) => {
     const phone = await aliceWindow(browser, { phone: true, installed: true });
-    for (const path of ["/rooms", "/mail", "/maps"]) {
+    for (const path of ["/rooms", "/maps"]) {
       await phone.page.goto(path);
       await expectDock(phone.page);
       await (await allApps(phone.page)).getByRole("link", { name: "Files", exact: true }).click();
       await expect(phone.page).toHaveURL(/\/files$/);
     }
+    // Mail has one bar, its own, and the way back to the board is at the top.
+    await phone.page.goto("/mail");
+    await expect(phone.page.getByRole("button", { name: "Back to the board" }).first()).toBeVisible({ timeout: 30_000 });
+    await expect(dock(phone.page)).toHaveCount(0);
+    await phone.page.getByRole("button", { name: "Back to the board" }).first().click();
+    await expect(phone.page).toHaveURL(/\/today$/);
+    await expectDock(phone.page);
     await phone.ctx.close();
 
     for (const start of ["/rooms/?source=pwa", "/mail/?source=pwa"]) {

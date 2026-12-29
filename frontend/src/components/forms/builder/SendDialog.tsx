@@ -242,7 +242,7 @@ export function SendDialog({
                   setRoomOpen(true);
                 }}
               >
-                <MessagesSquare className="h-4 w-4" aria-hidden="true" /> To a room or person
+                <MessagesSquare className="h-4 w-4" aria-hidden="true" /> To a chat in Rooms
               </Button>
               <EmailButton title={view.form.definition.title || "Untitled form"} url={url} onGo={onClose} />
             </div>

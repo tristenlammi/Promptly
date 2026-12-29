@@ -11,7 +11,7 @@
  */
 import type { QueryClient } from "@tanstack/react-query";
 
-import { sendMessage } from "./actions";
+import { sendWaiting } from "./actions";
 import { useRoomsStore, type PendingMessage } from "./store";
 
 /** The server recognises a resend for two days; older ones wait for a tap. */
@@ -73,10 +73,11 @@ const flat = (pending: Record<string, PendingMessage[]>) => Object.values(pendin
 export function startOutbox(meId: string, qc: QueryClient): () => void {
   const store = useRoomsStore;
   const have = new Set(flat(store.getState().pending).map((p) => p.client_id));
+  const now0 = Date.now();
   const back = readOutbox(meId).filter((p) => !have.has(p.client_id));
   // What they were doing when the page went away is unknown: "not sent" until
   // the resend below says otherwise.
-  for (const p of back) store.getState().addPending({ ...p, status: "failed" });
+  for (const p of back) store.getState().addPending({ ...p, status: "failed", refused: now0 - Date.parse(p.created_at) >= AUTO_RESEND_MS });
   let seen = flat(store.getState().pending);
 
   const unsubscribe = store.subscribe((s, prev) => {
@@ -88,14 +89,15 @@ export function startOutbox(meId: string, qc: QueryClient): () => void {
     const gone = new Set(removed);
     const kept = readOutbox(meId).filter((p) => !gone.has(p.client_id));
     const known = new Set(kept.map((p) => p.client_id));
-    writeOutbox(meId, [...kept, ...added.filter((p) => !known.has(p.client_id)).map((p) => ({ ...p, status: "failed" as const }))]);
+    // One whose picture is still going up is saved once that's there: its
+    // words alone would be another message.
+    writeOutbox(meId, [...kept, ...added.filter((p) => !known.has(p.client_id) && !p.files?.length).map((p) => ({ ...p, status: "failed" as const }))]);
   });
 
   if (typeof navigator === "undefined" || navigator.onLine !== false) {
     const now = Date.now();
-    for (const p of back) {
-      if (now - Date.parse(p.created_at) < AUTO_RESEND_MS) void sendMessage(qc, p.room_id, p, { ...p, status: "failed" }, { quiet: true });
-    }
+    const mine = new Set(back.map((p) => p.client_id));
+    sendWaiting(qc, (p) => mine.has(p.client_id) && now - Date.parse(p.created_at) < AUTO_RESEND_MS);
   }
   return unsubscribe;
 }

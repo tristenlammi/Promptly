@@ -54,6 +54,7 @@ export function UserAvatar({
   size?: number;
   /** 1 for dense chips ("T"), 2 for the roomier account chip ("TR"). */
   initialsCount?: 1 | 2;
+  /** On hover; the name if left out. Empty: the name stands beside it, so a screen reader isn't told twice. */
   title?: string;
   className?: string;
 }) {
@@ -70,7 +71,7 @@ export function UserAvatar({
     return (
       <img
         src={avatarUrl as string}
-        alt={name}
+        alt={title === "" ? "" : name}
         title={title ?? name}
         width={size}
         height={size}
@@ -86,6 +87,7 @@ export function UserAvatar({
   return (
     <span
       data-avatar
+      aria-hidden={title === "" || undefined}
       title={title ?? name}
       style={{
         width: size,

@@ -101,7 +101,7 @@ async def _resolve_file(db: AsyncSession, user: User, file_id: uuid.UUID) -> dic
         from app.items.registry import get_spec
 
         try:
-            _row, doc, _access = await items.load(db, user, row.id)
+            _row, doc, _access = await items.load(db, user, row.id, recent=True)
         except items.ItemNotFound:
             return None
         spec = get_spec(doc.kind)
@@ -134,37 +134,18 @@ async def _resolve_chat(db: AsyncSession, user: User, conv_id: uuid.UUID) -> dic
 
 
 async def _resolve_room(db: AsyncSession, user: User, room_id: uuid.UUID) -> dict | None:
+    from app.rooms import names
     from app.rooms.core import load_room
-    from app.rooms.models import RoomMember, RoomSpace
 
     try:
         room, _sm = await load_room(db, room_id, user)
     except HTTPException:
         return None
-    if getattr(room, "trashed_at", None) is not None or getattr(room, "archived_at", None) is not None:
-        return None
-    if room.space_id is not None:
-        space = await db.get(RoomSpace, room.space_id)
-        return {
-            "kind": "room", "title": f"#{room.name or 'room'}", "detail": space.name if space else "Rooms",
-            "url": f"/rooms/r/{room.id}", "icon": "room",
-        }
-    if room.name:
-        name = room.name
-    else:
-        people = sorted(
-            (
-                await db.execute(
-                    select(User.username)
-                    .join(RoomMember, RoomMember.user_id == User.id)
-                    .where(RoomMember.room_id == room.id, RoomMember.user_id != user.id)
-                )
-            ).scalars()
-        )
-        name = ", ".join(people[:3]) + (f" +{len(people) - 3}" if len(people) > 3 else "") or "Direct message"
+    lab = await names.label(db, user, room)
+    dm = room.space_id is None
     return {
-        "kind": "room", "title": name, "detail": "Direct message" if room.kind == "dm" else "Group",
-        "url": f"/rooms/r/{room.id}", "icon": "dm",
+        "kind": "room", "title": lab.topic or lab.name, "detail": "Direct message" if dm else lab.group if lab.topic else "Group",
+        "url": f"/rooms/r/{room.id}", "icon": "dm" if dm else "room",
     }
 
 

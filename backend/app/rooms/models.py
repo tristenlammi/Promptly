@@ -1,5 +1,5 @@
-"""Rooms: spaces of text rooms, and direct messages, between the people on
-this Promptly. Private by default — nothing here is indexed, searched by
+"""Rooms: the chats between the people on this Promptly: two people, or a
+group with a main chat and, if it wants them, topics beside it. Private by default — nothing here is indexed, searched by
 the AI, or remembered; ``@promptly`` is the only AI (see ``promptly.py``)."""
 from __future__ import annotations
 
@@ -16,7 +16,10 @@ from app.db_types import CreatedAtMixin, UUIDPKMixin
 
 
 class RoomSpace(UUIDPKMixin, CreatedAtMixin, Base):
-    """A group of people with its rooms ("Family", "The Lads")."""
+    """A group ("Family", "The Lads"): its people, its main chat and its
+    topics. Everybody in it sees all of them. (It was called a space; the
+    tables, the API and old addresses keep that word.) ``name`` may be empty:
+    then it goes by the names of the people in it."""
 
     __tablename__ = "room_spaces"
 
@@ -24,6 +27,15 @@ class RoomSpace(UUIDPKMixin, CreatedAtMixin, Base):
     emoji: Mapped[str] = mapped_column(String(16), nullable=False, default="", server_default="")
     color: Mapped[str] = mapped_column(String(9), nullable=False, default="#5B6DD9", server_default="#5B6DD9")
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # Its main chat (0640); the group's other rooms are its topics.
+    main_room_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("rooms.id", ondelete="SET NULL", use_alter=True, name="fk_room_spaces_main_room"), nullable=True
+    )
+    # Its picture: ``rooms/groups/<id>/<picture>`` (``pictures.py``).
+    picture: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Deleted for everyone a moment ago: ``{at, by, members}``, so Undo can put
+    # it back. Its members' rows are gone, so nobody can see any of it.
+    gone: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
 
 class RoomSpaceMember(Base):
@@ -39,19 +51,24 @@ class RoomSpaceMember(Base):
 
 
 class Room(UUIDPKMixin, CreatedAtMixin, Base):
-    """A text room in a space, or a DM (``space_id`` NULL; members in
-    ``room_members``)."""
+    """One stream of messages: a group's main chat or one of its topics, or
+    a conversation of two (``space_id`` NULL; members in ``room_members``).
+    ``voice``: a voice room of before the groups (0640), kept put away."""
 
     __tablename__ = "rooms"
 
     space_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("room_spaces.id", ondelete="CASCADE"), nullable=True, index=True)
-    kind: Mapped[str] = mapped_column(String(8), nullable=False, default="text", server_default="text")  # text/dm/group
+    kind: Mapped[str] = mapped_column(String(8), nullable=False, default="text", server_default="text")  # text/dm
     name: Mapped[str] = mapped_column(String(80), nullable=False, default="", server_default="")
     topic: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     last_seq: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
     last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Put away (0640): in nobody's list; its old address opens the main chat.
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # A topic somebody removed: wiped a day later, Undo until then.
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class RoomMember(Base):
@@ -71,6 +88,11 @@ class RoomMember(Base):
     delivered_seq: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
     hidden: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    # You see the messages after this one (0640): somebody added to a group
+    # reads along from then on, not what was said before.
+    from_seq: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
+    # At the top of your list (on a conversation or a group's main chat).
+    pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class RoomMessage(UUIDPKMixin, CreatedAtMixin, Base):
@@ -172,3 +194,21 @@ class RoomPollVote(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     option: Mapped[str] = mapped_column(String(8), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class RoomLive(Base):
+    """"Where I am", shared with a chat for a while: the message that says so.
+    The position is P Maps' own (``map_shares`` lets the others see it,
+    ``map_live_locations`` holds the latest one and nothing older); ``viewers``
+    is whom this message let see it, with what they could see before."""
+
+    __tablename__ = "room_live"
+
+    message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("room_messages.id", ondelete="CASCADE"), primary_key=True)
+    room_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    until: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Until they arrive: {name, lat, lon}.
+    dest: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    viewers: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")

@@ -2,8 +2,8 @@
 
 Planning in a room invites everyone in it (they all get it on their
 calendar) and posts a card; sharing an existing event just posts the card.
-Either way, anyone in the room — people who join later too — can answer
-from the card, which adds them as a guest. Nothing else of the calendar is
+Either way, anyone who sees the card can answer from it, which adds them as a
+guest. Nothing else of the calendar is
 shown to the room.
 """
 from __future__ import annotations
@@ -35,7 +35,7 @@ async def share_to_room(db: AsyncSession, user: User, ev: CalEvent, room_id: uui
             if uid != ev.created_by and uid not in have:
                 db.add(CalAttendee(event_id=ev.id, user_id=uid, invited_by=user.id))
     tz = core.user_tz(user)
-    body = f"📅 {ev.title} · {notify.when_text(ev.start_at, ev.end_at, ev.all_day, tz)}"
+    body = f"{ev.title}, {notify.when_text(ev.start_at, ev.end_at, ev.all_day, tz)}"
     msg = await rooms_service.post_message(db, room, user, body)
     msg.meta = {**(msg.meta or {}), "event_id": str(ev.id)}
     link = await db.get(CalEventRoom, (ev.id, room.id))
@@ -58,26 +58,41 @@ async def publish_card(db: AsyncSession, room_id: uuid.UUID, message_id: uuid.UU
     msg = await db.get(RoomMessage, message_id)
     if room is None or msg is None:
         return
-    await rooms_core.publish(await rooms_core.member_ids(db, room), {"type": "message", "message": await rooms_core.message_out(db, msg)})
+    await rooms_core.tell(db, room, {"type": "message", "message": await rooms_core.message_out(db, msg)}, msg.seq)
     spawn(fan_out(msg.id), name=f"rooms-push-{msg.id}")
 
 
+async def card_viewers(db: AsyncSession, event_id: uuid.UUID) -> set[uuid.UUID]:
+    """Everyone with a card of this event in one of their chats."""
+    from app.rooms import core as rooms_core
+    from app.rooms.models import Room, RoomMessage
+
+    q = select(Room, RoomMessage.seq).join(CalEventRoom, CalEventRoom.room_id == Room.id).join(RoomMessage, RoomMessage.id == CalEventRoom.message_id)
+    who: set[uuid.UUID] = set()
+    for room, seq in (await db.execute(q.where(CalEventRoom.event_id == event_id))).all():
+        who.update(await rooms_core.who_sees(db, room, seq))
+    return who
+
+
+async def cards_changed(event_id: uuid.UUID, who: set[uuid.UUID]) -> None:
+    """Somebody answered, or it moved: open chats ask for the card again. Only
+    its id is sent; what each may see of it is decided when they ask."""
+    from app.rooms import core as rooms_core
+
+    if who:
+        await rooms_core.publish(who, {"type": "plan", "event_id": str(event_id)})
+
+
 async def rooms_out(db: AsyncSession, ev: CalEvent, user: User) -> list[dict]:
-    """The rooms you're in that this event was shared to — "Planned in #general"."""
-    from app.rooms.models import Room, RoomSpace
+    """The chats you're in that this event was shared to: "Planned in Family"."""
+    from app.rooms import names
+    from app.rooms.models import Room
 
     ids = await core.shared_rooms(db, ev.id, user)
     if not ids:
         return []
-    out = []
-    rows = (await db.execute(select(Room, RoomSpace).outerjoin(RoomSpace, RoomSpace.id == Room.space_id).where(Room.id.in_(ids)))).all()
-    for room, space in rows:
-        if room.space_id is None:
-            name = room.name or "Messages"
-        else:
-            name = f"#{room.name}" + (f" · {space.name}" if space else "")
-        out.append({"room_id": str(room.id), "name": name})
-    return out
+    called = await names.labels(db, user, list((await db.execute(select(Room).where(Room.id.in_(ids)))).scalars()))
+    return [{"room_id": str(rid), "name": lab.name} for rid, lab in called.items()]
 
 
 async def contact_people(db: AsyncSession, user: User) -> list[dict]:

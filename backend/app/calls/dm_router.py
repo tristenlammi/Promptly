@@ -2,8 +2,7 @@
 calls, Admin > Calls). The engine is ``app.calls.dm``.
 
 Anything you can't see is a 404, never a 403: calls off for the server or
-for you, a conversation you're not in, a space room (calls in spaces are
-voice channels), someone else's call. A 403 only says why you can't do
+for you, a chat you're not in, someone else's call. A 403 only says why you can't do
 something to a call you can see (a block, "only the person who started it
 can end it for everyone"); a call that's over, full or not ringing you is a
 409.
@@ -76,8 +75,9 @@ class CallSessionIn(BaseModel):
 
 @router.post("", dependencies=[Depends(_start_limit)])
 async def start_call(body: StartIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    """Call a conversation (1:1 or group): rings the others for 45 s and
-    connects you. Returns what the client connects with and the call."""
+    """Call a chat: rings the other person for 45 s, or starts the group's
+    call, which rings nobody. Connects you: returns what the client connects
+    with and the call."""
     cs = await access.require_voice(db, user)
     room, _sm = await rooms_core.load_room(db, body.room_id, user)
     if not dm.is_dm_room(room):
@@ -98,7 +98,8 @@ async def start_dm_call(body: StartDmIn, db: AsyncSession = Depends(get_db), use
     room_json = await open_dm(DmIn(user_ids=body.user_ids), db, user)
     room, _sm = await rooms_core.load_room(db, uuid.UUID(room_json["id"]), user)
     try:
-        return await dm.start(db, user, room, cs, body.media, body.device)
+        # You picked these people: it rings them, however many.
+        return await dm.start(db, user, room, cs, body.media, body.device, ring_them=True)
     except dm.CallError as e:
         raise _err(e) from None
 

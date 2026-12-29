@@ -100,9 +100,8 @@ test("an admin adds someone, and their first sign-in is easy", async ({ dana: ad
 
   // --- Rooms: a new message lists the people already here ---
   await page.goto("/rooms/dm");
-  await page.getByRole("button", { name: "New message" }).first().click();
-  await expect(page.getByText("People on Promptly")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("option", { name: new RegExp(run.users.dana.username) })).toBeVisible();
+  await page.getByRole("button", { name: "New chat" }).first().click();
+  await expect(page.getByRole("dialog", { name: "New chat" }).getByRole("button", { name: new RegExp(run.users.dana.username) })).toBeVisible({ timeout: 20_000 });
   await ctx.close();
 });
 

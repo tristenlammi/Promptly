@@ -36,6 +36,7 @@ from app.database import Base
 
 DEPTHS = ("overview", "solid", "deep")
 LEVELS = ("child", "teen", "adult")
+# "placement" is from before 0620 (the entry quiz); nothing is given it now.
 SUBJECT_STATUSES = ("building", "failed", "placement", "active", "complete")
 CONCEPT_STATES = ("new", "learning", "mastered", "known")
 ORIGINS = ("planned", "gap")
@@ -81,6 +82,16 @@ class StudySubject(Base):
     # when the app can run it; who gave this course (a name), on a copy.
     code_lang: Mapped[str | None] = mapped_column(String(16), nullable=True)
     shared_from: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # 0620_study_lessons. ``course`` or ``sheet`` (one homework sheet: its
+    # questions and where they are up to are in ``sheet``, see ``sheets.py``).
+    kind: Mapped[str] = mapped_column(String(8), nullable=False, default="course", server_default="course")
+    # What the learner told the teacher: -1 slower, 0, 1 faster; and what they
+    # want more or less of, in their own words (short lines).
+    pace: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    likes: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    # The plan as it was before the last change they asked for (``course.py``).
+    plan_undo: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    sheet: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
 
 class StudyUnit(Base):
@@ -129,6 +140,14 @@ class StudyConcept(Base):
     # "" or plot | scale | parts | table | code: what suits this concept beyond words.
     tool: Mapped[str] = mapped_column(String(8), nullable=False, default="", server_default="")
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The small lesson on it, written in one go (``packs.py``), and the one
+    # sentence a learner can say of themselves after it ("You can …").
+    pack: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    can: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # Taken out of the plan by the learner: gone from every list, kept for Undo.
+    hidden: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    # Where the plan says it is in the learner's own material: [{"n", "page"}].
+    pages: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
 
 
 class StudyMisconception(Base):
@@ -159,6 +178,8 @@ class StudySession(Base):
     # placement probes and where the search is up to).
     plan: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # How long they said they have: 5, 10 or 20. None on lessons from before that.
+    minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     started_at: Mapped[datetime] = _now()
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -193,6 +214,10 @@ class StudyStep(Base):
     # "marking"|"failed", "answer", "confidence", …}, then {"state": "done",
     # "changes", "seen"}. None for a step that never needed it.
     marking: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # The goes that didn't close the step: [{"answer", "outcome", "nudge", "kept"}].
+    tries: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    # "That doesn't look right": {"state", "agreed", "say"}.
+    objection: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = _now()
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -204,12 +229,44 @@ class StudySource(Base):
     id: Mapped[uuid.UUID] = _pk()
     subject_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("study_subjects.id", ondelete="CASCADE"), nullable=False)
     n: Mapped[int] = mapped_column(Integer, nullable=False)  # the number steps cite: [1], [2]…
-    kind: Mapped[str] = mapped_column(String(6), nullable=False)  # web | file | note
+    kind: Mapped[str] = mapped_column(String(6), nullable=False)  # web | file | note | photo
     title: Mapped[str] = mapped_column(String(300), nullable=False)
     url: Mapped[str | None] = mapped_column(Text, nullable=True)
     file_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("files.id", ondelete="SET NULL"), nullable=True)
     note_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("notes.id", ondelete="SET NULL"), nullable=True)
     excerpt: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # ``read``, or ``unread`` with why in ``note`` (which also says what part of
+    # a file couldn't be read: "Page 4 is a picture").
+    state: Mapped[str] = mapped_column(String(8), nullable=False, default="read", server_default="read")
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    pages: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class StudyPiece(Base):
+    """A paragraph or two of a source, with the page it stands on. The whole
+    of it is here, in order; a lesson is given the pieces that are about it."""
+
+    __tablename__ = "study_pieces"
+    __table_args__ = (Index("ix_study_pieces_subject", "subject_id", "source_id", "position"),)
+
+    id: Mapped[uuid.UUID] = _pk()
+    subject_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("study_subjects.id", ondelete="CASCADE"), nullable=False)
+    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("study_sources.id", ondelete="CASCADE"), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class StudyWatcher(Base):
+    """Someone at home the learner lets see one line a week (``family.py``)."""
+
+    __tablename__ = "study_watchers"
+    __table_args__ = (Index("ix_study_watchers_viewer", "viewer_id"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    viewer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = _now()
+    told_week: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
 
 class StudyDay(Base):

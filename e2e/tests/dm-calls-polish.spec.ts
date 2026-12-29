@@ -334,7 +334,7 @@ test.describe("DM calls polish (WP-D5)", () => {
     // hold tone and is told; then he's back.
     await engineEval(bob, `await e.room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({ hold: true })), { reliable: true, topic: "call.hold" });`);
     await expect(alice.getByTestId("call-on-hold")).toBeVisible({ timeout: 15_000 });
-    await expect(status(alice)).toHaveText(/^On hold · \d+:\d{2}$/);
+    await expect(status(alice)).toHaveText(/^On hold, \d+:\d{2}$/);
     await expect.poll(() => sounds(alice), { timeout: 10_000 }).toContain("hold");
     await engineEval(bob, `await e.room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({ hold: false })), { reliable: true, topic: "call.hold" });`);
     await expect(alice.getByTestId("call-on-hold")).toHaveCount(0, { timeout: 15_000 });

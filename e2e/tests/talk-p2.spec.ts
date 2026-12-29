@@ -49,7 +49,7 @@ test.describe("talk phase 2", () => {
     expect(body.script).toMatch(/(That's it|The rest is on Today)\.$/);
     const captions = alice.getByRole("region", { name: "Your day, read out" });
     await expect(captions).toBeVisible();
-    await expect(captions).toContainText(/Good (morning|afternoon|evening)/);
+    await expect(captions).toContainText(/Good (morning|afternoon|evening)|Up late/);
     // It speaks what it shows.
     const tts = await spoken;
     expect(String(tts.postDataJSON()?.text ?? "")).toContain(body.script.split(".")[0]);

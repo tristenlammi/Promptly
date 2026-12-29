@@ -75,7 +75,9 @@ export const Box = forwardRef<
   };
   useEffect(clear, [day]);
 
-  // What the words mean, a breath after the last key.
+  // What the words mean, a breath after the last key. Asked again when the
+  // file moved on: the meal made a moment ago has a name now.
+  const { revision } = item;
   useEffect(() => {
     if (!words) {
       setGot(null);
@@ -96,7 +98,7 @@ export const Box = forwardRef<
       window.clearTimeout(t);
       stop.abort();
     };
-  }, [words, day, item.fileId, macros.just, tries]);
+  }, [words, day, item.fileId, macros.just, tries, revision]);
 
   // Back online: ask again what the words mean.
   useEffect(() => {
@@ -105,6 +107,16 @@ export const Box = forwardRef<
     window.addEventListener("online", again);
     return () => window.removeEventListener("online", again);
   }, [away]);
+
+  // Something had long ago: the page needs its day, to change it or make a meal of it.
+  const { open: openMonths, data: diary, apart } = item;
+  useEffect(() => {
+    const ids = got?.answer.kind === "foods" ? got.answer.lines.map((l) => l.log?.entry_id).filter(Boolean) : [];
+    if (!ids.length || !Object.keys(apart).length) return;
+    const here = new Set(Object.values(diary.days).flatMap((d) => (d.entries ?? []).map((e) => e.id)));
+    if (ids.some((id) => !here.has(id as string))) void openMonths().catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [got]);
 
   // Its lines, with the amounts already changed by hand and the guesses had.
   useEffect(() => {

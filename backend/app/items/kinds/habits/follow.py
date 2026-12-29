@@ -37,6 +37,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
+from app.items.parts import opened
 
 from . import engine as E
 
@@ -89,7 +90,8 @@ def _entries(data: dict, day_of: DayOf, timed: bool) -> dict[date, float]:
 def _eaten(what: str) -> Callable[[dict, DayOf, bool], dict[date, float]]:
     def amounts(data: dict, day_of: DayOf, timed: bool) -> dict[date, float]:
         out: dict[date, float] = {}
-        for d, day in (data.get("days") or {}).items():
+        # No further back than the days at hand (parts.py): further than WINDOW.
+        for d, day in opened(data.get("days")).items():
             n = float(day.get("water_ml") or 0) if what == "water_ml" else sum(float((x.get("n") or {}).get(what) or 0) for x in day.get("entries") or [])
             _add(out, day_of(d, None), n)
         return out
@@ -118,6 +120,15 @@ def _measured(metric: str) -> Callable[[dict, DayOf, bool], dict[date, float]]:
     return amounts
 
 
+def _weighed(data: dict, day_of: DayOf, timed: bool) -> dict[date, float]:
+    """That there's a weigh-in, and never the number."""
+    out: dict[date, float] = {}
+    for r in data.get("readings") or []:
+        if r.get("metric") == "weight":
+            _add(out, day_of(r["at"][:10], r["at"]), 1)
+    return out
+
+
 def _health_goal(metric: str, otherwise: float) -> Callable[[dict, date], float | None]:
     def goal(data: dict, day: date) -> float | None:
         g = next((g for g in data.get("goals") or [] if g.get("metric") == metric and g.get("target")), None)
@@ -132,6 +143,7 @@ RULES: dict[str, Rule] = {
     "lesson": Rule("study", "Study", "when you finish a lesson"),
     "protein": Rule("meals", "Macros", "when you reach your protein", _eaten("protein"), _eat_goal("protein"), "g protein"),
     "water": Rule("meals", "Macros", "when you reach your water", _eaten("water_ml"), _eat_goal("water_ml"), "ml"),
+    "weigh_in": Rule("health", "Health", "when you weigh yourself", _weighed),
     "steps": Rule("health", "Health", "when you reach your steps", _measured("steps"), _health_goal("steps", 8000), "steps"),
     "sleep": Rule("health", "Health", "when you sleep long enough", _measured("sleep"), _health_goal("sleep", 7.5), "hours"),
 }
@@ -331,7 +343,7 @@ async def fill(db: AsyncSession, owner: User, data: dict, ids: list[str], *, day
             for day, amount in total.items():
                 put_day(h, day, value_for(h, day, amount, None), "lesson", at)
         else:
-            found = await primary_file(db, owner, rule.kind)
+            found = await primary_file(db, owner, rule.kind, recent=True)
             if found is not None:
                 _follow(h, {}, found[1].data or {}, day_of, today, at, since=since)
         n += sum(1 for x in h["logs"] if had.get(x["day"]) != (x["value"], x["skipped"]))
@@ -407,7 +419,7 @@ async def offers(db: AsyncSession, owner: User) -> dict[str, dict]:
             if (await db.execute(select(StudySubject.id).where(StudySubject.user_id == owner.id).limit(1))).first() is None:
                 continue
         else:
-            found = await primary_file(db, owner, rule.kind)
+            found = await primary_file(db, owner, rule.kind, recent=True)
             if found is None:
                 continue
             goal = rule.goal(found[1].data or {}, today) if rule.goal else None

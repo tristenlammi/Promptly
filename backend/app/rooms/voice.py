@@ -203,7 +203,7 @@ async def _update(message_id: uuid.UUID, change: dict, *, transcript: str | None
         await db.commit()
         if room is not None:
             await db.refresh(msg)
-            await core.publish(await core.member_ids(db, room), {"type": "message_edit", "message": await core.message_out(db, msg)})
+            await core.tell(db, room, {"type": "message_edit", "message": await core.message_out(db, msg)}, msg.seq)
         return True
 
 

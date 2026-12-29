@@ -77,7 +77,7 @@ test("a message arrives live, and goes from Sent to Seen", async ({ alice, bob }
   // He opens the conversation: it's there without a reload on her side.
   await bob.goto(`/rooms/r/${dm}`);
   await expect(log(bob).getByText(words)).toBeVisible();
-  await expect(log(alice).getByRole("note", { name: `Seen by ${run.users.bob.username}` })).toBeVisible({ timeout: 20_000 });
+  await expect(log(alice).getByRole("note").last()).toHaveText("Seen", { timeout: 20_000 });
 
   // And his answer shows on her page as it's sent.
   const back = `Seven works ${stamp}`;
@@ -95,8 +95,8 @@ test("the Photos picker takes pictures and videos only, and what you pick is att
   await expect(pick).toHaveAttribute("multiple", "");
   const name = `e2e-pick-${stamp}.png`;
   await pick.setInputFiles({ name, mimeType: "image/png", buffer: PNG });
-  await expect(alice.getByRole("button", { name: `Remove ${name}` })).toBeVisible();
-  await alice.getByRole("button", { name: `Remove ${name}` }).click();
+  await expect(alice.getByRole("button", { name: `Leave out ${name}` })).toBeVisible();
+  await alice.getByRole("button", { name: `Leave out ${name}` }).click();
 });
 
 test("a photo is sent and shows for both", async ({ alice, bob }) => {
@@ -105,7 +105,7 @@ test("a photo is sent and shows for both", async ({ alice, bob }) => {
   await alice.goto(`/rooms/r/${dm}`);
   const name = `e2e-${stamp}.png`;
   await alice.locator('input[type="file"]').first().setInputFiles({ name, mimeType: "image/png", buffer: PNG });
-  await expect(alice.getByRole("button", { name: `Remove ${name}` })).toBeVisible();
+  await expect(alice.getByRole("button", { name: `Leave out ${name}` })).toBeVisible();
   const caption = `The view ${stamp}`;
   await box(alice).fill(caption);
   await alice.getByRole("button", { name: "Send", exact: true }).click();
@@ -125,13 +125,13 @@ test("a poll's counts move as the other person votes", async ({ alice, bob }) =>
   await bob.goto(`/rooms/r/${dm}`);
   await alice.goto(`/rooms/r/${dm}`);
   const question = `Pizza or curry ${stamp}?`;
-  await alice.getByRole("button", { name: "Add a file, poll or event" }).click();
-  await alice.getByRole("menuitem", { name: /Ask a poll/ }).click();
-  const sheet = alice.getByRole("dialog", { name: "Ask a poll" });
-  await sheet.getByPlaceholder("Where should we go for lunch?").fill(question);
+  await alice.getByRole("button", { name: "Add a photo, poll, plan or place" }).click();
+  await alice.getByRole("group", { name: "Add to your message" }).getByRole("button", { name: "Poll" }).click();
+  const sheet = alice.getByRole("dialog", { name: "Ask everyone" });
+  await sheet.getByLabel("Question").fill(question);
   await sheet.getByLabel("Answer 1").fill("Pizza");
   await sheet.getByLabel("Answer 2").fill("Curry");
-  await sheet.getByRole("button", { name: "Send poll" }).click();
+  await sheet.getByRole("button", { name: "Send the poll" }).click();
 
   const hers = log(alice).getByRole("group", { name: `Poll: ${question}` }).or(log(alice).getByLabel(`Poll: ${question}`)).first();
   const his = log(bob).getByLabel(`Poll: ${question}`).first();
@@ -182,11 +182,16 @@ test("a muted conversation says so and doesn't count as unread", async ({ alice,
     const row = await unread();
     expect(row?.muted_until, "the conversation is muted").toBeTruthy();
     // His conversation list shows it muted.
-    await bob.goto("/rooms/dm");
-    const mine = bob.getByRole("navigation", { name: "Messages" }).getByRole("link").filter({ hasText: run.users.alice.username }).first();
+    await bob.goto("/rooms/dm"); // the old address of the list
+    await expect(bob).toHaveURL(/\/rooms\/$/);
+    const mine = bob.getByRole("list", { name: "Chats" }).getByRole("link").filter({ hasText: run.users.alice.username }).first();
     await expect(mine.getByLabel("Muted")).toBeVisible({ timeout: 20_000 });
-    // A new message in a muted conversation isn't counted.
-    await expect(mine.getByText(/^\d+$/)).toHaveCount(0);
+    // What's new in a muted chat has a quiet number, and isn't counted on the app.
+    const badge = async () => ((await (await b.get("/badges?apps=rooms")).json()) as { rooms: number }).rooms;
+    const quiet = await badge();
+    expect((await api(alice, aAuth).post(`/rooms/rooms/${dm}/messages`, { body: `Still muted ${stamp}` })).ok()).toBe(true);
+    await expect(mine).toContainText(`Still muted ${stamp}`, { timeout: 20_000 });
+    expect(await badge()).toBe(quiet);
   } finally {
     expect((await b.patch(`/rooms/rooms/${dm}/me`, { muted_until: null })).ok()).toBe(true);
   }
@@ -279,8 +284,8 @@ test("on a phone with the Promptly app the camera button opens the app's camera,
     await bob.goto(`/rooms/r/${dm}`);
     for (const p of [page, bob]) {
       await expect(log(p).getByText(words)).toBeVisible({ timeout: 20_000 });
-      // This picture, by its name (the conversation has others from the tests above).
-      const img = log(p).getByAltText(`Photo ${stamp}.png`).first();
+      // This picture: the last in the chat (it has others from the tests above).
+      const img = log(p).locator("img").last();
       await img.scrollIntoViewIfNeeded();
       await expect.poll(async () => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { timeout: 20_000 }).toBe(true);
     }

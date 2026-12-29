@@ -24,6 +24,7 @@ from typing import Any
 
 from app.items.kinds.meals.foods_db import builtin_foods
 from app.items.kinds.meals.models import MACRO_KEYS, WEEKDAYS
+from app.items.parts import since
 
 KCAL_PER_KG = 7700.0
 ACTIVITY = {"sedentary": 1.2, "light": 1.375, "moderate": 1.55, "active": 1.725, "very_active": 1.9}
@@ -316,7 +317,7 @@ def _kg_from(item: dict, in_weight_list: bool) -> float | None:
 
 
 def weights_from_health(health: Any) -> list[tuple[str, float]]:
-    """Weigh-ins from a Body & Health file, whatever its exact shape: any
+    """Weigh-ins from a Health file, whatever its exact shape: any
     list of records with a day and a weight (``weight_kg`` / ``kg`` /
     ``{"metric": "weight", "value"}``…), or a ``{day: {...}}`` map."""
     found: dict[str, list[float]] = {}
@@ -429,8 +430,9 @@ def typical_day_kcal(data: dict, end: date, lookback: int = 60) -> float | None:
     main = main_slots(data)
     complete: list[float] = []
     full: list[float] = []
-    for d, day in days.items():
-        if not (start <= d <= end.isoformat()) or not day.get("entries"):
+    for d in since(days, start, end.isoformat()):
+        day = days[d]
+        if not day.get("entries"):
             continue
         kcal = sum((e.get("n") or {}).get("kcal") or 0 for e in day["entries"])
         if day.get("complete"):

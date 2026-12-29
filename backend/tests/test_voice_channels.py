@@ -163,9 +163,16 @@ async def world(client, db, **voice_kw) -> World:
 
 
 async def new_channel(client, w, name):
-    r = await client.post(f"/api/rooms/spaces/{w.space}/rooms", headers=bearer(w.owner), json={"name": name, "kind": "voice"})
-    assert r.status_code == 201, r.text
-    return r.json()
+    """Straight in the database: groups call instead, so nobody can make a
+    voice room any more. What was there keeps working for old apps."""
+    from app.database import SessionLocal
+    from app.rooms.models import Room
+
+    async with SessionLocal() as db:
+        room = Room(space_id=uuid.UUID(w.space), kind="voice", name=name, position=9, created_by=w.owner.id)
+        db.add(room)
+        await db.commit()
+        return {"id": str(room.id), "name": name}
 
 
 async def join(client, user, room_id, device="web", expect=200):
@@ -253,9 +260,9 @@ async def test_channels_are_rooms_and_bootstrap_shows_who_is_in(client, db, lk, 
     r = await client.post(f"/api/rooms/rooms/{w.lounge}/messages", headers=bearer(w.jo), json={"body": "brb"})
     assert r.status_code == 201
 
-    # Only admins add voice channels; names keep their capitals.
-    r = await client.post(f"/api/rooms/spaces/{w.space}/rooms", headers=bearer(w.sam), json={"name": "Mine", "kind": "voice"})
-    assert r.status_code == 403
+    # Nobody adds one any more: a group's call took their place.
+    r = await client.post(f"/api/rooms/spaces/{w.space}/rooms", headers=bearer(w.owner), json={"name": "Mine", "kind": "voice"})
+    assert r.status_code == 400 and "start a call" in r.json()["detail"]
     r = await client.patch(f"/api/rooms/rooms/{w.lounge}", headers=bearer(w.owner), json={"name": "Big  Lounge"})
     assert r.json()["name"] == "Big Lounge"
 
@@ -900,10 +907,14 @@ async def test_deleting_a_channel_or_space_disconnects(client, db, lk, events):
     events.clear()
     assert (await client.delete(f"/api/rooms/rooms/{w.lounge}", headers=bearer(w.owner))).status_code == 204
     assert await where(w.sam) is None and (lk_room(w.lounge), ident(w.sam)) in lk.removed
-    assert (await db.execute(select(RoomVoice).where(RoomVoice.room_id == uuid.UUID(w.lounge)))).first() is None
     assert (await client.delete(f"/api/rooms/spaces/{w.space}", headers=bearer(w.owner))).status_code == 204
     assert await where(w.jo) is None
-    assert (await db.execute(select(Call))).first() is None  # cascaded with the channels
+    # A day later (it can be undone at first) nothing is left of them.
+    from app.rooms import groups
+
+    assert await groups.purge_gone(db, older_than=timedelta(0)) == 1
+    assert (await db.execute(select(RoomVoice.room_id).where(RoomVoice.room_id == uuid.UUID(w.lounge)))).first() is None
+    assert (await db.execute(select(Call.id))).first() is None  # cascaded with the channels
 
 
 async def test_demoted_admin_loses_an_admins_only_channel(client, db, lk):
@@ -1013,21 +1024,27 @@ async def test_bootstrap_carries_the_servers_voice_limits(client, db, lk):
     assert boot["voice_available"] is False and boot["voice_limits"] is None
 
 
+async def group_call(client, user, room_id) -> str:
+    r = await client.post("/api/calls", headers=bearer(user), json={"room_id": room_id, "media": "audio", "device": "web"})
+    assert r.status_code == 200, r.text
+    return r.json()["call"]["id"]
+
+
 async def test_today_says_who_is_hanging_out(client, db, lk):
     from app.calls.apps import today_section
 
     w = await world(client, db)
     assert await today_section(db, w.jo) is None
-    # Alone in a channel isn't "hanging out" for you; for others it is.
-    await join(client, w.sam, w.lounge)
+    # Alone in a call isn't "hanging out" for you; for others it is.
+    cid = await group_call(client, w.sam, w.general)
     assert await today_section(db, w.sam) is None
     got = await today_section(db, w.jo)
     (c,) = got["channels"]
-    assert c["room_id"] == w.lounge and c["name"] == "Lounge" and c["space"] == "The Lads"
+    assert c["room_id"] == w.general and c["name"] == "The Lads"
     assert c["people"] == [w.sam.username] and c["here"] is False and got["in_voice"] is None
-    await join(client, w.jo, w.lounge)
+    assert (await client.post(f"/api/calls/{cid}/join", headers=bearer(w.jo), json={})).status_code == 200
     got = await today_section(db, w.jo)
-    assert got["channels"][0]["here"] is True and got["in_voice"] == w.lounge
+    assert got["channels"][0]["here"] is True and got["in_voice"] == w.general
     # Someone outside the space sees nothing; voice off for you: nothing.
     assert await today_section(db, w.outsider) is None
     await voice_on(db, calls_enabled=False)
@@ -1036,7 +1053,7 @@ async def test_today_says_who_is_hanging_out(client, db, lk):
 
 async def test_today_hub_has_the_voice_line(client, db, lk):
     w = await world(client, db)
-    await join(client, w.sam, w.lounge)
+    await group_call(client, w.sam, w.general)
     r = await client.get("/api/today", headers=bearer(w.jo))
     assert r.status_code == 200, r.text
     v = r.json()["sections"]["voice"]

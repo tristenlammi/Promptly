@@ -1,6 +1,6 @@
 """What a DM call says to people: the ringing push, the push that stops it
 ringing on your other devices, the missed-call push, and the line it leaves
-in the conversation ("Call · 12 min", "Missed call").
+in the conversation ("Call, 12 min", "Missed call").
 
 **Ringing** goes two ways at once:
 
@@ -98,12 +98,17 @@ def _ring_until(call: Call, parts: dict[uuid.UUID, CallParticipant], user_id: uu
 
 
 async def conversation_name(db: AsyncSession, room: Room, viewer: uuid.UUID | None = None) -> str:
-    """A group's name, or its members' names (not the viewer's)."""
-    if room.name:
-        return room.name
-    ids = [u for u in await rooms_core.member_ids(db, room) if u != viewer]
-    names = (await db.execute(select(User.username).where(User.id.in_(ids)).order_by(User.username))).scalars().all() if ids else []
-    return ", ".join(names)[:80] or "Group"
+    """What this person calls the chat (``rooms.names``)."""
+    from app.rooms import names
+
+    return (await names.label(db, viewer or uuid.UUID(int=0), room)).name
+
+
+async def _who(db: AsyncSession, viewer: uuid.UUID, user: User | None) -> str:
+    """What this person calls whoever is calling."""
+    from app.rooms import names
+
+    return (await names.one(db, viewer, user.id)).full if user is not None else "Someone"
 
 
 def _kind_word(call: Call) -> str:
@@ -124,7 +129,7 @@ async def ring(
     their open pages."""
     from app.notifications import actions
 
-    group = room.kind == "group"
+    group = room.space_id is not None
     url = f"/rooms/r/{room.id}?call={call.id}"
     icon = caller.avatar_url or ICON
     for t in targets:
@@ -135,15 +140,16 @@ async def ring(
             # They muted this conversation: no ring, no heads-up.
             continue
         conv = await conversation_name(db, room, t.id) if group else ""
-        title = conv if group else caller.username
-        body = f"{caller.username} is starting a {_kind_word(call)}" if group else f"Incoming {_kind_word(call)}"
+        who = await _who(db, t.id, caller)
+        title = conv if group else who
+        body = f"{who} is calling" if group else f"Incoming {_kind_word(call)}"
         info = {
             "call_id": str(call.id),
             "room_id": str(room.id),
             "media": call.media or "audio",
             "group": group,
             "conversation": conv,
-            "caller": rooms_core.user_out(caller),
+            "caller": {**rooms_core.user_out(caller), "name": who},
             "ring_until": _ring_until(call, parts, t.id),
             "busy": t.id in busy,
         }
@@ -176,6 +182,33 @@ async def ring(
         await rooms_core.publish([t.id], {"type": "call_ring", **info})
 
 
+async def notice(db: AsyncSession, call: Call, room: Room, caller: User, others: list[User]) -> None:
+    """A group's call is on. Nobody is rung: one quiet notification, like a
+    message, for whoever wants to hear everything from this chat. Its tag isn't
+    a ``call:`` one, which a phone would turn into a full-screen ring."""
+    from app.rooms import receipts
+    from app.rooms.models import RoomSpaceMember
+
+    looking = await rooms_core.viewing([t.id for t in others])
+    for t in others:
+        state = await db.get(RoomMember, (room.id, t.id))
+        space = await db.get(RoomSpaceMember, (room.space_id, t.id)) if room.space_id else None
+        if receipts.level(state, space) != "all" or str(room.id) in looking.get(str(t.id), ()):
+            continue
+        await _notify(
+            user_id=t.id,
+            category="room_message",
+            title=(await conversation_name(db, room, t.id))[:120],
+            body=f"{await _who(db, t.id, caller)} started a {_kind_word(call)}. Join when you like.",
+            url=f"/rooms/r/{room.id}?call={call.id}",
+            tag=f"room-call:{room.id}",
+            actor_user_id=caller.id,
+            inbox=False,
+            extra={"icon": caller.avatar_url or ICON},
+            ttl=600,
+        )
+
+
 async def stop(user: User, call: Call, *, reason: str) -> None:
     """Stop the ringing on all of ``user``'s devices (they answered or
     declined on one of them)."""
@@ -200,13 +233,13 @@ async def missed(db: AsyncSession, call: Call, room: Room, user_ids: list[uuid.U
     if not user_ids:
         return
     caller = await db.get(User, call.started_by) if call.started_by else None
-    who = caller.username if caller is not None else "Someone"
-    group = room.kind == "group"
+    group = room.space_id is not None
     title = "Missed video call" if call.media == "video" else "Missed call"
     from app.notifications import actions
 
     for uid in user_ids:
         target = await db.get(User, uid)
+        who = await _who(db, uid, caller)
         if group:
             body = f"{who} called {await conversation_name(db, room, uid)}"
         else:
@@ -227,7 +260,7 @@ async def missed(db: AsyncSession, call: Call, room: Room, user_ids: list[uuid.U
                 "call_id": str(call.id),
                 "room_id": str(room.id),
                 "media": call.media or "audio",
-                "caller": rooms_core.user_out(caller) if caller is not None else None,
+                "caller": {**rooms_core.user_out(caller), "name": who} if caller is not None else None,
                 "icon": (caller.avatar_url if caller is not None else None) or ICON,
                 # "Call back" on the Promptly Android app's notification: this
                 # person calling this conversation, for as long as the
@@ -292,15 +325,17 @@ def length_words(seconds: int) -> str:
     return f"{h} h {m} min" if m else f"{h} h"
 
 
-def line_text(call: Call, seconds: int) -> str:
+def line_text(call: Call, seconds: int, group: bool = False) -> str:
     video = call.media == "video"
     if call.ended_reason == "completed" and call.answered_at is not None:
-        return f"{'Video call' if video else 'Call'} · {length_words(seconds)}"
+        return f"{'Video call' if video else 'Call'}, {length_words(seconds)}"
+    if call.ended_reason == "ended" or group:
+        return f"{'Video call' if video else 'Call'}, nobody joined"
     return "Missed video call" if video else "Missed call"
 
 
 async def post_line(db: AsyncSession, call: Call, room: Room, parts: dict[uuid.UUID, CallParticipant]) -> RoomMessage:
-    """The call's line in the conversation, once it's over: "Call · 12 min"
+    """The call's line in the conversation, once it's over: "Call, 12 min"
     or "Missed call", with what each person's view needs in ``meta.call``
     (outcome, who started it, who joined). Read already by everyone who
     was in it; unread (so it shows) for anyone who missed it."""
@@ -323,14 +358,19 @@ async def post_line(db: AsyncSession, call: Call, room: Room, parts: dict[uuid.U
             "declined": [str(p.user_id) for p in parts.values() if p.ring == "declined" and p.user_id],
         }
     }
-    msg = RoomMessage(room_id=room.id, seq=seq, author_id=None, kind="system", body=line_text(call, seconds), meta=meta)
+    msg = RoomMessage(room_id=room.id, seq=seq, author_id=None, kind="system", body=line_text(call, seconds, room.space_id is not None and not meta["call"]["missed"]), meta=meta)
     db.add(msg)
     await db.flush()
     seen = {uuid.UUID(u) for u in joined}
+    missed = {uuid.UUID(u) for u in meta["call"]["missed"]}
+    for u in seen:
+        await rooms_core.my_state(db, room.id, u)
     for m in (await db.execute(select(RoomMember).where(RoomMember.room_id == room.id))).scalars():
-        if m.user_id in seen and m.last_read_seq < seq:
+        # A group's call that didn't ring you isn't something you missed.
+        quiet = room.space_id is not None and m.user_id not in missed and m.last_read_seq == seq - 1
+        if (m.user_id in seen or quiet) and m.last_read_seq < seq:
             m.last_read_seq = seq
         m.hidden = False
     await db.commit()
-    await rooms_core.publish(await rooms_core.member_ids(db, room), {"type": "message", "message": await rooms_core.message_out(db, msg)})
+    await rooms_core.tell(db, room, {"type": "message", "message": await rooms_core.message_out(db, msg)}, msg.seq)
     return msg

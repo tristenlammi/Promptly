@@ -23,6 +23,7 @@ Kinds can add their own endpoints under ``/k/{kind}/``.
 from __future__ import annotations
 
 import uuid
+from collections import OrderedDict, deque
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -37,6 +38,7 @@ from app.database import get_db
 from app.files.models import FileVersion, UserFile
 from app.items import body, service, shared
 from app.items.models import ItemDocument
+from app.items import parts
 from app.items.registry import all_specs, get_spec
 from app.items.spec import ActionError, ItemSpec
 
@@ -61,7 +63,17 @@ def spec_brief(spec: ItemSpec) -> dict[str, Any]:
     }
 
 
-def doc_out(row: UserFile, doc: ItemDocument, access: str, user: User) -> dict[str, Any]:
+def held(doc: ItemDocument, recent: bool) -> dict[str, Any]:
+    """The file for a page. One that asked for ``recent`` gets a long diary
+    without its older months, and which there are: ``{month: [id, days]}``.
+    It fetches those it needs (``/older``), and an id it already has is a
+    month that hasn't changed."""
+    if recent and doc.older:
+        return {"data": doc.kept, "older": parts.named(doc)}
+    return {"data": doc.data}
+
+
+def doc_out(row: UserFile, doc: ItemDocument, access: str, user: User, recent: bool = False) -> dict[str, Any]:
     spec = get_spec(doc.kind)
     return {
         "file_id": str(row.id),
@@ -71,7 +83,7 @@ def doc_out(row: UserFile, doc: ItemDocument, access: str, user: User) -> dict[s
         "folder_id": str(row.folder_id) if row.folder_id else None,
         "revision": doc.revision,
         "schema_version": doc.schema_version,
-        "data": doc.data,
+        **held(doc, recent),
         "access": access,
         "is_owner": row.user_id == user.id,
         "updated_at": doc.updated_at.isoformat() if doc.updated_at else None,
@@ -105,13 +117,13 @@ def _not_found() -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
 
 
-def _conflict(c: service.Conflict) -> JSONResponse:
+def _conflict(c: service.Conflict, recent: bool = False) -> JSONResponse:
     return JSONResponse(
         status_code=status.HTTP_409_CONFLICT,
         content={
             "detail": "This changed somewhere else — showing the latest.",
             "revision": c.doc.revision,
-            "data": c.doc.data,
+            **held(c.doc, recent),
         },
     )
 
@@ -124,8 +136,8 @@ async def store(db: AsyncSession = Depends(get_db), user: User = Depends(get_cur
     mine = await service.installed_kinds(db, user)
     off = await service.disabled_kinds(db)
     counts: dict[str, int] = {}
-    for _f, d in await service.list_items(db, user, limit=2000):
-        counts[d.kind] = counts.get(d.kind, 0) + 1
+    for _f, k in await service.kinds_of_files(db, user):
+        counts[k] = counts.get(k, 0) + 1
     out = []
     for spec in sorted(all_specs().values(), key=lambda s: s.name.lower()):
         if spec.hidden:
@@ -222,12 +234,12 @@ async def launcher(db: AsyncSession = Depends(get_db), user: User = Depends(get_
     await db.commit()
     available = await service.available_specs(db)
     mine = await service.installed_kinds(db, user)
-    files = await service.list_items(db, user, limit=2000, archives=False)
+    files = await service.kinds_of_files(db, user, archives=False)
     latest: dict[str, str] = {}
     counts: dict[str, int] = {}
-    for f, d in files:  # newest first
-        counts[d.kind] = counts.get(d.kind, 0) + 1
-        latest.setdefault(d.kind, str(f.id))
+    for f, k in files:  # newest first
+        counts[k] = counts.get(k, 0) + 1
+        latest.setdefault(k, str(f.id))
     order = [k for k in ((user.settings or {}).get(LAUNCHER_KEY) or []) if isinstance(k, str)]
     kinds = [k for k in order if k in mine and k in available]
     kinds += sorted((k for k in mine if k in available and k not in kinds), key=lambda k: available[k].name.lower())
@@ -350,18 +362,18 @@ async def my_items(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict:
-    rows = await service.list_items(db, user, kind)
+    rows = await service.kinds_of_files(db, user, kind, limit=200)
     return {
         "items": [
             {
                 "file_id": str(f.id),
-                "kind": d.kind,
+                "kind": k,
                 "title": service.title_of(f),
                 "folder_id": str(f.folder_id) if f.folder_id else None,
                 "updated_at": f.modified_at.isoformat() if f.modified_at else None,
             }
-            for f, d in rows
-            if get_spec(d.kind) is not None
+            for f, k in rows
+            if get_spec(k) is not None
         ]
     }
 
@@ -392,6 +404,7 @@ async def create(payload: CreateItem, db: AsyncSession = Depends(get_db), user: 
                 detail="You already have this app — each app has one file. Open it from Apps.",
             )
         # One app = one file: "new" opens the one there is.
+        await parts.open_months(db, e.doc)
         await db.commit()
         return JSONResponse(status_code=200, content=jsonable_encoder(doc_out(e.row, e.doc, "edit", user)))
     except service.ItemError as e:
@@ -401,9 +414,9 @@ async def create(payload: CreateItem, db: AsyncSession = Depends(get_db), user: 
 
 
 @router.get("/{file_id}")
-async def get_item(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
+async def get_item(file_id: uuid.UUID, recent: bool = False, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
     try:
-        row, doc, access = await service.load(db, user, file_id)
+        row, doc, access = await service.load(db, user, file_id, recent=recent)
     except service.ItemNotFound:
         raise _not_found()
     if doc.kind in body.BODY_KINDS and row.user_id == user.id and not body.stored(user).get(body.SEED_FLAG):
@@ -414,16 +427,31 @@ async def get_item(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user:
     if row.user_id == user.id and (spec := get_spec(doc.kind)) is not None:
         await service.follow_new_name(db, user, spec)
     await db.commit()  # an upgrade of an old file sticks
-    return with_file(doc_out(row, doc, access, user))
+    return with_file(doc_out(row, doc, access, user, recent))
+
+
+@router.get("/{file_id}/older")
+async def get_older(
+    file_id: uuid.UUID, months: str = Query(default="", max_length=4000), db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+) -> Any:
+    """Older months of a long diary (``2024-03,2024-04``; all of them when
+    none is named): ``{month: {"id", "days"}}``."""
+    try:
+        _row, doc, _access = await service.load(db, user, file_id, recent=True)
+    except service.ItemNotFound:
+        raise _not_found()
+    want = {m for m in months.split(",") if m} or None
+    await parts.open_months(db, doc, want)
+    return JSONResponse({"revision": doc.revision, "months": {r.month: {"id": str(r.id), "days": r.data} for r in doc.older if want is None or r.month in want}})
 
 
 @router.get("/{file_id}/revision")
 async def get_revision(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    # Every open page asks this every few seconds: the number, not the file.
     try:
-        _row, doc, _access = await service.load(db, user, file_id)
+        return {"revision": await service.revision_of(db, user, file_id)}
     except service.ItemNotFound:
         raise _not_found()
-    return {"revision": doc.revision}
 
 
 class SaveItem(BaseModel):
@@ -433,24 +461,42 @@ class SaveItem(BaseModel):
     data: dict[str, Any] | None = None
     patch: list[dict[str, Any]] | None = Field(default=None, max_length=20_000)
     base_revision: int
+    # The page's own name for this save. Sent again when no answer came: a save
+    # that did land isn't done twice.
+    save_id: str | None = Field(default=None, max_length=40)
+
+
+# The last few saves of each file (one server process: see CLAUDE.md).
+_SAVED: OrderedDict[uuid.UUID, deque[str]] = OrderedDict()
+
+
+def _landed(file_id: uuid.UUID, save_id: str | None) -> None:
+    if not save_id:
+        return
+    _SAVED.setdefault(file_id, deque(maxlen=20)).append(save_id)
+    _SAVED.move_to_end(file_id)
+    while len(_SAVED) > 2000:
+        _SAVED.popitem(last=False)
 
 
 @router.put("/{file_id}")
 async def save(
-    file_id: uuid.UUID, payload: SaveItem, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    file_id: uuid.UUID, payload: SaveItem, recent: bool = False, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
 ):
-    from app.items.ai import PatchError, apply_patch
+    from app.items.ai import PatchError
     from app.items.jsonpatch import diff
 
     if (payload.data is None) == (payload.patch is None):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Send data or a patch.")
     try:
-        row, doc, _access = await service.load(db, user, file_id, need="edit", lock=True)
+        row, doc, _access = await service.load(db, user, file_id, need="edit", lock=True, recent=recent and payload.patch is not None)
+        if payload.save_id and payload.save_id in _SAVED.get(file_id, ()):
+            return with_file({"revision": doc.revision, "had": True, **held(doc, recent)})
         if payload.patch is not None:
             if payload.base_revision != doc.revision:
                 raise service.Conflict(doc)
             try:
-                target = apply_patch(doc.data, payload.patch)
+                target = await parts.patched(db, doc, payload.patch)
             except (PatchError, ValueError, TypeError, IndexError, KeyError):
                 # The client's idea of the file is off: hand it the real one.
                 raise service.Conflict(doc)
@@ -460,15 +506,17 @@ async def save(
     except service.ItemNotFound:
         raise _not_found()
     except service.Conflict as c:
-        return _conflict(c)
+        return _conflict(c, recent)
     except service.ItemError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     await db.commit()
+    _landed(file_id, payload.save_id)
+    older = {"older": parts.named(doc) or {}} if recent and doc.older else {}
     if payload.patch is not None:
         # What validation changed relative to what the client has — usually
         # nothing, so the file isn't sent back.
-        return {"revision": doc.revision, "fix": diff(target, doc.data)}
-    return {"revision": doc.revision, "data": doc.data}
+        return {"revision": doc.revision, "fix": diff(parts.bare(target), parts.bare(parts.view(doc, parts.shut_in(target)))), **older}
+    return with_file({"revision": doc.revision, **held(doc, recent)})
 
 
 class RunAction(BaseModel):
@@ -480,6 +528,7 @@ async def action(
     file_id: uuid.UUID,
     name: str,
     payload: RunAction,
+    recent: bool = False,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> Any:
@@ -487,7 +536,7 @@ async def action(
     works with read access; one that writes needs edit."""
 
     try:
-        row, doc, access = await service.load(db, user, file_id, lock=True)
+        row, doc, access = await service.load(db, user, file_id, lock=True, recent=recent)
     except service.ItemNotFound:
         raise _not_found()
     spec = get_spec(doc.kind)
@@ -507,16 +556,17 @@ async def action(
     except service.ItemError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     await db.commit()
-    return with_file({"summary": out.summary, "result": out.result, "revision": doc.revision, "data": doc.data})
+    return with_file({"summary": out.summary, "result": out.result, "revision": doc.revision, **held(doc, recent)})
 
 
 @router.post("/{file_id}/undo/{version_id}")
 async def undo_turn(
     file_id: uuid.UUID,
     version_id: uuid.UUID,
+    recent: bool = False,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-) -> dict:
+) -> Any:
     """Undo one change the assistant made: what it changed goes, what was
     done since stays. (Version history's Restore puts the whole file back.)"""
     from app.items import undo
@@ -532,19 +582,22 @@ async def undo_turn(
         raise _not_found()
     except service.ItemError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    if not recent:
+        await parts.open_months(db, doc)
     await db.commit()
-    return {"revision": doc.revision, "data": doc.data}
+    return with_file({"revision": doc.revision, **held(doc, recent)})
 
 
 @router.post("/{file_id}/restore/{version_id}")
 async def restore(
     file_id: uuid.UUID,
     version_id: uuid.UUID,
+    recent: bool = False,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-) -> dict:
+) -> Any:
     try:
-        row, doc, _access = await service.load(db, user, file_id, need="edit", lock=True)
+        row, doc, _access = await service.load(db, user, file_id, need="edit", lock=True, recent=recent)
         version = await db.get(FileVersion, version_id)
         if version is None:
             raise service.ItemNotFound()
@@ -563,7 +616,7 @@ async def restore(
     except service.ItemError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     await db.commit()
-    return {"revision": doc.revision, "data": doc.data}
+    return with_file({"revision": doc.revision, **held(doc, recent)})
 
 
 class ArchiveItem(BaseModel):
@@ -574,9 +627,10 @@ class ArchiveItem(BaseModel):
 async def archive_item(
     file_id: uuid.UUID,
     payload: ArchiveItem,
+    recent: bool = False,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-) -> dict:
+) -> Any:
     """Move data older than ``before`` into a new archive file beside this one."""
     try:
         row, doc, _access = await service.load(db, user, file_id, need="edit", lock=True)
@@ -586,7 +640,7 @@ async def archive_item(
     except service.ItemError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     await db.commit()
-    return {"archive_id": str(new_row.id), "revision": doc.revision, "data": doc.data, "size_bytes": int(row.size_bytes or 0)}
+    return with_file({"archive_id": str(new_row.id), "revision": doc.revision, **held(doc, recent), "size_bytes": int(row.size_bytes or 0)})
 
 
 def mount_kind_routers(parent: APIRouter) -> None:

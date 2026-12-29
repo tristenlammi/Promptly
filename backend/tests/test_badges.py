@@ -174,8 +174,9 @@ async def test_rooms_matches_what_the_rooms_app_counts(client, db):  # noqa: F81
     dm = r.json()["id"]
     await _say(client, ann, dm, "psst")
 
+    # Bob: that he's in the group, two messages in it, and Ann's own.
     got = {u.username: (await badges(client, u))["rooms"] for u in (ann, bob, cat, dan)}
-    assert got == {ann.username: 0, bob.username: 3, cat.username: 1, dan.username: 0}
+    assert got == {ann.username: 0, bob.username: 4, cat.username: 1, dan.username: 0}
     for u in (ann, bob, cat, dan):
         b = await ok(await client.get("/api/rooms/bootstrap", headers=H(u)))
         assert got[u.username] == _app_total(b), u.username

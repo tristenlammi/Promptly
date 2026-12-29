@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Cake, CalendarClock, CalendarDays, Check, ClipboardList, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Hash, Link2, ListChecks, ListTodo, Loader2, Mail, MessageCircle, Moon, Navigation, Pill, Plane, Plus, Receipt, Snowflake, Sparkles, StickyNote, Stethoscope, Sun, Volume2, Wallet, Workflow, X, type LucideIcon } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Cake, CalendarClock, CalendarDays, Check, ClipboardList, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Link2, ListChecks, ListTodo, Loader2, Mail, MessageCircle, Moon, Navigation, Phone, Pill, Plane, Plus, Receipt, Snowflake, Sparkles, StickyNote, Stethoscope, Sun, Users, Wallet, Workflow, X, type LucideIcon } from "lucide-react";
 
 import type { TodayBooking, TodayComing, TodayData, TodayDose, TodayScheduleItem, TodayTask, TodayWeather } from "@/api/today";
 import type { BellLine } from "@/api/bell";
@@ -17,11 +17,12 @@ import { Tile } from "@/components/shared/Tile";
 import { useBellActions } from "@/hooks/useBell";
 import { itemsApi } from "@/items/api";
 import { tileHeight } from "@/items/kinds/habits/fit";
+import { Face } from "@/items/kinds/health/Face";
 import { HabitTile, toGo } from "@/items/kinds/habits/Strip";
 import { Plate } from "@/items/kinds/meals/plate/Plate";
 import { onDay } from "@/items/kinds/meals/rows";
 import { mailApi } from "@/mail/api";
-import { joinVoice } from "@/rtc/ui/uiStore";
+import { calls } from "@/rtc/call/actions";
 import { namesList } from "@/rtc/ui/words";
 import { toast } from "@/store/toastStore";
 import { useUIStore } from "@/store/uiStore";
@@ -316,19 +317,14 @@ function MedsTile({ health, room }: { health: Has<"health">; room: Room }) {
   );
 }
 
-const MOODS: [number, string, string][] = [
-  [1, "😞", "Very low"],
-  [2, "🙁", "Low"],
-  [3, "😐", "Okay"],
-  [4, "🙂", "Good"],
-  [5, "😄", "Great"],
-];
+const MOODS = ["Very low", "Low", "Okay", "Good", "Great"];
 
 function HealthTile({ health, today, hideWater, room }: { health: Has<"health">; today: string; hideWater: boolean; room: Room }) {
   const { busy, run } = useRun();
   const [weight, setWeight] = useState("");
   const log = (metric: string, value: number, done: string) => run(metric, () => itemsApi.action(health.file_id, "log_metrics", { readings: [{ metric, value }] }), done);
   const mood = health.numbers.find((n) => n.metric === "mood");
+  const feel = Math.round(parseFloat(mood?.value ?? "") || 0);
   const goals = health.goals.filter((g) => !(hideWater && g.metric === "water"));
   // A number with a daily goal shows how far along it is instead.
   const withGoal = new Set(health.goals.map((g) => g.metric));
@@ -336,7 +332,7 @@ function HealthTile({ health, today, hideWater, room }: { health: Has<"health">;
   const next = health.appointments[0];
   const more = room.w > 1;
   return (
-    <Tile mark={<AppMark app="health" />} title="Body & Health" to={health.url}>
+    <Tile mark={<AppMark app="health" />} title="Health" to={health.url}>
       <div className={more ? "grid grid-cols-2 gap-x-7" : "flex min-h-0 flex-1 flex-col"}>
         <div className={more ? undefined : "flex min-h-0 flex-1 flex-col"}>
           <form
@@ -349,7 +345,7 @@ function HealthTile({ health, today, hideWater, room }: { health: Has<"health">;
           >
             <span className="min-w-0 flex-1">
               <span className="tl-num block truncate">{health.weight ?? "–"}</span>
-              <span className="tl-second">{health.weight_change ? `${health.weight_change} in 30 days` : health.weight_day ? `Weight, ${dayName(health.weight_day, today).toLowerCase()}` : "Weight"}</span>
+              <span className="tl-second">{health.weight_change ? `${health.weight_change} in 30 days` : health.weight_day ? `Weight, ${dayName(health.weight_day, today).replace(/^(Today|Yesterday)/, (d) => d.toLowerCase())}` : "Weight"}</span>
             </span>
             <input value={weight} onChange={(e) => setWeight(e.target.value)} inputMode="decimal" aria-label={`Log weight in ${health.weight_unit}`} placeholder={health.weight_unit} className="ui-field !w-[58px]" />
             <Button size="sm" type="submit" disabled={!!busy || !weight} className="mb-px">
@@ -359,11 +355,11 @@ function HealthTile({ health, today, hideWater, room }: { health: Has<"health">;
           <Sparkline values={health.weight_series} label="Weight over the last 30 days" className={more || room.phone ? "mt-3" : "mt-3 !h-auto min-h-7 max-h-20 flex-1"} />
           {mood && (
             <div className="mt-3">
-              <p className="tl-second">{mood.value ? `Mood today: ${mood.value}` : "How are you feeling?"}</p>
+              <p className="tl-second">{MOODS[feel - 1] ? `Mood today: ${MOODS[feel - 1].toLowerCase()}` : "How are you feeling?"}</p>
               <div className="-mx-1.5 flex justify-between">
-                {MOODS.map(([v, face, name]) => (
-                  <button key={v} type="button" disabled={!!busy} aria-label={name} title={name} onClick={() => void log("mood", v, "Mood logged")} className="ui-reach grid h-9 w-9 place-items-center rounded-[10px] text-xl transition hover:bg-[var(--hover)] active:scale-90">
-                    {face}
+                {MOODS.map((name, i) => (
+                  <button key={name} type="button" disabled={!!busy} aria-label={name} aria-pressed={feel === i + 1} title={name} onClick={() => void log("mood", i + 1, "Mood logged")} className="ui-reach grid h-9 w-9 place-items-center rounded-[10px] text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] active:scale-90 aria-pressed:bg-[var(--highlight-soft)] aria-pressed:text-[var(--text)]">
+                    <Face value={i + 1} size={26} />
                   </button>
                 ))}
               </div>
@@ -580,25 +576,24 @@ function CardsTile({ s }: { s: Has<"study"> }) {
 
 function LearnTile({ l }: { l: Has<"learn"> }) {
   const due = l.due_count ?? 0;
-  const url = l.subject_id ? `/study/${l.subject_id}` : "/study";
-  const next = l.status === "placement" ? "Your course is ready to start" : l.next_concept ? `Next: ${l.next_concept.title}` : l.next_capstone ? (l.next_capstone.scope === "final" ? "Next: the final task" : `Next: a task on ${l.next_capstone.title}`) : l.progress ? `${l.progress.done} of ${l.progress.total} ideas learned` : "";
+  const next = l.next_concept?.title ?? (l.next_capstone ? (l.next_capstone.scope === "final" ? "Everything together" : l.next_capstone.title) : "");
+  // The questions that came back are the first minute of the next lesson; on their own only when there is no lesson.
+  const go = l.subject_id && next ? `/study/${l.subject_id}/continue` : due > 0 ? "/study/review" : null;
   return (
     <Tile
       mark={<AppMark app="study" />}
       title="Study"
-      aside={l.progress ? `${l.progress.percent}%` : undefined}
-      to={url}
-      foot={due ? undefined : next}
+      to="/study"
+      foot={next && l.title ? l.title : undefined}
       actions={
-        due > 0 ? (
-          <Link to="/study/review" state={{ from: "/today" }} className="ui-btn" data-variant="secondary" data-size="sm">
-            {due === 1 ? "Go over 1 idea" : `Go over ${due} ideas`}
+        go ? (
+          <Link to={go} state={{ from: "/today" }} className="ui-btn" data-variant="secondary" data-size="sm">
+            Start
           </Link>
         ) : undefined
       }
     >
-      <p className="tl-say truncate">{l.title ?? "Time to go over a few things"}</p>
-      {l.progress && <ProgressBar value={l.progress.percent / 100} className="mt-2.5" label={`${l.title}: ${l.progress.done} of ${l.progress.total} ideas learned`} />}
+      <p className="tl-say truncate">{next || (due ? (due === 1 ? "One quick question" : `${due} quick questions`) : l.title)}</p>
     </Tile>
   );
 }
@@ -633,7 +628,7 @@ function RoomsTile({ rooms: r, room }: { rooms: Has<"rooms">; room: Room }) {
     <Tile mark={<AppMark app="rooms" />} title="Rooms" to={r.url}>
       <Lines two={room.w > 1}>
         {shown.map((x) => (
-          <Line key={x.id} to={x.url} icon={x.dm ? MessageCircle : Hash} title={x.name} second={x.dm ? undefined : x.where || undefined} count={x.unread} />
+          <Line key={x.id} to={x.url} icon={x.dm ? MessageCircle : Users} title={x.name} second={x.dm ? undefined : x.where || undefined} count={x.unread} />
         ))}
       </Lines>
       <More n={more} to={r.url} />
@@ -642,13 +637,12 @@ function RoomsTile({ rooms: r, room }: { rooms: Has<"rooms">; room: Room }) {
 }
 
 function VoiceTile({ v }: { v: Has<"voice"> }) {
-  const navigate = useNavigate();
   return (
-    <Tile mark={<Mark icon={Volume2} colour="#5B62E0" size={22} />} title="Talking now" to="/rooms/">
+    <Tile mark={<Mark icon={Phone} colour="#5B62E0" size={22} />} title="On a call now" to="/rooms/">
       {v.channels.slice(0, 5).map((c) => (
         <div key={c.room_id} className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
-            <Line to={c.url} title={c.name} strong second={`${namesList(c.people, 2)}, ${c.space}`} />
+            <Line to={c.url} title={c.name} strong second={namesList(c.people, 2)} />
           </div>
           {c.here || v.in_voice === c.room_id ? (
             <span className="tl-end">You're here</span>
@@ -658,8 +652,7 @@ function VoiceTile({ v }: { v: Has<"voice"> }) {
               variant="primary"
               aria-label={`Join ${c.name}`}
               onClick={() => {
-                navigate(c.url);
-                void joinVoice(c.room_id);
+                void calls.answer(c.call_id, { video: false, roomId: c.room_id });
               }}
             >
               Join
@@ -991,7 +984,7 @@ export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean, at
     glance: glance.length ? { w: glance.length > 5 ? 2 : 1, h: listRows(glance.length), full: true, body: (r) => <GlanceTile numbers={glance} room={r} /> } : undefined,
     weather: data.weather ? { w: 1, h: 2, body: () => <WeatherTile w={data.weather!} /> } : undefined,
     events: calendar ? { w: 2, h: rows(calendarPx), full: true, to: s.events?.url ?? "/calendar", body: (r) => <CalendarTile data={data} withNext={!hidden.has("events")} room={r} /> } : undefined,
-    // Joining a voice channel from a page nobody sees any more would be a surprise.
+    // Joining a call from a page nobody sees any more would be a surprise.
     voice: !start && s.voice?.channels.length ? { w: 1, h: listRows(s.voice.channels.length, 46), full: true, to: "/rooms", body: () => <VoiceTile v={s.voice!} /> } : undefined,
     tasks: s.tasks ? { w: 1, h: due > 2 ? listRows(Math.min(due, 6), 44, 42) : 2, full: due > 3, to: s.tasks.url, body: (r) => <TasksTile tasks={s.tasks!} room={r} /> } : undefined,
     rooms: s.rooms ? { w: 1, h: listRows(Math.min(s.rooms.rooms.length, 6), 44), full: s.rooms.rooms.length > 1, to: s.rooms.rooms.length === 1 ? s.rooms.rooms[0].url : s.rooms.url, body: (r) => <RoomsTile rooms={s.rooms!} room={r} /> } : undefined,

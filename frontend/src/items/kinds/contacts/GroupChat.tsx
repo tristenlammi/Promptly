@@ -85,7 +85,7 @@ export function GroupChat({ title, people, users, open, onClose }: { title: stri
             ))}
           </div>
         )}
-        {tooMany && <p>{here.length} people are on Promptly. One chat holds {MOST}, so choose fewer, or make a room in Rooms.</p>}
+        {tooMany && <p>{here.length} people are on Promptly. One chat holds {MOST}, so choose fewer, or start a group in Rooms.</p>}
         {!here.length && !mail.length && <p className="ct-small">Nobody in {title} is on Promptly or has an email address here yet.</p>}
         {mail.length > 0 && (
           <p className="ct-small">

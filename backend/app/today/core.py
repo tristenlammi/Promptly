@@ -400,7 +400,7 @@ async def _primary(db: AsyncSession, user: User, kind: str, out: dict[str, Any] 
     from app.items import service
 
     try:
-        found = await service.primary_file(db, user, kind)
+        found = await service.primary_file(db, user, kind, recent=True)  # Today is about now
     except Exception:  # noqa: BLE001
         await trouble(db, user, out, kind)
         return None
@@ -415,61 +415,25 @@ async def _primary(db: AsyncSession, user: User, kind: str, out: dict[str, Any] 
 
 
 async def rooms_unread(db: AsyncSession, user: User, limit: int = 8) -> dict | None:
-    """Rooms with unread messages — names and counts only, never what was
-    said. Muted rooms (and spaces) and hidden DMs are left out, the same
-    rule as the app badge."""
-    from app.rooms.models import Room, RoomMember, RoomSpace, RoomSpaceMember
+    """Chats with unread messages — names and counts only, never what was
+    said. Muted and hidden ones are left out: the same rule as the app badge
+    (``rooms.core.unread_rooms``), a mute "for an hour" included."""
+    from app.rooms import core as rooms_core
+    from app.rooms import names
 
-    levels = {
-        sm.space_id: sm.notify
-        for sm in (await db.execute(select(RoomSpaceMember).where(RoomSpaceMember.user_id == user.id))).scalars()
-    }
-    states = {m.room_id: m for m in (await db.execute(select(RoomMember).where(RoomMember.user_id == user.id))).scalars()}
-    dm_ids = [rid for rid, m in states.items() if not m.hidden]
-    if not levels and not dm_ids:
+    if not await rooms_core.visible_room_ids(db, user.id):
         return None
-    q = select(Room).where(Room.space_id.in_(list(levels)) | (Room.space_id.is_(None) & Room.id.in_(dm_ids)))
-    hits: list[tuple[Room, int]] = []
-    for r in (await db.execute(q)).scalars():
-        st = states.get(r.id)
-        level = (st.notify if st and st.notify else None) or (levels.get(r.space_id) if r.space_id else None) or "all"
-        if level == "none":
-            continue
-        n = max(0, r.last_seq - (st.last_read_seq if st else 0))
-        if n:
-            hits.append((r, n))
+    hits = [(r, n) for r, _level, n in await rooms_core.unread_rooms(db, user.id)]
     if not hits:
         return {"total": 0, "rooms": [], "url": "/rooms"}
     hits.sort(key=lambda x: x[0].last_message_at or datetime.min.replace(tzinfo=UTC), reverse=True)
     shown = hits[:limit]
-    space_ids = {r.space_id for r, _ in shown if r.space_id}
-    spaces = (
-        {s.id: s.name for s in (await db.execute(select(RoomSpace).where(RoomSpace.id.in_(space_ids)))).scalars()}
-        if space_ids
-        else {}
-    )
-    # DMs and unnamed groups are named for the other people in them.
-    nameless = [r.id for r, _ in shown if r.space_id is None]
-    others: dict[uuid.UUID, list[str]] = {}
-    if nameless:
-        rows = (
-            await db.execute(
-                select(RoomMember.room_id, User.username)
-                .join(User, User.id == RoomMember.user_id)
-                .where(RoomMember.room_id.in_(nameless), RoomMember.user_id != user.id)
-            )
-        ).all()
-        for rid, uname in rows:
-            others.setdefault(rid, []).append(uname)
+    called = await names.labels(db, user, [r for r, _ in shown])
     out = []
     for r, n in shown:
-        if r.space_id:
-            name, where = r.name or "Room", spaces.get(r.space_id, "")
-        else:
-            people = sorted(others.get(r.id, []))
-            name = r.name or (", ".join(people[:3]) + (f" +{len(people) - 3}" if len(people) > 3 else "")) or "Direct message"
-            where = "Direct message" if r.kind == "dm" else "Group"
-        out.append({"id": str(r.id), "name": name, "where": where, "dm": r.space_id is None, "unread": n, "url": f"/rooms/r/{r.id}"})
+        lab = called[r.id]
+        where = "Direct message" if r.space_id is None else lab.group if lab.topic else "Group"
+        out.append({"id": str(r.id), "name": lab.topic or lab.name, "where": where, "dm": r.space_id is None, "unread": n, "url": f"/rooms/r/{r.id}"})
     return {"total": sum(n for _, n in hits), "rooms": out, "url": "/rooms"}
 
 

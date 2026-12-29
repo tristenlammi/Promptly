@@ -217,7 +217,7 @@ _GRACE = timedelta(minutes=10)
 
 
 async def send_room_due(db: AsyncSession, now: datetime | None = None) -> int:
-    """Post "Starting in 1 hour · 3 going" in each room an event was planned
+    """Post "Dinner, starting in 1 hour, 3 going" in each room an event was planned
     in or shared to, once per occurrence (``cal_room_reminders_sent``
     claims it). Posted as the person who shared it — and not at all when
     they've left the room."""
@@ -266,7 +266,8 @@ async def send_room_due(db: AsyncSession, now: datetime | None = None) -> int:
             ).scalar_one()
             going += 1 if ev.created_by else 0  # the organiser
             when = notify.when_text(start, start + (ev.end_at - ev.start_at), ev.all_day, ev.tz)
-            body = f"⏰ {ev.title} · {room_lead(minutes, ev.all_day)} ({when})" + (f" · {going} going" if going else "")
+            lead = room_lead(minutes, ev.all_day)
+            body = f"{ev.title}, {lead[:1].lower()}{lead[1:]} ({when})" + (f", {going} going" if going else "")
             msg = await rooms_service.post_message(db, room, poster, body)
             # Plain text, not a second card; never an @mention.
             msg.mentions = []

@@ -1,4 +1,4 @@
-"""About you, once: the body details and weigh-ins that Body & Health
+"""About you, once: the body details and weigh-ins that Health
 (``health``), Macros (``meals``) and Workout (``workout``) all ask for.
 
 * **Profile** — sex, date of birth (or just the birth year), height and the
@@ -151,6 +151,10 @@ def apply_weights(kind: str, data: dict, upserts: dict[str, float], deletes: set
         readings = list(data.get("readings") or [])
         kept = [r for r in readings if not (r.get("metric") == "weight" and (r.get("at") or "")[:10] in deletes)]
         changed = len(kept) != len(readings)
+        # One a scale sent stays out when the scale sends it again.
+        gone = [r["id"] for r in readings if r.get("src") and r.get("metric") == "weight" and (r.get("at") or "")[:10] in deletes]
+        if gone:
+            data["gone"] = [*(data.get("gone") or []), *gone]
         ids = {r.get("id") for r in kept}
         for d, kg in upserts.items():
             same_day = [r for r in kept if r.get("metric") == "weight" and (r.get("at") or "")[:10] == d]
@@ -158,6 +162,7 @@ def apply_weights(kind: str, data: dict, upserts: dict[str, float], deletes: set
                 last = max(same_day, key=lambda r: r.get("at") or "")
                 if last.get("value") is None or round(float(last["value"]), 2) != kg:
                     last["value"] = kg
+                    last["src"], last["rev"] = "", 0  # theirs from now on
                     changed = True
                 continue
             at = datetime.combine(date.fromisoformat(d), time(8, 0), tzinfo=tz).isoformat(timespec="seconds")
@@ -212,7 +217,7 @@ async def _own_files(db: AsyncSession, user: User, skip: uuid.UUID | None = None
 
     out = []
     for kind in BODY_KINDS:
-        found = await primary_file(db, user, kind)
+        found = await primary_file(db, user, kind, recent=True)  # nothing here is about the days
         if found is not None and found[0].id != skip:
             out.append(found)
     return out
@@ -242,7 +247,7 @@ async def after_save(db: AsyncSession, user: User | None, row, kind: str, before
     owner = user if user is not None and user.id == row.user_id else None
     if owner is None:
         return
-    from app.items.service import zone_for
+    from app.items.service import copy_of, zone_for
 
     if not stored(owner).get(SEED_FLAG):
         await seed(db, owner)
@@ -263,7 +268,7 @@ async def after_save(db: AsyncSession, user: User | None, row, kind: str, before
         return
     tz = zone_for(owner)
     for other_row, other_doc in await _own_files(db, owner, skip=row.id):
-        data = copy.deepcopy(other_doc.data or {})
+        data = copy_of(other_doc.data or {})
         touched = apply_profile(other_doc.kind, data, body)
         touched = apply_weights(other_doc.kind, data, upserts, deletes, tz) or touched
         if touched:
@@ -275,7 +280,7 @@ async def seed(db: AsyncSession, user: User) -> None:
     shared copy (most recently changed file wins each detail; weigh-ins are
     combined, the most recently changed file winning a day), then write the
     result back into all three."""
-    from app.items.service import zone_for
+    from app.items.service import copy_of, zone_for
 
     files = await _own_files(db, user)
     oldest_first = sorted(files, key=lambda fd: fd[0].modified_at or datetime.min.replace(tzinfo=timezone.utc))
@@ -288,7 +293,7 @@ async def seed(db: AsyncSession, user: User) -> None:
     _store(user, body)
     tz = zone_for(user)
     for row, doc in files:
-        data = copy.deepcopy(doc.data or {})
+        data = copy_of(doc.data or {})
         touched = apply_profile(doc.kind, data, body)
         touched = apply_weights(doc.kind, data, dict(weights), set(), tz) or touched
         if touched:
@@ -299,7 +304,7 @@ async def prefill(db: AsyncSession, user: User, kind: str, data: dict) -> dict:
     """A brand-new app file starts with what the person's other apps know."""
     if kind not in BODY_KINDS:
         return data
-    from app.items.service import zone_for
+    from app.items.service import copy_of, zone_for
 
     if not stored(user).get(SEED_FLAG):
         await seed(db, user)
@@ -309,19 +314,39 @@ async def prefill(db: AsyncSession, user: User, kind: str, data: dict) -> dict:
     data = copy.deepcopy(data)
     apply_profile(kind, data, stored(user))
     apply_weights(kind, data, weights, set(), zone_for(user))
+    if kind == "meals":
+        await _water_along(db, user, data)
     return data
+
+
+async def _water_along(db: AsyncSession, user: User, macros: dict) -> None:
+    """Their first Macros takes the water over that Health kept till now."""
+    from app.items.kinds.health.water import move
+    from app.items.service import primary_file
+
+    if await primary_file(db, user, "meals") is not None:
+        return
+    found = await primary_file(db, user, "health")
+    if found is None:
+        return
+    row, doc = found
+    data = copy.deepcopy(doc.data or {})
+    if move(data, macros):
+        await _write(db, user, row, doc, data)
 
 
 async def update_profile(db: AsyncSession, user: User, changes: dict[str, Any]) -> dict[str, Any]:
     """Settings, You: change the shared details and write them into
     all three apps."""
+    from app.items.service import copy_of
+
     if not stored(user).get(SEED_FLAG):
         await seed(db, user)
     body = stored(user)
     if merge_profile(body, changes):
         _store(user, body)
         for row, doc in await _own_files(db, user):
-            data = copy.deepcopy(doc.data or {})
+            data = copy_of(doc.data or {})
             if apply_profile(doc.kind, data, body):
                 await _write(db, user, row, doc, data)
     return public(user)

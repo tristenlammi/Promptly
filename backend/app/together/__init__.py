@@ -9,5 +9,5 @@ person page. What the viewer adds becomes an ordinary link
 (``together_no``).
 
 Left out on purpose: Rooms and Porch (never read here), Journal and
-Body & Health (not gathered; a link someone made by hand still shows).
+Health (not gathered; a link someone made by hand still shows).
 """

@@ -15,7 +15,7 @@ export function clock(seconds: number): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
 
-/** 45 sec, 12 min, 1 h 5 min (as the server's "Call · 12 min"). */
+/** 45 sec, 12 min, 1 h 5 min . */
 export function lengthWords(seconds: number): string {
   if (seconds < 60) return `${Math.max(1, Math.floor(seconds))} sec`;
   const minutes = Math.floor(seconds / 60);
@@ -41,8 +41,13 @@ export function endedWords(kind: CallEndKind, seconds: number): string {
     case "failed":
       return "Couldn't connect the call";
     default:
-      return seconds > 0 ? `Call ended · ${clock(seconds)}` : "Call ended";
+      return seconds > 0 ? `Call ended after ${clock(seconds)}` : "Call ended";
   }
+}
+
+/** What you call somebody: your name for them, else their sign-in name. */
+export function callName(u: { username: string; name?: string; short?: string } | null | undefined, short = false): string {
+  return (short && u?.short) || u?.name || u?.username || "Someone";
 }
 
 export interface CallLineWords {
@@ -61,17 +66,19 @@ export const CANT_TALK = "Can't talk right now";
  *  other person declined reads "Can't talk right now" to the caller; one
  *  that rang out reads "No answer". (A group call rings several people, so
  *  it only ever says "No answer".) */
-export function callLineWords(c: CallLineMeta, meId: string, names: Record<string, { username: string } | undefined>, group: boolean): CallLineWords {
+export function callLineWords(c: CallLineMeta, meId: string, names: Record<string, { username: string; name?: string; short?: string } | undefined>, group: boolean): CallLineWords {
   const video = c.media === "video";
   const kind = video ? "video call" : "call";
   const Kind = video ? "Video call" : "Call";
   const mine = c.started_by === meId;
-  const starter = c.started_by ? (mine ? "You" : names[c.started_by]?.username ?? "Someone") : "Someone";
+  const starter = c.started_by ? (mine ? "You" : callName(names[c.started_by], true)) : "Someone";
   const length = c.seconds > 0 ? lengthWords(c.seconds) : "";
   if (c.outcome === "completed" && c.seconds > 0) {
-    if (group) return { text: `${starter} started a ${kind} · ${length}`, missed: false, again: null };
-    return { text: `${Kind} · ${length}`, missed: false, again: null };
+    if (group) return { text: `${starter} started a ${kind}, ${length}`, missed: false, again: null };
+    return { text: `${Kind}, ${length}`, missed: false, again: null };
   }
+  // A group's call is there to join: it's only missed by whoever was rung.
+  if (group && !c.missed.includes(meId) && !c.declined.includes(meId)) return { text: `${starter} started a ${kind}, nobody joined`, missed: false, again: null };
   if (mine) {
     if (c.outcome === "cancelled") return { text: `You cancelled a ${kind}`, missed: false, again: "Call again" };
     if (c.outcome === "declined" && !group) return { text: CANT_TALK, missed: false, again: "Call again" };
@@ -85,7 +92,7 @@ export function callLineWords(c: CallLineMeta, meId: string, names: Record<strin
 export interface HistoryWords {
   /** "Missed video call", "Outgoing call", "Incoming call". */
   text: string;
-  /** "12 min", "No answer", "Cancelled", "Declined", or "". */
+  /** "12 min", "no answer", "cancelled", "nobody joined", or "": it follows the text after a comma. */
   detail: string;
   /** Red, like a phone's missed calls. */
   missed: boolean;
@@ -99,6 +106,9 @@ export function historyWords(e: Pick<CallHistoryEntry, "media" | "direction" | "
   const seconds = e.duration || e.my_seconds;
   const length = seconds > 0 ? lengthWords(seconds) : "";
   switch (e.outcome) {
+    case "cancelled":
+    case "no_answer":
+      return { text: Kind, detail: e.group ? "nobody joined" : e.outcome === "cancelled" ? "cancelled" : "no answer", missed: false };
     case "missed":
       return { text: `Missed ${kind}`, detail: "", missed: true };
     case "declined":
@@ -107,10 +117,6 @@ export function historyWords(e: Pick<CallHistoryEntry, "media" | "direction" | "
       return { text: e.direction === "outgoing" ? `Calling…` : `Incoming ${kind}`, detail: "Ringing", missed: false };
     case "live":
       return { text: `${Kind} in progress`, detail: "", missed: false };
-    case "no_answer":
-      return { text: `Outgoing ${kind}`, detail: "No answer", missed: false };
-    case "cancelled":
-      return { text: `Outgoing ${kind}`, detail: "Cancelled", missed: false };
     default:
       return { text: `${e.direction === "outgoing" ? "Outgoing" : "Incoming"} ${kind}`, detail: length, missed: false };
   }

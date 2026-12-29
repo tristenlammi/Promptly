@@ -8,7 +8,7 @@ import uuid
 
 import pytest
 
-from tests.test_rooms import H, _quiet_background, client, make_space, mk_user, people, say  # noqa: F401
+from tests.test_rooms import H, _quiet_background, client, make_space, mk_user, nobody_welcomed, people, say  # noqa: F401
 
 
 @pytest.fixture

@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from tests.test_rooms import H, client, make_space, mk_user, people, say  # noqa: F401
+from tests.test_rooms import H, client, make_space, mk_user, nobody_welcomed, people, say  # noqa: F401
 
 NATIVE_NEW = "PromptlyAndroid/1.11.0 (Android; Pixel 9; 0123456789ab)"
 NATIVE_OLD = "PromptlyAndroid/1.10.0 (Android; Pixel 7; ba9876543210)"
@@ -158,16 +158,18 @@ async def test_a_group_conversation_has_everyones(client, db, people):  # noqa: 
     assert str(ann.id) not in got
 
 
-async def test_space_rooms_show_no_receipts(client, db, people, events):  # noqa: F811
+async def test_a_group_shows_how_far_everyone_is_too(client, db, people, events):  # noqa: F811
     ann, bob, *_ = people
     _sid, room = await make_space(client, ann, bob)
     m = await say(client, ann, room, "hello all")
+    await _drain()
+    events.clear()
     r = await client.post(f"/api/rooms/rooms/{room}/delivered", headers=H(bob), json={"seq": m["seq"]})
     assert r.status_code == 204
     await client.post(f"/api/rooms/rooms/{room}/read", headers=H(bob), json={"seq": m["seq"]})
     await _drain()
-    assert "receipts" not in await _mine(client, ann, room)
-    assert not [e for _u, e in events if e["type"] == "receipt"]
+    assert (await _mine(client, ann, room))["receipts"][str(bob.id)] == {"read": m["seq"], "delivered": m["seq"]}
+    assert {u for u, e in events if e["type"] == "receipt"} == {str(ann.id)}
 
 
 async def test_someone_outside_cant_mark_or_see(client, db, people):  # noqa: F811
@@ -214,21 +216,23 @@ async def _pushed(client, monkeypatch, author, room, words="anyone?", **kw) -> s
 
 
 async def test_a_room_muted_for_a_while_is_quiet_then_comes_back(client, db, people, monkeypatch):  # noqa: F811
-    from app.rooms.models import RoomMember
+    from app.rooms.models import RoomSpaceMember
 
     ann, bob, cat, _dan = people
-    _sid, room = await make_space(client, ann, bob, cat)
+    sid, room = await make_space(client, ann, bob, cat)
     r = await client.patch(f"/api/rooms/rooms/{room}/me", headers=H(bob), json={"muted_until": _in(hours=1)})
-    assert r.status_code == 200 and r.json()["muted_until"]
+    assert r.status_code == 200
+    # A group's own chat has one bell: the group's.
+    assert (await client.get("/api/rooms/bootstrap", headers=H(bob))).json()["spaces"][0]["muted_until"]
     # Even a mention: quiet means quiet.
     assert await _pushed(client, monkeypatch, ann, room, "@everyone dinner") == {cat.id}
 
     # The hour passes: Bob's level is what it was.
-    st = await db.get(RoomMember, (uuid.UUID(room), bob.id))
+    st = await db.get(RoomSpaceMember, (uuid.UUID(sid), bob.id))
     st.muted_until = datetime.now(timezone.utc) - timedelta(seconds=1)
     await db.commit()
     assert await _pushed(client, monkeypatch, ann, room) == {bob.id, cat.id}
-    assert (await _mine(client, bob, room))["muted_until"] is None
+    assert (await client.get("/api/rooms/bootstrap", headers=H(bob))).json()["spaces"][0]["muted_until"] is None
 
 
 async def test_choosing_a_level_ends_the_mute_and_a_week_is_the_most(client, db, people):  # noqa: F811

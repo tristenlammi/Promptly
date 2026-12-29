@@ -91,7 +91,7 @@ async def test_read_on_one_device_is_read_on_all_and_can_be_put_back(client, db,
     await _say(client, ann, room, "Make it seven")
     b = await bell(client, bob)
     line = next(x for x in b["lines"] if x["app"] == "rooms")
-    assert b["unread"] == 2 and line["count"] == 2 and line["body"].endswith("Make it seven")
+    assert b["unread"] == 2 and line["count"] == 3 and line["body"].endswith("Make it seven")  # with "Ann added you"
 
 
 async def test_rooms_are_read_as_they_are_and_leave_nothing_behind(client, db):  # noqa: F811
@@ -163,15 +163,35 @@ async def test_porch_invites_are_answered_and_comments_gather_by_post(client, db
 async def test_mail_follows_the_mailbox_and_the_choice(client, db):  # noqa: F811
     ann = await mk_user(db, "ann")
     home, work = await _account(db, ann, "ann@home.example"), await _account(db, ann, "ann@work.example")
-    work.notify = False
+    work.notify_about = "none"
     await db.commit()
     await _mail(db, home, uid=1)
     await _mail(db, home, uid=2)
     await _mail(db, work, uid=1)
     b = await bell(client, ann)
-    assert len(b["lines"]) == 1 and b["lines"][0]["count"] == 2 and b["lines"][0]["url"] == "/mail"
+    assert len(b["lines"]) == 1 and b["lines"][0]["count"] == 2 and b["lines"][0]["url"] == "/mail" and b["lines"][0]["buttons"] == []
     await ok(await client.patch("/api/notifications/preferences", headers=H(ann), json={"ways": {"mail": "off"}}))
     assert (await bell(client, ann))["lines"] == []
+
+
+async def test_mail_from_people_only_with_its_buttons_and_who_waits(client, db):  # noqa: F811
+    ann = await mk_user(db, "ann")
+    home = await _account(db, ann, "ann@home.example")
+    news, bank, sam = [await _mail(db, home, uid=n) for n in (1, 2, 3)]
+    news.kind, bank.kind, sam.kind = "news", "other", "person"
+    await db.commit()
+    line, = (await bell(client, ann))["lines"]
+    assert line["url"] == f"/mail?open={home.id}/{sam.thread_key}" and [x["title"] for x in line["buttons"]] == ["Done", "Later"]
+    home.notify_about = "all"
+    await db.commit()
+    assert [x["count"] for x in (await bell(client, ann))["lines"]] == [2]
+    # Somebody waits: also when it's read, also from a mailbox that keeps quiet.
+    home.notify_about, sam.seen, sam.waiting = "none", True, True
+    await db.commit()
+    line, = (await bell(client, ann))["lines"]
+    assert line["kind"] == "waits" and not line["unread"] and line["body"].startswith("Waits for your answer")
+    # Later takes it off the list until then.
+    assert (await ok(await client.post("/api/bell/do", headers=H(ann), json={"key": line["id"], "action": "mail_later"})))["lines"] == []
 
 
 async def test_an_event_leaves_when_answered_or_over(client, db):  # noqa: F811
@@ -287,3 +307,99 @@ async def test_a_broken_app_costs_only_its_lines(client, db, monkeypatch, caplog
         b = await bell(client, ann)
     assert len(b["lines"]) == 1 and "couldn't read rooms" in caplog.text
     assert (await client.get("/api/bell")).status_code == 401
+
+
+# ------------------------------------------------------------------ groups and topics
+
+
+async def _group(client, owner, *members):  # noqa: F811
+    """A group with a topic. Returns (group, its chat, the topic)."""
+    sid, main = await _space(client, owner, *members)
+    topic = await ok(await client.post(f"/api/rooms/spaces/{sid}/rooms", headers=H(owner), json={"name": "Holidays"}), 201)
+    for u in members:
+        await client.post("/api/bell/read", headers=H(u), json={})
+        for rid in (main, topic["id"]):
+            await client.post(f"/api/rooms/rooms/{rid}/read", headers=H(u), json={"seq": 999})
+    return sid, main, topic["id"]
+
+
+async def test_a_topic_is_a_line_of_its_own_and_opens_there(client, db):  # noqa: F811
+    ann, bob = await mk_user(db, "ann"), await mk_user(db, "bob")
+    _sid, main, topic = await _group(client, ann, bob)
+    await _say(client, ann, main, "Dinner at six")
+    await _say(client, ann, topic, "The boat is booked")
+    await _say(client, ann, topic, "Bring a coat")
+    lines = {x["title"]: x for x in (await bell(client, bob))["lines"]}
+    assert set(lines) == {"Family", "Family, Holidays"}
+    assert lines["Family, Holidays"]["count"] == 2 and lines["Family, Holidays"]["url"] == f"/rooms/r/{topic}"
+    assert lines["Family"]["url"] == f"/rooms/r/{main}"
+    # Read in Rooms, on any device: that one goes, the other stays.
+    await client.post(f"/api/rooms/rooms/{topic}/read", headers=H(bob), json={"seq": 999})
+    assert titles(await bell(client, bob)) == ["Family"]
+
+
+async def test_muted_groups_and_topics_stay_quiet(client, db):  # noqa: F811
+    ann, bob = await mk_user(db, "ann"), await mk_user(db, "bob")
+    sid, main, topic = await _group(client, ann, bob)
+    await client.patch(f"/api/rooms/rooms/{topic}/me", headers=H(bob), json={"notify": "none"})
+    await _say(client, ann, main, "one")
+    await _say(client, ann, topic, "two")
+    assert titles(await bell(client, bob)) == ["Family"]
+    # The whole group for a while: its topics too, whatever they say.
+    until = (datetime.now(UTC) + timedelta(hours=8)).isoformat()
+    await client.patch(f"/api/rooms/rooms/{topic}/me", headers=H(bob), json={"notify": "all"})
+    await client.patch(f"/api/rooms/spaces/{sid}/me", headers=H(bob), json={"muted_until": until})
+    assert (await bell(client, bob))["lines"] == []
+
+
+async def test_only_those_in_a_group_hear_of_it_and_only_from_then_on(client, db):  # noqa: F811
+    ann, bob, cat, adm = [await mk_user(db, n) for n in ("ann", "bob", "cat", "adm")]
+    adm.role = "admin"
+    await db.commit()
+    sid, main, _topic = await _group(client, ann, bob)
+    await _say(client, ann, main, "Cat's present is a bike")
+    for u in (cat, adm):
+        assert (await bell(client, u))["lines"] == []
+    await ok(await client.post(f"/api/rooms/spaces/{sid}/members", headers=H(ann), json={"user_ids": [str(cat.id)]}))
+    b = await bell(client, cat)
+    assert "present" not in str(b)
+    assert [(x["title"], x["body"]) for x in b["lines"]] == [("Family", f"{ann.username} added you")]
+    # Out of it: nothing of it is left there.
+    await _say(client, ann, main, "Welcome")
+    assert "Welcome" in str(await bell(client, cat))
+    await client.delete(f"/api/rooms/spaces/{sid}/members/{cat.id}", headers=H(ann))
+    assert (await bell(client, cat))["lines"] == []
+
+
+async def test_names_in_the_bell_are_the_readers_own(client, db, monkeypatch):  # noqa: F811
+    from app.rooms import names
+
+    ann, bob, cat = [await mk_user(db, n) for n in ("ann", "bob", "cat")]
+    _sid, main, _topic = await _group(client, ann, bob, cat)
+
+    async def known(_db, viewer):
+        return {ann.id: names.Name("Aunt Ann", "Ann")} if viewer.id == bob.id else {}
+
+    monkeypatch.setattr(names, "known", known)
+    await _say(client, ann, main, "Hello")
+    assert (await bell(client, bob))["lines"][0]["body"] == "Aunt Ann: Hello"
+    assert (await bell(client, cat))["lines"][0]["body"] == f"{ann.username}: Hello"
+
+
+async def test_a_missed_call_in_a_group_says_which_one(client, db, monkeypatch):  # noqa: F811
+    from app.calls import access
+    from app.calls.models import Call, CallParticipant
+
+    async def on(*_a, **_k):
+        return True
+
+    monkeypatch.setattr(access, "voice_allowed", on)
+    ann, bob = await mk_user(db, "ann"), await mk_user(db, "bob")
+    _sid, main, _topic = await _group(client, ann, bob)
+    call = Call(kind="dm", room_id=uuid.UUID(main), lk_room=f"c-{uuid.uuid4().hex[:12]}", started_by=ann.id, ended_at=datetime.now(UTC))
+    db.add(call)
+    await db.flush()
+    db.add(CallParticipant(call_id=call.id, identity=f"u:{bob.id}", user_id=bob.id, ring="missed"))
+    await db.commit()
+    line = (await bell(client, bob))["lines"][0]
+    assert line["body"] == "Missed call in Family" and line["url"] == f"/rooms/calls/{call.id}" and line["call"]["room_id"] == main

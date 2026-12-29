@@ -160,8 +160,9 @@ async def _events(db: AsyncSession, viewer: User, target: User) -> list[dict]:
 
 
 async def _rooms(db: AsyncSession, viewer: User, target: User) -> tuple[str | None, list[dict]]:
-    """Your 1:1 conversation with them, and the other rooms you're both in
+    """Your 1:1 conversation with them, and the groups you're both in
     (names only — never what was said)."""
+    from app.rooms import names
     from app.rooms.core import visible_room_ids
     from app.rooms.models import Room, RoomMember, RoomSpace
 
@@ -173,21 +174,11 @@ async def _rooms(db: AsyncSession, viewer: User, target: User) -> tuple[str | No
     both = (set(await visible_room_ids(db, viewer.id)) & set(await visible_room_ids(db, target.id))) - ({dm} if dm else set())
     out: list[dict] = []
     if both:
-        rows = (
-            await db.execute(
-                select(Room, RoomSpace)
-                .outerjoin(RoomSpace, RoomSpace.id == Room.space_id)
-                .where(Room.id.in_(both))
-                .order_by(Room.last_message_at.desc().nulls_last())
-                .limit(MAX_ROOMS)
-            )
-        ).all()
-        for room, space in rows:
-            if room.space_id is None:
-                name = room.name or "Group chat"
-            else:
-                name = f"#{room.name}" + (f" · {space.name}" if space else "")
-            out.append({"room_id": str(room.id), "name": name, "space": space.name if space else None, "kind": room.kind})
+        rooms = list((await db.execute(select(Room).where(Room.id.in_(both), or_(Room.space_id.is_(None), Room.id.in_(select(RoomSpace.main_room_id)))).order_by(Room.last_message_at.desc().nulls_last()).limit(MAX_ROOMS))).scalars())
+        called = await names.labels(db, viewer, rooms)
+        for room in rooms:
+            lab = called[room.id]
+            out.append({"room_id": str(room.id), "name": lab.name, "space": lab.group, "kind": "group"})
     return (str(dm) if dm else None), out
 
 

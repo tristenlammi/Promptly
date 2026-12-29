@@ -116,7 +116,7 @@ function SavedTab({ onPick, searchOn }: { onPick: (g: SavedGif) => void; searchO
         <Bookmark className="h-6 w-6 text-[var(--text-muted)]" aria-hidden />
         <p className="text-sm font-medium text-[var(--text)]">No saved GIFs yet</p>
         <p className="text-xs text-[var(--text-muted)]">
-          Paste or attach a GIF to send it. To keep one for later, {searchOn ? "tap the bookmark on it here or in a conversation." : "tap the bookmark on it in a conversation."}
+          Paste or attach a GIF to send it. To keep one for later, {searchOn ? "tap the bookmark on it here, or hold it in a chat." : "hold it in a chat."}
         </p>
       </div>
     );

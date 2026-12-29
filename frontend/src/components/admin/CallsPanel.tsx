@@ -79,8 +79,8 @@ function VoiceSettings({ data, onChange }: { data: CallsAdminSettings; onChange:
   return (
     <>
       {!data.configured && <Watch title="Calls aren't set up on this server yet">The list below says what to do. Until then they can't be turned on.</Watch>}
-      <Rows hint="Calls and voice rooms go through this server. Nothing said is recorded, and AI never hears it.">
-        <Switch at="calls-on" title="Voice is on" detail="Off, voice rooms and call buttons are hidden everywhere. Nothing is deleted." checked={data.enabled} disabled={!data.configured && !data.enabled} onChange={(enabled) => onChange({ enabled })} />
+      <Rows hint="Calls go through this server. Nothing said is recorded, and AI never hears it.">
+        <Switch at="calls-on" title="People can call each other" detail="Off, the call buttons are gone everywhere. Nothing is deleted." checked={data.enabled} disabled={!data.configured && !data.enabled} onChange={(enabled) => onChange({ enabled })} />
         <WhoMay
           at="calls-who"
           everyone={data.group_ids === null}
@@ -103,8 +103,7 @@ function VoiceSettings({ data, onChange }: { data: CallsAdminSettings; onChange:
           </Pick>
           <Words
             at="calls-people"
-            title="Most people in one voice room"
-            detail="A room can have a lower limit of its own."
+            title="Most people in one call"
             inputMode="numeric"
             value={String(data.max_participants)}
             onSave={(v) => {
@@ -217,7 +216,7 @@ function Usage() {
         <div className="flex flex-col gap-3">
           {!u.running && <p className="text-xs text-[var(--text-muted)]">The calls service isn't running, so there's nothing live to show.</p>}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Stat label="In voice now" value={u.people_in_voice == null ? "—" : String(u.people_in_voice)} hint={u.tests_running ? `${u.tests_running} test call${u.tests_running === 1 ? "" : "s"} running` : undefined} />
+            <Stat label="In a call now" value={u.people_in_voice == null ? "—" : String(u.people_in_voice)} hint={u.tests_running ? `${u.tests_running} test call${u.tests_running === 1 ? "" : "s"} running` : undefined} />
             <Stat label="Channels in use" value={u.channels_in_use == null ? "—" : String(u.channels_in_use)} />
             <Stat label="Upload right now" value={upload} hint={u.running && !u.metrics_available ? "The calls service's metrics port isn't reachable" : undefined} />
             <Stat label="Last 30 days" value={`${u.minutes_30d.toLocaleString()} min`} hint="Time people spent in voice" />

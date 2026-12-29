@@ -7,13 +7,15 @@ import { useQuery } from "@tanstack/react-query";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { roomsApi, type Bootstrap, type RoomUser } from "@/api/rooms";
-import { BOOTSTRAP_KEY, dmTitle } from "@/rooms/cache";
+import { BOOTSTRAP_KEY } from "@/rooms/cache";
+import { chatOf } from "@/rooms/chats";
 import { UserAvatar } from "@/rooms/components/ui";
 import { useAuthStore } from "@/store/authStore";
 import { cn } from "@/utils/cn";
 
 import { SPEAKING } from "../../ui/bits";
 import { useCallStore } from "../store";
+import { callName } from "../words";
 
 /** Answer / Join green, dark enough for white text (5:1). */
 export const CALL_GREEN = "#15803d";
@@ -36,11 +38,11 @@ export function personOf(users: Record<string, RoomUser>, id: string | null | un
 
 /** "Bob", or a group's name ("Lads", or "Bob, Cara"). */
 export function callTitle(b: Bootstrap | undefined, users: Record<string, RoomUser>, roomId: string | null, peerIds: string[]): string {
-  const room = b && roomId ? b.dms.find((r) => r.id === roomId) : undefined;
-  if (room) return dmTitle(b, room);
+  const chat = b && roomId ? chatOf(b, roomId) : null;
+  if (chat) return chat.title;
   const me = useAuthStore.getState().user?.id;
   const ids = [...new Set(peerIds)].filter((id) => id !== me);
-  const names = ids.map((id) => users[id]?.username).filter(Boolean) as string[];
+  const names = ids.filter((id) => users[id]).map((id) => callName(users[id], ids.length > 1));
   return names.length ? names.join(", ") : "Call";
 }
 

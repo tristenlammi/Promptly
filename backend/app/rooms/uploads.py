@@ -40,7 +40,7 @@ from app.config import get_settings
 from app.files.storage import absolute_path
 
 from . import core, service
-from .models import Room, RoomAttachment, RoomMember, RoomMessage, RoomSpace
+from .models import Room, RoomAttachment, RoomMessage
 
 MAX_BYTES = 1024**3
 DIRECT_MAX_BYTES = 50 * 1024 * 1024
@@ -196,36 +196,6 @@ def _mine(user_id: uuid.UUID):
     )
 
 
-async def _room_labels(db: AsyncSession, user: User, room_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
-    """What to call each room in the list: "space · room", or who a
-    conversation is with."""
-    if not room_ids:
-        return {}
-    rooms = list((await db.execute(select(Room).where(Room.id.in_(room_ids)))).scalars())
-    space_ids = {r.space_id for r in rooms if r.space_id}
-    spaces = {s.id: s.name for s in (await db.execute(select(RoomSpace).where(RoomSpace.id.in_(space_ids)))).scalars()} if space_ids else {}
-    dm_ids = [r.id for r in rooms if r.space_id is None]
-    with_whom: dict[uuid.UUID, list[str]] = {}
-    if dm_ids:
-        rows = await db.execute(
-            select(RoomMember.room_id, User.username)
-            .join(User, User.id == RoomMember.user_id)
-            .where(RoomMember.room_id.in_(dm_ids), RoomMember.user_id != user.id)
-            .order_by(User.username)
-        )
-        for rid, name in rows.all():
-            with_whom.setdefault(rid, []).append(name)
-    out: dict[uuid.UUID, str] = {}
-    for r in rooms:
-        if r.space_id is not None:
-            space = spaces.get(r.space_id) or ""
-            out[r.id] = f"{space} · {r.name}" if space and r.name else (r.name or space or "A room")
-        else:
-            names = with_whom.get(r.id) or []
-            out[r.id] = r.name or (", ".join(names[:4]) + ("…" if len(names) > 4 else "") if names else "A conversation")
-    return out
-
-
 async def list_mine(db: AsyncSession, user: User, *, before: datetime | None, limit: int) -> dict[str, Any]:
     base = select(RoomAttachment, RoomMessage).outerjoin(RoomMessage, RoomMessage.id == RoomAttachment.message_id).where(_mine(user.id))
     q = base
@@ -234,7 +204,10 @@ async def list_mine(db: AsyncSession, user: User, *, before: datetime | None, li
     rows = (await db.execute(q.order_by(RoomAttachment.created_at.desc(), RoomAttachment.id.desc()).limit(limit + 1))).all()
     more = len(rows) > limit
     rows = rows[:limit]
-    labels = await _room_labels(db, user, {a.room_id for a, _m in rows})
+    from . import names
+
+    rooms = {a.room_id for a, _m in rows}
+    called = await names.labels(db, user, list((await db.execute(select(Room).where(Room.id.in_(rooms)))).scalars())) if rooms else {}
     items = []
     for a, m in rows:
         voice = bool(m is not None and isinstance((m.meta or {}).get("voice"), dict) and str(m.meta["voice"].get("att")) == str(a.id))
@@ -242,7 +215,7 @@ async def list_mine(db: AsyncSession, user: User, *, before: datetime | None, li
             {
                 **core.attachment_out(a),
                 "room_id": str(a.room_id),
-                "room": labels.get(a.room_id, "A room"),
+                "room": called[a.room_id].name if a.room_id in called else "A chat",
                 "message_id": str(a.message_id) if a.message_id else None,
                 "sent": a.message_id is not None,
                 "voice": voice,

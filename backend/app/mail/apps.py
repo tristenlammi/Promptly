@@ -21,7 +21,7 @@ ANSWERS = {"going": "accepted", "maybe": "said maybe to", "declined": "declined"
 
 
 def queue(db: AsyncSession, account: MailAccount, user: User, message: Any, recipients: list[str], send_at: datetime) -> MailOutbox:
-    item = MailOutbox(account_id=account.id, user_id=user.id, raw=message.as_bytes().decode("utf-8", "surrogateescape"), recipients=recipients, send_at=send_at)
+    item = MailOutbox(account_id=account.id, user_id=user.id, raw=message.as_bytes().decode("utf-8", "surrogateescape"), recipients=recipients, send_at=send_at, subject=str(message.get("Subject", ""))[:300], filed=False)
     db.add(item)
     return item
 
@@ -65,7 +65,7 @@ async def answer_invite(db: AsyncSession, user: User, account: MailAccount, mess
             files=[compose.File("invite.ics", "text/calendar", calendar.encode(), {"method": "REPLY"})],
         ))
         queue(db, account, user, sent, [organiser_addr], datetime.now(timezone.utc))
-    await db.execute(text("UPDATE mail_messages SET needs_reply = false WHERE account_id = :a AND thread_key = :k"), {"a": account.id, "k": message.thread_key})
+    await db.execute(text("UPDATE mail_messages SET needs_reply = false, waiting = false WHERE account_id = :a AND thread_key = :k"), {"a": account.id, "k": message.thread_key})
     await db.commit()
     return await invite_state(db, user, invite["uid"]) | {"told_organiser": told}
 
@@ -211,59 +211,49 @@ async def people_matching(db: AsyncSession, user: User, typed: str) -> list[dict
 
 
 async def inbox_unread(db: AsyncSession, accounts: list[uuid.UUID]) -> int:
-    """Unread conversations in the Inbox across these accounts (snoozed and
-    labelled ones are out of the Inbox): Today's number and the sidebar's
-    Mail badge."""
-    from .router import _NOT_SNOOZED_M
+    """Unread conversations in the Inbox across these accounts, without what's folded
+    away: Today's number and the sidebar's Mail badge."""
+    from . import lists
 
-    if not accounts:
-        return 0
-    return int(await db.scalar(text(
-        f"SELECT count(DISTINCT (m.account_id, m.thread_key)) FROM mail_messages m JOIN mail_folders f ON f.id = m.folder_id "
-        f"WHERE m.account_id = ANY(:accounts) AND f.role = 'inbox' AND NOT m.seen AND {_NOT_SNOOZED_M}"
-    ), {"accounts": accounts}) or 0)
+    return await lists.unread(db, accounts)
 
 
 async def today_section(db: AsyncSession, user: User) -> dict[str, Any] | None:
-    from .router import _NEEDS_REPLY, _NOT_SNOOZED_M, _my_account_ids
+    from . import lists, sorting
+    from .router import _my_account_ids
 
     accounts = await _my_account_ids(db, user)
     if not accounts:
         return None
     unread = await inbox_unread(db, accounts)
-    waiting = (await db.execute(text(
-        f"SELECT DISTINCT ON (m.account_id, m.thread_key) m.account_id, m.thread_key, m.subject, m.from_name, m.from_addr, m.summary, m.sent_at "
-        f"FROM mail_messages m JOIN mail_folders f ON f.id = m.folder_id WHERE m.account_id = ANY(:accounts) AND f.role = 'inbox' "
-        f"AND {_NEEDS_REPLY.replace('account_id', 'm.account_id', 1).replace('thread_key', 'm.thread_key', 1)} AND {_NOT_SNOOZED_M} "
-        f"ORDER BY m.account_id, m.thread_key, m.sent_at DESC"
-    ), {"accounts": accounts})).all()
-    waiting = sorted(waiting, key=lambda r: r.sent_at, reverse=True)
-    if not unread and not waiting:
+    folders = await lists.inbox_folders(db, accounts)
+    keys = await lists.waiting(db, accounts, folders) if folders else []
+    if not unread and not keys:
         return None
+    rows = await lists.rows(db, accounts, folders, keys[:4], own=await sorting.own_addresses(db, user.id))
     return {
-        "url": "/mail", "unread": int(unread), "needs_reply": len(waiting),
+        "url": "/mail", "unread": int(unread), "needs_reply": len(keys),
         "items": [
-            {"from": r.from_name or r.from_addr, "subject": r.subject or "(No subject)", "summary": r.summary, "url": f"/mail?open={r.account_id}/{r.thread_key}",
-             "addr": r.from_addr, "at": r.sent_at.isoformat()}  # for the brief: who, and since when
-            for r in waiting[:4]
+            {"from": r["from"]["name"] or r["from"]["addr"], "subject": sorting.said(r["subject"]), "summary": r["summary"], "url": f"/mail?open={r['account_id']}/{r['key']}",
+             "addr": r["from"]["addr"], "at": r["at"]}  # for the brief: who, and since when
+            for r in rows
         ],
     }
 
 
 async def quick_search(db: AsyncSession, user: User, term: str, limit: int) -> list[dict[str, str]]:
     """Exact words first, then anything AI search found, one row per conversation."""
-    from .router import _SEARCHABLE, _my_account_ids
+    from . import lists
+    from .router import _my_account_ids
 
     accounts = await _my_account_ids(db, user)
     if not accounts:
         return []
-    from app.chat.router import partial_word_query
-
-    partial = partial_word_query(term)
-    query = "(websearch_to_tsquery('simple', :q) || to_tsquery('simple', :partial))" if partial else "websearch_to_tsquery('simple', :q)"
+    query, values = lists.match(term)
     ids = list((await db.execute(text(
-        f"SELECT id FROM mail_messages WHERE account_id = ANY(:ids) AND {_SEARCHABLE} @@ {query} ORDER BY sent_at DESC LIMIT :n"
-    ), {"ids": accounts, "q": term, "n": limit * 4, **({"partial": partial} if partial else {})})).scalars())
+        f"SELECT id FROM mail_messages WHERE account_id = ANY(:ids) AND {lists.SEARCHABLE} @@ {query} "
+        "AND folder_id NOT IN (SELECT id FROM mail_folders WHERE account_id = ANY(:ids) AND role IN ('trash', 'spam')) ORDER BY sent_at DESC LIMIT :n"
+    ), {"ids": accounts, "n": limit * 4, **values})).scalars())
     ids += [i for i in await search.nearest(db, accounts, term, limit=limit) if i not in ids]
     if not ids:
         return []

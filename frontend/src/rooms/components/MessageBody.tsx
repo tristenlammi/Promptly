@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { addressPattern } from "@/lib/addresses";
 
 import { markCustomEmoji, useCustomEmoji } from "../customEmoji";
+import type { Tag } from "../mentions";
 
 const REMARK = [remarkGfm];
 
@@ -32,28 +33,30 @@ function escapeRe(s: string) {
  */
 export const MessageBody = memo(function MessageBody({
   body,
-  usernames,
+  tags,
   me,
 }: {
   body: string;
-  usernames: string[];
+  /** Everybody here: what's stored (``@bob``) and what you call them. */
+  tags: Tag[];
   me: string | undefined;
 }) {
   // The space's own emoji: ``:name:`` drawn as its picture.
   const { byName } = useCustomEmoji();
   const source = useMemo(() => {
-    const names = [...usernames, "promptly", "everyone", "here"].filter(Boolean).sort((a, b) => b.length - a.length);
+    const shown = new Map(tags.map((t) => [t.username.toLowerCase(), t.shown]));
+    const names = [...tags.map((t) => t.username), "promptly", "everyone", "here"].filter(Boolean).sort((a, b) => b.length - a.length);
     let text = body;
     if (names.length && body.includes("@")) {
       const re = new RegExp(`(^|[\\s(])@(${names.map(escapeRe).join("|")})(?![\\w.-])`, "gi");
       // Leave fenced / inline code alone.
       text = body
         .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
-        .map((part, i) => (i % 2 === 1 ? part : part.replace(re, (_m, pre: string, name: string) => `${pre}[@${name}](mention:${name})`)))
+        .map((part, i) => (i % 2 === 1 ? part : part.replace(re, (_m, pre: string, name: string) => `${pre}[@${name.toLowerCase() === "promptly" ? "Promptly" : (shown.get(name.toLowerCase()) ?? name)}](mention:${name})`)))
         .join("");
     }
     return markCustomEmoji(linkAddresses(text), byName);
-  }, [body, usernames, byName]);
+  }, [body, tags, byName]);
 
   const components = useMemo<Components>(
     () => ({
@@ -62,13 +65,7 @@ export const MessageBody = memo(function MessageBody({
           const name = href.slice(8).toLowerCase();
           const self = name === me?.toLowerCase() || name === "everyone" || name === "here";
           return (
-            <span
-              className={
-                self
-                  ? "rounded bg-[color-mix(in_srgb,#C08B2C_22%,transparent)] px-0.5 font-medium text-[var(--text)]"
-                  : "rounded bg-[color-mix(in_srgb,var(--accent)_16%,transparent)] px-0.5 font-medium text-[var(--accent-text)]"
-              }
-            >
+            <span className={self ? "rm-tag" : "font-semibold"} data-self={self || undefined}>
               {children}
             </span>
           );
@@ -76,13 +73,13 @@ export const MessageBody = memo(function MessageBody({
         if (href?.startsWith("/") && !href.startsWith("//")) {
           // A mention (``@[Title](/link/…)``) or another in-app path.
           return (
-            <Link to={href} className="font-medium text-[var(--accent-text)] underline underline-offset-2 break-words">
+            <Link to={href} className="rm-link">
               {children}
             </Link>
           );
         }
         return (
-          <a href={href} target="_blank" rel="noopener noreferrer" className="text-[var(--accent-text)] underline underline-offset-2 break-words">
+          <a href={href} target="_blank" rel="noopener noreferrer" className="rm-link">
             {children}
           </a>
         );
@@ -97,10 +94,10 @@ export const MessageBody = memo(function MessageBody({
         className ? (
           <code className={className}>{children}</code>
         ) : (
-          <code className="rounded bg-[var(--surface-2)] px-1 py-0.5 font-mono text-[0.85em]">{children}</code>
+          <code className="rounded bg-[var(--hover)] px-1 py-0.5 font-mono text-[0.85em]">{children}</code>
         ),
       pre: ({ children }) => (
-        <pre className="my-1 max-w-full overflow-x-auto rounded-lg bg-[var(--surface-2)] p-2 font-mono text-[0.85em] leading-snug">{children}</pre>
+        <pre className="my-1 max-w-full overflow-x-auto rounded-lg bg-[var(--hover)] p-2 font-mono text-[0.85em] leading-snug">{children}</pre>
       ),
       table: ({ children }) => (
         <div className="my-1 max-w-full overflow-x-auto">
@@ -131,7 +128,7 @@ export const MessageBody = memo(function MessageBody({
   );
 
   return (
-    <div className="rooms-md text-[15px] leading-[1.45] text-[var(--text)] md:text-sm">
+    <div className="rooms-md">
       <ReactMarkdown remarkPlugins={REMARK} components={components} urlTransform={urlTransform} skipHtml>
         {source}
       </ReactMarkdown>

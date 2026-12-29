@@ -2,8 +2,7 @@
 
 The same six-concept subject, the same scripted model, three learners:
 
-* a **strong** one gets through in few steps, and fewer still after a
-  placement check that shows they know it;
+* a **strong** one gets through in few steps, of many different kinds;
 * a **weak** one, who misses twice on every concept, is given more
   explanation and more practice, and still finishes;
 * one with a **fixed wrong idea** on one concept gets a new concept added to
@@ -40,33 +39,26 @@ async def test_strong_learner_is_quick(db, user, model):
     rows = await concepts(db, s)
     assert all(c.state == "mastered" and c.mastery >= 0.7 for c in rows)
     teaching = [k for k in out["kinds"] if k[2] not in ("recall", "capstone")]
-    assert len(teaching) == 3 * len(rows)  # explain, a check, their own words
+    assert len(teaching) <= 4 * len(rows)  # something to try, the explanation, one or two checks
     assert [k[1] for k in out["kinds"] if k[2] == "capstone"] == ["capstone"] * 3  # each unit's task, then the final one
     assert not [c for c in out["changes"] if c["type"] == "gap_added"]
     assert any(k[2] == "recall" for k in out["kinds"])  # earlier ideas came back
+    # One small lesson written per idea; nothing else was asked of the model for a step.
+    assert model.tasks().count("pack") == len(rows) and "spares" not in model.tasks() and "again" not in model.tasks()
 
 
-async def test_placement_shortens_the_course_for_someone_who_knows_it(db, user, model):
-    cold = await kit.make_subject(db, user)
-    cold_run = await kit.run_course(db, user, cold, kit.strong)
-
-    placed = await kit.make_subject(db, user, placement="all")
-    rows = await concepts(db, placed)
-    known = [c for c in rows if c.state == "known"]
-    likely = [c for c in rows if c.state == "new" and c.mastery >= 0.6]
-    assert known and len(known) + len(likely) == len(rows)
-    run = await kit.run_course(db, user, placed, kit.strong)
-    assert run["complete"]
-    assert run["steps"] < cold_run["steps"] / 2
-    assert not [k for k in run["kinds"] if k[1] == "explain"]  # nothing they know is explained
-    # Each "likely known" concept took exactly one answer in their own words.
-    assert len([k for k in run["kinds"] if k[2] == ""]) == len(likely)
-
-
-async def test_placement_changes_nothing_for_a_beginner(db, user, model):
-    s = await kit.make_subject(db, user, placement="none")
-    rows = await concepts(db, s)
-    assert s.status == "active" and all(c.state == "new" and c.mastery == 0 for c in rows)
+@pytest.mark.parametrize("nature", ["fact", "process", "principle", "skill", "language", "physical"])
+async def test_everyone_gets_the_good_steps(db, user, monkeypatch, nature):
+    """The review found somebody who does well only ever saw three kinds of step."""
+    kit.install(monkeypatch, kit.FakeModel(nature=nature))
+    s = await kit.make_subject(db, user)
+    out = await kit.run_course(db, user, s, kit.strong)
+    three = [k for k in out["kinds"] if k[0] in ("Concept 1", "Concept 2", "Concept 3")]
+    assert len({k[1] for k in three}) >= (5 if nature in ("language", "physical") else 6)
+    # Never told before they have tried.
+    for title in {k[0] for k in out["kinds"]}:
+        mine = [k[1] for k in out["kinds"] if k[0] == title and k[2] == ""]
+        assert "explain" in mine and mine.index("explain") == 1
 
 
 async def test_weak_learner_gets_more_and_still_finishes(db, user, model):
@@ -76,26 +68,19 @@ async def test_weak_learner_gets_more_and_still_finishes(db, user, model):
     s = await kit.make_subject(db, user)
     out = await kit.run_course(db, user, s, kit.weak)
     assert out["complete"]
-    assert out["steps"] > 2 * strong_run["steps"]
-    assert out["sessions"] > strong_run["sessions"]
-    first = [k for k in out["kinds"] if k[0] == "Concept 1" and k[2] == ""]
-    explains = [k for k in first if k[1] == "explain"]
-    assert len(explains) == 3  # explained again, each time after a miss
-    # Every explanation after a miss took a different angle.
-    from app.study import service
+    assert out["steps"] > 1.4 * strong_run["steps"]
     from app.study.models import StudyStep
     from sqlalchemy import select
 
-    rows = await concepts(db, s)
-    c1 = rows[0]
-    steps_ = (await db.execute(select(StudyStep).where(StudyStep.concept_id == c1.id, StudyStep.kind == "explain").order_by(StudyStep.created_at))).scalars().all()
-    assert [x.payload["public"]["angle"] for x in steps_] == ["plain", "analogy", "example"]
-    assert await service.concepts_of(db, s.id)
+    c1 = (await concepts(db, s))[0]
+    told = (await db.execute(select(StudyStep).where(StudyStep.concept_id == c1.id, StudyStep.kind == "explain").order_by(StudyStep.created_at))).scalars().all()
+    assert len(told) >= 2  # told again after a miss, each time another way
+    assert len({x.payload["public"]["body_md"] for x in told}) == len(told)
 
 
 async def test_a_fixed_wrong_idea_adds_a_concept_for_the_gap(db, user, model):
     def learner(step, concept, n):
-        if concept.title == "Concept 3" and n == 0:
+        if concept.title == "Concept 3" and n == 2:
             return "misc", 3  # sure, and wrong in the telling way
         return "good", 3
 
@@ -150,7 +135,7 @@ async def test_a_gap_that_is_already_on_the_map_is_not_added(db, user, model):
     model.gap_title = "concept 2"  # the model proposes something that is there already
 
     def learner(step, concept, n):
-        return ("misc", 3) if concept.title == "Concept 3" and n == 0 else ("good", 3)
+        return ("misc", 3) if concept.title == "Concept 3" and n == 2 else ("good", 3)
 
     s = await kit.make_subject(db, user)
     out = await kit.run_course(db, user, s, learner)
@@ -159,19 +144,19 @@ async def test_a_gap_that_is_already_on_the_map_is_not_added(db, user, model):
 
 
 async def test_test_out_masters_a_concept_in_one_step(db, user, model):
-    from app.study import service
+    from app.study import rules, service
 
     s = await kit.make_subject(db, user)
     rows = await concepts(db, s)
-    se = await service.start_lesson(db, s, concept_id=rows[0].id, test_out=True)
+    se = await service.start_lesson(db, user, s, concept_id=rows[0].id, test_out=True)
     st = await service.next_step(db, user, se, s)
-    assert st.role == "test_out" and st.kind == "scenario"
+    assert st.role == "test_out" and st.kind in rules.PRODUCTION
     res = await kit.answer(db, user, st, "good", 3)
     assert {"type": "mastered", "concept_id": str(rows[0].id), "title": "Concept 1", "by": "test_out"} in res["changes"]
 
     # Failing a test-out costs nothing but teaches from there.
-    se = await service.start_lesson(db, s, concept_id=rows[1].id, test_out=True)
+    se = await service.start_lesson(db, user, s, concept_id=rows[1].id, test_out=True)
     st = await service.next_step(db, user, se, s)
     await kit.answer(db, user, st, "bad", 2)
     nxt = await service.next_step(db, user, se, s)
-    assert nxt.concept_id == rows[1].id and nxt.kind == "explain" and nxt.role == ""
+    assert nxt.concept_id == rows[1].id and nxt.role == ""

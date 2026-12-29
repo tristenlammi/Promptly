@@ -49,6 +49,7 @@ async def test_rooms_the_porch_and_passwords_give_nothing(db, user, ref):
 
 
 def test_no_describer_can_be_made_for_them():
+    assert {"rooms", "room", "dm", "message", "porch"} <= CLOSED
     assert not CLOSED & (set(SOURCES) | set(looking.PAGES))
     for kind in CLOSED:
         with pytest.raises(ValueError):

@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
+import { Skeleton } from "@/components/shared/Skeleton";
 import {
-  ArrowUpRight,
   CheckSquare,
+  ChevronRight,
   ChefHat,
   ClipboardList,
   File as FileIcon,
@@ -60,16 +61,13 @@ export function ShareCard({ messageId, kind, label }: { messageId: string; kind:
     retry: 1,
   });
   const Icon = SHARE_ICONS[kind] ?? FileIcon;
-  const shell =
-    "mt-1 flex w-full max-w-md items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2.5 text-left shadow-[var(--shadow-sm)]";
-
   if (isLoading) {
     return (
-      <div className={shell} aria-busy="true">
-        <span className="h-12 w-12 shrink-0 animate-pulse rounded-xl bg-[var(--hover)]" />
-        <span className="flex-1 space-y-2">
-          <span className="block h-3 w-2/3 animate-pulse rounded bg-[var(--hover)]" />
-          <span className="block h-2.5 w-1/3 animate-pulse rounded bg-[var(--hover)]" />
+      <div className="rm-card rm-share" aria-busy="true">
+        <Skeleton className="h-12 w-12 shrink-0" />
+        <span className="flex flex-1 flex-col gap-2">
+          <Skeleton className="h-3.5 w-2/3" />
+          <Skeleton className="h-3 w-1/3" />
         </span>
       </div>
     );
@@ -77,13 +75,13 @@ export function ShareCard({ messageId, kind, label }: { messageId: string; kind:
   const card = data?.card ?? null;
   if (isError || !card) {
     return (
-      <div className={shell}>
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--hover)] text-[var(--text-muted)]">
+      <div className="rm-card rm-share">
+        <span className="rm-share-icon">
           <Lock className="h-5 w-5" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium text-[var(--text)]">{kind === "porch_post" ? "Porch post" : kind === "porch_story" ? "Porch story" : "Shared item"}</span>
-          <span className="block text-xs text-[var(--text-muted)]">
+          <span className="block font-medium">{kind === "porch_post" ? "Porch post" : kind === "porch_story" ? "Porch story" : "Shared item"}</span>
+          <span className="ui-small block">
             {isError
               ? "Couldn't load this."
               : kind === "note"
@@ -109,34 +107,19 @@ export function ShareCard({ messageId, kind, label }: { messageId: string; kind:
 
   return (
     <>
-      <button type="button" onClick={open} className={`${shell} transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]`}>
+      <button type="button" onClick={open} className="rm-card rm-share">
         {card.thumb || card.image_url ? (
-          <img
-            src={card.thumb ?? card.image_url ?? undefined}
-            alt=""
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className="h-12 w-12 shrink-0 rounded-xl bg-[var(--hover)] object-cover"
-          />
+          <img src={card.thumb ?? card.image_url ?? undefined} alt="" loading="lazy" referrerPolicy="no-referrer" draggable={false} />
         ) : (
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-[var(--accent-text)]">
-            {card.emoji ? <span className="text-2xl leading-none">{card.emoji}</span> : <Icon className="h-5 w-5" />}
-          </span>
+          <span className="rm-share-icon">{card.emoji ? card.emoji : <Icon className="h-5 w-5" />}</span>
         )}
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-[var(--text)]">{card.title}</span>
-          <span className="block truncate text-xs text-[var(--text-muted)]">{card.subtitle}</span>
-          {card.description && <span className="mt-0.5 line-clamp-2 block text-xs text-[var(--text-muted)]">{card.description}</span>}
+          <b>{card.title}</b>
+          <span className="ui-small block truncate">{card.subtitle}</span>
+          {card.description && <span className="ui-small line-clamp-2 block">{card.description}</span>}
+          {card.action && <span className="mt-0.5 block text-sm font-semibold">{card.action}</span>}
         </span>
-        <span
-          className={
-            card.action
-              ? "inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-[var(--accent-strong)] px-2.5 py-1.5 text-xs font-semibold text-white"
-              : "inline-flex shrink-0 items-center gap-0.5 rounded-lg px-2 py-1 text-xs font-semibold text-[var(--accent-text)]"
-          }
-        >
-          {card.action ?? "Open"} <ArrowUpRight className="h-3.5 w-3.5" />
-        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
       </button>
       {preview && (
         <Suspense fallback={null}>

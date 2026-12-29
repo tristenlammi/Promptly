@@ -22,7 +22,6 @@ Category ``items``: with the Tools toggle, for anyone who added an item.
 """
 from __future__ import annotations
 
-import copy
 import json
 import logging
 import uuid
@@ -71,7 +70,8 @@ def kind_of(words: Any) -> str | None:
 
 
 async def _find(ctx: ToolContext, args: dict[str, Any]):
-    """The file the model means: by id, by app, else by title."""
+    """The file the model means: by id, by app, else by title. A long diary
+    comes with its older months closed: read it through ``parts.ask``."""
     from app.items import service
     from app.items.registry import get_spec
 
@@ -82,7 +82,7 @@ async def _find(ctx: ToolContext, args: dict[str, Any]):
         except ValueError as e:
             raise ToolError("file_id isn't an id: use `app` with the app's name instead.") from e
         try:
-            return await service.load(ctx.db, ctx.user, fid, lock=True)
+            return await service.load(ctx.db, ctx.user, fid, lock=True, recent=True)
         except service.ItemNotFound as e:
             raise ToolError("No item file with that id.") from e
     title = str(args.get("title") or "").strip().lower()
@@ -92,14 +92,14 @@ async def _find(ctx: ToolContext, args: dict[str, Any]):
         have = ", ".join(sorted(await service.installed_kinds(ctx.db, ctx.user))) or "none"
         raise ToolError(f"There's no app called “{app[:40]}”. The user's apps: {have}.")
     if kind and not title:
-        found = await service.primary_file(ctx.db, ctx.user, kind)
+        found = await service.primary_file(ctx.db, ctx.user, kind, recent=True)
         if found is None:
             name = get_spec(kind).name
             if kind not in await service.installed_kinds(ctx.db, ctx.user):
                 raise ToolError(f"The user hasn't added the {name} app. They can, in Apps.")
             raise ToolError(f"There's nothing in {name} yet: the user hasn't opened it.")
-        return await service.load(ctx.db, ctx.user, found[0].id, lock=True)
-    rows = await service.list_items(ctx.db, ctx.user, kind)
+        return await service.load(ctx.db, ctx.user, found[0].id, lock=True, recent=True)
+    rows = await service.kinds_of_files(ctx.db, ctx.user, kind, limit=200)
     if title:
         exact = [r for r in rows if service.title_of(r[0]).lower() == title]
         rows = exact or [r for r in rows if title in service.title_of(r[0]).lower()]
@@ -107,7 +107,7 @@ async def _find(ctx: ToolContext, args: dict[str, Any]):
         raise ToolError("No matching item file — use list_my_items.")
     if len(rows) > 1 and not kind and not title:
         raise ToolError("Several item files match — pass `app`.")
-    return await service.load(ctx.db, ctx.user, rows[0][0].id, lock=True)
+    return await service.load(ctx.db, ctx.user, rows[0][0].id, lock=True, recent=True)
 
 
 def signature(schema: Any, depth: int = 0) -> str:
@@ -200,15 +200,15 @@ class ListMyItemsTool(Tool):
         from app.items import service
         from app.items.registry import get_spec
 
-        rows = await service.list_items(ctx.db, ctx.user, (args.get("kind") or None))
+        rows = await service.kinds_of_files(ctx.db, ctx.user, (args.get("kind") or None), limit=200)
         kinds = await service.installed_kinds(ctx.db, ctx.user)
         lines = []
-        for f, d in rows[:60]:
-            spec = get_spec(d.kind)
+        for f, k in rows[:60]:
+            spec = get_spec(k)
             if spec is None:
                 continue
             when = f.modified_at.strftime("%Y-%m-%d") if f.modified_at else "?"
-            lines.append(f"- {service.title_of(f)} — {spec.name} (kind {d.kind}), id {f.id}, changed {when}")
+            lines.append(f"- {service.title_of(f)} — {spec.name} (kind {k}), id {f.id}, changed {when}")
         added = ", ".join(sorted(kinds)) or "none"
         body = "\n".join(lines) if lines else "No item files yet."
         return ToolResult(content=f"Apps the user added: {added}\nFiles:\n{body}")
@@ -235,7 +235,7 @@ class ReadItemTool(Tool):
     }
 
     async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
-        from app.items import service
+        from app.items import parts, service
         from app.items.registry import get_spec
 
         row, doc, access = await _find(ctx, args)
@@ -252,12 +252,15 @@ class ReadItemTool(Tool):
             raise ToolError(f"{spec.name} keeps its details to itself unless it's open beside the chat.")
         if path:
             try:
-                part = pointer_get(doc.data, path)
+                part = await parts.ask(ctx.db, doc.data, lambda data: pointer_get(data, path))
+                if parts.guard({"part": part}) or parts.guard(part):
+                    await parts.open_months(ctx.db, doc)
+                    part = pointer_get(doc.data, path)
             except PatchError as e:
                 raise ToolError(str(e)) from e
             return ToolResult(content=json.dumps(ai_view(spec, part), ensure_ascii=False)[:_READ_CAP], meta={"item": str(row.id), "kind": doc.kind})
         try:
-            text = spec.to_text(doc.data)
+            text = await parts.ask(ctx.db, doc.data, spec.to_text)
         except Exception:  # noqa: BLE001
             text = ""
         about = str(args.get("about") or "").strip()
@@ -266,9 +269,10 @@ class ReadItemTool(Tool):
         others = [a.name for a in _acts(spec, edit=access == "edit", here=here) if picked and a not in picked]
         if others:
             acts.append("Others: " + ", ".join(others))
-        raw = json.dumps(ai_view(spec, doc.data), ensure_ascii=False, separators=(",", ":"))
+        # Years of days never fit, so they needn't be opened to see that.
+        raw = "" if parts.guard(doc.data) else json.dumps(ai_view(spec, doc.data), ensure_ascii=False, separators=(",", ":"))
         # Some kinds keep their raw data to their own page (a journal).
-        data_part = f"\n\nData:\n{raw}" if (spec.chat_raw or here) and len(raw) <= _DATA_CAP else ""
+        data_part = f"\n\nData:\n{raw}" if (spec.chat_raw or here) and not spec.ai_summary and 0 < len(raw) <= _DATA_CAP else ""
         content = (
             f"{service.title_of(row)} — {spec.name} (id {row.id}, you can {'edit' if access == 'edit' else 'only read'} it)\n"
             f"Today is {service.make_context(ctx.db, ctx.user, row.id, spec).today:%Y-%m-%d %A}. Log things on today, unless the user's own message names another day.\n\n{text}\n\n"
@@ -361,7 +365,7 @@ class UseItemTool(Tool):
             from app.chat.tools.base import guard_write
 
             guard_write(ctx, "changing the file", own_attachments_ok=documents_ok(ctx, row, spec, action))
-        data = copy.deepcopy(doc.data)
+        data = service.copy_of(doc.data)
         sctx = service.make_context(ctx.db, ctx.user, row.id, spec)
         sctx.said = (ctx.turn or {}).get("said")
         undo = None
@@ -437,8 +441,8 @@ class ChangeItemTool(Tool):
 
     async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
         from app.chat.tools.base import guard_write
-        from app.items import service
-        from app.items.ai import PatchError, apply_patch
+        from app.items import parts, service
+        from app.items.ai import PatchError
         from app.items.registry import get_spec
 
         row, doc, access = await _find(ctx, {"file_id": args.get("file_id")})
@@ -451,7 +455,7 @@ class ChangeItemTool(Tool):
             raise ToolError("The user can only read that file.")
         guard_write(ctx, "changing the file", own_attachments_ok=documents_ok(ctx, row, spec, None))
         try:
-            data = spec.validate(apply_patch(doc.data, args.get("ops") or []))
+            data = spec.validate(await parts.patched(ctx.db, doc, args.get("ops") or []))
         except (PatchError, ValueError, TypeError) as e:
             raise ToolError(f"That change doesn't fit, so nothing was changed: {' '.join(str(e).split())[:500]}") from e
         try:

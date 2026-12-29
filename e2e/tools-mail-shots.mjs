@@ -67,14 +67,13 @@ async function pass(browser, png, { theme, viewport, tag = "" }) {
 
   await layout("split");
   await shot("split-list");
-  await row("Year 4 camp").getByRole("button").first().click();
+  await row("Year 4 camp").locator(".em-rb").click();
   await page.getByRole("heading", { name: /Year 4 camp/ }).waitFor();
   await shot("split-open");
   await row("Photos from Sunday").hover();
   await shot("split-hover");
 
-  await page.getByRole("navigation", { name: "Mail folders" }).getByRole("button", { name: /mailboxes|example\.com/ }).first().click();
-  await page.getByRole("menuitem", { name: "Mail settings" }).click();
+  await page.getByRole("navigation", { name: "Mail" }).getByRole("button", { name: "Mail settings" }).click();
   await page.getByRole("radiogroup", { name: "Layout" }).waitFor();
   await shot("settings-layout");
   await page.keyboard.press("Escape");
@@ -83,11 +82,11 @@ async function pass(browser, png, { theme, viewport, tag = "" }) {
   await shot("full-list");
   await row("Budget for the trip").hover();
   await shot("full-hover");
-  await page.locator("[data-mail-list-scroll]").evaluate((el) => { el.scrollTop = 520; });
+  await page.locator(".em-list .em-scroll").evaluate((el) => { el.scrollTop = 520; });
   await shot("full-scrolled");
-  await page.locator("[data-mail-list-scroll]").evaluate((el) => { el.scrollTop = 0; });
-  await row("Year 4 camp").getByRole("button").first().click();
-  await page.getByRole("region", { name: "Open conversation" }).getByRole("heading", { name: /Year 4 camp/ }).waitFor();
+  await page.locator(".em-list .em-scroll").evaluate((el) => { el.scrollTop = 0; });
+  await row("Year 4 camp").locator(".em-rb").click();
+  await page.getByRole("main", { name: "Email" }).getByRole("heading", { name: /Year 4 camp/ }).waitFor();
   await shot("full-open");
   await page.keyboard.press("Escape");
   await page.mouse.move(700, 5);
@@ -97,11 +96,11 @@ async function pass(browser, png, { theme, viewport, tag = "" }) {
   await shot("chip-viewer");
   await page.keyboard.press("Escape");
   // Picked with Ctrl, as in a file list.
-  await row("Quote for the kitchen").getByRole("button").first().click({ modifiers: ["Control"] });
-  await row("Budget for the trip").getByRole("button").first().click({ modifiers: ["Control"] });
+  await row("Quote for the kitchen").locator(".em-rb").click({ modifiers: ["Control"] });
+  await row("Budget for the trip").locator(".em-rb").click({ modifiers: ["Control"] });
   await shot("full-selected");
   await page.keyboard.press("Escape");
-  await page.getByRole("textbox", { name: "Search your mail" }).fill("photos");
+  await page.locator(".em-find input").fill("photos");
   await page.waitForTimeout(1200);
   await shot("full-search");
   await layout("split");
@@ -129,8 +128,8 @@ if (process.env.MAIL_COMPARE) {
     const headers = { Authorization: (await asked).headers()["authorization"] };
     await page.request.put(`${BASE}/api/mail/settings/layout`, { headers, data: { layout: "full" } });
     await page.goto(`${BASE}/mail`);
-    await page.locator("[data-mail-row]").filter({ hasText: "Year 4 camp" }).first().getByRole("button").first().click();
-    await page.getByRole("region", { name: "Open conversation" }).getByRole("heading", { name: /Year 4 camp/ }).waitFor();
+    await page.locator("[data-mail-row]").filter({ hasText: "Year 4 camp" }).first().locator(".em-rb").click();
+    await page.getByRole("main", { name: "Email" }).getByRole("heading", { name: /Year 4 camp/ }).waitFor();
     await page.mouse.move(900, 700);
     await page.waitForTimeout(700);
     await page.screenshot({ path: path.join(OUT, `compare-${process.env.MAIL_COMPARE}-${theme}.png`) });

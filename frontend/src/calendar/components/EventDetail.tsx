@@ -2,7 +2,7 @@ import { mapsSearchLink } from "@/maps/links";
 import { useAskPage } from "@/components/ask/context";
 import { useMapsReady } from "@/maps/useMapsReady";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, BellOff, CalendarDays, ClipboardList, Clock, EyeOff, Hash, Mail, MapPin, Palette, Pencil, Repeat as RepeatIcon, Send, Tag as TagIcon, Text, Trash2, Users, X } from "lucide-react";
+import { Bell, BellOff, CalendarDays, ClipboardList, Clock, EyeOff, Mail, MapPin, MessageCircle, Palette, Pencil, Repeat as RepeatIcon, Send, Tag as TagIcon, Text, Trash2, Users, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -87,7 +87,7 @@ export function EventDetail({
       await calendarReachApi.setRoomReminder(ev.event_id, roomId, minutes);
       await qc.invalidateQueries({ queryKey: ["calendar", "event", ev.event_id] });
       setRoomMenu(null);
-      toast.success(minutes == null ? "No reminder in the room" : "The room gets a reminder");
+      toast.success(minutes == null ? "No reminder in the chat" : "The chat gets a reminder");
     });
 
   const run = async (fn: () => Promise<void>) => {
@@ -259,14 +259,14 @@ export function EventDetail({
       )}
 
       {rooms.length > 0 && (
-        <Row icon={<Hash className="h-4 w-4" />}>
+        <Row icon={<MessageCircle className="h-4 w-4" />}>
           <div className="flex flex-wrap gap-1.5">
             {rooms.map((r) => {
               const link = roomLinks.get(r.room_id);
               return (
                 <span key={r.room_id} className="inline-flex h-7 max-w-full items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--text)]">
                   <Link to={`/rooms/r/${r.room_id}`} className="inline-flex h-full min-w-0 items-center gap-1 rounded-full pl-2.5 pr-2 hover:bg-[var(--hover)]">
-                    <span className="shrink-0 text-[var(--text-muted)]">{r.name.startsWith("#") ? "Planned in" : "Shared with"}</span>
+                    <span className="shrink-0 text-[var(--text-muted)]">In</span>
                     <span className="truncate font-medium">{r.name}</span>
                   </Link>
                   {link?.can_change && (
@@ -275,7 +275,7 @@ export function EventDetail({
                       onClick={() => setRoomMenu(roomMenu === r.room_id ? null : r.room_id)}
                       aria-label={`Reminder in ${r.name}`}
                       aria-expanded={roomMenu === r.room_id}
-                      title={link.remind_minutes == null ? "No reminder in the room" : `Reminds the room ${roomRemindLabel(link.remind_minutes)} before`}
+                      title={link.remind_minutes == null ? "No reminder in the chat" : `Reminds the chat ${roomRemindLabel(link.remind_minutes)} before`}
                       className="flex h-full items-center rounded-full px-2 text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
                     >
                       {link.remind_minutes == null ? <BellOff className="h-3.5 w-3.5" /> : <Bell className="h-3.5 w-3.5" />}
@@ -287,7 +287,7 @@ export function EventDetail({
           </div>
           {roomMenu && roomLinks.get(roomMenu) && (
             <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5">
-              <div className="mb-1.5 text-xs text-[var(--text-muted)]">Post “Starting soon · who's going” in the room</div>
+              <div className="mb-1.5 text-xs text-[var(--text-muted)]">Say in the chat that it starts soon, and who's going</div>
               <div className="flex flex-wrap gap-1.5">
                 {ROOM_REMIND_OPTIONS.map((o) => (
                   <Chip key={String(o.value)} active={roomLinks.get(roomMenu)!.remind_minutes === o.value} onClick={() => !busy && setRoomReminder(roomMenu, o.value)}>
@@ -374,7 +374,7 @@ export function EventDetail({
           className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)]"
         >
           <Send className="h-4 w-4" />
-          Share to a room
+          Send to a chat
         </button>
       )}
 
@@ -400,7 +400,7 @@ export function EventDetail({
 
 /**
  * The event's RSVP form (Forms WP-F1.7), in the event page's action stack
- * (full-width outlined buttons, like "Share to a room"; Calls' "Join call"
+ * (full-width outlined buttons, like "Send to a chat"; Calls' "Join call"
  * goes in the same stack): "Add an RSVP form" makes one from the RSVP
  * template with the event's title, time and place, linked to the event;
  * once there it reads "RSVP form · 14 answers" and opens its answers.

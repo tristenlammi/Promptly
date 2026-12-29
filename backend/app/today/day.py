@@ -237,7 +237,8 @@ async def _waiting(db: AsyncSession, user: User, sec: dict[str, Any], known: dic
         return out
     if not known:
         return []
-    from app.mail.router import _NOT_SNOOZED_M, _my_account_ids
+    from app.mail.lists import not_put_elsewhere
+    from app.mail.router import _my_account_ids
 
     accounts = await _my_account_ids(db, user)
     if not accounts:
@@ -245,7 +246,7 @@ async def _waiting(db: AsyncSession, user: User, sec: dict[str, Any], known: dic
     rows = (await db.execute(text(
         "SELECT m.account_id, m.thread_key, m.from_addr, m.sent_at, left(m.body_text, 4000) AS body FROM ("
         "  SELECT DISTINCT ON (account_id, thread_key) * FROM mail_messages WHERE account_id = ANY(:accounts) ORDER BY account_id, thread_key, sent_at DESC"
-        f") m JOIN mail_folders f ON f.id = m.folder_id WHERE f.role = 'inbox' AND NOT m.answered AND m.unsubscribe = '' AND m.invite IS NULL AND {_NOT_SNOOZED_M} "
+        f") m JOIN mail_folders f ON f.id = m.folder_id WHERE f.role = 'inbox' AND NOT m.answered AND m.unsubscribe = '' AND m.invite IS NULL AND m.needs_reply IS DISTINCT FROM false AND {not_put_elsewhere('m')} "
         "AND lower(m.from_addr) = ANY(:known) AND m.sent_at BETWEEN :since AND :before AND EXISTS ("
         "  SELECT 1 FROM mail_accounts a, jsonb_array_elements(m.to_addrs) t WHERE a.id = m.account_id AND lower(t->>'addr') = lower(a.email)) "
         "ORDER BY m.sent_at DESC LIMIT 30"
@@ -261,7 +262,7 @@ async def _waiting(db: AsyncSession, user: User, sec: dict[str, Any], known: dic
 def _coming(out: dict[str, Any], tz: ZoneInfo) -> list[dict]:
     rows = []
     for c in out.get("coming") or []:
-        # Appointments here are Body & Health's: not the brief's business.
+        # Appointments here are Health's: not the brief's business.
         if c["kind"] not in ("event", "shift", "trip"):
             continue
         d = date.fromisoformat(c["date"])
