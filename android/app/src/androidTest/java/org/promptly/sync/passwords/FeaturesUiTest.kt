@@ -141,15 +141,15 @@ class FeaturesUiTest {
         open()
         tap("tab-more", 30_000)
         tap("open-transfer")
-        // A wrong master password stops it, and no file picker opens.
+        // A wrong vault password stops it, and no file picker opens.
         Harness.scrollTap("export-master")
-        fill("export-master", "not the master password")
+        fill("export-master", "not the vault password")
         Harness.scrollTap("export-password")
         fill("export-password", "export-file-password")
         Harness.dismissKeyboard()
         fill("export-password-again", "export-file-password")
         Harness.scrollTap("export-encrypted")
-        waitFor(By.textContains("master password isn't right"), 20_000)
+        waitFor(By.textContains("vault password isn't right"), 20_000)
         assertFalse(has(By.pkg("com.google.android.documentsui"), 500))
         Harness.scrollTap("export-master")
         fill("export-master", Harness.MASTER)
@@ -164,7 +164,7 @@ class FeaturesUiTest {
         val back = Importers.importFile(name, text.toByteArray(), "export-file-password")
         assertEquals("pw-Export-1!", back.items.single().body.password)
         Harness.shell("rm -f /sdcard/Download/$name")
-        // Plain needs the master password too, and the word typed in full.
+        // Plain needs the vault password too, and the word typed in full.
         waitFor(By.res("export-master"))
         fill("export-master", Harness.MASTER)
         Harness.scrollTap("export-typed")
@@ -492,7 +492,7 @@ class FeaturesUiTest {
         while (client.get(myItem.id)!!.body.attachments.isNotEmpty() && System.currentTimeMillis() < end) Thread.sleep(300)
         assertTrue(client.get(myItem.id)!!.body.attachments.isEmpty())
 
-        // Travel mode: a vault comes off this phone, and back with the master password.
+        // Travel mode: a vault comes off this phone, and back with the vault password.
         tap("back")
         tap("tab-more")
         Harness.scrollTap("open-settings")

@@ -166,7 +166,7 @@ def _session_out(token: str, row: PwSession, account: PwAccount, user: User) -> 
 @router.get("/account", response_model=s.Prelogin)
 async def prelogin(identity: VaultIdentity = Depends(get_vault_user), db: AsyncSession = Depends(get_db)) -> s.Prelogin:
     """Enough to derive keys. Harmless to a stolen session: the salt and KDF
-    settings are useless without the master password and the Secret Key."""
+    settings are useless without the vault password and the Secret Key."""
     from app.passwords import join
 
     row = await policy(db)
@@ -289,7 +289,7 @@ async def rekey(
     session: VaultSession = Depends(require_session),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
-    """Master password change, Secret Key rotation or a KDF upgrade: the keyset
+    """Vault password change, Secret Key rotation or a KDF upgrade: the keyset
     is re-wrapped, nothing else moves. Other sessions end."""
     await _proof_blocked(request, session.user)
     account = await db.scalar(select(PwAccount).where(PwAccount.user_id == session.user.id).with_for_update())
@@ -361,7 +361,7 @@ async def reset_vault(
     db: AsyncSession = Depends(get_db),
     _: None = Depends(_LIMIT_WRITE_ACCOUNT),
 ) -> Response:
-    """Destroys the vault. For someone who lost both master password and kit.
+    """Destroys the vault. For someone who lost both vault password and kit.
     Bearer session only, never a device token, and nothing here recovers data."""
     if body.confirm != "DELETE MY VAULT":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Type the confirmation exactly.")
@@ -398,6 +398,9 @@ async def reset_vault(
     await db.execute(delete(PwVault).where(PwVault.id.in_(personal)))
     await db.execute(delete(PwVaultMember).where(PwVaultMember.user_id == user.id))
     await db.execute(delete(PwSession).where(PwSession.user_id == user.id))
+    from app.passwords import backin
+
+    trusted_by = await backin.on_reset(db, user.id)
     # Sealed with a key that came from the vault that goes, so nobody could open them again.
     from app.browser_sync.models import BrowserSyncRecord
 
@@ -406,6 +409,8 @@ async def reset_vault(
     await service.activity(db, user.id, "vault_reset")
     await db.commit()
     await notify_user(user_id=user.id, category="passwords", title="Your password vault was reset", body="Your vault was destroyed and reset. If that wasn't you, change your Promptly password straight away.", url="/passwords", tag="pw-reset")
+    for uid in trusted_by:
+        await notify_user(user_id=uid, category="passwords", title=f"{user.username} has a new vault", body="They can't help you back in until you've compared safety words with them again.", url="/passwords#/settings/backin", tag=f"pw-trusted-{user.id}", actor_user_id=user.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -908,6 +913,30 @@ async def write_items(vault_id: str, body: s.ItemBatch, session: VaultSession = 
     )
 
 
+@router.post("/vaults/{vault_id}/move", response_model=s.MoveOut)
+async def move_items(vault_id: str, body: s.MoveItems, session: VaultSession = Depends(require_session), db: AsyncSession = Depends(get_db)) -> s.MoveOut:
+    """Items go to another vault, all of them or none (CRYPTO_SPEC.md section 15). The client has
+    encrypted them again for it, under new ids: a blob is bound to its vault and its id."""
+    source, member = await _member(db, vault_id, session.user)
+    target, target_member = await _member(db, str(body.to_vault), session.user)
+    _require(member, service.WRITE_ROLES)
+    _require(target_member, service.WRITE_ROLES)
+    if source.id == target.id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "It's already in that vault.")
+    try:
+        out = await service.move(db, source.id, target.id, body)
+    except service.MoveRefused as e:
+        await db.rollback()
+        raise HTTPException(e.status, e.text) from None
+    await service.activity(db, session.user.id, "items_moved", session.device.id if session.device else None)
+    await db.commit()
+    for old, attachment_id in out.moved_files:
+        service.remove_attachment_files(old, attachment_id)
+    await live_channel.vault_changed(db, source.id, out.source_revision)
+    await live_channel.vault_changed(db, target.id, out.target_revision)
+    return s.MoveOut(source_revision=out.source_revision, target_revision=out.target_revision)
+
+
 @router.get("/vaults/{vault_id}/items/{item_id}/versions", response_model=list[s.VersionOut])
 async def item_versions(vault_id: str, item_id: str, session: VaultSession = Depends(require_session), db: AsyncSession = Depends(get_db)) -> list[s.VersionOut]:
     vault, _m = await _member(db, vault_id, session.user)
@@ -991,16 +1020,16 @@ async def add_member(vault_id: str, body: s.MemberAdd, session: VaultSession = D
     await notify_user(
         user_id=target.id,
         category="passwords",
-        title="A shared vault is waiting",
-        body=f"{session.user.username} shared a password vault with you.",
-        url="/passwords#/shared",
+        title="Something is shared with you",
+        body=f"{session.user.username} shares logins with you. Open Passwords to add them.",
+        url="/passwords#/family",
         tag=f"pw-share-{vault.id}",
     )
     # A card in their DMs as well. It carries no vault name, because Rooms can read it.
     try:
         from app.passwords.share import post_to_dm
 
-        await post_to_dm(db, session.user, target.id, "I've shared a password vault with you. Open Passwords, then Shared vaults, to accept it.")
+        await post_to_dm(db, session.user, target.id, "I've shared something from Passwords with you. Open Passwords, then Family, to add it.")
     except Exception:  # noqa: BLE001 — the push went, and the invitation itself is in
         logger.warning("Couldn't post a vault invitation to Rooms")
     return Response(status_code=status.HTTP_204_NO_CONTENT)

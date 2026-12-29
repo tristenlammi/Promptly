@@ -681,7 +681,7 @@ test("generate behind a cover: nothing's generated, and the stored login's untou
   await page.close();
 });
 
-test("generate on a change form won't touch an item that asks for the master password", async () => {
+test("generate on a change form won't touch an item that asks for the vault password", async () => {
   await addItem(rig, { title: "GenGuarded", url: "http://genguard.localhost:8111", username: "g@example.com", password: "GUARD-real-1" });
   const it = await itemNamed("GenGuarded");
   await patch(it.id, { reprompt: true });

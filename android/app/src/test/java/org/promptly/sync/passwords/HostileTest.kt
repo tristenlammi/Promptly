@@ -446,7 +446,7 @@ class HostileTest {
         assertEquals(before, s.authKeys.size)
     }
 
-    /** D86: five wrong passkey PINs leave only the master password, against the real client and
+    /** D86: five wrong passkey PINs leave only the vault password, against the real client and
      *  a real (if hostile) server, and the PIN itself syncs as a system item the server can't read. */
     @Test fun fiveWrongPasskeyPinsLeaveOnlyTheMasterPassword() {
         val w = fresh()
@@ -465,7 +465,7 @@ class HostileTest {
         val e = assertThrows(IllegalStateException::class.java) { w.c.unlockWithSecret(secret) }
         assertEquals(PasskeyPin.LOCKED_TEXT, e.message)
         assertFalse(w.c.unlocked)
-        // The master password opens it, and starts the count again.
+        // The vault password opens it, and starts the count again.
         w.c.unlock(MASTER)
         assertEquals(0, PasskeyPin.tries(w.store))
         assertEquals(PinCheck.Ok, PasskeyPin.check(w.store, PasskeyPin.of(w.c)!!, "482913"))

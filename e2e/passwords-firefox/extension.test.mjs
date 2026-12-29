@@ -146,13 +146,13 @@ before(async () => {
 
   await useKit(driver);
   await fill(driver, labelled("Secret Key"), secret);
-  await fill(driver, labelled("Master password"), MASTER);
+  await fill(driver, labelled("Vault password"), MASTER);
   await click(driver, button("Unlock"));
   // The real site-access question.
   await click(driver, button("On all sites (best filling)"), 60000);
   await lockAfterSetup(driver);
   // Unlock through the background.
-  await fill(driver, labelled("Master password"), MASTER);
+  await fill(driver, labelled("Vault password"), MASTER);
   await click(driver, button("Unlock"));
   await see(driver, By.css('nav[aria-label="Passwords"]'), 60000);
   await addLogin("Acme", siteA(""), "ana@example.com", "acme-Pass-1");
@@ -610,7 +610,7 @@ test("Firefox: a passkey made and used here satisfies an independent WebAuthn li
   assert.ok(a.verified);
   assert.equal(a.authenticationInfo.userVerified, true);
 
-  // Five wrong PINs lock the vault, and only the master password opens it again.
+  // Five wrong PINs lock the vault, and only the vault password opens it again.
   const c3 = b64u(crypto.randomBytes(32));
   handles = await driver.getAllWindowHandles();
   await clickAt(300, 300);
@@ -627,10 +627,10 @@ test("Firefox: a passkey made and used here satisfies an independent WebAuthn li
   assert.equal(await driver.executeScript("return window.__res"), null, "nothing signed");
   assert.equal(await signedIn(), false, "the vault locked");
   await driver.switchTo().window(lockWin);
-  await fill(driver, By.css('input[aria-label="Master password"]'), MASTER);
+  await fill(driver, By.css('input[aria-label="Vault password"]'), MASTER);
   await driver.sleep(700);
   await click(driver, button("Unlock"));
-  // The master password typed here is the proof for this request: no PIN is asked after it (D139).
+  // The vault password typed here is the proof for this request: no PIN is asked after it (D139).
   await see(driver, button("Sign in"), 60000);
   assert.equal((await driver.findElements(By.css("#pin"))).length, 0);
   await click(driver, button("Sign in"));
@@ -1019,12 +1019,12 @@ test("Firefox: auto-lock settings reach the background, and a long gap between a
   await extEval("(u) => browser.tabs.create({ url: u })", `${EXT}/popup.html`);
   await driver.wait(async () => (await driver.getAllWindowHandles()).length > before.length, 15000);
   await driver.switchTo().window((await driver.getAllWindowHandles()).find((x) => !before.includes(x)));
-  await see(driver, By.css('input[aria-label="Master password"]'));
+  await see(driver, By.css('input[aria-label="Vault password"]'));
   await driver.sleep(500);
   assert.equal((await driver.findElements(button("Use Windows Hello"))).length, 0);
   await closeTabs();
 
-  await fill(driver, labelled("Master password"), MASTER);
+  await fill(driver, labelled("Vault password"), MASTER);
   await click(driver, button("Unlock"));
   await see(driver, By.css('nav[aria-label="Passwords"]'), 60000);
 });

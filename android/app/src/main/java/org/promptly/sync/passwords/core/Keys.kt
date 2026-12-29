@@ -1,4 +1,4 @@
-// The key hierarchy (CRYPTO_SPEC.md section 5): master password + Secret Key.
+// The key hierarchy (CRYPTO_SPEC.md section 5): vault password + Secret Key.
 // Mirrors keys.ts and safety.ts.
 package org.promptly.sync.passwords.core
 

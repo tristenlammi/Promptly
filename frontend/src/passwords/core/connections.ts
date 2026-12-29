@@ -155,7 +155,7 @@ export function clockDriftText(offsetMs: number): string | null {
 // ---- Unlock with a short PIN, or a passkey ----------------------------------------------
 
 /** A PIN or passkey output wraps the unlock secret, on this device. Never the only way
- *  in: the master password always works, and this is just a shorter way back. */
+ *  in: the vault password always works, and this is just a shorter way back. */
 export async function wrapUnlockSecret(wrappingInput: Uint8Array, salt: Uint8Array, secret: Uint8Array, purpose: string): Promise<string> {
   const key = await aesKey(await hkdf(wrappingInput, salt, `promptly-pw/v1/${purpose}`));
   return b64u(await seal(key, secret, aad("local", "", purpose)));
@@ -169,7 +169,7 @@ export async function unwrapUnlockSecret(wrappingInput: Uint8Array, salt: Uint8A
 const PIN_TRIES = 5;
 
 /** A PIN of 6 to 12 digits, held only in this process's memory: closing the app loses it, and
- *  five wrong tries wipe it. It's weaker than the master password, and off unless set. Tries go
+ *  five wrong tries wipe it. It's weaker than the vault password, and off unless set. Tries go
  *  one at a time, each counted before it's checked, so tries sent side by side can't get round
  *  the limit (unlockpin.ts does the same for the extension). */
 export function memoryPin() {
@@ -196,7 +196,7 @@ export function memoryPin() {
     open: (pin: string): Promise<Uint8Array> =>
       serial(async () => {
         const r = rec;
-        if (!r) throw new Error("There's no PIN set. Use your master password.");
+        if (!r) throw new Error("There's no PIN set. Use your vault password.");
         r.tries += 1;
         const tries = r.tries;
         if (tries >= PIN_TRIES) rec = null;
@@ -207,7 +207,7 @@ export function memoryPin() {
           rec = r;
           return secret;
         } catch {
-          if (tries >= PIN_TRIES) throw new Error("That was the last try. Use your master password.");
+          if (tries >= PIN_TRIES) throw new Error("That was the last try. Use your vault password.");
           throw new Error(`That PIN isn't right. ${PIN_TRIES - tries} tries left.`);
         } finally {
           stretched.fill(0);
@@ -265,6 +265,6 @@ async function getPrf(credentialId: Uint8Array, prfSalt: Uint8Array): Promise<Ui
 
 export async function openPasskeyUnlock(u: PasskeyUnlock): Promise<Uint8Array> {
   const output = await getPrf(fromB64u(u.credentialId), fromB64u(u.prfSalt));
-  if (!output) throw new Error("This passkey didn't answer. Use your master password.");
+  if (!output) throw new Error("This passkey didn't answer. Use your vault password.");
   return unwrapUnlockSecret(output, fromB64u(u.salt), u.wrapped, "passkey-unlock");
 }

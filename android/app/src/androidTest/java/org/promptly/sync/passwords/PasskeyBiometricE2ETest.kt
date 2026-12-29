@@ -132,14 +132,14 @@ class PasskeyBiometricE2ETest {
     /** No box may be on screen: the answer comes with nothing typed. */
     private fun nothingToType() {
         assertFalse("a passkey PIN box showed", has(By.res("passkey-pin"), 300))
-        assertFalse("a master password box showed", has(By.res("confirm-password"), 300))
+        assertFalse("a vault password box showed", has(By.res("confirm-password"), 300))
     }
 
     /**
-     * The whole of A74 on one enrolment: the once-only offer after a master password turns the
+     * The whole of A74 on one enrolment: the once-only offer after a vault password turns the
      * fingerprint on; then a passkey is made, used with the vault open, used with it locked, used on
      * an "ask again" item, all with one touch and nothing typed; and after five wrong PINs a
-     * fingerprint is refused and the master password alone signs in.
+     * fingerprint is refused and the vault password alone signs in.
      */
     @Test fun passkeysTakeOneFingerprint() {
         Pw.init(ctx)
@@ -150,7 +150,7 @@ class PasskeyBiometricE2ETest {
         provider(true)
         serveAssetLinks()
 
-        // The offer, once: lock, unlock with the master password in the app, say yes, touch.
+        // The offer, once: lock, unlock with the vault password in the app, say yes, touch.
         Pw.prefs.biometricOffered = false
         client.lock()
         open()
@@ -222,7 +222,7 @@ class PasskeyBiometricE2ETest {
         got = result()
         assertTrue(got, got.startsWith("got:"))
         assertEquals(0, PasskeyPin.tries(client.store))
-        Harness.note("locked out by PINs: fingerprint refused, master password alone signed in")
+        Harness.note("locked out by PINs: fingerprint refused, vault password alone signed in")
     }
 
     /** Run after the host has enrolled another fingerprint: the key is dead (A30). A passkey then
@@ -254,7 +254,7 @@ class PasskeyBiometricE2ETest {
         assertTrue(got, got.startsWith("got:"))
         assertTrue("UV", userVerified(got))
 
-        // And on again, in Settings, with the master password first.
+        // And on again, in Settings, with the vault password first.
         open()
         tap("tab-more", 30_000)
         tap("open-settings")

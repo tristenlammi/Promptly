@@ -471,7 +471,7 @@ describe("filling as a page opens (plan 6.6, D153)", () => {
     expect(pick({}, [{ ...two[0], addresses: 12, usedAt: 3 }, { ...two[1], addresses: 1 }], all)).toBe("a");
     expect(pick({}, [{ ...two[0], usedAt: 5 }, { ...two[1], usedAt: 9 }], all)).toBe("b");
     expect(pick({}, [two[0], { ...two[1], usedAt: 9 }], all)).toBe("b");
-    // The last used one asks for the master password again: not another one in its place.
+    // The last used one asks for the vault password again: not another one in its place.
     expect(pick({}, [{ ...two[0], usedAt: 5 }, { ...two[1], usedAt: 9, reprompt: true }], all)).toBeNull();
     // One that only matches loosely doesn't count, however lately it was used.
     expect(pick({}, [two[0], { ...two[1], kind: "base", usedAt: 9 }], all)).toBe("a");

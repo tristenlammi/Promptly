@@ -306,10 +306,10 @@ class StackTests {
         val sk = a.setup(MASTER)
         val item = a.saveNew(a.personalVaultId(), newBody("login", "T").withText("password", "x"))
         a.sync()
-        a.changePassword(MASTER, "a new master password 8!")
+        a.changePassword(MASTER, "a new vault password 8!")
         val b = device(u)
         assertThrows(WrongPasswordError::class.java) { b.unlock(MASTER, sk) }
-        b.unlock("a new master password 8!", sk)
+        b.unlock("a new vault password 8!", sk)
         assertEquals("x", b.get(item.id)!!.body.password)
     }
 

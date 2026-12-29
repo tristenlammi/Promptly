@@ -87,7 +87,7 @@ object AlertSeal {
 }
 
 /** A key in the Android Keystore, for secrets that must be usable without a prompt (so
- *  the app can ask for the master password) but useless off this phone. */
+ *  the app can ask for the vault password) but useless off this phone. */
 object DeviceSeal {
     private const val ALIAS = "promptly_pw_device"
 

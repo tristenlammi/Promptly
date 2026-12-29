@@ -164,7 +164,7 @@ test("copying a password respects a reprompt, and searching finds it from any se
   await expect(row).toBeVisible();
   await row.hover();
   await pop.getByRole("button", { name: "Copy password for Guarded" }).click();
-  await expect(pop.getByText("This item asks for your master password.")).toBeVisible();
+  await expect(pop.getByText("This item asks for your vault password.")).toBeVisible();
   // The background won't give it up on its own, whatever the popup does.
   const direct = await pop.evaluate(async (id) => (await chrome.runtime.sendMessage({ t: "secretField", id, field: "password" })).r, (await testHook<{ id: string; title: string }[]>(rig, "items")).find((i) => i.title === "Guarded")!.id);
   expect(direct).toEqual({ reason: "reprompt" });
@@ -278,7 +278,7 @@ test("bookmarks: with sync on the section is never blank, and says what's wrong 
 test("the web vault has the screen too, and says the extension's where it's turned on", async () => {
   const page = await rig.ctx.newPage();
   await page.goto(`${BASE}/passwords`);
-  const master = page.getByLabel("Master password");
+  const master = page.getByLabel("Vault password");
   await master.fill("correct horse battery staple 7!");
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "More", exact: true }).click();

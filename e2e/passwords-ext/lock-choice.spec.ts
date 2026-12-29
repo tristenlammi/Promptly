@@ -134,7 +134,7 @@ test("Never: after a real restart, the panel, the vault page, filling and a pass
   const pop = await rig.ctx.newPage();
   await pop.goto(`chrome-extension://${rig.extId}/popup.html`);
   await expect(pop.getByLabel("Search your vault")).toBeVisible({ timeout: 15_000 });
-  await expect(pop.getByLabel("Master password")).toHaveCount(0);
+  await expect(pop.getByLabel("Vault password")).toHaveCount(0);
   await pop.close();
 
   const v = await rig.ctx.newPage();
@@ -232,7 +232,7 @@ test("a secret that no longer opens the vault locks an open vault page too", asy
   await v.goto(`chrome-extension://${rig.extId}/vault.html`);
   await expect(v.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
   expect((await testHook<{ unlocked: boolean }>(rig, "staleSecret")).unlocked).toBe(false);
-  await expect(v.getByLabel("Master password")).toBeVisible({ timeout: 15_000 });
+  await expect(v.getByLabel("Vault password")).toBeVisible({ timeout: 15_000 });
   await expect(v.getByRole("navigation", { name: "Passwords" })).toHaveCount(0);
   await v.close();
   await unlockExt(rig);
@@ -262,15 +262,15 @@ async function changePassword(from: string, to: string) {
   const v = await rig.ctx.newPage();
   await v.goto(`chrome-extension://${rig.extId}/vault.html#/settings`);
   await v.getByTestId("settings-advanced").locator("summary").click();
-  await v.getByLabel("Current master password").fill(from);
-  await v.getByLabel("New master password").fill(to);
+  await v.getByLabel("Current vault password").fill(from);
+  await v.getByLabel("New vault password").fill(to);
   await v.getByLabel("Type it again").fill(to);
   await v.getByRole("button", { name: "Change it" }).click();
-  await expect(v.getByLabel("Current master password")).toHaveValue("", { timeout: 60_000 });
+  await expect(v.getByLabel("Current vault password")).toHaveValue("", { timeout: 60_000 });
   await v.close();
 }
 
-test("changing the master password in the vault page: Never carries on, and only the new one opens it", async () => {
+test("changing the vault password in the vault page: Never carries on, and only the new one opens it", async () => {
   await choose("never");
   const NEW = "Different-Master-Pw-27!";
   await changePassword(MASTER, NEW);
@@ -289,10 +289,10 @@ test("changing the master password in the vault page: Never carries on, and only
   await expect.poll(unlocked).toBe(false);
   const p = await rig.ctx.newPage();
   await p.goto(`chrome-extension://${rig.extId}/popup.html`);
-  await p.getByLabel("Master password").fill(MASTER);
+  await p.getByLabel("Vault password").fill(MASTER);
   await p.getByRole("button", { name: "Unlock" }).click();
   await expect(p.getByRole("alert")).toBeVisible({ timeout: 60_000 });
-  await p.getByLabel("Master password").fill(NEW);
+  await p.getByLabel("Vault password").fill(NEW);
   await p.getByRole("button", { name: "Unlock" }).click();
   await expect(p.getByLabel("Search your vault")).toBeVisible({ timeout: 60_000 });
   await p.close();
@@ -327,7 +327,7 @@ test("Never: removing this device from elsewhere locks it and takes the secret a
   expect(await unlocked()).toBe(false);
   const pop = await rig.ctx.newPage();
   await pop.goto(`chrome-extension://${rig.extId}/popup.html`);
-  await expect(pop.getByLabel("Master password")).toBeVisible();
+  await expect(pop.getByLabel("Vault password")).toBeVisible();
   await pop.close();
 });
 
@@ -342,8 +342,8 @@ test("Never: a vault reset elsewhere locks it and takes the secret away", async 
 
   const web = await rig.ctx.newPage();
   await web.goto("/passwords");
-  await expect(web.getByLabel("Master password")).toBeVisible({ timeout: 20_000 });
-  await web.getByText("I've lost my master password and my kit").click();
+  await expect(web.getByLabel("Vault password")).toBeVisible({ timeout: 20_000 });
+  await web.getByText("I've lost my vault password and my kit").click();
   await web.getByRole("button", { name: "Reset vault…" }).click();
   await web.getByLabel("Your Promptly sign-in password").fill(u.password);
   await web.getByLabel("Type DELETE MY VAULT").fill("DELETE MY VAULT");

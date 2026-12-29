@@ -92,7 +92,7 @@ export function fromB64u(s: string): Uint8Array {
 }
 
 /** An item the agent can use: Ed25519, with a private key that matches its public line. Not an
- *  item marked to ask for the master password: the agent's Yes/No box doesn't ask for it. */
+ *  item marked to ask for the vault password: the agent's Yes/No box doesn't ask for it. */
 export function usableIdentity(body: { kind: string; title: string; sshPublic?: string; sshPrivate?: string; reprompt?: boolean }): { blob: Uint8Array; comment: string; seed: Uint8Array } | null {
   if (body.kind !== "ssh" || body.reprompt) return null;
   const pub = parsePublicLine(body.sshPublic);

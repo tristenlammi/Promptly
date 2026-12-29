@@ -19,7 +19,7 @@ type Req = {
   crossOrigin: boolean;
   options: Record<string, unknown>;
   windowId?: number;
-  /** When the master password was typed in this request's own window (D139): the one proof. */
+  /** When the vault password was typed in this request's own window (D139): the one proof. */
   provedAt?: number;
   /** The frame it's for. Gone if that frame loads something else. */
   frameId?: number;
@@ -234,7 +234,7 @@ export type HelloGuard = {
   unlock: () => Promise<boolean>;
 };
 
-/** How long a master password typed in the passkey window stands in for the PIN (D139). */
+/** How long a vault password typed in the passkey window stands in for the PIN (D139). */
 export const PROOF_MS = 60_000;
 
 export async function handlePasskey(
@@ -379,7 +379,7 @@ export async function handlePasskey(
   if (!isPrompt) return null;
   const req = pending.get(msg.id as string);
   if (!req) return { gone: true };
-  // The vault was locked and the person opens it here with the master password: that's the
+  // The vault was locked and the person opens it here with the vault password: that's the
   // proof for this one request, and no PIN is asked after it (D139). A wrong one throws.
   if (msg.t === "pkUnlock") {
     if (!guard?.unlock) throw new Error("Couldn't unlock");
@@ -448,7 +448,7 @@ export async function handlePasskey(
     if (allPasskeys(c).some((p) => p.passkey.rpId === o._rp && excluded.includes(siteCredentialId(p.passkey.credentialId)))) return finish(fail("InvalidStateError", "That passkey is already saved here."));
   }
 
-  // One proof (D139): the master password just typed in this window, or else the passkey PIN
+  // One proof (D139): the vault password just typed in this window, or else the passkey PIN
   // (D86). Only after it does the site hear the person was verified. The window can't be reached
   // by a page, and the count lives where a page can't reset it. No guard means no way to count,
   // so nothing's signed.
@@ -470,7 +470,7 @@ export async function handlePasskey(
     const checked = await checkPasskeyPin(guard.store, pin, typedPin);
     if (!checked.ok) {
       if (checked.left > 0) return { error: "pin", left: checked.left };
-      // The window stays, to say so and to take the master password.
+      // The window stays, to say so and to take the vault password.
       await guard.lockOut();
       return { error: "pinLocked" };
     }
@@ -479,7 +479,7 @@ export async function handlePasskey(
   if (!c.unlocked) return { error: "locked" };
   const uv = true;
 
-  // Items marked to ask for the master password still ask, after the PIN. A master password
+  // Items marked to ask for the vault password still ask, after the PIN. A vault password
   // typed here a moment ago already answers that.
   const typed = typeof msg.verify === "string" ? msg.verify : "";
   const proved = proven || (!!typed && (await isThePerson(c, typed)));

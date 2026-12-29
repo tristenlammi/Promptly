@@ -89,7 +89,7 @@ fun PwTheme(content: @Composable () -> Unit) {
 fun Modifier.exposeTags(): Modifier = semantics { testTagsAsResourceId = true }
 
 fun errorText(e: Throwable): String = when (e) {
-    is WrongPasswordError -> if (e.changedElsewhere) "That didn't open your vault, and your master password or Secret Key was changed on another device since this phone last unlocked." else "That master password isn't right."
+    is WrongPasswordError -> if (e.changedElsewhere) "That didn't open your vault, and your vault password or Secret Key was changed on another device since this phone last unlocked." else "That vault password isn't right."
     is OfflineError -> "The server can't be reached."
     is ApiError if e.status == 401 && e.detail != "vault_locked" -> "The server no longer knows this phone."
     is KeyChangedError -> e.message ?: "Someone's keys have changed."
@@ -356,10 +356,10 @@ object BiometricOfferHold {
     var pending by mutableStateOf(false)
 }
 
-/** Master password, with a biometric if it's set up. Shared by the app and the autofill
+/** Vault password, with a biometric if it's set up. Shared by the app and the autofill
  *  and passkey sheets, so they unlock exactly the same way. `onProof` hears which of the two
  *  it was, before `onUnlocked`: that unlock is the one proof for what the sheet goes on to do
- *  (A74). After a master password, a phone that could use a fingerprint and doesn't is asked,
+ *  (A74). After a vault password, a phone that could use a fingerprint and doesn't is asked,
  *  once, whether to. */
 @Composable
 fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Unit, onCancel: (() -> Unit)? = null, onProof: ((ProofKind) -> Unit)? = null) {
@@ -371,7 +371,7 @@ fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Un
     var rotatedOut by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    // After five wrong passkey PINs, only the master password, and it says so.
+    // After five wrong passkey PINs, only the vault password, and it says so.
     val pinLocked = remember { Pw.client()?.let { PasskeyPin.lockedOut(it.store) } == true }
     val canBio = Biometrics.enrolled && Biometrics.available(ctx) && !pinLocked
 
@@ -392,7 +392,7 @@ fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Un
                         // The password changed on another device: these keys are the old ones.
                         if (it is WrongPasswordError) {
                             Biometrics.forget()
-                            error = "Your master password has changed. Unlock with the new one, then turn biometric unlock on again."
+                            error = "Your vault password has changed. Unlock with the new one, then turn biometric unlock on again."
                         } else {
                             if (it is ApiError && it.status == 401) removed = true
                             error = errorText(it)
@@ -451,10 +451,10 @@ fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Un
     ) {
         Text(heading, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         if (pinLocked) ErrorCard(PasskeyPin.LOCKED_TEXT)
-        SecretField(password, { password = it }, "Master password", "master-password")
+        SecretField(password, { password = it }, "Vault password", "master-password")
         error?.let { ErrorCard(it) }
         if (rotatedOut) {
-            Text("If it was the master password, try the new one. If the Secret Key was changed, this phone holds the old one, and has to join again with your new kit or another device.", style = MaterialTheme.typography.bodyMedium)
+            Text("If it was the vault password, try the new one. If the Secret Key was changed, this phone holds the old one, and has to join again with your new kit or another device.", style = MaterialTheme.typography.bodyMedium)
             OutlinedButton(onClick = {
                 Pw.forgetSecretKey()
                 onUnlocked()
@@ -477,8 +477,8 @@ fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Un
     }
 }
 
-/** "Use your fingerprint next time?", once, straight after a master password unlock on a phone
- *  that has a fingerprint or face set up but doesn't use it here (A74). The master password was
+/** "Use your fingerprint next time?", once, straight after a vault password unlock on a phone
+ *  that has a fingerprint or face set up but doesn't use it here (A74). The vault password was
  *  typed a moment ago, which is what turning it on in Settings asks for too. Either answer goes on. */
 @Composable
 fun BiometricOffer(activity: FragmentActivity, onDone: () -> Unit) {
@@ -486,7 +486,7 @@ fun BiometricOffer(activity: FragmentActivity, onDone: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Use your fingerprint next time?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("bio-offer"))
-        Text("One touch then unlocks Passwords and signs you in with a passkey on this phone, with nothing to type. Your master password still works, and you can change this in Settings.", style = MaterialTheme.typography.bodyMedium)
+        Text("One touch then unlocks Passwords and signs you in with a passkey on this phone, with nothing to type. Your vault password still works, and you can change this in Settings.", style = MaterialTheme.typography.bodyMedium)
         error?.let { ErrorCard(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = {
@@ -512,7 +512,7 @@ fun BiometricOffer(activity: FragmentActivity, onDone: () -> Unit) {
 }
 
 /** Ask again for one item (the item's "reprompt" setting, or turning on biometric unlock):
- *  a biometric if it's set up, otherwise the master password, checked locally. */
+ *  a biometric if it's set up, otherwise the vault password, checked locally. */
 @Composable
 fun ConfirmIdentityPane(activity: FragmentActivity, heading: String, detail: String?, biometricFirst: Boolean, onConfirmed: () -> Unit, onCancel: () -> Unit) {
     var password by remember { mutableStateOf("") }
@@ -534,7 +534,7 @@ fun ConfirmIdentityPane(activity: FragmentActivity, heading: String, detail: Str
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(heading, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-        SecretField(password, { password = it }, "Master password", "confirm-password")
+        SecretField(password, { password = it }, "Vault password", "confirm-password")
         error?.let { ErrorCard(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(
@@ -544,7 +544,7 @@ fun ConfirmIdentityPane(activity: FragmentActivity, heading: String, detail: Str
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) { Pw.client()?.checkPassword(password) == true }
                         busy = false
-                        if (ok) onConfirmed() else error = "That master password isn't right."
+                        if (ok) onConfirmed() else error = "That vault password isn't right."
                     }
                 },
                 enabled = !busy && password.isNotEmpty(),

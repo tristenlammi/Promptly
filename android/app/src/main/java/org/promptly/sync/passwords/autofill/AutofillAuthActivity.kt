@@ -143,7 +143,7 @@ class AutofillAuthActivity : FragmentActivity() {
         justProved = false
     }
 
-    /** The vault was unlocked in this window a moment ago, by a biometric or the master password.
+    /** The vault was unlocked in this window a moment ago, by a biometric or the vault password.
      *  That's the proof an "ask again" item wants too, so it isn't asked for twice (A74). */
     private var justProved = false
 

@@ -8,10 +8,11 @@ import logging
 import os
 import shutil
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import SessionLocal
@@ -150,6 +151,97 @@ async def write_batch(
     return {"revision": vault.revision, "applied": applied, "conflicts": conflicts}
 
 
+class MoveRefused(Exception):
+    def __init__(self, status: int, text: str) -> None:
+        super().__init__(text)
+        self.status = status
+        self.text = text
+
+
+@dataclass
+class Moved:
+    source_revision: int
+    target_revision: int
+    # Attachment files still lying in the old vault's folder, to delete after the commit.
+    moved_files: list[tuple[uuid.UUID, uuid.UUID]]
+
+
+async def move(db: AsyncSession, source_id: uuid.UUID, target_id: uuid.UUID, body) -> Moved:
+    """One transaction, which the caller commits: new items with their versions in one vault,
+    tombstones in the other. Attachments change hands without being encrypted again; their files
+    are linked into the new folder first and leave the old one after the commit."""
+    # Always in the same order, so two moves the other way round can't wait for each other.
+    locked = {vid: await bump_revision(db, vid) for vid in sorted((source_id, target_id))}
+    source, target = locked[source_id], locked[target_id]
+    if source.generation != body.from_generation or target.generation != body.to_generation:
+        raise MoveRefused(409, "A vault has a new key. Sync and try again.")
+    if len({i.id for i in body.items}) != len(body.items) or len({i.new_id for i in body.items}) != len(body.items):
+        raise MoveRefused(400, "An item appears twice.")
+    total = await db.scalar(select(func.count()).select_from(PwItem).where(PwItem.vault_id == target_id))
+    if int(total or 0) + len(body.items) > MAX_ITEMS_PER_VAULT:
+        raise MoveRefused(413, "This vault is full.")
+    now = utcnow()
+    files: list[tuple[uuid.UUID, uuid.UUID]] = []
+    linked: list[uuid.UUID] = []
+    try:
+        for i in body.items:
+            row = await db.get(PwItem, i.id, with_for_update=True)
+            if row is None or row.vault_id != source_id or row.blob is None:
+                raise MoveRefused(404, "Not found")
+            if row.revision != i.base_revision:
+                raise MoveRefused(409, "It changed meanwhile. Sync and try again.")
+            if await db.get(PwItem, i.new_id) is not None:
+                raise MoveRefused(409, "That id is taken.")
+            db.add(PwItem(id=i.new_id, vault_id=target_id, revision=target.revision, blob=i.blob, size_bucket=len(i.blob), deleted_at=row.deleted_at))
+            await db.flush()
+            # Versions are listed newest first by number, and the next edit takes this vault's
+            # number, which can be lower. So they're numbered again, in the same order, from 0 down.
+            kept = {v.revision: v.blob for v in i.versions}
+            old = (await db.execute(select(PwItemVersion).where(PwItemVersion.item_id == i.id).order_by(PwItemVersion.revision.desc()))).scalars().all()
+            for n, v in enumerate(old):
+                if v.revision in kept:
+                    db.add(PwItemVersion(item_id=i.new_id, revision=-n, blob=kept[v.revision], created_at=v.created_at))
+                await db.delete(v)
+            for a in (await db.execute(select(PwAttachment).where(PwAttachment.item_id == i.id))).scalars().all():
+                _link_files(source_id, target_id, a.id)
+                linked.append(a.id)
+                files.append((source_id, a.id))
+                a.vault_id, a.item_id = target_id, i.new_id
+            await db.flush()
+            row.blob = None
+            row.size_bucket = 0
+            row.deleted_at = row.deleted_at or now
+            row.revision = source.revision
+            await _follow_reminders(db, i.id, i.new_id)
+        await db.flush()
+    except BaseException:
+        for aid in linked:
+            remove_attachment_files(target_id, aid)
+        raise
+    return Moved(source.revision, target.revision, files)
+
+
+async def _follow_reminders(db: AsyncSession, old: uuid.UUID, new: uuid.UUID) -> None:
+    from app.passwords.reminder_models import PwReminder
+
+    await db.execute(update(PwReminder).where(PwReminder.item_id == old).values(item_id=new))
+
+
+def _link_files(source_id: uuid.UUID, target_id: uuid.UUID, attachment_id: uuid.UUID) -> None:
+    src, dst = attachment_dir(source_id, attachment_id), attachment_dir(target_id, attachment_id)
+    if not src.is_dir():
+        return
+    dst.mkdir(parents=True, exist_ok=True)
+    for f in src.glob("*.bin"):
+        try:
+            os.link(f, dst / f.name)
+        except FileExistsError:
+            pass
+        except OSError:
+            # A disk that has no links: a copy does.
+            shutil.copy2(f, dst / f.name)
+
+
 async def _trim_versions(db: AsyncSession, item_id: uuid.UUID) -> None:
     keep = (
         select(PwItemVersion.revision)
@@ -249,6 +341,9 @@ async def sweep(db: AsyncSession) -> dict[str, int]:
                 shutil.rmtree(child, ignore_errors=True)
                 removed += 1
     out["orphans"] = removed
+    from app.passwords.backin import sweep as sweep_backins
+
+    out["backins"] = await sweep_backins(db)
     return out
 
 

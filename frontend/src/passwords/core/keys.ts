@@ -1,4 +1,4 @@
-// The key hierarchy (CRYPTO_SPEC.md section 5): master password + Secret Key.
+// The key hierarchy (CRYPTO_SPEC.md section 5): vault password + Secret Key.
 import { b64u, concat, fromB64u, fromUtf8, lp, randomBytes, utf8 } from "./bytes";
 import { aad, open, openSealed, pad, seal, sealTo, signingInput, unpad } from "./format";
 import {
@@ -115,7 +115,7 @@ export async function deriveRoot(password: string, secretKey: Uint8Array, salt: 
   return { unlockKey: await aesKey(unlock), authKey: auth };
 }
 
-// ---- A new device with only the master password (CRYPTO_SPEC.md, section 8) ----
+// ---- A new device with only the vault password (CRYPTO_SPEC.md, section 8) ----
 
 /** `check` goes to the server, which hands the copy over for it; `lock` opens the copy, and
  *  stays on the device. Made with a salt of their own, so neither says anything of the root keys. */

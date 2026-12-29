@@ -8,7 +8,7 @@ enum class ProofKind {
     /** A strong biometric that opened what's sealed under the Keystore key. */
     BIOMETRIC,
 
-    /** The master password. */
+    /** The vault password. */
     MASTER,
 }
 
@@ -17,24 +17,24 @@ enum class ProofAsk {
     /** A proof was given a moment ago, in this same request: ask for nothing more. */
     NOTHING,
 
-    /** One biometric. Its fallback is the passkey PIN, or the master password for an "ask again" item. */
+    /** One biometric. Its fallback is the passkey PIN, or the vault password for an "ask again" item. */
     BIOMETRIC,
 
     /** The passkey PIN: the vault's already open and this phone has no biometric unlock. */
     PIN,
 
-    /** The master password: an "ask again" item on a phone with no biometric unlock. */
+    /** The vault password: an "ask again" item on a phone with no biometric unlock. */
     MASTER,
 }
 
 object PasskeyProof {
     /**
-     * `just`: a biometric or the master password given moments ago for this same request (it
+     * `just`: a biometric or the vault password given moments ago for this same request (it
      * unlocked the vault). `biometricReady`: biometric unlock is set up on this phone, usable right
      * now, and the vault isn't locked out by wrong PINs. `reprompt`: the item is marked "ask again".
      *
      * Never two asks: the proof that opened the vault is the proof. A PIN never stands in for
-     * "ask again", which wants a biometric or the master password.
+     * "ask again", which wants a biometric or the vault password.
      */
     fun next(just: ProofKind?, biometricReady: Boolean, reprompt: Boolean): ProofAsk = when {
         just != null -> ProofAsk.NOTHING

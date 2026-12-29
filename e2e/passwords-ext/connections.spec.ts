@@ -280,8 +280,8 @@ test("a PIN unlocks, needs 6 digits, and five wrong tries wipe it", async () => 
   await expect(pop.getByText("That was the last try")).toBeVisible({ timeout: 30_000 });
   await expect(pop.getByRole("button", { name: "Use PIN" })).toHaveCount(0);
 
-  // The right PIN's no use now. Only the master password is.
-  await pop.getByLabel("Master password").fill(MASTER);
+  // The right PIN's no use now. Only the vault password is.
+  await pop.getByLabel("Vault password").fill(MASTER);
   await pop.getByRole("button", { name: "Unlock" }).click();
   await expect(pop.getByLabel("Search your vault")).toBeVisible({ timeout: 30_000 });
   await pop.close();

@@ -50,7 +50,7 @@ async function join(rig: Rig, secret: string) {
   await otherWaysIn(page);
   await page.getByRole("button", { name: "Use my recovery kit" }).click();
   await page.getByLabel("Secret Key").fill(secret);
-  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByLabel("Vault password").fill(MASTER);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await lockAfterSetup(page);
   await page.close();

@@ -15,11 +15,11 @@ test("onboarding gates on the kit, then the vault opens with a Preview badge", a
   await page.getByRole("button", { name: "Continue" }).click();
 
   // Weak and mismatched passwords are refused.
-  await page.getByLabel("Master password").fill("password123");
+  await page.getByLabel("Vault password").fill("password123");
   await page.getByLabel("Type it again").fill("password123");
   await page.getByRole("button", { name: "Create vault" }).click();
   await expect(page.getByText("too easy to guess")).toBeVisible();
-  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByLabel("Vault password").fill(MASTER);
   await page.getByLabel("Type it again").fill("something else entirely");
   await page.getByRole("button", { name: "Create vault" }).click();
   await expect(page.getByText("don't match")).toBeVisible();
@@ -88,7 +88,7 @@ test("items: add with 2FA, search, edit keeps history, trash and restore, surviv
 
   // Reload locks. Wrong password says so. Right one brings it all back.
   await page.reload();
-  await page.getByLabel("Master password").fill("not the password");
+  await page.getByLabel("Vault password").fill("not the password");
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(page.getByText("isn't right")).toBeVisible({ timeout: 30_000 });
   await unlock(page);
@@ -113,7 +113,7 @@ test("a new browser joins with the recovery kit, and sees synced items", async (
   await otherWaysIn(p2);
   await p2.getByRole("button", { name: "Use my recovery kit" }).click();
   await p2.getByLabel("Secret Key").fill("PWK1-0000000-0000000-0000000-0000000");
-  await p2.getByLabel("Master password").fill(MASTER);
+  await p2.getByLabel("Vault password").fill(MASTER);
   await p2.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(p2.getByText("typo")).toBeVisible();
   await p2.getByLabel("Secret Key").fill(secret.toLowerCase());
@@ -143,7 +143,7 @@ test("a new device is approved from an unlocked one, with matching safety words"
   await expect(p2.getByTestId("safety-words")).toHaveText(words!);
   await page.getByRole("button", { name: /approve/ }).click();
 
-  await p2.getByLabel("Master password").fill(MASTER);
+  await p2.getByLabel("Vault password").fill(MASTER);
   await p2.getByRole("button", { name: "Unlock" }).click();
   await expect(p2.getByRole("list", { name: "Items" }).getByRole("button", { name: /Approved Item/ })).toBeVisible({ timeout: 30_000 });
   await ctx.close();
@@ -226,7 +226,7 @@ test("offline: the service worker serves the vault page, with its headers, and i
   await expect(page.getByText("Synced", { exact: true })).toBeVisible();
   await swReady(page);
   await page.reload();
-  await expect(page.getByLabel("Master password")).toBeVisible();
+  await expect(page.getByLabel("Vault password")).toBeVisible();
   await swReady(page);
 
   await ctx.setOffline(true);

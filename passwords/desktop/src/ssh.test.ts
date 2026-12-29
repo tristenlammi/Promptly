@@ -46,7 +46,7 @@ test("an item whose two halves don't belong together isn't offered", () => {
   assert.equal(usableIdentity({ kind: "login", title: "x", sshPublic: a.pub, sshPrivate: a.priv }), null);
 });
 
-test("an item that asks for the master password isn't offered", () => {
+test("an item that asks for the vault password isn't offered", () => {
   const k = keygen("asks", "ed25519");
   assert.ok(usableIdentity({ kind: "ssh", title: "x", sshPublic: k.pub, sshPrivate: k.priv, reprompt: false }));
   assert.equal(usableIdentity({ kind: "ssh", title: "x", sshPublic: k.pub, sshPrivate: k.priv, reprompt: true }), null);

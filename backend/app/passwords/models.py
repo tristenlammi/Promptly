@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, LargeBinary, String, UniqueConstraint, func
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, LargeBinary, String, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -210,8 +210,11 @@ class PwSend(CreatedAtMixin, Base):
 
 
 class PwEmergency(UUIDPKMixin, CreatedAtMixin, Base):
-    """Trusted contact. ``wrapped`` is the grantor's vault keys sealed to the
-    grantee in advance; it's only handed over once the wait has run out."""
+    """Somebody's trusted person (backin.py). The grantor's device seals its
+    keyset under a random key (``keyset_box``) and that key to the grantee
+    (``share``). Each half is worth nothing without the other, and the grantee
+    never gets the box. ``wrapped`` lists what was opened when this still gave
+    read access; nothing new goes in it."""
 
     __tablename__ = "pw_emergency"
     __table_args__ = (UniqueConstraint("grantor_id", "grantee_id", name="uq_pw_emergency_pair"),)
@@ -219,10 +222,33 @@ class PwEmergency(UUIDPKMixin, CreatedAtMixin, Base):
     grantor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     grantee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     wrapped: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    keyset_box: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    share: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    share_sig: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     wait_days: Mapped[int] = mapped_column(Integer, nullable=False)
-    # invited | accepted | ready | requested | refused | opened
+    # invited | accepted | ready, and from before: opened | ended
     state: Mapped[str] = mapped_column(String(12), nullable=False, default="invited", server_default="invited")
     requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PwBackin(UUIDPKMixin, CreatedAtMixin, Base):
+    """Somebody who forgot their vault password asked their trusted person.
+    Public keys, times and a blob sealed to the asking device only."""
+
+    __tablename__ = "pw_backins"
+    __table_args__ = (Index("uq_pw_backins_open", "user_id", unique=True, postgresql_where=text("state IN ('waiting', 'given')")),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    emergency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pw_emergency.id", ondelete="CASCADE"), nullable=False, index=True)
+    device_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    device_pub: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    poll_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # waiting | given | done | stopped | refused | expired
+    state: Mapped[str] = mapped_column(String(12), nullable=False, default="waiting", server_default="waiting")
+    payload: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    asked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    opens_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class PwActivity(UUIDPKMixin, Base):

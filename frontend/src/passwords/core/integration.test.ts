@@ -51,7 +51,7 @@ describe.skipIf(!stackEnabled)("vault client against the stack", () => {
     [alice, bob] = makeUsers("alice", "bob");
   });
 
-  it("travel mode takes a vault off the device, and brings it back with the master password", async () => {
+  it("travel mode takes a vault off the device, and brings it back with the vault password", async () => {
     const [u] = makeUsers("travel");
     const store = new MemoryStore();
     const c = client(u, store);
@@ -338,19 +338,19 @@ asyncio.run(main())
     expect((await b.store.getItem(item.id))?.blob ?? null).toBeNull();
   });
 
-  it("changing the master password re-wraps without touching items", async () => {
+  it("changing the vault password re-wraps without touching items", async () => {
     const [u] = makeUsers("rekey");
     const { c, secretKey } = await ready(u);
     const vid = await c.personalVaultId();
     const item = await c.saveNew(vid, newBody("login", "Keep me", { password: "p" }));
     await c.sync();
-    await c.changePassword(MASTER, "a whole new master password");
+    await c.changePassword(MASTER, "a whole new vault password");
     await c.lock();
     await expect(c.unlock(MASTER)).rejects.toBeInstanceOf(WrongPasswordError);
-    await c.unlock("a whole new master password");
+    await c.unlock("a whole new vault password");
     expect(c.get(item.id)?.body.title).toBe("Keep me");
     const d2 = client(u);
-    await d2.unlock("a whole new master password", secretKey);
+    await d2.unlock("a whole new vault password", secretKey);
     expect(d2.get(item.id)?.body.password).toBe("p");
   });
 
@@ -649,7 +649,7 @@ asyncio.run(main())
 });
 
 describe.skipIf(!stackEnabled)("canary: what the client sends", () => {
-  it("no plaintext, key or master password in any request, for a full round", async () => {
+  it("no plaintext, key or vault password in any request, for a full round", async () => {
     const [u] = makeUsers("canaryreq");
     const sent: string[] = [];
     const recording: typeof fetch = async (input, init) => {

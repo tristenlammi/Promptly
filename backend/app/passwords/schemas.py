@@ -101,7 +101,7 @@ class JoinLock(_Base):
 
 class Prelogin(_Base):
     # So a client can tell it has the right Secret Key before it sends anything derived from
-    # it. Useless without the master password and the Secret Key together.
+    # it. Useless without the vault password and the Secret Key together.
     wrapped_keyset: B64 | None = None
     user_id: uuid.UUID
     exists: bool
@@ -211,6 +211,31 @@ class ChangesOut(_Base):
     generation: int
     items: list[ItemOut]
     more: bool
+
+
+class MovedVersion(_Base):
+    revision: int
+    blob: B64 = Field(max_length=service_max_item)
+
+
+class MovedItem(_Base):
+    id: uuid.UUID
+    base_revision: int
+    new_id: uuid.UUID
+    blob: B64 = Field(max_length=service_max_item)
+    versions: list[MovedVersion] = Field(default_factory=list, max_length=50)
+
+
+class MoveItems(_Base):
+    to_vault: uuid.UUID
+    from_generation: int
+    to_generation: int
+    items: list[MovedItem] = Field(min_length=1, max_length=50)
+
+
+class MoveOut(_Base):
+    source_revision: int
+    target_revision: int
 
 
 class ConflictOut(_Base):

@@ -605,7 +605,7 @@ private fun SettingsScreen(activity: FragmentActivity, client: VaultClient, onBa
     }
 
     if (askBio) {
-        ConfirmIdentityPane(activity, "Turn on biometric unlock", "Your master password first.", false, {
+        ConfirmIdentityPane(activity, "Turn on biometric unlock", "Your vault password first.", false, {
             askBio = false
             val secret = client.currentUnlockSecret()
             Biometrics.enroll(activity, secret) { r ->
@@ -716,7 +716,7 @@ private fun SettingsScreen(activity: FragmentActivity, client: VaultClient, onBa
         }
 
         Text("Security", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        OutlinedButton(onClick = { changing = true }, Modifier.fillMaxWidth().testTag("change-password")) { Text("Change master password") }
+        OutlinedButton(onClick = { changing = true }, Modifier.fillMaxWidth().testTag("change-password")) { Text("Change vault password") }
         KdfAndKeyPanel(client)
         TravelPanel(client)
         Text("Your identity words: ${runCatching { client.myIdentityWords().joinToString(" ") }.getOrDefault("")}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("identity-words"))
@@ -740,7 +740,7 @@ private fun SettingsScreen(activity: FragmentActivity, client: VaultClient, onBa
     }
 }
 
-/** Stronger stretching, and a new Secret Key. Both need the master password. */
+/** Stronger stretching, and a new Secret Key. Both need the vault password. */
 @Composable
 private fun KdfAndKeyPanel(client: VaultClient) {
     var password by remember { mutableStateOf("") }
@@ -762,7 +762,7 @@ private fun KdfAndKeyPanel(client: VaultClient) {
                 kdf = client.currentKdf()
                 password = ""
                 Biometrics.forget()
-            }.onFailure { error = if (it is ApiError && it.status == 401) "That master password isn't right." else errorText(it) }
+            }.onFailure { error = if (it is ApiError && it.status == 401) "That vault password isn't right." else errorText(it) }
         }
     }
     Text("Key stretching: ${kdf?.let { "${it.m / 1024} MiB, ${it.t} passes" } ?: "unknown"}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("kdf-now"))
@@ -784,7 +784,7 @@ private fun KdfAndKeyPanel(client: VaultClient) {
     if (!open) {
         OutlinedButton(onClick = { open = true }, Modifier.fillMaxWidth().testTag("key-settings")) { Text("Stronger stretching or a new Secret Key") }
     } else {
-        SecretField(password, { password = it }, "Master password", "keys-password")
+        SecretField(password, { password = it }, "Vault password", "keys-password")
         error?.let { ErrorCard(it) }
         OutlinedButton(onClick = {
             val pw = password
@@ -828,7 +828,7 @@ private fun TravelPanel(client: VaultClient) {
         }
     } else {
         Text("Hidden: ${hidden.joinToString(", ") { it.displayName }}", Modifier.testTag("travel-hidden"))
-        SecretField(password, { password = it }, "Master password", "travel-password")
+        SecretField(password, { password = it }, "Vault password", "travel-password")
         Button(onClick = {
             val pw = password
             run { client.endTravel(pw) }
@@ -846,9 +846,9 @@ private fun ChangePassword(client: VaultClient, onDone: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Change master password", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        SecretField(current, { current = it }, "Current master password", "current-master")
-        SecretField(next, { next = it }, "New master password", "next-master")
+        Text("Change vault password", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        SecretField(current, { current = it }, "Current vault password", "current-master")
+        SecretField(next, { next = it }, "New vault password", "next-master")
         SecretField(again, { again = it }, "Type it again", "next-master-again")
         error?.let { ErrorCard(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

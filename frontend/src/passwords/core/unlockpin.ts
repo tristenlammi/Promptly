@@ -106,15 +106,15 @@ export class UnlockPin {
   open(typed: string): Promise<Uint8Array> {
     return this.serial(async () => {
       const r = await this.store.get();
-      if (!r) throw new PinError("There's no PIN on this browser. Use your master password.", 0);
+      if (!r) throw new PinError("There's no PIN on this browser. Use your vault password.", 0);
       if (this.expired(r)) {
         await this.store.remove();
-        throw new PinError("The PIN stopped working a while after the vault locked. Use your master password.", 0);
+        throw new PinError("The PIN stopped working a while after the vault locked. Use your vault password.", 0);
       }
       const secret = await this.attempt(r, typed);
       if (secret) return secret;
       const tries = r.tries + 1;
-      if (tries >= PIN_TRIES) throw new PinError("That was the last try. Use your master password.", 0);
+      if (tries >= PIN_TRIES) throw new PinError("That was the last try. Use your vault password.", 0);
       throw new PinError(`That PIN isn't right. ${PIN_TRIES - tries} tries left.`, PIN_TRIES - tries);
     });
   }

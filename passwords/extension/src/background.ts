@@ -1161,7 +1161,7 @@ async function rememberTyped(tabId: number, username: string, url: string | unde
   await session.set({ typedUsers: typed });
 }
 
-/** The vault's own pages on our server, where the master password, Secret Key and PINs are
+/** The vault's own pages on our server, where the vault password, Secret Key and PINs are
  *  typed. Those are never offered as a login to save. Promptly's ordinary sign-in still is. */
 function isOwnVaultPage(url: string | undefined): boolean {
   if (!url || !serverUrl) return false;
@@ -1393,7 +1393,7 @@ async function generateInto(tabId: number, frameId: number, url: string, chosen?
     const list = (await orderedCandidates(tabId, url)).filter((x) => !x.other);
     const id = chosen && list.some((x) => x.id === chosen) ? chosen : list[0]?.id;
     target = id ? c.get(id) : undefined;
-    // An item that asks for the master password isn't changed without it.
+    // An item that asks for the vault password isn't changed without it.
     if (target?.body.reprompt) return false;
   }
   // Someone who can't edit a shared login can't change it. They get a login of their own.
@@ -1520,7 +1520,7 @@ async function handlePage(m: PageRequest): Promise<unknown> {
       if (!it) return {};
       if (m.field === "username") return { value: it.body.username };
       // The same gates as showing the item: nothing for a fill-only member, and nothing until
-      // the master password's been asked for again on an item that wants it.
+      // the vault password's been asked for again on an item that wants it.
       if (!c.canReveal(it.vaultId)) return { reason: "fill-only" };
       if (it.body.reprompt && !m.reprompted) return { reason: "reprompt" };
       await touchLockTimer();
@@ -1553,7 +1553,7 @@ async function handlePage(m: PageRequest): Promise<unknown> {
       const it = c.unlocked ? c.get(m.id) : undefined;
       if (!it?.body.totp) return null;
       // The same gates as showing the item: no code for a fill-only member, and none
-      // until the master password's been asked for again on an item that wants it.
+      // until the vault password's been asked for again on an item that wants it.
       if (!c.canReveal(it.vaultId)) return null;
       if (it.body.reprompt && !m.reprompted) return null;
       return { code: await totpCode(it.body.totp), period: it.body.totp.steam ? 30 : it.body.totp.period ?? 30 };
@@ -1912,7 +1912,7 @@ async function handleContent(m: ContentRequest, sender: chrome.runtime.MessageSe
       const rule = await findRule(host, new URL(m.url).port);
       const pending = await pendingSave(tabId);
       const top = (sender.frameId ?? 0) === 0;
-      // No menu on the vault's own pages: nothing of ours belongs in its master password,
+      // No menu on the vault's own pages: nothing of ours belongs in its vault password,
       // Secret Key or PIN boxes, and a menu there sits over the page's own buttons.
       const ownVault = isOwnVaultPage(sender.url ?? m.url);
       const here = top && !ownVault && !!sender.url && savedHere(sender.url);
@@ -1988,7 +1988,7 @@ const unlockPin = new UnlockPin({
   remove: () => session.remove("pin"),
 });
 
-/** The master password, typed in the panel or in the passkey window. A wrong one throws. */
+/** The vault password, typed in the panel or in the passkey window. A wrong one throws. */
 async function unlockWithPassword(c: VaultClient, password: string): Promise<{ offline?: boolean }> {
   const locksBefore = locks;
   const r = await c.unlock(password, undefined, { keepSecret: true });
@@ -2013,7 +2013,7 @@ async function unlockWithHello(c: VaultClient): Promise<boolean> {
     if (e instanceof WrongPasswordError) {
       await nativeHello().disable().catch(() => undefined);
       await store.setMeta("hello_enabled", false);
-      throw new Error("Your master password has changed since. Type it once, and then turn Windows Hello on again.");
+      throw new Error("Your vault password has changed since. Type it once, and then turn Windows Hello on again.");
     }
     throw e;
   }
@@ -2147,7 +2147,7 @@ async function forget(): Promise<void> {
 }
 
 /** Is this the person? For a passkey prompt that has to say so to a site. Five wrong PINs
- *  wipe it, as they do at the unlock screen, and a master password has no such limit. */
+ *  wipe it, as they do at the unlock screen, and a vault password has no such limit. */
 async function isThePerson(c: VaultClient, typed: string): Promise<boolean> {
   if (await c.checkPassword(typed)) return true;
   return unlockPin.check(typed);

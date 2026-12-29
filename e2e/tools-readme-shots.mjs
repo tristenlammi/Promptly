@@ -20,7 +20,7 @@ const AUTH = process.env.README_AUTH ?? path.resolve(here, "../.stacks/shots/rea
 const OUT = process.env.README_OUT ?? path.resolve(here, "../docs/screenshots");
 const SCALE = Number(process.env.README_SCALE ?? 2);
 const users = fs.existsSync(AUTH) ? JSON.parse(fs.readFileSync(AUTH, "utf8")).users : {}; // none needed for the banner
-const VAULT = "wattle creek lemon slice 12!"; // the demo vault's master password (throwaway stack only)
+const VAULT = "wattle creek lemon slice 12!"; // the demo vault's vault password (throwaway stack only)
 fs.mkdirSync(OUT, { recursive: true });
 
 const DESKTOP = { width: 1280, height: 800 };
@@ -91,7 +91,7 @@ async function openCourse(page) {
 }
 
 async function vault(page) {
-  const master = page.getByLabel("Master password");
+  const master = page.getByLabel("Vault password");
   await master.waitFor({ timeout: 30_000 });
   await master.fill(VAULT);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();

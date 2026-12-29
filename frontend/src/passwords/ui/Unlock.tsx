@@ -31,7 +31,7 @@ export function Unlock({ vault, preview, onOpen, hello, delegate, passkey, pin, 
       setPassword("");
       onOpen(password);
     } catch (err) {
-      if (err instanceof WrongPasswordError) setError("That master password isn't right.");
+      if (err instanceof WrongPasswordError) setError("That vault password isn't right.");
       else if (err instanceof ApiError && err.status === 429) setError(errorText(err));
       else setError(errorText(err));
     } finally {
@@ -46,7 +46,7 @@ export function Unlock({ vault, preview, onOpen, hello, delegate, passkey, pin, 
       </h1>
       {preview && <span className="w-fit rounded bg-[color-mix(in_srgb,var(--warning)_20%,transparent)] px-2 py-0.5 text-xs font-medium text-[var(--text)]">Preview</span>}
       <form onSubmit={submit} className="flex flex-col gap-3">
-        <Label text="Master password">
+        <Label text="Vault password">
           <input ref={input} className={inputClass} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Label>
         {error && <Callout kind="danger">{error}</Callout>}
@@ -75,7 +75,7 @@ export function Unlock({ vault, preview, onOpen, hello, delegate, passkey, pin, 
       </form>
       {resetKind && (
         <details className="text-sm text-[var(--text-muted)]">
-          <summary className="cursor-pointer">I've lost my master password and my kit</summary>
+          <summary className="cursor-pointer">I've lost my vault password and my kit</summary>
           <div className="mt-2">
             <ResetVault vault={vault} kind={resetKind} baseUrl={resetUrl ?? ""} />
           </div>
@@ -204,7 +204,7 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
       await vault.unlock(password, raw);
       onReady(password);
     } catch (err) {
-      setError(err instanceof WrongPasswordError ? "That master password or Secret Key isn't right." : errorText(err));
+      setError(err instanceof WrongPasswordError ? "That vault password or Secret Key isn't right." : errorText(err));
     } finally {
       setBusy(false);
     }
@@ -229,7 +229,7 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
       {mode === "asking" && <Spinner label="Loading…" />}
       {mode === "password" && (
         <form data-testid="join-password" onSubmit={submitPassword} className="flex flex-col gap-3 text-sm text-[var(--text)]">
-          <Label text="Vault password" hint="The master password you chose for Passwords, not the one you sign in to Promptly with.">
+          <Label text="Vault password" hint="The vault password you chose for Passwords, not the one you sign in to Promptly with.">
             <input className={inputClass} type="password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </Label>
           {error && <Callout kind="danger">{error}</Callout>}
@@ -272,8 +272,8 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
       )}
       {status === "approved" && (
         <form onSubmit={unlockOnSubmit(setError, setBusy, vault, password, onReady)} className="flex flex-col gap-3">
-          <Callout>Approved. Now your master password.</Callout>
-          <Label text="Master password">
+          <Callout>Approved. Now your vault password.</Callout>
+          <Label text="Vault password">
             <input className={inputClass} type="password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </Label>
           {error && <Callout kind="danger">{error}</Callout>}
@@ -287,7 +287,7 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
             <input className={`${inputClass} font-mono`} autoFocus value={secret} autoComplete="off" spellCheck={false} onChange={(e) => setSecret(e.target.value)} />
           </Label>
           <Button onClick={scan}>Scan the QR on my kit</Button>
-          <Label text="Master password">
+          <Label text="Vault password">
             <input className={inputClass} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </Label>
           {error && <Callout kind="danger">{error}</Callout>}
@@ -305,7 +305,7 @@ function waitText(e: ApiError): string {
   return `Too many wrong tries. Wait ${minutes === 1 ? "a minute" : `${minutes} minutes`}, then try again.`;
 }
 
-/** The submit handler for the master password after another device approved this one.
+/** The submit handler for the vault password after another device approved this one.
  *  A plain function, not a React hook (it used to be named like one). */
 function unlockOnSubmit(setError: (s: string) => void, setBusy: (b: boolean) => void, vault: VaultClient, password: string, onReady: (password: string) => void) {
   return async (e: FormEvent) => {
@@ -317,7 +317,7 @@ function unlockOnSubmit(setError: (s: string) => void, setBusy: (b: boolean) => 
       await vault.unlock(password);
       onReady(password);
     } catch (err) {
-      setError(err instanceof WrongPasswordError ? "That master password isn't right." : errorText(err));
+      setError(err instanceof WrongPasswordError ? "That vault password isn't right." : errorText(err));
     } finally {
       setBusy(false);
     }

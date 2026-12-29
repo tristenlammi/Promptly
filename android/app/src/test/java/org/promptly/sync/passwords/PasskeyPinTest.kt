@@ -101,7 +101,7 @@ class PasskeyPinTest {
         assertFalse(PasskeyPin.lockedOut(store))
         assertEquals(PinCheck.Wrong(0), PasskeyPin.check(store, v, "0000"))
         assertTrue(PasskeyPin.lockedOut(store))
-        // Locked out, even the right PIN does nothing until the master password clears it.
+        // Locked out, even the right PIN does nothing until the vault password clears it.
         assertEquals(PinCheck.Wrong(0), PasskeyPin.check(store, v, "4821"))
         PasskeyPin.clearTries(store)
         assertEquals(PinCheck.Ok, PasskeyPin.check(store, v, "4821"))

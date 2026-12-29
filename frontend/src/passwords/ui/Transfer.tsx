@@ -174,7 +174,7 @@ function ExportPanel() {
   /** Someone at an unlocked device shouldn't be able to walk off with everything. */
   const confirmMaster = async () => {
     if (await vault.checkPassword(master)) return true;
-    setError("That master password isn't right.");
+    setError("That vault password isn't right.");
     return false;
   };
 
@@ -211,7 +211,7 @@ function ExportPanel() {
   return (
     <div className="flex flex-col gap-3">
       <h2 className="text-sm font-semibold text-[var(--text)]">Export</h2>
-      <Label text="Your master password" hint="Needed for either kind of export.">
+      <Label text="Your vault password" hint="Needed for either kind of export.">
         <input className={inputClass} type="password" autoComplete="current-password" value={master} onChange={(e) => setMaster(e.target.value)} />
       </Label>
       <form onSubmit={encrypted} className="flex flex-col gap-2">

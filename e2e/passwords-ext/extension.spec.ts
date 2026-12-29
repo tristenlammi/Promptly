@@ -138,7 +138,7 @@ test("multi-step sign-in continues: username, password, then the 2FA code", asyn
   await page.close();
 });
 
-test("the vault's own pages get no inline menu and never offer to save the master password, but the same server's other pages still can", async () => {
+test("the vault's own pages get no inline menu and never offer to save the vault password, but the same server's other pages still can", async () => {
   // Control first: a login page on the server's own origin, outside /passwords, is offered as usual.
   // Served by the test under /downloads/, which the app's service worker leaves to the network.
   const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "passwords", "test-sites", "ext");
@@ -163,10 +163,10 @@ test("the vault's own pages get no inline menu and never offer to save the maste
 
   // The web vault's unlock: a password box and a button, but never offered.
   await page.goto(`${BASE}/passwords`);
-  await page.getByLabel("Master password").click();
+  await page.getByLabel("Vault password").click();
   await page.waitForTimeout(1_500);
   expect(menuFrame(page)).toBeUndefined();
-  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByLabel("Vault password").fill(MASTER);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 60_000 });
   await page.waitForTimeout(6_000);

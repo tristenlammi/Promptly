@@ -312,7 +312,7 @@ private fun KitJoin(onDone: () -> Unit) {
             }
         }, { error = it })
     }, Modifier.testTag("scan-kit")) { Text("Scan the QR on my kit") }
-    SecretField(password, { password = it }, "Master password", "master-password")
+    SecretField(password, { password = it }, "Vault password", "master-password")
     error?.let { ErrorCard(it) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Button(onClick = {
@@ -357,7 +357,7 @@ private fun ApproveJoin(onDone: () -> Unit) {
                 return@LaunchedEffect
             }
             if (s.status == DeviceJoin.REFUSED) {
-                error = "What came back wasn't this account's Secret Key, so it wasn't saved. Don't enter your master password here, and tell your server's admin."
+                error = "What came back wasn't this account's Secret Key, so it wasn't saved. Don't enter your vault password here, and tell your server's admin."
                 return@LaunchedEffect
             }
             if (s.status == "approved" && s.secretKey != null) approved = true
@@ -382,8 +382,8 @@ private fun ApproveJoin(onDone: () -> Unit) {
         }
         CircularProgressIndicator()
     } else {
-        Text("Approved. Now your master password, to open it here.")
-        SecretField(password, { password = it }, "Master password", "master-password")
+        Text("Approved. Now your vault password, to open it here.")
+        SecretField(password, { password = it }, "Vault password", "master-password")
         Button(onClick = {
             busy = true
             error = null
@@ -425,7 +425,7 @@ private fun CreateVault(activity: FragmentActivity, onDone: () -> Unit) {
     val shown = kit
     if (shown != null) {
         Text("Your Secret Key", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Text("Keep this somewhere safe, away from this phone, like on paper with your passport. With your master password it opens your vault on a new device. Screenshots are blocked here, so write it down, or get the printable kit from the web vault.")
+        Text("Keep this somewhere safe, away from this phone, like on paper with your passport. With your vault password it opens your vault on a new device. Screenshots are blocked here, so write it down, or get the printable kit from the web vault.")
         SensitiveWhile(true)
         Text(shown, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace, modifier = Modifier.testTag("kit-secret-key"))
         VisibleSecretField(typed, { typed = it }, "To prove you saved it, type its last group", "kit-last-group")
@@ -439,12 +439,12 @@ private fun CreateVault(activity: FragmentActivity, onDone: () -> Unit) {
         return
     }
     Text("Create your vault", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-    Text("Lost both your master password and your Secret Key? The vault is gone. Nobody can get it back, not even your server's admin.")
+    Text("Lost both your vault password and your Secret Key? The vault is gone. Nobody can get it back, not even your server's admin.")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(understood, { understood = it }, Modifier.testTag("understood"))
         Text("I understand")
     }
-    SecretField(password, { password = it }, "Master password", "new-master")
+    SecretField(password, { password = it }, "Vault password", "new-master")
     if (password.isNotEmpty()) StrengthLine(password)
     SecretField(again, { again = it }, "Type it again", "new-master-again")
     error?.let { ErrorCard(it) }

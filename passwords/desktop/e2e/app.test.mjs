@@ -254,19 +254,19 @@ test("kit join: a wrong password fails, the right one works", async () => {
   if ((await driver.findElements(past)).length) await click(past);
   await click(byText("button", "Use my recovery kit"));
   await fill(byLabel("Secret Key"), other.secretKeyText);
-  await fill(byLabel("Master password"), "not the master password");
+  await fill(byLabel("Vault password"), "not the vault password");
   await click(byText("button", "Unlock"));
   await see("isn't right");
-  await fill(byLabel("Master password"), MASTER);
+  await fill(byLabel("Vault password"), MASTER);
   await click(byText("button", "Unlock"));
   await see("Your vault is locked");
 });
 
-test("unlock with the master password, with the Preview badge showing", async () => {
-  await fill(byLabel("Master password"), "wrong wrong wrong wrong");
+test("unlock with the vault password, with the Preview badge showing", async () => {
+  await fill(byLabel("Vault password"), "wrong wrong wrong wrong");
   await click(byText("button", "Unlock"));
-  await see("That master password isn't right");
-  await fill(byLabel("Master password"), MASTER);
+  await see("That vault password isn't right");
+  await fill(byLabel("Vault password"), MASTER);
   await click(byText("button", "Unlock"));
   await el(By.css('nav[aria-label="Passwords"]'));
   await el(By.css('[data-testid="preview-badge"]'));
@@ -360,10 +360,10 @@ test("auto-type refuses a call with no real gesture", async () => {
 test("Hello with a mocked gate and real DPAPI: on, refused, then unlocks", async () => {
   await invoke("e2e_open_settings");
   await see("Desktop settings");
-  await fill(byLabel("Master password for Hello"), "wrong wrong wrong");
+  await fill(byLabel("Vault password for Hello"), "wrong wrong wrong");
   await click(byText("button", "Turn on Windows Hello"));
   await see("isn't right");
-  await fill(byLabel("Master password for Hello"), MASTER);
+  await fill(byLabel("Vault password for Hello"), MASTER);
   await click(byText("button", "Turn on Windows Hello"));
   await el(By.css('[data-testid="hello-on"]'));
   assert.ok(fs.existsSync(path.join(dataDir, "hello.bin")));
@@ -514,7 +514,7 @@ const altEnter = async () => {
 test("fill-only vault: quick search won't copy the password or 2FA code, and can still type", async () => {
   const FILL = { title: "Fill Only Login", username: "fill@example.com", password: "fill-only-Pw-" + Date.now(), totpSecret: "JBSWY3DPEHPK3PXP" };
   const sharerUser = makeUser();
-  const sharer = await seed.createVault(BASE, sharerUser.token, "the sharer's master password 9!");
+  const sharer = await seed.createVault(BASE, sharerUser.token, "the sharer's vault password 9!");
   await seed.shareFillOnly(sharer.vault, other.vault, FILL);
   await syncInApp(FILL.title);
 
@@ -567,12 +567,12 @@ test("reprompt items: quick search won't copy or type them, and the SSH agent do
   await q.sendKeys(LOGIN.title);
   await see(LOGIN.title);
   await q.sendKeys("\uE007");
-  await overlaySays("master password");
+  await overlaySays("vault password");
   await q.sendKeys(await altEnter());
-  await overlaySays("master password");
+  await overlaySays("vault password");
   await driver.executeScript('document.getElementById("feedback").textContent = ""');
   await q.sendKeys(await ctrlEnter());
-  await overlaySays("master password");
+  await overlaySays("vault password");
   await invoke("overlay_close");
   await driver.switchTo().window(main);
   assert.equal((await invoke("e2e_clipboard")).v.text, "baseline-2");
@@ -638,7 +638,7 @@ test("restart: still connected, and locked, and the item's there", async () => {
   await closeApp();
   await openApp();
   await see("Your vault is locked");
-  await fill(byLabel("Master password"), MASTER);
+  await fill(byLabel("Vault password"), MASTER);
   await click(byText("button", "Unlock"));
   await el(By.css('nav[aria-label="Passwords"]'));
   await see(ITEM.title);
@@ -648,7 +648,7 @@ test("the tray's Lock and the machine waking both lock everything", async () => 
   for (const event of ["app:lock", "power:resumed"]) {
     await invoke("e2e_emit", { event });
     await see("Your vault is locked");
-    await fill(byLabel("Master password"), MASTER);
+    await fill(byLabel("Vault password"), MASTER);
     await click(byText("button", "Unlock"));
     await el(By.css('nav[aria-label="Passwords"]'));
     await see(ITEM.title);
@@ -662,7 +662,7 @@ test("offline: server unreachable, the vault still opens from this computer's co
   await openApp({ PROMPTLY_PW_OFFLINE: "1" });
   await see("Your vault is locked");
   await see("can't be reached");
-  await fill(byLabel("Master password"), MASTER);
+  await fill(byLabel("Vault password"), MASTER);
   await click(byText("button", "Unlock"));
   await el(By.css('nav[aria-label="Passwords"]'));
   await see(ITEM.title);

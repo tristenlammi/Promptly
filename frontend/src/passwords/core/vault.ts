@@ -53,7 +53,7 @@ const OWN_META = "own_vaults";
 
 export class WrongPasswordError extends Error {
   constructor() {
-    super("That master password or Secret Key isn't right");
+    super("That vault password or Secret Key isn't right");
   }
 }
 
@@ -230,7 +230,7 @@ export class VaultClient {
     await this.store.putAccount(account);
   }
 
-  /** Unlock with the master password. Online, this also proves ``auth_key`` for a
+  /** Unlock with the vault password. Online, this also proves ``auth_key`` for a
    *  session; offline, the local copy opens with no server at all. */
   async unlock(password: string, secretKeyOverride?: Uint8Array, opts: { keepSecret?: boolean } = {}): Promise<{ offline: boolean; secret?: Uint8Array }> {
     const secretKey = secretKeyOverride ?? (await this.loadSecretKey());
@@ -267,7 +267,7 @@ export class VaultClient {
 
     // Open the keyset here before anything derived from the password goes anywhere. If a
     // server handed this device a Secret Key of its own choosing, what it would get back is
-    // something it could guess the master password from, so nothing goes unless this works.
+    // something it could guess the vault password from, so nothing goes unless this works.
     if (!offline) {
       try {
         await unwrapKeyset(unlockKey, preAccount!, fromB64u(preWrapped!));
@@ -307,7 +307,7 @@ export class VaultClient {
       search: new Map(),
     };
     await this.loadLocal();
-    // The master password is what five wrong passkey PINs ask for. It starts the count again.
+    // The vault password is what five wrong passkey PINs ask for. It starts the count again.
     await clearPinTries(this.store);
     if (!offline) await this.sync();
     if (opts.keepSecret) {
@@ -319,7 +319,7 @@ export class VaultClient {
     return { offline };
   }
 
-  // ---- A new device with only the master password ----------------------------
+  // ---- A new device with only the vault password ----------------------------
 
   /** Is this password hard enough to guess that a copy of the Secret Key may lie on the server?
    *  Given by whoever has the dictionaries (`strength.ts`); without it no copy is ever made. */
@@ -449,7 +449,7 @@ export class VaultClient {
     await this.cacheAccount(session);
   }
 
-  /** For "reprompt" items: is this the master password? Local, no server. */
+  /** For "reprompt" items: is this the vault password? Local, no server. */
   async checkPassword(password: string): Promise<boolean> {
     const s = this.need();
     const secretKey = await this.loadSecretKey();
@@ -465,7 +465,7 @@ export class VaultClient {
   }
 
   /** The derived unlock and auth keys, for a platform that can hold them behind
-   *  the OS (Windows Hello, Android biometrics). Never the master password. */
+   *  the OS (Windows Hello, Android biometrics). Never the vault password. */
   async exportUnlockSecret(password: string): Promise<Uint8Array> {
     const secretKey = await this.loadSecretKey();
     const account = await this.store.getAccount();
@@ -539,7 +539,7 @@ export class VaultClient {
     this.changed();
   }
 
-  // ---- Change the master password ------------------------------------------
+  // ---- Change the vault password ------------------------------------------
 
   /** Stretching settings at least as strong as they are now and as the server asks for. */
   private strongerKdf(current: KdfParams, wanted?: KdfParams): KdfParams {
@@ -573,7 +573,7 @@ export class VaultClient {
     await this.rekeyWith(current, next, kdf, null);
   }
 
-  /** A new Secret Key, same master password. Other devices have to join again, and the
+  /** A new Secret Key, same vault password. Other devices have to join again, and the
    *  old kit stops working. Returns the new key for a new kit. */
   async rotateSecretKey(password: string): Promise<Uint8Array> {
     const fresh = newSecretKey();
@@ -1712,7 +1712,7 @@ export class VaultClient {
   /** Take these vaults off this device: their items go from the local copy and memory,
    *  and they aren't synced here until travel mode's turned off. It keeps a border guard
    *  from finding them on the device, as long as you don't unlock them while they watch.
-   *  They're still on your server, and your master password brings them back. */
+   *  They're still on your server, and your vault password brings them back. */
   async setTravelHidden(vaultIds: string[]): Promise<void> {
     await this.sync();
     for (const v of await this.store.getVaults()) {
@@ -1731,7 +1731,7 @@ export class VaultClient {
     await this.loadLocal();
   }
 
-  /** Back from the trip. Needs the master password, as a second look before it all returns. */
+  /** Back from the trip. Needs the vault password, as a second look before it all returns. */
   async endTravel(password: string): Promise<void> {
     if (!(await this.checkPassword(password))) throw new WrongPasswordError();
     for (const v of await this.store.getVaults()) await this.store.putVault({ ...v, hidden: undefined });

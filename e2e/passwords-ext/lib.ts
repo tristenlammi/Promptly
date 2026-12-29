@@ -101,7 +101,7 @@ export async function connect(rig: Rig, user: User): Promise<string> {
   await otherWaysIn(page);
   await page.getByRole("button", { name: "Use my recovery kit" }).click();
   await page.getByLabel("Secret Key").fill(secret);
-  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByLabel("Vault password").fill(MASTER);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
     await lockAfterSetup(page);
   await page.close();
@@ -134,7 +134,7 @@ export async function bg<T>(rig: Rig, fnBody: string, arg?: unknown): Promise<T>
 export async function unlockExt(rig: Rig) {
   const p = await rig.ctx.newPage();
   await p.goto(`chrome-extension://${rig.extId}/popup.html`);
-  await p.getByLabel("Master password").fill(MASTER);
+  await p.getByLabel("Vault password").fill(MASTER);
   await p.getByRole("button", { name: "Unlock" }).click();
   await expect(p.getByLabel("Search your vault")).toBeVisible({ timeout: 60_000 });
   await p.close();

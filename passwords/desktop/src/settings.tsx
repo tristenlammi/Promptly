@@ -33,7 +33,7 @@ function HelloSection({ shell }: { shell: Shell }) {
       setPassword("");
       await refresh();
     } catch (err) {
-      setError(err instanceof Error && /decrypt|operation/i.test(err.message + err.name) ? "That master password isn't right." : errorText(err));
+      setError(err instanceof Error && /decrypt|operation/i.test(err.message + err.name) ? "That vault password isn't right." : errorText(err));
     } finally {
       setBusy(false);
     }
@@ -54,8 +54,8 @@ function HelloSection({ shell }: { shell: Shell }) {
     </div>
   ) : (
     <form onSubmit={enable} className="flex flex-col gap-2">
-      <Label text="Master password" hint="Hello is a convenience: it stands in for typing this, on this Windows account. It isn't stronger than your Windows sign-in.">
-        <input className={inputClass} type="password" autoComplete="current-password" aria-label="Master password for Hello" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <Label text="Vault password" hint="Hello is a convenience: it stands in for typing this, on this Windows account. It isn't stronger than your Windows sign-in.">
+        <input className={inputClass} type="password" autoComplete="current-password" aria-label="Vault password for Hello" value={password} onChange={(e) => setPassword(e.target.value)} />
       </Label>
       {error && <Callout kind="danger">{error}</Callout>}
       <Button kind="primary" type="submit" className="w-fit" disabled={busy || !password}>Turn on Windows Hello</Button>
@@ -121,7 +121,7 @@ function BackupSection({ shell }: { shell: Shell }) {
         </Label>
       </div>
       <form onSubmit={setPw} className="flex flex-col gap-2">
-        <Label text={s.has_password ? "Change the backup password" : "Backup password"} hint="Separate from your master password. It's kept on this computer, wrapped to your Windows account, so backups can run unattended.">
+        <Label text={s.has_password ? "Change the backup password" : "Backup password"} hint="Separate from your vault password. It's kept on this computer, wrapped to your Windows account, so backups can run unattended.">
           <input className={inputClass} type="password" autoComplete="new-password" aria-label="Backup password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Label>
         <Label text="Type it again">
@@ -206,7 +206,7 @@ function SshSection() {
       <label className="flex items-center gap-2">
         <input type="checkbox" aria-label="SSH agent" checked={s.enabled} onChange={(e) => native.sshSet(e.target.checked).then(setS)} /> Answer SSH on Windows's agent pipe
       </label>
-      <p className="text-[var(--text-muted)]">Offers Ed25519 keys from your SSH items that have no passphrase, while the vault's unlocked. You're asked every time something wants to use one. Items set to ask for your master password aren't offered.</p>
+      <p className="text-[var(--text-muted)]">Offers Ed25519 keys from your SSH items that have no passphrase, while the vault's unlocked. You're asked every time something wants to use one. Items set to ask for your vault password aren't offered.</p>
       {s.running && <p data-testid="ssh-running" className="text-[var(--text-muted)]">Running.</p>}
       {s.error && <Callout kind="warn">{s.error}</Callout>}
     </div>

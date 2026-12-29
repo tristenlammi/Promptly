@@ -241,10 +241,10 @@ export class Shell {
     const item = this.vault.unlocked ? this.vault.get(a.id) : undefined;
     if (!item) return this.feedback("That item isn't available.");
     const b = item.body;
-    // Items marked to ask for the master password don't get a way round it here.
+    // Items marked to ask for the vault password don't get a way round it here.
     if (b.reprompt && a.action !== "copy-user") {
       await native.mainShow();
-      return this.feedback("This item asks for your master password, so open it in the app.");
+      return this.feedback("This item asks for your vault password, so open it in the app.");
     }
     if (a.action === "copy" || a.action === "totp") {
       // A fill-only role can use a login but not see it. Typing it is the fill path; a copy

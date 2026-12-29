@@ -58,7 +58,7 @@ test("nothing typed into the vault lands in the browser profile as plain text", 
     const page = await rig.ctx.newPage();
     await page.goto(url);
     if (n === 1) {
-      await page.getByLabel("Master password").fill(MASTER);
+      await page.getByLabel("Vault password").fill(MASTER);
       await page.getByRole("button", { name: "Unlock", exact: true }).click();
     }
     await expect(page.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 60_000 });
@@ -84,7 +84,7 @@ test("5,000 items: unlock, search, popup, delta sync, memory", async () => {
   for (let i = 0; i < 5000; i++) rows.push(`Site ${i},https://s${i}.example.com/login,user${i}@example.com,Pw-${i}-xYz!9,note ${i}`);
   const web = await rig.ctx.newPage();
   await web.goto("/passwords");
-  await web.getByLabel("Master password").fill(MASTER);
+  await web.getByLabel("Vault password").fill(MASTER);
   await web.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(web.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 60_000 });
   await web.getByRole("navigation", { name: "Passwords" }).getByText("Import and export", { exact: true }).click();
@@ -98,7 +98,7 @@ test("5,000 items: unlock, search, popup, delta sync, memory", async () => {
 
   // Web: unlock, of which the key stretching is a fixed cost, and then search.
   await web.reload();
-  await web.getByLabel("Master password").fill(MASTER);
+  await web.getByLabel("Vault password").fill(MASTER);
   const unlockStart = Date.now();
   await web.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(web.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 120_000 });

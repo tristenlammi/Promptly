@@ -62,7 +62,7 @@ test("a vault shared across users: invite, words match, accept, read, remove, pa
 
   // Bob sees it after a sync.
   await bob.reload();
-  await bob.getByLabel("Master password").fill("correct horse battery staple 7!");
+  await bob.getByLabel("Vault password").fill("correct horse battery staple 7!");
   await bob.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(bob.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
   await bob.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
@@ -78,7 +78,7 @@ test("a vault shared across users: invite, words match, accept, read, remove, pa
 
   // After a sync, Bob has lost it, including from this device.
   await bob.reload();
-  await bob.getByLabel("Master password").fill("correct horse battery staple 7!");
+  await bob.getByLabel("Vault password").fill("correct horse battery staple 7!");
   await bob.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(bob.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
   await openShared(bob);
@@ -88,7 +88,7 @@ test("a vault shared across users: invite, words match, accept, read, remove, pa
 
   // Alice still has it, under the new key.
   await alice.reload();
-  await alice.getByLabel("Master password").fill("correct horse battery staple 7!");
+  await alice.getByLabel("Vault password").fill("correct horse battery staple 7!");
   await alice.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(alice.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
   await alice.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
@@ -238,7 +238,7 @@ asyncio.run(main())
   await expect(alice.getByText("Bank of Example").first()).toBeVisible();
 
   await bob.reload();
-  await bob.getByLabel("Master password").fill("correct horse battery staple 7!");
+  await bob.getByLabel("Vault password").fill("correct horse battery staple 7!");
   await bob.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(bob.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
   await bob.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();

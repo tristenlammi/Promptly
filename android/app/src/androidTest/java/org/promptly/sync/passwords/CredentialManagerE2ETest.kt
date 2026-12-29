@@ -184,7 +184,7 @@ class CredentialManagerE2ETest {
 
         start("getPasskey", "--es json64 ${b64u(utf8(getJson))}")
         pickOurEntry("ana@passkey.test")
-        // One box now, and no biometric or master password.
+        // One box now, and no biometric or vault password.
         Harness.fill("passkey-pin", PIN)
         tap("passkey-pin-go")
         val got = result()
@@ -225,7 +225,7 @@ class CredentialManagerE2ETest {
         tap("passkey-pin-go")
         waitFor(By.textContains("Five wrong passkey PINs in a row"), 25_000)
         assertFalse(Pw.unlocked)
-        // No biometric offered. The master password opens it, and is the one proof for this
+        // No biometric offered. The vault password opens it, and is the one proof for this
         // sign-in: no PIN on top (A74). The count starts again.
         assertFalse(has(By.res("use-biometric"), 500))
         Harness.fill("master-password", Harness.MASTER)
@@ -240,7 +240,7 @@ class CredentialManagerE2ETest {
     }
 
     /** A74, the case that was "unlock, then the PIN": with the vault locked and no biometric, the
-     *  master password on Credential Manager's unlock step is the one proof. Picking the passkey
+     *  vault password on Credential Manager's unlock step is the one proof. Picking the passkey
      *  then signs, with nothing more asked. */
     @Test fun aLockedVaultTakesTheMasterPasswordAndNoPin() {
         serveAssetLinks(assetLinksFor(TEST_APP, certOf(TEST_APP)))
@@ -270,7 +270,7 @@ class CredentialManagerE2ETest {
         assertTrue(result().startsWith("got:"))
     }
 
-    /** A74: making a passkey with the vault locked. The master password, then it's made. */
+    /** A74: making a passkey with the vault locked. The vault password, then it's made. */
     @Test fun makingAPasskeyWhileLockedAsksOnce() {
         serveAssetLinks(assetLinksFor(TEST_APP, certOf(TEST_APP)))
         client.lock()

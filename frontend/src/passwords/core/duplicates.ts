@@ -344,7 +344,7 @@ export function mergeDuplicates(group: Item[], keepId?: string): { keep: Item; b
   const addField = (f: CustomField) => {
     if (!fields.some((x) => x.name === f.name && x.value === f.value)) fields.push(f);
   };
-  // Someone who asked for the master password on any copy still wants that on what's left.
+  // Someone who asked for the vault password on any copy still wants that on what's left.
   if (drop.some((d) => d.body.reprompt)) body.reprompt = true;
   if (drop.some((d) => d.body.favorite)) body.favorite = true;
   for (const d of drop) {

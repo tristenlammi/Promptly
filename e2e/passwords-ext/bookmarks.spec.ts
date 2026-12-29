@@ -95,7 +95,7 @@ async function allAgree(): Promise<Shape> {
   return first;
 }
 
-/** Joining a browser that isn't the first: connect, the kit, the master password. */
+/** Joining a browser that isn't the first: connect, the kit, the vault password. */
 async function join(rig: Rig, secret: string) {
   await signIn(rig, user);
   const page = await rig.ctx.newPage();
@@ -110,7 +110,7 @@ async function join(rig: Rig, secret: string) {
   await otherWaysIn(page);
   await page.getByRole("button", { name: "Use my recovery kit" }).click();
   await page.getByLabel("Secret Key").fill(secret);
-  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByLabel("Vault password").fill(MASTER);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await lockAfterSetup(page);
   await page.close();
@@ -158,11 +158,11 @@ async function joinFirefox(secret: string) {
   await driver.switchTo().window(extTab);
   await useKit(driver);
   await fill(driver, labelled("Secret Key"), secret);
-  await fill(driver, labelled("Master password"), FF_MASTER);
+  await fill(driver, labelled("Vault password"), FF_MASTER);
   await click(driver, button("Unlock"));
   await click(driver, button("On all sites (best filling)"), 60000);
   await ffLockAfterSetup(driver);
-  await fill(driver, labelled("Master password"), FF_MASTER);
+  await fill(driver, labelled("Vault password"), FF_MASTER);
   await click(driver, button("Unlock"));
   await see(driver, By.css('nav[aria-label="Passwords"]'), 60000);
 }
@@ -182,7 +182,7 @@ async function turnOnFirefox() {
   await driver.switchTo().window(extTab);
   await driver.get(`${FF_EXT}/vault.html#/bookmarks`);
   await see(driver, By.css('[data-testid="bookmark-settings"]'), 60000).catch(async () => {
-    await fill(driver, labelled("Master password"), FF_MASTER);
+    await fill(driver, labelled("Vault password"), FF_MASTER);
     await click(driver, button("Unlock"));
     await see(driver, By.css('[data-testid="bookmark-settings"]'), 60000);
   });

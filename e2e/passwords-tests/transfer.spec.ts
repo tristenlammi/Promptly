@@ -30,7 +30,7 @@ test("import a browser CSV with preview and dedupe, export encrypted, re-import 
   await expect(page.getByText("We can't read that file")).toBeVisible();
 
   // Encrypted export.
-  await page.getByLabel("Your master password").fill(MASTER);
+  await page.getByLabel("Your vault password").fill(MASTER);
   await page.getByLabel("Password for this file").fill("export-file-password");
   await page.getByLabel("Type it again").fill("export-file-password");
   const dl = page.waitForEvent("download");
@@ -138,7 +138,7 @@ test("attachments: encrypted upload, download to another device, delete", async 
   await otherWaysIn(p2);
   await p2.getByRole("button", { name: "Use my recovery kit" }).click();
   await p2.getByLabel("Secret Key").fill(secret);
-  await p2.getByLabel("Master password").fill("correct horse battery staple 7!");
+  await p2.getByLabel("Vault password").fill("correct horse battery staple 7!");
   await p2.getByRole("button", { name: "Unlock", exact: true }).click();
   await p2.getByRole("list", { name: "Items" }).getByRole("button", { name: /With File/ }).click();
   const dl = p2.waitForEvent("download");

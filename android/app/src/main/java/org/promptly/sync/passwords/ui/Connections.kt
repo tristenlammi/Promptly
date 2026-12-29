@@ -127,7 +127,7 @@ fun ActivityScreen(client: VaultClient, onBack: () -> Unit) {
 }
 
 /** The passkey PIN, set or changed here as well as the first time a passkey's used. Changing it
- *  takes the master password or the PIN it replaces, and wrong PINs here count the same. */
+ *  takes the vault password or the PIN it replaces, and wrong PINs here count the same. */
 @Composable
 fun PasskeyPinSetting(client: VaultClient) {
     var isSet by remember { mutableStateOf<Boolean?>(null) }
@@ -167,11 +167,11 @@ fun PasskeyPinSetting(client: VaultClient) {
                                     Pw.lock("five wrong passkey PINs")
                                     return@runCatching PasskeyPin.LOCKED_TEXT
                                 }
-                                return@runCatching "That isn't your master password or your passkey PIN. ${c.left} ${if (c.left == 1) "try" else "tries"} left before your vault locks."
+                                return@runCatching "That isn't your vault password or your passkey PIN. ${c.left} ${if (c.left == 1) "try" else "tries"} left before your vault locks."
                             }
                         }
                     }
-                    if (!ok) return@runCatching if (current != null) "That isn't your master password or your passkey PIN." else "That master password isn't right."
+                    if (!ok) return@runCatching if (current != null) "That isn't your vault password or your passkey PIN." else "That vault password isn't right."
                     PasskeyPin.save(client, PasskeyPin.make(next))
                     PasskeyPin.clearTries(client.store)
                     null
@@ -198,7 +198,7 @@ fun PasskeyPinSetting(client: VaultClient) {
         style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.testTag("passkey-pin-state"),
     )
-    SecretField(proof, { proof = it }, if (known) "Master password or current passkey PIN" else "Master password", "passkey-pin-proof")
+    SecretField(proof, { proof = it }, if (known) "Vault password or current passkey PIN" else "Vault password", "passkey-pin-proof")
     PinField(pin, { pin = it }, "New passkey PIN", "passkey-pin-new", { save() })
     PinField(again, { again = it }, "Type the new PIN again", "passkey-pin-again", { save() })
     error?.let { ErrorCard(it) }
@@ -699,7 +699,7 @@ fun SavePromptlyStep(client: VaultClient, onDone: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     if (saved) {
-        Text("Saved your Promptly login. Your master password is the one thing it can't hold for you.", Modifier.testTag("promptly-saved"))
+        Text("Saved your Promptly login. Your vault password is the one thing it can't hold for you.", Modifier.testTag("promptly-saved"))
         Button(onClick = onDone, Modifier.testTag("promptly-continue")) { Text("Open my vault") }
         return
     }

@@ -85,7 +85,7 @@ function rig() {
       lockedOut++;
       vault.unlocked = false;
     },
-    // What the background's unlock does: a wrong master password throws, a right one opens the vault.
+    // What the background's unlock does: a wrong vault password throws, a right one opens the vault.
     unlock: async (password: string) => {
       if (password !== MASTER) throw new Error("That isn't right");
       vault.unlocked = true;
@@ -151,7 +151,7 @@ describe("passkey PIN, in the extension's passkey window", () => {
     expect(r.vault.unlocked).toBe(false);
     // Locked, the right PIN does nothing.
     expect(await window({ t: "pkAnswer", action: "use", credentialId, pin: "482913" })).toEqual({ error: "locked" });
-    // The master password: what VaultClient.unlock does, and the request is still there.
+    // The vault password: what VaultClient.unlock does, and the request is still there.
     await clearPinTries(r.store);
     r.vault.unlocked = true;
     expect(await window({ t: "pkAnswer", action: "use", credentialId, pin: "482913" })).toEqual({ done: true });
@@ -203,14 +203,14 @@ describe("passkey PIN, in the extension's passkey window", () => {
     await made.result;
   });
 
-  it("a locked vault opened in the window with the master password asks for no PIN after it, once (D139)", async () => {
+  it("a locked vault opened in the window with the vault password asks for no PIN after it, once (D139)", async () => {
     const r = rig();
     const made = await r.ask("create", create);
     await made.window({ t: "pkAnswer", action: "create", pin: "482913", newPin: "482913", newPinAgain: "482913" });
     await made.result;
     const item = [...r.vault.items.values()].find((i) => i.body.passkeys?.length)!;
     const credentialId = item.body.passkeys![0].credentialId;
-    // An item marked to ask again is answered by the same master password.
+    // An item marked to ask again is answered by the same vault password.
     r.vault.items.set(item.id, { ...item, body: { ...item.body, reprompt: true } });
 
     r.vault.unlocked = false;
@@ -235,7 +235,7 @@ describe("passkey PIN, in the extension's passkey window", () => {
     await next.result;
   });
 
-  it("a lock after the master password ends that proof", async () => {
+  it("a lock after the vault password ends that proof", async () => {
     const r = rig();
     const made = await r.ask("create", create);
     await made.window({ t: "pkAnswer", action: "create", pin: "482913", newPin: "482913", newPinAgain: "482913" });

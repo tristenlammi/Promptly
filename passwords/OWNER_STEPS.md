@@ -74,7 +74,7 @@ Set it up first: Settings → Passwords and accounts, pick Promptly as the autof
 - App autofill in a few real apps.
 - A banking app that signs in through its own WebView: expect the "showing a web page" question unless the site's saved on that login.
 - A real passkey on a real site through Credential Manager, both creating and signing in. It asks for your passkey PIN now, not a fingerprint (D86). Check the PIN box comes up ready to type with the number keyboard, Done signs in, and five wrong PINs lock the vault and say so.
-- Fingerprint unlock with a real sensor, and what happens after you add a new finger (it should ask for the master password).
+- Fingerprint unlock with a real sensor, and what happens after you add a new finger (it should ask for the vault password).
 - Join a phone by QR, both ways, with a real camera.
 - Join another phone to Wi-Fi from the QR.
 - An alert on a locked phone: a new-device request, an invitation and an emergency request, after up to 30 minutes, and with battery saver on.
@@ -122,7 +122,7 @@ Use "Teach it" when it misses, and put what you learn into the rules pack.
 
 ## 6. Test recovery before adding anything important
 
-Print the recovery kit, then recover the vault on a clean device using only the kit and your master password. Do this **before** anything important goes in. If you lose both the kit and all your devices, nobody can get the vault back, by design.
+Print the recovery kit, then recover the vault on a clean device using only the kit and your vault password. Do this **before** anything important goes in. If you lose both the kit and all your devices, nobody can get the vault back, by design.
 
 If you add an emergency contact, compare safety words with them in person or on a call first. Their keys aren't sealed until you have.
 

@@ -1,9 +1,9 @@
 // Biometric unlock (plan 3.5). The derived unlock and auth keys are sealed under a
 // Keystore key that needs a strong biometric for every use and dies when a new biometric
-// is enrolled. The master password never reaches the Keystore. Reprompt and passkeys use
+// is enrolled. The vault password never reaches the Keystore. Reprompt and passkeys use
 // `confirm`, which has to open what's sealed under that same key: one biometric is the one
 // proof for a passkey (A74). After five wrong passkey PINs a biometric won't unlock until
-// the master password has.
+// the vault password has.
 package org.promptly.sync.passwords
 
 import android.content.Context
@@ -54,7 +54,7 @@ object Biometrics {
         return gen.generateKey()
     }
 
-    private fun prompt(activity: FragmentActivity, title: String, subtitle: String?, crypto: BiometricPrompt.CryptoObject?, negative: String = "Use master password", onDone: (Result<BiometricPrompt.AuthenticationResult>) -> Unit) {
+    private fun prompt(activity: FragmentActivity, title: String, subtitle: String?, crypto: BiometricPrompt.CryptoObject?, negative: String = "Use vault password", onDone: (Result<BiometricPrompt.AuthenticationResult>) -> Unit) {
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .apply { if (subtitle != null) setSubtitle(subtitle) }
@@ -72,14 +72,14 @@ object Biometrics {
     class Failed(message: String, val code: Int) : Exception(message) {
         val cancelled: Boolean get() = code == BiometricPrompt.ERROR_NEGATIVE_BUTTON || code == BiometricPrompt.ERROR_USER_CANCELED || code == BiometricPrompt.ERROR_CANCELED
 
-        /** They pressed the prompt's own other-way button ("Use PIN", "Use master password"). */
+        /** They pressed the prompt's own other-way button ("Use PIN", "Use vault password"). */
         val otherWay: Boolean get() = code == BiometricPrompt.ERROR_NEGATIVE_BUTTON
     }
 
     /** Biometrics changed since this was set up, so the key is gone: fall back and say so. */
-    class Invalidated : Exception("Your fingerprints or face changed, so biometric unlock was turned off. Use your master password, then turn it on again.")
+    class Invalidated : Exception("Your fingerprints or face changed, so biometric unlock was turned off. Use your vault password, then turn it on again.")
 
-    /** After a master password unlock: wrap the derived keys behind a biometric. */
+    /** After a vault password unlock: wrap the derived keys behind a biometric. */
     fun enroll(activity: FragmentActivity, secret: ByteArray, onDone: (Result<Unit>) -> Unit) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         try {
@@ -105,7 +105,7 @@ object Biometrics {
     fun ready(context: Context): Boolean =
         enrolled && available(context) && Pw.client()?.let { org.promptly.sync.passwords.core.PasskeyPin.lockedOut(it.store) } != true
 
-    private fun open(activity: FragmentActivity, title: String, subtitle: String?, negative: String = "Use master password", onDone: (Result<ByteArray>) -> Unit) {
+    private fun open(activity: FragmentActivity, title: String, subtitle: String?, negative: String = "Use vault password", onDone: (Result<ByteArray>) -> Unit) {
         val blob = Pw.prefs.biometricBlob
         val iv = Pw.prefs.biometricIv
         val key = runCatching { store().getKey(ALIAS, null) as? SecretKey }.getOrNull()
@@ -133,7 +133,7 @@ object Biometrics {
     /** For "reprompt" items and passkeys. Not just a callback: the answer has
      *  to open what's sealed under the key, which dies when a new fingerprint's enrolled.
      *  `negative` names the other way out on the prompt itself. */
-    fun confirm(activity: FragmentActivity, title: String, subtitle: String?, negative: String = "Use master password", onDone: (Result<Unit>) -> Unit) {
+    fun confirm(activity: FragmentActivity, title: String, subtitle: String?, negative: String = "Use vault password", onDone: (Result<Unit>) -> Unit) {
         open(activity, title, subtitle, negative) { r ->
             onDone(r.map { it.fill(0) })
         }

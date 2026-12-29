@@ -39,7 +39,7 @@ export function SurvivalPanel() {
   }, [vault]);
 
   const items: { key: string; kind: "warn" | "danger"; text: string; action?: { label: string; run: () => void } }[] = [];
-  if (data && !data.kit_confirmed) items.push({ key: "kit", kind: "danger", text: "You haven't confirmed saving your recovery kit. Without it, a forgotten master password means this vault is gone for good." });
+  if (data && !data.kit_confirmed) items.push({ key: "kit", kind: "danger", text: "You haven't confirmed saving your recovery kit. Without it, a forgotten vault password means this vault is gone for good." });
   if (data && !data.offsite_configured) {
     items.push({
       key: "offsite",
@@ -57,7 +57,7 @@ export function SurvivalPanel() {
 
   const check = async () => {
     setError("");
-    if (!(await vault.checkPassword(pw))) return setError("That master password isn't right. If you've forgotten it, now's the time to find your kit.");
+    if (!(await vault.checkPassword(pw))) return setError("That vault password isn't right. If you've forgotten it, now's the time to find your kit.");
     const at = new Date().toISOString();
     await vault.store.setMeta("recovery_checked", at);
     setLastCheck(at);
@@ -78,15 +78,15 @@ export function SurvivalPanel() {
       ))}
       {due && (
         <Callout>
-          <span>Do you still have your recovery kit, and do you still know your master password?</span>
+          <span>Do you still have your recovery kit, and do you still know your vault password?</span>
           <Button small className="ml-2" onClick={() => setChecking(true)}>Check my kit</Button>
         </Callout>
       )}
       {checking && (
         <Modal title="Recovery check" onClose={() => setChecking(false)}>
           <div className="flex flex-col gap-3">
-            <p className="text-sm text-[var(--text)]">Find your kit and make sure you can still read it. Then type your master password. It stays on this device.</p>
-            <Label text="Master password">
+            <p className="text-sm text-[var(--text)]">Find your kit and make sure you can still read it. Then type your vault password. It stays on this device.</p>
+            <Label text="Vault password">
               <input className={inputClass} type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
             </Label>
             {error && <Callout kind="danger">{error}</Callout>}
@@ -170,7 +170,7 @@ export function ChangePassword({ item, onDone, next }: { item: Item; onDone: () 
 
   if (!passed) {
     return (
-      <Modal title="Your master password" onClose={onDone}>
+      <Modal title="Your vault password" onClose={onDone}>
         <Reprompt onPass={() => setPassed(true)} onCancel={onDone} />
       </Modal>
     );
@@ -367,7 +367,7 @@ export function TravelPanel() {
       await load();
       toast("Everything's back");
     } catch {
-      setError("That master password isn't right.");
+      setError("That vault password isn't right.");
     }
   };
 
@@ -378,7 +378,7 @@ export function TravelPanel() {
       {hidden.length > 0 ? (
         <>
           <Callout kind="warn">Off this device: {hidden.map((v) => v.displayName).join(", ")}</Callout>
-          <Label text="Master password, to bring them back">
+          <Label text="Vault password, to bring them back">
             <input className={inputClass} type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
           </Label>
           <Button disabled={!pw} onClick={end}>Turn off travel mode</Button>
@@ -399,7 +399,7 @@ export function TravelPanel() {
   );
 }
 
-/** Web only. The offer's made after a live test passes, and the master password always works. */
+/** Web only. The offer's made after a live test passes, and the vault password always works. */
 export function PasskeyUnlockPanel() {
   const { vault, platform, toast } = useVault();
   const [saved, setSaved] = useState<PasskeyUnlock | null | undefined>(undefined);
@@ -419,7 +419,7 @@ export function PasskeyUnlockPanel() {
       const made = await createPasskeyUnlock(vault.userId ?? "", secret);
       secret.fill(0);
       if (!made) {
-        setError("This browser or passkey can't do this. Your passkey was made but can't unlock anything, so you can delete it. Your master password still works.");
+        setError("This browser or passkey can't do this. Your passkey was made but can't unlock anything, so you can delete it. Your vault password still works.");
         return;
       }
       await vault.store.setMeta("passkey_unlock", made);
@@ -438,7 +438,7 @@ export function PasskeyUnlockPanel() {
       <h2 className="text-sm font-semibold text-[var(--text)]">Unlock with a passkey</h2>
       {saved ? (
         <>
-          <p className="text-sm text-[var(--text)]">On for this browser. Your master password still works, and you'll still need it on other devices.</p>
+          <p className="text-sm text-[var(--text)]">On for this browser. Your vault password still works, and you'll still need it on other devices.</p>
           <Button
             onClick={async () => {
               await vault.store.deleteMeta("passkey_unlock");
@@ -451,7 +451,7 @@ export function PasskeyUnlockPanel() {
       ) : (
         <>
           <p className="text-xs text-[var(--text-muted)]">A shorter way back in, on this browser only. It needs a passkey that supports the PRF feature, and we test yours before relying on it.</p>
-          <Label text="Master password">
+          <Label text="Vault password">
             <input className={inputClass} type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
           </Label>
           <Button disabled={!pw || busy} onClick={add}>Set it up</Button>
@@ -485,8 +485,8 @@ export function PinPanel() {
         </Button>
       ) : (
         <>
-          <p className="text-xs text-[var(--text-muted)]">Unlocks again until you close the app. Five wrong tries and it's gone. It's weaker than your master password, so it's off unless you set one.</p>
-          <Label text="Master password"><input className={inputClass} type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Label>
+          <p className="text-xs text-[var(--text-muted)]">Unlocks again until you close the app. Five wrong tries and it's gone. It's weaker than your vault password, so it's off unless you set one.</p>
+          <Label text="Vault password"><input className={inputClass} type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Label>
           <Label text="PIN, 6 to 12 digits"><input className={inputClass} type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value)} /></Label>
           <Button
             className="w-fit"
@@ -516,7 +516,7 @@ export function PinPanel() {
 }
 
 /** The passkey PIN: asked before every passkey sign-in and every new passkey, in the extension
- *  and on Android. Synced, so it's the same everywhere. Changing it takes the master password or
+ *  and on Android. Synced, so it's the same everywhere. Changing it takes the vault password or
  *  the PIN it replaces, and wrong PINs here count the same as in the passkey window. */
 export function PasskeyPinPanel() {
   const { vault, version, bump, toast, lock } = useVault();
@@ -549,10 +549,10 @@ export function PasskeyPinPanel() {
           await lock();
           return;
         }
-        if (!r.ok) return setError(`That isn't your master password or your passkey PIN. ${r.left} ${r.left === 1 ? "try" : "tries"} left before your vault locks.`);
+        if (!r.ok) return setError(`That isn't your vault password or your passkey PIN. ${r.left} ${r.left === 1 ? "try" : "tries"} left before your vault locks.`);
         ok = true;
       }
-      if (!ok) return setError(current ? "That isn't your master password or your passkey PIN." : "That master password isn't right.");
+      if (!ok) return setError(current ? "That isn't your vault password or your passkey PIN." : "That vault password isn't right.");
       await savePasskeyPin(vault, await makePinVerifier(pin));
       await clearPinTries(vault.store);
       setProof("");
@@ -577,7 +577,7 @@ export function PasskeyPinPanel() {
           : "Not set yet. You'll be asked to choose one the first time you use or make a passkey, or you can set it here."}{" "}
         4 to 12 digits, and not an easy one like 1234.
       </p>
-      <Label text={isSet ? "Master password or current passkey PIN" : "Master password"}>
+      <Label text={isSet ? "Vault password or current passkey PIN" : "Vault password"}>
         <input data-testid="passkey-pin-proof" className={inputClass} type="password" autoComplete="current-password" value={proof} onChange={(e) => setProof(e.target.value)} />
       </Label>
       <Label text="New passkey PIN">
@@ -692,7 +692,7 @@ export function KitGate({ onDone, username, fresh }: { onDone: () => void; usern
     <Modal title={fresh ? "Your new recovery kit" : "Save your recovery kit"} onClose={() => undefined}>
       <div data-testid="kit-gate" className="flex flex-col gap-3 text-sm text-[var(--text)]">
         <Callout kind="danger">
-          {fresh ? "Your old kit no longer works. Keep this one instead." : "You haven't confirmed saving your kit yet."} If you forget your master password and don't have this, your vault is gone for good. Nobody can get it back for you.
+          {fresh ? "Your old kit no longer works. Keep this one instead." : "You haven't confirmed saving your kit yet."} If you forget your vault password and don't have this, your vault is gone for good. Nobody can get it back for you.
         </Callout>
         <p className="break-all rounded border border-[var(--border)] p-2 text-center font-mono text-sm" data-testid="secret-key">{encoded}</p>
         <Button
@@ -975,9 +975,9 @@ export function KeysPanel() {
   return (
     <div data-testid="keys" className="flex flex-col gap-2">
       <h2 className="text-sm font-semibold text-[var(--text)]">Your keys</h2>
-      <p className="text-xs text-[var(--text-muted)]">Your master password is stretched with {mib} MiB of memory and {account.kdf.t} passes. Higher is harder to guess at, and slower to unlock on older devices.</p>
+      <p className="text-xs text-[var(--text-muted)]">Your vault password is stretched with {mib} MiB of memory and {account.kdf.t} passes. Higher is harder to guess at, and slower to unlock on older devices.</p>
       {vault.kdfBelowMinimum(account) && <Callout kind="warn">Your server now asks for stronger settings than this vault uses.</Callout>}
-      <Label text="Master password, to change either of these">
+      <Label text="Vault password, to change either of these">
         <input className={inputClass} type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
       </Label>
       <div className="flex flex-wrap gap-2">
@@ -996,7 +996,7 @@ export function KeysPanel() {
           Make a new Secret Key
         </Button>
       </div>
-      <p className="text-xs text-[var(--text-muted)]">A new Secret Key is for when an old kit may have been seen: the old kit stops working with your server. Your identity keys stay the same, so if someone also has your master password and an old copy of your vault's data, this won't stop them. Unlocking with Windows Hello, a PIN or a passkey has to be set up again after either change.</p>
+      <p className="text-xs text-[var(--text-muted)]">A new Secret Key is for when an old kit may have been seen: the old kit stops working with your server. Your identity keys stay the same, so if someone also has your vault password and an old copy of your vault's data, this won't stop them. Unlocking with Windows Hello, a PIN or a passkey has to be set up again after either change.</p>
       {error && <Callout kind="danger">{error}</Callout>}
       {newKit && <KitGate fresh onDone={() => setNewKit(false)} />}
     </div>

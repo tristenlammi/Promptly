@@ -28,7 +28,7 @@ test("reloading before the kit's saved doesn't get round it", async ({ browser }
   await page.goto("/passwords");
   await page.getByText("I understand").click();
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByLabel("Vault password").fill(MASTER);
   await page.getByLabel("Type it again").fill(MASTER);
   await page.getByRole("button", { name: "Create vault" }).click();
   const shown = page.getByTestId("secret-key");
@@ -36,7 +36,7 @@ test("reloading before the kit's saved doesn't get round it", async ({ browser }
   const secret = (await shown.textContent())!.trim();
 
   await page.reload();
-  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByLabel("Vault password").fill(MASTER);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   const gate = page.getByTestId("kit-gate");
   await expect(gate).toBeVisible({ timeout: 30_000 });
@@ -51,7 +51,7 @@ test("reloading before the kit's saved doesn't get round it", async ({ browser }
   await expect(gate).toHaveCount(0);
   // And it stays done.
   await page.reload();
-  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByLabel("Vault password").fill(MASTER);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1000);
@@ -62,8 +62,8 @@ test("reset is on the lock screen, for someone who can't unlock", async ({ brows
   const [u] = makeUsers(["lockreset"]);
   const { page } = await person(browser, u);
   await page.reload();
-  await expect(page.getByLabel("Master password")).toBeVisible({ timeout: 20_000 });
-  await page.getByText("I've lost my master password and my kit").click();
+  await expect(page.getByLabel("Vault password")).toBeVisible({ timeout: 20_000 });
+  await page.getByText("I've lost my vault password and my kit").click();
   await page.getByRole("button", { name: "Reset vault…" }).click();
   await page.getByLabel("Your Promptly sign-in password").fill(u.password);
   await page.getByLabel("Type DELETE MY VAULT").fill("DELETE MY VAULT");
@@ -133,7 +133,7 @@ test("a new device joins through a QR, carrying the key it expects", async ({ br
   await expect(words).toBeVisible({ timeout: 15_000 });
   await expect(fresh.getByTestId("safety-words")).toHaveText((await words.textContent())!, { timeout: 15_000 });
   await page.getByRole("button", { name: "The words match, approve" }).click();
-  await fresh.getByLabel("Master password").fill(MASTER);
+  await fresh.getByLabel("Vault password").fill(MASTER);
   await fresh.getByRole("button", { name: /Unlock|Finish|Continue/ }).click();
   await expect(fresh.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
   await expect(fresh.getByText("Before joining").first()).toBeVisible({ timeout: 20_000 });
@@ -155,7 +155,7 @@ test("a new device's request shows wherever you are, and reopening an approval w
   await fresh.getByRole("button", { name: "Approve from another device" }).click();
   await expect(fresh.getByRole("img", { name: "QR code" })).toBeVisible({ timeout: 20_000 });
   await page.reload();
-  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByLabel("Vault password").fill(MASTER);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(page.getByTestId("request-notice")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Review" }).click();
@@ -179,10 +179,10 @@ test("2FA codes ask first for a re-prompt item, and fill-only members see no sec
   await alice.getByRole("menuitem", { name: "Login" }).click();
   await alice.getByLabel("Name", { exact: true }).fill("Guarded");
   await alice.getByLabel("2FA secret or otpauth link").fill("JBSWY3DPEHPK3PXP");
-  await alice.getByText("Ask for my master password before showing or filling this").click();
+  await alice.getByText("Ask for my vault password before showing or filling this").click();
   await alice.getByRole("button", { name: "Save", exact: true }).click();
   await alice.waitForTimeout(800);
-  // It asks for the master password straight away, which is the point of it.
+  // It asks for the vault password straight away, which is the point of it.
   await alice.keyboard.press("Escape");
   await nav(alice, "2FA codes");
   await expect(alice.getByText("Guarded")).toBeVisible();
@@ -278,7 +278,7 @@ test("the login to Promptly itself is offered, with its warning, and a Family va
   await page.goto("/passwords");
   await page.getByText("I understand").click();
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByLabel("Vault password").fill(MASTER);
   await page.getByLabel("Type it again").fill(MASTER);
   await page.getByRole("button", { name: "Create vault" }).click();
   const key = page.getByTestId("secret-key");
@@ -325,7 +325,7 @@ asyncio.run(main())
 `,
   });
   await page.reload();
-  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByLabel("Vault password").fill(MASTER);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await nav(page, "All items");
   await expect(page.getByText("Time to check you still have your recovery kit")).toBeVisible({ timeout: 30_000 });

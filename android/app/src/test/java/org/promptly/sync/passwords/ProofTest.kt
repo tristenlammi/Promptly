@@ -25,7 +25,7 @@ class ProofTest {
         assertEquals(ProofAsk.BIOMETRIC, PasskeyProof.next(null, biometricReady = true, reprompt = true))
         // None: the passkey PIN, as before.
         assertEquals(ProofAsk.PIN, PasskeyProof.next(null, biometricReady = false, reprompt = false))
-        // None, and the item is "ask again": the master password alone. A PIN is never enough for it,
+        // None, and the item is "ask again": the vault password alone. A PIN is never enough for it,
         // and it isn't asked for on top.
         assertEquals(ProofAsk.MASTER, PasskeyProof.next(null, biometricReady = false, reprompt = true))
     }

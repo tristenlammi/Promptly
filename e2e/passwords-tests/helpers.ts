@@ -1,5 +1,5 @@
 // Fresh throwaway users on the isolated stack, signed in by a minted refresh cookie.
-// The master password flow goes through the real UI.
+// The vault password flow goes through the real UI.
 import { execFileSync } from "node:child_process";
 
 import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
@@ -109,7 +109,7 @@ export async function onboard(page: Page, master = MASTER): Promise<string> {
   await page.goto("/passwords");
   await page.getByText("I understand").click();
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByLabel("Master password").fill(master);
+  await page.getByLabel("Vault password").fill(master);
   await page.getByLabel("Type it again").fill(master);
   await page.getByRole("button", { name: "Create vault" }).click();
   const key = page.getByTestId("secret-key");
@@ -137,7 +137,7 @@ export async function addLogin(page: Page, fields: { title: string; username?: s
 }
 
 export async function unlock(page: Page, master = MASTER) {
-  await page.getByLabel("Master password").fill(master);
+  await page.getByLabel("Vault password").fill(master);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
 }

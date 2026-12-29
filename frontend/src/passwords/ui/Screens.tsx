@@ -119,7 +119,7 @@ export function CodesScreen() {
     <section className="flex max-w-xl flex-col gap-3">
       <h1 className="text-lg font-semibold text-[var(--text)]">2FA codes</h1>
       {asking && (
-        <Modal title="Your master password" onClose={() => setAsking(null)}>
+        <Modal title="Your vault password" onClose={() => setAsking(null)}>
           <Reprompt
             onPass={() => {
               setPassed(new Set([...passed, asking]));
@@ -315,7 +315,7 @@ const EVENT_TEXT: Record<string, string> = {
   vault_created: "Vault created",
   unlocked: "Unlocked",
   unlock_locked_out: "Too many wrong tries: unlock paused",
-  master_password_changed: "Master password changed",
+  master_password_changed: "Vault password changed",
   vault_reset: "Vault reset",
   device_added: "Device added",
   device_removed: "Device removed",
@@ -396,7 +396,7 @@ export function SettingsScreen() {
       setCurrent("");
       setNext("");
       setAgain("");
-      toast("Master password changed");
+      toast("Vault password changed");
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -447,7 +447,7 @@ export function SettingsScreen() {
           </label>
         )}
         {helloAvailable && !helloOn && (
-          <Label text="Master password, to turn on Windows Hello">
+          <Label text="Vault password, to turn on Windows Hello">
             <input className={inputClass} type="password" autoComplete="current-password" value={helloPassword} onChange={(e) => setHelloPassword(e.target.value)} />
           </Label>
         )}
@@ -472,12 +472,12 @@ export function SettingsScreen() {
       </SettingsGroup>
       <details data-testid="settings-advanced" className="rounded-xl border border-[var(--border)] p-4">
         <summary className="cursor-pointer text-sm font-semibold text-[var(--text)]">Password, keys and recovery</summary>
-        <p className="mt-1 text-xs text-[var(--text-muted)]">Changing your master password or keys, travel mode, your safety words and resetting the vault. Not needed day to day.</p>
+        <p className="mt-1 text-xs text-[var(--text-muted)]">Changing your vault password or keys, travel mode, your safety words and resetting the vault. Not needed day to day.</p>
         <div className="mt-4 flex flex-col gap-6">
           <form onSubmit={change} className="flex flex-col gap-3">
-            <h2 className="text-sm font-semibold text-[var(--text)]">Change master password</h2>
-            <Label text="Current master password"><input className={inputClass} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></Label>
-            <Label text="New master password"><input className={inputClass} type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Label>
+            <h2 className="text-sm font-semibold text-[var(--text)]">Change vault password</h2>
+            <Label text="Current vault password"><input className={inputClass} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></Label>
+            <Label text="New vault password"><input className={inputClass} type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Label>
             <StrengthMeter password={next} />
             <Label text="Type it again"><input className={inputClass} type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></Label>
             {error && <Callout kind="danger">{error}</Callout>}
@@ -528,7 +528,7 @@ export function ResetVault({ vault, kind, baseUrl }: { vault: VaultClient; kind:
   return (
     <div className="flex flex-col gap-2">
       <h2 className="text-sm font-semibold text-[var(--danger)]">Reset vault</h2>
-      <p className="text-sm text-[var(--text-muted)]">Only for someone who lost both their master password and recovery kit. It destroys everything in your personal vault, for good. Nobody can undo it.</p>
+      <p className="text-sm text-[var(--text-muted)]">Only for someone who lost both their vault password and recovery kit. It destroys everything in your personal vault, for good. Nobody can undo it.</p>
       {kind === "web" ? (
         <Button kind="danger" className="w-fit" onClick={() => setOpen(true)}>Reset vault…</Button>
       ) : (
@@ -584,7 +584,7 @@ export function ConnectScreen({ api, code }: { api: VaultApi; code: string }) {
       {state === "ask" && info && (
         <>
           <p><strong>{info.name}</strong> wants to connect to your Promptly as a {info.platform} device. The code on it should say <code className="font-mono">{code}</code>.</p>
-          <p className="text-[var(--text-muted)]">This doesn't open your vault. It still needs your master password and Secret Key.</p>
+          <p className="text-[var(--text-muted)]">This doesn't open your vault. It still needs your vault password and Secret Key.</p>
           {error && <Callout kind="danger">{error}</Callout>}
           <div className="flex gap-2">
             <Button kind="primary" onClick={approve}>Connect</Button>

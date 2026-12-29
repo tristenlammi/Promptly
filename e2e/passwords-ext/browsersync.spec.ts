@@ -12,7 +12,7 @@ let b: Rig;
 let site: { close: () => void };
 let user: ReturnType<typeof makeUsers>[number];
 
-/** Joining a browser that isn't the first: connect, the kit, the master password. */
+/** Joining a browser that isn't the first: connect, the kit, the vault password. */
 async function join(rig: Rig, secret: string) {
   await signIn(rig, user);
   const page = await rig.ctx.newPage();
@@ -27,7 +27,7 @@ async function join(rig: Rig, secret: string) {
   await otherWaysIn(page);
   await page.getByRole("button", { name: "Use my recovery kit" }).click();
   await page.getByLabel("Secret Key").fill(secret);
-  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByLabel("Vault password").fill(MASTER);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await lockAfterSetup(page);
   await page.close();

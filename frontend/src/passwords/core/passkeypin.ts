@@ -10,7 +10,7 @@ import type { VaultClient } from "./vault";
 
 export const PIN_MIN = 4;
 export const PIN_MAX = 12;
-/** Wrong PINs in a row before the vault locks and needs the master password. */
+/** Wrong PINs in a row before the vault locks and needs the vault password. */
 export const PIN_TRIES = 5;
 /** The system item's title. Its kind is "prefs", so every client already hides it. */
 export const PIN_TITLE = "passkey-pin";
@@ -130,7 +130,7 @@ export async function pinTries(store: MetaStore): Promise<number> {
   return typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.min(n, PIN_TRIES) : 0;
 }
 
-/** Five wrong in a row: until the master password is typed, nothing shorter unlocks here. */
+/** Five wrong in a row: until the vault password is typed, nothing shorter unlocks here. */
 export async function lockedOutByPin(store: MetaStore): Promise<boolean> {
   return (await pinTries(store)) >= PIN_TRIES;
 }
@@ -161,4 +161,4 @@ export function checkPasskeyPin(store: MetaStore, v: PinVerifier, typed: string)
   return run;
 }
 
-export const PIN_LOCKED_TEXT = "Five wrong passkey PINs in a row, so your vault is locked. Unlock it with your master password.";
+export const PIN_LOCKED_TEXT = "Five wrong passkey PINs in a row, so your vault is locked. Unlock it with your vault password.";

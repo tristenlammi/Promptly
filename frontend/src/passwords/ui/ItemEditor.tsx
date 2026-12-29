@@ -319,7 +319,7 @@ export function ItemEditor({ initial, vaultId, id, onDone, onCancel }: { initial
 
       <label className="flex items-center gap-2 text-sm text-[var(--text)]">
         <input type="checkbox" checked={!!body.reprompt} onChange={(e) => set("reprompt", e.target.checked)} />
-        Ask for my master password before showing or filling this
+        Ask for my vault password before showing or filling this
       </label>
       {body.kind === "login" && (
         <label className="flex items-center gap-2 text-sm text-[var(--text)]">

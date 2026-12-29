@@ -94,14 +94,14 @@ async def main():
 asyncio.run(main())
 `);
   await page.reload();
-  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByLabel("Vault password").fill(MASTER);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(s).toContainText("Do you still have your recovery kit", { timeout: 30_000 });
   await s.getByRole("button", { name: "Check my kit" }).click();
-  await page.getByRole("dialog").getByLabel("Master password").fill("not this");
+  await page.getByRole("dialog").getByLabel("Vault password").fill("not this");
   await page.getByRole("button", { name: "I have the kit" }).click();
   await expect(page.getByText("isn't right")).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("dialog").getByLabel("Master password").fill(MASTER);
+  await page.getByRole("dialog").getByLabel("Vault password").fill(MASTER);
   await page.getByRole("button", { name: "I have the kit" }).click();
   await expect(s.getByText("Do you still have your recovery kit")).toHaveCount(0, { timeout: 30_000 });
 });
@@ -137,7 +137,7 @@ test("duplicates merge, and travel mode takes a vault off this browser", async (
 
   await nav(page, "Settings");
   await page.getByTestId("settings-advanced").locator("summary").click();
-  await travel.getByLabel("Master password, to bring them back").fill(MASTER);
+  await travel.getByLabel("Vault password, to bring them back").fill(MASTER);
   await travel.getByRole("button", { name: "Turn off travel mode" }).click();
   await expect(travel.getByRole("button", { name: "Take them off this device" })).toBeVisible({ timeout: 30_000 });
   await nav(page, "All items");
@@ -190,18 +190,18 @@ test("unlock with a passkey, tested live, and only as a shortcut", async ({ brow
   await onboard(page);
   await nav(page, "Settings");
   const panel = page.getByTestId("passkey-unlock");
-  await panel.getByLabel("Master password").fill(MASTER);
+  await panel.getByLabel("Vault password").fill(MASTER);
   await panel.getByRole("button", { name: "Set it up" }).click();
   await expect(panel).toContainText("On for this browser", { timeout: 30_000 });
 
   await page.reload();
-  await expect(page.getByLabel("Master password")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByLabel("Vault password")).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "Unlock with a passkey" }).click();
   await expect(page.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
 
-  // The master password still works as well.
+  // The vault password still works as well.
   await page.reload();
-  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByLabel("Vault password").fill(MASTER);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
 });
@@ -219,11 +219,11 @@ test("a passkey without PRF is told so, and nothing changes", async ({ browser, 
   await onboard(page);
   await nav(page, "Settings");
   const panel = page.getByTestId("passkey-unlock");
-  await panel.getByLabel("Master password").fill(MASTER);
+  await panel.getByLabel("Vault password").fill(MASTER);
   await panel.getByRole("button", { name: "Set it up" }).click();
   await expect(panel).toContainText("can't do this", { timeout: 30_000 });
   await page.reload();
-  await expect(page.getByLabel("Master password")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByLabel("Vault password")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Unlock with a passkey" })).toHaveCount(0);
 });
 

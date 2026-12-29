@@ -42,7 +42,7 @@ test("onboarding, items with 2FA, lock, unlock, wrong password", async () => {
   assert.ok(!(await driver.getPageSource()).includes("ff-Pass-1"), "a secret stays out of the page until asked for");
 
   await driver.navigate().refresh();
-  await fill(driver, labelled("Master password"), "not the password");
+  await fill(driver, labelled("Vault password"), "not the password");
   await click(driver, button("Unlock"));
   await see(driver, byText("isn't right"), 60000);
   await unlock(driver);
@@ -95,7 +95,7 @@ test("a second device joins with the kit", async () => {
   await driver.get(`${BASE}/passwords`);
   await useKit(driver);
   await fill(driver, labelled("Secret Key"), secret);
-  await fill(driver, labelled("Master password"), MASTER);
+  await fill(driver, labelled("Vault password"), MASTER);
   await click(driver, button("Unlock"));
   await see(driver, byText("Synced Item", "button"), 60000);
 });
@@ -119,12 +119,12 @@ test("offline: with the server gone the page still loads and unlocks", async () 
       });
     `);
     await driver.get(`${proxy.url}/passwords`);
-    await see(driver, labelled("Master password"));
+    await see(driver, labelled("Vault password"));
     assert.ok(await driver.executeScript("return !!navigator.serviceWorker.controller"), "service worker in control");
 
     await proxy.off();
     await driver.get(`${proxy.url}/passwords`);
-    await see(driver, labelled("Master password"), 30000);
+    await see(driver, labelled("Vault password"), 30000);
     assert.equal(await driver.getTitle(), "Passwords");
     await unlock(driver);
     await see(driver, byText("Working offline"));

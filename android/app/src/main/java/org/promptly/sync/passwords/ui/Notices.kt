@@ -206,7 +206,7 @@ fun SurvivalPanel(client: VaultClient, onExport: () -> Unit) {
                 if (w.export) OutlinedButton(onClick = onExport, Modifier.testTag("survival-export")) { Text("Export") }
             }
         }
-        if (due) NoteCard("Do you still have your recovery kit, and do you still know your master password?", "survival-recovery") {
+        if (due) NoteCard("Do you still have your recovery kit, and do you still know your vault password?", "survival-recovery") {
             OutlinedButton(onClick = { checking = true }, Modifier.testTag("survival-check-kit")) { Text("Check my kit") }
         }
     }
@@ -229,8 +229,8 @@ private fun RecoveryCheckDialog(client: VaultClient, onCancel: () -> Unit, onPas
         title = { Text("Recovery check") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Find your kit and make sure you can still read it. Then type your master password. It stays on this device.")
-                SecretField(password, { password = it }, "Master password", "recovery-password")
+                Text("Find your kit and make sure you can still read it. Then type your vault password. It stays on this device.")
+                SecretField(password, { password = it }, "Vault password", "recovery-password")
                 error?.let { ErrorCard(it) }
             }
         },
@@ -247,7 +247,7 @@ private fun RecoveryCheckDialog(client: VaultClient, onCancel: () -> Unit, onPas
                         toast(ctx, "Noted. We'll ask again in six months.")
                         onPassed()
                     } else {
-                        error = "That master password isn't right. If you've forgotten it, now's the time to find your kit."
+                        error = "That vault password isn't right. If you've forgotten it, now's the time to find your kit."
                     }
                 }
             }, enabled = !busy && password.isNotEmpty(), modifier = Modifier.testTag("recovery-confirm")) { Text("I have the kit, and this is my password") }
@@ -274,7 +274,7 @@ fun KitGate(client: VaultClient, onDone: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kit-gate"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Save your recovery kit", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        ErrorCard("You haven't confirmed saving your kit yet. If you forget your master password and don't have this, your vault is gone for good. Nobody can get it back for you.")
+        ErrorCard("You haven't confirmed saving your kit yet. If you forget your vault password and don't have this, your vault is gone for good. Nobody can get it back for you.")
         Text("Screenshots are blocked here, so write it down, away from this phone, or get the printable kit from the web vault.")
         SensitiveWhile(true)
         Text(key, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace, modifier = Modifier.testTag("kit-gate-key"))
@@ -426,7 +426,7 @@ fun ExportNowScreen(client: VaultClient, onBack: () -> Unit) {
             Text("Encrypted export", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("export-now"))
         }
         Text("This saves a file of your vault that opens only with the password you choose here. Save it somewhere that isn't this phone or your server, like a drive you keep at home.", style = MaterialTheme.typography.bodyMedium)
-        SecretField(master, { master = it }, "Your master password", "reminder-master")
+        SecretField(master, { master = it }, "Your vault password", "reminder-master")
         SecretField(filePassword, { filePassword = it }, "Password for the file", "reminder-password")
         SecretField(again, { again = it }, "Type it again", "reminder-again")
         error?.let { ErrorCard(it) }
@@ -439,7 +439,7 @@ fun ExportNowScreen(client: VaultClient, onBack: () -> Unit) {
                 scope.launch {
                     val r = withContext(Dispatchers.IO) {
                         runCatching {
-                            if (!client.checkPassword(m)) throw IllegalStateException("That master password isn't right.")
+                            if (!client.checkPassword(m)) throw IllegalStateException("That vault password isn't right.")
                             Exporter.encrypted(client.exportable(), pw)
                         }
                     }

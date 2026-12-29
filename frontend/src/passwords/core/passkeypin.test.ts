@@ -90,7 +90,7 @@ describe("passkey PIN tries", () => {
     expect(await lockedOutByPin(store)).toBe(false);
     expect(await checkPasskeyPin(store, v, "0000")).toEqual({ ok: false, left: 0 });
     expect(await lockedOutByPin(store)).toBe(true);
-    // Locked out, even the right PIN does nothing until the master password clears it.
+    // Locked out, even the right PIN does nothing until the vault password clears it.
     expect(await checkPasskeyPin(store, v, "4821")).toEqual({ ok: false, left: 0 });
     await clearPinTries(store);
     expect(await checkPasskeyPin(store, v, "4821")).toEqual({ ok: true });

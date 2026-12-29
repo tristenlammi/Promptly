@@ -328,7 +328,7 @@ function ExtFilling() {
         <p className="text-xs text-[var(--text-muted)]">
           {s.onClickOnly
             ? "Not while filling waits for a click on the toolbar button."
-            : "Only on the exact site a login was saved for, and you still press Sign in yourself. With several logins for a site, it's the one you last used there, and you can pick another from the icon in the box. A login that asks for your master password again always waits for you."}
+            : "Only on the exact site a login was saved for, and you still press Sign in yourself. With several logins for a site, it's the one you last used there, and you can pick another from the icon in the box. A login that asks for your vault password again always waits for you."}
         </p>
         {s.fillOnOpen && !s.onClickOnly && (
           <div className="mt-1 flex flex-col gap-1 pl-6">
@@ -423,7 +423,7 @@ function ExtPin() {
         </Button>
       ) : (
         <div className="flex flex-wrap items-end gap-2">
-          <Label text="A PIN for this browser, 6 to 12 digits" hint="Works until the browser closes, or 8 hours after the vault locks. Five wrong tries here remove it, but someone who can open the browser's developer tools while the vault's unlocked can copy it and guess without that limit. Weaker than your master password.">
+          <Label text="A PIN for this browser, 6 to 12 digits" hint="Works until the browser closes, or 8 hours after the vault locks. Five wrong tries here remove it, but someone who can open the browser's developer tools while the vault's unlocked can copy it and guess without that limit. Weaker than your vault password.">
             <input className={inputClass} inputMode="numeric" type="password" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value)} />
           </Label>
           <Button

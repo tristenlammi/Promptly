@@ -57,7 +57,7 @@ let notice = "";
 let pinError: HTMLElement | null = null;
 let pinInput: HTMLInputElement | null = null;
 
-const LOCKED_TEXT = "Five wrong passkey PINs in a row, so your vault is locked. Unlock it with your master password.";
+const LOCKED_TEXT = "Five wrong passkey PINs in a row, so your vault is locked. Unlock it with your vault password.";
 
 function triesText(left: number): string {
   if (left <= 1) return "That PIN isn't right. One more wrong and your vault locks.";
@@ -86,13 +86,13 @@ function pinRefused(text: string) {
   pinInput.focus();
 }
 
-/** For an item marked to ask for the master password before it's used. */
+/** For an item marked to ask for the vault password before it's used. */
 function verifyFor(a: Record<string, unknown>, problem: string) {
-  root.replaceChildren(el("p", "This item also asks for your master password, or this browser's unlock PIN if you've set one."));
+  root.replaceChildren(el("p", "This item also asks for your vault password, or this browser's unlock PIN if you've set one."));
   const form = el("form") as HTMLFormElement;
   const input = el("input") as HTMLInputElement;
   input.type = "password";
-  input.setAttribute("aria-label", "Master password or PIN");
+  input.setAttribute("aria-label", "Vault password or PIN");
   form.append(input);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -109,8 +109,8 @@ function unlockForm() {
   const form = el("form") as HTMLFormElement;
   const input = el("input") as HTMLInputElement;
   input.type = "password";
-  input.setAttribute("aria-label", "Master password");
-  input.placeholder = "Master password";
+  input.setAttribute("aria-label", "Vault password");
+  input.placeholder = "Vault password";
   input.autofocus = true;
   const err = el("p", "", "err");
   form.append(input, button("Unlock", () => form.requestSubmit(), true), err);
@@ -146,7 +146,7 @@ function pinForm(mode: "enter" | "choose" | "none", triesLeft: number, go: (pin:
   const form = el("form") as HTMLFormElement;
   form.id = "pin-form";
   if (mode === "none") {
-    // The master password was just typed in this window: nothing more to ask.
+    // The vault password was just typed in this window: nothing more to ask.
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       go({});

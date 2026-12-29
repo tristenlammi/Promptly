@@ -320,7 +320,7 @@ class CredentialActivity : FragmentActivity() {
     private fun passkeyStep(given: ProofKind?, reprompt: Boolean, title: String, detail: String, itemTitle: String, choosing: Boolean, go: () -> Unit): Step? =
         when (PasskeyProof.next(given, Biometrics.ready(this), reprompt)) {
             ProofAsk.NOTHING -> null
-            // "Ask again" items fall back to the master password, others to the PIN.
+            // "Ask again" items fall back to the vault password, others to the PIN.
             ProofAsk.BIOMETRIC -> if (reprompt) Step.Biometric(title, itemTitle, go) else Step.Finger(title, detail, choosing, go)
             ProofAsk.MASTER -> Step.Biometric(title, itemTitle, go)
             ProofAsk.PIN -> Step.Pin(title, detail, choosing, go)
@@ -471,7 +471,7 @@ class CredentialActivity : FragmentActivity() {
         Render(step) { failGet(GetCredentialCancellationException()) }
     }
 
-    /** Signs, only ever after the one proof: a biometric, the passkey PIN or the master password. */
+    /** Signs, only ever after the one proof: a biometric, the passkey PIN or the vault password. */
     private fun signPasskey(client: VaultClient, item: Item, chosen: Passkeys.Usable, challenge: String, origin: String, hash: ByteArray?) {
         lifecycleScopeLaunch {
             val json = withContext(Dispatchers.IO) {
@@ -524,7 +524,7 @@ class CredentialActivity : FragmentActivity() {
                     Pw.markUsed(item.id)
                     finishGet(password = PasswordCredential(item.body.username ?: "", item.body.password ?: ""))
                 }
-                // "Ask again": a biometric or the master password, unless one of them has just
+                // "Ask again": a biometric or the vault password, unless one of them has just
                 // unlocked the vault for this very request (A74).
                 val given = proofGiven(pkg, null)
                 val checked = { if (item.body.reprompt && given == null) step = Step.Biometric("Confirm it's you", item.body.title, send) else send() }

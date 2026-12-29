@@ -128,7 +128,7 @@ object Survival {
     /** The same warnings as SurvivalPanel, worst first. */
     fun warnings(data: SurvivalOut?, lastSync: Long?, now: Long = System.currentTimeMillis()): List<Warning> {
         val out = ArrayList<Warning>()
-        if (data != null && !data.kitConfirmed) out += Warning("kit", true, "You haven't confirmed saving your recovery kit. Without it, a forgotten master password means this vault is gone for good.")
+        if (data != null && !data.kitConfirmed) out += Warning("kit", true, "You haven't confirmed saving your recovery kit. Without it, a forgotten vault password means this vault is gone for good.")
         if (data != null && !data.offsiteConfigured) {
             out += Warning(
                 "offsite", false,
@@ -319,7 +319,7 @@ object ActivityLog {
         "vault_created" to "Vault created",
         "unlocked" to "Unlocked",
         "unlock_locked_out" to "Too many wrong tries: unlock paused",
-        "master_password_changed" to "Master password changed",
+        "master_password_changed" to "Vault password changed",
         "vault_reset" to "Vault reset",
         "device_added" to "Device added",
         "device_removed" to "Device removed",

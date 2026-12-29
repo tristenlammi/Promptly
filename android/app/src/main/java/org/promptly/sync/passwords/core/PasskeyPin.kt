@@ -29,14 +29,14 @@ sealed class PinCheck {
 object PasskeyPin {
     const val MIN = 4
     const val MAX = 12
-    /** Wrong PINs in a row before the vault locks and needs the master password. */
+    /** Wrong PINs in a row before the vault locks and needs the vault password. */
     const val TRIES = 5
     /** The system item's title. Its kind is "prefs", so every client already hides it. */
     const val TITLE = "passkey-pin"
     /** Where this phone counts wrong tries. Never synced. */
     const val TRIES_META = "passkey_pin_tries"
     private const val INFO = "promptly-pw/v1/passkey-pin"
-    const val LOCKED_TEXT = "Five wrong passkey PINs in a row, so your vault is locked. Unlock it with your master password."
+    const val LOCKED_TEXT = "Five wrong passkey PINs in a row, so your vault is locked. Unlock it with your vault password."
 
     /** Ones people pick first. Runs, repeats and patterns are caught by the rules below. */
     private val COMMON = setOf("2580", "0852", "8520", "0258", "1004", "2000", "6969", "1122", "2468", "1357", "5683", "1998", "1999", "2001", "1984")
@@ -126,7 +126,7 @@ object PasskeyPin {
         return n.coerceIn(0, TRIES)
     }
 
-    /** Five wrong in a row: until the master password is typed, nothing shorter unlocks here. */
+    /** Five wrong in a row: until the vault password is typed, nothing shorter unlocks here. */
     fun lockedOut(store: LocalStore): Boolean = tries(store) >= TRIES
 
     fun clearTries(store: LocalStore) = store.deleteMeta(TRIES_META)

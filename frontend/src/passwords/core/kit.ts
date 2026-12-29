@@ -1,5 +1,5 @@
 // The recovery kit: a printable PDF made here, on this device. Holds the Secret Key,
-// a QR of it, the server's address and a space to write the master password. The PDF
+// a QR of it, the server's address and a space to write the vault password. The PDF
 // is a hand-built, minimal, text-and-rectangles file so nothing gets uploaded or
 // fetched, and it works under the vault page's strict CSP.
 import QRCode from "qrcode";
@@ -42,7 +42,7 @@ export function buildKitPdf(opts: { secretKey: string; serverUrl: string; userna
   text(50, 672, 13, "Your Secret Key", "F2");
   text(50, 648, 15, opts.secretKey, "F3");
 
-  text(50, 612, 13, "Your master password", "F2");
+  text(50, 612, 13, "Your vault password", "F2");
   text(50, 596, 10, "Write it here if you want to. Keep this page somewhere safe, like with your passport.");
   line(50, 566, 545, 566);
 
@@ -63,10 +63,10 @@ export function buildKitPdf(opts: { secretKey: string; serverUrl: string; userna
   const below = top - size * box - 30;
   text(50, below, 13, "What this is for", "F2");
   const notes = [
-    "You need the Secret Key and your master password to open your vault on a new device.",
-    "If you lose both this page and your master password, your vault is gone for good.",
+    "You need the Secret Key and your vault password to open your vault on a new device.",
+    "If you lose both this page and your vault password, your vault is gone for good.",
     "Nobody can recover it. Not your server's admin, not anyone.",
-    "Anyone holding this page and your master password can open your vault. Keep them apart if you can.",
+    "Anyone holding this page and your vault password can open your vault. Keep them apart if you can.",
   ];
   notes.forEach((n, i) => text(50, below - 18 - i * 15, 10, n));
 

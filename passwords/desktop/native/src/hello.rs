@@ -3,7 +3,7 @@
 //!
 //! This is a convenience gate, not a crypto boundary. Hello says yes or no and gives no key
 //! material, and Microsoft documents no stable secret from it. Same-user malware can call
-//! DPAPI directly and skip the prompt. The master password stays the root of everything.
+//! DPAPI directly and skip the prompt. The vault password stays the root of everything.
 use std::path::PathBuf;
 
 use windows::core::HSTRING;
@@ -87,7 +87,7 @@ impl std::fmt::Display for HelloError {
         match self {
             Self::NotEnabled => write!(f, "Windows Hello isn't turned on for this vault."),
             Self::Cancelled => write!(f, "Windows Hello didn't confirm it's you."),
-            Self::Unavailable => write!(f, "Windows Hello isn't available right now. Use your master password."),
+            Self::Unavailable => write!(f, "Windows Hello isn't available right now. Use your vault password."),
             Self::BadSecret => write!(f, "That isn't a valid unlock secret."),
             Self::Store(e) => write!(f, "Couldn't read the saved unlock: {e}"),
         }

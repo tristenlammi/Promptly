@@ -1,11 +1,11 @@
-"""Secure Send and emergency access: who can do what, and the limits holding."""
+"""Secure Send and trusted persons: who can do what, and the limits holding."""
 from __future__ import annotations
 
+import json
 import os
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
-import pytest
 from sqlalchemy import select
 
 from tests.test_passwords import b64, client, make_user, setup_vault, shared_vault  # noqa: F401
@@ -102,103 +102,57 @@ async def test_send_posts_only_a_link(client, db):
     assert any(good in (m or "") for m in posted)
 
 
-# ------------------------------------------------------------------ emergency access
+# ------------------------------------------------------------------ access opened before D189
+# Nobody can be let into a vault to read it any more (backin.py has what replaced it). What was
+# opened before stays until its owner ends it.
 
 
-async def _ready(client, db, wait=3):
-    a = await setup_vault(client, await make_user(db))
-    b = await setup_vault(client, await make_user(db))
-    r = await client.post("/api/passwords/emergency", headers=a.h, json={"grantee_id": str(b.user.id), "wait_days": wait})
-    assert r.status_code == 201, r.text
-    eid = r.json()["id"]
-    assert (await client.post(f"/api/passwords/emergency/{eid}/accept", headers=b.h)).status_code == 200
-    wrap = {"grants": [{"vault_id": a.vault_id, "generation": 1, "wrapped_key": b64(os.urandom(94)), "signature": b64(os.urandom(64))}]}
-    r = await client.put(f"/api/passwords/emergency/{eid}/wrap", headers=a.h, json=wrap)
-    assert r.status_code == 200, r.text
-    assert r.json()["state"] == "ready" and r.json()["wrapped"] == {a.vault_id: 1}
-    return a, b, eid
-
-
-async def test_emergency_waits_then_opens_view_only(client, db):
+async def _opened(client, db):
     from app.passwords.models import PwEmergency, PwVaultMember
 
-    a, b, eid = await _ready(client, db)
-    # Not before it's asked for, and not before the wait.
-    assert (await client.post(f"/api/passwords/emergency/{eid}/open", headers=b.h)).status_code == 409
-    r = await client.post(f"/api/passwords/emergency/{eid}/request", headers=b.h)
-    assert r.status_code == 200 and r.json()["opens_at"]
-    assert (await client.post(f"/api/passwords/emergency/{eid}/open", headers=b.h)).status_code == 403
-    assert a.vault_id not in [v["id"] for v in (await client.get("/api/passwords/vaults", headers=b.h)).json()]
-
-    row = await db.get(PwEmergency, uuid.UUID(eid))
-    await db.refresh(row)
-    row.requested_at = row.requested_at - timedelta(days=3, minutes=1)
+    a = await setup_vault(client, await make_user(db))
+    b = await setup_vault(client, await make_user(db))
+    row = PwEmergency(id=uuid.uuid4(), grantor_id=a.user.id, grantee_id=b.user.id, wait_days=7, state="opened", wrapped=json.dumps({"opened": [a.vault_id]}).encode())
+    db.add(row)
+    db.add(
+        PwVaultMember(
+            vault_id=uuid.UUID(a.vault_id), user_id=b.user.id, role="view", wrapped_key=os.urandom(94), signature=os.urandom(64), granted_by=a.user.id,
+            generation=1, accepted_at=datetime.now(timezone.utc),
+        )
+    )
     await db.commit()
-    r = await client.post(f"/api/passwords/emergency/{eid}/open", headers=b.h)
-    assert r.status_code == 200 and r.json()["state"] == "opened"
+    return a, b, str(row.id)
 
-    # To them it's a shared vault they can only read, and not their own personal one.
+
+async def test_what_was_opened_stays_readable_until_its_owner_ends_it(client, db):
+    from app.passwords.models import PwVaultMember
+
+    a, b, eid = await _opened(client, db)
     vaults = {v["id"]: v for v in (await client.get("/api/passwords/vaults", headers=b.h)).json()}
     assert vaults[a.vault_id]["role"] == "view" and vaults[a.vault_id]["kind"] == "shared"
     assert vaults[b.vault_id]["kind"] == "personal"
     r = await client.post(f"/api/passwords/vaults/{a.vault_id}/items", headers=b.h, json={"items": [{"id": str(uuid.uuid4()), "blob": b64(os.urandom(100))}]})
     assert r.status_code == 403
+    rows = (await client.get("/api/passwords/emergency", headers=a.h)).json()
+    assert rows[0]["state"] == "opened" and rows[0]["opened_vaults"] == [a.vault_id]
 
-    # Reset of their own vault can't take the other person's with it.
-    # Ending it takes them out.
     assert (await client.delete(f"/api/passwords/emergency/{eid}", headers=a.h)).status_code == 204
     left = (await db.execute(select(PwVaultMember).where(PwVaultMember.vault_id == uuid.UUID(a.vault_id), PwVaultMember.user_id == b.user.id))).scalar_one_or_none()
     assert left is None
 
 
-async def test_emergency_refused_means_no_access(client, db):
-    from app.passwords.models import PwEmergency
-
-    a, b, eid = await _ready(client, db)
-    await client.post(f"/api/passwords/emergency/{eid}/request", headers=b.h)
-    # Only the grantor refuses, and only the grantee asks or opens.
-    assert (await client.post(f"/api/passwords/emergency/{eid}/refuse", headers=b.h)).status_code == 403
-    assert (await client.post(f"/api/passwords/emergency/{eid}/open", headers=a.h)).status_code == 403
-    r = await client.post(f"/api/passwords/emergency/{eid}/refuse", headers=a.h)
-    assert r.json()["state"] == "refused"
-    # An old request time can't be used now.
-    row = await db.get(PwEmergency, uuid.UUID(eid))
-    await db.refresh(row)
-    assert row.requested_at is None
-    assert (await client.post(f"/api/passwords/emergency/{eid}/open", headers=b.h)).status_code == 409
+async def test_nobody_is_let_in_to_read_any_more(client, db):
+    a, b, eid = await _opened(client, db)
+    grant = {"vault_id": a.vault_id, "generation": 1, "wrapped_key": b64(os.urandom(94)), "signature": b64(os.urandom(64))}
+    assert (await client.put(f"/api/passwords/emergency/{eid}/wrap", headers=a.h, json={"grants": [grant]})).status_code == 410
+    for action in ("request", "refuse", "open"):
+        assert (await client.post(f"/api/passwords/emergency/{eid}/{action}", headers=b.h)).status_code == 410
 
 
-async def test_emergency_is_invisible_to_others_and_needs_right_vaults(client, db):
-    a, b, eid = await _ready(client, db)
-    c = await setup_vault(client, await make_user(db))
-    assert (await client.get("/api/passwords/emergency", headers=c.h)).json() == []
-    for action in ("accept", "request", "refuse", "open"):
-        assert (await client.post(f"/api/passwords/emergency/{eid}/{action}", headers=c.h)).status_code == 404
-    assert (await client.delete(f"/api/passwords/emergency/{eid}", headers=c.h)).status_code == 404
+async def test_an_opened_vault_is_still_its_owners(client, db):
+    from app.passwords.models import PwVault
 
-    # You can only hand over keys to vaults you manage, at their current generation.
-    other = await shared_vault(client, c)
-    for vault_id, gen in ((other, 1), (a.vault_id, 99)):
-        wrap = {"grants": [{"vault_id": vault_id, "generation": gen, "wrapped_key": b64(os.urandom(94)), "signature": b64(os.urandom(64))}]}
-        assert (await client.put(f"/api/passwords/emergency/{eid}/wrap", headers=a.h, json=wrap)).status_code in (404, 409)
-    # And not yourself.
-    assert (await client.post("/api/passwords/emergency", headers=a.h, json={"grantee_id": str(a.user.id), "wait_days": 1})).status_code == 400
-    assert (await client.post("/api/passwords/emergency", headers=a.h, json={"grantee_id": str(b.user.id), "wait_days": 1})).status_code == 409
-    assert (await client.post("/api/passwords/emergency", headers=c.h, json={"grantee_id": str(b.user.id), "wait_days": 91})).status_code == 422
-
-
-async def test_reset_keeps_a_vault_opened_through_emergency_access(client, db):
-    from app.auth.utils import hash_password  # noqa: F401
-    from app.passwords.models import PwEmergency, PwVault
-
-    a, b, eid = await _ready(client, db)
-    await client.post(f"/api/passwords/emergency/{eid}/request", headers=b.h)
-    row = await db.get(PwEmergency, uuid.UUID(eid))
-    await db.refresh(row)
-    row.requested_at = row.requested_at - timedelta(days=4)
-    await db.commit()
-    await client.post(f"/api/passwords/emergency/{eid}/open", headers=b.h)
-    # The rule a reset depends on: the grantee can't delete it or be treated as its owner.
+    a, b, _eid = await _opened(client, db)
     assert (await client.delete(f"/api/passwords/vaults/{a.vault_id}", headers=b.h)).status_code in (400, 403)
     vault = await db.get(PwVault, uuid.UUID(a.vault_id))
     assert vault is not None and vault.created_by == a.user.id
@@ -207,11 +161,22 @@ async def test_reset_keeps_a_vault_opened_through_emergency_access(client, db):
     assert (await client.post(f"/api/passwords/vaults/{b.vault_id}/leave", headers=b.h)).status_code == 400
 
 
-@pytest.mark.parametrize("wait", [0, 91])
-async def test_emergency_wait_limits(client, db, wait):
+async def test_a_trusted_person_is_nobody_elses_business(client, db):
     a = await setup_vault(client, await make_user(db))
     b = await setup_vault(client, await make_user(db))
-    assert (await client.post("/api/passwords/emergency", headers=a.h, json={"grantee_id": str(b.user.id), "wait_days": wait})).status_code == 422
+    c = await setup_vault(client, await make_user(db))
+    r = await client.post("/api/passwords/emergency", headers=a.h, json={"grantee_id": str(b.user.id)})
+    assert r.status_code == 201 and r.json()["wait_days"] == 3
+    eid = r.json()["id"]
+    assert (await client.get("/api/passwords/emergency", headers=c.h)).json() == []
+    assert (await client.post(f"/api/passwords/emergency/{eid}/accept", headers=c.h)).status_code == 404
+    assert (await client.post(f"/api/passwords/emergency/{eid}/accept", headers=a.h)).status_code == 403
+    assert (await client.delete(f"/api/passwords/emergency/{eid}", headers=c.h)).status_code == 404
+    # Not yourself, and not twice. A wait an older app asks for doesn't count.
+    assert (await client.post("/api/passwords/emergency", headers=a.h, json={"grantee_id": str(a.user.id)})).status_code == 400
+    assert (await client.post("/api/passwords/emergency", headers=a.h, json={"grantee_id": str(b.user.id)})).status_code == 409
+    r = await client.post("/api/passwords/emergency", headers=c.h, json={"grantee_id": str(b.user.id), "wait_days": 1})
+    assert r.status_code == 201 and r.json()["wait_days"] == 3
 
 
 async def test_people_lists_others_and_needs_a_session(client, db):
@@ -221,6 +186,12 @@ async def test_people_lists_others_and_needs_a_session(client, db):
     ids = {p["id"]: p for p in r.json()}
     assert str(a.user.id) not in ids and ids[str(b.id)]["has_vault"] is False
     assert (await client.get("/api/passwords/people")).status_code in (401, 403)
+    # A guest can be shared with, but isn't one of "everyone at home".
+    b.lives_here = False
+    await db.commit()
+    ids = {p["id"]: p for p in (await client.get("/api/passwords/people", headers=a.h)).json()}
+    assert ids[str(b.id)]["home"] is False
+
 
 async def test_alerts_are_bare_counts_for_a_locked_client(client, db):
     from tests.test_passwords import bearer, grant

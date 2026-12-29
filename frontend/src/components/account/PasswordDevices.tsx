@@ -31,7 +31,7 @@ export function PasswordDevices() {
         <KeyRound className="h-4 w-4" /> Password vault devices
       </h2>
       <p className="mb-3 text-xs text-[var(--text-muted)]">
-        Browsers and apps connected to Passwords. Cutting one off stops it syncing. What it already has stays encrypted on it, locked by your master password.
+        Browsers and apps connected to Passwords. Cutting one off stops it syncing. What it already has stays encrypted on it, locked by your vault password.
       </p>
       <ul className="flex flex-col gap-2">
         {devices.map((d) => (

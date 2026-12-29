@@ -1,13 +1,13 @@
-"""Sharing beyond a vault: the people picker, Secure Send and emergency access.
+"""Sharing beyond a vault: the people picker, Secure Send and trusted persons.
 
 Secure Send: the server holds a sealed blob, a view count and an expiry. The key is in
 the link's fragment. The one exception is posting a link through Rooms or Mail, where
 the link passes through this server; the sending screen says so, and a password keeps
 it closed even then.
 
-Emergency access: the grantor's vault keys are sealed to the grantee in advance, and
-kept here until the wait has run out. The wait is enforced by this server, so someone
-who controls the server and is the grantee could skip it. SECURITY.md says so too.
+Trusted persons: who may help somebody back in, and their yes. What they do with it
+is in ``backin.py``. They never get to read a vault. (Until D189 they did, after a
+wait; what was opened then stays until its owner ends it.)
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ from app.notifications.dispatch import notify_user
 from app.passwords import schemas as s
 from app.passwords import service
 from app.passwords.deps import VaultIdentity, VaultSession, get_vault_user, parse_uuid, require_enabled, require_session
-from app.passwords.models import PwAccount, PwDeviceRequest, PwEmergency, PwSend, PwVault, PwVaultMember
+from app.passwords.models import PwAccount, PwBackin, PwDeviceRequest, PwEmergency, PwSend, PwVault, PwVaultMember
 from app.passwords.router import _QuietRoute
 from app.rate_limit import rate_limit
 
@@ -42,6 +42,7 @@ router = APIRouter(route_class=_QuietRoute, dependencies=[Depends(require_enable
 MAX_SEND_BYTES = 10 * 1024 * 1024
 MAX_SEND_DAYS = 30
 MAX_ACTIVE_SENDS = 200
+WAIT_DAYS = 3  # Before a trusted person can help (backin.py).
 _LIMIT_SEND_META = rate_limit(parse("60/minute"), bucket="pw_send_meta")
 _LIMIT_SEND_OPEN = rate_limit(parse("20/minute"), bucket="pw_send_open")
 # Guesses at one Send's password, from anywhere.
@@ -59,6 +60,8 @@ class PersonOut(s._Base):
     id: uuid.UUID
     username: str
     has_vault: bool
+    # Lives here (app/people/home.py), for "everyone at home". A guest doesn't.
+    home: bool = False
 
 
 @router.get("/people", response_model=list[PersonOut])
@@ -73,7 +76,10 @@ async def people(session: VaultSession = Depends(require_session), db: AsyncSess
             .limit(2000)
         )
     ).all()
-    return [PersonOut(id=r[0], username=r[1], has_vault=r[2] is not None) for r in rows]
+    from app.people.home import home_ids
+
+    home = await home_ids(db)
+    return [PersonOut(id=r[0], username=r[1], has_vault=r[2] is not None, home=r[0] in home) for r in rows]
 
 
 # ------------------------------------------------------------------ Secure Send
@@ -282,23 +288,11 @@ async def post_to_dm(db: AsyncSession, sender: User, recipient_id: uuid.UUID, te
     await rooms.send(uuid.UUID(str(room["id"])), rooms.MessageIn(body=text), db, sender)
 
 
-# ------------------------------------------------------------------ emergency access
+# ------------------------------------------------------------------ trusted persons
 
 
 class EmergencyCreate(s._Base):
     grantee_id: uuid.UUID
-    wait_days: int = Field(ge=1, le=90)
-
-
-class EmergencyGrant(s._Base):
-    vault_id: uuid.UUID
-    generation: int
-    wrapped_key: s.B64
-    signature: s.B64
-
-
-class EmergencyWrap(s._Base):
-    grants: list[EmergencyGrant] = Field(max_length=200)
 
 
 class EmergencyOut(s._Base):
@@ -309,10 +303,7 @@ class EmergencyOut(s._Base):
     grantee: str
     wait_days: int
     state: str
-    requested_at: datetime | None
-    opens_at: datetime | None
-    # vault id to generation, so the grantor's client knows when to wrap again.
-    wrapped: dict[str, int]
+    # From before, when this gave read access: the vaults they can still read.
     opened_vaults: list[str]
 
 
@@ -334,9 +325,6 @@ async def _emergency_out(db: AsyncSession, row: PwEmergency) -> EmergencyOut:
         grantee=grantee.username if grantee else "",
         wait_days=row.wait_days,
         state=row.state,
-        requested_at=row.requested_at,
-        opens_at=row.requested_at + timedelta(days=row.wait_days) if row.requested_at and row.state == "requested" else None,
-        wrapped={g["vault_id"]: g["generation"] for g in data.get("grants", [])},
         opened_vaults=data.get("opened", []),
     )
 
@@ -349,7 +337,7 @@ async def _emergency(db: AsyncSession, emergency_id: str, user: User, *, role: s
     if role == "grantor" and row.grantor_id != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the person who set this up can do that.")
     if role == "grantee" and row.grantee_id != user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the trusted contact can do that.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the trusted person can do that.")
     return row
 
 
@@ -362,8 +350,8 @@ async def emergency_create(body: EmergencyCreate, session: VaultSession = Depend
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That person hasn't set up Passwords yet.")
     exists = await db.scalar(select(PwEmergency.id).where(PwEmergency.grantor_id == session.user.id, PwEmergency.grantee_id == target.id))
     if exists:
-        raise HTTPException(status.HTTP_409_CONFLICT, "That person is already your trusted contact.")
-    row = PwEmergency(id=uuid.uuid4(), grantor_id=session.user.id, grantee_id=target.id, wait_days=body.wait_days, state="invited")
+        raise HTTPException(status.HTTP_409_CONFLICT, "That person is already your trusted person.")
+    row = PwEmergency(id=uuid.uuid4(), grantor_id=session.user.id, grantee_id=target.id, wait_days=WAIT_DAYS, state="invited")
     db.add(row)
     await service.activity(db, session.user.id, "emergency_invited", session.device.id if session.device else None)
     await db.commit()
@@ -371,9 +359,9 @@ async def emergency_create(body: EmergencyCreate, session: VaultSession = Depend
     await notify_user(
         user_id=target.id,
         category="passwords",
-        title="Trusted contact request",
-        body=f"{session.user.username} wants you as their emergency contact for Passwords.",
-        url="/passwords#/shared",
+        title=f"{session.user.username} trusts you",
+        body="They'd like you to help if they ever forget their vault password. You won't see anything of theirs.",
+        url="/passwords#/family",
         tag=f"pw-em-{row.id}",
     )
     return await _emergency_out(db, row)
@@ -400,154 +388,27 @@ async def emergency_accept(emergency_id: str, session: VaultSession = Depends(re
     await notify_user(
         user_id=row.grantor_id,
         category="passwords",
-        title="Trusted contact accepted",
-        body=f"{session.user.username} accepted. Open Passwords on one of your devices to finish.",
-        url="/passwords#/shared",
+        title=f"{session.user.username} said yes",
+        body="They can help you back in if you forget your vault password. Open Passwords once to finish.",
+        url="/passwords#/settings/backin",
         tag=f"pw-em-{row.id}",
     )
     return await _emergency_out(db, row)
 
 
-@router.put("/emergency/{emergency_id}/wrap", response_model=EmergencyOut)
-async def emergency_wrap(emergency_id: str, body: EmergencyWrap, session: VaultSession = Depends(require_session), db: AsyncSession = Depends(get_db)) -> EmergencyOut:
-    """The grantor's client seals its vault keys to the grantee, signed. Each must be for
-    a vault the grantor manages, at its current generation."""
-    row = await _emergency(db, emergency_id, session.user, role="grantor")
-    if row.state in ("invited", "opened"):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This can't be changed now.")
-    stored = []
-    for g in body.grants:
-        member = await service.member_of(db, g.vault_id, session.user.id)
-        vault = await db.get(PwVault, g.vault_id)
-        if member is None or vault is None or member.role != "manage":
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
-        if vault.generation != g.generation:
-            raise HTTPException(status.HTTP_409_CONFLICT, "A vault's key has changed. Sync and try again.")
-        stored.append({"vault_id": str(g.vault_id), "generation": g.generation, "wrapped_key": s._encode(g.wrapped_key), "signature": s._encode(g.signature)})
-    row.wrapped = json.dumps({"grants": stored}).encode()
-    if row.state == "accepted":
-        row.state = "ready"
-    await db.commit()
-    return await _emergency_out(db, row)
-
-
-@router.post("/emergency/{emergency_id}/request", response_model=EmergencyOut)
-async def emergency_request(emergency_id: str, session: VaultSession = Depends(require_session), db: AsyncSession = Depends(get_db)) -> EmergencyOut:
-    row = await _emergency(db, emergency_id, session.user, role="grantee")
-    if row.state not in ("ready", "refused"):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This can't be requested now.")
-    row.state = "requested"
-    row.requested_at = _now()
-    await service.activity(db, row.grantor_id, "emergency_requested")
-    await db.commit()
-    await _warn_grantor(db, row, session.user)
-    return await _emergency_out(db, row)
-
-
-async def _warn_grantor(db: AsyncSession, row: PwEmergency, grantee: User) -> None:
-    """Push and email, because this is the one thing the grantor must not miss."""
-    days = row.wait_days
-    await notify_user(
-        user_id=row.grantor_id,
-        category="passwords",
-        title="Someone asked for your vault",
-        body=f"{grantee.username} asked for emergency access. It opens in {days} day{'s' if days != 1 else ''} unless you refuse.",
-        url="/passwords#/shared",
-        tag=f"pw-em-{row.id}",
-    )
-    grantor = await db.get(User, row.grantor_id)
-    if grantor is None or not grantor.email:
-        return
-    try:
-        from app.mfa.smtp import send_message
-
-        await send_message(
-            db,
-            to=grantor.email,
-            subject="Emergency access to your Promptly vault was requested",
-            text_body=(
-                f"{grantee.username} asked for emergency access to your Promptly Passwords vault.\n\n"
-                f"It opens in {days} day{'s' if days != 1 else ''} unless you refuse.\n\n"
-                "If you weren't expecting this, sign in to Promptly, open Passwords, then Shared vaults, and choose Refuse."
-            ),
-        )
-    except Exception:  # noqa: BLE001 — no mail server set up mustn't stop the request; the push went
-        logger.warning("Couldn't email about an emergency access request")
-
-
-@router.post("/emergency/{emergency_id}/refuse", response_model=EmergencyOut)
-async def emergency_refuse(emergency_id: str, session: VaultSession = Depends(require_session), db: AsyncSession = Depends(get_db)) -> EmergencyOut:
-    row = await _emergency(db, emergency_id, session.user, role="grantor")
-    if row.state != "requested":
-        raise HTTPException(status.HTTP_409_CONFLICT, "There's nothing to refuse.")
-    row.state = "refused"
-    row.requested_at = None
-    await service.activity(db, session.user.id, "emergency_refused", session.device.id if session.device else None)
-    await db.commit()
-    await notify_user(
-        user_id=row.grantee_id,
-        category="passwords",
-        title="Emergency access refused",
-        body=f"{session.user.username} refused your request.",
-        url="/passwords#/shared",
-        tag=f"pw-em-{row.id}",
-    )
-    return await _emergency_out(db, row)
-
-
-@router.post("/emergency/{emergency_id}/open", response_model=EmergencyOut)
-async def emergency_open(emergency_id: str, session: VaultSession = Depends(require_session), db: AsyncSession = Depends(get_db)) -> EmergencyOut:
-    """After the wait: the sealed grants become view-only memberships. A grant whose vault
-    has moved on since it was wrapped can't open anything, so it's skipped."""
-    row = await _emergency(db, emergency_id, session.user, role="grantee")
-    if row.state != "requested" or row.requested_at is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Ask for access first.")
-    if _now() < row.requested_at + timedelta(days=row.wait_days):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "The wait hasn't run out yet.")
-    data = _unpack(row)
-    opened: list[str] = []
-    for g in data.get("grants", []):
-        vault = await db.get(PwVault, uuid.UUID(g["vault_id"]))
-        if vault is None or vault.generation != g["generation"]:
-            continue
-        if await service.member_of(db, vault.id, row.grantee_id):
-            continue
-        # They may have left or been demoted since they sealed this.
-        still = await service.member_of(db, vault.id, row.grantor_id)
-        if still is None or still.role != "manage":
-            continue
-        db.add(
-            PwVaultMember(
-                vault_id=vault.id,
-                user_id=row.grantee_id,
-                role="view",
-                wrapped_key=s._decode(g["wrapped_key"]),
-                signature=s._decode(g["signature"]),
-                granted_by=row.grantor_id,
-                generation=vault.generation,
-                accepted_at=_now(),
-            )
-        )
-        opened.append(str(vault.id))
-    row.wrapped = json.dumps({"opened": opened}).encode()
-    row.state = "opened"
-    await service.activity(db, row.grantor_id, "emergency_opened")
-    await db.commit()
-    await notify_user(
-        user_id=row.grantor_id,
-        category="passwords",
-        title="Emergency access opened",
-        body=f"{session.user.username} can now read your vault.",
-        url="/passwords#/shared",
-        tag=f"pw-em-{row.id}",
-    )
-    return await _emergency_out(db, row)
+@router.put("/emergency/{emergency_id}/wrap", include_in_schema=False)
+@router.post("/emergency/{emergency_id}/request", include_in_schema=False)
+@router.post("/emergency/{emergency_id}/refuse", include_in_schema=False)
+@router.post("/emergency/{emergency_id}/open", include_in_schema=False)
+async def emergency_gone(emergency_id: str) -> None:
+    """An app from before D189 asking to read a vault, or offering to let someone. Nobody may."""
+    raise HTTPException(status.HTTP_410_GONE, "This works differently now. Update Promptly.")
 
 
 @router.delete("/emergency/{emergency_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def emergency_delete(emergency_id: str, session: VaultSession = Depends(require_session), db: AsyncSession = Depends(get_db)) -> Response:
-    """Either side can end it. A grantor whose vault was opened rotates first, on the client;
-    the memberships go here either way."""
+    """Either side can end it, and the box and its key go with the row. A grantor whose vault had
+    been opened rotates first, on the client; the memberships go here either way."""
     row = await _emergency(db, emergency_id, session.user)
     opened = _unpack(row).get("opened", [])
     for vault_id in opened:
@@ -584,14 +445,20 @@ async def alerts(identity: VaultIdentity = Depends(get_vault_user), db: AsyncSes
         select(func.count()).select_from(PwDeviceRequest).where(PwDeviceRequest.user_id == identity.user.id, PwDeviceRequest.status == "pending", PwDeviceRequest.expires_at > _now())
     )
     invited = await db.scalar(select(func.count()).select_from(PwVaultMember).where(PwVaultMember.user_id == identity.user.id, PwVaultMember.accepted_at.is_(None)))
-    emergency = await db.scalar(
+    me = identity.user.id
+    asked_you = await db.scalar(select(func.count()).select_from(PwEmergency).where(PwEmergency.grantee_id == me, PwEmergency.state == "invited"))
+    # Somebody getting into this vault, which any device may stop, or waiting for this person's help.
+    backins = await db.scalar(
         select(func.count())
-        .select_from(PwEmergency)
+        .select_from(PwBackin)
+        .join(PwEmergency, PwEmergency.id == PwBackin.emergency_id)
         .where(
-            ((PwEmergency.grantor_id == identity.user.id) & (PwEmergency.state == "requested"))
-            | ((PwEmergency.grantee_id == identity.user.id) & (PwEmergency.state == "invited"))
+            PwBackin.expires_at > _now(),
+            ((PwBackin.user_id == me) & PwBackin.state.in_(("waiting", "given")))
+            | ((PwEmergency.grantee_id == me) & (PwBackin.state == "waiting") & (PwBackin.opens_at <= _now())),
         )
     )
+    emergency = int(asked_you or 0) + int(backins or 0)
     from app.passwords.browsersync import sent_waiting
 
     sent = await sent_waiting(db, identity.device.id) if identity.device is not None else 0

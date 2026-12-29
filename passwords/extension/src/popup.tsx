@@ -106,7 +106,7 @@ function Popup() {
   }, [reload]);
   if (!state) return <p className="p-3 text-sm">Loading…</p>;
   openedLocked = state.unlocked ? false : (openedLocked ?? true);
-  // Typing a master password is deliberate enough, and these screens fill nothing.
+  // Typing a vault password is deliberate enough, and these screens fill nothing.
   if (!state.connected || !state.hasKit || !state.unlocked) carefulness = carefulness === "unknown" ? "open" : carefulness;
   if (APP_BUILD && (!state.connected || !state.hasKit)) return <AppSetup connected={state.connected} />;
   if (!state.connected || !state.hasKit) return <SetupView connected={state.connected} />;
@@ -128,7 +128,7 @@ function SetupView({ connected }: { connected: boolean }) {
       })
       .catch(() => undefined);
   }, []);
-  const steps = connected ? ["Enter your Secret Key and master password, or approve this browser from another device."] : ["Connect to your server. The browser asks to allow it.", "Approve this browser in a Promptly tab.", "Enter your Secret Key and master password."];
+  const steps = connected ? ["Enter your Secret Key and vault password, or approve this browser from another device."] : ["Connect to your server. The browser asks to allow it.", "Approve this browser in a Promptly tab.", "Enter your Secret Key and vault password."];
   return (
     <div className="flex w-[360px] flex-col gap-3 p-4 text-sm">
       <div className="flex items-center gap-2">
@@ -174,7 +174,7 @@ function AppSetup({ connected }: { connected: boolean }) {
         <Mark />
         <h1 className="text-base font-semibold">{connected ? "One step left" : "Your passwords, in this browser"}</h1>
       </div>
-      <p className="text-[var(--text-muted)]">{connected ? "Open your vault here with its Secret Key and master password, or approve this browser from another device." : "Fills your logins, 2FA codes and passkeys, and saves new ones to your vault."}</p>
+      <p className="text-[var(--text-muted)]">{connected ? "Open your vault here with its Secret Key and vault password, or approve this browser from another device." : "Fills your logins, 2FA codes and passkeys, and saves new ones to your vault."}</p>
       <button className="btn-primary" onClick={() => void openPage()}>{connected ? "Finish setting up" : "Set up"}</button>
     </div>
   );
@@ -204,7 +204,7 @@ function UnlockView({ onDone, preview }: { onDone: () => void; preview: boolean 
         <p className="text-base font-semibold">Unlock your vault</p>
         {preview && <span className="badge">Preview</span>}
       </div>
-      <input className="input" type="password" aria-label="Master password" placeholder="Master password" autoFocus autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+      <input className="input" type="password" aria-label="Vault password" placeholder="Vault password" autoFocus autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
       {error && <p role="alert" className="err">{error}</p>}
       <HelloLine onDone={onDone} onError={setError} />
       <PinLine onDone={onDone} onError={setError} />
@@ -1117,11 +1117,11 @@ function RepromptBox({ onPass, onCancel }: { onPass: () => void; onCancel: () =>
       onSubmit={async (e) => {
         e.preventDefault();
         if (await call<boolean>({ t: "check", password: pw })) onPass();
-        else setError("That isn't your master password.");
+        else setError("That isn't your vault password.");
       }}
     >
-      <p className="font-medium">This item asks for your master password.</p>
-      <input className="input" type="password" aria-label="Master password again" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} />
+      <p className="font-medium">This item asks for your vault password.</p>
+      <input className="input" type="password" aria-label="Vault password again" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} />
       {error && <p className="err">{error}</p>}
       <div className="flex gap-2">
         <button className="btn-primary" type="submit">Continue</button>

@@ -100,6 +100,7 @@ from app.passwords.models import (  # noqa: F401
     PwAccount,
     PwActivity,
     PwAttachment,
+    PwBackin,
     PwConnect,
     PwDevice,
     PwDeviceRequest,

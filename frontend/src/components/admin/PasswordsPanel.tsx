@@ -107,7 +107,7 @@ export function PasswordsPanel() {
     <SettingsCard title="Passwords" icon={<KeyRound className="h-4 w-4" />}>
       <div className="flex flex-col gap-3">
         <p className="text-xs text-[var(--text-muted)]">
-          You can't read anyone's vault from here, and you can't get anyone back into theirs if they lose both their master password and their recovery kit.
+          You can't read anyone's vault from here, and you can't get anyone back into theirs if they lose both their vault password and their recovery kit.
         </p>
         <JoinLocks />
         {box("enabled", "Passwords is on", "Off hides it and refuses all vault requests. Nothing is deleted.")}

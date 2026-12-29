@@ -31,7 +31,7 @@ export function HelloOffer({ className = "", onDone }: { className?: string; onD
   return (
     <div data-testid="hello-offer" className={`flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--text)] ${className}`}>
       <p className="font-semibold">Unlock with Windows Hello next time?</p>
-      <p className="text-xs text-[var(--text-muted)]">Your face, finger or this computer's PIN opens your vault here. Your master password still works, and you'll need it if you change it or set up another device.</p>
+      <p className="text-xs text-[var(--text-muted)]">Your face, finger or this computer's PIN opens your vault here. Your vault password still works, and you'll need it if you change it or set up another device.</p>
       {error && <p role="alert" className="text-xs text-[var(--danger)]">{error}</p>}
       <div className="flex gap-2">
         <button

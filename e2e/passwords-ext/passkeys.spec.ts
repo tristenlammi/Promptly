@@ -169,10 +169,10 @@ test("an item marked to ask still asks, whatever the site wants, and a wrong ans
   const run = page.evaluate((o) => (window as any).__auth(o), { rpId: RP, challenge });
   const prompt = await promptWindow();
   await signInWithPin(prompt, new RegExp(username));
-  await prompt.getByLabel("Master password or PIN").fill("not the password");
+  await prompt.getByLabel("Vault password or PIN").fill("not the password");
   await prompt.getByRole("button", { name: "Continue" }).click();
   await expect(prompt.getByText("That isn't right.")).toBeVisible({ timeout: 30_000 });
-  await prompt.getByLabel("Master password or PIN").fill(MASTER);
+  await prompt.getByLabel("Vault password or PIN").fill(MASTER);
   await prompt.getByRole("button", { name: "Continue" }).click();
   const r = await run;
   expect(r.error).toBeUndefined();
@@ -247,7 +247,7 @@ test("passkey PIN: a page asking again can't reset the count, and a right PIN do
   await again.close();
 });
 
-test("passkey PIN: five wrong in a row lock the vault, and only the master password opens it", async () => {
+test("passkey PIN: five wrong in a row lock the vault, and only the vault password opens it", async () => {
   // An unlock PIN on this browser, to show it doesn't get round the lock.
   await bg(rig, `const r = await chrome.runtime.sendMessage({ t: "setPin", pin: "739148" }); if (!r.ok) throw new Error(r.error);`);
   const page = await rig.ctx.newPage();
@@ -256,18 +256,18 @@ test("passkey PIN: five wrong in a row lock the vault, and only the master passw
   await wrongPin(prompt, "One more wrong and your vault locks.");
   await prompt.locator("#pin").fill("907153");
   await prompt.locator("#pin").press("Enter");
-  await expect(prompt.locator("#pk-notice")).toContainText("Five wrong passkey PINs in a row, so your vault is locked. Unlock it with your master password.", { timeout: 30_000 });
-  await expect(prompt.getByLabel("Master password")).toBeVisible();
+  await expect(prompt.locator("#pk-notice")).toContainText("Five wrong passkey PINs in a row, so your vault is locked. Unlock it with your vault password.", { timeout: 30_000 });
+  await expect(prompt.getByLabel("Vault password")).toBeVisible();
   expect(await stillWaiting(run)).toBe("waiting");
   expect(await bg<boolean>(rig, `return (await chrome.runtime.sendMessage({ t: "state" })).r.unlocked;`)).toBe(false);
-  // Nothing shorter than the master password opens it now.
+  // Nothing shorter than the vault password opens it now.
   const quick = await bg<{ ok: boolean; error?: string }>(rig, `return await chrome.runtime.sendMessage({ t: "pinUnlock", pin: "739148" });`);
   expect(quick.ok).toBe(false);
   expect(quick.error).toContain("Five wrong passkey PINs");
   expect(await bg<boolean>(rig, `return (await chrome.runtime.sendMessage({ t: "state" })).r.unlocked;`)).toBe(false);
-  // The master password, in the same window, opens it and is the proof for this request: no PIN
+  // The vault password, in the same window, opens it and is the proof for this request: no PIN
   // is asked after it (D139). The count starts again, as the next test's "4 tries left" shows.
-  await prompt.getByLabel("Master password").fill(MASTER);
+  await prompt.getByLabel("Vault password").fill(MASTER);
   await prompt.getByRole("button", { name: "Unlock" }).click();
   await expect(prompt.getByRole("button", { name: "Sign in", exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(prompt.locator("#pin")).toHaveCount(0);
@@ -344,7 +344,7 @@ test("passkey PIN: changed in Settings with the current PIN, and only the new on
   await ask.prompt.locator("#pin").press("Enter");
   await verifiedSignIn(ask.run, ask.challenge);
 
-  // And back, with the master password this time, so the other tests' PIN stands.
+  // And back, with the vault password this time, so the other tests' PIN stands.
   const back = await rig.ctx.newPage();
   await back.goto(`chrome-extension://${rig.extId}/vault.html`);
   await back.getByRole("navigation", { name: "Passwords" }).getByText("Settings").click();

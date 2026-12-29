@@ -27,12 +27,12 @@ For what automation can't reach on someone's real desktop. Use a throwaway vault
 
 ## Windows Hello
 
-- [ ] Desktop settings → Windows Hello: type the master password, Turn on. **The Hello prompt appears in front of the app, not behind it.** Wrong PIN, then right.
+- [ ] Desktop settings → Windows Hello: type the vault password, Turn on. **The Hello prompt appears in front of the app, not behind it.** Wrong PIN, then right.
 - [ ] Lock. "Unlock with Windows Hello": prompt in front, the vault opens. Cancel the prompt: it stays locked with a message.
 - [ ] Offline (stop the server, or unplug): Hello still unlocks from the local copy.
-- [ ] Change the master password on another device, then try Hello: it fails with a message, and the master password still works. Turn Hello off and on to recover.
+- [ ] Change the vault password on another device, then try Hello: it fails with a message, and the vault password still works. Turn Hello off and on to recover.
 - [ ] Copy `%LOCALAPPDATA%\org.promptly.passwords\hello.bin` to another Windows account: it doesn't open there.
-- [ ] Settings → the shared "Unlock with Windows Hello" tick box: with the Current master password field filled in, it turns on. (See the report on this box.)
+- [ ] Settings → the shared "Unlock with Windows Hello" tick box: with the Current vault password field filled in, it turns on. (See the report on this box.)
 
 ## Quick search and auto-type
 
@@ -46,7 +46,7 @@ Use throwaway logins titled to match the target, for example an item titled `Not
 - [ ] Win+V: the secret isn't in clipboard history. With cloud clipboard on, it doesn't sync.
 - [ ] Shift+Enter copies the username. Alt+Enter copies the 2FA code.
 - [ ] Locked vault: the overlay says so, and Enter opens the app.
-- [ ] Item with "ask for master password" set: Enter refuses, and the app comes forward.
+- [ ] Item with "ask for vault password" set: Enter refuses, and the app comes forward.
 
 Auto-type (Ctrl+Enter) into real apps:
 
@@ -70,7 +70,7 @@ Needs the extension wired to `native.ts` first.
 - [ ] Desktop settings → Browser extension: paste the id from `chrome://extensions` and Save. Firefox needs no id, but Save must be pressed once.
 - [ ] In Chrome, Edge and Firefox: turn on Hello in the extension, lock, unlock with Hello. The prompt appears in front of the browser.
 - [ ] Each browser's secret is separate. Disable in one, and the other still works.
-- [ ] Remove in Desktop settings: the browser reports the host as not found, and the extension falls back to the master password.
+- [ ] Remove in Desktop settings: the browser reports the host as not found, and the extension falls back to the vault password.
 - [ ] A different extension id, not on the list, gets refused.
 
 ## Backup

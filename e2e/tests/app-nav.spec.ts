@@ -91,7 +91,7 @@ async function makeVault(page: Page) {
   await page.goto("/passwords");
   await page.getByText("I understand").click();
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByLabel("Master password").fill(MASTER);
+  await page.getByLabel("Vault password").fill(MASTER);
   await page.getByLabel("Type it again").fill(MASTER);
   await page.getByRole("button", { name: "Create vault" }).click();
   const key = page.getByTestId("secret-key");
@@ -248,13 +248,13 @@ test.describe("app navigation", () => {
     // Lock still works, and the way back stays on the unlock screen.
     await page.getByRole("button", { name: "Menu", exact: true }).click();
     await page.getByRole("button", { name: "Lock", exact: true }).click();
-    await expect(page.getByLabel("Master password")).toBeVisible();
+    await expect(page.getByLabel("Vault password")).toBeVisible();
     await expect(page.getByRole("link", { name: "Back to the board" })).toBeVisible();
     await expect(dock(page)).toBeVisible();
 
     // A big screen: the vault's own list of places, and the dock under it, in light and dark.
     await page.setViewportSize({ width: 1366, height: 860 });
-    await page.getByLabel("Master password").fill(MASTER);
+    await page.getByLabel("Vault password").fill(MASTER);
     await page.getByRole("button", { name: "Unlock", exact: true }).click();
     const vaultNav = page.getByRole("navigation", { name: "Passwords" });
     await expect(vaultNav).toBeVisible({ timeout: 30_000 });

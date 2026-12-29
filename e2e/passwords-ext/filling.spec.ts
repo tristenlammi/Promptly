@@ -252,7 +252,7 @@ test("the on-click box tells the truth: unticking asks for the permission, and a
 
 // ---- Reprompt and fill-only ------------------------------------------------------------
 
-test("a reprompt item shows no 2FA code until the master password's been given again", async () => {
+test("a reprompt item shows no 2FA code until the vault password's been given again", async () => {
   const it = await saved({ title: "Guarded", url: "http://guarded.localhost:8111", username: "g", password: "Guarded-1" });
   await patch(it.id, { reprompt: true, totp: { secret: "JBSWY3DPEHPK3PXP", algorithm: "SHA1", digits: 6, period: 30 } });
   const page = await rig.ctx.newPage();
@@ -266,11 +266,11 @@ test("a reprompt item shows no 2FA code until the master password's been given a
   expect(direct.r).toBeNull();
 
   await pop.getByRole("button", { name: "Show 2FA code for Guarded" }).click();
-  await pop.getByLabel("Master password again").fill("not the password");
+  await pop.getByLabel("Vault password again").fill("not the password");
   await pop.getByRole("button", { name: "Continue" }).click();
-  await expect(pop.getByText("That isn't your master password.")).toBeVisible({ timeout: 30_000 });
+  await expect(pop.getByText("That isn't your vault password.")).toBeVisible({ timeout: 30_000 });
   await expect(pop.getByRole("button", { name: "Copy 2FA code for Guarded" })).toHaveCount(0);
-  await pop.getByLabel("Master password again").fill(MASTER);
+  await pop.getByLabel("Vault password again").fill(MASTER);
   await pop.getByRole("button", { name: "Continue" }).click();
   await expect(pop.getByRole("button", { name: "Copy 2FA code for Guarded" })).toBeVisible({ timeout: 30_000 });
   await pop.close();
@@ -312,7 +312,7 @@ test("a fill-only member gets a filled box, and no code on screen or on the clip
     // The member accepts, on the web, and the extension picks it up.
     const web = await rig.ctx.newPage();
     await web.goto(`${BASE}/passwords`);
-    await web.getByLabel("Master password").fill(MASTER);
+    await web.getByLabel("Vault password").fill(MASTER);
     await web.getByRole("button", { name: "Unlock", exact: true }).click();
     await expect(web.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 60_000 });
     await web.getByRole("navigation", { name: "Passwords" }).getByText("Shared vaults").click();
@@ -1039,14 +1039,14 @@ test("Windows Hello: only offered when the desktop app says it's on, and a real 
     const p = await rig.ctx.newPage();
     await p.addInitScript(`chrome.runtime.sendNativeMessage = async (host, m) => { window.__nativeHost = host; ${reply} };`);
     await p.goto(`chrome-extension://${rig.extId}/popup.html`);
-    await expect(p.getByLabel("Master password")).toBeVisible();
+    await expect(p.getByLabel("Vault password")).toBeVisible();
     return p;
   };
 
   // No app at all: the browser's real answer.
   let p = await rig.ctx.newPage();
   await p.goto(`chrome-extension://${rig.extId}/popup.html`);
-  await expect(p.getByLabel("Master password")).toBeVisible();
+  await expect(p.getByLabel("Vault password")).toBeVisible();
   await p.waitForTimeout(500);
   await expect(p.getByRole("button", { name: "Use Windows Hello" })).toHaveCount(0);
   await p.close();
@@ -1061,14 +1061,14 @@ test("Windows Hello: only offered when the desktop app says it's on, and a real 
   p = await popupWith(`return m.t === "status" ? { ok: true, available: true, enabled: true } : { ok: false, cancelled: true };`);
   await p.getByRole("button", { name: "Use Windows Hello" }).click();
   await p.waitForTimeout(300);
-  await expect(p.getByLabel("Master password")).toBeVisible();
+  await expect(p.getByLabel("Vault password")).toBeVisible();
   await p.close();
 
   // A wrong secret from the app gets a message, and leaves it locked.
   p = await popupWith(`return m.t === "status" ? { ok: true, available: true, enabled: true } : { ok: true, secret: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" };`);
   await p.getByRole("button", { name: "Use Windows Hello" }).click();
   await expect(p.locator(".err")).toBeVisible({ timeout: 30_000 });
-  await expect(p.getByLabel("Master password")).toBeVisible();
+  await expect(p.getByLabel("Vault password")).toBeVisible();
   await p.close();
 
   p = await popupWith(`return m.t === "status" ? { ok: true, available: true, enabled: true } : { ok: true, secret: ${JSON.stringify(secret)} };`);

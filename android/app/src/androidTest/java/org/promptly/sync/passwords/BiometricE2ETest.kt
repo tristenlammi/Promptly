@@ -86,7 +86,7 @@ class BiometricE2ETest {
     }
 
     /** Run after the host has enrolled another fingerprint: the key must be dead. Keystore's
-     *  own check, with the master password still working. */
+     *  own check, with the vault password still working. */
     @Test fun aNewFingerprintKillsTheKey() {
         Pw.init(ctx)
         val args = androidx.test.platform.app.InstrumentationRegistry.getArguments()
@@ -101,7 +101,7 @@ class BiometricE2ETest {
         tap("unlock")
         waitFor(By.res("search"), 30_000)
         assertTrue(client.unlocked)
-        // With the key gone, "ask again" is the master password, not a prompt a new finger answers.
+        // With the key gone, "ask again" is the vault password, not a prompt a new finger answers.
         client.saveNew(client.personalVaultId(), newBody("login", "Guarded after").withText("password", "pw-Guard-2!").withFlag("reprompt", true))
         waitFor(By.res("item-Guarded after"), 15_000).click()
         waitFor(By.res("confirm-password"), 15_000)

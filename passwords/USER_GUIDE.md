@@ -4,16 +4,16 @@
 
 ## Getting started
 
-Open Passwords from the Promptly launcher. You'll choose a **master password** and get a **recovery kit**, a PDF with your **Secret Key** on it.
+Open Passwords from the Promptly launcher. You'll choose a **vault password** and get a **recovery kit**, a PDF with your **Secret Key** on it.
 
-- On a new computer or browser you sign in to Promptly and type your master password. That's all, if your master password is rated Good or better. For this your server keeps your Secret Key, locked with your password and with a key that's in no backup.
-- The first time after this came in, unlock once by typing your master password on a device you already use. That makes the locked copy.
+- On a new computer or browser you sign in to Promptly and type your vault password. That's all, if your vault password is rated Good or better. For this your server keeps your Secret Key, locked with your password and with a key that's in no backup.
+- The first time after this came in, unlock once by typing your vault password on a device you already use. That makes the locked copy.
 - Rather have your server hold nothing? Settings, New devices, **Always ask for another device or the kit**. Then a new device needs one of those as well.
-- **Wrong passwords on a new device:** the first four are free, then each means a longer wait, and ten lock it. Your other devices go on working. Lift it in Settings on one of them, or ask your admin, who gives you a new Promptly password to sign in with. Your master password stays the same.
+- **Wrong passwords on a new device:** the first four are free, then each means a longer wait, and ten lock it. Your other devices go on working. Lift it in Settings on one of them, or ask your admin, who gives you a new Promptly password to sign in with. Your vault password stays the same.
 - **In Promptly for Windows** there's one vault for the whole app. It connects by itself once you're signed in.
-- **On Android** a new phone still needs another device or the kit. If you change your master password on a phone, unlock once on a computer afterwards, so that new devices can use the new one.
+- **On Android** a new phone still needs another device or the kit. If you change your vault password on a phone, unlock once on a computer afterwards, so that new devices can use the new one.
 - **If you lose both, your vault is gone.** Nobody can get it back, including whoever runs your server. Print the kit, or put it somewhere that isn't this vault.
-- Use a few random words for the master password. You'll be typing it often.
+- Use a few random words for the vault password. You'll be typing it often.
 
 ## Adding your passwords
 
@@ -74,9 +74,9 @@ Add a code to a login by scanning its QR, pasting its setup key, or from a pictu
 
 The extension and the Android app can make and use passkeys for you, and they sync. You can always choose your browser's or a hardware key instead.
 
-Each time you sign in with a passkey or make one, Promptly asks for your **passkey PIN**, in its own window in the browser or its own sheet on Android. The box is ready to type in, and Enter (or Done) signs in. The first time, it asks you to choose one and type it twice: 4 to 12 digits, and not an easy one like 1234 or 1111. It's the same PIN on all your devices. You can change it in Settings, under Passkeys on the web and in the extension, and Passkey PIN on Android, with your master password or the PIN you have now. Five wrong PINs in a row lock your vault, and then you need your master password to unlock it. An item you've marked to ask for your master password still asks, after the PIN. In the browser, if your vault is locked when a passkey is wanted, the window asks for your master password, and that's all it asks: no PIN after it.
+Each time you sign in with a passkey or make one, Promptly asks for your **passkey PIN**, in its own window in the browser or its own sheet on Android. The box is ready to type in, and Enter (or Done) signs in. The first time, it asks you to choose one and type it twice: 4 to 12 digits, and not an easy one like 1234 or 1111. It's the same PIN on all your devices. You can change it in Settings, under Passkeys on the web and in the extension, and Passkey PIN on Android, with your vault password or the PIN you have now. Five wrong PINs in a row lock your vault, and then you need your vault password to unlock it. An item you've marked to ask for your vault password still asks, after the PIN. In the browser, if your vault is locked when a passkey is wanted, the window asks for your vault password, and that's all it asks: no PIN after it.
 
-**On an Android phone it's one step, and it can be your fingerprint.** Turn on **Biometric unlock** in the Passwords app's Settings, or say yes when it asks "Use your fingerprint next time?" after you've typed your master password. From then on, one touch signs you in with a passkey, whether the vault was locked or open, with nothing to type. "Use PIN" is on the prompt if you'd rather. Without it, an open vault asks for your passkey PIN and a locked one asks for your master password: one or the other, never both. After five wrong PINs your fingerprint won't open the vault until your master password has. If you add a new fingerprint to the phone, fingerprint unlock turns itself off, and you turn it on again in Settings.
+**On an Android phone it's one step, and it can be your fingerprint.** Turn on **Biometric unlock** in the Passwords app's Settings, or say yes when it asks "Use your fingerprint next time?" after you've typed your vault password. From then on, one touch signs you in with a passkey, whether the vault was locked or open, with nothing to type. "Use PIN" is on the prompt if you'd rather. Without it, an open vault asks for your passkey PIN and a locked one asks for your vault password: one or the other, never both. After five wrong PINs your fingerprint won't open the vault until your vault password has. If you add a new fingerprint to the phone, fingerprint unlock turns itself off, and you turn it on again in Settings.
 
 A site decides when it asks for a passkey, and nothing can make it ask. When a page asks and the passkey's in your unlocked vault, our window opens, with your browser's and Windows Hello's option one click away. If the site asks quietly, or the vault's locked, the toolbar button shows **PK** once unlocked, and "Sign in with a passkey" is at the top of the panel, and in the menu on the page in Chromium browsers. If you have a passkey for a site that hasn't asked yet, the panel says so. Press the site's own button, such as Continue, "Use a passkey" or "Try another way", and our window opens.
 
@@ -151,8 +151,8 @@ Every six months or so you'll be asked whether you still have your kit. Check, a
 
 ## If something goes wrong
 
-- **Forgot your master password, still have the kit?** You can't change it without the password, because the kit alone doesn't open anything. Without it, your only way forward is below.
-- **Lost both?** "I've lost my master password and my kit", on the lock screen. It destroys the vault so you can start again.
+- **Forgot your vault password, still have the kit?** You can't change it without the password, because the kit alone doesn't open anything. Without it, your only way forward is below.
+- **Lost both?** "I've lost my vault password and my kit", on the lock screen. It destroys the vault so you can start again.
 - **A new device won't unlock after you made a new Secret Key?** That's expected. Join it again.
 - **"Someone's keys changed":** they may have reset their vault, or something may be wrong with the server. Check with them directly before going on.
 - **A warning that the server showed an older state:** your device kept its newer copy. If your server was restored from a backup, that's why. If not, ask whoever runs it.

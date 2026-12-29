@@ -618,7 +618,7 @@ async function photos() {
 
 // ---- passwords -----------------------------------------------------------
 // End-to-end encrypted, so the entries can only be made in the browser.
-const VAULT = "wattle creek lemon slice 12!"; // the demo vault's master password; tools-readme-shots.mjs unlocks with it
+const VAULT = "wattle creek lemon slice 12!"; // the demo vault's vault password; tools-readme-shots.mjs unlocks with it
 const LOGINS = [
   ["Wattle Creek Library", "claire@hartley.example.com", "https://library.wattlecreek.example.com"],
   ["Southern Ridge Energy", "claire@hartley.example.com", "https://my.southernridge.example.com"],
@@ -645,7 +645,7 @@ async function passwords() {
     if (await locked.isVisible()) return console.log("passwords: already there");
     await fresh.click();
     await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByLabel("Master password").fill(VAULT);
+    await page.getByLabel("Vault password").fill(VAULT);
     await page.getByLabel("Type it again").fill(VAULT);
     await page.getByRole("button", { name: "Create vault" }).click();
     const key = (await page.getByTestId("secret-key").textContent({ timeout: 60_000 })).trim();

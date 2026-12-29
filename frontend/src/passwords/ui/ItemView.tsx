@@ -60,7 +60,7 @@ export function TotpRow({ cfg, label = "2FA code" }: { cfg: NonNullable<ItemBody
   );
 }
 
-/** Ask for the master password again for items marked "reprompt". It's checked
+/** Ask for the vault password again for items marked "reprompt". It's checked
  *  locally against the wrapped keyset, with no server involved. */
 export function Reprompt({ onPass, onCancel }: { onPass: () => void; onCancel: () => void }) {
   const { vault } = useVault();
@@ -73,13 +73,13 @@ export function Reprompt({ onPass, onCancel }: { onPass: () => void; onCancel: (
     setError("");
     await new Promise((r) => setTimeout(r, 30));
     if (await vault.checkPassword(pw)) onPass();
-    else setError("That isn't your master password.");
+    else setError("That isn't your vault password.");
     setBusy(false);
   };
   return (
     <Modal title="Confirm it's you" onClose={onCancel}>
       <form onSubmit={submit} className="flex flex-col gap-3">
-        <Label text="Master password">
+        <Label text="Vault password">
           <input className={inputClass} type="password" autoFocus autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
         </Label>
         {error && <Callout kind="danger">{error}</Callout>}
@@ -342,7 +342,7 @@ export function ItemView({ item, onClosed }: { item: Item; onClosed: () => void 
     return (
       <div className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold text-[var(--text)]">{b.title}</h2>
-        <p className="text-sm text-[var(--text-muted)]">This item asks for your master password first.</p>
+        <p className="text-sm text-[var(--text-muted)]">This item asks for your vault password first.</p>
         <Reprompt onPass={() => setPassed(true)} onCancel={onClosed} />
       </div>
     );

@@ -729,8 +729,8 @@ fun TransferScreen(client: VaultClient, onBack: () -> Unit) {
         Text("Export", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         val fillOnlyLeftOut = remember { runCatching { client.allItems().size - client.exportable().size }.getOrDefault(0) }
         if (fillOnlyLeftOut > 0) Text("$fillOnlyLeftOut items from fill-only vaults aren't included.", style = MaterialTheme.typography.bodySmall)
-        Text("Either kind of export asks for your master password first.", style = MaterialTheme.typography.bodySmall)
-        SecretField(exportMaster, { exportMaster = it }, "Your master password", "export-master")
+        Text("Either kind of export asks for your vault password first.", style = MaterialTheme.typography.bodySmall)
+        SecretField(exportMaster, { exportMaster = it }, "Your vault password", "export-master")
         Text("An encrypted file opens only with the password you choose here.", style = MaterialTheme.typography.bodySmall)
         SecretField(exportPassword, { exportPassword = it }, "Password for the file", "export-password")
         SecretField(exportAgain, { exportAgain = it }, "Type it again", "export-password-again")
@@ -742,7 +742,7 @@ fun TransferScreen(client: VaultClient, onBack: () -> Unit) {
             scope.launch {
                 val r = withContext(Dispatchers.IO) {
                     runCatching {
-                        if (!client.checkPassword(master)) throw IllegalStateException("That master password isn't right.")
+                        if (!client.checkPassword(master)) throw IllegalStateException("That vault password isn't right.")
                         Exporter.encrypted(client.exportable(), pw)
                     }
                 }
@@ -771,7 +771,7 @@ fun TransferScreen(client: VaultClient, onBack: () -> Unit) {
             scope.launch {
                 val r = withContext(Dispatchers.IO) {
                     runCatching {
-                        if (!client.checkPassword(master)) throw IllegalStateException("That master password isn't right.")
+                        if (!client.checkPassword(master)) throw IllegalStateException("That vault password isn't right.")
                         val items = client.exportable()
                         if (kind == "csv") Exporter.plainCsv(items) else Exporter.plainJson(items)
                     }

@@ -62,7 +62,7 @@ class TrustBook(
 
 /** `changedElsewhere`: the server's salt isn't the one this device last saw, so the master
  *  password or the Secret Key was changed on another device since. */
-class WrongPasswordError(val changedElsewhere: Boolean = false) : Exception("That master password or Secret Key isn't right")
+class WrongPasswordError(val changedElsewhere: Boolean = false) : Exception("That vault password or Secret Key isn't right")
 
 class KeyChangedError(val userId: String, val username: String) : Exception("$username's keys have changed since you last shared with them")
 
@@ -205,7 +205,7 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
 
     class UnlockResult(val offline: Boolean, val secret: ByteArray?)
 
-    /** Unlock with the master password. Online, this also proves auth_key for a session;
+    /** Unlock with the vault password. Online, this also proves auth_key for a session;
      *  offline, the local copy opens with no server at all. */
     @Synchronized
     fun unlock(password: String, secretKeyOverride: ByteArray? = null, keepSecret: Boolean = false): UnlockResult {
@@ -247,7 +247,7 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
         val raw = deriveRoot(password, secretKey, fromB64u(salt), kdf)
         // Open the keyset here before anything derived from the password goes anywhere. If a
         // server handed this device a Secret Key of its own choosing, what it would get back is
-        // something it could guess the master password from, so nothing goes unless this works.
+        // something it could guess the vault password from, so nothing goes unless this works.
         if (!offline) {
             try {
                 unwrapKeyset(raw.unlock, preAccount!!, fromB64u(preWrapped!!)).wipe()
@@ -277,13 +277,13 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
         if (secretKeyOverride != null) keeper.save(secretKey) else secretKey.fill(0)
         state = Unlocked(keyset, raw.auth, raw.unlock, account.userId, account.accountId)
         loadLocal()
-        // The master password is what five wrong passkey PINs ask for. It starts the count again.
+        // The vault password is what five wrong passkey PINs ask for. It starts the count again.
         PasskeyPin.clearTries(store)
         if (!offline) sync()
         return UnlockResult(offline, if (keepSecret) concat(raw.unlock, raw.auth) else null)
     }
 
-    /** For reprompt items, and the biometric enrolment: is this the master password? Local. */
+    /** For reprompt items, and the biometric enrolment: is this the vault password? Local. */
     fun checkPassword(password: String): Boolean {
         val s = need()
         val secretKey = keeper.load() ?: return false
@@ -301,7 +301,7 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
         }
     }
 
-    /** The derived keys for the Keystore's biometric-gated wrap. Never the master password. */
+    /** The derived keys for the Keystore's biometric-gated wrap. Never the vault password. */
     fun currentUnlockSecret(): ByteArray {
         val s = need()
         return concat(s.unlockKey, s.authKey)
@@ -374,7 +374,7 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
         if (session != null) runCatching { api.endSession(session) }
     }
 
-    // ---- Change the master password ----
+    // ---- Change the vault password ----
 
     /** Stretching settings at least as strong as they are now and as the server asks for. */
     private fun strongerKdf(current: KdfParams, wanted: KdfParams?): KdfParams {
@@ -394,7 +394,7 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
 
     fun changePassword(current: String, next: String, kdf: KdfParams? = null) = rekeyWith(current, next, kdf, null)
 
-    /** A new Secret Key, same master password. Other devices have to join again, and the
+    /** A new Secret Key, same vault password. Other devices have to join again, and the
      *  old kit stops working. Returns the new key for a new kit. */
     fun rotateSecretKey(password: String): ByteArray {
         val fresh = randomBytes(16)
@@ -1412,7 +1412,7 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
         loadLocal()
     }
 
-    /** Back from the trip. Needs the master password, as a second look before it all returns. */
+    /** Back from the trip. Needs the vault password, as a second look before it all returns. */
     @Synchronized
     fun endTravel(password: String) {
         if (!checkPassword(password)) throw WrongPasswordError()

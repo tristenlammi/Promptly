@@ -1,11 +1,11 @@
 """A new device with only the vault password (D150).
 
-The vault opens with the master password and the Secret Key together. This keeps a locked copy
+The vault opens with the vault password and the Secret Key together. This keeps a locked copy
 of the Secret Key here, so that someone's new device needs nothing but the password.
 
 Two locks are on the copy:
 
-* the device locks it with a key made from the master password (Argon2id), so this server never
+* the device locks it with a key made from the vault password (Argon2id), so this server never
   has the Secret Key itself;
 * the server locks that again, and the check on the password too, with a key of its own in a
   file (``join.key``). That file is not in the database and in no backup, so a stolen dump or

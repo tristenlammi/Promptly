@@ -171,7 +171,7 @@ export async function onboard(driver, base = BASE, master = MASTER) {
   await driver.get(`${base}/passwords`);
   await click(driver, byText("I understand", "label"));
   await click(driver, button("Continue"));
-  await fill(driver, labelled("Master password"), master);
+  await fill(driver, labelled("Vault password"), master);
   await fill(driver, labelled("Type it again"), master);
   await click(driver, button("Create vault"));
   const keyEl = await see(driver, By.css('[data-testid="secret-key"]'), 60000);
@@ -186,7 +186,7 @@ export async function onboard(driver, base = BASE, master = MASTER) {
 }
 
 export async function unlock(driver, master = MASTER) {
-  await fill(driver, labelled("Master password"), master);
+  await fill(driver, labelled("Vault password"), master);
   await click(driver, button("Unlock"));
   await see(driver, By.css('nav[aria-label="Passwords"]'), 60000);
 }
