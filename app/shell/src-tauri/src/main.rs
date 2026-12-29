@@ -155,6 +155,7 @@ fn main() {
             promptly::bridge::desktop_badge,
             promptly::bridge::desktop_look,
             promptly::bridge::desktop_vault,
+            promptly::bridge::desktop_settings,
         ])
         .setup(move |app| {
             lifecycle::begun();

@@ -39,6 +39,14 @@ class PushPayloadTest {
     }
 
     @Test
+    fun withoutSoundHasAChannelOfItsOwn() {
+        val p = PushPayload.parse("""{"title":"Ann","body":"hi","tag":"room:abc","category":"room_message","silent":true}""")
+        assertTrue(p.silent)
+        assertEquals(PushChannel.QUIET, PushChannel.of(p.category, p.silent))
+        assertFalse(PushPayload.parse("""{"title":"Ann","body":"hi"}""").silent)
+    }
+
+    @Test
     fun aClearSaysWhichRoomAndHowFar() {
         val p = PushPayload.parse("""{"title":"","body":"","tag":"room:abc","category":"room_read","clear":true,"seq":41,"app_badge":0}""")
         assertTrue(p.clear)

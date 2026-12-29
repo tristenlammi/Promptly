@@ -138,7 +138,7 @@ test.describe("app navigation", () => {
     await expect(bar.getByRole("link", { name: "Board", exact: true })).toHaveAttribute("href", "/today");
     await expect(bar.getByRole("link", { name: "Passwords", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(bar.getByRole("link", { name: "Chats", exact: true })).toHaveAttribute("href", "/chat");
-    await expect(bar.getByRole("link", { name: /^You/ })).toHaveAttribute("href", "/account");
+    await expect(bar.getByRole("link", { name: /^You/ })).toHaveAttribute("href", "/settings");
     // Never covered by the dock: the page ends above it.
     const sheet = (await page.locator(".fr-page").boundingBox())!;
     expect(sheet.y + sheet.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);

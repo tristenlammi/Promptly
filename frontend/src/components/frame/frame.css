@@ -199,6 +199,14 @@ html.dark .rise { box-shadow: 0 0 0 1px var(--border), 0 24px 60px -12px rgba(0,
 .apps-one:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .apps-one > .dk-face { width: 42px; height: 42px; }
 
+/* What's new: its buttons at the end, on a phone under the words. */
+.bell-row > .ui-rowbox > div { gap: 6px; }
+@media (max-width: 768px) {
+  .bell-row > .ui-rowbox { flex-wrap: wrap; padding-bottom: 8px; }
+  .bell-row > .ui-rowbox > .ui-row { flex-basis: 100%; }
+  .bell-row > .ui-rowbox > div { padding-left: 54px; }
+}
+
 /* ---- A phone -------------------------------------------------------------- */
 @media (max-width: 768px) {
   .fr-sheet { --edge: 0px; border-radius: 0; box-shadow: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }

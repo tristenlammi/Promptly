@@ -1,7 +1,7 @@
 """Who has been invited and how far they are, from a chat: "has Sam joined
 yet?", "what do I still have to set up?".
 
-``family_setup`` only reads. An admin gets what Admin → Users shows (names,
+``family_setup`` only reads. An admin gets what Settings, This Promptly, People shows (names,
 joined or not, which steps are done; never contents). Anyone still getting
 set up gets their own steps. It doesn't make an invite: the link is a way
 into the house, and a link in a chat would be read by a model and kept in
@@ -81,7 +81,7 @@ class FamilySetupTool(Tool):
                 else:
                     lines.append(f"{who}hasn't joined yet. The link works until {i['expires_at']:%Y-%m-%d}.")
             lines.append(
-                "To invite someone, or for a new link: Admin → Users → Invite (/admin?tab=users). You can't make or "
+                "To invite someone, or for a new link: Settings, This Promptly, People → Invite (/settings/server/people). You can't make or "
                 "show an invite link yourself."
             )
         return ToolResult(content="\n".join(lines) or "There's nothing left to set up.", meta={"result_count": count})

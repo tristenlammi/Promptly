@@ -38,7 +38,7 @@ DISCOVER = (
     ("tasks", "Tasks & Reminders", "Tasks due today, ticked off here"),
     ("health", "Body & Health", "Medication reminders, weight and more"),
     ("habits", "Habits", "Today's habits, one tap each"),
-    ("meals", "Meals & Macros", "Calories, macros and water at a glance"),
+    ("meals", "Macros", "What's left to eat today, and your usual meal one tap away"),
     ("workout", "Workout", "Today's session"),
     ("budget", "Budget", "What's free to spend until payday"),
     ("mealplan", "Recipes", "What's for dinner"),
@@ -188,6 +188,22 @@ def nutrition_section(file_id: uuid.UUID, data: dict, today: date) -> dict | Non
         "water_target": tgt.get("water_ml"),
         "entries": len(entries),
         "meals_left": [s["name"] for s in A._slots(data) if s["id"] not in logged],
+    }
+
+
+async def usual_meal(db: AsyncSession, user: User, file_id: uuid.UUID, data: dict) -> dict | None:
+    """The one thing Macros has pencilled in for about now, to log with a tap."""
+    from app.items import service
+    from app.items.kinds.meals import suggest
+    from app.items.kinds.meals.models import hydrate
+    from app.items.registry import get_spec
+
+    ctx = service.make_context(db, user, file_id, get_spec("meals"))
+    full = hydrate(data)
+    s = suggest.now_one(await suggest.of(ctx, full), ctx.now)
+    return None if s is None else {
+        "key": s["key"], "name": s["name"], "why": s["why"], "kcal": round(s["n"]["kcal"]), "guess": s["guess"], "day": ctx.today.isoformat(),
+        "foods": [i["name"] for i in s["items"]][:8],
     }
 
 
@@ -387,7 +403,7 @@ def build_schedule(sec: dict, today: date, tz: ZoneInfo) -> dict:
     if w:
         for s in w["sessions"]:
             if s.get("time"):
-                items.append({"time": s["time"], "kind": "workout", "title": s["name"], "detail": f"{s['exercises']} exercises" if s["exercises"] else "",
+                items.append({"time": s["time"], "kind": "workout", "title": s["name"], "detail": s.get("detail") or (f"{s['exercises']} exercises" if s["exercises"] else ""),
                               "url": w["url"], "done": s["status"] == "done"})
             else:
                 all_day.append({"kind": "workout", "title": s["name"], "url": w["url"], "done": s["status"] == "done"})
@@ -489,6 +505,52 @@ def build_attention(sec: dict, today: date, coming: list[dict] | None = None) ->
         n = a["failed_24h"]
         out.append({"kind": "automation", "level": "warn", "title": f"{n} automation run{'' if n == 1 else 's'} failed", "detail": "in the last day", "url": a["url"]})
     return out[:8]
+
+
+async def attention(db: AsyncSession, user: User) -> list[dict]:
+    """The same as the board's, for the bell: only the parts it is made of."""
+    from .core import events_on, tasks_section, zone_of
+
+    tz = zone_of(user)
+    now = datetime.now(tz)
+    today = now.date()
+    sec: dict[str, Any] = {}
+
+    async def app(key: str, kind: str, make: Any) -> None:
+        found = await _primary(db, user, kind)
+        if found is None:
+            return
+        try:
+            value = make(found[0].id, found[1].data or {})
+        except Exception:  # noqa: BLE001 — one app's trouble costs its line
+            await trouble(db, user, None, key)
+            return
+        if value:
+            sec[key] = value
+
+    await app("tasks", "tasks", lambda fid, d: tasks_section(fid, d, today))
+    await app("health", "health", lambda fid, d: health_section(fid, d, now))
+    await app("budget", "budget", lambda fid, d: budget_section(fid, d, today))
+    await app("people", "contacts", lambda fid, d: people_section(fid, d, today))
+    coming: list[dict] = []
+    try:
+        from app.maps.today import maps_section
+        from app.widgets.glance import trips
+
+        sec["events"] = {"events": await events_on(db, user, today, tz)}
+        maps = await maps_section(db, user, sec, now)
+        if maps:
+            sec["maps"] = maps
+        arriving = await trips(db, user, now)
+        if arriving:
+            sec.setdefault("maps", {"next": None, "parked": None})["arriving"] = arriving
+        auto = await automations_section(db, user, now)
+        if auto:
+            sec["automations"] = auto
+        coming = await build_coming(db, user, sec, None, today, tz)
+    except Exception:  # noqa: BLE001
+        await trouble(db, user, None, "bell")
+    return build_attention(sec, today, coming)
 
 
 async def build_coming(
@@ -594,7 +656,14 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
         return found[1].data
 
     await add("health", "health", lambda fid, d, _f: health_section(fid, d, now))
-    await add("nutrition", "meals", lambda fid, d, _f: nutrition_section(fid, d, today))
+    # Macros' day ends at 3 in the morning.
+    macros_day = service.make_context(db, user, None, get_spec("meals"))
+    food = await add("nutrition", "meals", lambda fid, d, _f: nutrition_section(fid, d, macros_day.today))
+    if food is not None and sec.get("nutrition"):
+        try:
+            sec["nutrition"]["usual"] = await usual_meal(db, user, uuid.UUID(sec["nutrition"]["file_id"]), food)
+        except Exception:  # noqa: BLE001 — the numbers are worth showing without it
+            await trouble(db, user, out, "nutrition")
     await add("budget", "budget", lambda fid, d, _f: budget_section(fid, d, today))
     await add("trip", "trip", lambda fid, d, _f: trip_section(fid, d, now, tz))
     await add("study", "flashcards", lambda fid, d, _f: study_section(fid, d, now, service.make_context(db, user, fid, get_spec("flashcards"))))

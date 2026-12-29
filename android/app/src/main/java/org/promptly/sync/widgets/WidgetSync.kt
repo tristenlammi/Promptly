@@ -205,7 +205,7 @@ object SyncLogic {
         return now
     }
 
-    /** Widgets were turned off for this phone (Account → Devices): forget what they showed. */
+    /** Widgets were turned off for this phone (Settings, Phones and apps): forget what they showed. */
     private suspend fun off(ctx: Context): Outcome {
         WidgetsOff.set(ctx, true)
         WidgetStore.wipe(ctx)

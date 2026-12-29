@@ -9,9 +9,7 @@ import {
   Plus,
   ScanBarcode,
   Search,
-  Sparkles,
   Star,
-  UtensilsCrossed,
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -29,10 +27,7 @@ import {
   Segmented,
   Select,
   Sheet,
-  Stepper,
-  TextArea,
   TextInput,
-  fmtDay,
   fmtNum,
   uid,
 } from "@/items/ui";
@@ -59,7 +54,6 @@ import {
   portionText,
   recentBarcodes,
   recents,
-  scaleTotals,
   searchFoods,
   servingOf,
   targetsFor,
@@ -68,10 +62,11 @@ import {
   visibleSlots,
 } from "./lib";
 import { Scanner } from "./Scanner";
-import type { Entry, Food, FoundFood, MealsData, Portion, SavedMeal, Unit } from "./types";
+import { onDay } from "./rows";
+import type { Entry, Food, FoundFood, MealsData, Portion, Unit } from "./types";
 
-type Tab = "search" | "scan" | "quick" | "describe";
-type Browse = "recent" | "favourites" | "mine" | "recipes" | "meals";
+type Tab = "search" | "scan" | "quick";
+type Browse = "recent" | "favourites" | "mine" | "recipes";
 export type Picked = { food: Food; origin: "library" | "builtin" | "online" | "barcode"; found?: FoundFood; initial?: { amount: number; unit: Unit; serving_id: string | null } };
 
 export function AddFood({
@@ -80,16 +75,17 @@ export function AddFood({
   item,
   day,
   slot: initialSlot,
-  ask,
   initialTab = "search",
+  code,
 }: {
   open: boolean;
   onClose: () => void;
   item: ItemHandle<MealsData>;
   day: string;
   slot: string;
-  ask: (prompt: string) => void;
   initialTab?: Tab;
+  /** A barcode the camera just read: looked up at once. */
+  code?: string;
 }) {
   const data = meals(item.data);
   const s = data.settings;
@@ -99,7 +95,6 @@ export function AddFood({
   const [q, setQ] = useState("");
   const [browse, setBrowse] = useState<Browse>("recent");
   const [picked, setPicked] = useState<Picked | null>(null);
-  const [meal, setMeal] = useState<SavedMeal | null>(null);
   const [online, setOnline] = useState<{ q: string; foods: FoundFood[] } | null>(null);
   const [onlineBusy, setOnlineBusy] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
@@ -129,7 +124,6 @@ export function AddFood({
       setSlot(initialSlot);
       setQ("");
       setPicked(null);
-      setMeal(null);
       setOnline(null);
       setNotFound(null);
       setAdded(0);
@@ -139,10 +133,10 @@ export function AddFood({
   // The sheet focuses its first control (the mode switch); searching is what
   // you open it for, so put the cursor in the search box instead.
   useEffect(() => {
-    if (!open || tab !== "search" || picked || meal) return;
+    if (!open || tab !== "search" || picked) return;
     const t = window.setTimeout(() => searchRef.current?.focus(), 90);
     return () => window.clearTimeout(t);
-  }, [open, tab, picked, meal]);
+  }, [open, tab, picked]);
 
   const slotName = s.meal_slots.find((x) => x.id === slot)?.name ?? "Snacks";
   const recent = useMemo(() => (open ? recents(data, resolve) : []), [open, data, resolve]);
@@ -158,7 +152,7 @@ export function AddFood({
       ensureDay(d, day).entries.push(entry);
     });
     setAdded((n) => n + 1);
-    toast.success(`Added ${p.name} to ${s.meal_slots.find((x) => x.id === toSlot)?.name ?? "your diary"}`, {
+    toast.success(`${p.name} is in, ${onDay(day)}`, {
       action: {
         label: "Undo",
         onClick: () => {
@@ -187,7 +181,7 @@ export function AddFood({
     const query = q.trim();
     if (query.length < 2) return;
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      toast.error("You're offline — Open Food Facts needs a connection. Your foods and the built-in list still work.");
+      toast.error("You're offline, and looking up packets needs a connection. Your foods and the built-in list still work.");
       return;
     }
     setOnlineBusy(true);
@@ -209,7 +203,7 @@ export function AddFood({
     }
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       setNotFound(code);
-      toast.error("You're offline — this barcode isn't in your foods yet.");
+      toast.error("You're offline, and this barcode isn't in your foods yet.");
       return;
     }
     setScanBusy(true);
@@ -225,7 +219,13 @@ export function AddFood({
     }
   };
 
-  const title = picked ? `Add to ${slotName}` : meal ? meal.name : `Add food · ${fmtDay(day)}`;
+  // Read by the camera already: only the lookup is left.
+  useEffect(() => {
+    if (open && code) void onCode(code);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, code]);
+
+  const title = picked ? `Add to ${slotName}` : `Add a food, ${onDay(day)}`;
 
   return (
     <>
@@ -235,7 +235,7 @@ export function AddFood({
         title={title}
         size="lg"
         footer={
-          !picked && !meal && added > 0 ? (
+          !picked && added > 0 ? (
             <ItemButton variant="primary" block onClick={onClose}>
               Done · {added} added
             </ItemButton>
@@ -264,26 +264,6 @@ export function AddFood({
               setQ("");
             }}
           />
-        ) : meal ? (
-          <MealPicker
-            meal={meal}
-            item={item}
-            slot={slot}
-            onSlot={setSlot}
-            onBack={() => setMeal(null)}
-            onLog={(servings) => {
-              const entries = meal.items.map((it) => {
-                const p: Portion = servings === 1 ? it : { ...it, amount: Math.round(it.amount * servings * 100) / 100, grams: it.grams ? Math.round(it.grams * servings * 10) / 10 : null, n: scaleTotals(it.n, servings) };
-                return makeEntry(p, slot, "meal", day);
-              });
-              item.update((d) => {
-                ensureDay(d, day).entries.push(...entries);
-              });
-              setAdded((n) => n + meal.items.length);
-              toast.success(`Logged ${meal.name}`);
-              setMeal(null);
-            }}
-          />
         ) : (
           <div className="flex flex-col gap-3">
             <ScrollRow className="md:flex-wrap">
@@ -301,7 +281,6 @@ export function AddFood({
                 { value: "search", label: <span className="inline-flex items-center gap-1.5"><Search className="h-3.5 w-3.5" />Search</span> },
                 { value: "scan", label: <span className="inline-flex items-center gap-1.5"><ScanBarcode className="h-3.5 w-3.5" />Scan</span> },
                 { value: "quick", label: <span className="inline-flex items-center gap-1.5"><Zap className="h-3.5 w-3.5" />Quick</span> },
-                { value: "describe", label: <span className="inline-flex items-center gap-1.5"><Sparkles className="h-3.5 w-3.5" />Describe</span> },
               ]}
             />
             {tab === "search" && (
@@ -384,17 +363,6 @@ export function AddFood({
                       <ItemButton size="sm" variant="ghost" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setEditor({ name: q.trim() })}>
                         Create “{q.trim()}”
                       </ItemButton>
-                      <ItemButton
-                        size="sm"
-                        variant="ghost"
-                        icon={<Sparkles className="h-3.5 w-3.5" />}
-                        onClick={() => {
-                          ask(`Log to my ${slotName.toLowerCase()} on ${day}: ${q.trim()}. Estimate the nutrition if you can't find it.`);
-                          onClose();
-                        }}
-                      >
-                        Estimate it for me
-                      </ItemButton>
                     </div>
                   </>
                 ) : (
@@ -411,7 +379,6 @@ export function AddFood({
                       if (key) flashRow(key);
                     }}
                     flash={flash}
-                    onMeal={setMeal}
                     onNewFood={() => setEditor({})}
                   />
                 )}
@@ -436,15 +403,6 @@ export function AddFood({
               </div>
             )}
             {tab === "quick" && <QuickAdd settings={s} onAdd={(p) => logPortion(p, "quick")} />}
-            {tab === "describe" && (
-              <Describe
-                slotName={slotName}
-                onSend={(text) => {
-                  ask(`Log this to my ${slotName.toLowerCase()} on ${day}: "${text}". Use my foods or the built-in list where they match; otherwise estimate and mark the estimates.`);
-                  onClose();
-                }}
-              />
-            )}
           </div>
         )}
       </Sheet>
@@ -502,7 +460,6 @@ function BrowseLists({
   recipes,
   onPick,
   onRelog,
-  onMeal,
   onNewFood,
   flash,
 }: {
@@ -514,7 +471,6 @@ function BrowseLists({
   recipes: Food[];
   onPick: (f: Food, initial?: Picked["initial"]) => void;
   onRelog: (p: Portion, key?: string) => void;
-  onMeal: (m: SavedMeal) => void;
   onNewFood: () => void;
   flash: Set<string>;
 }) {
@@ -534,9 +490,6 @@ function BrowseLists({
         </Chip>
         <Chip active={browse === "recipes"} onClick={() => setBrowse("recipes")} icon={<ChefHat className="h-3.5 w-3.5" />}>
           Recipes
-        </Chip>
-        <Chip active={browse === "meals"} onClick={() => setBrowse("meals")} icon={<UtensilsCrossed className="h-3.5 w-3.5" />}>
-          Saved meals
         </Chip>
       </ScrollRow>
       {browse === "recent" &&
@@ -565,7 +518,7 @@ function BrowseLists({
             ))}
           </List>
         ) : (
-          <EmptyState icon={History} title="Nothing logged yet" text="Search above, scan a barcode, or describe your meal and Ask logs it." />
+          <EmptyState icon={History} title="Nothing logged yet" text="Search above, or scan a barcode." />
         ))}
       {browse === "favourites" &&
         (favFoods.length ? (
@@ -602,22 +555,6 @@ function BrowseLists({
           </List>
         ) : (
           <EmptyState icon={ChefHat} title="No recipes yet" text="Every recipe in your Recipes app shows here, ready to log by the serving." />
-        ))}
-      {browse === "meals" &&
-        (data.meals.length ? (
-          <List>
-            {data.meals.map((m) => (
-              <ListRow
-                key={m.id}
-                onClick={() => onMeal(m)}
-                leading={<UtensilsCrossed className="h-4 w-4 text-[var(--text-muted)]" />}
-                title={m.name}
-                subtitle={`${m.items.length} items · ${fmtEnergy(total(m.items).kcal, s, true)}`}
-              />
-            ))}
-          </List>
-        ) : (
-          <EmptyState icon={UtensilsCrossed} title="No saved meals" text="In the diary, open a meal's ⋯ menu and choose “Save as meal” to reuse a combo in one tap." />
         ))}
     </div>
   );
@@ -767,7 +704,7 @@ export function PortionPicker({
         </div>
         {remaining > 0 && (
           <p className="mt-2 text-xs text-[var(--text-muted)]">
-            Uses {Math.round(share * 100)}% of the {fmtEnergy(remaining, s, true)} you have left today.
+            That is {Math.round(share * 100)}% of the {fmtEnergy(remaining, s, true)} left for the day.
           </p>
         )}
       </div>
@@ -788,56 +725,6 @@ export function PortionPicker({
       </div>
       </>
       )}
-    </div>
-  );
-}
-
-function MealPicker({
-  meal,
-  item,
-  slot,
-  onSlot,
-  onBack,
-  onLog,
-}: {
-  meal: SavedMeal;
-  item: ItemHandle<MealsData>;
-  slot: string;
-  onSlot: (s: string) => void;
-  onBack: () => void;
-  onLog: (servings: number) => void;
-}) {
-  const s = meals(item.data).settings;
-  const [servings, setServings] = useState(1);
-  const t = scaleTotals(total(meal.items), servings);
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <IconButton label="Back" icon={ArrowLeft} onClick={onBack} />
-        <p className="text-sm text-[var(--text-muted)]">
-          {meal.items.length} items · {fmtEnergy(t.kcal, s, true)} · P {fmtNum(t.protein)} · C {fmtNum(t.carbs)} · F {fmtNum(t.fat)}
-        </p>
-      </div>
-      <List>
-        {meal.items.map((it, i) => (
-          <ListRow key={i} title={it.name} subtitle={portionText(it)} trailing={<span className="tabular-nums">{fmtEnergy(it.n.kcal * servings, s)}</span>} />
-        ))}
-      </List>
-      <Stepper label="Servings" value={servings} onChange={setServings} step={0.5} min={0.5} max={20} />
-      <div className="flex items-end gap-2">
-        <Field label="Meal" className="flex-1">
-          <Select value={slot} onChange={(e) => onSlot(e.target.value)} aria-label="Meal">
-            {visibleSlots(s).map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <ItemButton variant="primary" size="lg" onClick={() => onLog(servings)}>
-          Log meal
-        </ItemButton>
-      </div>
     </div>
   );
 }
@@ -894,27 +781,3 @@ function QuickAdd({ settings, onAdd }: { settings: MealsData["settings"]; onAdd:
     </div>
   );
 }
-
-const EXAMPLES = ["2 eggs, toast with butter and a flat white", "Chicken burrito bowl from Chipotle", "A handful of almonds and an apple", "Spaghetti bolognese, a big plate"];
-
-function Describe({ slotName, onSend }: { slotName: string; onSend: (text: string) => void }) {
-  const [text, setText] = useState("");
-  return (
-    <div className="flex flex-col gap-3">
-      <Field label={`Describe your ${slotName.toLowerCase()}`} hint="Ask matches your foods where it can and estimates the rest — estimates are marked “est.”">
-        <TextArea autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="2 eggs, toast with butter and a flat white" />
-      </Field>
-      <div className="flex flex-wrap gap-2">
-        {EXAMPLES.map((ex) => (
-          <Chip key={ex} onClick={() => setText(ex)}>
-            {ex}
-          </Chip>
-        ))}
-      </div>
-      <ItemButton variant="primary" block disabled={!text.trim()} icon={<Sparkles className="h-4 w-4" />} onClick={() => onSend(text.trim())}>
-        Log it with AI
-      </ItemButton>
-    </div>
-  );
-}
-

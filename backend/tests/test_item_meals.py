@@ -1,4 +1,4 @@
-"""Meals & Macros (app/items/kinds/meals): the model, targets science,
+"""Macros (app/items/kinds/meals): the model, targets science,
 every action, to_text, reminders, Open Food Facts (mocked httpx), the kind
 router and one end-to-end API flow."""
 from __future__ import annotations
@@ -184,7 +184,8 @@ async def test_log_foods_from_builtins_and_estimates():
     assert eggs["serving_label"] == "1 large" and eggs["time"] == "08:15"
     assert toast["estimate"] and toast["food_ref"] is None and toast["serving_label"] == "1 slice + 10 g butter" and toast["source"] == "ai"
     assert coffee["slot"] == "snacks" and coffee["n"]["kcal"] == pytest.approx(118.8)
-    assert "~" in out.summary and out.result["day_total"]["kcal"] == pytest.approx(143 + 150 + 118.8, abs=0.2)
+    assert out.summary == "Logged Egg, toast with butter and latte to Breakfast & Snacks today: about 412 calories"
+    assert out.result["day_total"]["kcal"] == pytest.approx(143 + 150 + 118.8, abs=0.2)
     assert out.result["remaining"]["kcal"] == round(2000 - (143 + 150 + 118.8))
     # Macros-only lines get Atwater energy; nothing at all is refused.
     await _run(data, "log_foods", {"date": "yesterday", "slot": "Dinner", "items": [{"name": "Steak", "protein": 50, "fat": 20}]})
@@ -265,7 +266,7 @@ async def test_saved_meals_and_copy_day():
     assert len(today) == 4 and {e["slot"] for e in today[2:]} == {"snacks"} and today[2]["source"] == "copy"
     await _run(data, "copy_day", {"from_date": "yesterday", "replace": True})
     assert len(data["days"]["2026-10-31"]["entries"]) == 4  # breakfast replaced, snacks kept
-    with pytest.raises(ActionError, match="Nothing is logged"):
+    with pytest.raises(ActionError, match="nothing in the diary on Thu 1 Jan"):
         await _run(data, "copy_day", {"from_date": "2026-01-01"})
     with pytest.raises(ActionError):
         await _run(data, "save_meal", {"name": "Empty", "from_date": "2026-01-01"})
@@ -700,7 +701,8 @@ def test_stored_entries_leave_defaults_out_and_load_back():
     from app.items.kinds.meals.models import hydrate
 
     full = {"name": "Toast", "brand": "", "food_ref": None, "amount": 1.0, "unit": "serving", "serving_id": None, "serving_label": "",
-            "grams": None, "estimate": False, "id": "e1", "slot": "breakfast", "source": "quick", "time": None, "note": "",
+            "grams": None, "estimate": False, "why": "", "id": "e1", "slot": "breakfast", "source": "quick", "time": None, "note": "",
+            "group": None, "meal_id": None, "meal_name": "", "meal_scale": 1.0,
             "n": {"kcal": 120.0, "protein": 4.0, "carbs": 20.0, "sugar": 0.0, "fibre": 0.0, "fat": 2.0, "sat_fat": 0.0, "sodium": 0.0, "micros": {}}}
     stored = SPEC.validate({"days": {"2026-10-31": {"entries": [full]}}})
     e = stored["days"]["2026-10-31"]["entries"][0]
@@ -857,7 +859,7 @@ async def test_edit_entry_reports_the_day_its_really_on():
     out = await _run(data, "log_foods", {"date": "yesterday", "items": [{"name": "Apple", "food_id": "b:apple", "amount": 1}]})
     eid = out.result["entries"][0]["id"]
     out = await _run(data, "edit_entry", {"entry_id": eid, "amount": 2})  # date defaults to today
-    assert out.result["entry"]["date"] == "2026-10-30" and "2026-10-30" in out.summary
+    assert out.result["entry"]["date"] == "2026-10-30" and "yesterday, on Fri 30 Oct" in out.summary
     out = await _run(data, "delete_entries", {"entry_ids": [eid]})
     assert out.result["removed"] == 1
 

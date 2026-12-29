@@ -1,5 +1,6 @@
 package org.promptly.sync.widgets
 
+import android.content.Context
 import android.content.Intent
 import android.provider.MediaStore
 import androidx.compose.runtime.Composable
@@ -7,15 +8,20 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
+import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.action.Action
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.PreviewSizeMode
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -236,8 +242,41 @@ class TodayWidgetReceiver : HubReceiver() {
 
 // ------------------------------------------------------------------ Macros
 
+/** The usual meal for about now, as the widget shows it: to log, or just logged. */
+data class MealTap(val name: String, val sub: String, val undo: Boolean, val key: String?, val group: String?, val kcal: Double)
+
+object MealLogic {
+    /** How long a suggestion stays when the phone hears nothing: lunch isn't still "about now" at five. */
+    const val FRESH_MS = 2 * 60 * 60 * 1000L
+    /** How long "In, today" and its Undo stay after a tap. */
+    const val UNDO_MS = 10 * 60 * 1000L
+
+    /** Tapped here and not sent yet. */
+    fun waiting(ops: List<Op>): Op? = ops.lastOrNull { it.type == Op.MEAL && it.body.has("key") }
+
+    fun undoing(ops: List<Op>): Op? = ops.lastOrNull { it.type == Op.MEAL && it.body.has("undo") }
+
+    fun tap(hub: HubState, ops: List<Op>, now: Long): MealTap? {
+        waiting(ops)?.let { return MealTap(it.label, "In, today", true, it.body.optString("key"), null, it.body.optDouble("kcal", 0.0)) }
+        val logged = hub.section("macros_logged")
+        if (logged != null && undoing(ops) == null && now - logged.optLong("at") < UNDO_MS) {
+            return MealTap(logged.optString("name"), "In, today", true, null, logged.text("group"), logged.optDouble("kcal", 0.0))
+        }
+        val u = hub.section("macros")?.optJSONObject("usual") ?: return null
+        val name = u.text("name") ?: return null
+        if (now - hub.fetchedAt > FRESH_MS) return null
+        val kcal = u.num("kcal") ?: 0.0
+        val about = if (u.optBoolean("guess")) "about " else ""
+        return MealTap(name, "${u.text("why") ?: "Your usual"}, $about${NumberFormat.getIntegerInstance().format(kcal.roundToLong())}", false, u.text("key"), null, kcal)
+    }
+
+    /** What was tapped here counts in the numbers at once, before the server has heard. */
+    fun more(ops: List<Op>): Double = (waiting(ops)?.body?.optDouble("kcal", 0.0) ?: 0.0) - (undoing(ops)?.body?.optDouble("kcal", 0.0) ?: 0.0)
+}
+
 /** Calories and protein today as two rings, one in the other, what's left of
- *  each, and "Log food" into Ask. */
+ *  each, "Log food" into Ask, and the usual meal for this time: a tap logs it
+ *  without opening anything, another takes it back. */
 class MacrosWidget : HubWidget() {
     override val sizeMode = SizeMode.Exact
     override val previewSizeMode = preview(240, 160)
@@ -253,7 +292,9 @@ class MacrosWidget : HubWidget() {
             if (hub.fetchedAt == 0L) Note(R.drawable.wg_food, "Getting today's numbers…", null, open)
             else Note(R.drawable.wg_food, "Nothing to count yet", "Set your targets in P Macros to see what's left today.", open)
         }
-        val kcal = m.num("kcal") ?: 0.0
+        val state = LocalWidgetState.current
+        val meal = MealLogic.tap(hub, state.ops, now)
+        val kcal = ((m.num("kcal") ?: 0.0) + MealLogic.more(state.ops)).coerceAtLeast(0.0)
         val protein = m.num("protein") ?: 0.0
         val kcalTarget = m.num("kcal_target")
         val proteinTarget = m.num("protein_target")
@@ -262,7 +303,7 @@ class MacrosWidget : HubWidget() {
         val rings: @Composable (Float) -> Unit = { d ->
             Image(ImageProvider(Draw.rings(part(kcal, kcalTarget), part(protein, proteinTarget), (d * 3).toInt().coerceIn(96, 480))), contentDescription = null, modifier = GlanceModifier.size(d.dp))
         }
-        val kcalSaid = said(kcal, kcalTarget, "kcal")
+        val kcalSaid = said(kcal, kcalTarget, "calories")
         val proteinSaid = said(protein, proteinTarget, "g protein")
         if (s.small) return Small(
             s, R.drawable.wg_food,
@@ -271,21 +312,26 @@ class MacrosWidget : HubWidget() {
         )
         val stat = s.line(14f) + s.line(12f)
         val wide = s.w >= 180f
+        val notice = state.notices.lastOrNull { it.area == "macros" }
+        // The usual meal has its own line when there's height for it and the rings.
+        val line = meal != null && s.w >= 140f && s.h >= (if (wide) 120f else 170f)
+        val used = (if (line) MEAL_ROW else 0f) + (if (notice != null) Fit.footer(true, false, s.scale) else 0f)
+        val under = s.under - used
         Frame {
             if (wide) {
                 Title("Macros", open, add)
                 // The rings give way to the words beside them, down to a size that still reads.
                 val words = maxOf(kcalSaid.length, proteinSaid.length) * 14f * 0.53f * s.scale + 30f
-                val d = min(min(s.under, s.w * 0.42f), maxOf(s.w - words, 72f)).coerceAtMost(150f)
+                val d = min(min(under, s.w * 0.42f), maxOf(s.w - words, 72f)).coerceIn(30f, 150f)
                 val room = s.w - d - 30f
                 fun short(of: String?) = of?.let { if (it.length * 12f * 0.52f * s.scale <= room) it else it.removeSuffix(" eaten").removeSuffix(" g") }
                 Row(GlanceModifier.defaultWeight().fillMaxWidth().clickable(open), verticalAlignment = Alignment.CenterVertically) {
                     rings(d)
                     Spacer(GlanceModifier.width(16.dp))
                     Column(GlanceModifier.defaultWeight()) {
-                        Stat(kcalSaid, short(of(kcal, kcalTarget, "eaten")), WColors.mark, s.under >= stat * 2 + 8f)
-                        Spacer(GlanceModifier.height(if (s.under >= stat * 2 + 30f) 12.dp else 4.dp))
-                        Stat(proteinSaid, short(of(protein, proteinTarget, "g eaten")), Draw.SECOND, s.under >= stat * 2 + 8f)
+                        Stat(kcalSaid, short(of(kcal, kcalTarget, "eaten")), WColors.mark, under >= stat * 2 + 8f)
+                        Spacer(GlanceModifier.height(if (under >= stat * 2 + 30f) 12.dp else 4.dp))
+                        Stat(proteinSaid, short(of(protein, proteinTarget, "g eaten")), Draw.SECOND, under >= stat * 2 + 8f)
                     }
                 }
             } else if (s.w < 100f) {
@@ -297,22 +343,45 @@ class MacrosWidget : HubWidget() {
                 }
                 add()
             } else {
-                val both = s.h >= 60f + stat + s.line(14f)
+                val tall = s.h - used
+                val both = tall >= 60f + stat + s.line(14f)
                 val lines = s.line(14f) + s.line(12f)
                 Row(GlanceModifier.defaultWeight().fillMaxWidth().clickable(open), verticalAlignment = Alignment.Top) {
-                    rings(min(s.h - lines - 8f, s.w - 42f).coerceIn(36f, 130f))
+                    rings(min(tall - lines - 8f, s.w - 42f).coerceIn(36f, 130f))
                     Spacer(GlanceModifier.defaultWeight())
                     add()
                 }
                 Column(GlanceModifier.fillMaxWidth().clickable(open)) {
                     Words(kcalSaid, bold = true)
-                    if (both || s.h >= 36f + lines) Muted(proteinSaid, max = 1)
+                    if (both || tall >= 36f + lines) Muted(proteinSaid, max = 1)
                 }
             }
+            if (line && meal != null) MealRow(meal, m.text("file_id"), open)
+            if (notice != null) Footer(notice, null)
         }
     }
 
-    /** "960 kcal left" next to its ring's colour, and what that's out of. */
+    /** "Chicken wrap, your usual lunch" and its plus; just logged: "In, today" and Undo. */
+    @Composable
+    private fun MealRow(meal: MealTap, file: String?, open: Action) {
+        val tap = if (file == null) open else actionRunCallback<TapMeal>(
+            actionParametersOf(
+                TapMeal.FILE to file, TapMeal.KEY to (meal.key ?: ""), TapMeal.GROUP to (meal.group ?: ""),
+                TapMeal.UNDO to meal.undo, TapMeal.NAME to meal.name, TapMeal.KCAL to meal.kcal,
+            ),
+        )
+        val label = if (meal.undo) "Undo: ${meal.name}, in today" else "I had it: ${meal.name}, today"
+        Row(GlanceModifier.fillMaxWidth().height(MEAL_ROW.dp).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(GlanceModifier.defaultWeight().clickable(open)) {
+                Words(meal.name, size = 13.sp, bold = true)
+                Muted(meal.sub, max = 1)
+            }
+            Spacer(GlanceModifier.width(8.dp))
+            HeadButton(if (meal.undo) R.drawable.wg_undo else R.drawable.wg_add, label, tap)
+        }
+    }
+
+    /** "960 calories left" next to its ring's colour, and what that's out of. */
     @Composable
     private fun Stat(words: String, of: String?, color: androidx.glance.unit.ColorProvider, more: Boolean) {
         Row(verticalAlignment = Alignment.Top) {
@@ -335,8 +404,33 @@ class MacrosWidget : HubWidget() {
     }
 }
 
+private const val MEAL_ROW = 46f
+
 class MacrosWidgetReceiver : HubReceiver() {
     override val glanceAppWidget: GlanceAppWidget = MacrosWidget()
+}
+
+/** The usual meal on the Macros widget, tapped: in today at once, sent after the
+ *  moment in which a second tap takes it back; after that the tap undoes it. */
+class TapMeal : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val file = parameters[FILE] ?: return
+        WidgetStore.tapMeal(
+            context, file, parameters[KEY].orEmpty(), parameters[GROUP].orEmpty(), parameters[UNDO] ?: false,
+            parameters[NAME].orEmpty(), parameters[KCAL] ?: 0.0, System.currentTimeMillis(),
+        )
+        Widgets.redraw(context)
+        WidgetSync.now(context, delayMs = WidgetStore.STRUCK_MS + 1_000)
+    }
+
+    companion object {
+        val FILE = ActionParameters.Key<String>("file")
+        val KEY = ActionParameters.Key<String>("key")
+        val GROUP = ActionParameters.Key<String>("group")
+        val UNDO = ActionParameters.Key<Boolean>("undo")
+        val NAME = ActionParameters.Key<String>("name")
+        val KCAL = ActionParameters.Key<Double>("kcal")
+    }
 }
 
 // ------------------------------------------------------------------ Rooms and Porch

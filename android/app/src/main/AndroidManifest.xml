@@ -446,6 +446,23 @@
             android:exported="false"
             android:foregroundServiceType="microphone|mediaPlayback" />
 
+        <!-- A rest between sets, from a Workout page without a connection
+             (promptly://clock/soft?…): one soft timer, nothing shown. -->
+        <activity
+            android:name=".clock.SoftTimerActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="org.promptly.app.soft"
+            android:theme="@style/Theme.Promptly.Invisible">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="promptly" android:host="clock" android:path="/soft" />
+            </intent-filter>
+        </activity>
+
         <!-- Clock: timers, alarms, a stopwatch and the world clock. Its launcher is an alias,
              for the Choose apps list. -->
         <activity

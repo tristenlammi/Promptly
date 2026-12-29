@@ -13,7 +13,7 @@ for the life of a conversation (the 2026-11-03 pool crash).
 
 **Where conversations live.** On the web, Talk continues the chat it was
 opened in, or starts a new one (temporary when the person chose that in
-Account → Voice). On the phone the owner decided conversations are **not
+Settings, Apps, Talking with Promptly). On the phone the owner decided conversations are **not
 saved**: Talk keeps one hidden throwaway chat (``temporary_mode
 ="ephemeral"``, never listed, never in memory or search) for the length of the
 conversation, because the reply, tool and approval machinery all work on chat

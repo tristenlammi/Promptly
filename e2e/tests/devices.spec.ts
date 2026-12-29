@@ -22,26 +22,26 @@ async function startUpload(page: import("@playwright/test").Page, auth: string) 
 
 test("a device gets its own password once, and revoking it cuts it off", async ({ alice: page }) => {
   test.skip(!resumableUploadsReady(), NO_RESUMABLE_UPLOADS);
-  await page.goto("/account/devices");
+  await page.goto("/settings/safe/devices");
   await ready(page);
-  const panel = page.getByRole("region", { name: "Devices" });
-  await expect(panel).toBeInViewport();
+  const panel = page.locator("main");
 
   const name = `E2E phone ${stamp}`;
-  await panel.getByRole("button", { name: "Add a device" }).click();
-  await panel.getByLabel("Device name").fill(name);
-  await panel.getByLabel("Upload big files").check();
-  await panel.getByRole("button", { name: "Make an app password" }).click();
+  await panel.getByRole("button", { name: "Add", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Connect a phone or an app" });
+  await form.getByLabel("Name").fill(name);
+  await form.getByRole("checkbox", { name: /big files/ }).click();
+  await form.getByRole("button", { name: "Make its password" }).click();
 
-  const ready_ = panel.getByRole("status");
-  await expect(ready_).toContainText(`“${name}” is ready`);
+  const ready_ = page.getByRole("dialog", { name: `${name} is ready` });
+  await expect(ready_).toBeVisible();
   const password = (await ready_.getByLabel("Password", { exact: true }).textContent())!.trim();
   const username = (await ready_.getByLabel("Username", { exact: true }).textContent())!.trim();
   expect(password).toMatch(/^pmt_[0-9A-Za-z]{36}$/);
   await expect(ready_.getByLabel("Server (WebDAV)", { exact: true })).toHaveText(/\/dav\/$/);
-  const row = panel.getByRole("listitem").filter({ hasText: name });
-  await expect(row).toContainText(password.slice(0, 8));
-  await expect(row).toContainText("not used yet");
+  const row = panel.getByRole("button", { name: new RegExp(name) });
+  await ready_.getByRole("button", { name: "Done" }).click();
+  await expect(row).toContainText("Not used yet");
 
   // It works as Basic auth for what it was allowed — the account password never would.
   expect((await startUpload(page, basic(username, password))).status()).toBe(201);
@@ -50,13 +50,12 @@ test("a device gets its own password once, and revoking it cuts it off", async (
   // Shown once: after a reload only the hint is left, and the use is recorded.
   await page.reload();
   await ready(page);
-  await expect(panel.getByRole("status")).toHaveCount(0);
   await expect(panel).not.toContainText(password);
-  await expect(row).toContainText("last used");
+  await expect(row).toContainText("Last used");
 
-  await row.getByRole("button", { name: "Revoke" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Revoke" }).click();
+  await row.click();
+  await page.getByRole("dialog", { name }).getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("dialog").last().getByRole("button", { name: "Disconnect" }).click();
   await expect(row).toHaveCount(0);
   expect((await startUpload(page, basic(username, password))).status()).toBe(401);
 });

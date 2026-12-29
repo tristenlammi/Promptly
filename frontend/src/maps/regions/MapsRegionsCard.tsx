@@ -17,8 +17,8 @@ const ROW_STATE: Record<MapRegionRow["state"], { label: string; tone: string }> 
   removing: { label: "Being removed", tone: "text-[var(--text-muted)]" },
 };
 
-/** Admin → App settings: the maps this server keeps for P Maps. Add a
- *  country, watch it build, remove one. Hidden when P Maps is off. */
+/** Settings, This Promptly, Maps: the maps this server keeps for Maps. Add a
+ *  country, watch it build, remove one. Hidden when Maps is off. */
 export function MapsRegionsCard() {
   const { data: state } = useMapRegionsState();
   const client = useQueryClient();
@@ -63,7 +63,7 @@ export function MapsRegionsCard() {
     const ok = await confirm({
       title: `Remove ${row.name}?`,
       message: last
-        ? "This is your only map. P Maps stops working for everyone until you choose another. People's saved places and timelines are kept."
+        ? "This is your only map. Maps stops working for everyone until you choose another. People's saved places and timelines are kept."
         : `Your other maps are rebuilt without it, which takes a while. Everything keeps working meanwhile, and ${row.name} goes when the new set is ready. People's saved places are kept.`,
       confirmLabel: "Remove",
       danger: true,
@@ -75,7 +75,7 @@ export function MapsRegionsCard() {
   const percent = state.progress != null ? Math.round(state.progress * 100) : null;
 
   return (
-    <SettingsCard title="Maps on this server (P Maps)" icon={<MapIcon className="h-4 w-4" />}>
+    <SettingsCard title="Maps on this server" icon={<MapIcon className="h-4 w-4" />}>
       <div className="space-y-4" data-testid="maps-regions-card">
         {kept.length === 0 && !state.regions.length ? (
           <p className="text-sm text-[var(--text)]" data-testid="maps-regions-none">

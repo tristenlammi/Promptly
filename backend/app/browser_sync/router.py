@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
 from app.background import spawn
+from app.bell import changed as bell_changed
 from app.browser_sync import notify
 from app.browser_sync.models import BrowserSyncDevice, BrowserSyncRecord, BrowserSyncState
 from app.database import get_db
@@ -336,6 +337,8 @@ async def send(body: SentIn, me: Me = Depends(own_device), db: AsyncSession = De
     db.add(BrowserSyncRecord(id=body.id, user_id=me.user.id, kind="sent", device_id=target.id, slot=str(body.id), blob=body.blob, rev=state.rev))
     install, sender = there.install, me.device.name
     out = await _done(db, state, before)
+    # It waits in the bell until that device has it.
+    await bell_changed([me.user.id])
     if there.kind == "phone" and install:
         spawn(notify.sent(me.user.id, install, sender, body.id), name="browser-sync-sent")
     return out
@@ -353,6 +356,7 @@ async def received(record_id: str, me: Me = Depends(own_device), db: AsyncSessio
         )
     )
     await db.commit()
+    await bell_changed([me.user.id])
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

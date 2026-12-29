@@ -43,7 +43,7 @@ class PushLinkActivity : ComponentActivity() {
         if (savedInstanceState != null) return // a permission prompt across a rotation
         val l = parse(intent?.data, getSharedPreferences("promptly", Context.MODE_PRIVATE).getString("server", null))
         if (l == null) {
-            Toast.makeText(this, "Open this from Promptly on this phone: Account → Notifications.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Open this from Promptly on this phone: Settings, Notifications.", Toast.LENGTH_LONG).show()
             finish()
             return
         }
@@ -80,7 +80,7 @@ class PushLinkActivity : ComponentActivity() {
                 NativePush.start(app, force = true)
                 Toast.makeText(app, "Notifications will come from Promptly on this phone.", Toast.LENGTH_LONG).show()
             } else {
-                Toast.makeText(app, "Couldn't link this phone. Try again from Account → Notifications.", Toast.LENGTH_LONG).show()
+                Toast.makeText(app, "Couldn't link this phone. Try again from Settings, Notifications.", Toast.LENGTH_LONG).show()
             }
             finish()
         }

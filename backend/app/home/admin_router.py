@@ -1,4 +1,4 @@
-"""Admin → Home (``/api/admin/home``): turn Promptly Home on for this server.
+"""Settings, This Promptly, Home (``/api/admin/home``): turn Promptly Home on for this server.
 
 That's all an admin does here. Which homes there are, who is in them, what
 they're connected to and what devices they have are not shown here or

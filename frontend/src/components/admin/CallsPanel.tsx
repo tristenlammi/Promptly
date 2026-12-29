@@ -1,7 +1,6 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, AlertTriangle, CheckCircle2, CircleHelp, ListChecks, PhoneCall, RefreshCw, XCircle } from "lucide-react";
+import { Activity, AlertTriangle, CheckCircle2, CircleHelp, ListChecks, RefreshCw, XCircle } from "lucide-react";
 
 import { callsApi, type CallsAdminSettings, type CallsCheck, type StreamQuality } from "@/api/calls";
 import { groupsApi } from "@/api/groups";
@@ -10,6 +9,10 @@ import { Callout } from "@/components/shared/Callout";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
+
+import { More, Pick, Rows, Switch, Words } from "@/settings/parts";
+import { numberOf, Watch } from "@/settings/server/form";
+import { WhoMay } from "@/settings/server/WhoMay";
 
 import { SettingsCard } from "./SettingsCard";
 import { SkeletonRows } from "@/components/shared/Skeleton";
@@ -23,7 +26,7 @@ const STREAM_LABELS: Record<StreamQuality, string> = {
 };
 
 /**
- * Admin → Calls: turn voice on, choose who gets it, cap Go Live quality,
+ * Settings, This Promptly, Calls: turn voice on, choose who gets it, cap Go Live quality,
  * and see whether it works (the checklist) and how much it's used. Nothing
  * about what anyone says is shown or kept.
  */
@@ -59,7 +62,7 @@ export function CallsPanel() {
   });
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-7">
       {settings.data ? (
         <VoiceSettings data={settings.data} onChange={(b) => patch.mutate(b)} />
       ) : settings.isError ? (
@@ -71,139 +74,51 @@ export function CallsPanel() {
   );
 }
 
-function VoiceSettings({
-  data,
-  onChange,
-}: {
-  data: CallsAdminSettings;
-  onChange: (b: Parameters<typeof callsApi.patchAdminSettings>[0]) => void;
-}) {
+function VoiceSettings({ data, onChange }: { data: CallsAdminSettings; onChange: (b: Parameters<typeof callsApi.patchAdminSettings>[0]) => void }) {
   const groups = useQuery({ queryKey: ["admin", "groups"], queryFn: groupsApi.list, staleTime: 60_000 });
-  const everyone = data.group_ids === null;
-  const [limit, setLimit] = useState(String(data.max_participants));
-
   return (
-    <SettingsCard title="Voice channels" icon={<PhoneCall className="h-4 w-4" />}>
-      <div className="flex flex-col gap-4">
-        <p className="text-xs text-[var(--text-muted)]">
-          Voice channels in Rooms spaces, like Discord's: drop in, talk, share your screen. Audio goes through this server's
-          own calls service; nothing said is recorded, indexed or seen by the AI.
-        </p>
-        {!data.configured && (
-          <Callout tone="warning" className="text-xs">
-            The calls service isn't set up on this server yet, so voice can't be turned on. The checklist below says what to do.
-          </Callout>
-        )}
-        <label className="flex items-start gap-2 text-sm text-[var(--text)]">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={data.enabled}
-            disabled={!data.configured && !data.enabled}
-            onChange={(e) => onChange({ enabled: e.target.checked })}
+    <>
+      {!data.configured && <Watch title="Calls aren't set up on this server yet">The list below says what to do. Until then they can't be turned on.</Watch>}
+      <Rows hint="Calls and voice rooms go through this server. Nothing said is recorded, and AI never hears it.">
+        <Switch at="calls-on" title="Voice is on" detail="Off, voice rooms and call buttons are hidden everywhere. Nothing is deleted." checked={data.enabled} disabled={!data.configured && !data.enabled} onChange={(enabled) => onChange({ enabled })} />
+        <WhoMay
+          at="calls-who"
+          everyone={data.group_ids === null}
+          picked={data.group_ids ?? []}
+          groups={groups.data?.map((g) => ({ id: g.id, name: g.name, people: g.members.length }))}
+          note={data.group_ids?.length ? "Admins always can." : "No group is ticked, so only admins can."}
+          onEveryone={() => onChange({ everyone: true })}
+          onSome={() => onChange({ group_ids: data.group_ids ?? [] })}
+          onPick={(group_ids) => onChange({ group_ids })}
+        />
+      </Rows>
+      <More>
+        <Rows>
+          <Pick at="calls-quality" title="Best quality of a shared screen" detail="It uses the upload of your home. Lower it if it stutters for others." value={data.max_stream} onChange={(v) => onChange({ max_stream: v as StreamQuality })}>
+            {(Object.keys(STREAM_LABELS) as StreamQuality[]).map((q) => (
+              <option key={q} value={q}>
+                {STREAM_LABELS[q]}
+              </option>
+            ))}
+          </Pick>
+          <Words
+            at="calls-people"
+            title="Most people in one voice room"
+            detail="A room can have a lower limit of its own."
+            inputMode="numeric"
+            value={String(data.max_participants)}
+            onSave={(v) => {
+              const n = numberOf(v, { min: 2, max: 99 });
+              if (n == null) {
+                toast.error("Pick a number from 2 to 99.");
+                return false;
+              }
+              onChange({ max_participants: n });
+            }}
           />
-          <span>
-            Voice is on
-            <span className="block text-xs text-[var(--text-muted)]">
-              Off hides voice channels' people and join buttons everywhere. Nothing is deleted.
-            </span>
-          </span>
-        </label>
-
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm text-[var(--text)]">Who can use voice</legend>
-          <label className="flex items-center gap-2 text-sm text-[var(--text)]">
-            <input type="radio" name="calls-who" checked={everyone} onChange={() => onChange({ everyone: true })} />
-            Everyone on this server
-          </label>
-          <label className="flex items-center gap-2 text-sm text-[var(--text)]">
-            <input
-              type="radio"
-              name="calls-who"
-              checked={!everyone}
-              onChange={() => onChange({ group_ids: data.group_ids ?? [] })}
-            />
-            Only people in these groups (admins always can)
-          </label>
-          {!everyone && (
-            <div className="ml-6 flex flex-col gap-1.5">
-              {groups.data?.length ? (
-                groups.data.map((g) => {
-                  const on = data.group_ids?.includes(g.id) ?? false;
-                  return (
-                    <label key={g.id} className="flex items-center gap-2 text-sm text-[var(--text)]">
-                      <input
-                        type="checkbox"
-                        checked={on}
-                        onChange={() =>
-                          onChange({
-                            group_ids: on ? (data.group_ids ?? []).filter((x) => x !== g.id) : [...(data.group_ids ?? []), g.id],
-                          })
-                        }
-                      />
-                      {g.name}
-                      <span className="text-xs text-[var(--text-muted)]">
-                        ({g.members.length} {g.members.length === 1 ? "person" : "people"})
-                      </span>
-                    </label>
-                  );
-                })
-              ) : (
-                <p className="text-xs text-[var(--text-muted)]">
-                  No groups yet. Make one in{" "}
-                  <Link to="/admin?tab=groups" className="font-medium text-[var(--accent-text)] underline">
-                    Groups
-                  </Link>
-                  .
-                </p>
-              )}
-              {data.group_ids?.length === 0 && <p className="text-xs text-[var(--warning)]">No group picked: only admins have voice.</p>}
-            </div>
-          )}
-        </fieldset>
-
-        <div className="flex flex-wrap gap-4">
-          <label className="flex flex-col gap-1 text-sm text-[var(--text)]">
-            Best Go Live quality
-            <select
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1"
-              value={data.max_stream}
-              onChange={(e) => onChange({ max_stream: e.target.value as StreamQuality })}
-            >
-              {(Object.keys(STREAM_LABELS) as StreamQuality[]).map((q) => (
-                <option key={q} value={q}>
-                  {STREAM_LABELS[q]}
-                </option>
-              ))}
-            </select>
-            <span className="max-w-xs text-xs text-[var(--text-muted)]">
-              Streams use your home's upload. Lower this if streams stutter for viewers.
-            </span>
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-[var(--text)]">
-            Most people in one channel
-            <input
-              className="w-24 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1"
-              type="number"
-              min={2}
-              max={99}
-              value={limit}
-              onChange={(e) => setLimit(e.target.value)}
-              onBlur={() => {
-                const n = Number(limit);
-                if (Number.isInteger(n) && n >= 2 && n <= 99) {
-                  if (n !== data.max_participants) onChange({ max_participants: n });
-                } else {
-                  setLimit(String(data.max_participants));
-                  toast.error("Pick a number from 2 to 99.");
-                }
-              }}
-            />
-            <span className="max-w-xs text-xs text-[var(--text-muted)]">A channel's own limit can't go above this.</span>
-          </label>
-        </div>
-      </div>
-    </SettingsCard>
+        </Rows>
+      </More>
+    </>
   );
 }
 
@@ -218,7 +133,7 @@ function Checklist() {
   const q = useQuery({ queryKey: ["calls", "admin", "check"], queryFn: callsApi.check, refetchOnWindowFocus: true });
   return (
     <SettingsCard
-      title="Set-up checklist"
+      title="Does it work?"
       icon={<ListChecks className="h-4 w-4" />}
       headerExtra={
         <Button size="sm" variant="ghost" onClick={() => void q.refetch()} disabled={q.isFetching} leftIcon={<RefreshCw className={cn("h-3.5 w-3.5", q.isFetching && "animate-spin")} />}>
@@ -236,14 +151,14 @@ function Checklist() {
             ))}
           </ul>
         )}
-        <div className="rounded-card border border-[var(--border)] p-3 text-xs text-[var(--text-muted)]">
+        <div className="rounded-[var(--r-btn)] bg-[var(--well)] p-3 text-xs text-[var(--text-muted)]">
           <p className="font-semibold text-[var(--text)]">For voice from outside your home</p>
           <p className="mt-1">
             On your router, forward <strong>UDP {q.data?.ports.udp ?? 7882}</strong> and <strong>TCP {q.data?.ports.tcp ?? 7881}</strong>{" "}
             to this server. Voice doesn't go through Cloudflare or your web address, so nothing else is needed: no new domain, no
             certificate. Then run{" "}
-            <Link to="/account/voice" className="font-medium text-[var(--accent-text)] underline">
-              Test calls
+            <Link to="/settings/apps/calls#test-call" className="font-medium text-[var(--accent-text)] underline">
+              Try a call
             </Link>{" "}
             on a phone with Wi-Fi off. Devices on your home Wi-Fi work without any of this.
           </p>
@@ -268,8 +183,8 @@ function CheckRow({ c }: { c: CallsCheck }) {
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-card border border-[var(--border)] p-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{label}</p>
+    <div className="rounded-[var(--r-btn)] bg-[var(--well)] p-3">
+      <p className="ui-small">{label}</p>
       <p className="mt-1 text-lg font-semibold text-[var(--text)]">{value}</p>
       {hint && <p className="text-[11px] text-[var(--text-muted)]">{hint}</p>}
     </div>
@@ -293,7 +208,7 @@ function Usage() {
         ? `${(u.upload_bps / 1_000_000).toFixed(1)} Mbps`
         : `${Math.round(u.upload_bps / 1000)} kbps`;
   return (
-    <SettingsCard title="Live usage" icon={<Activity className="h-4 w-4" />}>
+    <SettingsCard title="Right now" icon={<Activity className="h-4 w-4" />}>
       {q.isError ? (
         <Callout>Couldn't load usage. {apiErrorMessage(q.error)}</Callout>
       ) : !u ? (

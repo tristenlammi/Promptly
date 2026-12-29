@@ -308,7 +308,7 @@ app.add_middleware(
     # Origins resolve dynamically per request from a combination of
     # always-allowed localhost defaults, the legacy ``ALLOWED_ORIGINS``
     # env var, and the DB-stored ``app_settings.public_origins`` set
-    # by the first-run wizard / Admin → Settings. See
+    # by the first-run wizard / Settings, This Promptly, Address and email. See
     # ``app.cors_dynamic`` for the resolution order. No wildcards
     # anywhere — wildcard + credentials is browser-rejected and would
     # mask real config bugs.
@@ -532,7 +532,7 @@ app.include_router(
 # Inbound automation webhooks (0136) — the per-task random secret in the
 # path is the credential; see hooks_router for the safety model.
 app.include_router(hooks_router, prefix="/api/hooks", tags=["hooks"])
-# In-app feedback: kept on this server for its admins (Admin → Feedback).
+# In-app feedback: kept on this server for its admins (Settings, This Promptly, Feedback).
 app.include_router(feedback_router, prefix="/api/feedback", tags=["feedback"])
 app.include_router(feedback_admin_router, prefix="/api/admin/feedback", tags=["feedback"])
 app.include_router(
@@ -702,7 +702,7 @@ app.include_router(items_ai_router, prefix="/api/items", tags=["items"])
 from app.rooms.router import router as rooms_router  # noqa: E402
 
 app.include_router(rooms_router, prefix="/api/rooms", tags=["rooms"])
-# Admin → Rooms: the server-wide Rooms settings (GIF search, link previews…).
+# Settings, This Promptly, Rooms: the server-wide Rooms settings (GIF search, link previews…).
 from app.rooms.admin_router import router as rooms_admin_router  # noqa: E402
 
 app.include_router(rooms_admin_router, prefix="/api/admin/rooms", tags=["admin"])
@@ -912,7 +912,7 @@ from app.study.router import router as study_router  # noqa: E402
 
 app.include_router(study_router, prefix="/api/study", tags=["study"])
 # Forms (WP-F1.3): the answer side (no sign-in dependency: people without
-# an account answer link forms) and Admin → Forms.
+# an account answer link forms) and Settings, This Promptly, Forms.
 from app.forms.admin_router import router as forms_admin_router  # noqa: E402
 from app.forms.public_router import router as forms_answer_router  # noqa: E402
 
@@ -920,7 +920,7 @@ app.include_router(forms_answer_router, prefix="/api/f", tags=["forms"])
 app.include_router(forms_admin_router, prefix="/api/admin/forms", tags=["forms"])
 
 # ---- Calls (voice channels; app/calls, built on app/rtc) ----
-# LiveKit webhooks, Test calls and Admin > Calls (WP-V1).
+# LiveKit webhooks, Test calls and Settings, This Promptly, Calls (WP-V1).
 from app.calls.router import router as calls_router  # noqa: E402
 
 app.include_router(calls_router, prefix="/api/calls", tags=["calls"])
@@ -956,7 +956,7 @@ app.include_router(widgets_router, prefix="/api/widgets", tags=["widgets"])
 from app.porch.router import router as porch_router  # noqa: E402
 
 app.include_router(porch_router, prefix="/api/porch", tags=["porch"])
-# Admin → Porch: the switch, who can use it, limits, Everyone's name, reports (WP-P1.7).
+# Settings, This Promptly, Porch: the switch, who can use it, limits, Everyone's name, reports (WP-P1.7).
 from app.porch.admin_router import router as porch_admin_router  # noqa: E402
 
 app.include_router(porch_admin_router, prefix="/api/admin/porch", tags=["porch"])
@@ -965,6 +965,10 @@ app.include_router(porch_admin_router, prefix="/api/admin/porch", tags=["porch"]
 from app.badges.router import router as badges_router  # noqa: E402
 
 app.include_router(badges_router, prefix="/api/badges", tags=["badges"])
+# --- The bell (app/bell): the one list of what's new ---
+from app.bell.router import router as bell_router  # noqa: E402
+
+app.include_router(bell_router, prefix="/api/bell", tags=["bell"])
 
 # --- Kept from a page in Promptly for Windows' browser (app/clips) ---
 from app.clips.router import router as clips_router  # noqa: E402

@@ -38,7 +38,7 @@ export interface InviteStart {
   calendars: { id: string; name: string; color: string; suggested: boolean }[];
 }
 
-/** Admin → Users: inviting someone. */
+/** Settings, This Promptly, People: inviting someone. */
 export const invitesApi = {
   async list(): Promise<Invite[]> {
     return (await apiClient.get<Invite[]>("/admin/invites")).data;

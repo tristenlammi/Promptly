@@ -11,7 +11,7 @@ export function uid(prefix = ""): string {
 }
 
 /** Today (local) as ``YYYY-MM-DD``. */
-// The person's saved time zone (Account → Personal context), set by the item
+// The person's saved time zone (Settings, You, Units and time), set by the item
 // shell — "today" follows it, so a phone on another zone's clock (travelling)
 // agrees with reminders and the server. Falls back to the device's zone.
 let userZone: string | null = null;

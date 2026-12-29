@@ -2,157 +2,17 @@ import { ChefHat, Sparkles } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { ItemButton, ProgressBar, ProgressRing, TextInput, fmtNum } from "@/items/ui";
+import { ItemButton, TextInput, fmtNum } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
-import { MACRO_COLOR, MICROS, energy, fmtEnergy, waterOut } from "./lib";
+import { MICROS, energy, } from "./lib";
 import type { Food, Nutrients, Settings } from "./types";
 
-/* Shared bits for the Meals & Macros views. */
+/* Shared bits for the Macros views. */
 
 type DayTargets = { kcal: number; protein: number; carbs: number; fat: number; fibre: number; sodium: number; sugar: number | null; water_ml: number };
 
-/** The calorie ring: remaining in the middle, the ring fills as you eat. */
-export function CalorieRing({ eaten, target, settings, size = 132 }: { eaten: number; target: number; settings: Settings; size?: number }) {
-  const left = target - eaten;
-  const over = left < 0;
-  return (
-    <div className="flex flex-col items-center" aria-live="polite">
-      <ProgressRing value={target ? eaten / target : 0} size={size} stroke={Math.round(size / 11)} color={over ? "var(--warning)" : undefined}>
-        <div className="flex flex-col items-center leading-tight">
-          <span className="text-[26px] font-semibold tabular-nums tracking-tight text-[var(--text)]">{fmtEnergy(Math.abs(left), settings)}</span>
-          <span className="text-[11px] font-medium text-[var(--text-muted)]">{over ? `${settings.energy_unit} over` : `${settings.energy_unit} left`}</span>
-        </div>
-      </ProgressRing>
-    </div>
-  );
-}
-
-export function MacroBar({
-  label,
-  value,
-  target,
-  color,
-  unit = "g",
-  limit,
-  className,
-}: {
-  label: string;
-  value: number;
-  target: number | null | undefined;
-  color: string;
-  unit?: string;
-  limit?: boolean;
-  className?: string;
-}) {
-  const over = !!target && value > target * (limit ? 1 : 1.1);
-  return (
-    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <div className="flex items-baseline justify-between gap-2 text-xs">
-        <span className="flex items-center gap-1.5 font-medium text-[var(--text)]">
-          <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden />
-          {label}
-        </span>
-        <span className={cn("tabular-nums text-[var(--text-muted)]", over && "text-[var(--warning)]")}>
-          <span className="font-semibold text-[var(--text)]">{fmtNum(value)}</span>
-          {target ? ` / ${fmtNum(target)}` : ""} {unit}
-        </span>
-      </div>
-      <ProgressBar value={target ? value / target : 0} color={over ? "var(--warning)" : color} />
-    </div>
-  );
-}
-
-/** Eaten / target / remaining strip + macro bars. ``compact`` is the phone
- *  layout: ring beside the macro bars and one quiet eaten/target line, so the
- *  food log starts above the fold (MyFitnessPal / MacroFactor put it first). */
-export function MacroSummary({ n, tgt, settings, compact }: { n: Nutrients; tgt: DayTargets; settings: Settings; compact?: boolean }) {
-  if (compact) {
-    return (
-      <div className="flex items-center gap-4">
-        <CalorieRing eaten={n.kcal} target={tgt.kcal} settings={settings} size={118} />
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <p className="flex justify-between gap-2 text-[11px] tabular-nums text-[var(--text-muted)]">
-            <span>
-              Eaten <span className="font-semibold text-[var(--text)]">{fmtEnergy(n.kcal, settings)}</span>
-            </span>
-            <span>
-              Target <span className="font-semibold text-[var(--text)]">{fmtEnergy(tgt.kcal, settings)}</span>
-            </span>
-          </p>
-          <MacroBar label="Protein" value={n.protein} target={tgt.protein} color={MACRO_COLOR.protein} />
-          <MacroBar label="Carbs" value={n.carbs} target={tgt.carbs} color={MACRO_COLOR.carbs} />
-          <MacroBar label="Fat" value={n.fat} target={tgt.fat} color={MACRO_COLOR.fat} />
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row">
-      <CalorieRing eaten={n.kcal} target={tgt.kcal} settings={settings} size={132} />
-      <div className="flex w-full min-w-0 flex-1 flex-col gap-2.5">
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <Mini label="Target" value={fmtEnergy(tgt.kcal, settings)} />
-          <Mini label="Eaten" value={fmtEnergy(n.kcal, settings)} />
-          <Mini label="Left" value={fmtEnergy(tgt.kcal - n.kcal, settings)} />
-        </div>
-        <MacroBar label="Protein" value={n.protein} target={tgt.protein} color={MACRO_COLOR.protein} />
-        <MacroBar label="Carbs" value={n.carbs} target={tgt.carbs} color={MACRO_COLOR.carbs} />
-        <MacroBar label="Fat" value={n.fat} target={tgt.fat} color={MACRO_COLOR.fat} />
-        <MacroBar label="Fibre" value={n.fibre} target={tgt.fibre} color={MACRO_COLOR.fibre} />
-      </div>
-    </div>
-  );
-}
-
 const noon = (d: string) => new Date(`${d}T12:00:00`);
-
-/** MacroFactor-style week strip: one tap to any day of the week, each day's
- *  calories as a small ring (amber when over, a dot when complete). */
-export function WeekStrip({
-  day,
-  today,
-  onPick,
-  days,
-}: {
-  day: string;
-  today: string;
-  onPick: (d: string) => void;
-  days: { d: string; kcal: number; target: number; logged: boolean; complete: boolean }[];
-}) {
-  return (
-    <div className="grid grid-cols-7 gap-1" role="group" aria-label="Pick a day this week">
-      {days.map((x) => {
-        const on = x.d === day;
-        const future = x.d > today;
-        const ratio = x.target ? x.kcal / x.target : 0;
-        const over = ratio > 1.1;
-        return (
-          <button
-            key={x.d}
-            type="button"
-            onClick={() => onPick(x.d)}
-            aria-pressed={on}
-            aria-label={`${noon(x.d).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })}${x.logged ? `, ${Math.round(x.kcal)} kcal` : ""}${x.complete ? ", complete" : ""}`}
-            className={cn(
-              "flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl py-1.5 transition",
-              on ? "bg-[color-mix(in_srgb,var(--item-accent)_16%,transparent)]" : "hover:bg-[var(--hover)]",
-              future && !on && "opacity-50",
-            )}
-          >
-            <span className={cn("text-[10px] font-semibold uppercase", x.d === today ? "text-[var(--item-accent)]" : "text-[var(--text-muted)]")}>
-              {noon(x.d).toLocaleDateString(undefined, { weekday: "narrow" })}
-            </span>
-            <ProgressRing value={x.logged ? Math.min(1, ratio) : 0} size={30} stroke={3} color={over ? "var(--warning)" : undefined}>
-              <span className={cn("text-[11px] font-semibold", on ? "text-[var(--text)]" : "text-[var(--text-muted)]")}>{Number(x.d.slice(8))}</span>
-            </ProgressRing>
-            <span className="h-1 w-1 rounded-full" style={{ background: x.complete ? "var(--success)" : "transparent" }} aria-hidden />
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 /** Daily intake as bars against a dashed target line — reads better than a
  *  wiggly line for "did I hit it each day" (MacroFactor's intake chart).
@@ -162,13 +22,11 @@ export function IntakeBars({
   height = 180,
   unit,
   color = "var(--item-accent)",
-  limitTone = true,
 }: {
   rows: { d: string; v: number | null; target: number }[];
   height?: number;
   unit: string;
   color?: string;
-  limitTone?: boolean;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...rows.map((r) => Math.max(r.v ?? 0, r.target))) * 1.08;
@@ -201,7 +59,7 @@ export function IntakeBars({
                   width={bw * 0.66}
                   y={y(r.v)}
                   height={100 - y(r.v)}
-                  fill={limitTone && r.target && r.v > r.target * 1.1 ? "var(--warning)" : color}
+                  fill={color}
                   opacity={hover === null || hover === i ? 0.9 : 0.4}
                 />
               ) : null,
@@ -255,36 +113,6 @@ function niceTicks(max: number): number[] {
   return out;
 }
 
-function Mini({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl bg-[var(--surface-2)] px-2 py-1.5">
-      <div className="text-[10px] font-medium uppercase tracking-wide text-[var(--text-muted)]">{label}</div>
-      <div className="text-sm font-semibold tabular-nums text-[var(--text)]">{value}</div>
-    </div>
-  );
-}
-
-/** Small macro rings (P / C / F) for a compact header. */
-export function MacroRings({ n, tgt }: { n: Nutrients; tgt: DayTargets }) {
-  const rows = [
-    { k: "P", label: "Protein", v: n.protein, t: tgt.protein, c: MACRO_COLOR.protein },
-    { k: "C", label: "Carbs", v: n.carbs, t: tgt.carbs, c: MACRO_COLOR.carbs },
-    { k: "F", label: "Fat", v: n.fat, t: tgt.fat, c: MACRO_COLOR.fat },
-  ];
-  return (
-    <div className="flex gap-3">
-      {rows.map((r) => (
-        <div key={r.k} className="flex flex-col items-center gap-1" aria-label={`${r.label} ${fmtNum(r.v)} of ${fmtNum(r.t)} g`}>
-          <ProgressRing value={r.t ? r.v / r.t : 0} size={46} stroke={5} color={r.c}>
-            <span className="text-[10px]">{fmtNum(r.v)}</span>
-          </ProgressRing>
-          <span className="text-[10px] text-[var(--text-muted)]">{r.label}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** A nutrition-label style breakdown with % of target / daily value. */
 export function NutrientTable({
   n,
@@ -307,7 +135,7 @@ export function NutrientTable({
       <span
         className={cn(
           "w-12 text-right text-xs tabular-nums",
-          ratio !== null && opts.limit && ratio > 1 ? "text-[var(--warning)]" : "text-[var(--text-muted)]",
+          "text-[var(--text-muted)]",
         )}
       >
         {ratio === null ? "" : `${Math.round(ratio * 100)}%`}
@@ -327,15 +155,15 @@ export function NutrientTable({
       {row("Saturated", `${fmtNum(n.sat_fat, 1)} g`, tgt ? n.sat_fat / Math.max(1, (tgt.kcal * 0.1) / 9) : null, { sub: true, limit: true })}
       {row("Sodium", `${fmtNum(n.sodium)} mg`, tgt ? n.sodium / (tgt.sodium || 2300) : null, { limit: true })}
       {showMicros && partial && micros.length > 0 && (
-        <p className="py-2 text-xs text-[var(--warning)]" role="note">
-          Vitamins & minerals below are from {coverage.withMicros} of {coverage.of} foods — the rest didn't list them, so the real totals are higher.
+        <p className="py-2 text-xs text-[var(--text-muted)]" role="note">
+          Vitamins & minerals below are from {coverage.withMicros} of {coverage.of} foods. The rest didn't list them, so the real totals are higher.
         </p>
       )}
       {showMicros &&
         micros.map(([k, m]) => row(m.label, `${fmtNum(n.micros[k], m.unit === "g" ? 1 : 0)} ${m.unit}`, m.dv && tgt ? n.micros[k] / m.dv : null, { limit: m.limit }))}
       {showMicros && micros.length === 0 && (
         <p className="py-2 text-xs text-[var(--text-muted)]">
-          {coverage && coverage.of > 0 ? "None of these foods list vitamins or minerals" : "No micronutrient data yet"} — built-in foods carry the main ones; packaged foods only what their label gives.
+          {coverage && coverage.of > 0 ? "None of these foods list vitamins or minerals" : "No micronutrient data yet"}. Built-in foods have the main ones, packets only what their label says.
         </p>
       )}
     </div>
@@ -346,9 +174,9 @@ export function EstBadge() {
   return (
     <span
       title="Estimated nutrition"
-      className="rounded-md bg-[var(--warning-bg)] px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-[var(--warning)]"
+      className="shrink-0 rounded-md bg-[var(--surface-2)] px-1.5 py-px text-[11px] font-medium text-[var(--text-muted)]"
     >
-      est.
+      a guess
     </span>
   );
 }
@@ -432,22 +260,3 @@ export function NumberInput({
     </div>
   );
 }
-
-/** Water glasses (one tap each) with + / −. */
-export function WaterGlasses({ ml, target, step }: { ml: number; target: number; step: number }) {
-  const n = Math.max(1, Math.min(16, Math.ceil(target / step)));
-  const full = Math.floor(ml / step);
-  return (
-    <div className="flex flex-wrap gap-1" aria-hidden>
-      {Array.from({ length: n }, (_, i) => (
-        <span
-          key={i}
-          className={cn("h-6 w-4 rounded-b-md rounded-t-sm border", i < full ? "border-transparent" : "border-[var(--border)] bg-[var(--surface-2)]")}
-          style={i < full ? { background: "color-mix(in srgb, #3B9CD8 75%, transparent)" } : undefined}
-        />
-      ))}
-    </div>
-  );
-}
-
-export { waterOut };

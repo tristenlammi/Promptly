@@ -94,8 +94,8 @@ export function FilesDevicesPage() {
 
       <p className="mt-4 text-xs text-[var(--text-muted)]">
         Using another app (FolderSync, rclone, Finder)? Make it a password in{" "}
-        <Link to="/account/devices" className="text-[var(--accent-text)] hover:underline">
-          Account → Devices
+        <Link to="/settings/safe/devices" className="text-[var(--accent-text)] hover:underline">
+          Settings, Passwords and devices, Phones and apps
         </Link>
         .
       </p>

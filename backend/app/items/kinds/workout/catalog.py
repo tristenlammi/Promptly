@@ -17,8 +17,12 @@ recoverable). They're starting points — individuals vary a lot.
 """
 from __future__ import annotations
 
+import re
+from collections import Counter
 from functools import lru_cache
 from typing import Any
+
+from .tips import TIPS
 
 MUSCLES: dict[str, dict[str, Any]] = {
     #               label            MV MEV MAVlo MAVhi MRV   group
@@ -261,10 +265,10 @@ _RAW: list[tuple] = [
     # ---- cardio & conditioning
     ("run", "Running", "bodyweight", "cardio", "d", "", "quads,calves,hamstrings", None, "run,jog,jogging"),
     ("treadmill", "Treadmill", "cardio", "cardio", "d", "", "quads,calves", None, "treadmill run"),
-    ("walk", "Walking", "bodyweight", "cardio", "d", "", "calves", None, "walk,hike"),
+    ("walk", "Walking", "bodyweight", "cardio", "d", "", "calves", None, "walk"),
     ("incline_walk", "Incline Walk (Treadmill)", "cardio", "cardio", "t", "", "glutes,calves", None, ""),
     ("cycling", "Cycling", "bodyweight", "cardio", "d", "", "quads", None, "bike ride,cycle"),
-    ("stationary_bike", "Stationary Bike", "cardio", "cardio", "t", "", "quads", None, "exercise bike,spin"),
+    ("stationary_bike", "Stationary Bike", "cardio", "cardio", "t", "", "quads", None, "exercise bike"),
     ("air_bike", "Air Bike", "cardio", "cardio", "t", "", "quads,front_delts", None, "assault bike,echo bike"),
     ("rowing_machine", "Rowing Machine", "cardio", "cardio", "d", "", "upper_back,quads,lats", None, "rower,erg,row erg"),
     ("elliptical", "Elliptical", "cardio", "cardio", "t", "", "quads", None, "cross trainer"),
@@ -272,7 +276,40 @@ _RAW: list[tuple] = [
     ("swimming", "Swimming", "bodyweight", "cardio", "d", "", "lats,front_delts", None, "swim"),
     ("jump_rope", "Jump Rope", "bodyweight", "cardio", "t", "", "calves", None, "skipping,skip rope"),
     ("sled_push", "Sled Push", "sled", "carry", "d", "quads,glutes", "calves,front_delts", 0.8, "prowler"),
+    ("hiking", "Hiking", "bodyweight", "cardio", "d", "", "quads,calves,glutes", None, "hike,bushwalk,trek"),
+    ("rowing_outdoor", "Rowing (Outside)", "bodyweight", "cardio", "d", "", "upper_back,quads,lats", None, "row boat,sculling"),
+    ("kayaking", "Kayaking", "bodyweight", "cardio", "d", "", "lats,upper_back", None, "kayak,canoe,paddling"),
+    # ---- classes and sports: how long and how hard, nothing to lift
+    ("yoga", "Yoga", "bodyweight", "cardio", "t", "", "", None, "yoga class,vinyasa,hatha,yin"),
+    ("pilates", "Pilates", "bodyweight", "cardio", "t", "", "abs", None, "pilates class,reformer"),
+    ("spin_class", "Spin", "bodyweight", "cardio", "t", "", "quads", None, "spin class,spinning,cycle class,rpm"),
+    ("fitness_class", "Class", "bodyweight", "cardio", "t", "", "", None, "fitness class,gym class,group class,aerobics,zumba,body pump,bootcamp,circuits"),
+    ("hiit", "HIIT", "bodyweight", "cardio", "t", "", "", None, "interval training,intervals,tabata"),
+    ("stretching", "Stretching", "bodyweight", "cardio", "t", "", "", None, "stretch,mobility"),
+    ("dance", "Dancing", "bodyweight", "cardio", "t", "", "calves", None, "dance,dance class,ballet"),
+    ("boxing", "Boxing", "bodyweight", "cardio", "t", "", "front_delts", None, "box,kickboxing,boxing class,muay thai"),
+    ("martial_arts", "Martial Arts", "bodyweight", "cardio", "t", "", "", None, "karate,judo,bjj,jiu jitsu,taekwondo,aikido"),
+    ("climbing", "Climbing", "bodyweight", "cardio", "t", "", "forearms,lats", None, "climb,bouldering,rock climbing"),
+    ("football", "Football", "bodyweight", "cardio", "t", "", "quads,hamstrings,calves", None, "soccer,footy,futsal"),
+    ("basketball", "Basketball", "bodyweight", "cardio", "t", "", "quads,calves", None, "netball,handball"),
+    ("volleyball", "Volleyball", "bodyweight", "cardio", "t", "", "quads,calves", None, "beach volleyball"),
+    ("rugby", "Rugby", "bodyweight", "cardio", "t", "", "", None, "touch rugby,touch footy"),
+    ("cricket", "Cricket", "bodyweight", "cardio", "t", "", "", None, "baseball,softball"),
+    ("tennis", "Tennis", "bodyweight", "cardio", "t", "", "forearms", None, "padel,pickleball"),
+    ("badminton", "Badminton", "bodyweight", "cardio", "t", "", "calves", None, "table tennis,ping pong"),
+    ("squash_sport", "Squash", "bodyweight", "cardio", "t", "", "quads", None, "racquetball"),
+    ("golf", "Golf", "bodyweight", "cardio", "t", "", "obliques", None, "round of golf"),
+    ("skiing", "Skiing", "bodyweight", "cardio", "t", "", "quads", None, "ski,snowboarding,snowboard,cross country skiing"),
+    ("surfing", "Surfing", "bodyweight", "cardio", "t", "", "lats", None, "surf"),
+    ("skating", "Skating", "bodyweight", "cardio", "t", "", "quads", None, "skate,ice skating,skateboarding,rollerblading"),
+    ("sport", "Sport", "bodyweight", "cardio", "t", "", "", None, "sports,game,match,training session"),
 ]
+
+# Only time and how hard: a longer yoga class isn't a record.
+CLASSES = frozenset((
+    "yoga", "pilates", "spin_class", "fitness_class", "hiit", "stretching", "dance", "boxing", "martial_arts", "climbing", "football",
+    "basketball", "volleyball", "rugby", "cricket", "tennis", "badminton", "squash_sport", "golf", "skiing", "surfing", "skating", "sport",
+))
 
 
 def _equip_spec(raw: str) -> list[list[str]]:
@@ -281,14 +318,36 @@ def _equip_spec(raw: str) -> list[list[str]]:
     return [alt.split("+") for alt in raw.split("|")]
 
 
+_KIT = re.compile(r"(.+?) \((Barbell|Dumbbell|Cable|Machine|Smith Machine|Kettlebell|Band|EZ Bar|Bodyweight)\)")
+# Where the plain word means this one: a "lateral raise" is with dumbbells.
+_PLAIN = {"bench_press", "back_squat", "deadlift", "rdl", "ohp", "hip_thrust", "db_lateral_raise", "lat_pulldown", "triceps_pushdown", "good_morning", "incline_bench"}
+_ALWAYS = {"Smith Machine", "Kettlebell", "Band"}
+_KEEP = {"T-Bar", "EZ", "HIIT", "Romanian", "Bulgarian", "Arnold", "Nordic", "Turkish", "Copenhagen", "Pendlay", "Russian", "Pallof", "Bayesian", "Cossack"}
+
+
+def _shorten(rows: list[tuple]) -> dict[str, str]:
+    """As somebody at the gym says it: "Bench press", "Cable curl", "Leg press"."""
+    parts = {r[0]: (m[1], m[2]) if (m := _KIT.fullmatch(r[1])) else (r[1], "") for r in rows}
+    often = Counter(core for core, _kit in parts.values())
+    out = {}
+    for eid, (core, kit) in parts.items():
+        if kit and (often[core] > 1 or kit in _ALWAYS) and eid not in _PLAIN:
+            core = f"{kit.removesuffix(' Machine')} {core}"
+        first, *rest = core.split(" ")
+        out[eid] = " ".join([first if first in _KEEP else first[:1] + first[1:].lower(), *(w if w in _KEEP else w.lower() for w in rest)])
+    return out
+
+
 @lru_cache(maxsize=1)
 def builtin() -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
+    short = _shorten(_RAW)
     for eid, name, equip, pattern, log, prim, sec, start, aka in _RAW:
         alts = _equip_spec(equip)
         out[eid] = {
             "id": eid,
             "name": name,
+            "short": short[eid],
             "equipment": alts[0][0],
             "needs": alts,
             "pattern": pattern,
@@ -299,7 +358,10 @@ def builtin() -> dict[str, dict[str, Any]]:
             "start": start,
             "aliases": [a.strip() for a in aka.split(",") if a.strip()],
             "custom": False,
+            "tips": list(TIPS[eid]),
         }
+        if eid in CLASSES:
+            out[eid]["class"] = True
     return out
 
 

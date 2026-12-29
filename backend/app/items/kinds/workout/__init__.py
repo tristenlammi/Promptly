@@ -10,12 +10,15 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import get_current_user
+from app.auth.models import User
+from app.database import get_db
 from app.items.kinds.workout import science as sci
 from app.items.kinds.workout.actions import ACTIONS
-from app.items.kinds.workout.brief import AI_BRIEF, AI_SUGGESTIONS
+from app.items.kinds.workout.brief import AI_BRIEF, AI_SUGGESTIONS, ai_context
 from app.items.kinds.workout.catalog import MUSCLES, catalog_payload
 from app.items.kinds.workout.models import WorkoutData, expand
 from app.items.spec import ActionError, ItemContext, ItemSpec, Reminder, text_now
@@ -33,7 +36,8 @@ def template(ctx: ItemContext) -> dict:
 def _set_txt(s: dict, ex: dict, st: dict) -> str:
     log = ex.get("log")
     if log == "duration":
-        core = f"{s.get('seconds') or 0}s"
+        secs = s.get("seconds") or 0
+        core = f"{round(secs / 60)} min" if secs >= 180 else f"{secs}s"
         if s.get("kg"):
             core += f" @ {sci.fmt_kg(s['kg'], st)}"
     elif log == "distance":
@@ -87,6 +91,9 @@ def to_text(data: dict) -> str:
         prof.append("day plan: " + ", ".join(days[d] + (f" {focus[str(d)]}" if focus.get(str(d)) else " (coach's choice)") for d in st["training_days"] if 0 <= d <= 6))
     if st.get("bodyweight_kg"):
         prof.append(f"bodyweight {sci.fmt_kg(st['bodyweight_kg'], st)}")
+    place = next((x.get("name") for x in st.get("places") or [] if x.get("id") == st.get("place")), None)
+    if place:
+        prof.append(f"trains at: {place}")
     prof.append("equipment: " + ", ".join(st.get("equipment") or ["full_gym"]))
     if st.get("injuries"):
         prof.append(f"injuries/limitations: {st['injuries']}")
@@ -135,7 +142,7 @@ def to_text(data: dict) -> str:
         lines.append(f"\nWorkout history ({len(ws)} total, newest first):")
         for w in reversed(ws[-40:]):
             mins = f", {round(w['duration_s'] / 60)} min" if w.get("duration_s") else ""
-            lines.append(f"- {w['date']} {w['name']}{mins}" + (" [deload]" if sci.is_deload(data, w) else "") + (f" — {w['notes'][:120]}" if w.get("notes") else ""))
+            lines.append(f"- {w['date']} {w['name']}{mins}" + (f", {w['how']}" if w.get("how") else "") + (" [deload]" if sci.is_deload(data, w) else "") + (f" — {w['notes'][:120]}" if w.get("notes") else ""))
             for we in w["exercises"]:
                 ex = exs.get(we["exercise_id"], {"name": we["exercise_id"]})
                 sets = [s for s in we["sets"] if sci.is_hard(s)]
@@ -192,8 +199,8 @@ def reminders(data: dict, ctx: ItemContext) -> list[Reminder]:
         rxs = s.get("exercises", [])
         est = sci.estimate_minutes(rxs, data)
         first = _rx_txt(rxs[0], exs.get(rxs[0]["exercise_id"], {}), st) if rxs else ""
-        body = f"{len(rxs)} exercise{'s' if len(rxs) != 1 else ''} · ~{est} min" + (f" · {first}" if first else "")
-        out.append(Reminder(key=f"session:{s['id']}:{s['date']}:{s.get('time') or st.get('reminder_time')}", due_at=due, title=f"{s['name']} {when}{' (deload)' if s.get('deload') and 'deload' not in s['name'].lower() else ''}", body=body))
+        body = f"{len(rxs)} exercise{'s' if len(rxs) != 1 else ''}, about {est} minutes" + (f". First: {first}" if first else "")
+        out.append(Reminder(key=f"session:{s['id']}:{s['date']}:{s.get('time') or st.get('reminder_time')}", due_at=due, title=f"{s['name']} {when}{' (easy week)' if s.get('deload') and 'deload' not in s['name'].lower() else ''}", body=body))
     return out
 
 
@@ -243,6 +250,39 @@ async def catalog(_user=Depends(get_current_user)) -> dict:  # noqa: ANN001
     return catalog_payload()
 
 
+@router.get("/lately")
+async def lately(days: int = Query(default=7, ge=1, le=31), user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> dict:
+    """What the person trained in the last days, newest first, in a few words
+    each: Health shows it beside sleep and weight."""
+    from app.items import service
+
+    found = await service.primary_file(db, user, "workout")
+    if found is None:
+        return {"file_id": None, "workouts": []}
+    row, doc = found
+    today = service.make_context(db, user, row.id, SPEC).today
+    since = (today - timedelta(days=days - 1)).isoformat()
+    ws = [w for w in doc.data.get("workouts", []) if since <= w.get("date", "") <= today.isoformat()]
+    return {
+        "file_id": str(row.id),
+        "today": today.isoformat(),
+        "workouts": [{"id": w["id"], "date": w["date"], "name": w.get("name") or "Workout", "short": sci.in_short(w, doc.data)} for w in reversed(ws[-20:])],
+    }
+
+
+@router.get("/also")
+async def also(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> dict:
+    """Where else a workout of today counts: the habits it has ticked, and
+    whether there is a Health to show it. Said when a workout is finished."""
+    from app.items import service
+    from app.today.core import habits_section
+
+    habits = await service.primary_file(db, user, "habits")
+    section = habits_section(habits[0].id, habits[1].data or {}, datetime.now(service.zone_for(user))) if habits else None
+    ticked = [h["name"] for h in (section or {}).get("habits", []) if h["done"] and (h.get("source") or {}).get("rule") == "workout"]
+    return {"habits": ticked, "health": await service.primary_file(db, user, "health") is not None}
+
+
 SPEC = ItemSpec(
     kind="workout",
     name="Workout",
@@ -258,6 +298,7 @@ SPEC = ItemSpec(
     actions=ACTIONS,
     ai_brief=AI_BRIEF,
     ai_suggestions=AI_SUGGESTIONS,
+    ai_context=ai_context,
     reads=("health", "meals"),
     reminders=reminders,
     archive=archive,

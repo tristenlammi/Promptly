@@ -1,6 +1,6 @@
 """The item assistant never leaves a turn hanging, and never does it twice.
 
-Owner report 2026-11-12: Meals & Macros sat on "Thinking…" after "I had 2
+Owner report 2026-11-12: Macros sat on "Thinking…" after "I had 2
 lolly snakes, and another scotch finger", and an earlier reply said a lunch
 he'd asked for once was "already in today's diary". A turn now runs on its
 own (a dropped connection doesn't lose it), one at a time; a model that dies
@@ -336,4 +336,4 @@ def test_a_model_failure_is_said_in_plain_words():
 
     assert _model_failure("Connection error talking to the model: peer closed connection (incomplete chunked read)") == "The model didn't finish its answer."
     assert "quota" in _model_failure("429 rate limit exceeded")
-    assert "Admin" in _model_failure("401 Unauthorized: invalid api key")
+    assert "Settings" in _model_failure("401 Unauthorized: invalid api key")

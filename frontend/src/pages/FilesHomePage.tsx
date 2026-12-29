@@ -148,7 +148,7 @@ export function FilesHomePage() {
               </button>
             </form>
             <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-              Opens a chat with those files attached. You can also select files anywhere in Files and choose
+              Opens Ask with those files. You can also select files anywhere in Files and choose
               “Ask about these”.
             </p>
           </section>

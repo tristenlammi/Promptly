@@ -7,7 +7,7 @@ reset token in it (host-header poisoning). The OIDC ``redirect_uri`` and the
 old feedback email had the same habit.
 
 The rule now: a link's origin is always one the admin configured —
-``app_settings.public_origins`` (the setup wizard / Admin → General) or the
+``app_settings.public_origins`` (the setup wizard / Settings, This Promptly, Address and email) or the
 ``ALLOWED_ORIGINS`` env var. The address the browser used is honoured only
 when it is exactly one of those (someone on the LAN address gets a LAN
 link), and only the plain localhost addresses are accepted unconfigured, so

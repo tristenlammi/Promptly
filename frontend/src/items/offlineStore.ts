@@ -3,8 +3,7 @@
  * no connection — the gym basement, a plane, the supermarket:
  *
  *   docs    the last state the server confirmed, per file (opens offline)
- *   outbox  changes not yet saved: a JSON patch against the revision they
- *           were made on — survives the phone killing the app; sent (or
+ *   outbox  changes not yet saved, with ids for places (jsonpatch.ts) — survives the phone killing the app; sent (or
  *           replayed onto a newer state) next time the file opens online
  *
  * Keyed by user + file, and wiped with the rest of a person's data when

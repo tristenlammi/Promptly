@@ -38,6 +38,8 @@ export interface Timer {
   here?: boolean;
   /** What started it ("recipe:…"), known only to this browser. */
   from?: string;
+  /** A rest between sets: a buzz and one short sound, and it's over by itself. */
+  soft?: boolean;
 }
 
 export interface Alarm {
@@ -71,6 +73,11 @@ export interface Named {
   name: string;
 }
 
+export interface Phone extends Named {
+  /** Its Promptly knows soft timers, and buzzes for them. */
+  soft?: boolean;
+}
+
 interface Gone {
   id: string;
   alarm: boolean;
@@ -92,7 +99,7 @@ export interface ClockState {
   recent: { name: string; ms: number }[];
   watch: { ran: number; since: number | null; laps: number[] };
   groups: Named[];
-  phones: Named[];
+  phones: Phone[];
   /** The server has answered since the page was opened. */
   heard: boolean;
   /** Why the last try didn't work. */
@@ -108,6 +115,8 @@ export const KEY = "promptly.clock";
 export const MINUTE = 60_000;
 /** Done for longer than this, a timer is over: nobody waits for it. */
 const DONE_FOR = 15 * MINUTE;
+/** A soft one makes one sound and is over. */
+export const SOFT_FOR = 5000;
 
 function saved(text: string | null): Partial<ClockState> {
   try {
@@ -145,6 +154,8 @@ const get = useClock.getState;
 
 export const leftOf = (t: Timer, now: number) => t.left ?? Math.max(0, t.ends - now);
 export const isOver = (t: Timer, now: number) => t.left === null && t.ends <= now;
+/** Nobody is waiting for it any more. */
+const isGone = (t: Timer, now: number) => t.left === null && t.ends <= now - (t.soft ? SOFT_FOR : DONE_FOR);
 export const isMine = (t: Timer) => !t.owner;
 
 /* -------------------------------------------------------- about an alarm */
@@ -196,7 +207,7 @@ const oneTimer = (id: string, how: (t: Timer, now: number) => Timer) =>
 
 const clean = (label: string) => label.replace(/\s+/g, " ").trim().slice(0, 60);
 
-export function startTimer(ms: number, label = "", more: { from?: string } = {}): Timer {
+export function startTimer(ms: number, label = "", more: { from?: string; soft?: boolean } = {}): Timer {
   const now = Date.now();
   const t: Timer = {
     id: uuid(), label: clean(label), total: ms, ends: now + ms, left: null, device: "web", deviceName: "", owner: "", group: "", groupName: "", rev: 0, changed: now, sent: false, here: true, ...more,
@@ -272,12 +283,12 @@ export const watchShown = (w: ClockState["watch"], now: number) => w.ran + (w.si
 /* -------------------------------------------------------- with the server */
 
 export interface Answer {
-  timers: { id: string; label: string; total_ms: number; paused: boolean; left_ms: number; ago_ms: number; rev: number; device: string; device_name: string; group: string; group_name: string; owner: string }[];
+  timers: { id: string; label: string; total_ms: number; paused: boolean; left_ms: number; ago_ms: number; rev: number; device: string; device_name: string; group: string; group_name: string; owner: string; soft?: boolean }[];
   alarms: { id: string; label: string; hour: number; minute: number; days: Day[]; on: boolean; skip: string | null; sound: string; ago_ms: number; rev: number; routine: string; routine_name: string; device: string; device_name: string }[];
   gone: string[];
   cities: { places: City[]; ago_ms: number; rev: number } | null;
   groups: Named[];
-  devices: Named[];
+  devices: Phone[];
 }
 
 export const unsent = (s: ClockState) => s.gone.length > 0 || !s.citiesSent || s.timers.some((t) => !t.sent) || s.alarms.some((a) => !a.sent);
@@ -289,7 +300,8 @@ export function outgoing(s: ClockState, now: number): object | null {
   const gone = (alarm: boolean) => s.gone.filter((g) => g.alarm === alarm).map((g) => ({ id: g.id, ago_ms: ago(g.changed), rev: g.rev }));
   return {
     device: "web",
-    timers: s.timers.filter((t) => !t.sent && isMine(t)).map((t) => ({ id: t.id, label: t.label, total_ms: t.total, left_ms: t.left ?? t.ends - now, paused: t.left !== null, device: t.device || "web", group: t.group || null, ago_ms: ago(t.changed), rev: t.rev })),
+    soft: true,
+    timers: s.timers.filter((t) => !t.sent && isMine(t)).map((t) => ({ id: t.id, label: t.label, total_ms: t.total, left_ms: t.left ?? t.ends - now, paused: t.left !== null, device: t.device || "web", group: t.group || null, ago_ms: ago(t.changed), rev: t.rev, soft: !!t.soft })),
     alarms: s.alarms.filter((a) => !a.sent).map((a) => ({ id: a.id, label: a.label, hour: a.hour, minute: a.minute, days: a.days, on: a.on, skip: a.skip, sound: a.sound, routine: a.routine || null, device: a.device, ago_ms: ago(a.changed), rev: a.rev })),
     gone_timers: gone(false),
     gone_alarms: gone(true),
@@ -317,7 +329,7 @@ export function merged(s: ClockState, before: ClockState, got: Answer, now: numb
     if (have && have.left === null && Math.abs(have.ends - ends) < 2000) ends = have.ends;
     return {
       id: t.id, label: t.label, total: t.total_ms, ends, left: t.paused ? t.left_ms : null, device: t.device, deviceName: t.device_name, owner: t.owner, group: t.group, groupName: t.group_name,
-      rev: t.rev, changed: now - t.ago_ms, sent: true, ...(have?.here ? { here: true } : {}), ...(have?.from ? { from: have.from } : {}),
+      rev: t.rev, changed: now - t.ago_ms, sent: true, ...(have?.here ? { here: true } : {}), ...(have?.from ? { from: have.from } : {}), ...(t.soft ? { soft: true } : {}),
     };
   });
   const alarms: Alarm[] = got.alarms.filter((a) => !out.has(a.id)).map((a) => {
@@ -367,7 +379,7 @@ export async function sync(): Promise<void> {
       const before = get();
       const left = Date.now();
       const body = outgoing(before, left);
-      const { data } = await (body ? apiClient.post<Answer>("/clock/sync", body) : apiClient.get<Answer>("/clock"));
+      const { data } = await (body ? apiClient.post<Answer>("/clock/sync", body) : apiClient.get<Answer>("/clock", { params: { soft: 1 } }));
       const now = Date.now();
       // Half of the way there and back is how old the answer is.
       useClock.setState(merged(get(), before, data, now - Math.round(Math.min(now - left, 4000) / 2)));
@@ -389,6 +401,6 @@ export async function sync(): Promise<void> {
 /** What ran out long ago goes, also with no connection. */
 export function tidy(now = Date.now()) {
   const s = get();
-  const timers = s.timers.filter((t) => t.left !== null || t.ends > now - DONE_FOR);
+  const timers = s.timers.filter((t) => !isGone(t, now));
   if (timers.length !== s.timers.length) useClock.setState({ timers });
 }

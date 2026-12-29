@@ -27,6 +27,8 @@ class ClockTimer(Base):
     left_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # Where it was started, and rings: a phone's id (as in its push row), or "web".
     device: Mapped[str] = mapped_column(String(16), nullable=False, default="web", server_default="web")
+    # A rest between sets: a buzz and one short sound, then it's over by itself. Never a ring to stop.
+    soft: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     # Shown to the people in this Porch group.
     group_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("porch_groups.id", ondelete="SET NULL"), nullable=True, index=True)
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -4,7 +4,7 @@ Every device that allowed notifications has a row in ``push_subscriptions``
 and a switch, ``enabled``. Off means nothing at all is pushed to it: messages,
 calls, reminders, alarms, Porch, the lot. Phones and tablets start on;
 anything else (a computer's browser) starts off until its switch is turned
-on in Account → Notifications."""
+on in Settings, Notifications."""
 from __future__ import annotations
 
 import hashlib

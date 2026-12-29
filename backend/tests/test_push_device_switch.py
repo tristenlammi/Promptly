@@ -238,3 +238,29 @@ async def test_the_update_switches_off_computers_that_were_already_set_up(db):
     assert {r.endpoint.rsplit("/", 1)[1]: r.enabled for r in rows} == {
         "phone": True, "tablet": True, "iphone": True, "pc": False, "mac": False, "unknown": False,
     }
+
+
+async def test_a_warning_that_must_arrive_passes_every_switch(client, db, sent):
+    """Somebody is getting into your vault: the bell and every device hear it, also with
+    everything turned off, in quiet hours and on a device whose own switch is off."""
+    from app.notifications.dispatch import PushPayload, _dispatch, _get_prefs
+    from app.notifications.models import Notification
+
+    u = await mk_user(db, "must")
+    await set_up(client, u, "https://push.example/phone", PHONE)
+    await set_up(client, u, "https://push.example/pc", WINDOWS)
+    prefs = await _get_prefs(db, u.id)
+    prefs.enabled = False
+    prefs.passwords = False
+    prefs.ways = {"passwords": "off"}
+    await db.commit()
+
+    news = PushPayload(title="New device connected", body="…", tag="a")
+    await _dispatch(user_id=u.id, category="passwords", payload=news)
+    assert sent == []
+    warning = PushPayload(title="Someone wants back into your vault", body="…", tag="b")
+    out = await _dispatch(user_id=u.id, category="passwords", payload=warning, must=True)
+    assert sorted(sent) == ["https://push.example/pc", "https://push.example/phone"] and out["held"] == 0
+    assert "silent" not in (warning.extra or {})
+    rows = (await db.execute(select(Notification.title).where(Notification.user_id == u.id))).scalars().all()
+    assert rows == ["Someone wants back into your vault"]

@@ -280,7 +280,7 @@ async def ask(body: Ask, identity: VaultIdentity = Depends(get_vault_user), db: 
     await notify_user(
         user_id=user.id, category="passwords", title="Someone wants back into your vault",
         body=f"{device} asked {helper.username} to let you back in. It takes {days} days. Not you? Press here and stop it.",
-        url="/passwords#/settings/backin", tag=f"pw-backin-{row.id}", urgency="high",
+        url="/passwords#/settings/backin", tag=f"pw-backin-{row.id}", urgency="high", must=True,
     )
     await notify_user(
         user_id=helper.id, category="passwords", title=f"{user.username} asks for your help",
@@ -332,7 +332,7 @@ async def stop(request_id: str, identity: VaultIdentity = Depends(get_vault_user
     em = await db.get(PwEmergency, row.emergency_id)
     helper_id = em.grantee_id if em else None
     await db.commit()
-    await notify_user(user_id=identity.user.id, category="passwords", title="Stopped", body="Nobody is being let into your vault. If you didn't ask for it, change your Promptly password.", url="/passwords", tag=f"pw-backin-{row.id}")
+    await notify_user(user_id=identity.user.id, category="passwords", title="Stopped", body="Nobody is being let into your vault. If you didn't ask for it, change your Promptly password.", url="/passwords", tag=f"pw-backin-{row.id}", must=True)
     if helper_id:
         await notify_user(user_id=helper_id, category="passwords", title="Your help isn't needed any more", body=f"{identity.user.username} stopped getting back in.", url="/passwords#/family", tag=f"pw-backin-{row.id}", actor_user_id=identity.user.id)
         await _tell_devices([identity.user.id, helper_id])
@@ -381,7 +381,7 @@ async def finish(request_id: str, body: Finish, identity: VaultIdentity = Depend
     await notify_user(
         user_id=user.id, category="passwords", title="Your vault has a new password",
         body="You're back in. Your other devices ask for the new vault password once. If this wasn't you, tell your admin straight away.",
-        url="/passwords", tag=f"pw-backin-{row.id}", urgency="high",
+        url="/passwords", tag=f"pw-backin-{row.id}", urgency="high", must=True,
     )
     await _email(
         db, user, "Your Promptly vault has a new password",
@@ -443,7 +443,7 @@ async def give(request_id: str, body: Give, session: VaultSession = Depends(requ
     await notify_user(
         user_id=owner_id, category="passwords", title="You can choose a new vault password",
         body=f"{session.user.username} let you back in. Open Passwords on the device you asked from.",
-        url="/passwords", tag=f"pw-backin-{row.id}", urgency="high",
+        url="/passwords", tag=f"pw-backin-{row.id}", urgency="high", must=True,
     )
     await _tell_devices([owner_id, session.user.id])
     return Response(status_code=status.HTTP_204_NO_CONTENT)

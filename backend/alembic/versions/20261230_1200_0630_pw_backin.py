@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0630_pw_backin"
-down_revision = "0570_budget_house"
+down_revision = "0561_one_bell"
 branch_labels = None
 depends_on = None
 

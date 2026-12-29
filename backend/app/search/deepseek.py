@@ -4,7 +4,7 @@ DeepSeek's API has two tool endpoints beside chat (api-docs.deepseek.com,
 "Search & Fetch"): ``POST /v1/tools/search`` (its in-house search engine,
 structured results) and ``POST /v1/tools/fetch`` (one page as Markdown),
 signed with the same API key as chat. When a chat's model comes from a
-DeepSeek provider (Admin → Models), ``web_search`` asks DeepSeek first and
+DeepSeek provider (Settings, This Promptly, Models), ``web_search`` asks DeepSeek first and
 ``fetch_url`` turns to it when a page blocks the direct fetch — the search
 runs on DeepSeek's side, not this server's IP, and the person's words
 already go to DeepSeek with the chat. Never used for any other model.

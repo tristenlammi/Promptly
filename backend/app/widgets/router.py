@@ -18,6 +18,7 @@ without ``widgets`` gets 403; a file or task that isn't yours is 404.
     GET  /widgets/photos/albums                 the albums the Photo widget can show (photos.py)
     GET  /widgets/photos/albums/{id}?n=&have=…  a few of its photos at random, with signed links
     GET  /widgets/glance?want=counts,today,…   the other widgets' numbers in one call (glance.py)
+    POST /widgets/macros/log  {client_id, file_id, key, at?} or {…, undo} — the usual meal, from the Macros widget
     GET  /widgets/people?q=                     people for the Favourite people widget
     GET  /widgets/briefing                      "Read me my day" for the Today widget
 
@@ -240,6 +241,58 @@ async def log_habit(body: HabitBody, db: AsyncSession = Depends(get_db), user: U
         log = engine.logs_by_day(now).get(body.day)
         rules = engine.config_on(now, body.day)
         answer = {"ok": True, "result": said, "habit": {"id": now["id"], "day": body.day.isoformat(), "value": float(log["value"]) if log else 0.0, "done": engine.is_met(rules, log, body.day, body.day)}}
+    except BaseException:
+        await _forget(user, body.client_id)
+        raise
+    await _remember(user, body.client_id, answer)
+    return answer
+
+
+class MacrosBody(BaseModel):
+    client_id: uuid.UUID
+    file_id: uuid.UUID
+    # What the widget showed (``glance.macros``'s ``usual.key``), and when it was
+    # tapped: without a signal it arrives later and still counts for then.
+    key: str | None = Field(default=None, min_length=1, max_length=120)
+    at: datetime | None = None
+    # Or take back what the tap before logged.
+    undo: str | None = Field(default=None, min_length=1, max_length=40)
+
+
+@router.post("/macros/log")
+async def log_meal(body: MacrosBody, db: AsyncSession = Depends(get_db), user: User = Depends(widget_user)) -> dict[str, Any]:
+    """The Macros widget's button: log the usual meal for this time, or take
+    that back. Safe to send twice."""
+    from dataclasses import replace
+
+    from app.items import service as items
+    from app.items.registry import get_spec
+    from app.items.spec import ActionError
+
+    if (body.key is None) == (body.undo is None):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Send key or undo.")
+    if (prior := await _replayed(user, body.client_id)) is not None:
+        return prior
+    try:
+        gone = "That meal isn't there any more."
+        try:
+            row, doc, _access = await items.load(db, user, body.file_id, need="edit", lock=True)
+        except items.ItemNotFound:
+            raise _gone(gone) from None
+        if doc.kind != "meals" or row.user_id != user.id:
+            raise _gone(gone)
+        await items.upgrade(db, doc)
+        data = copy.deepcopy(doc.data)
+        ctx = items.make_context(db, user, row.id, get_spec("meals"))
+        if body.at is not None and body.at.tzinfo is not None and ctx.now - timedelta(hours=36) < body.at < ctx.now:
+            ctx = replace(ctx, now=body.at.astimezone(ctx.tz))
+        try:
+            out = await items.run_action(ctx, get_spec("meals"), data, "log_suggestion", {"key": body.key}) if body.key else await items.run_action(ctx, get_spec("meals"), data, "delete_entries", {"entry_ids": [body.undo]})
+            await items.save_data(db, user, row, doc, data, base_revision=None)
+        except (ActionError, items.ItemError) as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        await db.commit()
+        answer = {"ok": True, "result": out.summary, "group": (out.result or {}).get("group") if body.key else None}
     except BaseException:
         await _forget(user, body.client_id)
         raise

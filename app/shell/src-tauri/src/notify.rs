@@ -23,8 +23,19 @@ pub enum Leads {
 }
 
 /// Shows a notification. Blocking: call from a blocking thread.
-#[cfg(windows)]
 pub fn show(app: &AppHandle, title: &str, body: &str, leads: Leads) -> Result<(), String> {
+    show_as(app, title, body, leads, false)
+}
+
+/// The same; `silent`: without a sound.
+#[cfg(windows)]
+pub fn show_as(
+    app: &AppHandle,
+    title: &str,
+    body: &str,
+    leads: Leads,
+    silent: bool,
+) -> Result<(), String> {
     use tauri_winrt_notification::Toast;
 
     // Windows files a toast under an installed app's id (the installer's Start menu entry
@@ -47,21 +58,33 @@ pub fn show(app: &AppHandle, title: &str, body: &str, leads: Leads) -> Result<()
     if !body.is_empty() {
         toast = toast.text1(body);
     }
+    if silent {
+        toast = toast.sound(None);
+    }
     toast.show().map_err(|e| {
         tracing::warn!("notification failed: {e}");
         "The notification could not be shown.".to_owned()
     })
 }
 
-/// Shows a notification. Blocking: call from a blocking thread.
+/// The same; `silent`: without a sound.
 #[cfg(not(windows))]
-pub fn show(app: &AppHandle, title: &str, body: &str, leads: Leads) -> Result<(), String> {
+pub fn show_as(
+    app: &AppHandle,
+    title: &str,
+    body: &str,
+    leads: Leads,
+    silent: bool,
+) -> Result<(), String> {
     let mut note = notify_rust::Notification::new();
     note.summary(title).appname("Promptly");
     if !body.is_empty() {
         note.body(body);
     }
     note.action("default", "Open");
+    if silent {
+        note.hint(notify_rust::Hint::SuppressSound(true));
+    }
     let handle = note.show().map_err(|e| {
         tracing::warn!("notification failed: {e}");
         "The notification could not be shown.".to_owned()

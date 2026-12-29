@@ -68,7 +68,7 @@ export function HomePage() {
           {checking || (on && isLoading) ? (
             <div className="hm-tiles" aria-hidden>{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-[118px] !rounded-[20px]" />)}</div>
           ) : on === false ? (
-            <EmptyState icon={<House className="h-5 w-5" />} title="Promptly Home isn't turned on" description="Whoever looks after this Promptly can turn it on in Admin → Home." />
+            <EmptyState icon={<House className="h-5 w-5" />} title="Promptly Home isn't turned on" description="Whoever looks after this Promptly can turn it on in Settings, This Promptly, Home." />
           ) : isError ? (
             <p role="alert" className="hm-muted">Couldn't load your home. <button type="button" className="hm-link" onClick={() => void refetch()}>Try again</button></p>
           ) : (
@@ -97,7 +97,7 @@ function OneHome({ home, homes, onPick, onConnected, stale, onRetry }: { home: H
   const room = asked && home.areas.some((a) => a.id === asked) ? asked : null;
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetName | null>(null);
-  const [settings, setSettings] = useState<SettingsView | null>(() => (params.get("open") === "automations" ? "automations" : null));
+  const [settings, setSettings] = useState<SettingsView | null>(() => ({ automations: "automations", settings: "menu" }[params.get("open") ?? ""] as SettingsView | undefined) ?? null);
   const [adding, setAdding] = useState(false);
   const [customise, setCustomise] = useState(0);
   const [editing, setEditing] = useState(false);

@@ -6,7 +6,7 @@
 * who's on their way: people sharing a trip with you, with minutes to go;
   not someone you blocked, not trips shared with somebody else, not a share
   that isn't a trip;
-* the shaping of Today, Meals & Macros, Rooms/Porch and Health from Today's
+* the shaping of Today, Macros, Rooms/Porch and Health from Today's
   own sections;
 * the people picker leaves out you and people you've blocked;
 * "Read me my day" gives the same script Today reads.

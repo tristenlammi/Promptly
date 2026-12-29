@@ -39,7 +39,6 @@ test.use({
 });
 test.describe.configure({ mode: "serial" });
 
-const TERRACOTTA = "rgb(217, 119, 87)"; // --accent: sliders
 const GREY = "rgba\\((26, 26, 25|245, 245, 244), 0\\.\\d+\\)"; // --highlight, --ring: lines around what is chosen or has the keyboard
 const TERRACOTTA_STRONG = "rgb(217, 119, 87)"; // --accent-strong: fills with white text; the brand colour itself since v0.38.1
 const PIXEL_UA =
@@ -143,30 +142,35 @@ test.describe("voice on a phone with the Promptly app", () => {
     const sheet = alice.getByTestId("voice-settings");
     await expect(sheet).toBeVisible();
     // ...and so does the settings sheet: terracotta controls.
-    const slider = sheet.getByRole("slider", { name: /Input volume/ });
-    expect(await slider.evaluate((el) => getComputedStyle(el).accentColor)).toBe(TERRACOTTA);
-    const toggle = sheet.getByRole("switch", { name: "Echo cancellation" });
+    // Loudness, noise and echo are for the few who want them: under More.
+    await sheet.getByRole("button", { name: "More", exact: true }).click();
+    const slider = sheet.getByRole("slider", { name: /You, for others/ });
+    await expect(slider).toBeVisible();
+    expect((await slider.evaluate((el) => getComputedStyle(el).getPropertyValue("--accent"))).trim().toLowerCase()).toBe("#d97757");
+    const toggle = sheet.getByRole("switch", { name: "Take out echo" });
     await expect(toggle).toHaveAttribute("aria-checked", "true");
     expect(await toggle.locator(".ui-toggle-track").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(TERRACOTTA_STRONG);
-    const noise = sheet.getByRole("radio", { name: /^Enhanced/ });
-    expect(await noise.evaluate((el) => getComputedStyle(el).borderTopColor)).toMatch(new RegExp(GREY));
+    await expect(sheet.getByRole("radio", { name: "Well" })).toBeVisible();
 
     // Push to talk: the honest line stays, and the tip offers voice
     // activity for games. Keyboard focus rings are the grey one.
-    const ptt = sheet.getByRole("radio", { name: "Push to talk" });
+    const ptt = sheet.getByRole("radio", { name: "While you hold a key" });
     await ptt.click();
     await expect(ptt).toHaveAttribute("aria-checked", "true");
-    await expect(sheet).toContainText("browsers can't hear keys pressed in other apps");
-    await expect(sheet.getByTestId("ptt-game-tip")).toContainText("Voice activity keeps working there");
-    await sheet.getByRole("radio", { name: "Voice activity" }).focus();
+    await expect(sheet).toContainText("Works only while Promptly is in front");
+    await expect(sheet.getByTestId("ptt-game-tip")).toContainText("be heard when you talk");
+    await sheet.getByRole("radio", { name: "When you talk" }).focus();
     await alice.keyboard.press("Tab");
     await expect(ptt).toBeFocused();
     // (After the ring's transition.)
     await expect.poll(() => ptt.evaluate((el) => { const c = getComputedStyle(el); return `${c.outlineStyle} ${c.outlineWidth} ${c.outlineColor}`; })).toMatch(new RegExp(`^solid 2px ${GREY}`));
+    // First the words in the tip that lead to the other choice, then the key.
+    await alice.keyboard.press("Tab");
+    await expect(sheet.getByTestId("use-voice-activity")).toBeFocused();
     await alice.keyboard.press("Tab");
     const keybind = sheet.getByTestId("ptt-keybind");
     await expect(keybind).toBeFocused();
-    await expect.poll(() => keybind.evaluate((el) => getComputedStyle(el).boxShadow)).toMatch(new RegExp(`${GREY} 0px 0px 0px 2px`));
+    await expect.poll(() => keybind.evaluate((el) => getComputedStyle(el).boxShadow)).toMatch(new RegExp(`^${GREY} 0px 0px 0px`));
 
     // Contrast and labels in the sheet (serious / critical only), the
     // terracotta Let's check button included.
@@ -175,7 +179,7 @@ test.describe("voice on a phone with the Promptly app", () => {
     expect(await seriousFindings(alice, "voice settings", violations)).toEqual([]);
 
     await sheet.getByTestId("use-voice-activity").click();
-    await expect(sheet.getByRole("radio", { name: "Voice activity" })).toHaveAttribute("aria-checked", "true");
+    await expect(sheet.getByRole("radio", { name: "When you talk" })).toHaveAttribute("aria-checked", "true");
     await expect(sheet.getByTestId("ptt-game-tip")).toHaveCount(0);
     await expect
       .poll(async () => (await (await alice.request.get("/api/auth/me", { headers: { Authorization: auth } })).json()).settings?.voice?.input_mode)

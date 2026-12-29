@@ -313,7 +313,7 @@ async def _tell_locked(db: AsyncSession, user: User) -> None:
         await notify_user(
             user_id=admin, category="passwords", title=f"{name} can't add devices to their vault",
             body="Too many wrong vault passwords. Check with them, then unlock it in Admin, Passwords.",
-            url="/admin?tab=passwords", tag=f"pw-join-locked-{user.id}",
+            url="/settings/server/passwords", tag=f"pw-join-locked-{user.id}",
         )
 
 

@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Apple, ChefHat, CopyPlus, ExternalLink, Pencil, Plus, Search, Sparkles, Star, Trash2, UtensilsCrossed } from "lucide-react";
+import { Apple, ChefHat, CopyPlus, ExternalLink, Pencil, Plus, Search, Star, } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -13,7 +13,6 @@ import {
   Field,
   IconButton,
   ItemButton,
-  List,
   ListRow,
   Page,
   ScrollRow,
@@ -23,19 +22,20 @@ import {
   TextInput,
   fmtNum,
 } from "@/items/ui";
-import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
 import { useFoodPool } from "./api";
 import { today as todayNow } from "./clock";
 import { EstBadge, NutrientTable, RecipeUnknown } from "./components";
 import { FoodEditor } from "./FoodEditor";
-import { defaultPortionText, ensureDay, fmtEnergy, foodLabel, guessSlot, makeEntry, meals, portionOf, portionText, scaleTotals, searchFoods, total, visibleSlots } from "./lib";
-import type { Food, MealsData, SavedMeal } from "./types";
+import { defaultPortionText, fmtEnergy, foodLabel, guessSlot, meals, portionOf, scaleTotals, searchFoods, } from "./lib";
+import type { Food, MealsData } from "./types";
+import type { Macros } from "./useMacros";
 
-type View = "mine" | "recipes" | "meals" | "builtin";
+type View = "mine" | "recipes" | "builtin";
 
-export function Foods({ item, isPhone, ask }: ItemViewProps<MealsData>) {
+/** Every food there is to pick: your own, your recipes, the built-in list. */
+export function Foods({ item, isPhone, macros }: ItemViewProps<MealsData> & { macros: Macros }) {
   const data = meals(item.data);
   const s = data.settings;
   const { builtins, recipes, categories, favs } = useFoodPool(data);
@@ -45,7 +45,6 @@ export function Foods({ item, isPhone, ask }: ItemViewProps<MealsData>) {
   const [onlyFavs, setOnlyFavs] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [editor, setEditor] = useState<Partial<Food> | null>(null);
-  const [meal, setMeal] = useState<SavedMeal | null>(null);
 
   const list = useMemo(() => {
     const base = view === "mine" ? data.foods : view === "recipes" ? recipes : builtins.filter((f) => !cat || f.category === cat);
@@ -63,8 +62,6 @@ export function Foods({ item, isPhone, ask }: ItemViewProps<MealsData>) {
     } else setSelected(f.id);
   };
 
-  const savedMeals = data.meals;
-
   return (
     <Page wide={!isPhone}>
       <div className="flex flex-wrap items-center gap-2">
@@ -77,7 +74,6 @@ export function Foods({ item, isPhone, ask }: ItemViewProps<MealsData>) {
           options={[
             { value: "mine", label: `My foods${data.foods.length ? ` · ${data.foods.length}` : ""}` },
             { value: "recipes", label: `Recipes${recipes.length ? ` · ${recipes.length}` : ""}` },
-            { value: "meals", label: `Meals${savedMeals.length ? ` · ${savedMeals.length}` : ""}` },
             { value: "builtin", label: "Built-in" },
           ]}
         />
@@ -89,35 +85,6 @@ export function Foods({ item, isPhone, ask }: ItemViewProps<MealsData>) {
         )}
       </div>
 
-      {view === "meals" ? (
-        savedMeals.length ? (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {savedMeals.map((m) => {
-              const t = total(m.items);
-              return (
-                <Card key={m.id} onClick={() => setMeal(m)} className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2">
-                    <UtensilsCrossed className="h-4 w-4 text-[var(--item-accent)]" />
-                    <p className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--text)]">{m.name}</p>
-                    <span className="text-sm tabular-nums text-[var(--text)]">{fmtEnergy(t.kcal, s, true)}</span>
-                  </div>
-                  <p className="truncate text-xs text-[var(--text-muted)]">{m.items.map((i) => i.name).join(", ")}</p>
-                  <p className="text-xs tabular-nums text-[var(--text-muted)]">
-                    P {fmtNum(t.protein)} g · C {fmtNum(t.carbs)} g · F {fmtNum(t.fat)} g
-                  </p>
-                </Card>
-              );
-            })}
-          </div>
-        ) : (
-          <EmptyState
-            icon={UtensilsCrossed}
-            title="No saved meals yet"
-            text="Save a breakfast you eat often from its ⋯ menu in the diary, then log it in one tap."
-            action={<ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Create a saved meal for my usual breakfast — ask me what it is.")}>Ask</ItemButton>}
-          />
-        )
-      ) : (
         <div className={cn("grid gap-4", !isPhone && "grid-cols-[minmax(0,1fr)_minmax(300px,380px)]")}>
           <div className="flex min-w-0 flex-col gap-3">
             <div className="flex items-center gap-2">
@@ -144,8 +111,8 @@ export function Foods({ item, isPhone, ask }: ItemViewProps<MealsData>) {
             ) : view === "mine" && !q ? (
               <EmptyState
                 icon={Apple}
-                title="Your food library"
-                text="Foods you create, scan or find on Open Food Facts land here — with your own serving sizes — so they're one tap away next time."
+                title="Your own foods"
+                text="Foods you make, scan or look up are kept here, with your own serving sizes."
                 action={
                   item.canEdit && (
                     <ItemButton variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setEditor({})}>
@@ -165,20 +132,18 @@ export function Foods({ item, isPhone, ask }: ItemViewProps<MealsData>) {
           </div>
           {!isPhone && (
             <div className="sticky top-4 self-start">
-              {sel ? <FoodDetail key={sel.id} food={sel} item={item} fav={favs.has(sel.id)} onEdit={() => setEditor(sel.id.startsWith("b:") ? copyOf(sel) : sel)} /> : <Card className="text-sm text-[var(--text-muted)]">Pick a food to see its nutrition.</Card>}
+              {sel ? <FoodDetail key={sel.id} food={sel} item={item} macros={macros} fav={favs.has(sel.id)} onEdit={() => setEditor(sel.id.startsWith("b:") ? copyOf(sel) : sel)} /> : <Card className="text-sm text-[var(--text-muted)]">Pick a food to see its nutrition.</Card>}
             </div>
           )}
         </div>
-      )}
 
       {isPhone && item.canEdit && view === "mine" && <Fab label="New food" icon={Plus} onClick={() => setEditor({})} />}
       {isPhone && sel && (
         <Sheet open onClose={() => setSelected(null)} title={sel.name}>
-          <FoodDetail key={sel.id} food={sel} item={item} fav={favs.has(sel.id)} bare onEdit={() => (setSelected(null), setEditor(copyOf(sel)))} />
+          <FoodDetail key={sel.id} food={sel} item={item} macros={macros} fav={favs.has(sel.id)} bare onEdit={() => (setSelected(null), setEditor(copyOf(sel)))} />
         </Sheet>
       )}
       <FoodEditor open={!!editor} onClose={() => setEditor(null)} item={item} food={editor} onSaved={(f) => setSelected(f.id)} />
-      <MealSheet meal={meal} item={item} onClose={() => setMeal(null)} />
     </Page>
   );
 }
@@ -220,7 +185,7 @@ function FoodList({ foods, favs, settings, selected, onOpen }: { foods: Food[]; 
   );
 }
 
-function FoodDetail({ food, item, fav, onEdit, bare }: { food: Food; item: ItemHandle<MealsData>; fav: boolean; onEdit: () => void; bare?: boolean }) {
+function FoodDetail({ food, item, macros, fav, onEdit, bare }: { food: Food; macros: Macros; item: ItemHandle<MealsData>; fav: boolean; onEdit: () => void; bare?: boolean }) {
   const s = meals(item.data).settings;
   const builtin = food.id.startsWith("b:");
   const recipe = food.recipe;
@@ -256,7 +221,7 @@ function FoodDetail({ food, item, fav, onEdit, bare }: { food: Food; item: ItemH
       </Field>
       )}
       {recipe && !recipe.known ? <RecipeUnknown food={food} /> : <NutrientTable n={n} settings={s} showMicros={!recipe} />}
-      {used > 0 && <p className="text-xs text-[var(--text-muted)]">Logged {used}× in your diary.</p>}
+      {used > 0 && <p className="text-xs text-[var(--text-muted)]">You had it {used === 1 ? "once" : `${used} times`}.</p>}
       {food.notes && <p className="text-xs text-[var(--text-muted)]">{food.notes}</p>}
       {item.canEdit && (
         <div className="flex flex-wrap gap-2">
@@ -303,119 +268,14 @@ function FoodDetail({ food, item, fav, onEdit, bare }: { food: Food; item: ItemH
                 n,
                 estimate: false,
               };
-              const entry = makeEntry(p, slot, recipe ? "mealplan" : "food", day);
-              item.update((d) => void ensureDay(d, day).entries.push(entry));
-              toast.success(`Logged ${food.name} to ${s.meal_slots.find((x) => x.id === slot)?.name}`);
+              macros.logPortion(p, slot, recipe ? "mealplan" : "food", day);
             }}
           >
-            Log now
+            Put it in today
           </ItemButton>}
         </div>
       )}
     </div>
   );
   return bare ? body : <Card>{body}</Card>;
-}
-
-function MealSheet({ meal, item, onClose }: { meal: SavedMeal | null; item: ItemHandle<MealsData>; onClose: () => void }) {
-  const live = meal ? meals(item.data).meals.find((m) => m.id === meal.id) ?? null : null;
-  const [confirm, setConfirm] = useState(false);
-  if (!live) return null;
-  const s = meals(item.data).settings;
-  const t = total(live.items);
-  const mutate = (fn: (m: SavedMeal) => void) =>
-    item.update((d) => {
-      const m = d.meals.find((x) => x.id === live.id);
-      if (m) fn(m);
-    });
-  return (
-    <Sheet
-      open
-      onClose={() => (setConfirm(false), onClose())}
-      title="Saved meal"
-      footer={
-        item.canEdit ? (
-          <>
-            {confirm ? (
-              <ItemButton
-                variant="danger"
-                onClick={() => {
-                  item.update((d) => void (d.meals = d.meals.filter((m) => m.id !== live.id)));
-                  setConfirm(false);
-                  onClose();
-                }}
-              >
-                Delete meal
-              </ItemButton>
-            ) : (
-              <IconButton label="Delete meal" icon={Trash2} onClick={() => setConfirm(true)} />
-            )}
-            <ItemButton
-              variant="primary"
-              block
-              onClick={() => {
-                const day = todayNow();
-                const slot = live.slot && visibleSlots(s).some((x) => x.id === live.slot) ? live.slot : guessSlot(s.meal_slots);
-                const entries = live.items.map((it) => makeEntry(it, slot, "meal", day));
-                item.update((d) => {
-                  ensureDay(d, day).entries.push(...entries);
-                });
-                toast.success(`Logged ${live.name}`);
-                onClose();
-              }}
-            >
-              Log today · {fmtEnergy(t.kcal, s, true)}
-            </ItemButton>
-          </>
-        ) : undefined
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <Field label="Name">
-          <TextInput value={live.name} disabled={!item.canEdit} onChange={(e) => mutate((m) => void (m.name = e.target.value.slice(0, 80) || m.name))} />
-        </Field>
-        <Field label="Usually eaten at">
-          <Select value={live.slot ?? ""} disabled={!item.canEdit} onChange={(e) => mutate((m) => void (m.slot = e.target.value || null))} aria-label="Usual meal">
-            <option value="">Any time</option>
-            {visibleSlots(s).map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <List>
-          {live.items.map((it, i) => (
-            <ListRow
-              key={i}
-              title={
-                <span className="flex items-center gap-1.5">
-                  <span className="truncate">{it.name}</span>
-                  {it.estimate && <EstBadge />}
-                </span>
-              }
-              subtitle={`${portionText(it)} · ${fmtEnergy(it.n.kcal, s, true)}`}
-              action={
-                item.canEdit && live.items.length > 1 ? (
-                  <IconButton
-                    label={`Remove ${it.name}`}
-                    icon={Trash2}
-                    onClick={() =>
-                      mutate((m) => {
-                        // By position, but only if it's still the same item (the list may have changed since).
-                        if (m.items[i]?.name === it.name) m.items.splice(i, 1);
-                      })
-                    }
-                  />
-                ) : undefined
-              }
-            />
-          ))}
-        </List>
-        <p className="text-sm tabular-nums text-[var(--text-muted)]">
-          Total {fmtEnergy(t.kcal, s, true)} · P {fmtNum(t.protein)} g · C {fmtNum(t.carbs)} g · F {fmtNum(t.fat)} g
-        </p>
-      </div>
-    </Sheet>
-  );
 }

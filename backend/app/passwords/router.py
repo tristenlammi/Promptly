@@ -408,7 +408,7 @@ async def reset_vault(
     await db.delete(account)
     await service.activity(db, user.id, "vault_reset")
     await db.commit()
-    await notify_user(user_id=user.id, category="passwords", title="Your password vault was reset", body="Your vault was destroyed and reset. If that wasn't you, change your Promptly password straight away.", url="/passwords", tag="pw-reset")
+    await notify_user(user_id=user.id, category="passwords", title="Your password vault was reset", body="Your vault was destroyed and reset. If that wasn't you, change your Promptly password straight away.", url="/passwords", tag="pw-reset", must=True)
     for uid in trusted_by:
         await notify_user(user_id=uid, category="passwords", title=f"{user.username} has a new vault", body="They can't help you back in until you've compared safety words with them again.", url="/passwords#/settings/backin", tag=f"pw-trusted-{user.id}", actor_user_id=user.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

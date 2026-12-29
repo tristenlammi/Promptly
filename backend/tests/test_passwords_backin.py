@@ -264,6 +264,8 @@ async def test_everyone_is_told(client, db, monkeypatch):
 
     async def note(**kw):
         told.append((kw["user_id"], kw["title"]))
+        if kw["user_id"] == p.owner.user.id:
+            assert kw.get("must"), kw["title"]  # whatever they chose in Settings, Notifications
 
     monkeypatch.setattr(backin, "notify_user", note)
     req = await ask(client, p)
