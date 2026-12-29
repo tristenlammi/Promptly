@@ -1,6 +1,7 @@
 import { ArrowRight, Loader2, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { useAvailableModels } from "@/hooks/useProviders";
 import { NO_MODEL_MESSAGE, useEditorModel } from "@/lib/editorModel";
 import { apiErrorMessage } from "@/utils/apiError";
 
@@ -14,6 +15,8 @@ import { displayTitle, type Note } from "../types";
  * lets a model read them: the few that fit, and the answer says which.
  */
 export function AskNotes({ question, asked, onAsk, onOpen }: { question: string; /** Which question was sent. */ asked: { q: string; n: number } | null; onAsk: () => void; onOpen: (id: string) => void }) {
+  // Which models there are: Notes may be the first page opened.
+  const waiting = useAvailableModels().isLoading;
   const { providerId, modelId } = useEditorModel();
   const [state, setState] = useState<{ q: string; answer?: Answer; error?: string } | null>(null);
   const run = useRef<AbortController | null>(null);
@@ -21,6 +24,7 @@ export function AskNotes({ question, asked, onAsk, onOpen }: { question: string;
 
   useEffect(() => {
     if (!on) return;
+    if (waiting) return setState({ q: question });
     if (!providerId || !modelId) return setState({ q: question, error: NO_MODEL_MESSAGE });
     const c = new AbortController();
     run.current = c;
@@ -30,7 +34,7 @@ export function AskNotes({ question, asked, onAsk, onOpen }: { question: string;
       .then((answer) => !c.signal.aborted && setState({ q: question, answer }))
       .catch((e) => !c.signal.aborted && setState({ q: question, error: navigator.onLine === false ? "You're offline. Connect to ask your notes." : apiErrorMessage(e, "That didn't work just now. Try again.") }));
     return () => c.abort();
-  }, [on, asked, question, providerId, modelId]);
+  }, [on, asked, question, providerId, modelId, waiting]);
 
   if (!on || state?.q !== question)
     return (

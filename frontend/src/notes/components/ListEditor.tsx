@@ -19,7 +19,7 @@ import { uuid, type Note, type NoteItem } from "../types";
  * its aisle). Enter adds a line below (splitting the words at the cursor),
  * Backspace on an empty one takes it off, Tab and Shift+Tab move it in and
  * out, arrows move between lines. Each change is its own small request, so
- * two people at one list never clash. What is ticked waits outside.
+ * two people at one list never clash. What is ticked can only be taken off.
  */
 
 type Focus = { id: string; caret: number | "end" } | null;
@@ -227,6 +227,22 @@ export function ListEditor({ note, focusOn }: { note: Note; focusOn?: string | n
           </ul>
         </SortableContext>
       </DndContext>
+
+      {all.some((i) => i.checked) && (
+        <>
+          <p className="note-aisle">{note.shopping ? "In the basket" : "Done"}</p>
+          <ul className="flex flex-col">
+            {all
+              .filter((i) => i.checked)
+              .map((i) => (
+                <li key={i.id} className="flex min-h-11 list-none items-center gap-2 pl-9">
+                  <span className="note-muted min-w-0 flex-1 line-through [overflow-wrap:anywhere]">{i.text}</span>
+                  <IconButton label={`Remove ${i.text}`} icon={X} tooltip={false} className="h-11 w-11 rounded-full" onClick={() => takeOff(note, i)} />
+                </li>
+              ))}
+          </ul>
+        </>
+      )}
 
       <Menu
         open={aisleOpen}
