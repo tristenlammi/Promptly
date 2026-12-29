@@ -14,7 +14,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { useProjects } from "@/stores";
 import { useCurrentProjectId, useCurrentWorkspace } from "./context";
 import { Dock } from "./Dock";
-import { hasDock, useDockPrefs } from "./dockPrefs";
+import { hasDock, useDockPrefs, useProjectsShowing } from "./dockPrefs";
 import { growIn, rememberPress, shrinkAway, type Box } from "./grow";
 import { HereOnly } from "./HereOnly";
 import { NARROW_WIDTH, PHONE_WIDTH, setLayout, useLayout, useWindowHeight, useWindowWidth } from "./layout";
@@ -83,6 +83,7 @@ function Ground({ route }: { route: Route }) {
   const { stay } = useDockPrefs();
   const { projects, status } = useProjects();
   const low = useWindowHeight() < LOW;
+  const showing = useProjectsShowing();
   const home = route.name === "home";
   // The first visit is one thing at a time: the agents and a folder.
   const first = status === "ready" && projects.length === 0 && home;
@@ -122,7 +123,7 @@ function Ground({ route }: { route: Route }) {
   const gone = useCallback(() => setGhost(null), []);
 
   return (
-    <div className="fr" onPointerDownCapture={(e) => rememberPress(e.target)} onClickCapture={(e) => e.detail === 0 && rememberPress(e.target)}>
+    <div className="fr" data-under={showing ? undefined : ""} onPointerDownCapture={(e) => rememberPress(e.target)} onClickCapture={(e) => e.detail === 0 && rememberPress(e.target)}>
       <ConnectionBanner />
       <div className="fr-stage">
         {home || leaving ? (

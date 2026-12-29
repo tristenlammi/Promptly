@@ -30,7 +30,7 @@
 
   /* What marks the side you are on (`.thumb`) lies under the names and slides between them. */
   & .switch { display: inline-flex; padding: 2px; border-radius: var(--r-btn); background: var(--well); flex: none; position: relative; isolation: isolate; }
-  & .switch > :not(.thumb) { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px 0 9px; border-radius: var(--r-row); color: var(--fg-muted); font-weight: 500; font-size: 13px; letter-spacing: -.005em; position: relative; transition: color var(--motion-base); }
+  & .switch > :not(.thumb) { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 12px 0 9px; border-radius: var(--r-row); color: var(--fg-muted); font-weight: 500; font-size: 13px; letter-spacing: -.005em; position: relative; transition: color var(--motion-base); }
   & .switch svg { transition: opacity var(--motion-base), transform var(--motion-base) var(--ease-out); }
   & .switch > :not(.thumb, [data-on], .on) svg { opacity: .62; }
   & .switch > button:hover, & .switch > [data-on], & .switch > .on { color: var(--fg); }
@@ -41,6 +41,8 @@
   & .switch > .thumb.slides { transition: transform var(--motion-slow) var(--ease-out), width var(--motion-slow) var(--ease-out), opacity var(--motion-base); }
   & .switch.small > :not(.thumb) { width: 34px; padding: 0; justify-content: center; }
   & .news { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; margin-left: -1px; }
+  /* Beside the name, in the room that is there anyway: the names stay where they are when it comes and goes. */
+  & .switch .news { position: absolute; right: 2px; top: 10px; margin: 0; }
   & .switch.small .news { position: absolute; right: 5px; top: 2px; width: 8px; height: 8px; margin: 0; box-shadow: 0 0 0 2px var(--ground); }
 
   & .only { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px; font-weight: 500; font-size: 13px; color: var(--fg); }

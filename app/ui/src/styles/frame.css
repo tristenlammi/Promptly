@@ -5,6 +5,9 @@
  */
 
 .fr { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; background: var(--ground); color: var(--text); }
+/* Under the browser or Promptly: what turns or glimmers waits until it is seen again. */
+.fr[data-under] :is(svg, [class*="animate-"], .pp-shimmer-text),
+.fr[data-under] :is(.pp-stream-caret > .pp-prose > :last-child, .pp-stream-caret-empty)::after { animation-play-state: paused !important; }
 .fr-stage { position: relative; flex: 1; min-height: 0; }
 
 /* ---- The board, under the page ---------------------------------------- */
