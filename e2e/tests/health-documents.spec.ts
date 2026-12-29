@@ -28,7 +28,7 @@ test("a report attached in the Ask panel goes with the message", async ({ alice:
     });
 
     await page.goto(`/apps/health/${fileId}`);
-    await page.getByRole("button", { name: "Ask", exact: true }).first().click();
+    await page.getByRole("button", { name: "Ask about your health" }).first().click();
     const ask = page.getByRole("complementary", { name: "Ask" });
     const name = `bloods-${stamp}.txt`;
     await ask.locator('input[type="file"]').setInputFiles({

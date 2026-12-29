@@ -520,6 +520,10 @@ async def save_data(
     from app.items.shared import after_save as _shared_after_save
 
     await _shared_after_save(db, user, row, doc.kind, before or {}, clean)
+    # A mood is entered once, for Health and Journal alike.
+    from app.items.mood import after_save as _mood_after_save
+
+    await _mood_after_save(db, user, row, doc, before or {}, clean)
     # Habits that follow another app tick themselves, and one done together
     # tells the others it's done today.
     from app.items.kinds.habits.follow import after_save as _habits_follow

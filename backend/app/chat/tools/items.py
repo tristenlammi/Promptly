@@ -268,7 +268,7 @@ class ReadItemTool(Tool):
             acts.append("Others: " + ", ".join(others))
         raw = json.dumps(ai_view(spec, doc.data), ensure_ascii=False, separators=(",", ":"))
         # Some kinds keep their raw data to their own page (a journal).
-        data_part = f"\n\nData:\n{raw}" if (spec.chat_raw or here) and len(raw) <= _DATA_CAP else ""
+        data_part = f"\n\nData:\n{raw}" if (spec.chat_raw or here) and not spec.ai_summary and len(raw) <= _DATA_CAP else ""
         content = (
             f"{service.title_of(row)} — {spec.name} (id {row.id}, you can {'edit' if access == 'edit' else 'only read'} it)\n"
             f"Today is {service.make_context(ctx.db, ctx.user, row.id, spec).today:%Y-%m-%d %A}. Log things on today, unless the user's own message names another day.\n\n{text}\n\n"

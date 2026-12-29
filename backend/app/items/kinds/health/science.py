@@ -1,4 +1,4 @@
-"""The numbers behind Body & Health: the metric catalogue, unit conversion,
+"""The numbers behind Health: the metric catalogue, unit conversion,
 daily series, the smoothed trend, regression, correlation and the recognised
 reference ranges (AHA blood pressure, WHO BMI, ADA glucose…).
 
@@ -11,6 +11,8 @@ import math
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
+
+from .watch import rows
 
 # --------------------------------------------------------------- catalogue
 
@@ -52,6 +54,15 @@ BUILTIN: dict[str, Metric] = {
     ]
 }
 
+# Only a watch or a phone knows these: they can't be typed.
+MEASURED: dict[str, Metric] = {
+    m.id: m
+    for m in [
+        Metric("exercise", "Exercise", "min", "none", "sum", 0, 0, 1440, True),
+        Metric("heart", "Heart rate", "bpm", "none", "avg", 0, 20, 260),
+    ]
+}
+
 # Derived series that can be summarised / correlated but aren't logged directly.
 DERIVED = {
     "bp_sys": "Systolic BP",
@@ -74,8 +85,8 @@ ALIASES = {
 
 def metric_info(data: dict, mid: str) -> dict[str, Any] | None:
     """Catalogue entry (built-in or custom) as a dict, or None."""
-    if mid in BUILTIN:
-        m = BUILTIN[mid]
+    if mid in BUILTIN or mid in MEASURED:
+        m = BUILTIN.get(mid) or MEASURED[mid]
         return {
             "id": m.id, "label": m.label, "unit": m.unit, "dim": m.dim, "agg": m.agg, "decimals": m.decimals,
             "lo": m.lo, "hi": m.hi, "higher_is_better": m.higher_is_better, "smooth": m.smooth, "custom": False,
@@ -107,7 +118,7 @@ def resolve_metric(data: dict, raw: str) -> str | None:
     while "__" in key:
         key = key.replace("__", "_")
     key = ALIASES.get(key, key)
-    if key in BUILTIN or key in DERIVED:
+    if key in BUILTIN or key in DERIVED or key in MEASURED:
         return key
     for c in data.get("custom_metrics", []):
         if c["id"] == key or c["name"].strip().lower() == s:
@@ -314,8 +325,7 @@ def daily(data: dict, mid: str, start: str | None = None, end: str | None = None
         base = {"bp_sys": "bp", "bp_dia": "bp", "pulse": "bp", "sleep_quality": "sleep"}.get(mid, mid)
         info = metric_info(data, mid)
         agg = "avg" if mid in DERIVED else (info["agg"] if info else "avg")
-        rows = sorted((r for r in data.get("readings", []) if r["metric"] == base), key=lambda r: r["at"])
-        for r in rows:
+        for r in rows(data, base):
             v = _readings_value(r, mid)
             if v is None:
                 continue

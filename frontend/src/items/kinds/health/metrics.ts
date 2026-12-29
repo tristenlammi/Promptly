@@ -2,6 +2,7 @@ import {
   Activity,
   Droplet,
   Droplets,
+  Dumbbell,
   Footprints,
   Gauge,
   HeartPulse,
@@ -23,7 +24,7 @@ import { momentAt as zonedMomentAt, todayISO } from "./zone";
 import type { CustomMetric, Goal, HealthData, PeriodDay, Reading, Settings } from "./types";
 
 /*
- * The numbers behind Body & Health — a mirror of the backend's science.py:
+ * The numbers behind Health: a mirror of the backend's science.py:
  * the metric catalogue, unit conversion, daily series, the smoothed trend
  * (EWMA, Hacker's Diet / Happy Scale style), regression, and the
  * recognised reference bands (AHA blood pressure, WHO BMI, ADA glucose).
@@ -71,8 +72,8 @@ export const BUILTIN: MetricDef[] = [
   B("mood", "Mood", "/5", "none", "avg", 1, 1, 5, true, false, Smile, "scale"),
   B("energy", "Energy", "/5", "none", "avg", 1, 1, 5, true, false, Zap, "scale"),
   B("steps", "Steps", "steps", "none", "max", 0, 0, 200_000, true, false, Footprints),
-  B("resting_hr", "Resting HR", "bpm", "none", "avg", 0, 20, 250, false, true, Activity),
-  B("glucose", "Glucose", "mmol/L", "glucose", "avg", 1, 0.5, 50, null, false, Droplet),
+  B("resting_hr", "Resting heart rate", "bpm", "none", "avg", 0, 20, 250, false, true, Activity),
+  B("glucose", "Blood glucose", "mmol/L", "glucose", "avg", 1, 0.5, 50, null, false, Droplet),
   B("body_fat", "Body fat", "%", "none", "avg", 1, 2, 75, null, true, Gauge),
   B("spo2", "Blood oxygen", "%", "none", "avg", 0, 50, 100, true, false, Wind),
   B("temperature", "Temperature", "°C", "temp", "max", 1, 30, 45, null, false, Thermometer),
@@ -83,7 +84,13 @@ export const BUILTIN: MetricDef[] = [
   B("thigh", "Thigh", "cm", "length", "last", 1, 10, 200, null, true, Ruler),
 ];
 
-export const BUILTIN_BY_ID: Record<string, MetricDef> = Object.fromEntries(BUILTIN.map((m) => [m.id, m]));
+/** Only ever from a watch or a phone, never typed. */
+export const MEASURED: MetricDef[] = [
+  B("exercise", "Exercise", "min", "none", "sum", 0, 0, 1440, true, false, Dumbbell),
+  B("heart", "Heart rate", "bpm", "none", "avg", 0, 20, 260, null, false, HeartPulse),
+];
+
+export const BUILTIN_BY_ID: Record<string, MetricDef> = Object.fromEntries([...BUILTIN, ...MEASURED].map((m) => [m.id, m]));
 
 export function customDef(c: CustomMetric): MetricDef {
   return {
@@ -504,5 +511,4 @@ export const GLUCOSE_CONTEXTS: { value: string; label: string }[] = [
   { value: "random", label: "Other" },
 ];
 
-export const SCALE_FACES = ["😞", "🙁", "😐", "🙂", "😄"];
 export const SCALE_WORDS = ["Awful", "Low", "Okay", "Good", "Great"];

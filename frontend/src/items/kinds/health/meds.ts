@@ -245,13 +245,13 @@ export function limitWarnings(data: HealthData, m: Medication, atISO: string): s
   const taken = data.doses.filter((d) => d.med_id === m.id && d.status !== "skipped");
   if (m.max_per_day) {
     const n = taken.filter((d) => d.day === atISO.slice(0, 10)).length;
-    if (n + 1 > m.max_per_day) out.push(`This would be dose ${n + 1} today — more than the ${m.max_per_day} a day on your plan. Check the label or with your pharmacist first.`);
+    if (n + 1 > m.max_per_day) out.push(`This would be number ${n + 1} that day, more than the ${m.max_per_day} a day on your plan. Check the label or with your pharmacist first.`);
   }
   if (m.min_hours_between) {
     const moments = taken.map((d) => (d.at ? new Date(d.at).getTime() : NaN)).filter((t) => Number.isFinite(t) && t <= at);
     if (moments.length) {
       const hours = (at - Math.max(...moments)) / 3600_000;
-      if (hours < m.min_hours_between) out.push(`Only ${hours.toFixed(1)} h since the last dose — your plan says at least ${m.min_hours_between} h apart.`);
+      if (hours < m.min_hours_between) out.push(`It's only ${hours.toFixed(1)} hours since the last one, and your plan says at least ${m.min_hours_between}.`);
     }
   }
   return out;
@@ -299,13 +299,13 @@ export function scheduleText(m: Medication, day = todayISO()): string {
   const p = planOn(m, day);
   const s = p.schedule;
   if (s.type === "as_needed") {
-    const lim = [m.max_per_day ? `max ${m.max_per_day}/day` : "", m.min_hours_between ? `${m.min_hours_between} h apart` : ""].filter(Boolean).join(", ");
-    return `As needed${lim ? ` · ${lim}` : ""}`;
+    const lim = [m.max_per_day ? `at most ${m.max_per_day} a day` : "", m.min_hours_between ? `${m.min_hours_between} hours apart` : ""].filter(Boolean).join(", ");
+    return `when needed${lim ? `, ${lim}` : ""}`;
   }
   const times = s.times.map((t) => (s.slot_doses?.[t]?.dose ? `${t} (${s.slot_doses[t].dose})` : t)).join(", ");
-  if (s.type === "days") return `${s.weekdays.map((w) => WEEKDAYS[w]).join(" ")} · ${times}`;
-  if (s.type === "interval" && s.every_days > 1) return `Every ${s.every_days} days · ${times}`;
-  return `${s.times.length === 1 ? "Daily" : `${s.times.length}× daily`} · ${times}`;
+  if (s.type === "days") return `${[...s.weekdays].sort().map((w) => WEEKDAYS[w]).join(", ")} at ${times}`;
+  if (s.type === "interval" && s.every_days > 1) return `every ${s.every_days} days at ${times}`;
+  return `every day at ${times}`;
 }
 
 /** Upcoming / past plan changes, for display ("From 5 Nov: 20 mg"). */

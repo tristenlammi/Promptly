@@ -1,6 +1,6 @@
 """Archiving older data out of a file that's filling up.
 
-Readings, symptoms and dose records before a day move to a new archive
+Readings (typed and from a watch), symptoms and dose records before a day move to a new archive
 file; the profile, medicines, goals, settings, appointments, labs,
 vaccinations and cycle log stay in the working file (they're small and the
 present needs them). The archive gets copies of the profile, units, custom
@@ -32,14 +32,16 @@ def archive(data: dict, ctx: ItemContext, before_day: str) -> tuple[dict, dict]:
     old_r, new_r = split(data.get("readings", []), lambda r: (r.get("at") or "")[:10])
     old_s, new_s = split(data.get("symptoms", []), lambda r: (r.get("at") or "")[:10])
     old_d, new_d = split(data.get("doses", []), lambda r: r.get("day") or "")
-    if not (old_r or old_s or old_d):
+    watch = data.get("watch") or {}
+    old_w = {d: v for d, v in watch.items() if d < cut}
+    if not (old_r or old_s or old_d or old_w):
         raise ActionError(f"Nothing was logged before {cut} — there's nothing to archive.")
 
     kept = copy.deepcopy(data)
-    kept.update(readings=new_r, symptoms=new_s, doses=new_d)
+    kept.update(readings=new_r, symptoms=new_s, doses=new_d, watch={d: v for d, v in watch.items() if d >= cut})
 
     settings = copy.deepcopy(data.get("settings", {}))
-    settings.update(med_reminders=False, refill_reminders=False, appointment_reminders=False, weigh_in_time=None, onboarded=True)
+    settings.update(med_reminders=False, refill_reminders=False, appointment_reminders=False, vaccination_reminders=False, weigh_in_time=None, onboarded=True)
     meds = copy.deepcopy(data.get("medications", []))
     for m in meds:
         m["remaining"] = None  # supply belongs to the working file
@@ -56,5 +58,8 @@ def archive(data: dict, ctx: ItemContext, before_day: str) -> tuple[dict, dict]:
         "appointments": [],
         "labs": [],
         "vaccinations": [],
+        "watch": old_w,
+        "sources": copy.deepcopy(data.get("sources", [])),
+        "gone": [],
     }
     return kept, archived

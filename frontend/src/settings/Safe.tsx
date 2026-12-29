@@ -291,7 +291,7 @@ function Trusted() {
 /* ---- phones, computers and apps ---- */
 
 /** What a new app password may do (a phone linked with the Promptly app gets
- *  a set of its own: the map, the assistant, widgets). */
+ *  a set of its own: the map, the assistant, widgets, health). */
 type CreateScope = "dav:read" | "dav:write" | "dav:delete" | "upload";
 const MAY: [CreateScope, string][] = [
   ["dav:read", "See and download files"],
@@ -307,8 +307,9 @@ const SHORT: Record<AppPasswordScope, string> = {
   maps: "maps",
   assistant: "phone assistant",
   widgets: "widgets",
+  health: "brings readings to Health",
 };
-const isPhone = (scopes: AppPasswordScope[]) => scopes.includes("assistant") || scopes.includes("widgets");
+const isPhone = (scopes: AppPasswordScope[]) => scopes.includes("assistant") || scopes.includes("widgets") || scopes.includes("health");
 const APPS = ["app-passwords"];
 
 export function Devices() {
@@ -404,6 +405,15 @@ export function Devices() {
                     checked={chosen.scopes.includes("widgets")}
                     disabled={scopes.isPending}
                     onChange={(on) => turn(chosen, "widgets", on)}
+                  />
+                )}
+                {isPhone(chosen.scopes) && (
+                  <ToggleRow
+                    title="Bring readings to Health"
+                    detail="Steps, sleep and the like, from this phone and its watch. Only you see them."
+                    checked={chosen.scopes.includes("health")}
+                    disabled={scopes.isPending}
+                    onChange={(on) => turn(chosen, "health", on)}
                   />
                 )}
               </List>

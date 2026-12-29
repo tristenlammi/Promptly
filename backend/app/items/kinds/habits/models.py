@@ -20,10 +20,10 @@ HabitType = Literal["yes_no", "count", "duration", "avoid"]
 ScheduleKind = Literal["daily", "weekdays", "per_week", "per_month", "every_n_days"]
 TimeOfDay = Literal["morning", "afternoon", "evening", "anytime"]
 # What a habit can follow in the person's other apps (``follow.py``), and whose it is.
-Rule = Literal["workout", "protein", "water", "entry", "lesson", "steps", "sleep"]
+Rule = Literal["workout", "protein", "water", "entry", "lesson", "steps", "sleep", "weigh_in"]
 RULE_APPS = {
     "workout": "workout", "protein": "meals", "water": "meals", "entry": "journal",
-    "lesson": "study", "steps": "health", "sleep": "health",
+    "lesson": "study", "steps": "health", "sleep": "health", "weigh_in": "health",
 }
 
 Clock = Annotated[str, Field(pattern=HHMM)]

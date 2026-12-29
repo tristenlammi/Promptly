@@ -1,335 +1,271 @@
-import { useEffect, useMemo, useState } from "react";
+import { ChevronDown, Stethoscope } from "lucide-react";
+import { useMemo, useState } from "react";
 
-import type { ItemHandle } from "@/items/useItem";
-import { Chip, Field, ItemButton, Segmented, Sheet, Stepper, TextInput } from "@/items/ui";
+import { Button } from "@/components/shared/Button";
+import { Chip } from "@/components/shared/Chip";
+import { Dialog } from "@/components/shared/Dialog";
+import { TextInput } from "@/components/shared/Field";
+import { uid } from "@/items/ui/format";
 
-import { Badge, Callout, DeleteButton, ScalePicker, WhenInput, blankReading, insertReading, round } from "./common";
-import {
-  GLUCOSE_CONTEXTS,
-  bpCategory,
-  dailySeries,
-  displayDecimals,
-  displayStep,
-  fmtHours,
-  fmtMetric,
-  fromDisplay,
-  glucoseBand,
-  metricDef,
-  momentAt,
-  spo2Band,
-  toDisplay,
-  unitLabel,
-} from "./metrics";
-import type { GlucoseContext, HealthData, Reading } from "./types";
+import { insertReading, tell, type Item } from "./edit";
+import { Entry } from "./Entry";
+import { Grow } from "./Now";
+import { isAsNeededOn, isCurrent } from "./meds";
+import { takeOne } from "./Medicines";
+import { allMetrics, metricDef } from "./metrics";
+import { COMMON_FEELINGS, HOW_BAD, understand } from "./parse";
+import { ago, valueOf } from "./say";
+import type { Symptom } from "./types";
+import { rowsOf } from "./watch";
 import { nowISO, todayISO } from "./zone";
 
-/** Where a stepper starts before anything is logged (canonical units). */
-const STARTS: Record<string, number> = {
-  weight: 70, body_fat: 25, waist: 85, hip: 100, chest: 100, arm: 32, thigh: 55, resting_hr: 65,
-  glucose: 5.5, steps: 6000, temperature: 36.8, spo2: 98,
-};
+const FIRST = ["weight", "bp", "sleep", "mood"];
+const FEEL = "feel";
+
+/** The last thing of the kind, for the end of its line. */
+function lastOf(item: Item, id: string): string {
+  const def = metricDef(item.data, id);
+  const rows = rowsOf(item.data, id);
+  const r = rows[rows.length - 1];
+  if (!def || !r) return "";
+  const when = ago(r.at.slice(0, 10), todayISO());
+  return `${valueOf(item.data, def, r)}, ${when.toLowerCase()}`;
+}
 
 /**
- * Log (or edit) one reading. One sheet for every metric, shaped to it:
- * steppers for numbers, sys/dia/pulse for blood pressure, bed/wake for
- * sleep, faces for mood/energy, quick-add amounts for water.
+ * Two taps to write something down. What they follow comes first and opens in
+ * place; typing "75.4, slept 11 to 6:30" does the same by rules, and shows
+ * what it understood before anything is saved.
  */
-export function LogSheet({
-  item,
-  metric,
-  editing,
-  onClose,
-}: {
-  item: ItemHandle<HealthData>;
-  metric: string | null;
-  editing?: Reading | null;
-  onClose: () => void;
-}) {
-  const data = item.data;
-  const s = data.settings;
-  const def = metric ? metricDef(data, metric) : null;
-  const rows = useMemo(() => data.readings.filter((r) => r.metric === metric), [data.readings, metric]);
-  const last = rows[rows.length - 1];
+export function LogSheet({ open, start, onClose, item, macros, onAsk, onMore, onPeriod }: { open: boolean; start: string | null; onClose: () => void; item: Item; macros: boolean; onAsk: (text: string) => void; onMore: (name: string) => void; onPeriod: () => void }) {
+  return (
+    <Dialog open={open} onClose={onClose} title="Log" widthClass="max-w-[460px]">
+      <Inside key={start ?? ""} {...{ start, onClose, item, macros, onAsk, onMore, onPeriod }} />
+    </Dialog>
+  );
+}
 
-  const [at, setAt] = useState(nowISO());
-  const [value, setValue] = useState<number>(0);
-  const [sys, setSys] = useState(120);
-  const [dia, setDia] = useState(80);
-  const [pulse, setPulse] = useState<number | null>(null);
-  const [arm, setArm] = useState<"left" | "right" | "">("");
-  const [position, setPosition] = useState<"sitting" | "standing" | "lying" | "">("sitting");
-  const [context, setContext] = useState<GlucoseContext | "">("");
-  const [bed, setBed] = useState("23:00");
-  const [wake, setWake] = useState("07:00");
-  const [wakeDay, setWakeDay] = useState(todayISO());
-  const [quality, setQuality] = useState<number | null>(null);
-  const [note, setNote] = useState("");
+function Inside({ start, onClose, item, macros, onAsk, onMore, onPeriod }: Omit<Parameters<typeof LogSheet>[0], "open">) {
+  const { data } = item;
+  const [text, setText] = useState("");
+  const [at, setAt] = useState<string | null>(start);
+  const [others, setOthers] = useState(false);
+  const [extra, setExtra] = useState<string | null>(start && start !== FEEL ? start : null);
+  const canLog = (id: string) => !!metricDef(data, id) && !["exercise", "heart"].includes(id) && !(id === "water" && macros);
 
-  useEffect(() => {
-    if (!metric || !def) return;
-    const src = editing ?? null;
-    setAt(src?.at ?? nowISO());
-    setNote(src?.note ?? "");
-    if (def.kind === "bp") {
-      const ref = src ?? last;
-      setSys(ref?.sys ?? 120);
-      setDia(ref?.dia ?? 80);
-      setPulse(src ? src.pulse : (last?.pulse ?? null));
-      setArm(src?.arm ?? last?.arm ?? "");
-      setPosition(src?.position ?? last?.position ?? "sitting");
-    } else if (def.kind === "sleep") {
-      const ref = src ?? last;
-      setBed(ref?.bed ? ref.bed.slice(11, 16) : "23:00");
-      setWake(src ? src.at.slice(11, 16) : (ref?.at.slice(11, 16) ?? "07:00"));
-      setWakeDay(src ? src.at.slice(0, 10) : todayISO());
-      setQuality(src?.quality ?? null);
-    } else if (def.kind === "scale") {
-      setValue(src?.value ?? 0);
-    } else {
-      const v = src?.value ?? (def.kind === "water" ? null : last?.value) ?? (def.kind === "water" ? 250 : (STARTS[def.id] ?? null));
-      setValue(v === null ? 0 : round(toDisplay(v, def.dim, s), displayDecimals(def, s)));
-      setContext(src?.context ?? "");
-    }
+  const rows = useMemo(() => {
+    const own = data.settings.today_tiles.filter(canLog).slice(0, 5);
+    const list = own.length ? own : FIRST;
+    return extra && !list.includes(extra) ? [extra, ...list] : list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [metric, editing?.id]);
+  }, [data.settings.today_tiles, extra, macros]);
+  const rest = allMetrics(data).filter((m) => canLog(m.id) && !rows.includes(m.id));
+  const asNeeded = data.medications.filter((m) => isCurrent(m) && isAsNeededOn(m, todayISO()));
 
-  if (!metric || !def) return null;
-  const unit = unitLabel(def, s);
-  const cat = def.kind === "bp" ? bpCategory(sys, dia) : null;
+  const got = useMemo(() => understand(text, data, nowISO(), { waterElsewhere: macros }), [text, data, macros]);
+  // "headache" says nothing of how bad: that's asked, not guessed.
+  const unsure = got.found.find((f) => f.symptom && f.symptom.severity === null);
+  const typed = !!text.trim();
 
-  const sleepHours = (() => {
-    const w = new Date(momentAt(wakeDay, wake)).getTime();
-    let b = new Date(momentAt(wakeDay, bed)).getTime();
-    if (b >= w) b -= 86_400_000;
-    return (w - b) / 3_600_000;
-  })();
-  const bedISO = (() => {
-    const w = momentAt(wakeDay, wake);
-    const sameDay = momentAt(wakeDay, bed);
-    if (new Date(sameDay).getTime() < new Date(w).getTime()) return sameDay;
-    const prev = new Date(`${wakeDay}T12:00:00`);
-    prev.setDate(prev.getDate() - 1);
-    const pd = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}-${String(prev.getDate()).padStart(2, "0")}`;
-    return momentAt(pd, bed);
-  })();
-
-  const valid =
-    def.kind === "bp"
-      ? sys > dia
-      : def.kind === "sleep"
-        ? sleepHours > 0 && sleepHours <= 24
-        : def.kind === "scale"
-          ? value >= 1 && value <= 5
-          : Number.isFinite(value) && fromDisplay(value, def.dim, s) >= def.lo && fromDisplay(value, def.dim, s) <= def.hi;
-
-  const build = (): Omit<Reading, "id"> => {
-    const r = blankReading(metric, at);
-    r.note = note.trim();
-    if (def.kind === "bp") Object.assign(r, { sys, dia, pulse, arm: arm || null, position: position || null });
-    else if (def.kind === "sleep") Object.assign(r, { at: momentAt(wakeDay, wake), bed: bedISO, value: round(sleepHours, 2), quality });
-    else if (def.kind === "scale") r.value = value;
-    else {
-      r.value = round(fromDisplay(value, def.dim, s), 4);
-      if (metric === "glucose") r.context = context || null;
-    }
-    return r;
-  };
-
-  const save = (override?: Partial<Reading>) => {
-    const r = { ...build(), ...override };
+  const saveTyped = () => {
+    const now = nowISO();
+    const all = understand(text, data, now, { waterElsewhere: macros });
+    if (!all.found.length || all.rest.length || all.wrong.length || all.found.some((f) => f.symptom && f.symptom.severity === null)) return;
+    const readings = all.found.filter((f) => f.reading).map((f) => ({ ...(f.reading as NonNullable<typeof f.reading>), id: uid("r") }));
+    const symptoms = all.found.filter((f) => f.symptom).map((f) => ({ id: uid("s"), at: (f.symptom as { at: string }).at, name: (f.symptom as { name: string }).name, severity: f.symptom?.severity ?? 5, tags: [], note: "" }));
     item.update((d) => {
-      if (editing) {
-        const i = d.readings.findIndex((x) => x.id === editing.id);
-        if (i >= 0) d.readings.splice(i, 1);
-        insertReading(d, { ...r, id: editing.id });
-      } else insertReading(d, r);
+      for (const r of readings) insertReading(d, r);
+      for (const x of symptoms) if (!d.symptoms.some((y) => y.id === x.id)) d.symptoms.push(x);
+      if (symptoms.length) d.symptoms.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
     });
     onClose();
+    tell(`Saved: ${all.found.map((f) => f.said + (f.day ? `, ${ago(f.day, todayISO()).toLowerCase()}` : "")).join(". ")}`, () =>
+      item.update((d) => {
+        d.readings = d.readings.filter((x) => !readings.some((r) => r.id === x.id));
+        d.symptoms = d.symptoms.filter((x) => !symptoms.some((r) => r.id === x.id));
+      }),
+    );
   };
 
-  const todayWater = def.kind === "water" ? (dailySeries(rows, "water", "sum", todayISO(), todayISO())[0]?.v ?? 0) : 0;
-  const quick = s.water_unit === "oz" ? [8, 12, 16, 24] : [150, 250, 500, 750];
+  const feel = (name: string, severity: number) => {
+    const row: Symptom = { id: uid("s"), at: nowISO(), name, severity, tags: [], note: "" };
+    item.update((d) => {
+      if (d.symptoms.some((x) => x.id === row.id)) return;
+      d.symptoms.push({ ...row });
+      d.symptoms.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    });
+    onClose();
+    tell(`${name}, ${HOW_BAD.find((h) => h.severity === severity)?.words.toLowerCase()}`, () => item.update((d) => void (d.symptoms = d.symptoms.filter((x) => x.id !== row.id))));
+  };
+
+  const took = async (id: string) => {
+    const m = data.medications.find((x) => x.id === id);
+    if (m && (await takeOne(item, m, nowISO()))) onClose();
+  };
+
+  const line = (id: string) => {
+    const def = metricDef(data, id);
+    if (!def) return null;
+    const on = at === id && !typed;
+    return (
+      <div key={id} className="he-line">
+        <button type="button" aria-expanded={on} onClick={() => setAt(on ? null : id)}>
+          <def.icon aria-hidden />
+          <span>{def.label}</span>
+          <em>{lastOf(item, id)}</em>
+        </button>
+        <Grow open={on}>
+          <div className="px-0.5 pb-4 pt-1">
+            <Entry item={item} metric={id} onDone={onClose} />
+          </div>
+        </Grow>
+      </div>
+    );
+  };
 
   return (
-    <Sheet
-      open
-      onClose={onClose}
-      title={`${editing ? "Edit" : "Log"} ${def.label.toLowerCase()}`}
-      footer={
-        <>
-          {editing && (
-            <DeleteButton
-              onDelete={() => {
-                item.update((d) => {
-                  d.readings = d.readings.filter((x) => x.id !== editing.id);
-                });
-                onClose();
-              }}
-            />
-          )}
-          <ItemButton variant="primary" block disabled={!valid || !item.canEdit} onClick={() => save()}>
-            {editing ? "Save" : "Log it"}
-          </ItemButton>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        {def.kind === "bp" && (
-          <>
-            <div className="grid grid-cols-2 gap-3">
-              <Stepper label="Systolic" value={sys} onChange={setSys} min={40} max={320} />
-              <Stepper label="Diastolic" value={dia} onChange={setDia} min={20} max={220} />
-            </div>
-            <Stepper label="Pulse (optional)" value={pulse ?? 0} onChange={(v) => setPulse(v || null)} min={0} max={260} unit="bpm" />
-            <div className="flex items-center gap-2" aria-live="polite">
-              {cat && <Badge color={cat.color}>{cat.label}</Badge>}
-              {sys <= dia && <span className="text-xs text-[var(--danger)]">Systolic should be the higher number.</span>}
-            </div>
-            {cat?.id === "crisis" && (
-              <Callout tone="danger" title="This is in the hypertensive-crisis range">
-                {cat.advice}
-              </Callout>
-            )}
-            <Field label="Arm">
-              <Segmented
-                value={arm || "none"}
-                onChange={(v) => setArm(v === "none" ? "" : (v as "left" | "right"))}
-                options={[
-                  { value: "none", label: "—" },
-                  { value: "left", label: "Left" },
-                  { value: "right", label: "Right" },
-                ]}
-              />
-            </Field>
-            <Field label="Position">
-              <Segmented
-                value={position || "sitting"}
-                onChange={(v) => setPosition(v as "sitting")}
-                options={[
-                  { value: "sitting", label: "Sitting" },
-                  { value: "standing", label: "Standing" },
-                  { value: "lying", label: "Lying" },
-                ]}
-              />
-            </Field>
-          </>
-        )}
-
-        {def.kind === "sleep" && (
-          <>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Went to bed">
-                <TextInput type="time" value={bed} onChange={(e) => setBed(e.target.value || "23:00")} />
-              </Field>
-              <Field label="Woke up">
-                <TextInput type="time" value={wake} onChange={(e) => setWake(e.target.value || "07:00")} />
-              </Field>
-            </div>
-            <Field label="Woke on">
-              <TextInput type="date" value={wakeDay} max={todayISO()} onChange={(e) => e.target.value && setWakeDay(e.target.value)} />
-            </Field>
-            <p className="text-center text-2xl font-semibold tabular-nums text-[var(--text)]" aria-live="polite">
-              {sleepHours > 0 && sleepHours <= 24 ? fmtHours(sleepHours) : "Check the times"}
-            </p>
-            <Field label="How did you sleep?">
-              <ScalePicker label="Sleep quality" value={quality} onChange={setQuality} words={["Awful", "Poor", "Okay", "Good", "Great"]} />
-            </Field>
-          </>
-        )}
-
-        {def.kind === "scale" && (
-          <ScalePicker
-            label={def.label}
-            value={value || null}
-            onChange={(v) => {
-              setValue(v);
-              if (!editing && item.canEdit) save({ value: v });
-            }}
-          />
-        )}
-
-        {def.kind === "water" && (
-          <>
-            <p className="text-center text-sm text-[var(--text-muted)]">
-              Today so far: <span className="font-semibold tabular-nums text-[var(--text)]">{fmtMetric(def, todayWater, s)}</span>
-            </p>
-            {!editing && (
-              <div className="grid grid-cols-4 gap-2">
-                {quick.map((q) => (
-                  <ItemButton key={q} size="lg" onClick={() => save({ value: round(fromDisplay(q, "water", s), 2) })} disabled={!item.canEdit}>
-                    +{q}
-                  </ItemButton>
+    <div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (got.found.length && !unsure && !got.rest.length && !got.wrong.length) saveTyped();
+          else if (typed && !got.found.length && got.rest.length) onAsk(text);
+        }}
+      >
+        <TextInput value={text} onChange={(e) => setText(e.target.value)} aria-label="Type what to log" placeholder="Type 75.4, 128/82, slept 11 to 6:30" autoComplete="off" enterKeyHint="done" className="!h-12" />
+        <Grow open={typed}>
+          <div className="flex flex-col gap-2 pb-1 pt-3" aria-live="polite">
+            {got.found.length > 0 && (
+              <ul className="flex flex-col">
+                {got.found.map((f, i) => (
+                  <li key={i} className="flex min-h-9 items-center gap-2 text-[17px] font-semibold tabular-nums text-[var(--text)]">
+                    {f.said}
+                    {f.day && <span className="text-sm font-normal text-[var(--text-muted)]">{ago(f.day, todayISO())}</span>}
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
-            <Stepper label={`Amount (${unit})`} value={value} onChange={setValue} step={displayStep(def, s)} min={0} max={s.water_unit === "oz" ? 300 : 10000} />
-          </>
-        )}
-
-        {def.kind === "number" && (
-          <>
-            <Stepper
-              label={`${def.label}${unit ? ` (${unit})` : ""}`}
-              value={value}
-              onChange={setValue}
-              step={displayStep(def, s)}
-              min={def.custom ? -1e6 : Math.floor(toDisplay(def.lo, def.dim, s))}
-              max={def.custom ? 1e7 : Math.ceil(toDisplay(def.hi, def.dim, s))}
-              decimals={displayDecimals(def, s)}
-            />
-            {last && !editing && (
-              <p className="text-xs text-[var(--text-muted)]">
-                Last: <span className="tabular-nums">{fmtMetric(def, last.value, s)}</span> · {last.at.slice(0, 10)}
+            {unsure?.symptom && <HowBad onPick={(sev) => setText(howBadOf(text, unsure.symptom?.name ?? "", sev))} />}
+            {got.wrong.map((w) => (
+              <p key={w} className="text-sm text-[var(--danger-ink)]">
+                {w}
               </p>
+            ))}
+            {got.rest.length > 0 && <p className="text-sm text-[var(--text-muted)]">{got.found.length ? `Not understood: ${got.rest.join(", ")}` : "That isn't something I know by heart. Ask can read it."}</p>}
+            {got.found.length > 0 && !got.rest.length && !got.wrong.length && !unsure ? (
+              <Button type="submit" variant="primary" block>
+                Save
+              </Button>
+            ) : (
+              got.rest.length > 0 && (
+                <Button block onClick={() => onAsk(text)}>
+                  Give it to Ask
+                </Button>
+              )
             )}
-            {metric === "spo2" && Number.isFinite(value) && value > 0 && (
-              <div aria-live="polite">
-                {(() => {
-                  const b = spo2Band(value);
-                  return (
-                    <>
-                      <Badge color={b.color}>{b.label}</Badge>
-                      {b.advice && <p className="mt-1 text-xs text-[var(--text-muted)]">{b.advice}</p>}
-                    </>
-                  );
-                })()}
-              </div>
-            )}
-            {metric === "glucose" && (
-              <>
-                <Field label="When was it taken?">
-                  <div className="flex flex-wrap gap-2">
-                    {GLUCOSE_CONTEXTS.map((c) => (
-                      <Chip key={c.value} active={context === c.value} onClick={() => setContext(context === c.value ? "" : (c.value as GlucoseContext))}>
-                        {c.label}
-                      </Chip>
-                    ))}
-                  </div>
-                </Field>
-                {Number.isFinite(value) && value > 0 && (
-                  <div aria-live="polite">
-                    {(() => {
-                      const b = glucoseBand(fromDisplay(value, "glucose", s), context || null, s.glucose_unit);
-                      return (
-                        <>
-                          <Badge color={b.color}>{b.label}</Badge>
-                          {b.advice && <p className="mt-1 text-xs text-[var(--text-muted)]">{b.advice}</p>}
-                        </>
-                      );
-                    })()}
-                  </div>
-                )}
-              </>
-            )}
-          </>
-        )}
+          </div>
+        </Grow>
+      </form>
 
-        {def.kind !== "sleep" && def.kind !== "scale" && <WhenInput value={at} onChange={setAt} />}
-        {def.kind === "scale" && editing && <WhenInput value={at} onChange={setAt} />}
-        <Field label="Note (optional)">
-          <TextInput value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder={def.kind === "bp" ? "After coffee, stressed…" : "Anything worth remembering"} />
-        </Field>
+      <Grow open={!typed}>
+        <div className="pt-2">
+          {rows.map(line)}
+          <div className="he-line">
+            <button type="button" aria-expanded={at === FEEL} onClick={() => setAt(at === FEEL ? null : FEEL)}>
+              <Stethoscope aria-hidden />
+              <span>How I feel</span>
+              <em>Headache, pain</em>
+            </button>
+            <Grow open={at === FEEL}>
+              <Feel item={item} onPick={feel} onMore={onMore} />
+            </Grow>
+          </div>
+          <button type="button" className="he-more" aria-expanded={others} onClick={() => setOthers(!others)}>
+            Something else
+            <ChevronDown aria-hidden data-up={others || undefined} />
+          </button>
+          <Grow open={others}>
+            <div className="flex flex-wrap gap-2 pb-2 pt-1">
+              {asNeeded.map((m) => (
+                <Chip key={m.id} onClick={() => void took(m.id)}>
+                  Took {m.name}
+                </Chip>
+              ))}
+              {rest.map((m) => (
+                <Chip
+                  key={m.id}
+                  onClick={() => {
+                    setExtra(m.id);
+                    setAt(m.id);
+                    setOthers(false);
+                  }}
+                >
+                  {m.label}
+                </Chip>
+              ))}
+              {data.settings.cycle_tracking && <Chip onClick={onPeriod}>Period</Chip>}
+            </div>
+          </Grow>
+        </div>
+      </Grow>
+    </div>
+  );
+}
+
+/** "headache, 75.4" and a 6: "headache 6/10, 75.4". */
+function howBadOf(text: string, name: string, severity: number): string {
+  const i = text.toLowerCase().indexOf(name.toLowerCase());
+  const end = i < 0 ? text.trimEnd().length : i + name.length;
+  return `${text.slice(0, end)} ${severity}/10${text.slice(end)}`;
+}
+
+function HowBad({ onPick }: { onPick: (severity: number) => void }) {
+  return (
+    <div role="group" aria-label="How bad?">
+      <p className="mb-2 text-sm text-[var(--text-muted)]">How bad?</p>
+      <div className="flex flex-wrap gap-2">
+        {HOW_BAD.map((h) => (
+          <Chip key={h.words} onClick={() => onPick(h.severity)}>
+            {h.words}
+          </Chip>
+        ))}
       </div>
-    </Sheet>
+    </div>
+  );
+}
+
+function Feel({ item, onPick, onMore }: { item: Item; onPick: (name: string, severity: number) => void; onMore: (name: string) => void }) {
+  const [name, setName] = useState("");
+  const [other, setOther] = useState(false);
+  // What they had before first, the newest of them in front.
+  const names = useMemo(() => {
+    const out: string[] = [];
+    const add = (n: string) => !out.some((x) => x.toLowerCase() === n.toLowerCase()) && out.push(n);
+    for (let i = item.data.symptoms.length - 1; i >= 0 && out.length < 6; i--) add(item.data.symptoms[i].name);
+    for (const n of COMMON_FEELINGS) if (out.length < 7) add(n);
+    return out;
+  }, [item.data.symptoms]);
+  return (
+    <div className="pb-4 pt-1">
+      <div className="flex flex-wrap gap-2">
+        {names.map((n) => (
+          <Chip key={n} active={!other && name === n} onClick={() => (setOther(false), setName(name === n && !other ? "" : n))}>
+            {n}
+          </Chip>
+        ))}
+        <Chip active={other} onClick={() => (setOther(!other), setName(""))}>
+          Something else
+        </Chip>
+      </div>
+      {other && <TextInput autoFocus className="mt-3" aria-label="What is it?" placeholder="What is it?" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />}
+      <Grow open={!!name.trim()}>
+        <div className="pt-4">
+          <HowBad onPick={(sev) => onPick(name.trim(), sev)} />
+          <button type="button" className="he-quiet !mx-0 !px-0" onClick={() => onMore(name.trim())}>
+            Write more about it
+          </button>
+        </div>
+      </Grow>
+    </div>
   );
 }
