@@ -38,6 +38,7 @@
 @keyframes set-found { 0%, 60% { background-color: var(--active); } 100% { background-color: transparent; } }
 [data-found] { animation: set-found 1.8s var(--ease-out); }
 [data-found]:not(.ui-row) > .ui-row { animation: set-found 1.8s var(--ease-out); }
+@media (max-width: 767px) { .set-tight > select.ui-field { width: 142px; padding-left: 10px; } }
 @media (max-width: 767px), (pointer: coarse) { .set-more { min-height: 44px; } }
 /* One line to begin with, more by pulling. */
 textarea.ui-field.set-one { min-height: 36px; }

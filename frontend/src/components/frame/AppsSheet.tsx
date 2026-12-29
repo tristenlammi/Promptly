@@ -11,7 +11,7 @@ import { useAllApps, useNavApps } from "@/items/navApps";
 
 import { AppFace, dockLabel, shortName, type DockIcons } from "./dockParts";
 import { useFrame } from "./dockState";
-import { MeMenu, MyFace, useInviteCount } from "./MeMenu";
+import { MeMenu, MyFace } from "./MeMenu";
 import { NewsRow } from "./News";
 import { Rise } from "./Rise";
 
@@ -41,7 +41,6 @@ function Inside({ close }: { close: () => void }) {
     close();
     show("inbox");
   };
-  const invites = useInviteCount();
   const [me, setMe] = useState(false);
   const [face, setFace] = useState<HTMLButtonElement | null>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -105,7 +104,7 @@ function Inside({ close }: { close: () => void }) {
             }}
           />
           {phone && (
-            <button ref={setFace} type="button" onClick={() => setMe((o) => !o)} aria-label={invites ? `You, ${invites} invites` : "You"} aria-haspopup="menu" aria-expanded={me} className="ui-ib">
+            <button ref={setFace} type="button" onClick={() => setMe((o) => !o)} aria-label="You" aria-haspopup="menu" aria-expanded={me} className="ui-ib">
               <MyFace size={28} />
             </button>
           )}

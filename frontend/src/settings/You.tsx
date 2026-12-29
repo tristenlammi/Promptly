@@ -92,15 +92,15 @@ export function You() {
         </Row>
         <Row at="colour" title="Your colour" detail="Behind your initials, and your cursor in things you share." under>
           <div role="radiogroup" aria-label="Your colour" className="flex flex-wrap items-center gap-1">
-            {[["", "Automatic"] as [string, string], ...SWATCHES].map(([c, name]) => {
-              const on = (user?.avatar_color ?? "") === c;
+            {SWATCHES.map(([c, name]) => {
+              const on = (user?.avatar_color || auto).toUpperCase() === c;
               return (
-                <button key={name} type="button" role="radio" aria-checked={on} aria-label={name} title={name} disabled={busy} onClick={() => colour(c || null)} className="grid h-10 w-10 place-items-center rounded-full">
+                <button key={name} type="button" role="radio" aria-checked={on} aria-label={name} title={name} disabled={busy} onClick={() => colour(c === auto ? null : c)} className="grid h-10 w-10 place-items-center rounded-full">
                   <span
                     className={cn("grid h-7 w-7 place-items-center rounded-full transition-shadow", on && "shadow-[0_0_0_2px_var(--card),0_0_0_4px_var(--highlight)]")}
-                    style={{ background: c || auto }}
+                    style={{ background: c }}
                   >
-                    {on ? <Check className="h-4 w-4 text-white" /> : !c && <span className="text-[length:var(--t-small)] font-semibold text-white">A</span>}
+                    {on && <Check className="h-4 w-4 text-white" />}
                   </span>
                 </button>
               );

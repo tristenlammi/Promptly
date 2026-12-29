@@ -1,4 +1,4 @@
-import { AlertTriangle, AppWindow, Bell, Cake, PhoneMissed, Server, SlidersHorizontal, SquareTerminal, type LucideIcon } from "lucide-react";
+import { AlertTriangle, AppWindow, Bell, Cake, PhoneMissed, Server, Settings, SquareTerminal, type LucideIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import type { BellLine } from "@/api/bell";
@@ -87,13 +87,13 @@ export function NewsDialog({ open, onClose }: { open: boolean; onClose: () => vo
           <Button
             variant="ghost"
             className="mr-auto"
-            leftIcon={<SlidersHorizontal className="h-4 w-4" />}
+            leftIcon={<Settings className="h-4 w-4" />}
             onClick={() => {
               onClose();
               navigate("/settings/notifications");
             }}
           >
-            What tells you
+            Settings
           </Button>
           {(data?.unread ?? 0) > 0 && <Button onClick={() => void readAll()}>Mark all as read</Button>}
         </>

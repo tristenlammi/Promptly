@@ -24,7 +24,7 @@ import { useToday } from "@/pages/TodayPage";
 import { hasAndroidCallsApp } from "@/rtc/voice/androidApp";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
-import { AppWindow, SquareTerminal, type LucideIcon } from "lucide-react";
+import { AppWindow, Phone, SquareTerminal, type LucideIcon } from "lucide-react";
 
 import { More, Row, Rows, Switch } from "./parts";
 
@@ -39,18 +39,19 @@ interface Kind {
   app: string;
   name: string;
   detail?: ReactNode;
+  icon?: LucideIcon;
   /** Ringing without a sound makes no sense. */
   loud?: boolean;
 }
 
 /** Who may tell you something, as you know them. */
 const KINDS: Kind[] = [
-  { id: "room_message", app: "rooms", name: "Messages", detail: "A room can be quieter, in the room itself" },
-  { id: "call", app: "rooms", name: "Calls", loud: true },
+  { id: "room_message", app: "rooms", name: "Messages", detail: "Each room can be quieter, in Rooms" },
+  { id: "call", app: "rooms", name: "Calls", icon: Phone, loud: true },
   { id: "calendar", app: "calendar", name: "Calendar" },
   { id: "item_reminder", app: "tasks", name: "Reminders", detail: "Tasks, habits, medicine, birthdays" },
-  { id: "mail", app: "mail", name: "Mail", detail: "A mailbox can be left out, in Mail" },
-  { id: "porch", app: "porch", name: "Porch", detail: "Which news, you choose in Porch" },
+  { id: "mail", app: "mail", name: "Mail", detail: "You choose the mailboxes in Mail" },
+  { id: "porch", app: "porch", name: "Porch", detail: "You choose which news in Porch" },
   { id: "projects", app: "projects", name: "Projects on your computer", detail: "Only the name of the project and whether it needs you, is done or went wrong. No code, no file names." },
   { id: "sent_tab", app: "browser", name: "Pages you send to your phone" },
   { id: "task_complete", app: "automations", name: "AI tasks" },
@@ -94,7 +95,7 @@ export function Notifications() {
       className="set-tight"
       title={k.name}
       detail={k.detail}
-      leading={<Mark icon={OWN_ICON[k.app] ?? appIcon(k.app)} colour={APP_COLOURS[k.app] ?? "var(--tile-2)"} size={26} />}
+      leading={<Mark icon={k.icon ?? OWN_ICON[k.app] ?? appIcon(k.app)} colour={APP_COLOURS[k.app] ?? "var(--tile-2)"} size={26} />}
     >
       <Select aria-label={k.name} value={prefs!.ways[k.id] ?? "sound"} onChange={(e) => void save({ ways: { [k.id]: e.target.value as NotificationWay } })}>
         {(Object.keys(SAYS) as NotificationWay[])

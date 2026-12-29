@@ -14,7 +14,7 @@ import { chooseTheme } from "@/theme/choose";
 
 import { useFrame } from "./dockState";
 
-/** Workspaces you were asked to join: a dot on your face until you answer. */
+/** Workspaces you were asked to join (they are in the bell too). */
 export function useInviteCount(): number {
   return useWorkspaceInvites().data?.length ?? 0;
 }

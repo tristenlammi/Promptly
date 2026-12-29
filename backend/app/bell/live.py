@@ -64,6 +64,13 @@ def _actor(u: User | None) -> dict[str, Any] | None:
     return {"id": str(u.id), "username": u.username, "avatar_url": u.avatar_url, "avatar_color": u.avatar_color}
 
 
+def _porch_actor(p: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Porch says the same in its own words."""
+    if not p:
+        return None
+    return {"id": str(p.get("id") or ""), "username": p.get("username") or "Someone", "avatar_url": p.get("avatar_url"), "avatar_color": p.get("avatar_color") or p.get("color")}
+
+
 # ------------------------------------------------------------------ Rooms
 
 
@@ -196,14 +203,14 @@ async def porch(db: AsyncSession, user: User) -> list[Line]:
         by = g.get("invited_by") or {}
         out.append({
             "key": f"porch:invite:{g['id']}", "app": "porch", "kind": "invite", "title": g["name"], "body": f"{by.get('username') or 'Someone'} invited you to this group",
-            "url": "/porch/groups", "at": asked.get(uuid.UUID(str(g["id"]))), "actor": by or None, "rank": 30,
+            "url": "/porch/groups", "at": asked.get(uuid.UUID(str(g["id"]))), "actor": _porch_actor(by), "rank": 30,
             "do": [["porch_join", str(g["id"])], ["porch_decline", str(g["id"])]],
         })
     for t in got["tag_requests"]:
         by = t.get("by") or {}
         out.append({
             "key": f"porch:tag:{t['id']}", "app": "porch", "kind": "tag", "title": f"{by.get('username') or 'Someone'} tagged you in a photo", "body": "Show it on the photo?",
-            "url": "/porch/activity", "at": t["created_at"], "actor": by or None, "rank": 60, "do": [["porch_tag_yes", str(t["id"])], ["porch_tag_no", str(t["id"])]],
+            "url": "/porch/activity", "at": t["created_at"], "actor": _porch_actor(by), "rank": 60, "do": [["porch_tag_yes", str(t["id"])], ["porch_tag_no", str(t["id"])]],
         })
     for i in got["items"]:
         if not i["unseen"] or modes.get(i["kind"]) == "off":
@@ -218,7 +225,7 @@ async def porch(db: AsyncSession, user: User) -> list[Line]:
             body = i.get("text") or ""
         out.append({
             "key": f"porch:{i['id']}", "app": "porch", "kind": i["kind"], "title": title, "body": body, "url": f"/porch/p/{post['id']}" if post else "/porch/activity",
-            "at": i["at"], "actor": i["actors"][0] if i["actors"] else None, "place": f"porch:{post['id']}" if post else None,
+            "at": i["at"], "actor": _porch_actor(i["actors"][0]) if i["actors"] else None, "place": f"porch:{post['id']}" if post else None,
         })
     return out
 

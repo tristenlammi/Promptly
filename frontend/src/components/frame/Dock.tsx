@@ -21,7 +21,7 @@ import { AppFace, dockLabel, isLow, isTight, PlainFace, shortName, type DockIcon
 import { DOCK_ROOM, useDockRoom, useFrame, type DockMode } from "./dockState";
 import { rootOf } from "./grow";
 import { LivePill, useLiveCards } from "./live/LiveCards";
-import { MeMenu, MyFace, useInviteCount } from "./MeMenu";
+import { MeMenu, MyFace } from "./MeMenu";
 
 /** What is at the bottom right now. */
 export function useDockMode(): DockMode {
@@ -124,7 +124,6 @@ export function Dock() {
   const cards = useLiveCards();
   const news = useBellCount();
   useBellLive();
-  const invites = useInviteCount();
   const ids = useMemo(() => apps.map((a) => a.id), [apps]);
   const badges = useNavBadges(ids);
   const { width, low } = useWindow();
@@ -315,8 +314,8 @@ export function Dock() {
           {named && <span className="dk-name">All apps</span>}
         </button>
         {!phone && (
-          <button ref={setFace} type="button" onClick={() => setMe((o) => !o)} aria-label={invites ? `You, ${invites} ${invites === 1 ? "invite" : "invites"}` : "You"} title={named ? undefined : "You"} aria-haspopup="menu" aria-expanded={me} className="dk">
-            <PlainFace n={invites}>
+          <button ref={setFace} type="button" onClick={() => setMe((o) => !o)} aria-label="You" title={named ? undefined : "You"} aria-haspopup="menu" aria-expanded={me} className="dk">
+            <PlainFace>
               <MyFace size={30} />
             </PlainFace>
             {named && <span className="dk-name">You</span>}
