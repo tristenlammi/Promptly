@@ -47,6 +47,15 @@ def _known(key: str) -> str | None:
     return None
 
 
+def known(key: str) -> bool:
+    """A merchant that's nearly always a bill or a subscription."""
+    return _known(key) is not None
+
+
+# The bank's own names for things that are bills, whatever kind they go under here.
+BANK_BILLS = {"rent-and-mortgage", "utilities", "internet", "mobile-phone", "home-insurance-and-rates", "tv-and-music", "apps-games-and-software"}
+
+
 def _cluster(charges: list[dict]) -> list[list[dict]]:
     """Charges (oldest first) → amount clusters (±25% of the cluster's latest)."""
     clusters: list[list[dict]] = []
@@ -167,13 +176,19 @@ def _evaluate(key: str, cl: list[dict], merchant_total: int, cats: dict, today: 
     last_t = cl[-1]["t"]
     cid = last_t.get("category_id")
     known = _known(key)
-    utilityish = (cid in RECURRING_CATEGORIES) or known == "bill"
+    utilityish = (cid in RECURRING_CATEGORIES) or known == "bill" or last_t.get("bank_category") in BANK_BILLS
     habit = cid in HABIT_CATEGORIES and not known
     variable = False
     if shape == "variable":
         if not (utilityish and len(cl) >= 4 and fit >= 0.9):
             return None
         variable = True
+    if shape == "step" and not known and not utilityish:
+        # A shop they don't know as a bill: two amounts in a row is chance
+        # (a chemist), a price rise is steady before and after.
+        n = step["index"] if step else 0
+        if n < 3 or len(cl) - n < 2 or fit < 0.9 or abs(step["to"] - step["from"]) > 0.4 * step["from"]:  # type: ignore[index]
+            return None
     if habit:
         # A weekly shop or a daily coffee is a habit, not a subscription.
         if shape != "exact" or len(cl) < 0.6 * merchant_total:
@@ -251,12 +266,21 @@ def merge(data: dict, today: date) -> dict:
             f["remind"] = bool(data.get("settings", {}).get("bill_reminders", True))
             f["user_status"] = None
         else:
+            if prev.get("source") == "manual":
+                # Their own bill, now seen at the bank: it stays theirs.
+                keep = {"source": "manual", "name": prev["name"], "renamed": True, "kind": prev.get("kind", "bill"), "since": prev.get("since"),
+                        "due_day": prev.get("due_day"), "user_status": prev.get("user_status") or "confirmed", "merchant": prev.get("merchant") or f["merchant"]}
+                prev.update(keep)
             f["id"] = prev["id"]
+            for k in ("due_day", "since", "same_as"):
+                f[k] = prev.get(k)
+            if prev.get("source") == "manual":
+                f["source"], f["kind"], f["renamed"] = "manual", prev["kind"], True
             f["remind"] = prev.get("remind", True)
             f["user_status"] = prev.get("user_status")
             f["cancelled_on"] = prev.get("cancelled_on")
-            if prev.get("name") and prev.get("name") != f["name"] and prev.get("renamed"):
-                f["name"] = prev["name"]
+            if prev.get("name") and prev.get("renamed"):
+                f["name"], f["renamed"] = prev["name"], True
             if f["price_change"] is None and prev.get("price_change"):
                 f["price_change"] = prev["price_change"]
             if prev.get("category_id") and not f.get("category_id"):
@@ -275,13 +299,22 @@ def merge(data: dict, today: date) -> dict:
         if s.get("source") == "manual":
             nd = s.get("next_due")
             if nd:
-                d = logic.parse_day(nd)
-                while d < today:
-                    d = logic.next_due_from(d, s.get("cadence", "monthly"))
-                s["next_due"] = d.isoformat()
+                from app.items.kinds.budget.money import bill_days
+
+                if logic.parse_day(nd) < today:
+                    ahead = bill_days(s, today, today + timedelta(days=370))
+                    s["next_due"] = ahead[0].isoformat() if ahead else nd
             out.append(s)
         elif s.get("user_status") in ("confirmed", "cancelled", "ignored"):
             out.append(s)
+    # A found one with no answer yet that looks like a bill they typed in
+    # ("Ray White" for the same as Rent): ask it that way.
+    mine = [s for s in out if s.get("source") == "manual" and s.get("user_status") not in ("ignored", "cancelled") and not s.get("transaction_ids")]
+    for s in out:
+        if s.get("source") == "manual" or s.get("user_status"):
+            continue
+        same = next((m for m in mine if m["cadence"] == s["cadence"] and abs(m["amount_cents"] - s["amount_cents"]) <= 0.1 * m["amount_cents"]), None)
+        s["same_as"] = same["id"] if same else None
     data["subscriptions"] = out[:300]
     return {"found": len(found), "new": new_count, "price_changes": alerts}
 
@@ -291,4 +324,7 @@ def effective_status(s: dict) -> str:
 
 
 def is_live(s: dict) -> bool:
-    return effective_status(s) in ("active", "confirmed")
+    """Counts as a bill: one they added or said yes to (``money``)."""
+    from app.items.kinds.budget.money import counts_as_bill
+
+    return counts_as_bill(s)

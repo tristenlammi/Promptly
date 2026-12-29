@@ -453,7 +453,7 @@ async def meals(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
 
 
 async def budget(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
-    """The budget month: what's left, the bills coming up and what ran over."""
+    """What's free to spend until payday, and the bills coming up."""
     from app.today.hub import budget_section
 
     own = await _own(db, user, "budget")

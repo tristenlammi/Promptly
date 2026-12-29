@@ -230,39 +230,23 @@ async def meals_in(db: AsyncSession, user: User, start: date, end: date) -> list
 
 async def bills_in(db: AsyncSession, user: User, start: date, end: date) -> list[dict]:
     """Bills and subscriptions (from Budget) falling due in [start, end):
-    each live one's next due day, rolled on by its cadence."""
+    the ones they said yes to, a paid one on the day it was paid."""
     from app.items import service
-    from app.items.kinds.budget import logic, subscriptions
+    from app.items.kinds.budget import logic
+    from app.items.kinds.budget.glance import bills_between
 
-    out: list[dict] = []
-    for row, doc in await service.list_items(db, user, "budget", archives=False):
-        data = doc.data or {}
-        cur = (data.get("settings") or {}).get("currency", "AUD")
-        for s in data.get("subscriptions", []):
-            if not s.get("next_due") or not subscriptions.is_live(s):
-                continue
-            cadence = s.get("cadence") or "monthly"
-            try:
-                d = logic.parse_day(s["next_due"])
-            except ValueError:
-                continue
-            for _ in range(800):  # far behind the range: catch up (bounded)
-                if d >= start:
-                    break
-                d = logic.next_due_from(d, cadence)
-            n = 0
-            while d < end and n < 60:
-                out.append({
-                    "file_id": str(row.id), "id": s.get("id"), "day": d.isoformat(), "name": s.get("name") or "Bill",
-                    "kind": s.get("kind") or "subscription", "cadence": cadence,
-                    "amount": ("about " if s.get("variable") else "") + logic.fmt(int(s.get("amount_cents") or 0), cur),
-                })
-                d = logic.next_due_from(d, cadence)
-                n += 1
-            if len(out) >= MAX_EXTRA:
-                break
-    out.sort(key=lambda x: (x["day"], x["name"]))
-    return out[:MAX_EXTRA]
+    found = await service.primary_file(db, user, "budget")
+    if found is None:
+        return []
+    row, doc = found
+    cur = (doc.data.get("settings") or {}).get("currency", "AUD")
+    return [
+        {
+            "file_id": str(row.id), "id": x["id"], "day": x["day"].isoformat(), "name": x["name"], "kind": x["kind"], "cadence": x["cadence"],
+            "amount": ("about " if x["variable"] else "") + logic.fmt(x["cents"], cur),
+        }
+        for x in bills_between(doc.data, start, end)[:MAX_EXTRA]
+    ]
 
 
 async def trips_in(db: AsyncSession, user: User, start: date, end: date) -> list[dict]:

@@ -31,6 +31,7 @@ HOLDABLE: dict[str, str] = {
     "change_item": "Change an app file",
     "my_tasks": "Change your tasks",
     "my_habits": "Change your habits",
+    "my_money": "Add to your budget",
     "save_recipe": "Save a recipe",
     "post_to_room": "Send a message in Rooms",
     "tell_person": "Send a message in Rooms",
@@ -210,6 +211,10 @@ def question(name: str, args: dict[str, Any]) -> str:
         from app.chat.tools.habits import question as about_habits
 
         return about_habits(args)
+    if name == "my_money":
+        from app.chat.tools.money import question as about_money
+
+        return about_money(args)
     if name == "fetch_url":
         url = str(args.get("url") or "").strip()
         try:

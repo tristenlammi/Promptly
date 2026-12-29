@@ -805,7 +805,7 @@ class TalkSession:
         await self._start_model(turn)
 
     async def _instant(self, turn: UserTurn) -> bool:
-        """A timer, an alarm or the weather, worked out from the words
+        """A timer, an alarm, the weather or what's free to spend, worked out from the words
         (``instant.py``). False when it isn't plainly one of those."""
         try:
             got = await instant.answer(self.user, turn.text, caps=list(self.hello.caps), tz=self.hello.tz, away=self.in_car, clock=self.clock)
@@ -814,6 +814,9 @@ class TalkSession:
             return False
         if got is None:
             return False
+        if got.private and self.locked:
+            await self._need_unlock(turn)
+            return True
         await self._set_state("thinking")
         if got.action is not None:
             await self._device_action(got.action)

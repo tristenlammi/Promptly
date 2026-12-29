@@ -149,6 +149,7 @@ export function useTripHandle(file: ItemHandle<TripFile>, tripId: string | null)
       connected: file.connected,
       update: (fn) => file.update((d) => onTrip(d, tripId, fn)),
       runAction: (name, args = {}) => file.runAction(name, { ...args, trip: tripId }),
+      saveNow: file.saveNow,
       undo: file.undo,
       canUndo: file.canUndo,
       accept: () => undefined,
