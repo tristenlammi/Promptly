@@ -84,6 +84,8 @@ from app.rooms.models import (  # noqa: F401
 )
 from app.mail.models import (  # noqa: F401
     MailAccount,
+    MailDraft,
+    MailDraftFile,
     MailFolder,
     MailInvite,
     MailLabel,
@@ -91,6 +93,7 @@ from app.mail.models import (  # noqa: F401
     MailOp,
     MailOutbox,
     MailRule,
+    MailSender,
     MailSnooze,
     MailThreadLabel,
 )

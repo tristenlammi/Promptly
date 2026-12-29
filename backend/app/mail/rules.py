@@ -12,7 +12,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import MailAccount, MailFolder, MailLabel, MailMessage, MailOp, MailRule, MailThreadLabel
+from .models import MailAccount, MailFolder, MailLabel, MailMessage, MailOp, MailRule, MailSender, MailThreadLabel
 
 # What a label never shows, and what a rule never looks at.
 HIDDEN_FROM_LABELS = {"trash", "spam", "drafts"}
@@ -186,3 +186,20 @@ async def apply_to_new(db: AsyncSession, account_id: uuid.UUID, folder: MailFold
             if m.message_id and target is not None:
                 move(db, {folder.id: folder}, [m], target)
     return quiet
+
+
+async def put_away_stopped(db: AsyncSession, user_id: uuid.UUID, folder: MailFolder, messages: list[MailMessage]) -> set[uuid.UUID]:
+    """You pressed "Stop these", and they still send. Straight to the Archive, unread.
+    Only newsletters: a receipt from the same address is something you'd want to see."""
+    news = [m for m in messages if m.kind == "news" and m.message_id]
+    if not news:
+        return set()
+    stopped = set((await db.execute(
+        select(MailSender.addr).where(MailSender.user_id == user_id, MailSender.stopped_at.is_not(None), MailSender.addr.in_({m.from_addr.lower() for m in news}))
+    )).scalars())
+    leaving = [m for m in news if m.from_addr.lower() in stopped]
+    target = await archive_folder(db, folder.account_id)
+    if not leaving or target is None:
+        return set()
+    move(db, {folder.id: folder}, leaving, target)
+    return {m.id for m in leaving}

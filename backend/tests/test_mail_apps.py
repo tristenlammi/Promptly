@@ -176,7 +176,7 @@ async def test_today_and_ctrl_k_show_your_mail_only(client, db):  # noqa: F811
     u, other = await mk_user(db, "owner"), await mk_user(db, "other")
     account = await mk_account(db, u)
     m = await mk_message(db, account, subject="Quarterly numbers")
-    m.needs_reply, m.summary = True, "Wants the numbers"
+    m.needs_reply, m.waiting, m.summary = True, True, "Wants the numbers"
     await db.commit()
     from app.mail.apps import quick_search, today_section
 

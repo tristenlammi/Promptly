@@ -150,7 +150,7 @@ async def test_a_failed_send_shows_and_can_be_retried_or_dismissed_only_by_you(c
     db.add(item)
     await db.commit()
     shown = (await client.get("/api/mail/overview", headers=H(u))).json()["failed"]
-    assert shown == [{"id": str(item.id), "subject": "Hello there", "error": "Couldn't send this message."}]
+    assert shown == [{"id": str(item.id), "subject": "Hello there", "error": "Couldn't send this message.", "draft_id": None}]
     assert (await client.post(f"/api/mail/send/{item.id}/retry", headers=H(other))).status_code == 404
     assert (await client.post(f"/api/mail/send/{item.id}/dismiss", headers=H(other))).status_code == 404
     assert (await client.post(f"/api/mail/send/{item.id}/retry", headers=H(u))).status_code == 204
@@ -245,7 +245,11 @@ async def test_it_comes_back_unread_with_a_nudge(client, db, monkeypatch):  # no
     assert await worker.wake_snoozed() == 1
     row = (await _rows(db, account))[0]
     assert row.seen is False
-    assert told and "Back from snooze" in told[0]["title"] and told[0]["category"] == "mail"
+    assert told and "Back from Later" in told[0]["title"] and [b["title"] for b in told[0]["extra"]["actions"]] == ["Done", "Later", "Reply"] and told[0]["category"] == "mail"
+    # It stays marked as back, first in the list, until you've looked at it.
+    shown = (await client.get("/api/mail/inbox", headers=H(u))).json()["new"]
+    assert [(t["key"], t["back"]) for t in shown] == [(m.thread_key, True)]
+    await client.post(f"/api/mail/threads/{account.id}/{m.thread_key}/action", json={"action": "read"}, headers=H(u))
     assert await db.scalar(select(MailSnooze.account_id).limit(1).execution_options(populate_existing=True)) is None
 
 
@@ -323,7 +327,7 @@ async def test_you_can_say_no_reply_is_needed(client, db, fake_model):  # noqa: 
     u = await mk_user(db, "owner")
     account = await mk_account(db, u)
     m = await mk_message(db, account)
-    m.needs_reply = True
+    m.needs_reply = m.waiting = True
     await db.commit()
     assert (await client.post(f"/api/mail/threads/{account.id}/{m.thread_key}/action", json={"action": "no_reply"}, headers=H(u))).status_code == 204
     assert (await client.get("/api/mail/threads?needs_reply=true", headers=H(u))).json()["threads"] == []
@@ -440,13 +444,13 @@ async def test_new_mail_notifies_but_a_first_sync_and_filed_mail_dont(client, db
     assert told[0]["category"] == "mail" and told[0]["inbox"] is False and str(account.id) in told[0]["url"]
 
     told.clear()
-    account.notify = False
+    account.notify_about = "none"
     await db.commit()
     _deliver("alice@mailtest.example", subject="Quiet")
     await _sync(account)
     assert told == []
 
-    account.notify = True
+    account.notify_about = "people"
     await db.commit()
     label = (await client.post("/api/mail/labels", json={"name": "Filed"}, headers=H(u))).json()["id"]
     await client.post("/api/mail/rules", json={"kind": "subject", "value": "file me", "label_id": label}, headers=H(u))
@@ -621,12 +625,12 @@ async def test_an_email_not_gone_yet_shows_with_your_own_undo_time(client, db): 
     shown = (await client.get("/api/mail/overview", headers=H(u))).json()["outgoing"]
     assert [(o["id"], o["subject"], o["to"], o["status"], o["can_undo"], o["error"]) for o in shown] == [(sent.json()["id"], "Hello there", ["a@example.com"], "waiting", True, "")]
     assert (await client.get("/api/mail/overview", headers=H(other))).json()["outgoing"] == []
-    # Tried once and it didn't go: still shown, saying so, and past undoing.
+    # Tried once and it didn't go: still shown, saying so, and it can still be stopped.
     item = await db.get(MailOutbox, uuid.UUID(sent.json()["id"]))
     item.attempts, item.error = 1, "Couldn't send this. It'll be tried again."
     await db.commit()
     again = (await client.get("/api/mail/overview", headers=H(u))).json()["outgoing"][0]
-    assert again["can_undo"] is False and again["error"] == "Couldn't send this. It'll be tried again."
+    assert again["can_undo"] is True and again["error"] == "Couldn't send this. It'll be tried again."
 
 
 def test_a_failed_send_says_why_without_the_servers_words():

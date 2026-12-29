@@ -3,11 +3,11 @@ server stay in step.
 
 The second half needs a real IMAP/SMTP server, so it only runs when
 ``MAIL_TEST_HOST`` points at a throwaway GreenMail (with its certificate trusted
-through ``SSL_CERT_FILE``) that has an ``alice`` and a ``bob``."""
+through ``SSL_CERT_FILE``) that has an ``alice`` and a ``bob``. Without one, they use
+the pretend server in ``pretend_mail.py``."""
 from __future__ import annotations
 
 import asyncio
-import os
 import smtplib
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -21,7 +21,9 @@ from app.auth.utils import create_access_token, encrypt_secret
 from app.mail import imap, worker
 from app.mail.models import MailAccount, MailFolder, MailMessage, MailOp, MailOutbox
 
-HOST = os.environ.get("MAIL_TEST_HOST", "")
+from . import pretend_mail
+
+HOST = pretend_mail.host_for_tests()
 live = pytest.mark.skipif(not HOST, reason="needs a throwaway mail server (MAIL_TEST_HOST)")
 PASSWORD = "testpass"
 
@@ -90,7 +92,7 @@ async def test_no_way_into_someone_elses_mailbox(client, db):
     m = await mk_message(db, account)
     h = H(other)
 
-    assert (await client.get("/api/mail/overview", headers=h)).json() == {"accounts": [], "folders": [], "labels": [], "sorting": False, "needs_reply": 0, "failed": [], "outgoing": []}
+    assert (await client.get("/api/mail/overview", headers=h)).json() == {"accounts": [], "folders": [], "labels": [], "sorting": False, "needs_reply": 0, "owed": 0, "later": 0, "drafts": 0, "failed": [], "outgoing": []}
     assert (await client.get("/api/mail/threads", headers=h)).json()["threads"] == []
     assert (await client.get(f"/api/mail/threads?account={account.id}", headers=h)).json()["threads"] == []
     assert (await client.get("/api/mail/threads?q=Private", headers=h)).json()["threads"] == []
@@ -181,7 +183,7 @@ async def test_undo_within_the_window(client, db):
     account = await mk_account(db, u)
     r = await client.post("/api/mail/send", json={"account_id": str(account.id), "to": ["a@example.com"], "text": "x"}, headers=H(u))
     item_id = r.json()["id"]
-    assert (await client.delete(f"/api/mail/send/{item_id}", headers=H(u))).json() == {"undone": True}
+    assert (await client.delete(f"/api/mail/send/{item_id}", headers=H(u))).json() == {"undone": True, "draft_id": None}
     assert await db.get(MailOutbox, uuid.UUID(item_id)) is None
 
 
@@ -511,7 +513,7 @@ async def test_the_list_names_what_is_attached_in_one_query(client, db):
     counted: list[str] = []
 
     def count(_conn, _cursor, statement, *_rest):
-        if "attachments <> '[]'::jsonb ORDER BY" in statement:
+        if "attachments" in statement and "FROM mail_messages" in statement:
             counted.append(statement)
 
     event.listen(engine.sync_engine, "before_cursor_execute", count)
@@ -520,9 +522,9 @@ async def test_the_list_names_what_is_attached_in_one_query(client, db):
     finally:
         event.remove(engine.sync_engine, "before_cursor_execute", count)
     assert r.status_code == 200, r.text
-    # Ten conversations with files on the page, one query for their names, and it never asks for an email's words.
+    # Ten conversations with files on the page, one query for their names. The only words it asks for are the start of a receipt.
     assert len(counted) == 1
-    assert "body_" not in counted[0]
+    assert "body_html" not in counted[0] and counted[0].count("body_text") == 1 and "WHEN kind = 'receipt' THEN left(body_text" in counted[0]
     rows = {t["subject"]: t for t in r.json()["threads"]}
     quote = rows["Re: Quote"]
     assert [(f["name"], f["part"], f["message_id"]) for f in quote["files"]] == [
@@ -590,10 +592,10 @@ async def test_the_layout_is_yours_and_follows_you(client, db):
     u, other = await mk_user(db, "wide"), await mk_user(db, "narrow")
     assert (await client.get("/api/mail/settings", headers=H(u))).json()["layout"] == "split"
     r = await client.put("/api/mail/settings/layout", json={"layout": "full"}, headers=H(u))
-    assert r.status_code == 200 and r.json() == {"sorting": None, "layout": "full", "undo_seconds": 10, "reply_in": "inline", "newest": "top"}
+    assert r.status_code == 200 and r.json() == {"sorting": None, "layout": "full", "undo_seconds": 10, "reply_in": "inline", "newest": "top", "swipe": "later", "asked": False}
     assert (await client.get("/api/mail/settings", headers=H(u))).json()["layout"] == "full"
     assert (await client.get("/api/mail/settings", headers=H(other))).json()["layout"] == "split"
     assert (await client.put("/api/mail/settings/layout", json={"layout": "tiny"}, headers=H(u))).status_code == 422
     assert (await client.put("/api/mail/settings/layout", json={"layout": "full"})).status_code == 401
     # Turning AI sorting off doesn't touch it.
-    assert (await client.put("/api/mail/settings", json={}, headers=H(u))).json() == {"sorting": None, "layout": "full", "undo_seconds": 10, "reply_in": "inline", "newest": "top"}
+    assert (await client.put("/api/mail/settings", json={}, headers=H(u))).json() == {"sorting": None, "layout": "full", "undo_seconds": 10, "reply_in": "inline", "newest": "top", "swipe": "later", "asked": True}

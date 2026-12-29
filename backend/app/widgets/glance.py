@@ -282,7 +282,8 @@ async def health(db: AsyncSession, user: User, sec: dict[str, Any], today: date)
 
 
 async def mail(db: AsyncSession, user: User, sec: dict[str, Any]) -> dict[str, Any] | None:
-    from app.mail.router import _NOT_SNOOZED_M, _my_account_ids
+    from app.mail.lists import not_put_elsewhere
+    from app.mail.router import _my_account_ids
 
     accounts = await _my_account_ids(db, user)
     if not accounts:
@@ -293,7 +294,7 @@ async def mail(db: AsyncSession, user: User, sec: dict[str, Any]) -> dict[str, A
             text(
                 "SELECT * FROM (SELECT DISTINCT ON (m.account_id, m.thread_key) m.account_id, m.thread_key, m.from_name, m.from_addr, m.subject, m.sent_at "
                 "FROM mail_messages m JOIN mail_folders f ON f.id = m.folder_id "
-                f"WHERE m.account_id = ANY(:accounts) AND f.role = 'inbox' AND NOT m.seen AND {_NOT_SNOOZED_M} "
+                f"WHERE m.account_id = ANY(:accounts) AND f.role = 'inbox' AND NOT m.seen AND (m.kind IS NULL OR m.kind IN ('person', 'other')) AND {not_put_elsewhere('m')} "
                 "ORDER BY m.account_id, m.thread_key, m.sent_at DESC) t ORDER BY t.sent_at DESC LIMIT 8"
             ),
             {"accounts": accounts},

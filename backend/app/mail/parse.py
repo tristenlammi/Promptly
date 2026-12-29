@@ -151,6 +151,11 @@ class Parsed:
     snippet: str = ""
     attachments: list[dict[str, Any]] = field(default_factory=list)
     unsubscribe: str = ""
+    # One press is enough to leave the list (RFC 8058), a program sent it to many, a
+    # program sent it at all (an out-of-office reply, a system message).
+    unsubscribe_post: bool = False
+    bulk: bool = False
+    automatic: bool = False
     reply_to: str = ""
     invite: dict[str, Any] | None = None
 
@@ -305,6 +310,22 @@ def message_id_of(raw_headers: bytes) -> str:
     return _clean_header(msg.get("Message-ID"))[:500]
 
 
+_AWAY = re.compile(r"^(automatic reply|auto(matic)?[- ]?(reply|response)|out of (the )?office|abwesenheit|afwezig|absence|respuesta autom)", re.IGNORECASE)
+
+
+def _by_a_program(msg: EmailMessage, found: Parsed) -> tuple[bool, bool]:
+    """(to many, automatic). A list people write to each other on (a street's or a
+    club's) says where to post: that's people, however it's delivered."""
+    def said(name: str) -> str:
+        return _clean_header(msg.get(name)).lower()
+
+    precedence = said("Precedence")
+    to_talk_on = "mailto:" in said("List-Post")
+    bulk = bool(found.unsubscribe or said("List-Id") or precedence in ("bulk", "list", "junk")) and not to_talk_on
+    automatic = said("Auto-Submitted") not in ("", "no") or bool(said("X-Autoreply") or said("X-Autorespond")) or precedence == "auto_reply" or bool(_AWAY.match(found.subject))
+    return bulk, automatic
+
+
 def parse(raw: bytes) -> Parsed:
     # Here rather than at the top, so the cleaning child (clean.py) starts quickly.
     from . import invites
@@ -320,6 +341,8 @@ def parse(raw: bytes) -> Parsed:
         out.from_name, out.from_addr = senders[0]["name"], senders[0]["addr"]
     out.to, out.cc = _people(msg, "To"), _people(msg, "Cc")
     out.unsubscribe = _clean_header(msg.get("List-Unsubscribe"))[:1000]
+    out.unsubscribe_post = "one-click" in _clean_header(msg.get("List-Unsubscribe-Post")).lower()
+    out.bulk, out.automatic = _by_a_program(msg, out)
     answer_to = _people(msg, "Reply-To")
     out.reply_to = answer_to[0]["addr"][:320] if answer_to else ""
     try:
