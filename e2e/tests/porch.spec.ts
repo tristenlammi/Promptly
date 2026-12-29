@@ -73,7 +73,7 @@ test("a private group: invite, accept, posts in the feed live — and invisible 
   const invite = bob.locator("#porch-scroll").getByText(new RegExp(`invited you to.*${name}`));
   await expect(invite).toBeVisible();
   // The badge is on Activity (WP-P1.5), counting the invite.
-  await expect(bob.getByRole("link", { name: /Activity\s*\d+ new/ })).toBeVisible();
+  await expect(bob.getByRole("tab", { name: /Activity, \d+/ })).toBeVisible();
   await bob.locator(`#porch-scroll [data-invite="${gid}"]`).getByRole("button", { name: "Join", exact: true }).click();
   await expect(bob.getByText(`You're in ${name}. Its posts are in your feed.`)).toBeVisible();
 
@@ -125,7 +125,7 @@ test("a private group: invite, accept, posts in the feed live — and invisible 
   // Tidy: Alice deletes the group.
   await alice.goto(`/porch/g/${gid}`);
   await alice.getByRole("button", { name: "More", exact: true }).click();
-  await alice.getByRole("button", { name: "Delete group" }).click();
+  await alice.getByRole("menuitem", { name: "Delete group" }).click();
   await alice.getByRole("button", { name: "Delete group" }).last().click();
   await expect(alice.getByText(`${name} was deleted.`)).toBeVisible();
 });
@@ -161,7 +161,7 @@ test("a public group: found, joined in one tap, its older posts there at once", 
   // Leave it again (and Alice tidies up).
   await dana.goto(`/porch/g/${gid}`);
   await dana.getByRole("button", { name: "More", exact: true }).click();
-  await dana.getByRole("button", { name: "Leave group" }).click();
+  await dana.getByRole("menuitem", { name: "Leave group" }).click();
   await dana.getByRole("button", { name: "Leave group" }).last().click();
   await expect(dana).toHaveURL(/\/porch\/groups$/);
   expect((await api(alice, aAuth).get(`/groups/${gid}`)).ok()).toBe(true);
