@@ -1,16 +1,20 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertTriangle, Cake, CalendarClock, CalendarDays, Check, ClipboardList, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Hash, Link2, ListChecks, ListTodo, Loader2, Mail, MessageCircle, Moon, Navigation, Pill, Plane, Plus, Receipt, Snowflake, Sparkles, StickyNote, Stethoscope, Sun, Volume2, Wallet, Workflow, X, type LucideIcon } from "lucide-react";
+import { Cake, CalendarClock, CalendarDays, Check, ClipboardList, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Hash, Link2, ListChecks, ListTodo, Loader2, Mail, MessageCircle, Moon, Navigation, Pill, Plane, Plus, Receipt, Snowflake, Sparkles, StickyNote, Stethoscope, Sun, Volume2, Wallet, Workflow, X, type LucideIcon } from "lucide-react";
 
-import type { TodayAttention, TodayBooking, TodayComing, TodayData, TodayDose, TodayScheduleItem, TodayTask, TodayWeather } from "@/api/today";
+import type { TodayBooking, TodayComing, TodayData, TodayDose, TodayScheduleItem, TodayTask, TodayWeather } from "@/api/today";
+import type { BellLine } from "@/api/bell";
 import { workspacesApi } from "@/api/workspaces";
 import { timeLabel } from "@/calendar/dates";
+import { useFrame, useInFrame } from "@/components/frame/dockState";
+import { BellFace } from "@/components/frame/News";
 import { Button } from "@/components/shared/Button";
 import { CheckCircle } from "@/components/shared/CheckRow";
 import { IconButton } from "@/components/shared/IconButton";
 import { Mark } from "@/components/shared/Mark";
 import { ProgressBar, ProgressRing } from "@/components/shared/Progress";
 import { Tile } from "@/components/shared/Tile";
+import { useBellActions } from "@/hooks/useBell";
 import { itemsApi } from "@/items/api";
 import { tileHeight } from "@/items/kinds/habits/fit";
 import { HabitTile, toGo } from "@/items/kinds/habits/Strip";
@@ -885,33 +889,45 @@ function DiscoverTile({ apps }: { apps: TodayData["discover"] }) {
 
 const ATTENTION_ICON: Record<string, LucideIcon> = { med: Pill, task: ListTodo, appointment: Stethoscope, bill: Receipt, budget: Wallet, person: Cake, message: MessageCircle, automation: Workflow, leave: Navigation, arriving: Navigation, trip: Plane, mail: Mail };
 
-/** What needs you now, most pressing first. */
-function AttentionTile({ items, room }: { items: TodayAttention[]; room: Room }) {
-  const navigate = useNavigate();
-  const go = (a: TodayAttention) => {
-    const here = a.anchor && document.getElementById(`today-${a.anchor}`);
-    if (!here) return navigate(a.url);
-    here.scrollIntoView({ behavior: "smooth", block: "center" });
-    here.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true });
-  };
+/** What needs you now, most pressing first: the lines of the bell that wait for
+ *  something, with what can be done right here. */
+function AttentionTile({ items, room }: { items: BellLine[]; room: Room }) {
+  const { open, press, callBack } = useBellActions();
+  const inFrame = useInFrame();
+  const all = useFrame((s) => s.show);
   const { shown, more } = cut(items, room, 46);
   return (
     <Tile title="Needs you" aside={items.length > 1 ? items.length : undefined}>
       <Lines two={room.w > 1} label="Needs you">
-        {shown.map((a, i) => {
-          const Icon = ATTENTION_ICON[a.kind] ?? AlertTriangle;
+        {shown.map((a) => {
+          const Icon = ATTENTION_ICON[a.kind] as LucideIcon | undefined;
+          const button = a.call ? { do: "", title: "Call back" } : a.buttons[0];
           return (
-            <button key={`${a.kind}-${i}`} type="button" onClick={() => go(a)} className="tl w-[calc(100%+16px)]">
-              <Icon aria-hidden className={a.level === "danger" ? "!text-[var(--danger)]" : a.level === "warn" ? "!text-[var(--accent)]" : undefined} />
-              <span className="tl-words">
-                <span className="font-medium">{a.title}</span>
-                {a.detail && <span className="tl-second">{a.detail}</span>}
-              </span>
-            </button>
+            <div key={a.id} className="flex min-w-0 items-center gap-1.5">
+              <button type="button" onClick={() => open(a)} className="tl min-w-0 flex-1">
+                {Icon && !a.actor ? <Icon aria-hidden className={a.level === "danger" ? "!text-[var(--danger)]" : a.level === "warn" ? "!text-[var(--accent)]" : undefined} /> : <BellFace line={a} size={22} />}
+                <span className="tl-words">
+                  <span className="font-medium">{a.title}</span>
+                  {a.body && <span className="tl-second">{a.body}</span>}
+                </span>
+              </button>
+              {button && (
+                <Button size="sm" aria-label={`${button.title}: ${a.title}`} onClick={() => void (a.call ? callBack(a) : press(a, button.do))}>
+                  {button.title}
+                </Button>
+              )}
+            </div>
           );
         })}
       </Lines>
-      {more > 0 && <p className="tl-more">and {more} more</p>}
+      {more > 0 &&
+        (inFrame ? (
+          <button type="button" className="tl-more hover:text-[var(--text)]" onClick={() => all("inbox")}>
+            and {more} more
+          </button>
+        ) : (
+          <p className="tl-more">and {more} more</p>
+        ))}
     </Tile>
   );
 }
@@ -955,14 +971,14 @@ function healthRows(h: Has<"health">) {
   return rows(52 + line + (mood ? 62 : numbers * 30) + (h.appointments.length ? 50 : 0));
 }
 
-/** The tiles there is something to say on, by their key. */
-export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean): Record<string, Def | undefined> {
+/** The tiles there is something to say on, by their key. ``attention``: what
+ *  needs them, from the bell (``useBell``), without what the brief says. */
+export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean, attention: BellLine[] = []): Record<string, Def | undefined> {
   const s = data.sections;
   const agenda = agendaOf(data, !hidden.has("events"));
   const calendar = s.events || data.schedule.items.length > 0 || data.schedule.all_day.length > 0;
   const rest = calendar && !hidden.has("events") ? agenda.rest : data.coming;
   const bookings = data.bookings ?? [];
-  const attention = data.attention.filter((a) => !a.said);
   const glance = glanceOf(s, (k) => hidden.has(k));
   const today = Math.min(agenda.left.length, 5);
   const calendarPx = (data.schedule.all_day.length ? 32 : 0) + (today ? today * 46 : 30) + (agenda.next.length ? 28 + agenda.next.length * 46 : 0);

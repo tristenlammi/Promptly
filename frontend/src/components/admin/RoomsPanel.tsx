@@ -1,5 +1,5 @@
 /**
- * Admin → Rooms: the server-wide settings for Rooms, in one place.
+ * Settings, This Promptly, Rooms: the server-wide settings for Rooms, in one place.
  *
  * Cards: GIF search (the library, its key, how strict), link previews,
  * custom emoji limits, then pointers to Rooms settings that live elsewhere
@@ -19,9 +19,7 @@
  * Rooms works for everyone.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Clapperboard, HardDrive, Link2, MessagesSquare, PhoneCall, SmilePlus } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { useState } from "react";
 
 import { ROOMS_ADMIN_KEY, roomsAdminApi, type RoomsAdmin, type RoomsKind as Kind, type RoomsValue as Value } from "@/api/roomsAdmin";
 import type { GifProvider, GifSearchConfig } from "@/api/rooms";
@@ -29,13 +27,17 @@ import { GifLibraryError, LIBRARY_NAMES, searchGifs } from "@/rooms/gifs";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
-import { SettingsCard } from "./SettingsCard";
+import { Button } from "@/components/shared/Button";
+import { Callout } from "@/components/shared/Callout";
+import { TextInput } from "@/components/shared/Field";
+import { Go, More, Pick, Row, Rows, Switch, Words } from "@/settings/parts";
+import { numberOf } from "@/settings/server/form";
 
 const KEY = ROOMS_ADMIN_KEY;
 
 // ------------------------------------------------------------------ rows
 
-interface Row {
+interface RowDef {
   /** The key in ``SETTINGS`` (backend/app/rooms/settings.py). */
   key: string;
   /** Which card it sits on (an id from ``CARDS``). */
@@ -50,137 +52,91 @@ interface Row {
 
 /** The cards that are drawn from ``ROWS``, in order. (GIF search has its own
  *  card below: it has a key to enter and a test button.) */
-const CARDS: { id: string; title: string; icon: ReactNode; intro?: string }[] = [
+const CARDS: { id: string; title: string; intro?: string }[] = [
   {
     id: "links",
     title: "Link previews",
-    icon: <Link2 className="h-4 w-4" />,
     intro:
-      "When someone sends a link, this server fetches the page once and shows its name, a line about it and a small picture. People's devices never contact the site unless they tap the link. The site sees this server's address, not who sent the link.",
+      "This server looks at the page once, so the site doesn't see who sent it or who reads it.",
   },
   {
     id: "emoji",
-    title: "Custom emoji",
-    icon: <SmilePlus className="h-4 w-4" />,
-    intro: "Each space's owner and admins can add their own emoji (Space settings → Emoji). These limits apply to every space.",
+    title: "Own emoji",
+    intro: "Each space adds its own. These limits are for every space.",
   },
   // Rows with ``card: "messages"`` appear here: voice messages, polls, read
   // receipts and the like. The card is hidden while it has no rows.
-  { id: "messages", title: "Messages", icon: <MessagesSquare className="h-4 w-4" /> },
+  { id: "messages", title: "Messages" },
 ];
 
-const ROWS: Row[] = [
-  { key: "link_previews", card: "links", label: "Show a preview for links", help: "Off: links are just links. Previews already shown stay until their message is edited." },
+const ROWS: RowDef[] = [
+  { key: "link_previews", card: "links", label: "Show a picture and name for links", help: "Off, a link is only a link." },
   { key: "emoji_max_per_space", card: "emoji", label: "Most emoji a space can have", unit: "emoji" },
   { key: "emoji_max_kb", card: "emoji", label: "Largest emoji file", unit: "KB" },
   {
     key: "read_receipts",
     card: "messages",
-    label: "Show Sent, Delivered and Seen in conversations",
-    help: "Off: nobody on this server sees whether their message was delivered or read. Space rooms never show this.",
+    label: "Sent, delivered and seen",
+    help: "In conversations. Rooms in a space never show it.",
   },
   {
     key: "default_notify",
     card: "messages",
-    label: "Notifications in a space someone has just joined",
+    label: "Notifications in a new space",
     choiceLabels: { all: "Every message", mentions: "Only when they're mentioned", none: "Nothing" },
-    help: "Where each person starts. They can change it for themselves, and spaces they're already in stay as they are.",
+    help: "Where each person starts. They can change it.",
   },
-  { key: "voice_messages", card: "messages", label: "Voice messages", help: "Off: the microphone button is hidden and none can be sent. Ones already sent still play." },
+  { key: "voice_messages", card: "messages", label: "Voice messages", help: "Off, none can be sent. Those already sent still play." },
   { key: "voice_max_seconds", card: "messages", label: "Longest voice message", unit: "seconds" },
   {
     key: "voice_transcripts",
     card: "messages",
-    label: "Write out what a voice message says",
+    label: "Write out voice messages",
     choiceLabels: {
-      local: "Only with this server's own speech-to-text",
-      cloud: "Also with a cloud speech-to-text service",
+      local: "Only on this server",
+      cloud: "Also by a cloud service",
       off: "Never",
     },
-    help: "The words appear under the recording and can be searched. With this server's own speech-to-text, recordings never leave it. If you allow a cloud service, every voice message is sent to that company to be written out. Nothing is written out if no speech-to-text is set up.",
+    help: "The words stand under the recording. With a cloud service, every voice message is sent to that company.",
   },
-  { key: "polls", card: "messages", label: "Polls", help: "Off: nobody can ask a new poll. Polls already asked can still be voted on." },
+  { key: "polls", card: "messages", label: "Polls", help: "Off, nobody can ask a new one." },
   // ── Add new rows here (see the note at the top of this file). ──
 ];
 
-const input =
-  "rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-sm text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
-const btn =
-  "inline-flex h-9 items-center justify-center rounded-lg px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50";
-
 type Save = (settings: Record<string, Value>) => void;
 
-function SettingRow({ row, kind, value, save, busy }: { row: Row; kind: Kind | undefined; value: Value | undefined; save: Save; busy: boolean }) {
-  const id = useId();
-  const [draft, setDraft] = useState<string | null>(null);
+function SettingRow({ row, kind, value, save, busy }: { row: RowDef; kind: Kind | undefined; value: Value | undefined; save: Save; busy: boolean }) {
   if (!kind || value === undefined) return null; // an older server: it doesn't know this setting yet
-  if (kind.kind === "bool") {
+  const at = `rooms-${row.key.replace(/_/g, "-")}`;
+  const own = { at, title: row.label, detail: row.help, disabled: busy };
+  if (kind.kind === "bool") return <Switch {...own} checked={value === true} onChange={(on) => save({ [row.key]: on })} />;
+  if (kind.kind === "choice")
     return (
-      <label className="flex items-start gap-2 text-sm text-[var(--text)]">
-        <input type="checkbox" className="mt-0.5" checked={value === true} disabled={busy} onChange={(e) => save({ [row.key]: e.target.checked })} />
-        <span>
-          {row.label}
-          {row.help && <span className="block text-xs text-[var(--text-muted)]">{row.help}</span>}
-        </span>
-      </label>
+      <Pick {...own} value={String(value)} onChange={(v) => save({ [row.key]: v })}>
+        {(kind.choices ?? []).map((c) => (
+          <option key={c} value={c}>
+            {row.choiceLabels?.[c] ?? c}
+          </option>
+        ))}
+      </Pick>
     );
-  }
-  if (kind.kind === "choice") {
-    return (
-      <div className="flex flex-col gap-1">
-        <label htmlFor={id} className="text-sm text-[var(--text)]">
-          {row.label}
-        </label>
-        <select id={id} className={`${input} w-fit`} value={String(value)} disabled={busy} onChange={(e) => save({ [row.key]: e.target.value })}>
-          {(kind.choices ?? []).map((c) => (
-            <option key={c} value={c}>
-              {row.choiceLabels?.[c] ?? c}
-            </option>
-          ))}
-        </select>
-        {row.help && <p className="text-xs text-[var(--text-muted)]">{row.help}</p>}
-      </div>
-    );
-  }
-  const commit = () => {
-    if (draft === null) return;
-    const n = Number(draft);
-    setDraft(null);
-    if (!Number.isInteger(n) || n === value) return;
-    if ((kind.min !== undefined && n < kind.min) || (kind.max !== undefined && n > kind.max)) {
-      toast.error(`${row.label}: a whole number from ${kind.min} to ${kind.max}.`);
-      return;
-    }
-    save({ [row.key]: n });
-  };
+  const [min, max] = [kind.min ?? 0, kind.max ?? Infinity];
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm text-[var(--text)]">
-        {row.label}
-      </label>
-      <div className="flex items-center gap-2">
-        <input
-          id={id}
-          type="number"
-          inputMode="numeric"
-          className={`${input} w-28`}
-          min={kind.min}
-          max={kind.max}
-          value={draft ?? String(value)}
-          disabled={busy}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          }}
-        />
-        {row.unit && <span className="text-sm text-[var(--text-muted)]">{row.unit}</span>}
-        <span className="text-xs text-[var(--text-muted)]">
-          {kind.min} to {kind.max}
-        </span>
-      </div>
-      {row.help && <p className="text-xs text-[var(--text-muted)]">{row.help}</p>}
-    </div>
+    <Words
+      {...own}
+      title={row.unit ? `${row.label} (${row.unit})` : row.label}
+      detail={row.help ?? `From ${min} to ${max}`}
+      inputMode="numeric"
+      value={String(value)}
+      onSave={(v) => {
+        const n = numberOf(v, { min, max });
+        if (n == null) {
+          toast.error(`${row.label}: a whole number from ${min} to ${max}.`);
+          return false;
+        }
+        save({ [row.key]: n });
+      }}
+    />
   );
 }
 
@@ -200,18 +156,20 @@ export function RoomsPanel() {
   });
   if (isError) {
     return (
-      <p className="text-sm text-[var(--text-muted)]">
-        Couldn't load the Rooms settings.{" "}
-        <button type="button" className="font-medium text-[var(--accent-text,var(--accent))] hover:underline" onClick={() => void refetch()}>
-          Try again
-        </button>
-      </p>
+      <Callout>
+        <span className="flex items-center justify-between gap-3">
+          Couldn't load these settings.
+          <Button size="sm" onClick={() => void refetch()}>
+            Try again
+          </Button>
+        </span>
+      </Callout>
     );
   }
   if (!data) return null;
   const save: Save = (settings) => patch.mutate({ settings });
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-7">
       <GifCard data={data} save={save} saveKey={(gif_key) =>
           // A first key with search still off: turn it on too, or saving the key appears to do nothing.
           patch.mutateAsync(gif_key && data.settings.gif_search !== true ? { gif_key, settings: { gif_search: true } } : { gif_key })
@@ -220,17 +178,11 @@ export function RoomsPanel() {
         const rows = ROWS.filter((r) => r.card === card.id && data.kinds[r.key]);
         if (rows.length === 0) return null;
         return (
-          <SettingsCard key={card.id} title={card.title} icon={card.icon}>
-            <div className="flex flex-col gap-4">
-              {card.intro && <p className="text-xs text-[var(--text-muted)]">{card.intro}</p>}
-              {rows.map((r) => (
-                <SettingRow key={r.key} row={r} kind={data.kinds[r.key]} value={data.settings[r.key]} save={save} busy={patch.isPending} />
-              ))}
-              {card.id === "emoji" && (
-                <p className="text-xs text-[var(--text-muted)]">An emoji can be up to {data.facts.emoji_max_edge} pixels on a side. PNG, JPEG, GIF and WebP only; location details are stripped.</p>
-              )}
-            </div>
-          </SettingsCard>
+          <Rows key={card.id} title={card.title} hint={card.intro}>
+            {rows.map((r) => (
+              <SettingRow key={r.key} row={r} kind={data.kinds[r.key]} value={data.settings[r.key]} save={save} busy={patch.isPending} />
+            ))}
+          </Rows>
         );
       })}
       <ElsewhereCard facts={data.facts} />
@@ -247,7 +199,6 @@ const RATING_LABELS: Record<string, string> = {
 };
 
 function GifCard({ data, save, saveKey, busy }: { data: RoomsAdmin; save: Save; saveKey: (key: string) => Promise<unknown>; busy: boolean }) {
-  const keyId = useId();
   const [key, setKey] = useState("");
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
@@ -284,146 +235,94 @@ function GifCard({ data, save, saveKey, busy }: { data: RoomsAdmin; save: Save; 
   };
 
   return (
-    <SettingsCard
-      title="GIF search"
-      icon={<Clapperboard className="h-4 w-4" />}
-      headerExtra={
-        data.gif_key_set && on ? (
-          <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
-            <CheckCircle2 className="h-3.5 w-3.5" /> On
-          </span>
-        ) : undefined
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <p className="text-xs text-[var(--text-muted)]">
-          People can always send their own GIFs and keep favourites; that needs nothing here and stays on this server. This adds a search of a GIF library to the picker in Rooms.
-        </p>
-        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs leading-relaxed text-[var(--text-muted)]">
-          <b className="text-[var(--text)]">What turning this on shares.</b> GIPHY and KLIPY both require searches and GIFs to go straight from each person's device to them: an app may
-          not pass them through its own server or keep copies. So with this on, the library sees the internet address of anyone who opens the GIF search or views a library GIF in a
-          conversation, and the words they search for. It is not told who they are or this server's address. The key below is given to signed-in people's browsers so they can search.
-          Leave this off if that isn't acceptable; saved and uploaded GIFs work either way.
-        </div>
-
-        <label className="flex items-start gap-2 text-sm text-[var(--text)]">
-          <input type="checkbox" className="mt-0.5" checked={on} disabled={busy} onChange={(e) => save({ gif_search: e.target.checked })} />
-          <span>
-            Let people search a GIF library
-            <span className="block text-xs text-[var(--text-muted)]">
-              {on && data.gif_key_set
-                ? `On: the GIF picker in Rooms has a ${name} tab.`
-                : on
-                  ? "On, but there's no key yet, so the picker shows saved GIFs only."
-                  : "Off: the picker shows each person's saved GIFs only."}
-            </span>
-          </span>
-        </label>
-
-        <div className="flex flex-wrap gap-x-6 gap-y-3">
-          <div className="flex flex-col gap-1">
-            <span className="text-sm text-[var(--text)]">Library</span>
-            <select className={`${input} w-fit`} value={provider} disabled={busy} onChange={(e) => save({ gif_provider: e.target.value })}>
-              <option value="giphy">GIPHY</option>
-              <option value="klipy">KLIPY</option>
-            </select>
-          </div>
-          <div className="flex flex-col gap-1">
-            <span className="text-sm text-[var(--text)]">How strict</span>
-            <select className={`${input} w-fit`} value={String(data.settings.gif_rating)} disabled={busy} onChange={(e) => save({ gif_rating: e.target.value })}>
-              {(data.kinds.gif_rating?.choices ?? ["family", "teen", "all"]).map((c) => (
-                <option key={c} value={c}>
-                  {RATING_LABELS[c] ?? c}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <p className="-mt-2 text-xs text-[var(--text-muted)]">
-          {provider === "giphy"
-            ? "GIPHY: make a free key at developers.giphy.com. A new key allows 100 searches an hour for the whole server; GIPHY reviews requests for more and may charge."
-            : "KLIPY: make a free key in the partner panel at klipy.com. A test key allows 100 searches an hour; KLIPY lifts the limit when you ask for production access."}{" "}
-          Changing the library means entering that library's key.
-        </p>
-
-        <div className="flex flex-col gap-1">
-          <label htmlFor={keyId} className="text-sm text-[var(--text)]">
-            {name} key
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              id={keyId}
-              type="password"
-              autoComplete="off"
-              className={`${input} min-w-0 flex-1 basis-56`}
-              value={key}
-              placeholder={data.gif_key_set ? "A key is stored. Type a new one to replace it." : "Paste the key here"}
-              onChange={(e) => {
-                setKey(e.target.value);
-                setResult(null);
-              }}
-            />
-            <button type="button" className={`${btn} border border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]`} disabled={!typed || testing} onClick={() => void test()}>
-              {testing ? "Testing…" : "Test"}
-            </button>
-            <button type="button" className={`${btn} bg-[var(--accent-strong)] text-white hover:opacity-90`} disabled={!typed || busy} onClick={() => void store(typed)}>
-              Save key
-            </button>
-            {data.gif_key_set && (
-              <button type="button" className={`${btn} text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]`} disabled={busy} onClick={() => void store("")}>
-                Remove key
-              </button>
-            )}
-          </div>
-          <p className="text-xs text-[var(--text-muted)]">
-            {data.gif_key_set ? "A key is stored (encrypted). It's never shown here again." : "No key stored."} Test tries the key you've typed from this browser, before you save it.
-          </p>
-          {result && <p className={`text-xs ${result.ok ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>{result.message}</p>}
-        </div>
-      </div>
-    </SettingsCard>
+    <Rows title="GIFs" hint="People can always send their own. This adds a library to search in.">
+      <Switch
+        at="rooms-gif-search"
+        title="Search a GIF library"
+        detail={on && data.gif_key_set ? `On, with ${name}.` : on ? "On, but it needs a key first." : "Off, people see only the GIFs they saved."}
+        checked={on}
+        disabled={busy}
+        onChange={(v) => save({ gif_search: v })}
+      />
+      <Row title="What the library sees" detail="Phones and computers ask it directly: that is the library's rule. So it sees the internet address of whoever searches or looks at one of its GIFs, and the words. Not who they are, and not this server." />
+      <Pick
+        at="rooms-gif-library"
+        title="Library"
+        detail={
+          provider === "giphy"
+            ? "A free key from developers.giphy.com allows 100 searches an hour. GIPHY may charge for more."
+            : "A free key from klipy.com allows 100 searches an hour. KLIPY lifts that when you ask."
+        }
+        value={provider}
+        disabled={busy}
+        onChange={(v) => save({ gif_provider: v })}
+      >
+        <option value="giphy">GIPHY</option>
+        <option value="klipy">KLIPY</option>
+      </Pick>
+      <Pick at="rooms-gif-rating" title="For whom" value={String(data.settings.gif_rating)} disabled={busy} onChange={(v) => save({ gif_rating: v })}>
+        {(data.kinds.gif_rating?.choices ?? ["family", "teen", "all"]).map((c) => (
+          <option key={c} value={c}>
+            {RATING_LABELS[c] ?? c}
+          </option>
+        ))}
+      </Pick>
+      <Row at="rooms-gif-key" title={`${name} key`} detail={result?.message ?? (data.gif_key_set ? "Kept, and never shown again. Another library needs another key." : "People's browsers get it, to search with.")} under>
+        <span className="flex w-full flex-wrap items-center gap-2">
+          <TextInput
+            type="password"
+            autoComplete="off"
+            aria-label={`${name} key`}
+            className="min-w-0 flex-1 basis-48"
+            value={key}
+            placeholder={data.gif_key_set ? "Type to put another in its place" : "Paste it here"}
+            onChange={(e) => {
+              setKey(e.target.value);
+              setResult(null);
+            }}
+          />
+          <Button size="sm" loading={testing} disabled={!typed} onClick={() => void test()}>
+            Test
+          </Button>
+          <Button size="sm" variant="primary" disabled={!typed || busy} onClick={() => void store(typed)}>
+            Save
+          </Button>
+          {data.gif_key_set && !typed && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void store("")}>
+              Remove
+            </Button>
+          )}
+        </span>
+      </Row>
+    </Rows>
   );
 }
 
-// ------------------------------------------------------------------ settings that live elsewhere
-
+/** Rooms settings that live on another page, and what is fixed. */
 function ElsewhereCard({ facts }: { facts: RoomsAdmin["facts"] }) {
-  const link = "font-medium text-[var(--accent-text,var(--accent))] hover:underline";
+  const fixed: [string, string][] = [
+    ["Largest file in a message", `${facts.attachment_max_mb} MB`],
+    ["Files in one message", String(facts.attachments_per_message)],
+    ["GIFs one person can save", String(facts.saved_gifs_per_person)],
+    ["Largest emoji", `${facts.emoji_max_edge} pixels on a side`],
+    ["Who can make a space", "Anybody here"],
+    ["Messages are kept", "Until someone deletes them"],
+  ];
   return (
-    <SettingsCard title="Also for Rooms" icon={<MessagesSquare className="h-4 w-4" />}>
-      <ul className="flex flex-col gap-3 text-sm text-[var(--text)]">
-        <li className="flex items-start gap-2.5">
-          <PhoneCall className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
-          <span>
-            <Link to="/admin?tab=calls" className={link}>
-              Calls
-            </Link>
-            <span className="block text-xs text-[var(--text-muted)]">Voice channels and calls: turning them on, who can use them, how many people at once, and checking they work from outside.</span>
-          </span>
-        </li>
-        <li className="flex items-start gap-2.5">
-          <HardDrive className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
-          <span>
-            <Link to="/admin?tab=storage" className={link}>
-              Storage
-            </Link>
-            <span className="block text-xs text-[var(--text-muted)]">Disk space. Files sent in Rooms are kept with the room, not in anyone's Files.</span>
-          </span>
-        </li>
-      </ul>
-      <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t border-[var(--border)] pt-3 text-xs text-[var(--text-muted)]">
-        <dt>Largest file in a message</dt>
-        <dd className="text-[var(--text)]">{facts.attachment_max_mb} MB</dd>
-        <dt>Files per message</dt>
-        <dd className="text-[var(--text)]">{facts.attachments_per_message}</dd>
-        <dt>Saved GIFs per person</dt>
-        <dd className="text-[var(--text)]">{facts.saved_gifs_per_person}</dd>
-        <dt>Who can make a space</dt>
-        <dd className="text-[var(--text)]">Anyone on this server</dd>
-        <dt>How long messages are kept</dt>
-        <dd className="text-[var(--text)]">Until someone deletes them</dd>
-      </dl>
-      <p className="mt-2 text-xs text-[var(--text-muted)]">These last five are fixed for now; they're listed so you know what they are.</p>
-    </SettingsCard>
+    <>
+      <Rows>
+        <Go to="/settings/server/calls" title="Calls" detail="Voice rooms, and who can use them" />
+        <Go to="/settings/server/storage" title="Storage" detail="Files sent in Rooms stay with the room" />
+      </Rows>
+      <More label="What is fixed">
+        <Rows>
+          {fixed.map(([name, value]) => (
+            <Row key={name} title={name}>
+              <span className="ui-row-right">{value}</span>
+            </Row>
+          ))}
+        </Rows>
+      </More>
+    </>
   );
 }

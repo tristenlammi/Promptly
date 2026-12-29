@@ -13,9 +13,10 @@ import {
   Sparkles,
   Trash2,
   XCircle,
-  Zap,
 } from "lucide-react";
 
+import { Select } from "@/components/shared/Field";
+import { Row, Rows } from "@/settings/parts";
 import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { Modal } from "@/components/shared/Modal";
@@ -41,7 +42,6 @@ import type {
 } from "@/api/customModels";
 import type { Provider } from "@/api/types";
 import { apiErrorMessage } from "@/utils/apiError";
-import { SkeletonRows } from "@/components/shared/Skeleton";
 
 /** Ollama implicitly tags untagged pulls as ``:latest``; the installed
  * list echoes that tag back. Normalise both sides so a config value of
@@ -133,13 +133,10 @@ export function EmbeddingMissingBanner({
       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
       <div className="min-w-0 flex-1">
         <div className="text-sm font-medium">
-          No embedding model configured
+          Search doesn't find by meaning yet
         </div>
         <div className="mt-0.5 text-xs">
-          Semantic search stays off until one is picked under{" "}
-          <span className="font-semibold">Models → Defaults</span> — workspace
-          files/notes won't be indexed for retrieval and custom-model knowledge
-          libraries won't embed uploads. Chat itself works fine without it.
+          Choose a model for it, and files, workspaces and models of your own are found by what they say, not only by the exact words.
         </div>
       </div>
       {onJumpToDefaults && (
@@ -149,7 +146,7 @@ export function EmbeddingMissingBanner({
           onClick={onJumpToDefaults}
           className="shrink-0"
         >
-          Open Defaults
+          Choose
         </Button>
       )}
     </div>
@@ -160,7 +157,7 @@ export function EmbeddingMissingBanner({
 // Embedding config status card
 // --------------------------------------------------------------------
 //
-// Exported so the Admin → Models → Defaults tab can render the same
+// Exported so the Settings, This Promptly, Models, What does what tab can render the same
 // card without forking the implementation — historically this lived
 // only inside the Custom Models panel because that's where embeddings
 // are *used*, but the picker itself belongs alongside the other
@@ -211,71 +208,25 @@ export function EmbeddingConfigCard() {
 
   return (
     <>
-      <div className="rounded-card border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-        <div className="flex items-start gap-3">
-          <div
-            className={[
-              "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
-              configured
-                ? "bg-emerald-500/15 text-emerald-600"
-                : "bg-amber-500/15 text-amber-600",
-            ].join(" ")}
-          >
-            {configured ? (
-              <CheckCircle2 className="h-4 w-4" />
-            ) : (
-              <AlertCircle className="h-4 w-4" />
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-medium">
-              {configured
-                ? "Embedding provider configured"
-                : "No embedding provider configured"}
-            </div>
-            {isLoading ? (
-              <SkeletonRows count={3} label="Loading" />
-            ) : configured ? (
-              <div className="text-xs text-[var(--text-muted)]">
-                Using{" "}
-                <span className="font-medium">{data?.embedding_model_id}</span>{" "}
-                via{" "}
-                <span className="font-medium">
-                  {data?.embedding_provider_name ?? "unknown"}
-                </span>
-                {data?.embedding_dim ? ` (${data.embedding_dim}-dim)` : ""}.
-                Files attached to custom models will be chunked and embedded
-                automatically.
-              </div>
-            ) : (
-              <div className="text-xs text-[var(--text-muted)]">
-                Custom models can be created, but their knowledge libraries
-                won't be embedded until a provider is configured.
-              </div>
-            )}
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
+      <Rows title="Find by meaning" hint="Not only the exact words, in files, workspaces and memory.">
+        <Row
+          at="model-embedding"
+          title="Which model"
+          detail={isLoading ? undefined : configured ? `${data?.embedding_model_id}, ${data?.embedding_provider_name ?? "unknown"}${data?.embedding_dim ? ` (${data.embedding_dim})` : ""}` : "None yet, so search looks for the exact words."}
+        >
+          <span className="flex gap-2">
             {configured && (
-              <Button
-                variant="ghost"
-                size="sm"
-                loading={test.isPending}
-                leftIcon={<Zap className="h-3.5 w-3.5" />}
-                onClick={() => test.mutate()}
-              >
+              <Button variant="ghost" size="sm" loading={test.isPending} onClick={() => test.mutate()}>
                 Test
               </Button>
             )}
-            <Button
-              variant={configured ? "secondary" : "primary"}
-              size="sm"
-              onClick={() => setDialogOpen(true)}
-            >
-              {configured ? "Change" : "Configure"}
+            <Button variant={configured ? "secondary" : "primary"} size="sm" onClick={() => setDialogOpen(true)}>
+              {configured ? "Change" : "Choose"}
             </Button>
-          </div>
-        </div>
-
+          </span>
+        </Row>
+      </Rows>
+      <div className="empty:hidden">
         {test.data && <EmbeddingTestResult result={test.data} />}
         {test.error && !test.data && (
           <EmbeddingTestResult
@@ -625,7 +576,7 @@ function EmbeddingConfigDialog({
     [providerOptions, knownOptions, modelId]
   );
 
-  // Value to bind to the <select> element. If the model isn't in any
+  // Value to bind to the select. If the model isn't in any
   // group we fall back to the "__custom__" sentinel so that option
   // appears selected and the text input is shown below.
   const selectValue = modelInOptions
@@ -726,8 +677,7 @@ function EmbeddingConfigDialog({
           <div className="space-y-3 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-3">
             <label className="block text-xs">
               <span className="mb-1 block font-medium">Provider</span>
-              <select
-                className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm"
+              <Select
                 value={providerId}
                 onChange={(e) => {
                   setProviderId(e.target.value);
@@ -739,15 +689,14 @@ function EmbeddingConfigDialog({
                     {p.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
 
             <label className="block text-xs">
               <span className="mb-1 block font-medium">
                 Embedding model
               </span>
-              <select
-                className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm"
+              <Select
                 value={selectValue}
                 onChange={(e) => {
                   const v = e.target.value;
@@ -786,13 +735,12 @@ function EmbeddingConfigDialog({
                 <option value="__custom__">
                   Other — enter model ID manually…
                 </option>
-              </select>
+              </Select>
             </label>
 
             <label className="block text-xs">
               <span className="mb-1 block font-medium">Output dimensions</span>
-              <select
-                className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm"
+              <Select
                 value={targetDim}
                 onChange={(e) =>
                   setTargetDim(e.target.value as "" | "768" | "1536")
@@ -801,7 +749,7 @@ function EmbeddingConfigDialog({
                 <option value="">Auto-detect (use model default)</option>
                 <option value="768">768 — compact, fast</option>
                 <option value="1536">1536 — higher fidelity</option>
-              </select>
+              </Select>
               <span className="mt-1 block text-[11px] text-[var(--text-muted)]">
                 Set this when your model's native output is larger than
                 supported (e.g. Qwen3-embedding outputs 4096 by default).

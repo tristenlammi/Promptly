@@ -1,4 +1,4 @@
-"""Admin → Backups: what's been backed up, and "Back up now" (WP-0.2)."""
+"""Settings, This Promptly, Backups: what's been backed up, and "Back up now" (WP-0.2)."""
 from __future__ import annotations
 
 import shutil

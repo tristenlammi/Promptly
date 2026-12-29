@@ -1,16 +1,14 @@
-import { Check, Monitor, Moon, Palette, Pipette, Sun } from "lucide-react";
+import { Check, Monitor, Moon, Pipette, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { useDockNames } from "@/components/frame/Dock";
+import { useNavApps } from "@/items/navApps";
 import { useThemeStore, type Theme } from "@/store/themeStore";
 import { chooseTheme } from "@/theme/choose";
 import { ownFrom, THEMES, threeOf, type Colours, type Mode, type Own } from "@/theme/palette";
 import { cn } from "@/utils/cn";
 
-const MODES: { value: Theme; label: string; icon: typeof Sun }[] = [
-  { value: "system", label: "System", icon: Monitor },
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
-];
+import { Choice, Go, Row, Rows, Switch } from "./parts";
 
 /** One look melts into the next. */
 function pick(to: Parameters<typeof chooseTheme>[0]) {
@@ -20,13 +18,24 @@ function pick(to: Parameters<typeof chooseTheme>[0]) {
   else d.startViewTransition(() => chooseTheme(to));
 }
 
-/** Promptly's theme: a ready one, or the person's own colours. The same on every device. */
-export function ThemePanel() {
+const word = (icon: typeof Sun, text: string) => {
+  const Icon = icon;
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <Icon className="h-4 w-4" aria-hidden /> {text}
+    </span>
+  );
+};
+
+/** Colours and the dock. The same on every device. */
+export function Look() {
   const theme = useThemeStore((s) => s.theme);
   const colours = useThemeStore((s) => s.colours);
   const mode: Mode = useThemeStore((s) => s.resolved());
+  const names = useDockNames();
+  const { iconStyle, setIconStyle } = useNavApps();
   const own = ownFrom(colours);
-  const all = [...THEMES.map((t) => ({ id: t.id, label: t.label })), { id: "own", label: "Your own" }];
+  const all = [...THEMES.map((t) => ({ id: t.id as string, label: t.label })), { id: "own", label: "Your own" }];
   // Picked once, one's own are kept while another theme is tried.
   const choose = (id: string) => pick({ colours: id === "own" ? { name: "own", own: colours.own ?? own } : { name: id, ...(colours.own ? { own: colours.own } : {}) } });
   const paint = (part: "accent" | "back" | "panel", to: string) => {
@@ -34,60 +43,63 @@ export function ThemePanel() {
     chooseTheme({ colours: { name: "own", own: next } });
   };
   return (
-    <section className="overflow-hidden rounded-card border border-[var(--border)] bg-[var(--surface)]">
-      <header className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
-        <Palette className="h-4 w-4 text-[var(--text-muted)]" />
-        <h3 className="text-sm font-semibold">Appearance</h3>
-      </header>
-      <div className="space-y-4 px-4 py-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-[var(--text-muted)]">The same on your phone, your computer and the web.</p>
-          <div role="radiogroup" aria-label="Light or dark" className="inline-flex rounded-full bg-[var(--surface-1)] p-0.5">
-            {MODES.map((m) => (
+    <>
+      <Rows>
+        <Choice<Theme>
+          at="light-dark"
+          title="Light or dark"
+          value={theme}
+          onChange={(m) => pick({ mode: m })}
+          options={[
+            { value: "system", label: word(Monitor, "Automatic"), name: "Automatic" },
+            { value: "light", label: word(Sun, "Light"), name: "Light" },
+            { value: "dark", label: word(Moon, "Dark"), name: "Dark" },
+          ]}
+        />
+      </Rows>
+      <Rows title="Colours">
+        <div id="set-theme" className="p-3">
+          <div role="radiogroup" aria-label="Colours" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {all.map(({ id, label }) => (
               <button
-                key={m.value}
+                key={id}
                 type="button"
                 role="radio"
-                aria-checked={theme === m.value}
-                onClick={() => pick({ mode: m.value })}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition",
-                  theme === m.value ? "bg-[var(--surface)] text-[var(--text)] shadow-sm dark:bg-[var(--surface-2)]" : "text-[var(--text-muted)] hover:text-[var(--text)]",
-                )}
+                aria-checked={colours.name === id}
+                onClick={() => choose(id)}
+                className={cn("group flex flex-col gap-1.5 rounded-[var(--r-btn)] text-left text-[length:var(--t-body)]", colours.name === id ? "font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]")}
               >
-                <m.icon className="h-3.5 w-3.5" />
-                {m.label}
+                <Picture colours={id === "own" ? { name: "own", own: colours.own ?? own } : { name: id }} mode={mode} on={colours.name === id} own={id === "own"} />
+                <span className="px-0.5">{label}</span>
               </button>
             ))}
           </div>
         </div>
-        <div role="radiogroup" aria-label="Theme" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {all.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={colours.name === id}
-              onClick={() => choose(id)}
-              className={cn("group flex flex-col gap-1.5 text-left text-sm", colours.name === id ? "font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]")}
-            >
-              <Picture colours={id === "own" ? { name: "own", own: colours.own ?? own } : { name: id }} mode={mode} on={colours.name === id} own={id === "own"} />
-              <span className="px-0.5">{label}</span>
-            </button>
-          ))}
-        </div>
         {colours.name === "own" && (
-          <div className="motion-fade-in grid gap-3 sm:grid-cols-3">
-            <Paint label="Accent" value={own.accent} onChange={(v) => paint("accent", v)} />
-            <Paint label="Background" value={own[mode].back} onChange={(v) => paint("back", v)} />
-            <Paint label="Panels" value={own[mode].panel} onChange={(v) => paint("panel", v)} />
-            <p className="text-xs text-[var(--text-muted)] sm:col-span-3">
-              The background and the panels are for {mode === "dark" ? "dark" : "light"}. {mode === "dark" ? "Light" : "Dark"} has its own. A colour that would make words hard to read is moved a little.
-            </p>
-          </div>
+          <Row at="own-colours" title="Your own colours" detail={`The background and the panels are for ${mode === "dark" ? "dark" : "light"}; ${mode === "dark" ? "light" : "dark"} has its own.`} under>
+            <span className="motion-fade-in grid w-full gap-2 sm:grid-cols-3">
+              <Paint label="Buttons" value={own.accent} onChange={(v) => paint("accent", v)} />
+              <Paint label="Background" value={own[mode].back} onChange={(v) => paint("back", v)} />
+              <Paint label="Panels" value={own[mode].panel} onChange={(v) => paint("panel", v)} />
+            </span>
+          </Row>
         )}
-      </div>
-    </section>
+      </Rows>
+      <Rows title="The dock">
+        <Go at="dock-apps" to="/apps" title="Which apps are in it" detail="Drag one in the dock to move it" />
+        <Switch at="dock-names" title="Names under the icons" checked={names.names} onChange={names.choose} />
+        <Choice
+          at="dock-icons"
+          title="Icons"
+          value={iconStyle}
+          onChange={(v) => void setIconStyle(v)}
+          options={[
+            { value: "color", label: "Colour" },
+            { value: "line", label: "Plain" },
+          ]}
+        />
+      </Rows>
+    </>
   );
 }
 
@@ -144,7 +156,7 @@ function Paint({ label, value, onChange }: { label: string; value: string; onCha
     }, 90);
   };
   return (
-    <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[var(--border)] px-2.5 py-2 text-sm transition focus-within:border-[var(--highlight)] hover:bg-[var(--hover)]">
+    <label className="flex cursor-pointer items-center gap-2.5 rounded-[var(--r-btn)] bg-[var(--well)] px-2.5 py-2 text-[length:var(--t-body)] transition focus-within:outline focus-within:outline-2 focus-within:outline-[var(--highlight)] hover:bg-[var(--hover)]">
       <span className="relative h-7 w-7 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(128,128,128,0.35)]" style={{ background: now }}>
         <input type="color" aria-label={label} value={now} onChange={(e) => change(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
       </span>

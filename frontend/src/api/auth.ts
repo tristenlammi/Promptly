@@ -161,7 +161,7 @@ export const authApi = {
     );
     return data;
   },
-  /** Your own account history, newest first (Account → Security). */
+  /** Your own account history, newest first (Settings, Passwords and devices). */
   async securityEvents(before?: string): Promise<SecurityEvent[]> {
     const { data } = await apiClient.get<SecurityEvent[]>("/auth/security-events", {
       params: before ? { before } : undefined,
@@ -175,7 +175,7 @@ export const authApi = {
   },
 };
 
-/** One row of Account → Security → Recent activity. */
+/** One row of Settings, Passwords and devices, Recent activity. */
 export interface SecurityEvent {
   id: string;
   at: string;

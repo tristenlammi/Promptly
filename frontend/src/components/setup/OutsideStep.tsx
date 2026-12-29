@@ -237,11 +237,11 @@ export function OutsideStep({ onDone, inApp, doneLabel = "Continue" }: { onDone:
             <li><Mono>TCP {info.ports.tcp}</Mono> as a fallback</li>
           </ul>
           <p>
-            Only these two. Then check it: on a phone with Wi-Fi off, open {page("/account/voice", "Account → Voice & video → Test calls")}.
+            Only these two. Then check it: on a phone with Wi-Fi off, open {page("/settings/apps/calls", "Settings, Apps, Calls")}.
             This page shows the result.
           </p>
           {!info.calls.enabled && (
-            <p>Voice channels are off until you turn them on in {page("/admin?tab=calls", "Admin → Calls")}.</p>
+            <p>Voice channels are off until you turn them on in {page("/settings/server/calls", "Settings, This Promptly, Calls")}.</p>
           )}
         </Block>
       )}
@@ -268,7 +268,7 @@ export function OutsideStep({ onDone, inApp, doneLabel = "Continue" }: { onDone:
                 : info.maps.ready
                   ? `${info.maps.names.length ? `${info.maps.names.join(", ")}: the` : "The"} map is downloaded and works at home and away.`
                   : info.maps.state === "none"
-                    ? "No map has been chosen yet, so nothing has been downloaded and Maps is empty for now. Choose your country in the Maps step, or later under Admin → App settings."
+                    ? "No map has been chosen yet, so nothing has been downloaded and Maps is empty for now. Choose your country in the Maps step, or later under Settings, This Promptly, Maps."
                     : info.maps.state === "waiting"
                       ? `${info.maps.names.length ? info.maps.names.join(", ") : "The map"} is about to start downloading. It carries on in the background; nothing for you to do.`
                       : "Maps is getting ready. Nothing for you to do."}

@@ -44,7 +44,9 @@ export function useFollowPromptly(): PpPromptlyState | null {
       told = true;
       usePromptlyStore.setState({ state: e.detail });
     };
+    const settings = (e: WindowEventMap["pp-shell:settings"]) => openAppSettings(e.detail);
     window.addEventListener("pp-shell:promptly", on);
+    window.addEventListener("pp-shell:settings", settings);
     // What was told meanwhile is newer than this answer.
     p.state().then(
       (state) => live && !told && usePromptlyStore.setState({ state }),
@@ -53,6 +55,7 @@ export function useFollowPromptly(): PpPromptlyState | null {
     return () => {
       live = false;
       window.removeEventListener("pp-shell:promptly", on);
+      window.removeEventListener("pp-shell:settings", settings);
       usePromptlyStore.setState({ state: null });
     };
   }, []);

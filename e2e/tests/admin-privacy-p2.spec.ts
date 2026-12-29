@@ -27,9 +27,9 @@ test("a password reset by the admin is shown to the person; the privacy statemen
   });
   expect(made.ok(), await made.text()).toBe(true);
 
-  // The admin resets it from Admin → Users. No email on this server, so
+  // The admin resets it from Settings, This Promptly, People. No email on this server, so
   // only the temporary password can be chosen.
-  await admin.goto("/admin?tab=users");
+  await admin.goto("/settings/server/people");
   await admin.getByRole("searchbox", { name: "Search users" }).fill(username);
   await admin.getByRole("button", { name: `More actions for ${username}` }).click();
   await admin.getByRole("button", { name: /Reset password/ }).click();
@@ -71,7 +71,7 @@ test("a password reset by the admin is shown to the person; the privacy statemen
   const banner = page.getByRole("status").filter({ hasText: "Your administrator reset your password" });
   await expect(banner).toBeVisible();
   await banner.getByRole("link", { name: "See recent activity" }).click();
-  await expect(page).toHaveURL(/\/account\/privacy/);
+  await expect(page).toHaveURL(/\/settings\/safe\/activity/);
   const activity = page.locator("#recent-activity");
   await expect(activity.getByText("Password reset to a temporary one")).toBeVisible();
   await expect(activity.getByText(/By your administrator/).first()).toBeVisible();
@@ -83,7 +83,7 @@ test("a password reset by the admin is shown to the person; the privacy statemen
   await expect(page.getByText(/Your administrator reset your password on/)).toHaveCount(0);
 
   // The statement is still there for anyone given its address.
-  await page.goto("/account/privacy#privacy-statement");
+  await page.goto("/settings/safe#privacy-statement");
   await ready(page);
   await expect(page.locator("#privacy-statement")).toContainText("Only Passwords is.");
   await context.close();

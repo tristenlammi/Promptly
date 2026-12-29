@@ -11,7 +11,7 @@ import { seriousFindings } from "../lib/axe";
  *  kind (kept after a reload), a group's bell and "Notify me" on a profile;
  *  report a post in a group → that group's admin removes it from the group
  *  (the server admin never sees it) → the poster sees why in Activity;
- *  Admin → Porch off hides Porch; a phone width; and accessibility scans. Dana is the server admin. Screenshots go to
+ *  Settings, This Promptly, Porch off hides Porch; a phone width; and accessibility scans. Dana is the server admin. Screenshots go to
  *  ``PORCH_SHOTS`` (default ``test-results/porch-shots``). */
 
 const SHOTS = process.env.PORCH_SHOTS || path.join("test-results", "porch-shots");
@@ -156,10 +156,10 @@ test("report a post in a group; the group's admin removes it from that group; th
   await sheet.getByRole("button", { name: "Send report" }).click();
   await expect(alice.getByText(`Thanks for telling us. The admins of ${mates} will look at it.`)).toBeVisible();
 
-  // Dana runs this Promptly but isn't in Mates: nothing in Admin → Porch.
-  await dana.goto("/admin?tab=porch");
+  // Dana runs this Promptly but isn't in Mates: nothing in Settings, This Promptly, Porch.
+  await dana.goto("/settings/server/porch");
   await expect(dana.getByRole("heading", { name: "Reports" })).toBeVisible();
-  await expect(dana.getByText(/Reports made in other groups go to those groups' own admins/)).toBeVisible();
+  await expect(dana.getByText(/Reports in other groups go to those groups' own admins/)).toBeVisible();
   await expect(dana.locator("[data-report]").filter({ hasText: words })).toHaveCount(0);
   expect(await (await porch(dana, dAuth).get("/admin/porch/reports")).text()).not.toContain(words);
   errs.push(...(await scan(dana, "admin porch", "main")));
@@ -197,13 +197,13 @@ test("report a post in a group; the group's admin removes it from that group; th
   await porch(alice, aAuth).del(`/porch/groups/${gid}`);
 });
 
-test("Admin → Porch off hides Porch; on again brings it back", async ({ bob, dana }) => {
+test("Settings, This Promptly, Porch off hides Porch; on again brings it back", async ({ bob, dana }) => {
   test.setTimeout(120_000);
   const [bAuth, dAuth] = [await bearer(bob), await bearer(dana)];
   await porchReady(bob, bAuth);
   try {
-    await dana.goto("/admin?tab=porch");
-    const on = dana.getByRole("checkbox", { name: /Porch is on/ });
+    await dana.goto("/settings/server/porch");
+    const on = dana.getByRole("switch", { name: /Porch is on/ });
     await expect(on).toBeChecked();
     await on.click();
     await expect(on).not.toBeChecked();

@@ -70,12 +70,14 @@ pub fn follow(app: &AppHandle, engine: Away) {
         // In here and not above: it needs the runtime, and the app is only being set up there.
         let mut news = telling.news();
         while let Some(n) = news.recv().await {
-            if here(&app) {
+            // An answer given here takes the question off their other devices too.
+            if n.kind != NewsKind::Answered && here(&app) {
                 continue;
             }
             feed.news(pp_feed::away::News {
                 kind: match n.kind {
                     NewsKind::NeedsYou => "needs_you",
+                    NewsKind::Answered => "answered",
                     NewsKind::Finished => "finished",
                     NewsKind::Failed => "failed",
                 },

@@ -52,6 +52,7 @@ const COMMANDS: &[&str] = &[
     "desktop_badge",
     "desktop_look",
     "desktop_vault",
+    "desktop_settings",
 ];
 
 /// The icons of the browser and of Projects, beside the program's own (`src/marks.rs`).

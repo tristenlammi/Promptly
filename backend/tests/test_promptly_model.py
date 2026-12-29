@@ -161,7 +161,7 @@ async def test_promptly_is_an_ordinary_entry_on_a_persons_model_list(db, user, c
     assert pool[promptly]["is_builtin"] is True
     assert not any(m.get("is_builtin") for mid, m in pool.items() if mid != promptly)
 
-    # The list an admin ticks from (Admin → Users) has it first, even
+    # The list an admin ticks from (Settings, This Promptly, People) has it first, even
     # before its model is chosen.
     choices = (await client.get("/api/admin/model-pool", headers=_auth(user))).json()
     assert choices[0]["model_id"] == promptly and choices[0]["is_builtin"] is True
@@ -253,7 +253,7 @@ async def test_a_message_to_an_unready_promptly_gets_a_plain_answer(db, user, cl
 
     cm = await _seeded(db)
     member, member_hdr = await _member(db, client, user)
-    for who, hdr, words in ((user, _auth(user), "Admin → Setup"), (member, member_hdr, "Ask the person who runs this server")):
+    for who, hdr, words in ((user, _auth(user), "Settings, This Promptly"), (member, member_hdr, "Ask the person who runs this server")):
         conv = Conversation(user_id=who.id, title="x", provider_id=provider.id, model_id=f"custom:{cm.id}")
         db.add(conv)
         await db.commit()

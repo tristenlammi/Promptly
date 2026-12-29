@@ -1,7 +1,7 @@
 """In-app feedback: a short message from a person to this server's admins.
 
 The "Send feedback" button stores the message here (``feedback_messages``),
-tells every admin with a notification that links to Admin → Feedback, and,
+tells every admin with a notification that links to Settings, This Promptly, Feedback, and,
 when this server has email set up, emails the admins too (Reply-To the
 sender). Nothing leaves the server for anyone else: there is no outside
 address and no ``mailto:`` fallback.
@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 admin_router = APIRouter()
 
-ADMIN_URL = "/admin?tab=feedback"
+ADMIN_URL = "/settings/server/feedback"
 MAX_CHARS = 5000
 
 
@@ -71,7 +71,7 @@ async def email_admins(to: list[str], *, sender: str, reply_to: str | None, mess
     body = (
         f"{sender} sent feedback from your Promptly server:\n\n"
         f"{message}\n\n"
-        "It's also under Admin → Feedback. Reply to this email to answer them."
+        "It's also under Settings, This Promptly, Feedback. Reply to this email to answer them."
     )
     try:
         async with SessionLocal() as db:
@@ -116,7 +116,7 @@ async def submit_feedback(
                 user_id=admin_id,
                 category="system_alert",
                 title=f"{sender} sent feedback",
-                body="Read it under Admin → Feedback.",
+                body="Read it under Settings, This Promptly, Feedback.",
                 url=ADMIN_URL,
                 tag="feedback",
             )
@@ -132,7 +132,7 @@ async def submit_feedback(
     return FeedbackResponse()
 
 
-# ------------------------------------------------------------- Admin → Feedback
+# ------------------------------------------------------------- Settings, This Promptly, Feedback
 
 
 class FeedbackRow(BaseModel):

@@ -1,5 +1,5 @@
 """Crashes from the Android app, in the same place as the server's own errors:
-Admin → Console → Errors.
+Settings, This Promptly, What happened → Errors.
 
 The phone sends what it has next time it runs, because a crashed app can't send
 anything. Sending the same crash again changes nothing, and a broken phone can't
@@ -34,7 +34,7 @@ router = APIRouter()
 _bearer = HTTPBearer(auto_error=False)
 
 LOGGER = "android"
-CONSOLE = "/admin?tab=console&view=errors&source=android"
+CONSOLE = "/settings/server/log?view=errors&source=android"
 _DAILY_LIMIT = 100
 _OLDEST = timedelta(days=60)
 _KINDS = {
@@ -178,7 +178,7 @@ async def report_crashes(body: Reports, db: AsyncSession = Depends(get_db), user
 async def tell_admins(count: int) -> None:
     """One push per report, with only the number of new faults: no fault
     text, no person and no device (admin privacy audit G5). The details are
-    in Admin → Console → Errors. Never in the way of the phone's report:
+    in Settings, This Promptly, What happened → Errors. Never in the way of the phone's report:
     the rows are already saved."""
     from app.database import SessionLocal
     from app.notifications.dispatch import notify_user
@@ -191,7 +191,7 @@ async def tell_admins(count: int) -> None:
                 user_id=admin,
                 category="system_alert",
                 title="The Android app crashed",
-                body=f"{count} new {'fault' if count == 1 else 'faults'}. See Admin → Console → Errors.",
+                body=f"{count} new {'fault' if count == 1 else 'faults'}. See Settings, This Promptly, What happened → Errors.",
                 url=CONSOLE,
             )
     except Exception:  # noqa: BLE001 - an alert must never break a report

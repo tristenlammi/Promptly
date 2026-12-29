@@ -2,7 +2,7 @@ import { useAuthStore } from "@/store/authStore";
 
 /*
  * "Now", "today" and local moments in the person's saved time zone
- * (Account → personal context), so the app and the server (which uses the
+ * (Settings, You, Units and time), so the app and the server (which uses the
  * same zone for reminders, adherence and "today") agree even when this
  * browser is set to another zone. Falls back to the browser's zone.
  */

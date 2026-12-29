@@ -30,8 +30,9 @@ person's own server; the app only shows its web interface, in a second web view 
 app's page below the strip (`src/promptly/`). Nothing of it happens until an address is typed.
 The server's page is remote and treated as hostile: it is held to its one origin (single
 sign-on aside), keeps its cookies in `<data folder>/shell/promptly/<server>`, gets neither
-`__PP_ENGINE__` nor `__PP_SHELL__`, and may call four harmless commands (`promptly/bridge.rs`),
-the ones Promptly's own web app already knows. `e2e/sides.mjs` checks all of that in the real
+`__PP_ENGINE__` nor `__PP_SHELL__`, and may call a few harmless commands (`promptly/bridge.rs`),
+the ones Promptly's own web app already knows. One of them opens the app's own settings at Browser or
+Projects, which is where Promptly's Settings leads to. `e2e/sides.mjs` checks all of that in the real
 program against a small stand-in server.
 
 **This computer's models in Promptly** (`src/promptly/lend.rs`, the work is `crates/feed`).

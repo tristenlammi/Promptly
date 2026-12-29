@@ -38,6 +38,7 @@ import { Menu, MenuButton, useContextMenu, type MenuItem } from "@/components/sh
 import { useBottomBarInset } from "@/components/shared/ToastViewport";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useAuthStore } from "@/store/authStore";
+import { useAskedSettings } from "@/settings/asked";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
@@ -386,6 +387,7 @@ export function NotesApp({ embedded = false }: { embedded?: boolean } = {}) {
   const [editLabels, setEditLabels] = useState(false);
   const [settings, setSettings] = useState(false);
   const hasSettings = useHasNotesSettings();
+  useAskedSettings(() => setSettings(true));
   const menu = useContextMenu<string>();
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const trash = place.view === "trash" && !searching;

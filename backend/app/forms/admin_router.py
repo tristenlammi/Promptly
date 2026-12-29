@@ -1,4 +1,4 @@
-"""Admin → Forms, ``/api/admin/forms`` (WP-F1.3).
+"""Settings, This Promptly, Forms, ``/api/admin/forms`` (WP-F1.3).
 
 What a server admin can do about forms, and nothing more:
 

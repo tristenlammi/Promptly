@@ -188,7 +188,7 @@ LAUNCHER_KEY = "apps_order"
 
 
 class BodyProfileIn(BaseModel):
-    """Account → About you. Omit a field to leave it; units only take kg/lb, cm/in."""
+    """Settings, You. Omit a field to leave it; units only take kg/lb, cm/in."""
 
     sex: Literal["female", "male", "intersex"] | None = None
     birth_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")

@@ -53,7 +53,7 @@ afterEach(() => {
 });
 
 test("opened by the app, it names the computer and its code and waits for a yes", async () => {
-  await show("/account/devices?computer=ABCD-EFGH");
+  await show("/settings/projects?computer=ABCD-EFGH");
   expect(host.textContent).toContain("Allow STUDY-PC to answer your chats?");
   expect(host.textContent).toContain("ABCD-EFGH");
   expect(api.answer).not.toHaveBeenCalled();
@@ -63,7 +63,7 @@ test("opened by the app, it names the computer and its code and waits for a yes"
 });
 
 test("no says no", async () => {
-  await show("/account/devices?computer=ABCD-EFGH");
+  await show("/settings/projects?computer=ABCD-EFGH");
   await press("Don't allow");
   expect(api.answer).toHaveBeenCalledWith("ABCD-EFGH", false);
 });
@@ -73,12 +73,13 @@ test("lists the computers and what they offer", async () => {
     available: true,
     computers: [{ id: "1", name: "STUDY-PC", platform: "windows", online: true, last_seen_at: null, agents: [{ name: "Claude Code", models: 3 }] }],
   });
-  await show("/account/devices");
-  expect(host.textContent).toContain("Connected · Claude Code");
+  await show("/settings/projects");
+  expect(host.textContent).toContain("Connected: Claude Code");
 });
 
-test("nothing to see where an admin has it off", async () => {
+test("says so where an admin has it off", async () => {
   api.mine.mockResolvedValue({ available: false, computers: [] });
-  await show("/account/devices");
-  expect(host.textContent).toBe("");
+  await show("/settings/projects");
+  expect(host.textContent).toContain("Not on this server");
+  expect(host.querySelector("input")).toBeNull();
 });

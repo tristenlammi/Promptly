@@ -1,10 +1,10 @@
-import { Archive, Bell, Download, Inbox, LogOut, MessageSquare, Moon, Palette, Settings, ShieldCheck, Sun, Trash2 } from "lucide-react";
+import { Archive, Bell, Download, Inbox, LogOut, MessageSquare, Moon, Palette, Settings, Sun, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import { Menu, type MenuItem } from "@/components/shared/Menu";
 import type { PopoverAnchor } from "@/components/shared/Popover";
 import { UserAvatar } from "@/components/shared/UserAvatar";
-import { useInbox } from "@/hooks/useInbox";
+import { useBellCount } from "@/hooks/useBell";
 import { useWorkspaceInvites } from "@/hooks/useWorkspaces";
 import { useInstallPrompt } from "@/lib/installPrompt";
 import { logout } from "@/lib/session";
@@ -14,7 +14,7 @@ import { chooseTheme } from "@/theme/choose";
 
 import { useFrame } from "./dockState";
 
-/** Workspaces you were asked to join: a dot on your face until you answer. */
+/** Workspaces you were asked to join (they are in the bell too). */
 export function useInviteCount(): number {
   return useWorkspaceInvites().data?.length ?? 0;
 }
@@ -30,7 +30,7 @@ export function MeMenu({ open, onClose, anchor, onPick }: { open: boolean; onClo
   const user = useAuthStore((s) => s.user);
   const theme = useThemeStore((s) => s.theme);
   const invites = useInviteCount();
-  const news = useInbox().data?.unread_count ?? 0;
+  const news = useBellCount();
   const show = useFrame((s) => s.show);
   const install = useInstallPrompt();
   const dark = theme === "dark" || (theme === "system" && document.documentElement.classList.contains("dark"));
@@ -42,13 +42,12 @@ export function MeMenu({ open, onClose, anchor, onPick }: { open: boolean; onClo
 
   const items: MenuItem[] = [
     { type: "label", label: user?.email ? `${user.username}, ${user.email}` : (user?.username ?? "You") },
-    { label: "Settings", icon: Settings, onSelect: go("/account") },
-    user?.role === "admin" && { label: "Admin", icon: ShieldCheck, onSelect: go("/admin") },
+    { label: "Settings", icon: Settings, onSelect: go("/settings") },
     { label: "What's new", icon: Bell, hint: news || undefined, onSelect: then(() => show("inbox")) },
     invites > 0 && { label: "Workspace invites", icon: Inbox, hint: invites, onSelect: then(() => show("invites")) },
     { type: "divider" },
     { label: dark ? "Light" : "Dark", icon: dark ? Sun : Moon, keepOpen: true, onSelect: () => chooseTheme({ mode: dark ? "light" : "dark" }) },
-    { label: "Colours", icon: Palette, onSelect: go("/account/appearance") },
+    { label: "Look", icon: Palette, onSelect: go("/settings/look") },
     { type: "divider" },
     { label: "Archived chats", icon: Archive, onSelect: go("/archive") },
     { label: "Trash", icon: Trash2, onSelect: go("/trash") },

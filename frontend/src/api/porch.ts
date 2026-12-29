@@ -947,9 +947,9 @@ export interface NotificationSettings {
   defaults: Record<PushKind, PushMode>;
   kinds: PushKind[];
   account: {
-    /** Account → Notifications: notifications on at all. */
+    /** Settings, Notifications: notifications on at all. */
     push_enabled: boolean;
-    /** Account → Notifications: Porch's own switch. */
+    /** Settings, Notifications: Porch's own switch. */
     porch: boolean;
     quiet_enabled: boolean;
     quiet_start: string;
@@ -959,7 +959,7 @@ export interface NotificationSettings {
   };
 }
 
-// ---- WP-P1.7: Admin → Porch
+// ---- WP-P1.7: Settings, This Promptly, Porch
 
 export interface PorchAdminSettings {
   enabled: boolean;

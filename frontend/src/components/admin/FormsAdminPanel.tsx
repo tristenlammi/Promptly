@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClipboardList, Flag, Paperclip } from "lucide-react";
+import { ClipboardList, Flag } from "lucide-react";
 import { useState } from "react";
 
 import { formsAdminApi, type AdminFormRow, type AdminFormsOverview } from "@/api/formsAdmin";
@@ -9,13 +9,15 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
-import { SettingsCard } from "./SettingsCard";
+import { Rows, Switch, Words } from "@/settings/parts";
+import { numberOf } from "@/settings/server/form";
+import { TextInput } from "@/components/shared/Field";
 import { SkeletonRows } from "@/components/shared/Skeleton";
 
 const KEY = ["admin", "forms"];
 
 /**
- * Admin → Forms (Forms WP-F1.3): whether people without an account can
+ * Settings, This Promptly, Forms (Forms WP-F1.3): whether people without an account can
  * answer forms at all, how many link forms there are, the forms someone
  * reported with their reports, and closing one (its owner is told why);
  * and how much each form may take in files a day (WP-F1.6). Other forms'
@@ -35,51 +37,27 @@ export function FormsAdminPanel() {
   if (error || !data) return <p className="text-sm text-[var(--danger)]">{apiErrorMessage(error, "Forms couldn't be loaded.")}</p>;
 
   return (
-    <div className="flex flex-col gap-4">
-      <SettingsCard title="Answers from people without an account" icon={<ClipboardList className="h-4 w-4" />}>
-        <label className="flex items-start gap-2 text-sm text-[var(--text)]">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={data.link_answers}
-            disabled={toggle.isPending}
-            onChange={(e) => toggle.mutate(e.target.checked)}
-          />
-          <span>
-            Let people answer forms with just the link
-            <span className="block text-xs text-[var(--text-muted)]">
-              Off: every “Anyone with the link” form says it doesn&apos;t exist, and nobody can switch a form to it.
-              Forms for people on this server keep working. Spam limits are always on.
-            </span>
-          </span>
-        </label>
-      </SettingsCard>
-
-      <SettingsCard title="Files sent with answers" icon={<Paperclip className="h-4 w-4" />}>
-        <p className="text-xs text-[var(--text-muted)]">
-          The most each form can take in files in 24 hours. Files count against the form owner&apos;s storage. People
-          without an account can only send pictures and PDFs, and only to forms that allow it. This server doesn&apos;t
-          scan files for viruses.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-4">
-          <CapField
-            label="Forms for people on this server"
-            value={data.upload_cap_mb}
-            onSave={(mb) => formsAdminApi.setUploadCaps({ upload_cap_mb: mb }).then((d) => qc.setQueryData(KEY, d))}
-          />
-          <CapField
-            label="Forms anyone with the link can answer"
-            value={data.link_upload_cap_mb}
-            onSave={(mb) => formsAdminApi.setUploadCaps({ link_upload_cap_mb: mb }).then((d) => qc.setQueryData(KEY, d))}
-          />
-        </div>
-      </SettingsCard>
+    <div className="flex flex-col gap-7">
+      <Rows>
+        <Switch
+          at="forms-link"
+          title="People without an account can answer"
+          detail="With just the link. Off, such a form says it doesn't exist. Forms for people here keep working."
+          checked={data.link_answers}
+          disabled={toggle.isPending}
+          onChange={(on) => toggle.mutate(on)}
+        />
+      </Rows>
+      <Rows title="Files sent with answers" hint="The most one form takes in a day. They count for the storage of whoever made it, and aren't checked for viruses.">
+        <Cap at="forms-files" title="Forms for people here (MB)" value={data.upload_cap_mb} save={(mb) => formsAdminApi.setUploadCaps({ upload_cap_mb: mb })} />
+        <Cap at="forms-link-files" title="Forms with a link (MB)" detail="Only pictures and PDFs, and only if the form allows it." value={data.link_upload_cap_mb} save={(mb) => formsAdminApi.setUploadCaps({ link_upload_cap_mb: mb })} />
+      </Rows>
 
       <section aria-labelledby="admin-forms-h" className="flex flex-col gap-2">
-        <h2 id="admin-forms-h" className="text-sm font-semibold text-[var(--text)]">
+        <h2 id="admin-forms-h" className="ui-heading px-1">
           Reported forms
         </h2>
-        <p className="text-xs text-[var(--text-muted)]">
+        <p className="ui-small px-1">
           {data.link_form_count === 0
             ? "No forms are open to anyone with the link right now."
             : data.link_form_count === 1
@@ -105,52 +83,30 @@ export function FormsAdminPanel() {
   );
 }
 
-/** One allowance, in MB a day, saved when it's changed and left. */
-function CapField({ label, value, onSave }: { label: string; value: number; onSave: (mb: number) => Promise<unknown> }) {
-  const [text, setText] = useState(String(value));
-  const [saving, setSaving] = useState(false);
-  const id = `cap-${label.replace(/\W+/g, "-").toLowerCase()}`;
-  const save = async () => {
-    const mb = Math.round(Number(text));
-    if (!Number.isFinite(mb) || mb < 1 || mb > 100000) {
-      toast.error("Enter a number of MB from 1 to 100,000.");
-      setText(String(value));
-      return;
-    }
-    if (mb === value) return;
-    setSaving(true);
-    try {
-      await onSave(mb);
-      toast.success("Saved");
-    } catch (e) {
-      toast.error(apiErrorMessage(e));
-      setText(String(value));
-    } finally {
-      setSaving(false);
-    }
-  };
+/** One allowance, in MB a day. */
+function Cap({ at, title, detail, value, save }: { at: string; title: string; detail?: string; value: number; save: (mb: number) => Promise<AdminFormsOverview> }) {
+  const qc = useQueryClient();
   return (
-    <label htmlFor={id} className="flex flex-col gap-1 text-xs text-[var(--text-muted)]">
-      {label}
-      <span className="flex items-center gap-2">
-        <input
-          id={id}
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={100000}
-          className="h-9 w-28 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 text-sm text-[var(--text)]"
-          value={text}
-          disabled={saving}
-          onChange={(e) => setText(e.target.value)}
-          onBlur={() => void save()}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") void save();
-          }}
-        />
-        <span className="text-sm text-[var(--text)]">MB a day</span>
-      </span>
-    </label>
+    <Words
+      at={at}
+      title={title}
+      detail={detail}
+      value={String(value)}
+      inputMode="numeric"
+      onSave={async (v) => {
+        const mb = numberOf(v, { min: 1, max: 100000 });
+        if (mb == null) {
+          toast.error("Enter a number of MB from 1 to 100,000.");
+          return false;
+        }
+        try {
+          qc.setQueryData(KEY, await save(mb));
+        } catch (e) {
+          toast.error(apiErrorMessage(e));
+          return false;
+        }
+      }}
+    />
   );
 }
 
@@ -221,9 +177,8 @@ function FormRow({ row, onData }: { row: AdminFormRow; onData: (d: AdminFormsOve
           <label htmlFor={`close-${row.form_id}`} className="text-sm text-[var(--text)]">
             Why are you closing it? Its owner sees this.
           </label>
-          <input
+          <TextInput
             id={`close-${row.form_id}`}
-            className="h-9 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)]"
             maxLength={500}
             placeholder="For example: it asks people for their bank details"
             value={reason}

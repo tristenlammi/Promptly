@@ -336,4 +336,4 @@ def test_a_model_failure_is_said_in_plain_words():
 
     assert _model_failure("Connection error talking to the model: peer closed connection (incomplete chunked read)") == "The model didn't finish its answer."
     assert "quota" in _model_failure("429 rate limit exceeded")
-    assert "Admin" in _model_failure("401 Unauthorized: invalid api key")
+    assert "Settings" in _model_failure("401 Unauthorized: invalid api key")

@@ -265,7 +265,7 @@ async def test_reports_go_to_the_groups_admins(client, db, people):
     q = await ok(await client.get(f"/api/porch/groups/{fam}/reports", headers=H(bob)))
     assert len(q) == 1 and q[0]["target"]["type"] == "story" and q[0]["target"]["body"] == "Something rude"
     assert "reporter" not in str(q[0]) and str(cat.id) not in str(q[0])
-    # The server admin (Ann is one, but she's the poster) — Dan isn't an admin; nobody outside sees it in Admin → Porch.
+    # The server admin (Ann is one, but she's the poster) — Dan isn't an admin; nobody outside sees it in Settings, This Promptly, Porch.
     admin_q = await ok(await client.get("/api/admin/porch/reports", headers=H(ann)))
     assert admin_q == []
     out = await ok(await client.post(f"/api/porch/groups/{fam}/reports/{q[0]['id']}", headers=H(bob), json={"action": "remove", "reason": "Not here"}))

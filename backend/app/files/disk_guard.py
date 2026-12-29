@@ -98,7 +98,7 @@ async def _notify_admins(title: str, body: str) -> None:
         admins = (await db.execute(select(User).where(User.role == "admin", User.disabled.is_(False)))).scalars().all()
     for a in admins:
         try:
-            await notify_user(user_id=a.id, category="system_alert", title=title, body=body, url="/admin?tab=storage")
+            await notify_user(user_id=a.id, category="system_alert", title=title, body=body, url="/settings/server/storage")
         except Exception:  # noqa: BLE001 — an alert must never break a request
             logger.warning("couldn't alert admin %s about disk space", a.id, exc_info=True)
 

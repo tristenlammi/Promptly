@@ -2,7 +2,7 @@ import { expect, ready, stamp, test, youMenu } from "../fixtures";
 
 /** Send feedback goes to this server's admin and nowhere else: a person
  *  writes it from the You menu, the admin reads it under
- *  Admin → Feedback. Replies in chat have no thumbs any more. */
+ *  Settings, This Promptly, Feedback. Replies in chat have no thumbs any more. */
 
 test("feedback from the You menu reaches the admin's Feedback list", async ({ alice: page, dana: admin }) => {
   test.setTimeout(90_000);
@@ -27,7 +27,7 @@ test("feedback from the You menu reaches the admin's Feedback list", async ({ al
   const denied = await page.request.get("/api/admin/feedback");
   expect([401, 403]).toContain(denied.status());
 
-  await admin.goto("/admin?tab=feedback");
+  await admin.goto("/settings/server/feedback");
   await ready(admin);
   const row = admin.getByRole("list", { name: "Feedback" }).getByRole("listitem").filter({ hasText: words });
   await expect(row).toBeVisible();
