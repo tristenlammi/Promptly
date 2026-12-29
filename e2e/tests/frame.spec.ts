@@ -45,10 +45,11 @@ test.describe("the frame", () => {
     await expect(page.locator(".fortune-name-box")).toBeVisible({ timeout: 20_000 });
     const handle = page.getByRole("button", { name: "Show the dock" });
     await expect(handle).toBeVisible();
-    await expect(dock(page)).toHaveAttribute("data-off", "true");
+    // Off the screen: not there for a screen reader or the Tab key either.
+    await expect(dock(page)).toHaveCount(0);
     await handle.focus();
     await page.keyboard.press("Enter");
-    await expect(dock(page)).not.toHaveAttribute("data-off", "true");
+    await expect(dock(page)).toBeInViewport();
   });
 
   test("the box finds, opens, does, and asks", async ({ alice: page }) => {

@@ -99,13 +99,14 @@ test("swiping emails away on a phone: one notice for the run, Undo for the last,
     const notice = page.getByRole("status").filter({ hasText: /^Archived/ });
     await expect(notice).toHaveCount(1);
     await expect(notice).toContainText("Archived 3 conversations");
-    // Slim: one line, with Undo on it, and clear of the bars at the bottom.
+    // Slim: one line, with Undo on it, and clear of the bar at the bottom.
     const n = (await notice.boundingBox())!;
     expect(n.height).toBeLessThan(64);
+    // Inside Promptly the folders are at the top; at the bottom is the box to ask in.
+    const ask = (await page.getByLabel("Ask about your mail").boundingBox())!;
+    expect(n.y + n.height).toBeLessThanOrEqual(ask.y + 1);
     const folders = (await page.getByRole("navigation", { name: "Mail folders" }).boundingBox())!;
-    expect(n.y + n.height).toBeLessThanOrEqual(folders.y + 1);
-    const ask = await page.getByLabel("Ask about your mail").boundingBox();
-    if (ask) expect(n.y + n.height).toBeLessThanOrEqual(ask.y + 1);
+    expect(n.y).toBeGreaterThan(folders.y + folders.height);
     // Nothing has been done yet: Undo still works.
     expect(state.posted).toEqual([]);
 
