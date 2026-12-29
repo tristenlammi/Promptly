@@ -95,7 +95,8 @@ internal fun WorldPage(now: Now, cities: List<City>, onBack: () -> Unit, adding:
     // How far from now the strips have been dragged (ms).
     var moved by remember { mutableFloatStateOf(0f) }
     val shift = (moved / STEP).roundToInt() * STEP
-    val at = now.minute + shift
+    // Ahead, only on the quarter: nobody plans a call for 8:04.
+    val at = if (shift == 0L) now.minute else Math.round((now.minute + moved.toDouble()) / STEP) * STEP
     val shown = cities.mapNotNull { c -> runCatching { c to ZoneId.of(c.zone) }.getOrNull() }
     val go: (Long) -> Unit = { to -> scope.launch { if (still) moved = to.toFloat() else animate(moved, to.toFloat(), animationSpec = moving700) { v, _ -> moved = v } } }
     LaunchedEffect(shift) { if (shift != 0L) haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }

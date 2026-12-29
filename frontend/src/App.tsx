@@ -206,6 +206,10 @@ const StudyApp = lazyWithRetry(
   () => import("@/study/StudyApp").then((m) => ({ default: m.StudyApp })),
   "StudyApp"
 );
+// Clock: timers, alarms, a stopwatch and other places' time.
+const ClockApp = lazyWithRetry(() => import("@/clock/ClockApp").then((m) => ({ default: m.ClockApp })), "ClockApp");
+// Rings the timers started in this browser, whatever page is open.
+const ClockRinger = lazyWithRetry(() => import("@/clock/Ringer"), "ClockRinger");
 const SyncLandingPage = lazyWithRetry(
   () => import("@/pages/SyncLandingPage").then((m) => ({ default: m.SyncLandingPage })),
   "SyncLandingPage"
@@ -1101,6 +1105,7 @@ export default function App() {
         {/* Forms: the builder (a form is a file) and the Forms home. */}
         <Route path="/files/form/:fileId" element={<FormBuilderPage />} />
         <Route path="/forms" element={<FormsHomePage />} />
+        <Route path="/clock/*" element={<ClockApp />} />
 
         <Route path="/files/item/:fileId" element={<ItemPage />} />
         {/* Apps: the launcher, the store, and each app (its file). Every
@@ -1149,6 +1154,11 @@ export default function App() {
       <VoiceRoot />
       {/* Calls: DM calls ringing and the call screen, on every page. */}
       <CallRoot />
+      {status === "authenticated" && (
+        <Suspense fallback={null}>
+          <ClockRinger />
+        </Suspense>
+      )}
       <UpdateBanner />
       <ToastViewport />
       <ConfirmHost />

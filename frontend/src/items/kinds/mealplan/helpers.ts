@@ -263,34 +263,6 @@ export const recipeNav = {
   },
 };
 
-/** A short beep pattern for finished timers (no audio files). */
-export function chime(): void {
-  try {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new Ctx();
-    [0, 0.35, 0.7].forEach((t) => {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.frequency.value = 880;
-      o.connect(g);
-      g.connect(ctx.destination);
-      g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
-      g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.25);
-      o.start(ctx.currentTime + t);
-      o.stop(ctx.currentTime + t + 0.3);
-    });
-    window.setTimeout(() => void ctx.close(), 1500);
-  } catch {
-    /* no audio */
-  }
-  try {
-    navigator.vibrate?.([300, 150, 300, 150, 300]);
-  } catch {
-    /* no vibration */
-  }
-}
-
 /** Recipes sorted for pickers: favourites, then most cooked, then newest. */
 export function useSortedRecipes(recipes: Recipe[]): Recipe[] {
   return useMemo(

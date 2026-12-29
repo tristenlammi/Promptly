@@ -2,65 +2,16 @@ import { ChevronLeft, ChevronRight, ListChecks, Pause, Play, Timer, X } from "lu
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { ItemButton, ProgressBar, fmtDuration } from "@/items/ui";
+import { counted, isOver, leftOf, pause, resume, short, startFrom, stopTimer, useSecond, useTimersFrom, type Timer as ClockTimer } from "@/clock/start";
+import { ItemButton, ProgressBar } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
 import { convertIngredient, convertText, sourceArea, writtenLine, type Area } from "./area";
-import { chime, detectTimers, useWakeLock, type CookStart, type DetectedTimer } from "./helpers";
+import { detectTimers, useWakeLock, type CookStart, type DetectedTimer } from "./helpers";
 import { CheckDot, Stars, StepUses } from "./parts";
 import { cookSteps, type CookStep } from "./steps";
 import type { Recipe } from "./types";
 import { ingredientText } from "./units";
-
-interface RunningTimer {
-  id: string;
-  label: string;
-  total: number;
-  endsAt: number | null; // ms; null while paused
-  left: number; // seconds left when paused
-  done: boolean;
-}
-
-/* Timers outlive cook mode: closing it (to check the plan, answer a message)
- * and coming back finds them still running. They're kept per recipe in this
- * module and in sessionStorage (a reload of the tab keeps them too); end
- * times are absolute, so nothing drifts while cook mode is closed. */
-const STORE_KEY = "promptly.mealplan.cookTimers";
-const timerStore = new Map<string, RunningTimer[]>();
-let storeLoaded = false;
-
-function loadTimers(recipeId: string): RunningTimer[] {
-  if (!storeLoaded) {
-    storeLoaded = true;
-    try {
-      const raw = sessionStorage.getItem(STORE_KEY);
-      const parsed = raw ? (JSON.parse(raw) as Record<string, RunningTimer[]>) : {};
-      for (const [k, v] of Object.entries(parsed)) if (Array.isArray(v)) timerStore.set(k, v);
-    } catch {
-      /* storage blocked — module memory only */
-    }
-  }
-  return timerStore.get(recipeId) ?? [];
-}
-
-function saveTimers(recipeId: string, list: RunningTimer[]) {
-  if (list.length) timerStore.set(recipeId, list);
-  else timerStore.delete(recipeId);
-  try {
-    sessionStorage.setItem(STORE_KEY, JSON.stringify(Object.fromEntries(timerStore)));
-  } catch {
-    /* storage blocked */
-  }
-}
-
-const newTimer = (t: DetectedTimer): RunningTimer => ({
-  id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-  label: t.label,
-  total: t.seconds,
-  endsAt: Date.now() + t.seconds * 1000,
-  left: t.seconds,
-  done: false,
-});
 
 const NO_STEPS: CookStep[] = [{ heading: "", text: "This recipe has no steps yet. Follow the ingredients and your instincts.", uses: [] }];
 
@@ -108,14 +59,14 @@ export function CookMode({
   const [rating, setRating] = useState(recipe.rating || 0);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [showIngredients, setShowIngredients] = useState(false);
-  const [timers, setTimers] = useState<RunningTimer[]>(() => (start?.timer ? [...loadTimers(recipe.id), newTimer(start.timer)] : loadTimers(recipe.id)));
-  const [, tick] = useState(0);
-  const [announce, setAnnounce] = useState(() => (start?.timer ? `Timer started: ${start.timer.label}` : ""));
+  // They're timers like any other: in the Clock, on your phones, and ringing
+  // here on whatever page is open. Closing cook mode leaves them running.
+  const timers = useTimersFrom(`recipe:${recipe.id}`);
+  const [announce, setAnnounce] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLElement>(null);
   const startX = useRef<number | null>(null);
   useWakeLock(keepAwake);
-  useEffect(() => saveTimers(recipe.id, timers), [recipe.id, timers]);
 
   const source = useMemo(() => sourceArea(recipe), [recipe]);
   const ingredients = useMemo(() => recipe.ingredients.map((i) => convertIngredient(i, factor, area, source)), [recipe.ingredients, factor, area, source]);
@@ -187,32 +138,18 @@ export function CookMode({
     };
   }, [go, onClose]);
 
-  // Timers tick once a second while any runs.
-  const running = timers.some((t) => t.endsAt && !t.done);
-  useEffect(() => {
-    if (!running) return;
-    const t = window.setInterval(() => {
-      const now = Date.now();
-      setTimers((list) =>
-        list.map((x) => {
-          if (x.endsAt && !x.done && x.endsAt <= now) {
-            chime();
-            setAnnounce(`${x.label} timer done`);
-            return { ...x, done: true, endsAt: null, left: 0 };
-          }
-          return x;
-        }),
-      );
-      tick((n) => n + 1);
-    }, 1000);
-    return () => window.clearInterval(t);
-  }, [running]);
-
   const startTimer = (t: DetectedTimer) => {
-    setTimers((list) => [...list, newTimer(t)]);
+    startFrom(`recipe:${recipe.id}`, t.seconds * 1000, recipe.title);
     setAnnounce(`Timer started: ${t.label}`);
   };
-  const leftOf = (t: RunningTimer) => (t.endsAt ? Math.max(0, Math.round((t.endsAt - Date.now()) / 1000)) : t.left);
+  // Opened by pressing a time in the recipe: that one starts with it, once.
+  const asked = useRef(start?.timer);
+  useEffect(() => {
+    const t = asked.current;
+    asked.current = undefined;
+    if (t) startTimer(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const ingredientList = (
     <ul className="flex flex-col">
@@ -289,48 +226,9 @@ export function CookMode({
 
       {timers.length > 0 && (
         <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-[var(--border)] px-3 py-2 [scrollbar-width:none]">
-          {timers.map((t) => {
-            const left = leftOf(t);
-            return (
-              <div
-                key={t.id}
-                className={cn(
-                  "flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5",
-                  t.done ? "animate-pulse border-[var(--danger)] bg-[color-mix(in_srgb,var(--danger)_12%,transparent)]" : "border-[var(--border)] bg-[var(--surface)]",
-                )}
-              >
-                <Timer className="h-4 w-4 text-[var(--item-accent)]" />
-                <span className="text-xs text-[var(--text-muted)]">{t.label}</span>
-                <span className="text-lg font-semibold tabular-nums text-[var(--text)]" aria-label={`${t.label}: ${t.done ? "done" : fmtDuration(left) + " left"}`}>
-                  {t.done ? "Done!" : fmtDuration(left)}
-                </span>
-                {!t.done && (
-                  <button
-                    type="button"
-                    aria-label={t.endsAt ? `Pause ${t.label}` : `Resume ${t.label}`}
-                    onClick={() =>
-                      setTimers((list) =>
-                        list.map((x) =>
-                          x.id !== t.id ? x : x.endsAt ? { ...x, endsAt: null, left: leftOf(x) } : { ...x, endsAt: Date.now() + x.left * 1000 },
-                        ),
-                      )
-                    }
-                    className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--hover)]"
-                  >
-                    {t.endsAt ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  aria-label={`Dismiss ${t.label} timer`}
-                  onClick={() => setTimers((list) => list.filter((x) => x.id !== t.id))}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            );
-          })}
+          {timers.map((t) => (
+            <CookTimer key={t.id} t={t} />
+          ))}
         </div>
       )}
 
@@ -404,5 +302,34 @@ export function CookMode({
       )}
     </div>,
     document.body,
+  );
+}
+
+function CookTimer({ t }: { t: ClockTimer }) {
+  const now = useSecond();
+  const done = isOver(t, now);
+  const name = short(t.total);
+  const running = t.left === null;
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5",
+        done ? "border-[var(--danger)] bg-[color-mix(in_srgb,var(--danger)_12%,transparent)]" : "border-[var(--border)] bg-[var(--surface)]",
+      )}
+    >
+      <Timer className="h-4 w-4 text-[var(--item-accent)]" />
+      <span className="text-xs text-[var(--text-muted)]">{name}</span>
+      <span className="text-lg font-semibold tabular-nums text-[var(--text)]" aria-label={`${name}: ${done ? "done" : `${counted(leftOf(t, now))} left`}`}>
+        {done ? "Done!" : counted(leftOf(t, now))}
+      </span>
+      {!done && (
+        <button type="button" aria-label={running ? `Pause ${name}` : `Resume ${name}`} onClick={() => (running ? pause(t.id) : resume(t.id))} className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--hover)]">
+          {running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+        </button>
+      )}
+      <button type="button" aria-label={`Dismiss ${name} timer`} onClick={() => stopTimer(t.id)} className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)]">
+        <X className="h-4 w-4" />
+      </button>
+    </div>
   );
 }

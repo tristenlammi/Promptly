@@ -205,6 +205,9 @@ export const PLACES: Place[] = [
   { label: "Calendar", to: "/calendar", words: ["calendar", "cal", "events"] },
   { label: "Rooms", to: "/rooms", words: ["rooms", "room", "messages", "dms"] },
   { label: "Notes", to: "/notes", words: ["notes", "keep", "my notes", "shopping list"] },
+  { label: "Clock", to: "/clock", words: ["clock", "timer", "timers", "alarm", "alarms", "time"] },
+  { label: "Stopwatch", to: "/clock/stopwatch", words: ["stopwatch"] },
+  { label: "World clock", to: "/clock/world", words: ["world clock", "time zones", "timezones"] },
   { label: "Study", to: "/study", words: ["study", "learn", "learning", "teacher", "course", "courses", "subjects", "lessons"] },
   // Passwords is its own page (the route in App.tsx does a full page load). Item
   // names can't be searched from here, by design; the vault page has its own palette.

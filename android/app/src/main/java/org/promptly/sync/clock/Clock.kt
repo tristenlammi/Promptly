@@ -333,7 +333,8 @@ object Clock {
     /** More (or, below zero, less) time. A ringing timer stops ringing and runs on. */
     fun add(ctx: Context, id: String, ms: Long, now: Long = System.currentTimeMillis()) = timer(ctx, id, now) { t ->
         val left = (t.left(now) + ms).coerceAtLeast(1000)
-        t.copy(totalMs = maxOf(t.totalMs, left), endsAt = now + left, leftMs = if (t.paused) left else null, ringing = false)
+        // Set for 7 and one more is a timer of 8, whenever you add it.
+        t.copy(totalMs = maxOf(if (t.over(now)) 0 else t.totalMs + ms, t.totalMs, left), endsAt = now + left, leftMs = if (t.paused) left else null, ringing = false)
     }
 
     fun rename(ctx: Context, id: String, label: String) = timer(ctx, id, System.currentTimeMillis()) { it.copy(label = label.trim().take(60)) }

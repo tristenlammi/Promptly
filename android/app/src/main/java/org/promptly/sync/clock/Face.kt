@@ -110,7 +110,7 @@ fun Face(now: Now, timers: List<ClockTimer>, colours: Map<String, Color>, alarmA
     var wind by remember { mutableStateOf<Winding?>(null) }
     val winding by rememberUpdatedState(onWind)
     val set by rememberUpdatedState(onSet)
-    val shown = timers.sortedBy { it.left(now.minute) }.take(Dial.RINGS)
+    val shown = timers.filterNot { it.over(now.minute) }.sortedBy { it.left(now.minute) }.take(Dial.RINGS)
     val coming = remember { mutableStateMapOf<String, Coming>() }
     var opened by remember { mutableStateOf(false) }
     for ((i, t) in shown.withIndex()) key(t.id) {
@@ -190,6 +190,7 @@ fun Face(now: Now, timers: List<ClockTimer>, colours: Map<String, Color>, alarmA
         }
         for (timer in shown.asReversed()) {
             val c = coming[timer.id] ?: continue
+            if (timer.over(t)) continue // nothing left to go round
             val colour = colours[timer.id] ?: l.text
             val r = Dial.RING + c.ring.value * Dial.RING_STEP
             val arc = Dial.arc(timer.left(t))

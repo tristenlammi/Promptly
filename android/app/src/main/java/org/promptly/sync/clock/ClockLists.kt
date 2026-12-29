@@ -221,7 +221,10 @@ internal fun dayName(day: LocalDate, today: LocalDate = LocalDate.now()): String
 @Composable
 internal fun Alarms(now: Now, alarms: List<ClockAlarm>, open: String?, onOpen: (String?) -> Unit, more: (@Composable (ClockAlarm, (ClockAlarm) -> Unit) -> Unit)? = null) {
     val context = LocalContext.current
-    Coming(alarms, { it.id }) { a ->
+    // In order of time, but the one you're changing doesn't run off while you turn it.
+    val order = remember { arrayOf(emptyList<String>()) }
+    if (open == null || alarms.any { it.id !in order[0] }) order[0] = alarms.map { it.id }
+    Coming(alarms.sortedBy { order[0].indexOf(it.id) }, { it.id }) { a ->
         val seen = remember { BringIntoViewRequester() }
         LaunchedEffect(open == a.id) {
             if (open != a.id) return@LaunchedEffect
