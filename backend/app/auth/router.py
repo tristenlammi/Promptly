@@ -756,6 +756,13 @@ async def login(
         select(User).where(or_(User.email == ident.lower(), User.username == ident))
     )
     user = result.scalar_one_or_none()
+    if user is None:
+        # A phone's keyboard starts a word with a capital (or doesn't): "sam"
+        # is Sam, as long as that's only one person.
+        alike = (
+            await db.execute(select(User).where(func.lower(User.username) == ident.lower()).limit(2))
+        ).scalars().all()
+        user = alike[0] if len(alike) == 1 else None
 
     # ----------------------------------------------------------------
     # Branch: no such user.

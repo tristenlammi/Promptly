@@ -13,6 +13,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.auth.email_address import ShownEmail
+
 # ---------------------------------------------------------------------
 # Pinned file — trimmed view of :class:`UserFile` so the clients don't
 # need the full file record to render the Files tab in the workspace
@@ -55,7 +57,7 @@ class WorkspaceParticipant(BaseModel):
 
     user_id: uuid.UUID
     username: str
-    email: str
+    email: ShownEmail
     # Appearance for chips — mirrors ShareUserBrief.
     avatar_url: str | None = None
     avatar_color: str | None = None

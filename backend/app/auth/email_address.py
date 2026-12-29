@@ -10,6 +10,7 @@ validate at all.
 from __future__ import annotations
 
 import re
+import secrets
 from typing import Annotated
 
 from pydantic import AfterValidator
@@ -30,3 +31,26 @@ def normalise_email(value: str) -> str:
 
 
 EmailAddress = Annotated[str, AfterValidator(normalise_email)]
+
+
+# Someone who joined with an invite may not have given an address at all. The
+# column has to hold something of its own, so it holds one that can't exist
+# (``.invalid`` is reserved for that): it's never mailed (``mfa/smtp.py``) and
+# never shown.
+NO_EMAIL_DOMAIN = "no-email.invalid"
+
+
+def no_email(username: str) -> str:
+    return f"{username.lower()}.{secrets.token_hex(8)}@{NO_EMAIL_DOMAIN}"
+
+
+def is_real_email(email: str | None) -> bool:
+    return bool(email) and not str(email).lower().endswith("@" + NO_EMAIL_DOMAIN)
+
+
+def shown_email(email: str | None) -> str:
+    """What a person sees: their address, or nothing."""
+    return str(email) if is_real_email(email) else ""
+
+
+ShownEmail = Annotated[str, AfterValidator(shown_email)]

@@ -39,7 +39,7 @@ from app.admin.schemas import (
     AuthEventResponse,
     PasswordResetRequest,
 )
-from app.auth.email_address import normalise_email
+from app.auth.email_address import normalise_email, shown_email
 from app.auth.audit import (
     EVENT_DISABLE,
     EVENT_ENABLE,
@@ -313,7 +313,7 @@ async def export_users_csv(
     for u in users:
         writer.writerow(
             [
-                u.email,
+                shown_email(u.email),
                 u.username,
                 u.role,
                 "true" if u.disabled else "false",

@@ -38,6 +38,7 @@ from app.auth.audit import (
     request_meta,
 )
 from app.auth.deps import get_current_user
+from app.auth.email_address import shown_email
 from app.auth.models import User
 from app.auth.utils import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
@@ -465,7 +466,7 @@ async def _begin_totp_enrollment(
     await db.commit()
 
     uri = totp_service.provisioning_uri(
-        secret, account_name=user.email
+        secret, account_name=shown_email(user.email) or user.username
     )
     return MfaTotpEnrollResponse(
         secret=secret,

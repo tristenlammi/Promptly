@@ -7,6 +7,7 @@ from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.auth.email_address import ShownEmail
 from app.files.safety import UnsafeUploadError, sanitize_filename
 
 Scope = Literal["mine", "shared"]
@@ -39,7 +40,7 @@ class GranteeBrief(BaseModel):
     grant_id: uuid.UUID
     user_id: uuid.UUID
     username: str
-    email: str | None = None
+    email: ShownEmail | None = None
     can_copy: bool
     can_edit: bool = False
     # WP-6.6: comment-only role, and whether this person joined through a
@@ -600,7 +601,7 @@ class UserSearchResult(BaseModel):
 
     id: uuid.UUID
     username: str
-    email: str | None = None
+    email: ShownEmail | None = None
     # Convenience flag used by the picker to disable a row that's
     # already on the grant list — saves the modal a separate diff.
     already_granted: bool = False
