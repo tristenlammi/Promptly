@@ -164,10 +164,10 @@ export function VaultApp({ platform, onOpen }: { platform: Platform; onOpen?: ()
   switch (phase) {
     case "boot":
     case "signin":
-      return <main className="flex min-h-[100dvh] items-center justify-center"><Spinner label="Loading…" /></main>;
+      return <main className="flex min-h-[var(--page-h,100dvh)] items-center justify-center"><Spinner label="Loading…" /></main>;
     case "unavailable":
       return (
-        <main className="mx-auto flex min-h-[100dvh] max-w-md items-center p-4">
+        <main className="mx-auto flex min-h-[var(--page-h,100dvh)] max-w-md items-center p-4">
           <Callout kind="warn">{notice || "Passwords is turned off on this server."}</Callout>
         </main>
       );
@@ -467,6 +467,7 @@ function Main({ platform, vault, preview, typed, onLock }: { typed: { current: s
   const nav = (
     <nav aria-label="Passwords" className="flex h-full flex-col gap-1 overflow-y-auto p-2 text-sm">
       <div className="flex items-center justify-between px-2 py-1">
+        <PromptlyMenuSlot className="-ml-2 mr-1 max-md:hidden" />
         <a href={platform.kind === "web" ? "/" : "#/all"} className="flex items-center gap-2 font-semibold text-[var(--text)]">
           <img src="/item-icons/passwords-192.png" alt="" className="h-6 w-6 rounded-md" /> Passwords
         </a>
@@ -553,7 +554,7 @@ function Main({ platform, vault, preview, typed, onLock }: { typed: { current: s
 
   return (
     <VaultContext.Provider value={ctx}>
-      <div className="flex h-[100dvh] bg-[var(--bg)]">
+      <div className="flex h-[var(--page-h,100dvh)] bg-[var(--bg)]">
         <aside className="hidden w-60 shrink-0 border-r border-[var(--border)] bg-[var(--surface)] md:block">{nav}</aside>
         {drawer && (
           <div className="fixed inset-0 z-40 md:hidden">

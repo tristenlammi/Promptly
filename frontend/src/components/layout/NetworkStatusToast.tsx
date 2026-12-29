@@ -44,8 +44,7 @@ export function NetworkStatusToast() {
       role="status"
       aria-live="polite"
       className={cn(
-        "pointer-events-none fixed inset-x-0 bottom-3 z-40 flex justify-center px-3",
-        "pb-safe"
+        "pointer-events-none fixed inset-x-0 bottom-[calc(var(--dock-room,env(safe-area-inset-bottom,0px))+0.75rem)] z-40 flex justify-center px-3"
       )}
     >
       <div

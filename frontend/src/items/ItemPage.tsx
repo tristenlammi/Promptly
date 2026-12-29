@@ -25,6 +25,8 @@ import { VersionHistoryPanel } from "@/components/files/VersionHistoryPanel";
 import { ErrorState } from "@/components/shared/Callout";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { usePopoverDismiss } from "@/hooks/usePopoverDismiss";
+import { BoardButton } from "@/components/frame/BoardButton";
+import { useInFrame, useOwnBar } from "@/components/frame/dockState";
 import { useBottomBarInset } from "@/components/shared/ToastViewport";
 import { toast } from "@/store/toastStore";
 import { SkeletonRows } from "@/components/shared/Skeleton";
@@ -245,21 +247,33 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
   ) : null;
 
   const showAskTab = isPhone && spec;
+  const shown = isPhone && tab === "ask" ? "ask" : active?.id;
   const phoneTabs = [...tabs.map((t) => ({ id: t.id, label: t.label, icon: t.icon })), ...(showAskTab ? [{ id: "ask", label: "Ask", icon: Sparkles }] : [])];
 
+  // In a window of its own a phone has the parts as a bar at the bottom. In
+  // Promptly Promptly's own bar is there, and they are under the head.
+  const inFrame = useInFrame();
+  const phoneBar = isPhone && !inFrame && !onboarding && phoneTabs.length > 1;
+  const strip = inFrame && isPhone ? phoneTabs : tabs;
+  const fromFiles = window.location.pathname.startsWith("/files/");
   // Toasts sit above the phone tab bar, not on top of it.
-  useBottomBarInset(64, isPhone && !onboarding && phoneTabs.length > 1);
+  useBottomBarInset(64, phoneBar);
+  // Asking has a box to write in at the bottom.
+  useOwnBar(isPhone && tab === "ask" && !!spec);
+  // Promptly's frame has the page's <main> already.
+  const Main = inFrame ? "div" : "main";
 
   return (
     <div style={style} className="flex h-full min-h-0 flex-col bg-[var(--bg)]">
       {/* Header */}
-      <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-[var(--border)] bg-[var(--bg)] px-2 pt-safe pl-safe pr-safe md:gap-2 md:px-4">
+      <header className="flex h-14 shrink-0 items-center gap-1.5 px-2 pt-safe pl-safe pr-safe md:gap-2 md:px-4">
         {/* As its own app there's nowhere to go back to. */}
-        {!standalone && (
+        {!(isPhone && fromFiles) && <BoardButton />}
+        {!standalone && fromFiles && (
           <button
             type="button"
             aria-label="Back"
-            onClick={() => (window.location.pathname.startsWith("/apps/") ? navigate("/apps") : navigate(-1))}
+            onClick={() => navigate(-1)}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)]"
           >
             <ArrowLeft className="h-5 w-5" />
@@ -371,43 +385,42 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
 
       <FileBanners doc={doc} item={item} />
 
-      {/* Desktop tab strip */}
-      {!isPhone && tabs.length > 1 && !onboarding && (
-        <nav aria-label={`${spec?.name ?? "Item"} sections`} className="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--border)] px-4">
-          {tabs.map((t) => (
+      {!phoneBar && strip.length > 1 && !onboarding && (
+        <nav aria-label={`${spec?.name ?? "Item"} sections`} className="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--border)] px-2 [scrollbar-width:none] md:px-4">
+          {strip.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              aria-current={t.id === active?.id ? "page" : undefined}
+              aria-current={t.id === shown ? "page" : undefined}
               className={cn(
                 "relative flex h-11 items-center gap-2 whitespace-nowrap px-3 text-sm font-medium transition",
-                t.id === active?.id ? "text-[var(--text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]",
+                t.id === shown ? "text-[var(--text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]",
               )}
             >
               <t.icon className="h-4 w-4" />
               {t.label}
-              {t.id === active?.id && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[var(--item-accent-fill)]" />}
+              {t.id === shown && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[var(--item-accent-fill)]" />}
             </button>
           ))}
         </nav>
       )}
 
       {/* Body + AI panel */}
-      <div className="flex min-h-0 flex-1">
-        <main
+      <div className="relative flex min-h-0 flex-1">
+        <Main
           className={cn(
             "min-w-0 flex-1 overflow-y-auto",
-            isPhone && !onboarding && phoneTabs.length > 1 && "pb-[calc(64px+env(safe-area-inset-bottom,0px))]",
+            phoneBar && "pb-[calc(64px+env(safe-area-inset-bottom,0px))]",
             isPhone && tab === "ask" && "hidden",
           )}
         >
           {body}
-        </main>
+        </Main>
         {isPhone && tab === "ask" && spec && (
           // min-w-0: a long link or table in an answer must not widen the page
           // past the screen (it pushed the tab bar off the side).
-          <div className="min-h-0 min-w-0 flex-1 pb-[calc(64px+env(safe-area-inset-bottom,0px))]">
+          <div className={cn("min-h-0 min-w-0 flex-1", phoneBar && "pb-[calc(64px+env(safe-area-inset-bottom,0px))]")}>
             <ItemAiPanel
               item={item}
               spec={spec}
@@ -424,7 +437,7 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
           <aside
             className={cn(
               "w-[380px] shrink-0 xl:w-[420px]",
-              narrowDesktop && "fixed bottom-0 right-0 top-14 z-40 shadow-[var(--shadow-lg)]",
+              narrowDesktop && "absolute bottom-0 right-0 top-0 z-30 shadow-[var(--shadow-lg)]",
             )}
             aria-label="Assistant"
           >
@@ -442,13 +455,13 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
       </div>
 
       {/* Phone tab bar */}
-      {isPhone && !onboarding && phoneTabs.length > 1 && (
+      {phoneBar && (
         <nav
           aria-label={`${spec?.name ?? "Item"} sections`}
           className="fixed inset-x-0 bottom-0 z-40 flex border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_92%,transparent)] pb-safe backdrop-blur"
         >
           {phoneTabs.map((t) => {
-            const on = t.id === (tab === "ask" ? "ask" : active?.id);
+            const on = t.id === shown;
             return (
               <button
                 key={t.id}

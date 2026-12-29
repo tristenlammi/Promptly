@@ -1,6 +1,7 @@
 import { ArrowLeft, Plus } from "lucide-react";
 import { createContext, useContext, type ComponentType, type ReactNode } from "react";
 
+import { BoardButton, useHasBoardButton } from "@/components/frame/BoardButton";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { cn } from "@/utils/cn";
 
@@ -29,13 +30,13 @@ export const BackContext = createContext<(() => void) | null>(null);
  * middle    a search field, or the month between two arrows.
  * people    faces of who shares this. ``end`` is for other small buttons;
  *           put what isn't used every day in ``more``.
+ * In Promptly's frame the way back to the board comes in front by itself.
  * onBack    shows an arrow in front. Inside a ``ListDetail`` it comes by itself.
  */
 export function PageHeader<V extends string = string>({
   title,
   onBack,
   backLabel = "Back",
-  lead,
   aside,
   sections,
   section,
@@ -50,8 +51,6 @@ export function PageHeader<V extends string = string>({
   title: ReactNode;
   onBack?: () => void;
   backLabel?: string;
-  /** Before the name, for the frame: a button that opens the menu. */
-  lead?: ReactNode;
   /** Quiet words after the name, on a computer: "128 people". */
   aside?: ReactNode;
   sections?: Segment<V>[];
@@ -70,12 +69,14 @@ export function PageHeader<V extends string = string>({
   const parts = !!sections?.length && section !== undefined && onSection && (
     <Segmented tabs label={typeof title === "string" ? `${title}: parts` : "Parts"} value={section} onChange={onSection} options={sections} className={phone ? "w-full" : undefined} />
   );
+  // The way back to the board, unless on a phone there is a nearer Back.
+  const toBoard = useHasBoardButton() && !(phone && goBack);
   const Icon = action?.icon ?? Plus;
   const floats = phone && action && !action.stays;
   return (
     <header className={cn("ui-head", className)}>
-      <div className="ui-head-line" data-back={goBack || lead ? "" : undefined}>
-        {lead}
+      <div className="ui-head-line" data-back={goBack || toBoard ? "" : undefined}>
+        {toBoard && <BoardButton />}
         {goBack && <IconButton label={backLabel} icon={ArrowLeft} onClick={goBack} />}
         <h1 className="ui-head-title">{title}</h1>
         {aside && !phone && <span className="ui-small shrink-0">{aside}</span>}

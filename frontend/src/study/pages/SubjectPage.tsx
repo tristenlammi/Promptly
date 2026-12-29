@@ -393,7 +393,7 @@ function Course({ subject, onChange }: { subject: SubjectFull; onChange: () => v
 
       {/* The one big button. */}
       {!complete && (
-        <div className="pointer-events-none sticky bottom-0 z-20 flex min-w-0 justify-center px-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
+        <div className="pointer-events-none sticky bottom-0 z-20 flex min-w-0 justify-center px-1 pb-[max(0.75rem,var(--safe-b,env(safe-area-inset-bottom,0px)))] pt-2">
           <Button
             variant="primary"
             size="lg"

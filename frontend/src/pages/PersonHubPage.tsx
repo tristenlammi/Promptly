@@ -76,7 +76,7 @@ export function PersonHubPage() {
     staleTime: 30_000,
   });
 
-  const back = () => (window.history.length > 1 ? navigate(-1) : navigate("/chat"));
+  const back = () => (window.history.length > 1 ? navigate(-1) : navigate("/today"));
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto bg-[var(--bg)]">

@@ -175,7 +175,7 @@ export function FormsHomePage() {
           type="button"
           aria-label="New form"
           onClick={() => setSheetOpen(true)}
-          className="fixed bottom-[calc(20px+env(safe-area-inset-bottom,0px))] right-4 z-30 grid h-14 w-14 place-items-center rounded-full bg-[var(--accent-strong)] text-white shadow-[var(--shadow-lg)] transition active:scale-95"
+          className="fixed bottom-[calc(20px+var(--dock-room,env(safe-area-inset-bottom,0px)))] right-4 z-30 grid h-14 w-14 place-items-center rounded-full bg-[var(--accent-strong)] text-white shadow-[var(--shadow-lg)] transition active:scale-95"
         >
           <Plus className="h-6 w-6" />
         </button>

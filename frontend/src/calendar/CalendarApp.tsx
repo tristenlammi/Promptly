@@ -12,7 +12,6 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { ItemButton, Sheet } from "@/items/ui";
 import "@/items/ui/items.css";
 import { toast } from "@/store/toastStore";
-import { useUIStore } from "@/store/uiStore";
 import { cn } from "@/utils/cn";
 
 import { AgendaView } from "./components/AgendaView";
@@ -89,11 +88,8 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const isPhone = useIsMobile(767);
-  // Below this the calendars panel becomes a sheet (Promptly's own sidebar is beside us).
+  // Below this the calendars panel becomes a sheet.
   const narrow = useIsMobile(1023);
-  // Inside Promptly at phone width its sidebar is a drawer (AppLayout's).
-  const drawerNav = useIsMobile();
-  const openPromptlyNav = useUIStore((s) => s.openMobileNav);
   const { data: b, isLoading, isError, refetch } = useBootstrap();
   const calMap = useCalendarsMap(b?.calendars);
   const labelMap = useLabelsMap(b?.labels);
@@ -476,14 +472,6 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
         void openById(ev.event_id);
       }}
       standalone={!embedded}
-      onPromptlyMenu={
-        embedded && drawerNav
-          ? () => {
-              setSide(false);
-              openPromptlyNav();
-            }
-          : undefined
-      }
     />
   );
 
@@ -606,7 +594,7 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
               type="button"
               aria-label="New event"
               onClick={() => setQuick(true)}
-              className="absolute bottom-[calc(16px+env(safe-area-inset-bottom,0px))] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--item-accent-fill)] text-white shadow-[var(--shadow-lg)] transition active:scale-95"
+              className="absolute bottom-[calc(16px+var(--safe-b,env(safe-area-inset-bottom,0px)))] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--item-accent-fill)] text-white shadow-[var(--shadow-lg)] transition active:scale-95"
             >
               <Plus className="h-6 w-6" />
             </button>

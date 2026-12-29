@@ -37,7 +37,7 @@ export function MfaEnrollPage() {
         subheading="Your administrator requires two-factor authentication on every account."
         onComplete={(payload) => {
           loginSuccess(payload.user, payload.access_token);
-          navigate(peekReturnTo("/chat"), { replace: true });
+          navigate(peekReturnTo("/today"), { replace: true });
         }}
         onCancel={() => {
           clear();

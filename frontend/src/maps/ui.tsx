@@ -370,7 +370,7 @@ export const PhoneSheet = forwardRef<HTMLDivElement, {
           const down = e.currentTarget.scrollTop > 2;
           if (down !== scrolled) setScrolled(down);
         }}
-        className={`min-h-0 flex-1 pb-[env(safe-area-inset-bottom)] ${!fit && snap === 0 ? "overflow-hidden" : "overflow-y-auto"}`}
+        className={`min-h-0 flex-1 pb-[var(--safe-b,env(safe-area-inset-bottom,0px))] ${!fit && snap === 0 ? "overflow-hidden" : "overflow-y-auto"}`}
       >
         {children}
       </div>

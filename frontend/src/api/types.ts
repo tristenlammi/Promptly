@@ -62,16 +62,15 @@ export interface UserSettings {
    *  by default and appear once listed here.
    *  Absent / ``[]`` = none opted in → they stay hidden. */
   enabled_nav?: string[];
-  /** Apps pinned to the sidebar, in order: ``"rooms"`` or an Item Store
-   *  kind. Absent / ``[]`` = none. */
+  /** The apps in the dock, in order, after ``"today"`` (``dockIds``). */
   nav_apps?: string[];
-  /** Pinned apps in the sidebar: simple line icons, or their colour icons. */
+  /** The dock's icons: in the apps' colours, or plain. */
   nav_app_icons?: "line" | "color";
   /** The theme, the same on every device (`theme/choose.ts`). */
   theme_mode?: "light" | "dark" | "system";
   theme_colours?: Colours;
-  /** The desktop sidebar stays as you left it, everywhere. */
-  sidebar_collapsed?: boolean;
+  /** Names under the dock's icons. Not set: names, and one day it asks. */
+  dock_names?: boolean;
   /** Notes as a grid of cards or one column. */
   notes_view?: "grid" | "list";
   /** Today cards the user hid, and the order the rest show in. */
@@ -161,15 +160,15 @@ export interface UserPreferencesUpdate {
   /** Replace the full set of opt-in (default-hidden) surfaces the user has
    *  enabled. ``[]`` = none → they stay hidden. */
   enabled_nav?: string[];
-  /** Replace the apps pinned to the sidebar. ``[]`` = none. */
+  /** Replace the apps in the dock. */
   nav_apps?: string[];
-  /** Pinned apps in the sidebar: simple line icons, or their colour icons. */
+  /** The dock's icons: in the apps' colours, or plain. */
   nav_app_icons?: "line" | "color";
   /** The theme, the same on every device (`theme/choose.ts`). */
   theme_mode?: "light" | "dark" | "system";
   theme_colours?: Colours;
-  /** The desktop sidebar stays as you left it, everywhere. */
-  sidebar_collapsed?: boolean;
+  /** Names under the dock's icons. Not set: names, and one day it asks. */
+  dock_names?: boolean;
   /** Notes as a grid of cards or one column. */
   notes_view?: "grid" | "list";
   /** Replace the hidden Today cards / their order. */

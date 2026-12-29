@@ -254,7 +254,7 @@ export function Snackbar({ text, onUndo, onDone }: { text: ReactNode; onUndo?: (
     <div
       role="status"
       aria-live="polite"
-      className="hb-snack fixed inset-x-3 bottom-[calc(84px+env(safe-area-inset-bottom,0px))] z-[75] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-[var(--text)] px-4 py-3 text-sm text-[var(--bg)] shadow-[var(--shadow-lg)] md:bottom-6"
+      className="hb-snack fixed inset-x-3 bottom-[calc(84px+var(--dock-room,env(safe-area-inset-bottom,0px)))] z-[75] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-[var(--text)] px-4 py-3 text-sm text-[var(--bg)] shadow-[var(--shadow-lg)] md:bottom-6"
     >
       <span className="min-w-0 flex-1 truncate">{text}</span>
       {onUndo && (

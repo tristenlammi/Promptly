@@ -40,7 +40,7 @@ export function Unlock({ vault, preview, onOpen, hello, delegate, passkey, pin, 
   };
 
   return (
-    <main className="mx-auto flex min-h-[100dvh] max-w-sm flex-col justify-center gap-4 p-4">
+    <main className="mx-auto flex min-h-[var(--page-h,100dvh)] max-w-sm flex-col justify-center gap-4 p-4">
       <h1 className="flex items-center gap-2 text-xl font-semibold text-[var(--text)]">
         <Lock className="h-6 w-6 text-[var(--accent)]" /> Your vault is locked
       </h1>
@@ -222,7 +222,7 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
   };
 
   return (
-    <main className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4">
+    <main className="mx-auto flex min-h-[var(--page-h,100dvh)] max-w-md flex-col justify-center gap-4 p-4">
       <h1 className="flex items-center gap-2 text-xl font-semibold text-[var(--text)]">
         <KeyRound className="h-6 w-6 text-[var(--accent)]" /> {mode === "password" || mode === "asking" ? "Unlock your vault" : "Add this device"}
       </h1>

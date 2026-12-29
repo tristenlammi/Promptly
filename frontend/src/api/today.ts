@@ -348,6 +348,15 @@ export interface BriefSettings {
   mail: boolean;
 }
 
+/** The hour's weather at Home, and what is coming. */
+export interface TodayWeather {
+  temp: number;
+  words: string;
+  high: number | null;
+  low: number | null;
+  later: { kind: "storm" | "rain"; hour: number } | null;
+}
+
 export interface TodayData {
   date: string;
   tz: string;
@@ -364,6 +373,8 @@ export interface TodayData {
   /** None: nothing to go by yet, or taken off the page. */
   brief?: TodayBrief | null;
   brief_settings?: BriefSettings;
+  /** Null without a Home place, or with the weather off. */
+  weather?: TodayWeather | null;
   progress: { done: number; total: number; pct: number } | null;
   discover: { kind: string; name: string; why: string }[];
 }

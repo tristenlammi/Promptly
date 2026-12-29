@@ -318,7 +318,7 @@ function Ask({ onGo }: { onGo: (to: string) => void }) {
           </button>
         ))}
       </div>
-      <button type="button" onClick={() => onGo("/chat")}
+      <button type="button" onClick={() => onGo("/today")}
         className="mt-4 flex items-center gap-1.5 text-sm text-[var(--accent-text)] hover:underline">
         <MessageSquare className="h-4 w-4" /> Ask in a chat instead
       </button>

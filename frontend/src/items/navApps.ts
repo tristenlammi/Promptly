@@ -5,11 +5,14 @@ import { authApi } from "@/api/auth";
 import { homeApi } from "@/api/home";
 import { porchApi } from "@/api/porch";
 import { extractError } from "@/components/files/helpers";
+import { useCanUseAutomations } from "@/hooks/useCanUseAutomations";
+import { useOpenComputers } from "@/projects/computers";
+import { projectsIsItsOwnApp } from "@/rtc/voice/androidApp";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
 
-import { itemsApi } from "./api";
-import { BUILT_IN_APPS, visibleBuiltInApps, type NavApp } from "./builtInApps";
+import { itemsApi, type LauncherApp } from "./api";
+import { BUILT_IN_APPS, DOCK_MARK, dockIds, inAppOrder, visibleBuiltInApps, visibleCoreApps, type NavApp } from "./builtInApps";
 import { itemIcon } from "./itemIcons";
 
 export { BUILT_IN_APPS, type NavApp };
@@ -23,68 +26,61 @@ export function useBuiltInApps(): NavApp[] {
   return useMemo(() => visibleBuiltInApps({ porch, home }), [porch, home]);
 }
 
+const fromLauncher = (a: LauncherApp): NavApp => ({ id: a.kind, name: a.name, icon: `/item-icons/${a.kind}-192.png`, glyph: itemIcon(a.icon), to: `/apps/${a.kind}` });
+
+/** Every app this person has, in the order of All apps. ``ready`` once the
+ *  added ones are known too. */
+export function useAllApps(): { all: NavApp[]; ready: boolean } {
+  const hidden = useAuthStore((s) => s.user?.settings?.hidden_nav);
+  const canAutomate = useCanUseAutomations();
+  const projects = useOpenComputers().computers.length > 0 && !projectsIsItsOwnApp();
+  const builtIn = useBuiltInApps();
+  const { data: launcher, isError } = useQuery({ queryKey: ["apps-launcher"], queryFn: itemsApi.launcher, staleTime: 60_000 });
+  const all = useMemo(
+    () => inAppOrder([...visibleCoreApps({ hidden, canAutomate, projects }), ...builtIn, ...(launcher ?? []).map(fromLauncher)]),
+    [hidden, canAutomate, projects, builtIn, launcher],
+  );
+  return { all, ready: !!launcher || isError };
+}
+
 /**
- * The apps this person pinned to their sidebar (``settings.nav_apps``) —
- * so an app can be used from inside Promptly without installing it.
- * ``apps`` resolves them in pinned order, skipping any they've since removed.
+ * The apps in this person's dock (``settings.nav_apps``), in order. Apps they
+ * no longer have are skipped. ``pinned`` is the list of ids as it stands.
  */
 export function useNavApps() {
-  const pinnedIds = useAuthStore((s) => s.user?.settings?.nav_apps);
-  // Simple line icons (matching the rest of the sidebar) unless the person
-  // picked the apps' own colour icons.
-  const iconStyle = useAuthStore((s) => s.user?.settings?.nav_app_icons) ?? "line";
+  const saved = useAuthStore((s) => s.user?.settings?.nav_apps);
+  // The apps' own colours, unless the person picked plain icons.
+  const iconStyle = useAuthStore((s) => s.user?.settings?.nav_app_icons) ?? "color";
   const patchSettings = useAuthStore((s) => s.patchSettings);
   const setUser = useAuthStore((s) => s.setUser);
   const [saving, setSaving] = useState(false);
-  const latestOrder = useRef(0);
-  const pinned = useMemo(() => pinnedIds ?? [], [pinnedIds]);
-  const builtIn = useBuiltInApps();
-  const { data: launcher } = useQuery({
-    queryKey: ["apps-launcher"],
-    queryFn: itemsApi.launcher,
-    enabled: pinned.length > 0,
-    staleTime: 60_000,
-  });
+  const turn = useRef(0);
+  const { all } = useAllApps();
+  const pinned = useMemo(() => dockIds(saved), [saved]);
+  const apps = useMemo(() => pinned.map((id) => all.find((a) => a.id === id)).filter((a): a is NavApp => Boolean(a)), [pinned, all]);
 
-  const apps = useMemo(() => {
-    const all = new Map<string, NavApp>(builtIn.map((a) => [a.id, a]));
-    for (const a of launcher ?? []) {
-      all.set(a.kind, { id: a.kind, name: a.name, icon: `/item-icons/${a.kind}-192.png`, glyph: itemIcon(a.icon), to: `/apps/${a.kind}` });
-    }
-    return pinned.map((id) => all.get(id)).filter((a): a is NavApp => Boolean(a));
-  }, [pinned, launcher, builtIn]);
-
-  const toggle = async (id: string) => {
-    const previous = pinned;
-    const next = previous.includes(id) ? previous.filter((k) => k !== id) : [...previous, id];
-    patchSettings({ nav_apps: next });
+  const save = async (next: string[]) => {
+    const list = [DOCK_MARK, ...next];
+    const mine = ++turn.current;
+    patchSettings({ nav_apps: list });
     setSaving(true);
     try {
-      setUser(await authApi.updatePreferences({ nav_apps: next }));
+      const user = await authApi.updatePreferences({ nav_apps: list });
+      // A quicker second change mustn't be undone by the first one's reply.
+      if (mine === turn.current) setUser(user);
     } catch (err) {
-      patchSettings({ nav_apps: previous });
+      if (mine === turn.current) patchSettings({ nav_apps: saved });
       toast.error(extractError(err));
     } finally {
       setSaving(false);
     }
   };
 
-  /** Put the sidebar's apps in this order. Pins that can't be shown right now
+  const toggle = (id: string) => save(pinned.includes(id) ? pinned.filter((k) => k !== id) : [...pinned, id]);
+
+  /** Put the dock's apps in this order. Ones that can't be shown right now
    *  (an app that's gone) keep their place at the end. */
-  const reorder = async (ids: string[]) => {
-    const previous = pinned;
-    const next = [...ids, ...previous.filter((k) => !ids.includes(k))];
-    const turn = ++latestOrder.current;
-    patchSettings({ nav_apps: next });
-    try {
-      const user = await authApi.updatePreferences({ nav_apps: next });
-      // A quicker second move mustn't be undone by the first one's reply.
-      if (turn === latestOrder.current) setUser(user);
-    } catch (err) {
-      if (turn === latestOrder.current) patchSettings({ nav_apps: previous });
-      toast.error(extractError(err));
-    }
-  };
+  const reorder = (ids: string[]) => save([...ids, ...pinned.filter((k) => !ids.includes(k))]);
 
   const setIconStyle = async (style: "line" | "color") => {
     const previous = iconStyle;

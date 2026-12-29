@@ -128,7 +128,7 @@ export function isOwnAppWindow(appKey: string): boolean {
 }
 
 /** Files has no installed app of its own, but the desktop app's browser opens
- *  it as one: then only Files, without Promptly's sidebar around it. */
+ *  it as one: then only Files, without Promptly's dock around it. */
 export function isFilesAlone(path: string): boolean {
   return /^\/files(\/|$)/.test(path) && isOwnAppWindow("files");
 }

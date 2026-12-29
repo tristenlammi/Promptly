@@ -250,7 +250,7 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
       /* ignore */
     }
     setStatus("authenticated");
-    navigate("/chat", { replace: true });
+    navigate("/today", { replace: true });
   };
 
   // One step by itself: back to the checklist when it's done.

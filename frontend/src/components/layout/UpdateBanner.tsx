@@ -57,7 +57,7 @@ export function UpdateBanner() {
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-1/2 z-[80] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--surface)] py-1.5 pl-4 pr-1.5 text-sm text-[var(--text)] shadow-lg"
+      className="fixed bottom-[calc(var(--dock-room,env(safe-area-inset-bottom,0px))+0.75rem)] left-1/2 z-[80] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--surface)] py-1.5 pl-4 pr-1.5 text-sm text-[var(--text)] shadow-lg"
     >
       <span className="truncate">Promptly was updated to v{newVersion}.</span>
       <button

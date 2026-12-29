@@ -24,6 +24,7 @@ import { EditorAiBridgeProvider } from "@/lib/editorAiBridge";
 import { DocumentEditorModal } from "@/components/files/documents/DocumentEditorModal";
 import { downloadAuthed, extractError } from "@/components/files/helpers";
 import { ShareGrantsModal } from "@/components/files/ShareGrantsModal";
+import { useDockAside } from "@/components/frame/dockState";
 import { TopNav } from "@/components/layout/TopNav";
 import { ErrorState } from "@/components/shared/Callout";
 import { fileSheetBackend } from "@/components/workspaces/sheetBackend";
@@ -59,6 +60,7 @@ const KIND_WORD = { document: "document", sheet: "spreadsheet", whiteboard: "whi
  */
 export function OfficeEditorPage() {
   const { fileId = "" } = useParams<{ fileId: string }>();
+  useDockAside();
   // Where a chat citation points (WP-5.2): ``?q=`` opens find on a passage,
   // ``?tab=&row=`` selects a sheet row.
   const { search } = useLocation();

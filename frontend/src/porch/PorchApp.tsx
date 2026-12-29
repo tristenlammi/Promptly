@@ -6,7 +6,8 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { porchApi, type Bootstrap } from "@/api/porch";
 import { NetworkStatusToast } from "@/components/layout/NetworkStatusToast";
-import { PromptlyMenuButton } from "@/components/layout/PromptlyNavDrawer";
+import { BoardButton } from "@/components/frame/BoardButton";
+import { useInFrame } from "@/components/frame/dockState";
 import { InstallFromLink } from "@/components/pwa/InstallFromLink";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { ItemButton, List } from "@/items/ui";
@@ -84,14 +85,13 @@ function parse(path: string): Route {
  * ``/porch/``); inside Promptly's layout in a desktop browser (``PorchGate``).
  */
 /**
- * Porch. Inside Promptly it keeps Promptly's navigation: in Promptly's layout
- * on a big screen (``embedded``), or full screen with Promptly's menu button
- * in its page headers on a phone (``promptlyNav``). Only the installed Porch
- * app shows Porch on its own (``App.tsx`` ``PorchGate``).
+ * Porch. Inside Promptly it's a page in the frame (``embedded``). Only the
+ * installed Porch app shows Porch on its own.
  */
-export function PorchApp({ embedded = false, promptlyNav = false }: { embedded?: boolean; promptlyNav?: boolean } = {}) {
+export function PorchApp({ embedded = false }: { embedded?: boolean } = {}) {
   const location = useLocation();
   const isPhone = useIsMobile(767);
+  const inFrame = useInFrame();
   const q = useQuery({
     queryKey: BOOTSTRAP_KEY,
     queryFn: porchApi.bootstrap,
@@ -174,11 +174,7 @@ export function PorchApp({ embedded = false, promptlyNav = false }: { embedded?:
               🏡
             </span>
             <p className="max-w-sm text-base text-[var(--text)]">Porch isn't turned on for you. Ask the person who runs this Promptly.</p>
-            {promptlyNav && (
-              <div className="absolute left-2 top-2 pt-safe">
-                <PromptlyMenuButton className="h-11 w-11 rounded-xl" />
-              </div>
-            )}
+            <BoardButton className="absolute left-3 top-3" />
           </>
         ) : (
           <>
@@ -231,19 +227,21 @@ export function PorchApp({ embedded = false, promptlyNav = false }: { embedded?:
       break;
   }
 
-  // Inside Promptly's layout there's a <main> already.
+  // The composer is full screen on a phone.
+  const bar = route.page !== "new" && route.page !== "edit";
+  // Inside Promptly's frame there's a <main> already.
   const Main = embedded ? "div" : "main";
   return (
-    <PorchContext.Provider value={{ isPhone, embedded, promptlyNav, b }}>
+    <PorchContext.Provider value={{ isPhone, embedded, b }}>
       {frame(
         isPhone ? (
           <>
+            {bar && inFrame && <PhoneBar b={b} route={route} top />}
             <Main id={SCROLLER_ID} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               {page}
             </Main>
             <PostingChip floating={false} />
-            {/* The composer is full screen on a phone. */}
-            {route.page !== "new" && route.page !== "edit" && <BottomBar b={b} route={route} />}
+            {bar && !inFrame && <PhoneBar b={b} route={route} />}
           </>
         ) : (
           <div className="flex min-h-0 flex-1">
@@ -288,8 +286,9 @@ function Badge({ n, className }: { n: number; className?: string }) {
   );
 }
 
-/** Phone: Feed · Groups · ＋ · Activity · Profile. */
-function BottomBar({ b, route }: { b: Bootstrap; route: Route }) {
+/** Phone: Feed, Groups, new, Activity, Profile. At the bottom in Porch's own
+ *  window; inside Promptly, whose own bar is there, at the top. */
+function PhoneBar({ b, route, top }: { b: Bootstrap; route: Route; top?: boolean }) {
   const navigate = useNavigate();
   const [making, setMaking] = useState(false);
   const tab = "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]";
@@ -299,7 +298,8 @@ function BottomBar({ b, route }: { b: Bootstrap; route: Route }) {
   const mark = (on: boolean) => on && <span aria-hidden className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-b-full bg-[var(--item-accent-fill)]" />;
   const inGroups = route.page === "groups" || route.page === "group";
   return (
-    <nav aria-label="Porch" className="flex shrink-0 items-stretch border-t border-[var(--border)] bg-[var(--surface)] pb-safe">
+    <nav aria-label="Porch" className={cn("flex shrink-0 items-stretch border-[var(--border)]", top ? "items-center border-b px-1" : "border-t bg-[var(--surface)] pb-safe")}>
+      {top && <BoardButton />}
       <Link to="/porch/" aria-current={route.page === "feed" ? "page" : undefined} className={cn(tab, is(route.page === "feed"))}>
         {mark(route.page === "feed")}
         <Newspaper className="h-5 w-5" aria-hidden />
@@ -354,7 +354,8 @@ function SideNav({ b, route }: { b: Bootstrap; route: Route }) {
   const me = route.page === "user" && route.id === b.me.id;
   return (
     <nav aria-label="Porch" className="flex w-60 shrink-0 flex-col gap-1 overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)] p-3">
-      <div className="flex items-center gap-2 px-2 pb-3 pt-1">
+      <div className="flex items-center gap-2 px-1 pb-3 pt-1">
+        <BoardButton />
         <img src="/item-icons/porch-192.png" alt="" className="h-8 w-8 rounded-lg" />
         <span className="text-lg font-bold text-[var(--text)]">Porch</span>
       </div>

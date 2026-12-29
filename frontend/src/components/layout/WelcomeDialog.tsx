@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Calendar, Download, Image, Loader2, MessageCircle, NotebookPen, Share, Sparkles, SquarePlus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { authApi } from "@/api/auth";
 import { apiClient } from "@/api/client";
@@ -61,23 +61,12 @@ export function WelcomeDialog() {
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const qc = useQueryClient();
   const install = useInstallPrompt();
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState<null | "finish" | "dm">(null);
 
   const ask = !!user && user.role !== "admin" && !user.must_change_password && !user.settings?.features_chosen;
-
-  // First sign-in lands on Today, not an empty chat. Only the default
-  // landing (/chat) is redirected; a link they followed is kept.
-  const redirected = useRef(false);
-  useEffect(() => {
-    if (ask && !redirected.current && pathname === "/chat") {
-      redirected.current = true;
-      navigate("/today", { replace: true });
-    }
-  }, [ask, pathname, navigate]);
 
   const { data: host } = useQuery({
     queryKey: ["people", "host"],

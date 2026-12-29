@@ -47,11 +47,10 @@ export const useInFilesShell = () => useContext(FilesShellContext);
  *
  * * 1024 px and wider — a rail: + New, Home, My files with its folder
  *   tree, Shared, Workspaces, Starred, Trash, "From chats", the storage
- *   meter and when your data was last backed up. The app sidebar is an
- *   icon strip here (AppLayout).
+ *   meter and when your data was last backed up. 
  * * 768–1023 px — the same rail as a drawer (the page's Files menu button).
- * * Below 768 px — bottom tabs: Home · Files · Shared · More (the drawer),
- *   with a "+" for New.
+ * * Below 768 px — Home, My files, Shared and More (the drawer) under the
+ *   page's name, and a "+" for New.
  *
  * Editor pages (``/files/doc|sheet|whiteboard/:id``) sit outside it.
  */
@@ -60,6 +59,7 @@ export function FilesShell() {
   const drawerOpen = useFilesShellStore((s) => s.drawerOpen);
   const setDrawerOpen = useFilesShellStore((s) => s.setDrawerOpen);
   const location = useLocation();
+  const onPhotos = location.pathname.startsWith("/files/photos");
   useEffect(() => setDrawerOpen(false), [location.pathname, location.search, setDrawerOpen]);
 
   return (
@@ -71,7 +71,7 @@ export function FilesShell() {
         >
           <FilesRail />
         </aside>
-        <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", isPhone && "pb-16")}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* Pages are lazy — keep the rail on screen while one loads. */}
           <Suspense
             fallback={
@@ -110,7 +110,7 @@ export function FilesShell() {
         </div>
       )}
 
-      {isPhone && <FilesBottomTabs />}
+      {isPhone && !onPhotos && <FilesPhoneNew />}
     </FilesShellContext.Provider>
   );
 }
@@ -456,42 +456,40 @@ function StorageMeter() {
 }
 
 // ---------------------------------------------------------------------
-// Phone: bottom tabs
+// Phone
 // ---------------------------------------------------------------------
-function FilesBottomTabs() {
+/** The parts of Files, under the page's name (``DriveSubNav`` puts them there). */
+export function FilesPhoneTabs() {
   const setDrawerOpen = useFilesShellStore((s) => s.setDrawerOpen);
+  const tab = "inline-flex h-10 flex-none items-center rounded-[10px] px-3 text-sm transition";
+  const tone = ({ isActive }: { isActive: boolean }) => cn(tab, isActive ? "bg-[var(--active)] font-medium text-[var(--text)]" : "text-[var(--text-muted)]");
+  return (
+    <nav aria-label="Files" className="-ml-1 flex min-w-0 flex-1 gap-0.5 overflow-x-auto [scrollbar-width:none]">
+      <NavLink to="/files/home" className={tone}>
+        Home
+      </NavLink>
+      <NavLink to="/files" end className={tone}>
+        My files
+      </NavLink>
+      <NavLink to="/files/shared" className={tone}>
+        Shared
+      </NavLink>
+      <button type="button" onClick={() => setDrawerOpen(true)} aria-haspopup="dialog" className={tone({ isActive: false })}>
+        More
+      </button>
+    </nav>
+  );
+}
+
+/** "New", under the thumb. */
+function FilesPhoneNew() {
   const folderMatch = useMatch("/files/folder/:folderId");
   const [params] = useSearchParams();
   const folderId = folderMatch && params.get("scope") !== "shared" ? folderMatch.params.folderId ?? null : null;
   const bumpTree = useFilesShellStore((s) => s.bumpTree);
-  const tab = "flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[11px]";
-  const tone = ({ isActive }: { isActive: boolean }) =>
-    cn(tab, isActive ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]");
   return (
-    <nav
-      aria-label="Files tabs"
-      className="fixed inset-x-0 bottom-0 z-40 flex items-end border-t border-[var(--border)] bg-[var(--surface)] pb-[env(safe-area-inset-bottom,0)]"
-    >
-      <NavLink to="/files/home" className={tone}>
-        <Home className="h-5 w-5" />
-        Home
-      </NavLink>
-      <NavLink to="/files" end className={tone}>
-        <FolderOpen className="h-5 w-5" />
-        Files
-      </NavLink>
-      <div className="-mt-5 flex flex-1 justify-center">
-        <NewMenu variant="fab" folderId={folderId} onChanged={bumpTree} />
-      </div>
-      {/* Photos takes Shared's place on a phone; Shared is under More. */}
-      <NavLink to="/files/photos" className={tone}>
-        <Images className="h-5 w-5" />
-        Photos
-      </NavLink>
-      <button type="button" onClick={() => setDrawerOpen(true)} className={cn(tab, "text-[var(--text-muted)]")}>
-        <Menu className="h-5 w-5" />
-        More
-      </button>
-    </nav>
+    <div className="fixed bottom-[calc(16px+var(--dock-room,env(safe-area-inset-bottom,0px))+var(--selection-bar-lift,0px))] right-4 z-30">
+      <NewMenu variant="fab" folderId={folderId} onChanged={bumpTree} />
+    </div>
   );
 }

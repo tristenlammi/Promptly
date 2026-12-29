@@ -119,6 +119,40 @@ def hours(data: dict[str, Any], now: datetime) -> dict[str, Any]:
     return {"storm": storm, "rain": rain, "high": first("temperature_2m_max"), "low": first("temperature_2m_min")}
 
 
+def tile(data: dict[str, Any], now: datetime) -> dict[str, Any] | None:
+    """The weather tile on Today: how it is out there this hour, and what is
+    coming. Like :func:`week`, never where."""
+    hourly = data.get("hourly") or {}
+    temps, codes = hourly.get("temperature_2m") or [], hourly.get("weather_code") or []
+    here = now.strftime("%Y-%m-%dT%H:00")
+    try:
+        at = (hourly.get("time") or []).index(here)
+        temp, code = round(float(temps[at])), int(codes[at])
+    except (ValueError, IndexError, TypeError):
+        return None
+    day = hours(data, now)
+    later = lambda key: next((h for h in day[key] if h > now.hour), None)  # noqa: E731
+    storm, rain = later("storm"), later("rain")
+    kind, hour = ("storm", storm) if storm is not None else ("rain", rain) if rain is not None and not 51 <= code <= 82 else (None, None)
+    return {
+        "temp": temp,
+        "words": sky(code) if day_time(data, now) or code else "Clear",
+        "high": None if day["high"] is None else round(day["high"]),
+        "low": None if day["low"] is None else round(day["low"]),
+        "later": {"kind": kind, "hour": hour} if kind else None,
+    }
+
+
+def day_time(data: dict[str, Any], now: datetime) -> bool:
+    """Between sunrise and sunset, as far as the forecast says."""
+    daily = data.get("daily") or {}
+    try:
+        up, down = (datetime.fromisoformat(str((daily.get(k) or [None])[0])) for k in ("sunrise", "sunset"))
+    except ValueError:
+        return True
+    return up <= now.replace(tzinfo=None) <= down
+
+
 def week(data: dict[str, Any], now: datetime) -> dict[str, Any] | None:
     """The whole forecast for the phone's Weather widget: every hour of the
     week, so it goes on being right with no signal. Never where it's for: the

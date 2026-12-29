@@ -48,10 +48,10 @@ function PageCrash({ error, reset }: { error: Error; reset: () => void }) {
           </button>
           <button
             type="button"
-            onClick={() => navigate("/chat")}
+            onClick={() => navigate("/today")}
             className="inline-flex h-9 items-center rounded-md border border-[var(--border)] px-3 text-sm font-medium transition hover:bg-[var(--hover)]"
           >
-            Go to chats
+            Back to the board
           </button>
         </div>
       </div>

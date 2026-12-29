@@ -54,10 +54,10 @@ export function openInNewTab(href: string): boolean {
 }
 
 /** Mounted once at the app's root: a click on any Passwords link (the
- *  sidebar row, the phone menu, a card) while in voice opens a new tab.
+ *  dock, the box, a tile) while in voice opens a new tab.
  *  Runs in the capture phase, before the router's own link handling, which
  *  stands down for a click that's already handled. */
-export function useKeepVoiceForPasswords(onOpened?: () => void): void {
+export function useKeepVoiceForPasswords(): void {
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       const anchor = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
@@ -65,9 +65,8 @@ export function useKeepVoiceForPasswords(onOpened?: () => void): void {
       // Blocked: the usual page load, as out of voice.
       if (!href || !openInNewTab(href)) return;
       e.preventDefault();
-      onOpened?.();
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [onOpened]);
+  }, []);
 }

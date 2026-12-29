@@ -75,7 +75,7 @@ export function MfaVerifyPage() {
 
       const res = await mfaApi.verifyChallenge(pendingMfa.token, body);
       loginSuccess(res.user, res.access_token);
-      navigate(peekReturnTo("/chat"), { replace: true });
+      navigate(peekReturnTo("/today"), { replace: true });
     } catch (err) {
       setError(apiErrorMessage(err, "Verification failed. Please try again."));
     } finally {

@@ -69,6 +69,7 @@ import { useWorkspaceEvents } from "@/hooks/useWorkspaceEvents";
 import { ImportConversationsModal } from "@/components/chat/ImportConversationsModal";
 import { ShareWorkspaceDialog } from "@/components/chat/ShareWorkspaceDialog";
 import { DocumentEditorModal } from "@/components/files/documents/DocumentEditorModal";
+import { useDockAside } from "@/components/frame/dockState";
 import { TopNav } from "@/components/layout/TopNav";
 import {
   parseWikiHref,
@@ -188,6 +189,8 @@ export function WorkspaceDetailPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [driveOpen, setDriveOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  // Something is open to work on: it gets the whole height.
+  useDockAside(!!selected && !settingsOpen && !driveOpen && !searchOpen);
   const [deleteOpen, setDeleteOpen] = useState(false);
   // Phone home: the item list, or the overview (V9 — it wasn't reachable).
   const [mobileTab, setMobileTab] = useState<"items" | "overview">("items");

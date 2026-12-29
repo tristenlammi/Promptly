@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
@@ -34,7 +35,7 @@ router = APIRouter()
 
 @router.get("")
 async def today(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
-    from . import core, day, hub, push
+    from . import core, day, hub, push, weather
 
     out = await core.build(db, user)
     await hub.extend(db, user, out)
@@ -46,6 +47,14 @@ async def today(db: AsyncSession = Depends(get_db), user: User = Depends(get_cur
         except Exception:  # noqa: BLE001 — the board still stands without it
             out["brief"] = None
             await core.trouble(db, user, out, "brief")
+    out["weather"] = None
+    if "weather" not in ((user.settings or {}).get("today_hidden") or []):
+        try:
+            # What is held already: the page never waits for a forecast.
+            data = await weather.forecast(db, user, wait=False)
+            out["weather"] = weather.tile(data, datetime.fromisoformat(out["now"])) if data else None
+        except Exception:  # noqa: BLE001
+            await core.trouble(db, user, out, "weather")
     out["brief_settings"] = day.settings_of(user)
     out["morning"] = await push.prefs(db, user)
     return out

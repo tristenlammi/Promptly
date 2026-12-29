@@ -1,0 +1,123 @@
+import { Settings, Store } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+
+import { Button } from "@/components/shared/Button";
+import { IconButton } from "@/components/shared/IconButton";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { useInbox, useMarkAllNotificationsRead } from "@/hooks/useInbox";
+import { useNavBadges } from "@/hooks/useNavBadges";
+import { useAllApps, useNavApps } from "@/items/navApps";
+
+import { AppFace, dockLabel, type DockIcons } from "./dockParts";
+import { useFrame } from "./dockState";
+import { MeMenu, MyFace, useInviteCount } from "./MeMenu";
+import { NewsRow } from "./News";
+import { Rise } from "./Rise";
+
+/** All apps: what's new on top, then every app. On a phone you are here too. */
+export function AppsSheet() {
+  const open = useFrame((s) => s.panel === "apps");
+  const set = useFrame((s) => s.open);
+  const close = () => set(null);
+  return (
+    <Rise open={open} onClose={close} label="All apps" dim className="p-[18px] max-md:px-2.5 max-md:py-3.5">
+      {open && <Inside close={close} />}
+    </Rise>
+  );
+}
+
+function Inside({ close }: { close: () => void }) {
+  const phone = useIsMobile();
+  const navigate = useNavigate();
+  const { data: inbox } = useInbox();
+  const markAll = useMarkAllNotificationsRead();
+  const show = useFrame((s) => s.show);
+  const { all } = useAllApps();
+  const { iconStyle } = useNavApps();
+  const badges = useNavBadges(useMemo(() => all.map((a) => a.id), [all]));
+  const news = (inbox?.items ?? []).filter((n) => !n.read_at);
+  const invites = useInviteCount();
+  const [me, setMe] = useState(false);
+  const [face, setFace] = useState<HTMLButtonElement | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+
+  // The arrows go through the apps; the first has the keyboard at once.
+  useEffect(() => {
+    if (!phone) grid.current?.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
+  }, [phone]);
+  const keys = (e: React.KeyboardEvent) => {
+    const cols = phone ? 4 : 6;
+    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key];
+    if (!by) return;
+    const stops = [...(grid.current?.querySelectorAll<HTMLElement>("a") ?? [])];
+    const next = stops[stops.indexOf(document.activeElement as HTMLElement) + by];
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+  };
+
+  return (
+    <div className="promptly-scroll min-h-0 overflow-y-auto">
+      {news.length > 0 && (
+        <section aria-label="What's new" className="mb-3">
+          <div className="flex items-center justify-between px-2 pb-1">
+            <h2 className="ui-heading">What&apos;s new</h2>
+            <Button size="sm" variant="ghost" onClick={() => markAll.mutate()} disabled={markAll.isPending}>
+              Mark as read
+            </Button>
+          </div>
+          {news.slice(0, 3).map((n) => (
+            <NewsRow key={n.id} n={n} onOpen={close} />
+          ))}
+          <Button
+            size="sm"
+            variant="ghost"
+            className="ml-1 mt-0.5"
+            onClick={() => {
+              close();
+              show("inbox");
+            }}
+          >
+            {news.length > 3 ? `${(inbox?.unread_count ?? news.length) - 3} more` : "Earlier"}
+          </Button>
+        </section>
+      )}
+      <div className="flex items-center justify-between px-2 pb-1.5">
+        <h2 className="ui-heading">Apps</h2>
+        <div className="flex items-center gap-0.5">
+          <IconButton
+            label="Get and arrange apps"
+            icon={Store}
+            onClick={() => {
+              close();
+              navigate("/apps");
+            }}
+          />
+          <IconButton
+            label="Settings"
+            icon={Settings}
+            onClick={() => {
+              close();
+              navigate("/account");
+            }}
+          />
+          {phone && (
+            <button ref={setFace} type="button" onClick={() => setMe((o) => !o)} aria-label={invites ? `You, ${invites} invites` : "You"} aria-haspopup="menu" aria-expanded={me} className="ui-ib">
+              <MyFace size={28} />
+            </button>
+          )}
+        </div>
+      </div>
+      <div ref={grid} className="apps-grid" onKeyDown={keys}>
+        {all.map((a) => (
+          <Link key={a.id} to={a.to} onClick={close} aria-label={dockLabel(a, badges[a.id])} className="apps-one">
+            <AppFace app={a} icons={iconStyle as DockIcons} size={42} n={badges[a.id]} />
+            <span>{a.name}</span>
+          </Link>
+        ))}
+      </div>
+      {phone && <MeMenu open={me} onClose={() => setMe(false)} anchor={face} onPick={close} />}
+    </div>
+  );
+}

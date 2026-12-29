@@ -125,7 +125,7 @@ export function DriveSelectionBar({
       className={cn(
         "pointer-events-none fixed inset-x-0 z-40 flex justify-center px-2",
         // Clear of the phone's bottom tabs; a little off the edge elsewhere.
-        isPhone ? "bottom-[calc(env(safe-area-inset-bottom,0px)+4.5rem)]" : "bottom-6"
+        isPhone ? "bottom-[calc(var(--dock-room,env(safe-area-inset-bottom,0px))+0.75rem)]" : "bottom-[calc(var(--dock-room,0px)+1rem)]"
       )}
     >
       <div

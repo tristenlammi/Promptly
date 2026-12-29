@@ -17,11 +17,11 @@ import { useBottomBarInset } from "@/components/shared/ToastViewport";
 import { prefersReducedMotion } from "@/components/shared/usePresence";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAuthStore } from "@/store/authStore";
-import { PromptlyMenuButton } from "@/components/layout/PromptlyNavDrawer";
+import { BoardButton } from "@/components/frame/BoardButton";
+import { useInFrame, useOwnAsk, useOwnBar } from "@/components/frame/dockState";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { Sheet as SharedSheet } from "@/items/ui";
 import "@/items/ui/items.css";
-import { showsPromptlyNav } from "@/lib/appLaunch";
 import { useSelectedModel } from "@/store/modelStore";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -182,7 +182,10 @@ export function MailApp() {
   const away = useRef<{ action: "archive" | "trash"; rows: Open[]; last: Open[]; timer: number; shown: string } | null>(null);
   // Notices sit above the Ask bar (and the folders bar under it on the
   // list) on a phone, not over them.
-  useBottomBarInset(open ? 60 : 116, isMobile);
+  const inFrame = useInFrame();
+  useBottomBarInset(open || inFrame ? 60 : 116, isMobile);
+  useOwnBar(isMobile && accounts.length > 0);
+  useOwnAsk(accounts.length > 0);
   // Moves still inside their undo time, by conversation: call one to send it now.
   const waiting = useRef(new Map<string, (closing?: boolean) => void>());
   const [prefill, setPrefill] = useState<string | null>(null);
@@ -756,7 +759,7 @@ export function MailApp() {
   if (accounts.length === 0) {
     return (
       <div className="relative flex h-full flex-col items-center justify-center gap-3 bg-[var(--bg,transparent)] px-6 text-center">
-        {isMobile && showsPromptlyNav("mail") && <PromptlyMenuButton className="absolute left-2 top-2" />}
+        <BoardButton className="absolute left-3 top-3" />
         <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--text)_9%,transparent)]"><Mail className="h-7 w-7 text-[var(--accent-text)]" /></span>
         <h1 className="text-xl font-semibold text-[var(--text)]">All your email, in one calm place</h1>
         <p className="max-w-sm text-sm text-[var(--text-muted)]">Connect any mailbox: Gmail, Proton, Fastmail, your work address. Your mail stays where it is, and you can add as many as you like.</p>
@@ -917,6 +920,7 @@ export function MailApp() {
 
   const rail = (
     <nav aria-label="Mail folders" className="flex w-60 shrink-0 flex-col border-r border-[var(--border)] p-3">
+      <BoardButton className="-ml-1 mb-1" />
       <div className="mb-2 shrink-0">{picker}</div>
       <div data-mail-rail-scroll className="promptly-scroll flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden px-0.5">
       <button type="button" onClick={() => write(newMessage())} className="mb-3 inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--accent-strong)] text-sm font-medium text-white hover:opacity-90"><Pen className="h-4 w-4" />Compose</button>
@@ -981,12 +985,23 @@ export function MailApp() {
     </nav>
   );
 
+  // The folders on a phone: a bar at the bottom in Mail's own window; inside
+  // Promptly a row under the search, as the Ask box has the bar's place.
+  const folderTab = (on: boolean) => (inFrame ? `flex h-9 flex-none items-center rounded-[10px] px-3 text-sm ${on ? "bg-[var(--active)] font-medium text-[var(--text)]" : "text-[var(--text-muted)]"}` : `flex flex-1 flex-col items-center gap-0.5 py-2 text-xs ${on ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]"}`);
+  const folderBar = (
+    <nav aria-label="Mail folders" className={inFrame ? "flex shrink-0 gap-0.5 overflow-x-auto px-2 pb-2 [scrollbar-width:none]" : "flex border-t border-[var(--border)] pb-[env(safe-area-inset-bottom)]"}>
+      {ROLES.filter((r) => r.role !== "snoozed").map(({ role, label, icon: Icon }) => (
+        <button key={role} type="button" onClick={() => showRole(role)} className={folderTab(!view.label && view.role === role)}>{!inFrame && <Icon className="h-5 w-5" />}{label}</button>
+      ))}
+      <button type="button" onClick={() => setLabelsOpen(true)} className={folderTab(!!view.label)}>{!inFrame && <Tag className="h-5 w-5" />}Labels</button>
+    </nav>
+  );
+
   const listPane = (
     <section aria-label="Conversations" data-mail-layout={full ? "full" : "split"} className={`flex min-h-0 flex-col ${isMobile ? "w-full flex-1" : full ? "min-w-0 flex-1" : "w-96 shrink-0 border-r border-[var(--border)]"}`}>
       {isMobile && <div className="px-2 pt-2">{picker}</div>}
       <div className="flex items-center gap-2 p-3">
-        {/* Inside Promptly on a phone: its menu (AppLayout's drawer). Not in the installed Mail app. */}
-        {isMobile && showsPromptlyNav("mail") && <PromptlyMenuButton className="-ml-1" />}
+        {isMobile && <BoardButton className="-ml-1" />}
         <div className={`flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl bg-[var(--hover)] px-3 ${full ? "max-w-2xl" : ""}`}>
           <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
           <input id="mail-search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Search your mail" aria-label="Search your mail" className="min-w-0 flex-1 bg-transparent text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]" />
@@ -997,6 +1012,7 @@ export function MailApp() {
           <button type="button" onClick={() => { if (selectMode) setPicked(NONE); setSelectMode((v) => !v); }} aria-pressed={selectMode} aria-label="Select conversations" title="Select" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${selectMode ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"}`}><CheckSquare className="h-5 w-5" /></button>
         )}
       </div>
+      {isMobile && inFrame && !search && folderBar}
       {search && (
         <div role="group" aria-label="Narrow down the search" className="promptly-scroll flex shrink-0 items-center gap-1.5 overflow-x-auto px-3 pb-2">
           <button type="button" aria-pressed={filters.unread} onClick={() => setFilters((f) => ({ ...f, unread: !f.unread }))} className={chip(filters.unread)}>Unread</button>
@@ -1174,14 +1190,7 @@ export function MailApp() {
         {!isMobile && dock}
       </div>
       <AskBar open={open} accounts={accounts} viewing={view.account} compactModel={isMobile} />
-      {isMobile && !open && (
-        <nav aria-label="Mail folders" className="flex border-t border-[var(--border)] pb-[env(safe-area-inset-bottom)]">
-          {ROLES.filter((r) => r.role !== "snoozed").map(({ role, label, icon: Icon }) => (
-            <button key={role} type="button" onClick={() => showRole(role)} className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-xs ${!view.label && view.role === role ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]"}`}><Icon className="h-5 w-5" />{label}</button>
-          ))}
-          <button type="button" onClick={() => setLabelsOpen(true)} className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-xs ${view.label ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]"}`}><Tag className="h-5 w-5" />Labels</button>
-        </nav>
-      )}
+      {isMobile && !open && !inFrame && folderBar}
       {isMobile && dock}
       <SharedSheet open={help} onClose={() => setHelp(false)} title="Keyboard shortcuts" size="sm">
         <dl className="space-y-1 pb-2">

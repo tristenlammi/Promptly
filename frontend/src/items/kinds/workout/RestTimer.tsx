@@ -250,7 +250,7 @@ export function RestTimer({ item }: { item: ItemHandle<WorkoutData> }) {
       : "Screen-off alert on: a notification if your browser keeps the page running; otherwise it buzzes the moment you come back."
     : "Alert me when rest ends with the screen off";
   return (
-    <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom,0px))] z-20 md:bottom-4">
+    <div className="sticky bottom-[calc(72px+var(--safe-b,env(safe-area-inset-bottom,0px)))] z-20 md:bottom-4">
       <div className="relative overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-lg)]">
         <div className="absolute inset-y-0 left-0 bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] transition-[width] duration-300" style={{ width: `${pct * 100}%` }} />
         <div className="relative flex items-center gap-1.5 py-2 pl-4 pr-2">

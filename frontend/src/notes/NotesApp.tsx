@@ -30,9 +30,9 @@ import { tagColor } from "@/api/tags";
 import { NetworkStatusToast } from "@/components/layout/NetworkStatusToast";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { InstallFromLink } from "@/components/pwa/InstallFromLink";
+import { BoardButton } from "@/components/frame/BoardButton";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useAuthStore } from "@/store/authStore";
-import { useUIStore } from "@/store/uiStore";
 import { cn } from "@/utils/cn";
 
 import { askingToDelete, noteOps } from "./actions";
@@ -525,18 +525,6 @@ export function NotesApp({ embedded = false }: { embedded?: boolean } = {}) {
         Import from Google Keep
       </RailLink>
       <NotesSettingsButton />
-      {embedded && isPhone && (
-        <button
-          type="button"
-          onClick={() => {
-            setDrawer(false);
-            useUIStore.getState().openMobileNav();
-          }}
-          className="mx-2 mt-4 flex h-10 items-center gap-3 rounded-full px-3 text-sm text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
-        >
-          <Menu className="h-4 w-4" /> All of Promptly
-        </button>
-      )}
     </nav>
   );
 
@@ -732,6 +720,7 @@ export function NotesApp({ embedded = false }: { embedded?: boolean } = {}) {
 
   const header = isPhone ? (
     <header className="flex h-16 shrink-0 items-center gap-1 bg-[var(--bg)] px-2 pt-safe">
+      <BoardButton />
       <button type="button" onClick={() => setDrawer(true)} aria-label="Notes menu" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)]">
         <Menu className="h-5 w-5" />
       </button>
@@ -742,6 +731,7 @@ export function NotesApp({ embedded = false }: { embedded?: boolean } = {}) {
     </header>
   ) : (
     <header className="flex h-16 shrink-0 items-center gap-3 border-b border-[var(--border)] bg-[var(--bg)] px-4">
+      {narrow && <BoardButton />}
       {narrow && (
         <button type="button" onClick={() => setDrawer(true)} aria-label="Notes menu" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)]">
           <Menu className="h-5 w-5" />
@@ -804,12 +794,12 @@ export function NotesApp({ embedded = false }: { embedded?: boolean } = {}) {
         )}
       </div>
       {isPhone && selected.size > 0 && (
-        <div role="toolbar" aria-label="What to do with the selected notes" className="absolute inset-x-0 bottom-0 z-20 flex h-[calc(56px+env(safe-area-inset-bottom,0px))] items-start gap-1 border-t border-[var(--border)] bg-[var(--surface)] px-2 pb-safe pt-1">
+        <div role="toolbar" aria-label="What to do with the selected notes" className="absolute inset-x-0 bottom-0 z-20 flex h-[calc(56px+var(--safe-b,env(safe-area-inset-bottom,0px)))] items-start gap-1 border-t border-[var(--border)] bg-[var(--surface)] px-2 pb-safe pt-1">
           {selActs(true)}
         </div>
       )}
       {isPhone && !selected.size && place.view !== "trash" && (
-        <div className="absolute inset-x-0 bottom-0 z-20 flex h-[calc(56px+env(safe-area-inset-bottom,0px))] items-start gap-1 border-t border-[var(--border)] bg-[var(--surface)] px-3 pb-safe pt-1">
+        <div className="absolute inset-x-0 bottom-0 z-20 flex h-[calc(56px+var(--safe-b,env(safe-area-inset-bottom,0px)))] items-start gap-1 border-t border-[var(--border)] bg-[var(--surface)] px-3 pb-safe pt-1">
           <button type="button" onClick={() => newOnPhone("list")} aria-label="New list" className="flex h-12 w-12 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover)]">
             <ListChecks className="h-6 w-6" />
           </button>
@@ -839,7 +829,10 @@ export function NotesApp({ embedded = false }: { embedded?: boolean } = {}) {
 
   return (
     <div className={cn("flex overflow-hidden bg-[var(--bg)] text-[var(--text)]", embedded ? "h-full min-h-0" : "h-[100dvh] pl-safe pr-safe")}>
-      {!narrow && <aside className="w-60 shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[var(--bg)]">{rail}</aside>}
+      {!narrow && <aside className="w-60 shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[var(--bg)]">
+        <BoardButton className="ml-3 mt-3" />
+        {rail}
+      </aside>}
       {main}
       {editorPage &&
         (open && openFull ? (

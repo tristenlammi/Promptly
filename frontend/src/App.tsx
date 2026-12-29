@@ -1,15 +1,12 @@
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 
-import { AppLayout } from "@/components/layout/AppLayout";
-import { useIsMobile } from "@/hooks/useIsMobile";
-import { PromptlyNavDrawer } from "@/components/layout/PromptlyNavDrawer";
-import { isOwnAppWindow } from "@/lib/appLaunch";
+import { Frame } from "@/components/frame/Frame";
+import { isOwnAppWindow, launchedAppKey } from "@/lib/appLaunch";
 import { ToastViewport } from "@/components/shared/ToastViewport";
 import { UpdateBanner } from "@/components/layout/UpdateBanner";
 import { ConfirmHost } from "@/components/shared/ConfirmDialog";
 import { PromptHost } from "@/components/shared/PromptDialog";
-import { ChatPage } from "@/pages/ChatPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "@/pages/PasswordResetPages";
 import { MfaEnrollPage } from "@/pages/MfaEnrollPage";
@@ -33,13 +30,9 @@ import { ProjectsHost } from "@/projects/ProjectsHost";
 import { CallRoot } from "@/rtc/call/ui/CallRoot";
 import { desktopInfoNow } from "@/lib/desktop";
 import { openInNewTab, useKeepVoiceForPasswords, voiceIsLive } from "@/rtc/voice/keepVoice";
-import { useUIStore } from "@/store/uiStore";
 
-// Route-level code splitting. Every page used to be imported eagerly,
-// so opening a chat downloaded the admin console, the automations flow
-// editor and the whole Drive surface first — a 2.4 MB entry chunk to
-// render a text box. These load on first navigation instead; the
-// Suspense boundary lives in AppLayout so the sidebar stays put.
+// Every page is loaded when it is first opened, with its own piece of code;
+// the frame (components/frame/Frame.tsx) stays while one comes.
 //
 // ``lazyWithRetry`` (not bare ``React.lazy``) because a redeploy under
 // an open tab invalidates the hashed chunk names a stale page points
@@ -80,10 +73,13 @@ const StartPage = lazyWithRetry(
   () => import("@/pages/StartPage").then((m) => ({ default: m.StartPage })),
   "StartPage"
 );
-const TodayPage = lazyWithRetry(
-  () => import("@/pages/TodayPage").then((m) => ({ default: m.TodayPage })),
-  "TodayPage"
-);
+const today = () => import("@/pages/TodayPage").then((m) => ({ default: m.TodayPage }));
+const TodayPage = lazyWithRetry(today, "TodayPage");
+const chats = () => import("@/pages/ChatsPage").then((m) => ({ default: m.ChatsPage }));
+const ChatsPage = lazyWithRetry(chats, "ChatsPage");
+// The two that Promptly opens on: fetched beside the sign-in, not after it.
+if (/^\/(today)?$/.test(window.location.pathname)) void today().catch(() => undefined);
+else if (/^\/chat(\/|$)/.test(window.location.pathname)) void chats().catch(() => undefined);
 const TagsPage = lazyWithRetry(
   () => import("@/pages/TagsPage").then((m) => ({ default: m.TagsPage })),
   "TagsPage"
@@ -301,56 +297,10 @@ const RoomsApp = lazyWithRetry(
   "RoomsApp"
 );
 
-/** Rooms on its own only as the installed Rooms app. Anywhere else (a
- *  browser tab, the installed Promptly window) it's inside Promptly: in its
- *  layout on a big screen, and full screen with Promptly's menu on a phone. */
-function RoomsGate() {
-  const isMobile = useIsMobile();
-  if (isOwnAppWindow("rooms")) {
-    return (
-      <Suspense fallback={<FullScreenLoading />}>
-        <RoomsApp />
-      </Suspense>
-    );
-  }
-  if (isMobile) {
-    return (
-      <Suspense fallback={<FullScreenLoading />}>
-        <RoomsApp promptlyNav />
-        <PromptlyNavDrawer />
-      </Suspense>
-    );
-  }
-  return <AppLayout />;
-}
-
 const PorchApp = lazyWithRetry(
   () => import("@/porch/PorchApp").then((m) => ({ default: m.PorchApp })),
   "PorchApp"
 );
-
-/** Porch on its own only as the installed Porch app. Anywhere else (a
- *  browser tab, the installed Promptly window) it's inside Promptly: in its
- *  layout on a big screen, and full screen with Promptly's menu on a phone. */
-function PorchGate() {
-  const isMobile = useIsMobile();
-  if (isOwnAppWindow("porch")) {
-    return (
-      <Suspense fallback={<FullScreenLoading />}>
-        <PorchApp />
-      </Suspense>
-    );
-  }
-  if (isMobile) {
-    return (
-      <Suspense fallback={<FullScreenLoading />}>
-        <PorchApp promptlyNav />
-        <PromptlyNavDrawer />
-      </Suspense>
-    );
-  }
-  return <AppLayout />;
-}
 
 const CalendarApp = lazyWithRetry(
   () => import("@/calendar/CalendarApp").then((m) => ({ default: m.CalendarApp })),
@@ -361,29 +311,6 @@ const MapsApp = lazyWithRetry(
   () => import("@/maps/MapsApp").then((m) => ({ default: m.MapsApp })),
   "MapsApp"
 );
-
-/** Maps fills the screen on a phone (with Promptly's menu, unless it's the
- *  installed Maps app) and as an installed app; on a big screen inside
- *  Promptly it sits in Promptly's layout. */
-function MapsGate() {
-  const isMobile = useIsMobile();
-  if (isOwnAppWindow("maps")) {
-    return (
-      <Suspense fallback={<FullScreenLoading />}>
-        <MapsApp />
-      </Suspense>
-    );
-  }
-  if (isMobile) {
-    return (
-      <Suspense fallback={<FullScreenLoading />}>
-        <MapsApp promptlyNav />
-        <PromptlyNavDrawer />
-      </Suspense>
-    );
-  }
-  return <AppLayout />;
-}
 
 /** A full page load, so the vault never runs in the main app's document.
  *  In a voice call that load would end the call, so the vault opens in a
@@ -412,72 +339,16 @@ function LeaveForPasswords() {
   return <FullScreenLoading />;
 }
 
-const closeMobileNav = () => useUIStore.getState().closeMobileNav();
-
 const MailApp = lazyWithRetry(
   () => import("@/mail/MailApp").then((m) => ({ default: m.MailApp })),
   "MailApp"
 );
-
-/** Mail sits inside Promptly's layout; only the installed Mail app shows
- *  it on its own. */
-function MailGate() {
-  if (isOwnAppWindow("mail")) {
-    return (
-      <Suspense fallback={<FullScreenLoading />}>
-        <div className="h-[100dvh]"><MailApp /></div>
-      </Suspense>
-    );
-  }
-  return <AppLayout />;
-}
-
-/** Calendar sits inside Promptly's layout (desktop and phone browsers);
- *  only the installed Calendar app shows it on its own. */
-function CalendarGate() {
-  if (isOwnAppWindow("calendar")) {
-    return (
-      <Suspense fallback={<FullScreenLoading />}>
-        <CalendarApp />
-      </Suspense>
-    );
-  }
-  return <AppLayout />;
-}
 
 // Promptly Notes (Keep-style notes and lists).
 const NotesApp = lazyWithRetry(
   () => import("@/notes/NotesApp").then((m) => ({ default: m.NotesApp })),
   "NotesApp"
 );
-
-/** Notes sits inside Promptly's layout; only the installed Notes app shows
- *  it on its own. */
-function NotesGate() {
-  if (isOwnAppWindow("notes")) {
-    return (
-      <Suspense fallback={<FullScreenLoading />}>
-        <NotesApp />
-      </Suspense>
-    );
-  }
-  return <AppLayout />;
-}
-
-/** Study sits inside Promptly's layout; only the installed Study app (its
- *  own PWA, or the P Study icon on Android) shows it on its own. */
-function StudyGate() {
-  if (isOwnAppWindow("study")) {
-    return (
-      <Suspense fallback={<FullScreenLoading />}>
-        <div className="study-own flex h-[100dvh] min-h-0 flex-col bg-[var(--bg)]">
-          <StudyApp />
-        </div>
-      </Suspense>
-    );
-  }
-  return <AppLayout />;
-}
 
 const PhotosAppShell = lazyWithRetry(
   () => import("@/components/photos/PhotosAppShell").then((m) => ({ default: m.PhotosAppShell })),
@@ -488,41 +359,47 @@ const PhotosInPromptly = lazyWithRetry(
   "PhotosInPromptly"
 );
 
-/** ``/photos``: on its own only as the installed Photos app; anywhere else
- *  the same pages inside Promptly's layout (the address, and so the Photos
- *  install, stay). */
-function PhotosGate() {
-  if (isOwnAppWindow("photos")) {
-    return (
-      <Suspense fallback={<FullScreenLoading />}>
-        <PhotosAppShell />
-      </Suspense>
-    );
+/** The one app this window was opened as, from its own icon: that app and
+ *  nothing around it. Everywhere else (a browser tab, the installed Promptly)
+ *  the same address is a page in Promptly's frame. */
+function ownAppRoute() {
+  const key = launchedAppKey();
+  if (!key || !isOwnAppWindow(key)) return null;
+  const alone = (element: ReactNode) => <Suspense fallback={<FullScreenLoading />}>{element}</Suspense>;
+  if (key.startsWith("app:")) return <Route path={`/app/${key.slice(4)}/*`} element={alone(<ItemAppPage />)} />;
+  switch (key) {
+    case "rooms":
+      return <Route path="/rooms/*" element={alone(<RoomsApp />)} />;
+    case "porch":
+      return <Route path="/porch/*" element={alone(<PorchApp />)} />;
+    case "maps":
+      return <Route path="/maps/*" element={alone(<MapsApp />)} />;
+    case "calendar":
+      return <Route path="/calendar/*" element={alone(<CalendarApp />)} />;
+    case "notes":
+      return <Route path="/notes/*" element={alone(<NotesApp />)} />;
+    case "mail":
+      return <Route path="/mail/*" element={alone(<div className="h-[100dvh]"><MailApp /></div>)} />;
+    case "study":
+      return (
+        <Route
+          path="/study/*"
+          element={alone(
+            <div className="study-own flex h-[100dvh] min-h-0 flex-col bg-[var(--bg)]">
+              <StudyApp />
+            </div>,
+          )}
+        />
+      );
+    case "photos":
+      return (
+        <Route path="/photos" element={alone(<PhotosAppShell />)}>
+          {photoPageRoutes()}
+        </Route>
+      );
+    default:
+      return null;
   }
-  return (
-    <AppLayout>
-      <PhotosInPromptly />
-    </AppLayout>
-  );
-}
-
-/** ``/app/<file>/``: an Item Store app on its own only when this window is
- *  that installed app; opened from inside Promptly it keeps the layout. */
-function ItemAppGate() {
-  const { pathname } = useLocation();
-  const key = /^\/app\/([^/]+)/.exec(pathname)?.[1];
-  if (key && isOwnAppWindow(`app:${key}`)) {
-    return (
-      <Suspense fallback={<FullScreenLoading />}>
-        <ItemAppPage />
-      </Suspense>
-    );
-  }
-  return (
-    <AppLayout>
-      <ItemAppPage inPromptly />
-    </AppLayout>
-  );
 }
 
 /** The Photos pages, relative to wherever Photos is mounted —
@@ -548,8 +425,8 @@ function photoPageRoutes() {
   );
 }
 
-/** Full-screen pending state for lazy routes rendered outside AppLayout
- *  (which hosts its own boundary). Matches the auth-bootstrap screen so a
+/** Full-screen pending state for lazy routes rendered outside the frame
+ *  (which has its own boundary). Matches the auth-bootstrap screen so a
  *  cold load doesn't visibly change shape. */
 function FullScreenLoading() {
   return (
@@ -597,7 +474,7 @@ function useSetupPagesFirst(status: string) {
 function SetupRoute({ isAdmin }: { isAdmin: boolean }) {
   const location = useLocation();
   const open = isAdmin && (setupInProgress() || singleSetupStep(location.search) !== null);
-  return open ? <SetupPage resume /> : <Navigate to="/chat" replace />;
+  return open ? <SetupPage resume /> : <Navigate to="/today" replace />;
 }
 
 /** Send a signed-out visitor to sign in, remembering where they were going
@@ -635,7 +512,7 @@ function useReturnAfterSignIn(status: string) {
 export default function App() {
   useAuthBootstrap();
   // In a voice call, Passwords links open a new tab so the call stays up.
-  useKeepVoiceForPasswords(closeMobileNav);
+  useKeepVoiceForPasswords();
   // Swap the active web manifest on /files* so the browser install
   // prompt targets the standalone "Promptly Files" PWA identity,
   // keeping the main Promptly (chat) install separate.
@@ -892,9 +769,125 @@ export default function App() {
     );
   }
 
+  const framed = (
+    <Routes>
+      <Route path="/" element={<Navigate to="/today" replace />} />
+      {/* Chats: the list, and the one that is open beside it. */}
+      <Route path="/chat" element={<ChatsPage />} />
+      <Route path="/chat/new" element={<Navigate to="/chat" replace />} />
+      {/* Compare mode was decommissioned (Phase 1 cleanup). Any stale
+          bookmark to the old /chat/compare* routes falls through to the
+          catch-all and redirects to /chat. */}
+      <Route path="/chat/:id" element={<ChatsPage />} />
+      <Route path="/rooms/*" element={<RoomsApp embedded />} />
+      <Route path="/porch/*" element={<PorchApp embedded />} />
+      <Route path="/calendar/*" element={<CalendarApp embedded />} />
+      <Route path="/notes/*" element={<NotesApp embedded />} />
+      <Route path="/study/*" element={<StudyApp />} />
+      <Route path="/mail/*" element={<MailApp />} />
+      <Route path="/maps/*" element={<MapsApp embedded />} />
+      <Route path="/photos" element={<PhotosInPromptly />}>
+        {photoPageRoutes()}
+      </Route>
+      {/* An app's file at the address its own window would have. */}
+      <Route path="/app/:fileId/*" element={<ItemAppPage inPromptly />} />
+      <Route path="/workspaces" element={<WorkspacesPage />} />
+      <Route path="/workspaces/:id" element={<WorkspaceDetailPage />} />
+      <Route path="/automations" element={<TasksPage />} />
+      <Route path="/automations/:id" element={<TaskDetailPage />} />
+      {/* Automations used to live at /tasks: old links, bookmarks and
+          notifications still land in the right place. */}
+      <Route path="/tasks" element={<AutomationsRedirect />} />
+      <Route path="/tasks/:id" element={<AutomationsRedirect />} />
+      {/* My work folded into the board's Workspaces tile. */}
+      <Route path="/work" element={<Navigate to="/today" replace />} />
+      {/* Only in the Windows app, which lays its own vault over this. */}
+      <Route path="/vault" element={<DesktopVaultPage />} />
+      {/* Promptly Home: your home's devices (off until an admin turns it on). */}
+      <Route path="/home" element={<HomePage />} />
+      <Route path="/home/automations/:homeId/:autoId" element={<HomeAutomationPage />} />
+      <Route path="/tags" element={<TagsPage />} />
+      <Route path="/tags/:tagId" element={<TagPage />} />
+      <Route path="/places" element={<PlacesPage />} />
+      {/* One person, everywhere: /people/u/<user>, /people/c/<file>/<contact>, /people/p/<photos person>. */}
+      <Route path="/people/:kind/:a" element={<PersonHubPage />} />
+      <Route path="/people/:kind/:a/:b" element={<PersonHubPage />} />
+      {/* Models management lives inside the Settings (admin) tabs
+          now. Keep the legacy ``/models`` URL working by redirecting
+          straight to the relevant tab so old bookmarks don't 404. */}
+      <Route
+        path="/models"
+        element={
+          isAdmin ? (
+            <Navigate to="/admin?tab=models" replace />
+          ) : (
+            <Navigate to="/today" replace />
+          )
+        }
+      />
+      {/* Drive surfaces. Every one has its own deep-linkable URL
+          — prereq for the stage-3 "Promptly Drive" PWA split. */}
+      {/* The Files shell — rail, drawer, phone tabs (WP-3.5) — wraps
+          every browse view; editor pages sit outside it. */}
+      <Route element={<FilesShell />}>
+        <Route path="/files" element={<FilesPage />} />
+        <Route path="/files/home" element={<FilesHomePage />} />
+        {/* Photos: one menu across all its pages (PhotosShell). */}
+        <Route path="/files/photos" element={<PhotosShell />}>
+          {photoPageRoutes()}
+        </Route>
+        <Route path="/files/devices" element={<FilesDevicesPage />} />
+        <Route path="/files/store" element={<Navigate to="/apps/store" replace />} />
+        <Route path="/files/import" element={<ImportsPage />} />
+        <Route path="/files/import/:importId" element={<ImportJobPage />} />
+        <Route path="/files/folder/:folderId" element={<FilesPage />} />
+        <Route path="/files/recent" element={<RecentFilesPage />} />
+        <Route path="/files/starred" element={<StarredFilesPage />} />
+        <Route path="/files/rooms-uploads" element={<RoomsUploadsPage />} />
+        <Route path="/files/shared" element={<SharedWithMePage />} />
+        <Route path="/files/trash" element={<TrashPage />} />
+        <Route path="/files/links" element={<SharedLinksPage />} />
+        <Route path="/files/search" element={<SearchResultsPage />} />
+        <Route path="/files/workspaces" element={<WorkspaceDrivesIndexPage />} />
+        <Route path="/files/workspaces/:wsId" element={<WorkspaceDrivePage />} />
+      </Route>
+      <Route path="/files/f/:fileId" element={<FileDeepLinkPage />} />
+      <Route path="/link/:kind/:id" element={<LinkRedirectPage />} />
+      <Route path="/files/doc/:fileId" element={<OfficeEditorPage />} />
+      <Route path="/files/sheet/:fileId" element={<OfficeEditorPage />} />
+      <Route path="/files/whiteboard/:fileId" element={<OfficeEditorPage />} />
+      {/* Forms: the builder (a form is a file) and the Forms home. */}
+      <Route path="/files/form/:fileId" element={<FormBuilderPage />} />
+      <Route path="/forms" element={<FormsHomePage />} />
+
+      <Route path="/files/item/:fileId" element={<ItemPage />} />
+      {/* Apps: the launcher, the store, and each app (its file). Every
+          app's data lives in My files › Apps › <App>. */}
+      <Route path="/apps" element={<AppsPage />} />
+      <Route path="/apps/store" element={<ItemStorePage />} />
+      <Route path="/apps/install" element={<InstallAppsPage />} />
+      <Route path="/apps/:kind" element={<AppLaunch />} />
+      <Route path="/apps/:kind/:fileId" element={<ItemPage />} />
+      <Route path="/archive" element={<ArchivePage />} />
+      <Route path="/trash" element={<UnifiedTrashPage />} />
+      {/* /account opens at the top (Profile); /account/<section> deep-
+          links to one section — /account/security used to be the only
+          address, whatever it showed (V25). */}
+      <Route path="/account" element={<AccountSecurityPage />} />
+      <Route path="/account/:section" element={<AccountSecurityPage />} />
+      <Route
+        path="/admin"
+        element={
+          canManageOrg ? <AdminPage /> : <Navigate to="/today" replace />
+        }
+      />
+      <Route path="*" element={<Navigate to="/today" replace />} />
+  </Routes>
+);
+
   const authedApp = (
     <Routes>
-      <Route path="/login" element={<Navigate to="/chat" replace />} />
+      <Route path="/login" element={<Navigate to="/today" replace />} />
       {/* The wizard resumes where it was left (R-281): a reload after
           step 1 used to drop the admin into the app with steps 2-6 lost. */}
       <Route
@@ -903,10 +896,7 @@ export default function App() {
           <SetupRoute isAdmin={!!isAdmin} />
         }
       />
-      {/* Share-link landing page lives OUTSIDE AppLayout so it has
-          no chat sidebar, no auth chrome, and no Promptly-branded
-          nav — just the shared file/folder. Mounted above the
-          AppLayout block so it wins the route match. */}
+      {/* A shared link: only what was shared, nothing of Promptly around it. */}
       <Route
           path="/s/:token"
           element={
@@ -924,22 +914,8 @@ export default function App() {
           </Suspense>
         }
       />
-      {/* An item file installed as its own app: no Promptly chrome at all
-          there; opened from inside Promptly, in Promptly's layout. */}
-      <Route path="/app/:fileId/*" element={<ItemAppGate />} />
-      {/* Promptly Photos installed as its own app: the same Photos pages
-          as /files/photos, without Promptly's sidebar or the Files rail.
-          Opened from inside Promptly, in Promptly's layout. */}
-      <Route path="/photos" element={<PhotosGate />}>
-        {photoPageRoutes()}
-      </Route>
-      {/* Promptly Rooms (spaces + messages): on its own on a phone and in
-          the installed Rooms app; inside Promptly, with its sidebar, in a
-          desktop browser. */}
-      <Route path="/rooms" element={<RoomsGate />}>
-        <Route index element={<RoomsApp embedded />} />
-        <Route path="*" element={<RoomsApp embedded />} />
-      </Route>
+      {/* An app in a window of its own. */}
+      {ownAppRoute()}
       {/* A form's answer page (Forms): no Promptly chrome, like the share page. */}
       <Route
         path="/f/:token"
@@ -949,12 +925,6 @@ export default function App() {
           </Suspense>
         }
       />
-      {/* Porch: photos and news shared through groups. Its own app on a
-          phone and when installed; inside Promptly in a desktop browser. */}
-      <Route path="/porch" element={<PorchGate />}>
-        <Route index element={<PorchApp embedded />} />
-        <Route path="*" element={<PorchApp embedded />} />
-      </Route>
       {/* An emailed invitation's answer page (no Promptly chrome) — beats /calendar/*. */}
       <Route
         path="/calendar/answer/:token"
@@ -964,34 +934,11 @@ export default function App() {
           </Suspense>
         }
       />
-      {/* Promptly Calendar: inside Promptly, except as the installed Calendar app. */}
-      <Route path="/calendar" element={<CalendarGate />}>
-        <Route index element={<CalendarApp embedded />} />
-        <Route path="*" element={<CalendarApp embedded />} />
-      </Route>
-      {/* Promptly Notes: inside Promptly, except as the installed Notes app. */}
-      <Route path="/notes" element={<NotesGate />}>
-        <Route index element={<NotesApp embedded />} />
-        <Route path="*" element={<NotesApp embedded />} />
-      </Route>
-      {/* Study: inside Promptly, except as the installed Study app. */}
-      <Route path="/study" element={<StudyGate />}>
-        <Route index element={<StudyApp />} />
-        <Route path="*" element={<StudyApp />} />
-      </Route>
-      <Route path="/mail" element={<MailGate />}>
-        <Route index element={<MailApp />} />
-        <Route path="*" element={<MailApp />} />
-      </Route>
       {/* Passwords is its own page with a stricter CSP, never part of this bundle. */}
       <Route path="/passwords/*" element={<LeaveForPasswords />} />
       {/* The projects on the person's own computer: ProjectsHost lies over
           everything here, and stays when they go back to Promptly. */}
       <Route path="/projects" element={null} />
-      <Route path="/maps" element={<MapsGate />}>
-        <Route index element={<MapsApp embedded />} />
-        <Route path="*" element={<MapsApp embedded />} />
-      </Route>
       {/* The Android app download page (the "Add device" QR lands here). */}
       <Route
         path="/sync"
@@ -1038,107 +985,8 @@ export default function App() {
           }
         />
       )}
-      <Route element={<AppLayout />}>
-        <Route path="/" element={<Navigate to="/chat" replace />} />
-        <Route path="/chat" element={<ChatPage />} />
-        <Route path="/chat/new" element={<Navigate to="/chat" replace />} />
-        {/* Compare mode was decommissioned (Phase 1 cleanup). Any stale
-            bookmark to the old /chat/compare* routes falls through to the
-            catch-all and redirects to /chat. */}
-        <Route path="/chat/:id" element={<ChatPage />} />
-        <Route path="/workspaces" element={<WorkspacesPage />} />
-        <Route path="/workspaces/:id" element={<WorkspaceDetailPage />} />
-        <Route path="/automations" element={<TasksPage />} />
-        <Route path="/automations/:id" element={<TaskDetailPage />} />
-        {/* Automations used to live at /tasks: old links, bookmarks and
-            notifications still land in the right place. */}
-        <Route path="/tasks" element={<AutomationsRedirect />} />
-        <Route path="/tasks/:id" element={<AutomationsRedirect />} />
-        {/* My work folded into Today's Workspaces card. */}
-        <Route path="/work" element={<Navigate to="/today" replace />} />
-        <Route path="/today" element={<TodayPage />} />
-        {/* Only in the Windows app, which lays its own vault over this. */}
-        <Route path="/vault" element={<DesktopVaultPage />} />
-        {/* Promptly Home: your home's devices (off until an admin turns it on). */}
-        <Route path="/home" element={<HomePage />} />
-        <Route path="/home/automations/:homeId/:autoId" element={<HomeAutomationPage />} />
-        <Route path="/tags" element={<TagsPage />} />
-        <Route path="/tags/:tagId" element={<TagPage />} />
-        <Route path="/places" element={<PlacesPage />} />
-        {/* One person, everywhere: /people/u/<user>, /people/c/<file>/<contact>, /people/p/<photos person>. */}
-        <Route path="/people/:kind/:a" element={<PersonHubPage />} />
-        <Route path="/people/:kind/:a/:b" element={<PersonHubPage />} />
-        {/* Models management lives inside the Settings (admin) tabs
-            now. Keep the legacy ``/models`` URL working by redirecting
-            straight to the relevant tab so old bookmarks don't 404. */}
-        <Route
-          path="/models"
-          element={
-            isAdmin ? (
-              <Navigate to="/admin?tab=models" replace />
-            ) : (
-              <Navigate to="/chat" replace />
-            )
-          }
-        />
-        {/* Drive surfaces. Every one has its own deep-linkable URL
-            — prereq for the stage-3 "Promptly Drive" PWA split. */}
-        {/* The Files shell — rail, drawer, phone tabs (WP-3.5) — wraps
-            every browse view; editor pages sit outside it. */}
-        <Route element={<FilesShell />}>
-          <Route path="/files" element={<FilesPage />} />
-          <Route path="/files/home" element={<FilesHomePage />} />
-          {/* Photos: one menu across all its pages (PhotosShell). */}
-          <Route path="/files/photos" element={<PhotosShell />}>
-            {photoPageRoutes()}
-          </Route>
-          <Route path="/files/devices" element={<FilesDevicesPage />} />
-          <Route path="/files/store" element={<Navigate to="/apps/store" replace />} />
-          <Route path="/files/import" element={<ImportsPage />} />
-          <Route path="/files/import/:importId" element={<ImportJobPage />} />
-          <Route path="/files/folder/:folderId" element={<FilesPage />} />
-          <Route path="/files/recent" element={<RecentFilesPage />} />
-          <Route path="/files/starred" element={<StarredFilesPage />} />
-          <Route path="/files/rooms-uploads" element={<RoomsUploadsPage />} />
-          <Route path="/files/shared" element={<SharedWithMePage />} />
-          <Route path="/files/trash" element={<TrashPage />} />
-          <Route path="/files/links" element={<SharedLinksPage />} />
-          <Route path="/files/search" element={<SearchResultsPage />} />
-          <Route path="/files/workspaces" element={<WorkspaceDrivesIndexPage />} />
-          <Route path="/files/workspaces/:wsId" element={<WorkspaceDrivePage />} />
-        </Route>
-        <Route path="/files/f/:fileId" element={<FileDeepLinkPage />} />
-        <Route path="/link/:kind/:id" element={<LinkRedirectPage />} />
-        <Route path="/files/doc/:fileId" element={<OfficeEditorPage />} />
-        <Route path="/files/sheet/:fileId" element={<OfficeEditorPage />} />
-        <Route path="/files/whiteboard/:fileId" element={<OfficeEditorPage />} />
-        {/* Forms: the builder (a form is a file) and the Forms home. */}
-        <Route path="/files/form/:fileId" element={<FormBuilderPage />} />
-        <Route path="/forms" element={<FormsHomePage />} />
-
-        <Route path="/files/item/:fileId" element={<ItemPage />} />
-        {/* Apps: the launcher, the store, and each app (its file). Every
-            app's data lives in My files › Apps › <App>. */}
-        <Route path="/apps" element={<AppsPage />} />
-        <Route path="/apps/store" element={<ItemStorePage />} />
-        <Route path="/apps/install" element={<InstallAppsPage />} />
-        <Route path="/apps/:kind" element={<AppLaunch />} />
-        <Route path="/apps/:kind/:fileId" element={<ItemPage />} />
-        <Route path="/archive" element={<ArchivePage />} />
-        <Route path="/trash" element={<UnifiedTrashPage />} />
-        {/* /account opens at the top (Profile); /account/<section> deep-
-            links to one section — /account/security used to be the only
-            address, whatever it showed (V25). */}
-        <Route path="/account" element={<AccountSecurityPage />} />
-        <Route path="/account/:section" element={<AccountSecurityPage />} />
-        <Route
-          path="/admin"
-          element={
-            canManageOrg ? <AdminPage /> : <Navigate to="/chat" replace />
-          }
-        />
-        <Route path="*" element={<Navigate to="/chat" replace />} />
-      </Route>
+      {/* Everything else is Promptly: one frame, whatever page is open. */}
+      <Route path="*" element={<Frame board={<Suspense fallback={null}><TodayPage /></Suspense>} pages={framed} />} />
     </Routes>
   );
 

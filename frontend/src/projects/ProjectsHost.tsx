@@ -117,7 +117,7 @@ function Projects({ here }: { here: boolean }) {
 
   const top = apart ? (
     own ? null : (
-      <button type="button" onClick={() => navigate("/chat")} className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+      <button type="button" onClick={() => navigate("/today")} className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
         <ArrowLeft className="h-4 w-4" aria-hidden />
         Promptly
       </button>

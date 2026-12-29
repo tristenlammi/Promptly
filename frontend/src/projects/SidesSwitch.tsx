@@ -36,7 +36,7 @@ export function SidesSwitch({ side, className }: { side: Side; className?: strin
       type="button"
       aria-pressed={side === to}
       onClick={() => {
-        if (side !== to) navigate(to === "projects" ? "/projects" : "/chat");
+        if (side !== to) navigate(to === "projects" ? "/projects" : "/today");
       }}
       className={cn(
         "inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium transition [@media(pointer:coarse)]:h-9",

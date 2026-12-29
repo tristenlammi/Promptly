@@ -76,7 +76,7 @@ export function SelectionBar({
     <div
       role="toolbar"
       aria-label="Selected contacts"
-      className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-4px_12px_-8px_rgba(0,0,0,0.25)]"
+      className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] px-3 pb-[max(0.5rem,var(--safe-b,env(safe-area-inset-bottom,0px)))] pt-2 shadow-[0_-4px_12px_-8px_rgba(0,0,0,0.25)]"
     >
       <div className="flex items-center gap-1">
         <p className="min-w-0 flex-1 truncate px-1 text-sm font-semibold text-[var(--text)]" aria-live="polite">

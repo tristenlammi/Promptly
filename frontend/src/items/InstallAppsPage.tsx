@@ -40,7 +40,7 @@ const CORE: Installable[] = [
     name: "Promptly",
     blurb: "Chat, workspaces and everything else — the whole of Promptly.",
     icon: "/pwa-192.png",
-    href: "/chat",
+    href: "/today",
   },
   {
     id: "photos",

@@ -443,7 +443,7 @@ export function Composer({ draft, accounts, minimised = false, inline = false, s
           )}
         </div>
       </div>
-      <div className={`flex items-center gap-0.5 ${inline ? "px-3 pb-3 pt-1" : "border-t border-[var(--border)] px-2 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:pb-2"}`}>
+      <div className={`flex items-center gap-0.5 ${inline ? "px-3 pb-3 pt-1" : "border-t border-[var(--border)] px-2 py-2 pb-[calc(0.5rem+var(--safe-b,env(safe-area-inset-bottom,0px)))] md:pb-2"}`}>
         {inline && sendButton}
         {/* On a narrow phone these slide, so Send always keeps its place. */}
         <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">

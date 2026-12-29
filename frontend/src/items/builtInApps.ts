@@ -1,14 +1,14 @@
-import { CalendarDays, ClipboardList, GraduationCap, House, KeyRound, Lamp, Lightbulb, Mail, MessageCircle, Navigation, type LucideIcon } from "lucide-react";
+import { CalendarDays, ClipboardList, FolderOpen, GraduationCap, House, Images, KeyRound, Lamp, LayoutGrid, Lightbulb, Mail, MapPin, MessageCircle, MessagesSquare, Navigation, SquareTerminal, Workflow, type LucideIcon } from "lucide-react";
 
-// Plain data, no stores or API client: the Passwords page's copy of the
-// sidebar (passwords/ui/PromptlyNav.tsx) reads it too.
+// Plain data, no stores or API client: the Passwords page's own dock
+// (passwords/ui/PromptlyNav.tsx) reads it too.
 
-/** An app that can sit in the sidebar: a built-in one or an added Item Store app. */
+/** An app that can sit in the dock: a built-in one or an added Item Store app. */
 export interface NavApp {
   id: string;
   name: string;
   icon: string;
-  /** The line icon used when the sidebar shows simple icons. */
+  /** Its icon: white on the app's colour, or plain grey (``nav_app_icons``). */
   glyph: LucideIcon;
   to: string;
   /** A few plain words under the tile on the Apps page. */
@@ -46,4 +46,50 @@ const GATED: (keyof AppGates)[] = ["porch", "home"];
 
 export function visibleBuiltInApps(gates: AppGates): NavApp[] {
   return BUILT_IN_APPS.filter((a) => !GATED.includes(a.id as keyof AppGates) || gates[a.id as keyof AppGates] === true);
+}
+
+/** Promptly's own pages that behave like apps: in the dock and under All
+ *  apps, but not on the Apps page (they can't be installed or taken away). */
+export const CORE_APPS: NavApp[] = [
+  { id: "chat", name: "Chats", icon: "", glyph: MessagesSquare, to: "/chat", blurb: "Ask Promptly anything" },
+  { id: "files", name: "Files", icon: "", glyph: FolderOpen, to: "/files", blurb: "Documents and folders" },
+  { id: "photos", name: "Photos", icon: "", glyph: Images, to: "/photos", blurb: "Every picture" },
+  { id: "workspaces", name: "Workspaces", icon: "", glyph: LayoutGrid, to: "/workspaces", blurb: "Projects with others" },
+  { id: "places", name: "Places", icon: "", glyph: MapPin, to: "/places", blurb: "Everywhere you go" },
+  { id: "automations", name: "AI tasks", icon: "", glyph: Workflow, to: "/automations", blurb: "Done for you, on time" },
+  // Only while a computer of yours has it open.
+  { id: "projects", name: "Projects", icon: "", glyph: SquareTerminal, to: "/projects", blurb: "On your own computer" },
+];
+
+/** Which of ``CORE_APPS`` this person has: pages they switched off in
+ *  Settings, or may not use, are left out. */
+export function visibleCoreApps(opts: { hidden?: readonly string[] | null; canAutomate: boolean; projects?: boolean }): NavApp[] {
+  const hidden = new Set(opts.hidden ?? []);
+  return CORE_APPS.filter((a) => {
+    if (a.id === "projects") return opts.projects === true;
+    if (a.id === "automations") return opts.canAutomate && !hidden.has("tasks");
+    return !hidden.has(a.id);
+  });
+}
+
+/** The order of All apps, and of what a new person's dock is filled from. */
+const APP_ORDER = [
+  "chat", "calendar", "tasks", "mail", "rooms", "notes", "files", "photos", "maps", "contacts", "recipes", "meals", "mealplan", "budget",
+  "habits", "macros", "workout", "health", "trip", "study", "flashcards", "journal", "forms", "porch", "home", "passwords", "places", "workspaces", "automations", "projects",
+];
+export function inAppOrder<T extends { id: string }>(apps: T[]): T[] {
+  const at = (id: string) => (APP_ORDER.includes(id) ? APP_ORDER.indexOf(id) : APP_ORDER.length);
+  return [...apps].sort((a, b) => at(a.id) - at(b.id));
+}
+
+/** First in a saved list: "this is the whole dock". Without it the list is
+ *  from before the dock, when Chats and Files had their own rows beside it. */
+export const DOCK_MARK = "today";
+const FIRST_DOCK = ["chat", "calendar", "tasks", "notes", "photos", "files"];
+
+/** The apps in the dock, in order, from ``settings.nav_apps``. */
+export function dockIds(saved: readonly string[] | null | undefined): string[] {
+  if (!saved) return FIRST_DOCK;
+  if (saved[0] === DOCK_MARK) return saved.slice(1);
+  return ["chat", ...saved.filter((id) => id !== "chat" && id !== "files"), "files"];
 }

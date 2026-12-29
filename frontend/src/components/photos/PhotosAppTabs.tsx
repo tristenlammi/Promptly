@@ -71,7 +71,7 @@ export function PhotosAppTabs({ onSettings }: { onSettings: () => void }) {
   // Leaving Photos: these open the rest of Promptly.
   const elsewhere = [
     { to: "/files/home", label: "Promptly Files", icon: FolderOpen },
-    { to: "/chat", label: "Promptly", icon: MessageSquare },
+    { to: "/today", label: "Promptly", icon: MessageSquare },
   ];
   const row = "flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-[var(--text)] hover:bg-[var(--hover)]";
 

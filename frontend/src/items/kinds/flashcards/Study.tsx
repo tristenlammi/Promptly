@@ -1146,7 +1146,7 @@ function Session({
 
       {/* answer bar */}
       {card && srs && (
-        <div className={cn("shrink-0", isPhone ? "px-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-2" : "pb-2 pt-3")}>
+        <div className={cn("shrink-0", isPhone ? "px-3 pb-[calc(12px+var(--safe-b,env(safe-area-inset-bottom,0px)))] pt-2" : "pb-2 pt-3")}>
           {choice && choices ? (
             <div className="flex flex-col gap-2">
               <div className={cn("grid gap-2", isPhone ? "grid-cols-1" : "grid-cols-2")} role="group" aria-label="Choose the answer">

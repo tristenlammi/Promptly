@@ -675,7 +675,7 @@ function Cards({ cards }: { cards: TalkCard[] }) {
 function BottomBar({ s, typing, onType, onEnd }: { s: TalkUi; typing: boolean; onType: () => void; onEnd: () => void }) {
   const busy = s.state === "speaking" || s.state === "thinking";
   return (
-    <div className="flex shrink-0 items-center justify-center gap-2 border-t border-[var(--border)] px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+    <div className="flex shrink-0 items-center justify-center gap-2 border-t border-[var(--border)] px-3 py-2.5 pb-[max(0.625rem,var(--safe-b,env(safe-area-inset-bottom,0px)))]">
       <BarButton
         label={s.muted ? "Unmute" : "Mute"}
         pressed={s.muted}

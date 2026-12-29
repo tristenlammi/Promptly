@@ -1284,6 +1284,8 @@ export function ChatPage({
     if (!talkParam || !talkConfigKnown) return;
     const params = new URLSearchParams(location.search);
     params.delete("talk");
+    // Still a new chat, also where the bare address is the list (a phone).
+    if (!id) params.set("new", "1");
     const rest = params.toString();
     navigate(`${location.pathname}${rest ? `?${rest}` : ""}`, { replace: true });
     openTalk();

@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Download, MessageSquarePlus, MessagesSquare, Phone, PhoneCall, Plus, Search, Settings, X } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Navigate, useLocation, useMatch, useNavigate } from "react-router-dom";
 
 import { roomsApi, type Bootstrap, type Space } from "@/api/rooms";
 import { NetworkStatusToast } from "@/components/layout/NetworkStatusToast";
 import { Skeleton } from "@/components/shared/Skeleton";
-import { PromptlyMenuButton } from "@/components/layout/PromptlyNavDrawer";
+import { BoardButton } from "@/components/frame/BoardButton";
+import { useOwnBar } from "@/components/frame/dockState";
 import { InstallFromLink } from "@/components/pwa/InstallFromLink";
 import { DEVICE_OFF_HINT, usePushSubscription } from "@/hooks/usePushSubscription";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -65,10 +66,6 @@ function writeLS(key: string, v: unknown) {
   }
 }
 
-/** Rooms full screen on a phone but inside Promptly (not the installed Rooms
- *  app): Promptly's menu button opens its drawer (App.tsx's RoomsGate). */
-const PromptlyNavContext = createContext(false);
-
 /** The phone's visible area — keeps the composer above the on-screen keyboard. */
 function useVisualViewport(enabled: boolean) {
   const [vv, setVv] = useState<{ h: number; top: number } | null>(null);
@@ -93,9 +90,8 @@ function useVisualViewport(enabled: boolean) {
 /**
  * ``/rooms/*`` — Promptly Rooms: spaces of text rooms + direct messages.
  * As the installed Rooms app (own manifest, scope ``/rooms/``) there's no
- * Promptly chrome. Inside Promptly it's ``embedded`` in Promptly's layout on
- * a big screen, or full screen with Promptly's menu button (``promptlyNav``)
- * on a phone.
+ * Promptly chrome. Inside Promptly it's ``embedded``: a page in the frame, whose
+ * bar at the bottom makes way for the message box while a room is open.
  */
 /** How long without a touch, key or scroll before "looking at this room" lapses. */
 const PRESENCE_IDLE_MS = 2 * 60_000;
@@ -114,12 +110,14 @@ function presenceDevice(): string {
   }
 }
 
-export function RoomsApp({ embedded = false, promptlyNav = false }: { embedded?: boolean; promptlyNav?: boolean } = {}) {
+export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
   const location = useLocation();
   const navigate = useNavigate();
   const isPhone = useIsMobile(767);
   const roomMatch = useMatch("/rooms/r/:roomId");
   const roomId = roomMatch?.params.roomId ?? null;
+  // On a phone the message box takes the bar's place.
+  useOwnBar(isPhone && !!roomId);
   useRecordOpen("room", roomId);
   const onDmPath = location.pathname.startsWith("/rooms/dm");
   // Calls WP-D4: the Calls tab (/rooms/calls) and one call's details.
@@ -138,7 +136,7 @@ export function RoomsApp({ embedded = false, promptlyNav = false }: { embedded?:
   });
   const railSel = useRoomsStore((s) => s.railSel);
   const setRailSel = useRoomsStore((s) => s.setRailSel);
-  const vv = useVisualViewport(isPhone);
+  const vv = useVisualViewport(isPhone && !embedded);
 
   const [createSpace, setCreateSpace] = useState(false);
   const [newDm, setNewDm] = useState(false);
@@ -440,7 +438,6 @@ export function RoomsApp({ embedded = false, promptlyNav = false }: { embedded?:
   const newRoomSpace = b?.spaces.find((s) => s.id === newRoomIn) ?? null;
 
   return (
-    <PromptlyNavContext.Provider value={promptlyNav}>
     <div
       style={embedded ? undefined : rootStyle}
       className={cn(
@@ -493,7 +490,6 @@ export function RoomsApp({ embedded = false, promptlyNav = false }: { embedded?:
         </>
       )}
     </div>
-    </PromptlyNavContext.Provider>
   );
 }
 
@@ -562,11 +558,11 @@ function Rail({
   onCreateSpace: () => void;
   onSearch: () => void;
 }) {
-  const promptlyNav = useContext(PromptlyNavContext);
   const plainBtn =
     "flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--surface)] text-[var(--text-muted)] transition hover:bg-[var(--accent-strong)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
   return (
     <nav className="flex w-[72px] shrink-0 flex-col items-center gap-2 overflow-y-auto bg-[var(--surface-2)] py-3" aria-label="Spaces">
+      <BoardButton />
       <RailButton label="Messages" active={sel === "dms"} onClick={onMessages} badge={t.dmUnread}>
         <span
           className={cn(
@@ -605,7 +601,6 @@ function Rail({
         <button type="button" aria-label="Search all rooms" title="Search all rooms" onClick={onSearch} className={plainBtn}>
           <Search className="h-5 w-5" />
         </button>
-        {promptlyNav && <PromptlyMenuButton className="h-11 w-11 rounded-xl" />}
       </div>
     </nav>
   );
@@ -810,7 +805,6 @@ function PhoneHome({
   onSearch: () => void;
   pill?: ReactNode;
 }) {
-  const promptlyNav = useContext(PromptlyNavContext);
   const navigate = useNavigate();
   const spaceMentions = Object.values(t.spaces).reduce((n, s) => n + s.mentions, 0);
   const iconBtn = "flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]";
@@ -818,7 +812,7 @@ function PhoneHome({
     <div className="flex min-h-0 flex-1 flex-col">
       {pill}
       <header className="flex h-14 shrink-0 items-center gap-1 px-2">
-        {promptlyNav && <PromptlyMenuButton className="h-11 w-11 rounded-xl" />}
+        <BoardButton />
         <h1 className="flex flex-1 items-center gap-2 px-2 text-lg font-bold text-[var(--text)]">
           <RoomsMark />
           Rooms
@@ -894,6 +888,7 @@ function PhoneHome({
       ) : (
         <>
           <div className="flex shrink-0 gap-3 overflow-x-auto px-3 pb-2 pt-1" role="tablist" aria-label="Spaces">
+      <BoardButton />
             {b.spaces.map((s) => {
               const st = t.spaces[s.id];
               const active = s.id === selSpace.id;

@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { cn } from "@/utils/cn";
 
+import { BoardLead } from "@/components/frame/dockState";
 import { BackContext } from "./PageHeader";
 
 /**
@@ -82,7 +83,10 @@ export function ListDetail({
       </div>
       {(!phone || open) && (
         <div ref={detailEl} role="region" aria-label={detailLabel} tabIndex={-1} className={cn("ui-ld-detail promptly-scroll", phone && "motion-panel-in")}>
-          <BackContext.Provider value={phone ? onBack : null}>{open ? detail : empty}</BackContext.Provider>
+          {/* Beside its list, the list's head has the way back to the board. */}
+          <BoardLead.Provider value={phone}>
+            <BackContext.Provider value={phone ? onBack : null}>{open ? detail : empty}</BackContext.Provider>
+          </BoardLead.Provider>
         </div>
       )}
     </div>

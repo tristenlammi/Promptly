@@ -1,34 +1,46 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, Cake, ListChecks, Loader2, Settings2, Sparkles, X } from "lucide-react";
+import { Settings2, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { suggestionsApi, type Suggestion, type TodaySuggestions } from "@/api/today";
+import { suggestionsApi, type Suggestion, type TodayData, type TodaySuggestions } from "@/api/today";
 import { ModelSelector } from "@/components/chat/ModelSelector";
+import { Button } from "@/components/shared/Button";
+import { IconButton } from "@/components/shared/IconButton";
+import { Mark } from "@/components/shared/Mark";
+import { Tile } from "@/components/shared/Tile";
 import { Sheet } from "@/items/ui";
 import { useSelectedModel } from "@/store/modelStore";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
-import { dayName, hhmm } from "./HubCards";
+import type { BoardTile, Room } from "./Board";
+import { dayName, hhmm, Lines } from "./parts";
 
-/** "Friday · 7:00 pm · from Kate's email": when it is, and how Promptly knows. */
+/** "Friday, 7:00 pm, from Kate's email": when it is, and how Promptly knows. */
 export function because(s: Suggestion, today: string): string {
   const nights = s.kind === "event" ? Math.round((Date.parse(s.end) - Date.parse(s.day)) / 86_400_000) : 0;
   const when = [s.kind === "task" ? `Due ${dayName(s.day, today).replace(/^To/, "to")}` : dayName(s.day, today), s.time ? hhmm(s.time) : "", nights > 0 ? `${nights} night${nights === 1 ? "" : "s"}` : ""];
   const how = s.about === "birthday" ? "birthday" : s.from ? `from ${s.from}'s email` : "from an email";
-  return [...when, s.note && s.kind === "task" ? s.note : "", how].filter(Boolean).join(" · ");
+  return [...when, s.note && s.kind === "task" ? s.note : "", how].filter(Boolean).join(", ");
 }
 
 /** What Promptly noticed: at most three things, each with one button. Off until
  *  you turn it on, which is offered here once. */
-export function SuggestionStrip({ data, today }: { data: TodaySuggestions | null | undefined; today: string }) {
+export function suggestionsTile(data: TodayData): Omit<BoardTile, "key" | "label"> | undefined {
+  const s = data.suggestions;
+  if (!s) return undefined;
+  const items = s.items.filter((x) => !x.said);
+  if (s.on && !items.length) return undefined;
+  return { w: 1, h: s.on && items.length > 1 ? 2 : 1, full: true, body: (room) => <SuggestionsTile data={s} today={data.date} room={room} /> };
+}
+
+function SuggestionsTile({ data, today, room }: { data: TodaySuggestions; today: string; room: Room }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [busy, setBusy] = useState<string | null>(null);
   const [gone, setGone] = useState<string[]>([]);
   const [choosing, setChoosing] = useState(false);
-  if (!data) return null;
   const again = () => qc.invalidateQueries({ queryKey: ["today"] });
 
   const undo = async (s: Suggestion) => {
@@ -63,71 +75,52 @@ export function SuggestionStrip({ data, today }: { data: TodaySuggestions | null
     }
   };
 
+  const mark = <Mark icon={Sparkles} colour="#C2613E" size={22} />;
   const sheet = choosing && <SuggestionsSheet onClose={() => setChoosing(false)} />;
   if (!data.on)
     return (
-      <section aria-label="Suggestions" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-card border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-        <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
-        <p className="min-w-0 flex-1 basis-56 text-sm text-[var(--text)]">
-          Want Promptly to suggest things?
-          <span className="block text-xs text-[var(--text-muted)]">A dinner or a bill in your email, a birthday coming up. One button each, and nothing is added until you press it.</span>
-        </p>
-        <span className="flex items-center gap-2">
-          <button
-            type="button"
-            className="min-h-10 rounded-lg px-3 text-sm text-[var(--text-muted)] hover:text-[var(--text)] md:min-h-8"
-            onClick={() => void suggestionsApi.notNow().then(again, (err) => toast.error(apiErrorMessage(err, "Couldn't save that.")))}
-          >
-            No thanks
-          </button>
-          <button type="button" className="min-h-10 rounded-lg bg-[var(--accent-strong)] px-3 text-sm font-medium text-white hover:opacity-90 md:min-h-8" onClick={() => setChoosing(true)}>
-            Set it up
-          </button>
-        </span>
+      <Tile
+        mark={mark}
+        title="Suggestions"
+        actions={
+          <>
+            <Button size="sm" onClick={() => setChoosing(true)}>
+              Set it up
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => void suggestionsApi.notNow().then(again, (err) => toast.error(apiErrorMessage(err, "Couldn't save that.")))}>
+              No thanks
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm">Want Promptly to notice a dinner or a bill in your email?</p>
         {sheet}
-      </section>
+      </Tile>
     );
 
   const shown = data.items.filter((s) => !s.said && !gone.includes(s.id));
-  if (!shown.length) return sheet || null;
   return (
-    <section aria-label="Suggestions" className="mb-4">
-      <div className="mb-1.5 flex items-center gap-1.5 px-1">
-        <h2 className="text-xs font-semibold text-[var(--text-muted)]">Suggestions</h2>
-        <button type="button" aria-label="Suggestion settings" title="Suggestion settings" onClick={() => setChoosing(true)} className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]">
-          <Settings2 className="h-3.5 w-3.5" />
-        </button>
-        {data.more > 0 && <span className="ml-auto text-xs text-[var(--text-muted)]">{data.more} more after these</span>}
-      </div>
-      <ul className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr))]">
-        {shown.map((s) => {
-          const Icon = s.about === "birthday" ? Cake : s.kind === "event" ? CalendarPlus : ListChecks;
-          return (
-            <li key={s.id} className="flex min-w-0 animate-in items-center gap-3 rounded-card border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-3 pr-1.5 duration-300 fade-in slide-in-from-bottom-1">
-              <Icon className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
-              <Link to={s.url} className="min-w-0 flex-1" title={s.about === "birthday" ? "Open the contact" : "Open the email"}>
-                <span className="line-clamp-2 text-sm font-medium text-[var(--text)]">{s.title}</span>
-                <span className="block truncate text-xs text-[var(--text-muted)]">{because(s, today)}</span>
-              </Link>
-              <button
-                type="button"
-                disabled={busy === s.id}
-                aria-label={`${s.kind === "event" ? "Add to calendar" : "Remind me"}: ${s.title}`}
-                onClick={() => void act(s, "accept")}
-                className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[color-mix(in_srgb,var(--accent)_15%,transparent)] px-3 text-xs font-medium text-[var(--accent-text)] transition hover:brightness-110 disabled:opacity-60 md:min-h-8"
-              >
-                {busy === s.id && <Loader2 className="h-3 w-3 animate-spin" />}
+    <Tile mark={mark} title="Suggestions" aside={<IconButton label="Suggestion settings" icon={Settings2} onClick={() => setChoosing(true)} className="!-my-2 !-mr-2" />} foot={data.more > 0 ? `${data.more} more after these` : undefined}>
+      <Lines two={room.w > 1}>
+        {shown.map((s) => (
+          <div key={s.id} className="motion-rise-in py-1">
+            <Link to={s.url} title={s.about === "birthday" ? "Open the contact" : "Open the email"} className="block">
+              <span className="line-clamp-2 text-sm font-medium">{s.title}</span>
+              <span className="tl-second">{because(s, today)}</span>
+            </Link>
+            <span className="mt-1 flex items-center gap-1">
+              <Button size="sm" loading={busy === s.id} aria-label={`${s.kind === "event" ? "Add to calendar" : "Remind me"}: ${s.title}`} onClick={() => void act(s, "accept")}>
                 {s.kind === "event" ? "Add" : "Remind me"}
-              </button>
-              <button type="button" disabled={busy === s.id} aria-label={`Not this one: ${s.title}`} title="Not this one" onClick={() => void act(s, "dismiss")} className="shrink-0 rounded p-2 text-[var(--text-muted)] hover:text-[var(--text)] md:p-1.5">
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+              </Button>
+              <Button size="sm" variant="ghost" disabled={busy === s.id} aria-label={`Not this one: ${s.title}`} onClick={() => void act(s, "dismiss")}>
+                No thanks
+              </Button>
+            </span>
+          </div>
+        ))}
+      </Lines>
       {sheet}
-    </section>
+    </Tile>
   );
 }
 

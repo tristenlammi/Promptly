@@ -3,6 +3,7 @@ import { useState, type CSSProperties } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { briefApi, type BriefSettings, type TodayBrief, type TodayData } from "@/api/today";
+import { Button } from "@/components/shared/Button";
 import { ModelSelector } from "@/components/chat/ModelSelector";
 import { Sheet } from "@/items/ui";
 import { useSelectedModel } from "@/store/modelStore";
@@ -10,7 +11,7 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
-const LARGE = "text-pretty text-[1.3125rem] font-medium leading-[1.45] tracking-[-0.015em] md:text-[1.625rem] md:leading-[1.42]";
+const LARGE = "text-pretty text-[1.4375rem] font-medium leading-[1.42] tracking-[-0.012em] md:text-[1.5625rem]";
 
 /** Fades in after a moment (index.css has the keyframes, and cuts it short for reduced motion). */
 const comesIn = (delay: number): CSSProperties => ({ animation: `motion-fade-in 650ms ease-out ${delay}ms both` });
@@ -23,7 +24,7 @@ const orList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -
 export function Brief({ data }: { data: TodayData }) {
   const brief = data.brief;
   return (
-    <section aria-label="Your day" className="mb-6 max-w-[46rem] md:mb-8">
+    <section aria-label="Your day" className="ui-tile" data-bare="">
       <h1 className={cn(LARGE, "text-[var(--text-muted)]")}>{data.greeting}.</h1>
       {brief && brief.lines.length > 0 && <Words key={brief.text} brief={brief} />}
       {brief && brief.gaps.length > 0 && <p className="mt-2 text-sm text-[var(--text-muted)]">Couldn't read {orList(brief.gaps)} just now.</p>}
@@ -45,7 +46,7 @@ function Words({ brief }: { brief: TodayBrief }) {
               <Link
                 key={j}
                 to={url}
-                className="rounded-sm underline decoration-[var(--highlight)] decoration-1 underline-offset-[0.22em] transition-colors hover:decoration-[var(--text)]"
+                className="rounded-sm underline decoration-[var(--highlight)] decoration-[1.5px] underline-offset-[5px] transition-colors hover:decoration-[var(--text)]"
               >
                 {words}
               </Link>
@@ -59,8 +60,6 @@ function Words({ brief }: { brief: TodayBrief }) {
   );
 }
 
-const PILL = "inline-flex min-h-11 items-center rounded-full bg-[var(--accent-strong)] px-5 text-sm font-medium text-white transition hover:opacity-90 active:scale-[0.98] disabled:opacity-60 md:min-h-9 md:px-4";
-const QUIET = "min-h-11 rounded-full px-3 text-sm text-[var(--text-muted)] transition hover:text-[var(--text)] disabled:opacity-60 md:min-h-9";
 
 function Action({ action }: { action: NonNullable<TodayBrief["action"]> }) {
   const qc = useQueryClient();
@@ -89,12 +88,12 @@ function Action({ action }: { action: NonNullable<TodayBrief["action"]> }) {
   };
   return (
     <div className="mt-4 flex flex-wrap items-center gap-1" style={comesIn(380)}>
-      <button type="button" disabled={busy} onClick={go} className={PILL}>
+      <Button variant="primary" disabled={busy} onClick={go}>
         {action.label}
-      </button>
-      <button type="button" disabled={busy} onClick={() => void run(() => briefApi.notNow(action.key), "Couldn't put that away.")} className={QUIET}>
+      </Button>
+      <Button variant="ghost" disabled={busy} onClick={() => void run(() => briefApi.notNow(action.key), "Couldn't put that away.")}>
         Not now
-      </button>
+      </Button>
     </div>
   );
 }
@@ -119,13 +118,13 @@ function Offer({ offer }: { offer: NonNullable<TodayBrief["offer"]> }) {
       <p className="min-w-0 basis-64 flex-1">
         Let {offer.model_id} put this in better words? It gets these lines, normally once a morning, and nothing from your email.
       </p>
-      <span className="-ml-3 flex sm:ml-0">
-        <button type="button" disabled={busy} onClick={() => void answer(() => briefApi.set({ ...offer, mail: false }))} className={cn(QUIET, "font-medium text-[var(--text)]")}>
+      <span className="flex gap-1">
+        <Button size="sm" disabled={busy} onClick={() => void answer(() => briefApi.set({ ...offer, mail: false }))}>
           Turn on
-        </button>
-        <button type="button" disabled={busy} onClick={() => void answer(briefApi.closeOffer)} className={QUIET}>
+        </Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(briefApi.closeOffer)}>
           No thanks
-        </button>
+        </Button>
       </span>
     </div>
   );

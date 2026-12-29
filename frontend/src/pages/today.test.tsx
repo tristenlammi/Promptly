@@ -1,38 +1,61 @@
 import { describe, expect, it } from "vitest";
 
-import { columnsFor, moved, place, under } from "@/components/today/masonry";
+import { merged, moved, ordered, pack, shapeOf, type Piece } from "@/components/today/layout";
 import { lookOf, outside } from "./StartPage";
-import { merged } from "./TodayPage";
 
-describe("the page of cards", () => {
-  it("puts each card where there is room first, and a wide one over two columns", () => {
-    const { spots, height } = place([{ key: "a", height: 100 }, { key: "b", height: 40 }, { key: "c", height: 50, wide: true }, { key: "d", height: 10 }], 640, 10);
-    expect(columnsFor(640)).toBe(2);
-    expect(spots.a).toEqual({ x: 0, y: 0, w: 315, h: 100 });
-    expect(spots.b).toMatchObject({ x: 325, y: 0 });
-    expect(spots.c).toMatchObject({ x: 0, y: 110, w: 640 });
-    expect(spots.d).toMatchObject({ x: 0, y: 170 });
-    expect(height).toBe(180);
+const one = (key: string, over: Partial<Piece> = {}): Piece => ({ key, w: 1, h: 1, ...over });
+
+describe("where the tiles lie", () => {
+  it("keeps the order, and lets a later small one fill a gap", () => {
+    const { places, rows } = pack([one("day", { w: 2 }), one("a", { h: 2 }), one("wide", { w: 2 }), one("b"), one("c")], 4);
+    expect(places.day).toEqual({ col: 0, row: 0, w: 2, h: 1 });
+    expect(places.a).toEqual({ col: 2, row: 0, w: 1, h: 2 });
+    expect(places.wide).toMatchObject({ col: 0, row: 1 });
+    expect(places.b).toMatchObject({ col: 3, row: 0 });
+    expect(places.c).toMatchObject({ col: 3, row: 1 });
+    expect(rows).toBe(2);
   });
 
-  it("is one column on a phone, and gives an empty card no room", () => {
-    const { spots } = place([{ key: "a", height: 30, wide: true }, { key: "b", height: 0 }, { key: "c", height: 20 }], 360, 10);
-    expect(spots.a!.w).toBe(360);
-    expect(spots.c!.y).toBe(40);
+  it("never lays two on the same spot, and nothing wider than the board", () => {
+    const pieces = Array.from({ length: 24 }, (_, i) => one(`t${i}`, { w: (i % 3) + 1, h: (i % 4) + 1, grows: i % 2 === 0 }));
+    for (const cols of [2, 3, 4, 6]) {
+      const seen = new Set<string>();
+      for (const p of Object.values(pack(pieces, cols).places)) {
+        expect(p.col + p.w).toBeLessThanOrEqual(cols);
+        for (let r = p.row; r < p.row + p.h; r++)
+          for (let c = p.col; c < p.col + p.w; c++) {
+            expect(seen.has(`${r}.${c}`)).toBe(false);
+            seen.add(`${r}.${c}`);
+          }
+      }
+    }
   });
 
-  it("knows the card under the pointer, and the end of the page", () => {
-    const order = ["a", "b"];
-    const { spots } = place([{ key: "a", height: 100 }, { key: "b", height: 40 }], 640, 10);
-    expect(under(spots, order, 400, 20)).toBe("b");
-    expect(under(spots, order, 320, 20)).toBeNull();
-    expect(under(spots, order, 400, 90)).toBe("b");
+  it("gives the room beside a tile to it, but not without end", () => {
+    const { places } = pack([one("a", { grows: true })], 4);
+    expect(places.a.w).toBe(2);
+    expect(pack([one("a")], 4).places.a.w).toBe(1);
   });
 
-  it("moves a card, and the ones that are not showing keep their places", () => {
+  it("uses more columns on a big screen only when there is something to put in them", () => {
+    const few = [one("day", { w: 2 }), one("a"), one("b")];
+    const many = Array.from({ length: 20 }, (_, i) => one(`t${i}`, { h: 2 }));
+    expect(shapeOf(few, 2500, 1200).cols).toBe(4);
+    expect(shapeOf(many, 2500, 1200).cols).toBe(6);
+    expect(shapeOf(many, 1224, 700).cols).toBe(4);
+    expect(shapeOf(many, 360, 700).cols).toBe(2);
+  });
+
+  it("moves one, and the ones that are not showing keep their places", () => {
     expect(moved(["a", "b", "c"], "a", "c")).toEqual(["b", "c", "a"]);
     expect(moved(["a", "b", "c"], "c", "a")).toEqual(["c", "a", "b"]);
     expect(merged(["a", "x", "b", "y", "c"], ["c", "a", "b"])).toEqual(["c", "x", "a", "y", "b"]);
+  });
+
+  it("puts a new kind of tile where it would have been", () => {
+    expect(ordered(["a", "b", "c", "d"], ["d", "b"])).toEqual(["a", "d", "b", "c"]);
+    expect(ordered(["a", "b"], [])).toEqual(["a", "b"]);
+    expect(ordered(["a", "b"], ["gone", "b", "a"])).toEqual(["b", "a"]);
   });
 });
 

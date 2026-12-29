@@ -1,6 +1,7 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Menu, PenLine, Plus, Search } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Menu, PenLine, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { BoardButton } from "@/components/frame/BoardButton";
 import { ItemButton, Segmented } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
@@ -66,8 +67,9 @@ export function Header({
     };
     return (
       <header className="flex h-14 shrink-0 items-center gap-1 border-b border-[var(--border)] bg-[var(--bg)] px-2">
+        <BoardButton />
         <button type="button" aria-label="Calendars" onClick={onMenu} className={cn(tap, "w-10 text-[var(--text-muted)]")}>
-          <Menu className="h-5 w-5" />
+          <SlidersHorizontal className="h-[18px] w-[18px]" />
         </button>
         <h1 className="min-w-0 flex-1 truncate pl-1 text-base font-semibold text-[var(--text)]">{title}</h1>
         <button type="button" onClick={onToday} className={cn(tap, "px-3 text-sm font-medium")}>

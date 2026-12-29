@@ -11,7 +11,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { useIsMobile } from "@/hooks/useIsMobile";
-import { PromptlyMenuButton } from "@/components/layout/PromptlyNavDrawer";
+import { BoardButton } from "@/components/frame/BoardButton";
+import { useDockAside } from "@/components/frame/dockState";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { apiErrorMessage } from "@/utils/apiError";
 import { isAndroidDevice } from "@/lib/installPrompt";
@@ -77,9 +78,8 @@ function locationProblemText(e: GeolocationPositionError): string {
   return e.code === e.TIMEOUT ? "Can't find your location yet. Check Location is on, or move near a window." : "Your phone isn't giving a location. Check Location is on in its settings.";
 }
 
-/** ``promptlyNav``: full screen on a phone but inside Promptly (not the
- *  installed Maps app), so the search bar starts with Promptly's menu. */
-export function MapsApp({ embedded = false, promptlyNav = false }: { embedded?: boolean; promptlyNav?: boolean }) {
+/** ``embedded``: a page in Promptly's frame, of which the map takes all. */
+export function MapsApp({ embedded = false }: { embedded?: boolean }) {
   const qc = useQueryClient();
   const isMobile = useIsMobile();
   const keyboard = useKeyboardInset();
@@ -90,6 +90,7 @@ export function MapsApp({ embedded = false, promptlyNav = false }: { embedded?: 
     staleTime: 3_600_000,
     refetchInterval: (q) => (q.state.data?.ready ? false : 30_000),
   });
+  useDockAside(!!config?.basemap);
   // 3D buildings: shown at once, saved for this person (their phone reads the same choice).
   const setBuildings3d = useCallback(
     (on: boolean) => {
@@ -776,7 +777,7 @@ export function MapsApp({ embedded = false, promptlyNav = false }: { embedded?: 
   if (config && !config.basemap) {
     return (
       <Shell embedded={embedded}>
-        {promptlyNav && <PromptlyMenuButton className="absolute left-3 top-3 z-10" />}
+        <BoardButton className="absolute left-3 top-3 z-10" />
         <div className="flex h-full items-center justify-center p-6 text-center">
           <div className="max-w-sm">
             <Navigation className="mx-auto mb-3 h-8 w-8 text-[var(--accent-text)]" />
@@ -1073,7 +1074,7 @@ export function MapsApp({ embedded = false, promptlyNav = false }: { embedded?: 
           {panel !== "route" && (
             <div className="pointer-events-auto relative">
               <div className="flex h-12 items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 shadow-lg">
-                {promptlyNav && <PromptlyMenuButton className="-ml-1.5" />}
+                <BoardButton className="-ml-2" />
                 {searching ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--text-muted)]" /> : <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />}
                 <input
                   ref={searchBox}

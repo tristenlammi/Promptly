@@ -194,7 +194,7 @@ NEW_MEMBER_HIDDEN_NAV = ("places", "workspaces", "tasks")
 TODAY_SECTIONS = (
     "attention", "suggestions", "glance", "recent", "events", "meds", "tasks", "habits", "health", "nutrition", "workout", "meals", "coming",
     "budget", "trip", "study", "journal", "people", "work", "rooms", "automations", "photos", "discover", "morning", "maps",
-    "voice", "mail", "passwords", "forms", "notes", "porch", "learn", "brief",
+    "voice", "mail", "passwords", "forms", "notes", "porch", "learn", "brief", "weather",
 )
 
 
@@ -315,26 +315,26 @@ class UserPreferencesUpdate(BaseModel):
     # the Study feature (the only such surface) was removed; retained for
     # API-shape stability. Absent / ``[]`` = nothing opted in.
     enabled_nav: list[str] | None = None
-    # Apps the user pinned to their sidebar, in order: a built-in app
-    # ("rooms") or an Item Store kind. Lets someone use an app from inside
-    # Promptly without installing it. Apps they no longer have are skipped
-    # when the sidebar draws. ``[]`` = none pinned.
+    # The apps in the dock, in order: "today" first (it says that this is the
+    # whole dock; a list without it is from the old sidebar), then built-in
+    # apps ("rooms") and Item Store kinds. Apps they no longer have are
+    # skipped when the dock draws.
     nav_apps: list[str] | None = None
-    # How pinned apps look in the sidebar: simple line icons matching the
-    # rest of the nav, or the apps' own colour icons.
+    # The dock's icons: plain grey ones, or in the apps' own colours.
     nav_app_icons: Literal["line", "color"] | None = None
     # The theme, the same on every device: light or dark, and which colours.
     theme_mode: Literal["light", "dark", "system"] | None = None
     theme_colours: ThemeColours | None = None
-    # The desktop sidebar stays as you left it, everywhere, until you change it.
-    sidebar_collapsed: bool | None = None
+    # Names under the dock's icons, or only the icons. Not set: names, until
+    # the person knows their way and is asked once.
+    dock_names: bool | None = None
     # Notes: the grid of cards or one column (saved per person, every device).
     notes_view: Literal["grid", "list"] | None = None
     # The Today page, curated: cards hidden from it, and the order the rest
     # appear in (keys from ``TODAY_SECTIONS``; unknown ones are dropped).
     today_hidden: list[str] | None = None
     today_order: list[str] | None = None
-    # The cards that are two columns wide.
+    # The tiles made two columns wide, and with a "-" those made one ("-events").
     today_wide: list[str] | None = None
     # One-shot flag: the org admin has finished (or skipped) the post-signup
     # onboarding wizard. Gates the wizard so it shows once and never nags again,
@@ -535,7 +535,15 @@ class UserPreferencesUpdate(BaseModel):
                 seen.append(key)
         return seen
 
-    @field_validator("today_hidden", "today_order", "today_wide")
+    @field_validator("today_wide")
+    @classmethod
+    def _clean_today_wide(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        keys = [str(item).strip().lower() for item in v]
+        return list(dict.fromkeys(k for k in keys if k.removeprefix("-") in TODAY_SECTIONS))
+
+    @field_validator("today_hidden", "today_order")
     @classmethod
     def _clean_today(cls, v: list[str] | None) -> list[str] | None:
         if v is None:
@@ -557,7 +565,8 @@ class UserPreferencesUpdate(BaseModel):
             key = str(item).strip().lower()
             if re.fullmatch(r"[a-z0-9_-]{1,40}", key) and key not in seen:
                 seen.append(key)
-        return seen[:20]
+        # "today" and every app there is: the dock takes as many as fit.
+        return seen[:40]
 
     @field_validator("enabled_nav")
     @classmethod

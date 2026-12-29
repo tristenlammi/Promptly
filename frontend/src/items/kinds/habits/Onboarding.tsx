@@ -96,7 +96,7 @@ export function Onboarding({ item, ask }: ItemViewProps<HabitsData>) {
       </div>
 
       <div
-        className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t border-[var(--border)] bg-[var(--bg)] px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-3 md:static md:mx-0 md:flex-row md:border-0 md:px-0"
+        className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t border-[var(--border)] bg-[var(--bg)] px-4 pb-[calc(12px+var(--safe-b,env(safe-area-inset-bottom,0px)))] pt-3 md:static md:mx-0 md:flex-row md:border-0 md:px-0"
         // The shell pads its scroller for a phone tab bar that first-run
         // setup doesn't show; sit in that padding instead of 64px above
         // the screen edge with the list peeking out underneath.

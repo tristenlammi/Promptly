@@ -19,6 +19,7 @@ import {
 import { Button } from "@/components/shared/Button";
 import { Sheet } from "@/components/shared/Sheet";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useDockAside } from "@/components/frame/dockState";
 import { cn } from "@/utils/cn";
 
 import { AskPanel } from "../AskPanel";
@@ -53,6 +54,8 @@ const OUTCOME = {
 } as const;
 
 export function LessonPage() {
+  // All of the screen is the lesson's; its own arrow leaves it.
+  useDockAside();
   const params = useParams();
   const sessionId = params.sessionId ?? "";
   const navigate = useNavigate();
@@ -484,7 +487,7 @@ export function LessonPage() {
           </div>
 
           {/* The action bar. */}
-          <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg)] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
+          <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg)] px-4 pb-[max(0.75rem,var(--safe-b,env(safe-area-inset-bottom,0px)))] pt-3 sm:px-6">
             <div className="mx-auto flex w-full max-w-2xl flex-col gap-2.5">
               {!answered && step.graded && !quiet && step.kind !== "teach_student" && ready && (
                 <div className="study-in flex flex-wrap items-center gap-2" role="radiogroup" aria-label="How sure are you?">

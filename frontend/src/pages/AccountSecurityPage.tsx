@@ -21,7 +21,7 @@ import { BlockedPeoplePanel } from "@/components/account/BlockedPeoplePanel";
 import { ComputersPanel } from "@/components/account/ComputersPanel";
 import { ChangePasswordPanel } from "@/components/account/ChangePasswordPanel";
 import { ChatPreferencesPanel } from "@/components/account/ChatPreferencesPanel";
-import { FeatureVisibilityPanel } from "@/components/account/FeatureVisibilityPanel";
+import { DockPanel } from "@/components/account/DockPanel";
 import { ImportExportPanel } from "@/components/account/ImportExportPanel";
 import { MemoryPanel } from "@/components/account/MemoryPanel";
 import { NotificationsPanel } from "@/components/account/NotificationsPanel";
@@ -88,7 +88,7 @@ export function AccountSecurityPage() {
     { id: "chat", label: "Chat defaults", icon: SlidersHorizontal, node: <ChatPreferencesPanel /> },
     { id: "memory", label: "Memory", icon: Brain, node: <MemoryPanel /> },
     { id: "data", label: "Import & export", icon: FolderInput, node: <ImportExportPanel /> },
-    { id: "interface", label: "Interface", icon: LayoutGrid, node: <FeatureVisibilityPanel /> },
+    { id: "interface", label: "Dock & apps", icon: LayoutGrid, node: <DockPanel /> },
     { id: "voice", label: "Voice & video", icon: Volume2, node: <div className="space-y-4"><VoiceSettingsPanel /><TestCallsPanel /><VoicePanel /></div> },
     { id: "usage", label: "AI usage", icon: BarChart3, node: <UsagePanel /> },
     { id: "prompts", label: "Saved prompts", icon: Bookmark, node: <SavedPromptsPanel /> },

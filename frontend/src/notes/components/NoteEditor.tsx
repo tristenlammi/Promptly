@@ -503,7 +503,7 @@ export function NoteEditor({
         )}
       </div>
 
-      <div className={cn("flex shrink-0 items-center gap-0.5 px-2 pb-2 pt-1", variant === "page" && "pb-[calc(8px+env(safe-area-inset-bottom,0px))]")}>
+      <div className={cn("flex shrink-0 items-center gap-0.5 px-2 pb-2 pt-1", variant === "page" && "pb-[calc(8px+var(--safe-b,env(safe-area-inset-bottom,0px)))]")}>
         {editable && (
           <>
             <button

@@ -10,12 +10,11 @@ export interface PorchCtx {
   embedded: boolean;
   /** Full screen inside Promptly on a phone (not the installed Porch app):
    *  the page headers carry Promptly's menu button. */
-  promptlyNav: boolean;
   /** Bootstrap: you, your groups and invites (always loaded once a page draws). */
   b: Bootstrap;
 }
 
-export const PorchContext = createContext<PorchCtx>({ isPhone: false, embedded: false, promptlyNav: false, b: null as unknown as Bootstrap });
+export const PorchContext = createContext<PorchCtx>({ isPhone: false, embedded: false, b: null as unknown as Bootstrap });
 
 export function usePorch(): PorchCtx {
   return useContext(PorchContext);

@@ -81,7 +81,7 @@ export function LoginPage() {
     switch (res.status) {
       case "ok":
         loginSuccess(res.user, res.access_token);
-        navigate(peekReturnTo("/chat"), { replace: true });
+        navigate(peekReturnTo("/today"), { replace: true });
         break;
       case "mfa_required":
         setPendingMfa({
@@ -119,7 +119,7 @@ export function LoginPage() {
   }, [ssoContinue]);
 
   if (status === "authenticated") {
-    return <Navigate to={peekReturnTo("/chat")} replace />;
+    return <Navigate to={peekReturnTo("/today")} replace />;
   }
 
   const onSubmit = async (e: FormEvent) => {

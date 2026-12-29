@@ -3,7 +3,7 @@ import { UNSAFE_NavigationContext as NavigationContext, createPath, type To } fr
 
 import { tellTheme } from "@/store/themeStore";
 import { coloursOf } from "@/theme/palette";
-import { EditButton, TodayBody, useToday } from "./TodayPage";
+import { TodayBody, useToday } from "./TodayPage";
 
 /**
  * Today, as the start page of the browser in Promptly for Windows
@@ -69,7 +69,7 @@ export function StartPage() {
     <NavigationContext.Provider value={out}>
       <main aria-label="Today" className="h-[100dvh] overflow-y-auto overflow-x-hidden bg-[var(--bg)] [scrollbar-color:var(--border-strong,var(--border))_transparent] [scrollbar-width:thin] [mask-image:linear-gradient(to_bottom,transparent,black_18px)]">
         <div className="mx-auto w-full max-w-6xl animate-in fade-in slide-in-from-bottom-2 px-6 pb-12 pt-6 duration-300 motion-reduce:animate-none">
-          <TodayBody data={data} editing={editing} start aside={<EditButton editing={editing} onClick={() => setEditing((v) => !v)} />} />
+          <TodayBody data={data} editing={editing} onEdit={setEditing} start />
         </div>
       </main>
     </NavigationContext.Provider>

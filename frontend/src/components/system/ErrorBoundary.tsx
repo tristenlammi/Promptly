@@ -141,10 +141,10 @@ export class ErrorBoundary extends Component<
             </button>
             <button
               type="button"
-              onClick={() => window.location.assign("/chat")}
+              onClick={() => window.location.assign("/today")}
               className="inline-flex h-9 items-center justify-center rounded-md border border-[var(--border)] bg-transparent px-3 text-sm font-medium transition hover:bg-[var(--hover)]"
             >
-              Go to chats
+              Start again
             </button>
             <button
               type="button"

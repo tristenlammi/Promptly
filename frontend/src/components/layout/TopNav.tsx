@@ -1,13 +1,10 @@
 import type { ReactNode } from "react";
-import { Menu } from "lucide-react";
 
+import { BoardButton } from "@/components/frame/BoardButton";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import { useUIStore } from "@/store/uiStore";
 import { VoicePill } from "@/rtc/ui/VoicePill";
-import { isFilesAlone } from "@/lib/appLaunch";
 import { cn } from "@/utils/cn";
 
-import { useDockCount } from "./dock/store";
 
 interface TopNavProps {
   /** Rendered inside an <h1>. Strings are truncated; pass a ReactNode for
@@ -32,10 +29,6 @@ export function TopNav({
 }: TopNavProps) {
   const titleIsString = typeof title === "string";
   const isMobile = useIsMobile();
-  const openMobileNav = useUIStore((s) => s.openMobileNav);
-  // Something's happening now (a call, uploads, an event soon): the menu
-  // button carries a dot, since the cards themselves are inside the menu.
-  const happening = useDockCount();
 
   return (
     <>
@@ -48,31 +41,12 @@ export function TopNav({
         // landscape on devices with rounded corners. Uses padding
         // rather than translate so child layouts stay flush against
         // the bar without overlap.
-        "flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4 pt-safe pl-safe pr-[max(0.5rem,env(safe-area-inset-right))] md:px-6",
-        "border-[var(--border)] bg-[var(--bg)]",
+        "flex h-14 shrink-0 items-center justify-between gap-3 px-4 pt-safe pl-safe pr-[max(0.5rem,env(safe-area-inset-right))] md:px-6",
         className
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
-        {/* Hamburger is mobile-only. We deliberately render nothing at
-            all on desktop so the existing layout is byte-identical. */}
-        {isMobile && !isFilesAlone(window.location.pathname) && (
-          <button
-            type="button"
-            onClick={openMobileNav}
-            aria-label={happening > 0 ? "Open navigation menu. Something is happening now" : "Open navigation menu"}
-            className={cn(
-              "relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md",
-              "text-[var(--text-muted)] transition",
-              "hover:bg-[var(--hover)] hover:text-[var(--text)]"
-            )}
-          >
-            <Menu className="h-5 w-5" />
-            {happening > 0 && (
-              <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--accent-strong)] ring-2 ring-[var(--bg)]" />
-            )}
-          </button>
-        )}
+        <BoardButton className="-ml-1.5" />
         <div className="min-w-0 flex-1">
           <h1
             className={cn(

@@ -119,7 +119,7 @@ export function Onboarding({ vault, username, preview, serverUrl, onDone }: Prop
   };
 
   return (
-    <main className="mx-auto flex min-h-[100dvh] max-w-lg flex-col justify-center gap-4 p-4">
+    <main className="mx-auto flex min-h-[var(--page-h,100dvh)] max-w-lg flex-col justify-center gap-4 p-4">
       <h1 className="flex items-center gap-2 text-xl font-semibold text-[var(--text)]">
         <ShieldCheck className="h-6 w-6 text-[var(--accent)]" /> Set up Passwords
       </h1>

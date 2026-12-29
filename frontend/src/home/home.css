@@ -298,7 +298,7 @@ html.dark .hm-seg button[aria-checked="true"] { background: #4A443B; }
 .hm-rz { position: absolute; right: -10px; bottom: -10px; width: 44px; height: 44px; z-index: 6; cursor: nwse-resize; touch-action: none; animation: hm-pop 0.22s var(--ease-out) both; }
 .hm-rz::after { content: ""; position: absolute; right: 13px; bottom: 13px; width: 17px; height: 17px; border-right: 4px solid var(--text); border-bottom: 4px solid var(--text); border-bottom-right-radius: 15px; opacity: 0.78; }
 @keyframes hm-pop { from { transform: scale(0); } }
-.hm-bar { position: sticky; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 20; width: max-content; max-width: 100%; margin: 24px auto 0; display: flex; gap: 8px; padding: 8px; border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-lg), 0 0 0 1px var(--border); animation: hm-rise 0.28s var(--ease-out) both; }
+.hm-bar { position: sticky; bottom: calc(16px + var(--safe-b,env(safe-area-inset-bottom,0px))); z-index: 20; width: max-content; max-width: 100%; margin: 24px auto 0; display: flex; gap: 8px; padding: 8px; border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-lg), 0 0 0 1px var(--border); animation: hm-rise 0.28s var(--ease-out) both; }
 @keyframes hm-rise { from { transform: translateY(90px); } }
 .hm-pick { container: hm / inline-size; }
 .hm-pick .hm-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }

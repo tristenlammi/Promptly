@@ -447,7 +447,7 @@
     position: fixed;
     z-index: 30;
     right: 18px;
-    bottom: calc(18px + env(safe-area-inset-bottom, 0px) + var(--bottom-bar-height, 0px));
+    bottom: calc(16px + var(--dock-room, env(safe-area-inset-bottom, 0px)) + var(--bottom-bar-height, 0px));
     display: grid;
     place-items: center;
     width: 56px;

@@ -1,0 +1,201 @@
+/* The frame: the board, the page lying on it, and the dock.
+   Used by the main app and by the Passwords page, which draws its own. */
+
+.fr { position: fixed; inset: 0; overflow: hidden; background: var(--ground); color: var(--text); }
+
+/* ---- The board, under the page ---------------------------------------- */
+.fr-board { position: absolute; inset: 0; display: flex; flex-direction: column; transform-origin: 50% 45%; }
+.fr-board[data-go="out"] { animation: fr-away var(--motion-slow) var(--ease-out) forwards; pointer-events: none; }
+.fr-board[data-go="in"] { animation: fr-near var(--motion-slow) var(--ease-out) backwards; }
+@keyframes fr-away { 65% { opacity: 0; } to { opacity: 0; transform: scale(0.955); } }
+@keyframes fr-near { from { opacity: 0; transform: scale(0.955); } }
+
+/* ---- A page ------------------------------------------------------------ */
+/* No stacking of its own: what a page lays over everything has to be over the dock too. */
+.fr-sheet {
+  --edge: 14px;
+  position: absolute;
+  inset: var(--edge);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-md);
+  outline: none;
+}
+/* Edge to edge: a page that something outside this window is laid over. */
+.fr-sheet[data-full] { --edge: 0px; border-radius: 0; box-shadow: none; }
+.fr-page { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; --safe-t: 0px; --safe-b: 0px; --safe-x: 0px; --page-h: 100%; }
+/* The frame keeps a page off a phone's notch and gesture area; what lies over
+   the whole screen does that for itself. */
+.fr-page .fixed { --safe-t: initial; --safe-b: initial; --safe-x: initial; }
+/* The page ends above the dock; the paper goes on under it. */
+.fr-sheet > .fr-room { flex: none; height: max(0px, calc(var(--dock-room, 0px) - var(--edge))); transition: height var(--motion-base) var(--ease-out); }
+
+/* ---- The dock ------------------------------------------------------------ */
+.dock {
+  --on: var(--card);
+  position: absolute;
+  z-index: 35;
+  left: 50%;
+  bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 28px);
+  padding: 8px;
+  border-radius: 26px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--border), 0 12px 34px -8px rgba(28, 20, 14, 0.28);
+  transform: translateX(-50%);
+  transition: transform var(--motion-slow) var(--ease-out), visibility 0s;
+}
+html.dark .dock { box-shadow: 0 0 0 1px var(--border), 0 12px 34px -8px rgba(0, 0, 0, 0.6); }
+.dock[data-names] { bottom: 18px; gap: 4px; padding: 8px 10px 6px; }
+.dock[data-off] { transform: translate(-50%, calc(100% + 40px)); visibility: hidden; transition: transform var(--motion-slow) var(--ease-out), visibility 0s var(--motion-slow); }
+
+.dk {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  width: 44px;
+  border-radius: 14px;
+  color: var(--text-muted);
+  text-decoration: none;
+  outline: none;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.dock[data-names] .dk { width: 64px; gap: 4px; }
+.dk-face { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 13px; transition: transform var(--motion-base) var(--ease-spring); }
+.dk-face > .ui-mark { border-radius: 13px; }
+.dk-face > .ui-mark > svg { width: 22px; height: 22px; }
+.dk-face[data-plain] { background: var(--well); }
+.dk-face > .ui-corner { box-shadow: 0 0 0 2px var(--card); }
+.dk:focus-visible .dk-face { outline: 2px solid var(--ring); outline-offset: 2px; }
+.dk:active .dk-face { transform: scale(0.92); }
+@media (hover: hover) { .dk:hover .dk-face { transform: translateY(-5px); } .dk:active .dk-face { transform: scale(0.92); } }
+.dk-name { max-width: 100%; overflow: hidden; font-size: 12.5px; font-weight: 500; letter-spacing: -0.01em; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.dk[aria-current] .dk-name { color: var(--text); }
+/* Open: a small dot under it. */
+.dk[aria-current]::after { content: ""; position: absolute; bottom: -6px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--text-muted); }
+.dock[data-names] .dk[aria-current]::after { bottom: -5px; width: 4px; height: 4px; margin-left: -2px; }
+.dk[data-held] { z-index: 2; cursor: grabbing; }
+.dk[data-held] .dk-face { transform: scale(1.08); }
+.dk[data-slides] { transition: transform var(--motion-base) var(--ease-out); }
+.dock-line { flex: none; width: 1px; height: 26px; background: var(--border-strong); opacity: 0.7; }
+.dock[data-names] .dock-line { margin: 0 4px 20px; }
+
+.dock-ask {
+  display: flex;
+  flex: 0 1 240px;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  height: 44px;
+  padding: 0 15px;
+  border-radius: 18px;
+  background: var(--well);
+  color: var(--text-muted);
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.dock-ask > svg { flex: none; }
+.dock-ask > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-ask:hover { background: var(--active); color: var(--text); }
+.dock[data-names] .dock-ask { width: 240px; margin: 0 4px 20px; }
+
+/* What is happening now: a call, an upload, what's next. */
+.dock-live { display: flex; flex: none; align-items: center; height: 44px; max-width: 220px; border-radius: 16px; background: var(--well); }
+.dock[data-names] .dock-live { margin-bottom: 20px; }
+.dock-live-open { display: flex; min-width: 0; align-items: center; gap: 9px; height: 100%; padding: 0 12px; border-radius: inherit; text-align: left; }
+.dock-live-open:hover { background: var(--hover); }
+.dock-live-open:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* Off the screen: a small grey line brings it back. */
+.dock-handle { position: absolute; z-index: 34; bottom: 0; left: 50%; width: 132px; height: 16px; margin-left: -66px; cursor: pointer; outline: none; }
+.dock-handle::after { content: ""; position: absolute; left: 34px; right: 34px; bottom: 5px; height: 5px; border-radius: 3px; background: var(--text-muted); opacity: 0.38; transition: opacity var(--motion-fast), transform var(--motion-base) var(--ease-out); }
+.dock-handle:hover::after { opacity: 0.75; transform: scaleX(1.15); }
+.dock-handle:focus-visible::after { opacity: 1; outline: 2px solid var(--ring); outline-offset: 3px; }
+
+.dock-offer {
+  position: absolute;
+  z-index: 34;
+  left: 50%;
+  bottom: calc(var(--dock-room, 108px) + 4px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 16px;
+  border-radius: var(--r-card);
+  background: var(--over);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-lg);
+  font-size: var(--t-body);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: fr-offer var(--motion-slow) var(--ease-out);
+}
+@keyframes fr-offer { from { opacity: 0; transform: translate(-50%, 10px); } }
+
+/* ---- What rises from the dock: the box, and all apps ---------------------- */
+.rise-veil { position: fixed; z-index: 60; inset: 0; animation: motion-fade-in var(--motion-base); }
+.rise-veil[data-dim] { background: var(--veil); }
+.rise-veil[data-closing] { animation: motion-fade-out var(--motion-fast) forwards; pointer-events: none; }
+.rise {
+  --on: var(--card);
+  position: fixed;
+  z-index: 61;
+  left: 50%;
+  bottom: 22px;
+  display: flex;
+  flex-direction: column;
+  width: min(640px, calc(100vw - 24px));
+  margin-left: max(-320px, calc(-50vw + 12px));
+  max-height: min(640px, 82dvh);
+  border-radius: 26px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border), 0 24px 60px -12px rgba(28, 20, 14, 0.38);
+  outline: none;
+  transform-origin: 50% 100%;
+}
+html.dark .rise { box-shadow: 0 0 0 1px var(--border), 0 24px 60px -12px rgba(0, 0, 0, 0.7); }
+.rise[data-from="pill"] { animation: rise-pill var(--motion-slow) var(--ease-out); }
+.rise[data-from="pill"] > * { animation: motion-fade-in var(--motion-slow) var(--ease-out); }
+.rise[data-from="dock"] { animation: rise-dock var(--motion-slow) var(--ease-out); }
+.rise[data-closing] { animation: rise-out var(--motion-fast) var(--ease-in) forwards; pointer-events: none; }
+@keyframes rise-pill { from { opacity: 0.2; transform: scale(0.62, 0.16); } }
+@keyframes rise-dock { from { opacity: 0; transform: translateY(40px) scale(0.96); } }
+@keyframes rise-out { to { opacity: 0; transform: translateY(14px) scale(0.98); } }
+
+.apps-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.apps-one { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; padding: 10px 4px 8px; border-radius: 14px; color: var(--text); font-size: 12.5px; line-height: 1.3; text-align: center; text-decoration: none; outline: none; transition: background-color var(--motion-fast); }
+.apps-one > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apps-one:hover { background: var(--hover); }
+.apps-one:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.apps-one > .dk-face { width: 42px; height: 42px; }
+
+/* The Passwords page: its bar makes way for the keyboard by itself. */
+@media (max-width: 768px) and (pointer: coarse) {
+  .fr:has(.fr-page :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea):focus) > .dock[data-plain-page] { display: none; }
+}
+
+/* ---- A phone -------------------------------------------------------------- */
+@media (max-width: 768px) {
+  .fr-sheet { --edge: 0px; border-radius: 0; box-shadow: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+  .fr-sheet > .fr-room { height: var(--dock-room, 0px); transition: none; }
+  .dock, .dock[data-names] { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); gap: 6px; max-width: none; padding: 7px; border-radius: 28px; transform: none; }
+  .dock[data-off] { transform: translateY(140px); }
+  .dk { width: 48px; }
+  .dk-face, .dk-face > .ui-mark { width: 48px; height: 48px; border-radius: 15px; }
+  .dock-ask { flex: 1; height: 48px; border-radius: 21px; font-size: 15px; }
+  .rise { bottom: calc(12px + env(safe-area-inset-bottom, 0px) + var(--keys, 0px)); max-height: calc(88dvh - var(--keys, 0px)); border-radius: 28px; }
+  .apps-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

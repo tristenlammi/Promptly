@@ -577,7 +577,7 @@ export function ConnectScreen({ api, code }: { api: VaultApi; code: string }) {
     setState("denied");
   };
   return (
-    <main className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">
+    <main className="mx-auto flex min-h-[var(--page-h,100dvh)] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">
       <h1 className="text-xl font-semibold">Connect a device</h1>
       {state === "loading" && <p>Checking that code…</p>}
       {state === "bad" && <Callout kind="danger">That code isn't valid any more. Start again from the device.</Callout>}

@@ -72,7 +72,7 @@ export function AppsPage() {
       .catch((err) => toast.error(extractError(err)));
   };
 
-  const onSidebarDragEnd = (e: DragEndEvent) => {
+  const onDockDragEnd = (e: DragEndEvent) => {
     if (!e.over || e.active.id === e.over.id) return;
     const ids = nav.apps.map((a) => a.id);
     void nav.reorder(arrayMove(ids, ids.indexOf(String(e.active.id)), ids.indexOf(String(e.over.id))));
@@ -193,16 +193,16 @@ export function AppsPage() {
       {editing && (
         <>
           <p className="text-center text-xs text-[var(--text-muted)]">
-            Drag to arrange · tap the pin to show an app in your sidebar · tap − to remove (its files stay in My files › Apps)
+            Drag to arrange. The pin keeps an app in your dock, the minus takes it away (its files stay in My files, under Apps).
           </p>
           {nav.apps.length > 0 && (
-            <section className="mx-auto w-full max-w-sm" aria-label="Sidebar order" onClick={(e) => e.stopPropagation()}>
-              <h2 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">In your sidebar</h2>
-              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onSidebarDragEnd}>
+            <section className="mx-auto w-full max-w-sm" aria-label="Dock order" onClick={(e) => e.stopPropagation()}>
+              <h2 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">In your dock</h2>
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDockDragEnd}>
                 <SortableContext items={nav.apps.map((a) => a.id)} strategy={verticalListSortingStrategy}>
                   <ul className="flex flex-col gap-1">
                     {nav.apps.map((app) => (
-                      <SidebarRow key={app.id} app={app} onRemove={() => void nav.toggle(app.id)} />
+                      <DockRow key={app.id} app={app} onRemove={() => void nav.toggle(app.id)} />
                     ))}
                   </ul>
                 </SortableContext>
@@ -210,8 +210,8 @@ export function AppsPage() {
             </section>
           )}
           <div className="flex items-center justify-center gap-2 text-xs text-[var(--text-muted)]" onClick={(e) => e.stopPropagation()}>
-            <span>Sidebar icons</span>
-            <div role="radiogroup" aria-label="Sidebar icons" className="inline-flex rounded-lg border border-[var(--border)] p-0.5">
+            <span>Icons in the dock</span>
+            <div role="radiogroup" aria-label="Icons in the dock" className="inline-flex rounded-lg border border-[var(--border)] p-0.5">
               {(["line", "color"] as const).map((s) => (
                 <button
                   key={s}
@@ -224,7 +224,7 @@ export function AppsPage() {
                     nav.iconStyle === s ? "bg-[var(--accent-strong)] text-white" : "text-[var(--text)] hover:bg-[var(--hover)]",
                   )}
                 >
-                  {s === "line" ? "Simple" : "Colour"}
+                  {s === "line" ? "Plain" : "Colour"}
                 </button>
               ))}
             </div>
@@ -243,8 +243,8 @@ interface PinProps {
   onTogglePin: () => void;
 }
 
-/** In Edit: one pinned app, dragged up or down to set its place in the sidebar. */
-function SidebarRow({ app, onRemove }: { app: NavApp; onRemove: () => void }) {
+/** In Edit: one pinned app, dragged up or down to set its place in the dock. */
+function DockRow({ app, onRemove }: { app: NavApp; onRemove: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: app.id });
   const Glyph = app.glyph;
   return (
@@ -270,8 +270,8 @@ function SidebarRow({ app, onRemove }: { app: NavApp; onRemove: () => void }) {
       <button
         type="button"
         onClick={onRemove}
-        aria-label={`Take ${app.name} off the sidebar`}
-        title="Remove from sidebar"
+        aria-label={`Take ${app.name} off the dock`}
+        title="Take off the dock"
         className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
       >
         <X className="h-4 w-4" />
@@ -280,7 +280,7 @@ function SidebarRow({ app, onRemove }: { app: NavApp; onRemove: () => void }) {
   );
 }
 
-/** In Edit: the corner button that adds an app to (or takes it off) the sidebar. */
+/** In Edit: the corner button that adds an app to (or takes it off) the dock. */
 function PinButton({ name, pinned, onTogglePin }: { name: string; pinned: boolean; onTogglePin: () => void }) {
   return (
     <button
@@ -291,8 +291,8 @@ function PinButton({ name, pinned, onTogglePin }: { name: string; pinned: boolea
       }}
       onPointerDown={(e) => e.stopPropagation()}
       aria-pressed={pinned}
-      aria-label={pinned ? `Remove ${name} from the sidebar` : `Show ${name} in the sidebar`}
-      title={pinned ? "In your sidebar — tap to remove" : "Show in sidebar"}
+      aria-label={pinned ? `Take ${name} off the dock` : `Keep ${name} in the dock`}
+      title={pinned ? "In your dock. Press to take it off" : "Keep in the dock"}
       className={cn(
         "absolute -top-1.5 right-1 flex h-6 w-6 items-center justify-center rounded-full shadow-[var(--shadow-md)] sm:right-2",
         pinned ? "bg-[var(--accent-strong)] text-white" : "bg-[var(--surface-2)] text-[var(--text)]",

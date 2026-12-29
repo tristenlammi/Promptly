@@ -223,7 +223,7 @@ export function Avatar({ name, src, size = 36, className }: { name: string; src?
  *  give ``action`` to the shared PageHeader instead. */
 export function Fab({ label, icon: Icon, onClick }: { label: string; icon: ComponentType<{ className?: string }>; onClick: () => void }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} className="ui-float bottom-[calc(76px+env(safe-area-inset-bottom,0px))] md:hidden">
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="ui-float md:hidden">
       <Icon className="h-6 w-6" />
     </button>
   );

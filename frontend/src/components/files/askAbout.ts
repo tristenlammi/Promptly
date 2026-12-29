@@ -31,5 +31,5 @@ export function askAboutFiles(
       size_bytes: f.size_bytes,
     })),
   });
-  navigate("/chat");
+  navigate("/chat?new=1");
 }
