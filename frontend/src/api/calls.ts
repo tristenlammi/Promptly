@@ -1,6 +1,6 @@
 import { apiClient } from "./client";
 
-/** Calls (voice channels): Test calls and Admin → Calls. */
+/** Calls (voice channels): Test calls and Settings, This Promptly, Calls. */
 
 export type StreamQuality = "720p30" | "1080p30" | "1080p60";
 

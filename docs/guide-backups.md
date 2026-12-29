@@ -25,7 +25,7 @@ to tracked files, since they'd be overwritten.
 ## Automatic backups
 
 Promptly dumps its database into `data/backups/` before every update and
-every night at 02:00 (the last 14 are kept). Admin → Backups shows the last
+every night at 02:00 (the last 14 are kept). Settings, This Promptly, Backups shows the last
 good backup and has a *Back up now* button; every admin is alerted if one
 fails. Deleted files stay on disk for 14 days before they're removed.
 
@@ -70,7 +70,7 @@ moved aside rather than deleted.
 
 ## Off-site backup
 
-In Admin → Backups, choose somewhere other than this machine: a USB disk or
+In Settings, This Promptly, Backups, choose somewhere other than this machine: a USB disk or
 NAS folder (set `OFFSITE_BACKUP_DIR` in `.env`), an S3 or Backblaze B2 bucket,
 another computer over SFTP, or a restic rest-server. Promptly sends it an
 encrypted copy of the database, your files and its keys every night. It checks
@@ -95,7 +95,7 @@ It holds the repository location, its password, the target's credentials and
 Every night Promptly checks that each stored file is still there and the right
 size, and re-reads a share of them against the fingerprint taken when they
 were uploaded, so the whole library is covered over a few nights. A file
-that's gone missing or changed alerts the admins, shows up in Admin → Storage,
+that's gone missing or changed alerts the admins, shows up in Settings, This Promptly, Storage,
 and carries a "restore it from a backup" note. Files on disk that nothing
 refers to are moved to `.quarantine/` inside the uploads folder, never deleted
 on their own. Uploads pause while the disk has less than 5% or 10 GB free
@@ -118,4 +118,4 @@ docker compose run --rm --no-deps --user postgres --entrypoint pg_checksums post
 docker compose up -d
 ```
 
-Admin → Storage shows whether they're on.
+Settings, This Promptly, Storage shows whether they're on.

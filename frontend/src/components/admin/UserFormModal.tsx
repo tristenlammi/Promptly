@@ -8,6 +8,8 @@ import {
   User as UserIcon,
   Users2,
 } from "lucide-react";
+import { Select } from "@/components/shared/Field";
+import { CheckRow } from "@/components/shared/CheckRow";
 import { Button } from "@/components/shared/Button";
 import { Modal } from "@/components/shared/Modal";
 import { cn } from "@/utils/cn";
@@ -474,104 +476,27 @@ export function UserFormModal({
         {/* Capabilities — hidden for admins (they're never gated) */}
         {role === "user" && (
           <div>
-            <span className="mb-2 block text-xs font-medium text-[var(--text-muted)]">
-              Capabilities
-            </span>
-            {mode === "create" && (
-              <label className="mb-2 flex cursor-pointer items-start gap-2 rounded-card border border-[var(--border)] px-3 py-2">
-                <input
-                  type="checkbox"
-                  className="mt-0.5"
-                  checked={mustChangePassword}
-                  onChange={(e) => setMustChangePassword(e.target.checked)}
-                />
-                <span className="text-xs">
-                  <span className="font-medium text-[var(--text)]">
-                    Ask them to choose their own password
-                  </span>
-                  <span className="block text-[11px] text-[var(--text-muted)]">
-                    They sign in with the password you set here, then pick a new one
-                    before they can do anything else.
-                  </span>
+            <span className="mb-2 block text-xs font-medium text-[var(--text-muted)]">What they may do</span>
+            <div className="ui-card">
+              {mode === "create" && (
+                <CheckRow plain title="Ask them to choose their own password" detail="At their first sign-in, before anything else." done={mustChangePassword} onChange={setMustChangePassword} />
+              )}
+              <CheckRow plain title="Make pictures" detail="Ask a chat to make or change an image." done={canGenerateImages} onChange={setCanGenerateImages} />
+              <CheckRow plain title="AI tasks and flows" detail="Have the AI do things at set times. Off, theirs stop. A home's own automations don't need this." done={canUseAutomations} onChange={setCanUseAutomations} />
+              <CheckRow plain title="Flows can reach your network" detail="Devices at home, on Tailscale and on this server. Never Promptly's own parts." done={canReachPrivate} onChange={setCanReachPrivate} />
+              <div className="ui-row set-row" data-two="">
+                <span className="set-words">
+                  <span className="ui-row-title block">Study lessons are for</span>
+                  <span className="ui-row-second block">For a child's account: they can't change it. You still can't see their subjects.</span>
                 </span>
-              </label>
-            )}
-            <label className="flex cursor-pointer items-start gap-2 rounded-card border border-[var(--border)] px-3 py-2">
-              <input
-                type="checkbox"
-                className="mt-0.5"
-                checked={canGenerateImages}
-                onChange={(e) => setCanGenerateImages(e.target.checked)}
-              />
-              <span className="text-xs">
-                <span className="font-medium text-[var(--text)]">
-                  Image generation
-                </span>
-                <span className="block text-[11px] text-[var(--text-muted)]">
-                  Let this user ask the chat to generate or edit images. Off =
-                  the image tool is withheld entirely for them.
-                </span>
-              </span>
-            </label>
-            {
-              <label className="mt-2 flex items-start justify-between gap-3 rounded-card border border-[var(--border)] px-3 py-2">
-                <span className="text-xs">
-                  <span className="font-medium text-[var(--text)]">Study lessons are for</span>
-                  <span className="block text-[11px] text-[var(--text-muted)]">
-                    Fix who Study teaches this person as (for a child's account). They can't change it. You
-                    still can't see their subjects or progress.
-                  </span>
-                </span>
-                <select
-                  value={studyLevel}
-                  onChange={(e) => setStudyLevel(e.target.value as "" | "child" | "teen" | "adult")}
-                  aria-label="Study lessons are for"
-                  className="h-8 shrink-0 rounded-input border border-[var(--border)] bg-[var(--bg)] px-2 text-xs text-[var(--text)]"
-                >
+                <Select className="set-select" value={studyLevel} onChange={(e) => setStudyLevel(e.target.value as "" | "child" | "teen" | "adult")} aria-label="Study lessons are for">
                   <option value="">They choose</option>
                   <option value="child">A child (8 to 11)</option>
                   <option value="teen">A teenager (12 to 16)</option>
                   <option value="adult">An adult</option>
-                </select>
-              </label>
-            }
-            <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-card border border-[var(--border)] px-3 py-2">
-              <input
-                type="checkbox"
-                className="mt-0.5"
-                checked={canUseAutomations}
-                onChange={(e) => setCanUseAutomations(e.target.checked)}
-              />
-              <span className="text-xs">
-                <span className="font-medium text-[var(--text)]">
-                  AI tasks and flows
-                </span>
-                <span className="block text-[11px] text-[var(--text-muted)]">
-                  Let this user have the AI do things on a schedule, and
-                  build flows. Off = AI tasks are hidden for them and any
-                  they already have stop running. (A home's own automations
-                  don't need this.)
-                </span>
-              </span>
-            </label>
-            <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-card border border-[var(--border)] px-3 py-2">
-              <input
-                type="checkbox"
-                className="mt-0.5"
-                checked={canReachPrivate}
-                onChange={(e) => setCanReachPrivate(e.target.checked)}
-              />
-              <span className="text-xs">
-                <span className="font-medium text-[var(--text)]">
-                  Automations can reach your network
-                </span>
-                <span className="block text-[11px] text-[var(--text-muted)]">
-                  Let this user's automation HTTP steps call devices on your
-                  own network (LAN, Tailscale, this server). Promptly's own
-                  services stay off-limits either way.
-                </span>
-              </span>
-            </label>
+                </Select>
+              </div>
+            </div>
           </div>
         )}
 

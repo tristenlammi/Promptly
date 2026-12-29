@@ -2,7 +2,7 @@
 
 Every install has one custom model called Promptly, so a new person's
 first chat says "Promptly" in the picker rather than a provider's model
-name. It is an ordinary custom model (Admin → Models → Custom models:
+name. It is an ordinary custom model (Settings, This Promptly, Models → Custom models:
 rename it, give it knowledge, delete it) with two differences:
 
 * it is made by the server, once (:func:`provision`, at start-up), and
@@ -179,7 +179,7 @@ def not_ready_message(cm: CustomModel, *, admin: bool) -> str:
     name = cm.display_name or DISPLAY_NAME
     if admin:
         return (
-            f"{name} doesn't have a model behind it yet. Choose one in Admin → Setup "
-            "(or Admin → Models → Custom models) and it will answer."
+            f"{name} doesn't have a model behind it yet. Choose one in Settings, This Promptly "
+            "(or Settings, This Promptly, Models → Custom models) and it will answer."
         )
     return f"{name} doesn't have a model behind it yet. Ask the person who runs this server to choose one."

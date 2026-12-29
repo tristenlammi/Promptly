@@ -380,7 +380,7 @@ function Empty({ ideas, onPick }: { ideas: string[]; onPick: (idea: string) => v
       <div className="ask-ideas">
         <p className="ask-none">{admin ? "Ask needs an AI model before it can answer." : "Ask can't answer yet: there is no AI model. Whoever runs your Promptly can add one."}</p>
         {admin && (
-          <Button size="sm" onClick={() => navigate("/admin?tab=models")}>
+          <Button size="sm" onClick={() => navigate("/settings/server/models")}>
             Add a model
           </Button>
         )}

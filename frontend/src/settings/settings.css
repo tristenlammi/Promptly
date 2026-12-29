@@ -1,0 +1,49 @@
+/* Settings: a name and its control, side by side where there is room. */
+.set-row { flex-wrap: wrap; row-gap: 8px; }
+.set-words { flex: 1 1 200px; min-width: 0; }
+.set-row:where([data-under]) > .set-words { flex-basis: 100%; }
+.set-row:where([data-under]) { padding-bottom: 12px; }
+.set-row > select.ui-field,
+.set-select { width: auto; max-width: min(100%, 300px); }
+.set-input { width: min(100%, 220px); }
+/* A short control stays beside its name on a phone too. */
+.set-row.set-tight { flex-wrap: nowrap; }
+.set-tight > .set-words { flex-basis: 0; }
+.set-tight > select.ui-field { width: 168px; flex: none; }
+.set-slide { display: flex; align-items: center; gap: 8px; width: min(100%, 300px); min-height: 36px; }
+.set-slide > input { flex: 1; min-width: 0; height: 24px; accent-color: var(--accent); appearance: none; background: none; cursor: pointer; border-radius: 12px; }
+.set-slide > input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--at), color-mix(in srgb, var(--text) 16%, transparent) var(--at)); }
+.set-slide > input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--at), color-mix(in srgb, var(--text) 16%, transparent) var(--at)); }
+.set-slide > input::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -8px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 4px rgb(0 0 0 / 0.25); }
+.set-slide > input::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 4px rgb(0 0 0 / 0.25); }
+.set-slide > input:disabled { opacity: 0.5; cursor: default; }
+.ui-row.set-sub { min-height: 34px; padding-block: 5px; }
+.ui-row.set-sub .ui-row-title { font-weight: 400; }
+.set-long > .set-words:empty, .set-long > .set-words { display: none; }
+.set-long { padding-top: 12px; }
+.set-more {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--h-control);
+  margin-left: -4px;
+  padding: 0 8px;
+  border-radius: var(--r-btn);
+  color: var(--text-muted);
+  font-size: var(--t-body);
+  font-weight: 500;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.set-more > svg { transition: transform var(--motion-base) var(--ease-out); }
+.set-more[aria-expanded="true"] > svg { transform: rotate(180deg); }
+@media (hover: hover) { .set-more:hover { background: var(--hover); color: var(--text); } }
+
+/* Where the search led: grey for a moment. */
+@keyframes set-found { 0%, 60% { background-color: var(--active); } 100% { background-color: transparent; } }
+[data-found] { animation: set-found 1.8s var(--ease-out); }
+[data-found]:not(.ui-row) > .ui-row { animation: set-found 1.8s var(--ease-out); }
+@media (max-width: 767px) { .set-tight > select.ui-field { width: 142px; padding-left: 10px; } }
+@media (max-width: 767px), (pointer: coarse) { .set-more { min-height: 44px; } }
+/* One line to begin with, more by pulling. */
+textarea.ui-field.set-one { min-height: 36px; }

@@ -114,7 +114,7 @@ async def _buttons(db, rem, f) -> dict | None:  # noqa: ANN001
     if doc is None or user is None:
         return None
     make = {"tasks": task_buttons, "habits": habit_buttons, "health": dose_buttons}.get(doc.kind)
-    return make(user, f.id, rem.key) if make else None
+    return {**((make(user, f.id, rem.key) if make else None) or {}), "app": doc.kind}
 
 
 async def refresh_all(db) -> None:  # noqa: ANN001

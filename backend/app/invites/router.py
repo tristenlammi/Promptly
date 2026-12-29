@@ -201,8 +201,8 @@ async def _tell_inviter(db: AsyncSession, user: User) -> None:
         user_id=row.invited_by,
         category="invite",
         title=f"{user.username} has joined",
-        body="Say hi, or see how far they are in Admin → Users.",
-        url="/admin?tab=users",
+        body="Say hi, or see how far they are in Settings, This Promptly, People.",
+        url="/settings/server/people",
         actor_user_id=user.id,
     )
 

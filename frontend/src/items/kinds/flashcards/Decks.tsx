@@ -14,6 +14,7 @@ import { intents } from "./intents";
 import { byDay, deckCounts, type DeckCount } from "./queue";
 import { SettingsSheet } from "./SettingsSheet";
 import type { Data, Deck } from "./types";
+import { useAskedSettings } from "@/settings/asked";
 
 export function DecksTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
   const data = item.data;
@@ -28,6 +29,7 @@ export function DecksTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
   const [adding, setAdding] = useState<string | null | false>(false);
   const [importing, setImporting] = useState(false);
   const [settings, setSettings] = useState(false);
+  useAskedSettings(() => setSettings(true));
   useAddIntent(() => setAdding(selected));
   const sel = data.decks.find((d) => d.id === selected) ?? (!isPhone ? data.decks[0] : undefined) ?? null;
 

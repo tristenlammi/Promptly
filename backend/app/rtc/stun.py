@@ -1,7 +1,7 @@
 """This server's public address, found the way LiveKit finds its own: a STUN
 binding request (RFC 5389) to a public STUN server.
 
-Used by the Admin > Calls checklist ("Your internet address") and the
+Used by the Settings, This Promptly, Calls checklist ("Your internet address") and the
 hourly check that notices the home's address changing. On Linux the
 backend sits behind the same router as LiveKit, so both see the same
 address; under CGNAT two servers may report different ports or the

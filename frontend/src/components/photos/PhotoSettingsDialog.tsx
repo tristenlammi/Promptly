@@ -200,7 +200,7 @@ function Captions() {
               </>
             )
           ) : data ? (
-            <>Not available yet: an admin chooses the model that describes photos (Admin → Models → Defaults → Photos vision).</>
+            <>Not available yet: an admin chooses the model that describes photos (Settings, This Promptly, Models, What does what).</>
           ) : (
             "…"
           )}

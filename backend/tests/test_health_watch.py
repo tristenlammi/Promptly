@@ -423,3 +423,47 @@ def test_the_line_from_workout():
     assert from_workout({"workouts": [one("2026-12-25"), one("2026-12-28")]}, today) == "Trained twice in the last week"
     assert from_workout({"workouts": [one("2026-12-28"), one("2026-12-30")]}, today) == "Push day today, 52 minutes"
     assert from_workout({"workouts": [one("2026-12-30"), one("2026-12-30", name="Run")]}, today) == "Push day and Run today"
+
+
+async def test_a_dose_in_the_bell_is_taken_there_or_anywhere(db, client):  # noqa: F811
+    """Its line has the same two buttons, is there once, says no name when
+    their reminders don't, and leaves when the dose is marked anywhere."""
+    from app.bell import live
+    from app.items import service
+    from app.notifications import dispatch as D
+    from app.notifications.actions import dose_buttons
+
+    ann, bob = await mk_user(db, "ann"), await mk_user(db, "bob")
+    fid = await put(db, ann, "health", {})
+    today = service.make_context(db, ann, None).today.isoformat()
+    # Due since midnight, whatever time it is now.
+    await act(db, ann, "add_medication", {"name": "Ramipril", "times": ["00:00"], "start": "2026-01-01"}, "health")
+    mid = (await get(db, ann, "health"))["medications"][0]["id"]
+
+    async def remind(day: str, again: str = "") -> None:
+        key = f"dose:{mid}:{day}T00:00{again}"
+        extra = {**dose_buttons(ann, fid, key), "app": "health"}
+        await D._dispatch(user_id=ann.id, category="item_reminder", payload=D.PushPayload(title="Time for your 00:00 dose", body="Take it, or skip it.", url="/x", tag=f"item:{key}", extra=extra))
+
+    async def lines(u=ann) -> list[dict]:
+        await live.forget_day(u.id)
+        return [x for x in (await client.get("/api/bell", headers=H(u))).json()["lines"] if x["app"] == "health"]
+
+    assert [x["kind"] for x in await lines()] == ["med"]  # without a reminder, the day says it
+    await remind(today)
+    await remind(today, ":again")
+    [line] = await lines()  # once: not twice for two nudges, nor a third time for the day
+    assert [b["title"] for b in line["buttons"]] == ["Taken", "Skip"] and "Ramipril" not in str(line)
+    assert await lines(bob) == []
+    assert (await client.post("/api/bell/do", headers=H(bob), json={"key": line["id"], "action": "dose_taken"})).status_code == 409
+    assert (await client.post("/api/bell/do", headers=H(ann), json={"key": line["id"], "action": "dose_taken"})).status_code == 200
+    assert await lines() == [] and [d["status"] for d in (await get(db, ann, "health"))["doses"]] in (["taken"], ["late"])
+
+    yesterday = (date.fromisoformat(today) - timedelta(days=1)).isoformat()
+    await remind(yesterday)
+    assert len(await lines()) == 1
+    await act(db, ann, "log_dose", {"doses": [{"med": mid, "day": yesterday, "slot": "00:00", "status": "taken"}]}, "health")
+    assert await lines() == []
+    # Last week's is history, not a question.
+    await remind((date.fromisoformat(today) - timedelta(days=7)).isoformat())
+    assert await lines() == []

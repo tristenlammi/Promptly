@@ -6,7 +6,7 @@ With "discreet" on (how a new file starts) nothing here says what it's about:
 no medicine, no doctor, no place, no vaccine. A phone on a table shows these."""
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 
 from app.items.spec import REMINDER_HORIZON, ItemContext, Reminder
 
@@ -17,6 +17,20 @@ def _food(m: dict) -> str:
     return {"with": " with food", "before": " before food", "after": " after food", "empty": " on an empty stomach"}.get(
         m.get("with_food", "any"), ""
     )
+
+
+def still_wanted(data: dict, med_id: str, day: str, slot: str) -> bool:
+    """Is this dose still open? Not once it's marked, or isn't on the plan any
+    more, or was before yesterday: then it's history, not a question."""
+    if (med_id, day, slot) in M.doses_by_slot(data):
+        return False
+    d = date.fromisoformat(day)
+    if d < datetime.now(timezone.utc).date() - timedelta(days=2):
+        return False
+    med = next((m for m in data.get("medications") or [] if m["id"] == med_id), None)
+    if med is None or (med.get("stopped_at") or "9")[:10] <= day:
+        return False
+    return slot in M.times_on(med, d)
 
 
 def reminders(data: dict, ctx: ItemContext) -> list[Reminder]:

@@ -1227,7 +1227,7 @@ export function ChatPage({
   // whether the connection has recovered enough to go back to hands-free.
   const [fallbackWeak, setFallbackWeak] = useState(false);
   const [connectionBack, setConnectionBack] = useState(false);
-  // Talk switched off on the server or not for this account (Admin → Talk):
+  // Talk switched off on the server or not for this account (Settings, This Promptly, Talk):
   // no Talk orb, and every way in opens the tap-to-talk voice mode instead.
   // An older server without Talk (404) keeps the orb; starting says so.
   const talkConfig = useQuery({

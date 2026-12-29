@@ -2,7 +2,7 @@
 
 It is stored on the server, every admin is notified (and emailed when the
 server has email), and nothing goes anywhere else. Admins read it under
-Admin → Feedback; nobody else can. The thumbs on AI replies are gone.
+Settings, This Promptly, Feedback; nobody else can. The thumbs on AI replies are gone.
 """
 from __future__ import annotations
 
@@ -94,11 +94,11 @@ async def test_feedback_is_kept_and_every_admin_is_told(db, user, client, outbox
     assert [(m.user_id, m.message, m.read_at) for m in rows] == [(member.id, "The calendar is lovely.", None)]
 
     # Each active admin, and only them: a notification that says who, and
-    # links to Admin → Feedback. The words stay in the list.
+    # links to Settings, This Promptly, Feedback. The words stay in the list.
     assert {p["user_id"] for p in outbox["push"]} == {user.id, second_admin.id}
     for p in outbox["push"]:
         assert p["title"] == f"{member.username} sent feedback"
-        assert p["url"] == "/admin?tab=feedback" and p["category"] == "system_alert"
+        assert p["url"] == "/settings/server/feedback" and p["category"] == "system_alert"
         assert "calendar" not in p["body"]
 
     # And an email to each admin, answerable straight to the sender.

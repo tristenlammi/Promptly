@@ -14,7 +14,7 @@
 The QR is a link — ``<server>/sync?code=…`` — so the phone's camera opens
 the download page for the app, and the app scans the same code to pair.
 The code is the only secret in it: it works once, for ten minutes, and
-pairing makes an ordinary app password for the device (Account → Devices
+pairing makes an ordinary app password for the device (Settings, Passwords and devices, Phones and apps
 lists and revokes it), allowed to upload and read — never to delete.
 """
 from __future__ import annotations

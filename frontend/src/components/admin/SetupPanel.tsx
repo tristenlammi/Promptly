@@ -4,11 +4,12 @@ import { RefreshCw } from "lucide-react";
 import { authApi } from "@/api/auth";
 import { SETUP_QUERY_KEY, setupApi } from "@/api/setup";
 import { Button } from "@/components/shared/Button";
+import { SkeletonRows } from "@/components/shared/Skeleton";
 import { SetupChecklist } from "@/components/setup/SetupChecklist";
 import { useAuthStore } from "@/store/authStore";
 
 /**
- * Admin → Setup: the "Finish setting up" list, for good. Every row is
+ * Settings, This Promptly: the "Finish setting up" list, for good. Every row is
  * checked against the server each time the page loads, and links to the
  * setup step or admin page where it's done.
  */
@@ -22,7 +23,7 @@ export function SetupPanel() {
     refetchInterval: 30_000,
   });
 
-  if (isLoading) return <div className="text-sm text-[var(--text-muted)]">Checking what's set up…</div>;
+  if (isLoading) return <SkeletonRows count={6} label="Checking what is set up" />;
   if (isError || !data) {
     return (
       <div className="text-sm text-red-600 dark:text-red-400">

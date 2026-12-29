@@ -36,6 +36,7 @@ import { LabelPicker, LabelPill, LabelsSheet, NewLabelSheet, RuleSheet, type Lab
 import { labelRows, labelsInside, readFolded, saveFolded, unfolded } from "./labelTree";
 import { MessageBody } from "./MessageBody";
 import { EditMailboxSheet, EventSheet, MailSettingsSheet, ReminderSheet, SnoozeSheet } from "./Sheets";
+import { useAskedSettings } from "@/settings/asked";
 
 const ROLES: { role: string; label: string; icon: LucideIcon }[] = [
   { role: "inbox", label: "Inbox", icon: Inbox },
@@ -160,6 +161,7 @@ export function MailApp() {
   const [snoozing, setSnoozing] = useState<Open[] | null>(null);
   const [editing, setEditing] = useState<MailAccount | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  useAskedSettings(() => setSettingsOpen(true));
   // An attachment opened from its name on the list, with the same email's others.
   const [viewing, setViewing] = useState<{ files: ListFile[]; start: number } | null>(null);
   // Full list: the email you just closed, so you can see where you were.
@@ -186,6 +188,9 @@ export function MailApp() {
   const [eventFor, setEventFor] = useState<(Open & { subject: string }) | null>(null);
   const [remindFor, setRemindFor] = useState<(Open & { subject: string }) | null>(null);
   const labels = useMemo(() => overview?.labels ?? [], [overview]);
+  // One mailbox picked: Ask names it and looks there first. An open email says so itself.
+  const picking = view.account ? accounts.find((a) => a.id === view.account) : undefined;
+  useAskPage(picking ? { app: "mail", open: { name: picking.email, ref: { kind: "mailbox", id: picking.id } }, ideas: ["What's new in this mailbox?", "Who is waiting for an answer from me?"] } : null);
 
   /** Start writing, or go back to what you'd started: one draft per email you're answering. */
   const write = useCallback((d: Draft) => {

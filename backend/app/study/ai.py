@@ -41,7 +41,7 @@ class Teacher:
 
 
 async def resolve(db: AsyncSession, user: User) -> Teacher:
-    """The model that teaches: Admin → Models → Study, else the default chat
+    """The model that teaches: Settings, This Promptly, Models → Study, else the default chat
     model, else the model this person last chatted with."""
     from app.app_settings.defaults import load_effective_defaults
     from app.models_config.models import ModelProvider

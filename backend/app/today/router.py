@@ -40,6 +40,10 @@ async def today(db: AsyncSession = Depends(get_db), user: User = Depends(get_cur
     out = await core.build(db, user)
     await hub.extend(db, user, out)
     await _really_due(db, user, out)
+    # The bell shows the same (``app/bell``), and needn't work it out again.
+    from app.bell.live import remember_day
+
+    await remember_day(user.id, out["attention"])
     out["brief"] = None
     if "brief" not in ((user.settings or {}).get("today_hidden") or []):
         try:

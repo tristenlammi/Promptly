@@ -62,7 +62,7 @@ test("deleting a user gives their shared workspace to a member and names no priv
   });
   expect(accepted.ok(), await accepted.text()).toBe(true);
 
-  await admin.goto("/admin?tab=users");
+  await admin.goto("/settings/server/people");
   await admin.getByRole("searchbox", { name: "Search users" }).fill(username);
   await admin.getByRole("button", { name: `More actions for ${username}` }).click();
   await admin.getByRole("button", { name: "Delete user…" }).click();

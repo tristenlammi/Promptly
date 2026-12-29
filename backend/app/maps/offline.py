@@ -131,7 +131,7 @@ def state() -> dict[str, Any]:
 
 
 async def admin_status(db: AsyncSession) -> dict[str, Any]:
-    """For Admin → App settings: the packs' state and disk use, and how many
+    """For Settings, This Promptly, Maps: the packs' state and disk use, and how many
     areas people have saved (counts only, never whose or where)."""
     out = await asyncio.to_thread(state)
     areas, people = (await db.execute(

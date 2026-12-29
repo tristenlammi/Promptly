@@ -39,7 +39,7 @@ import { SetupChecklist } from "@/components/setup/SetupChecklist";
  *   path      "Set everything up now" or "Just look around". Looking around
  *             skips straight to the summary: nothing else has to be done
  *             before the app opens, and nothing skipped is lost, because
- *             the same list lives on Today and in Admin → Setup.
+ *             the same list lives on Today and in Settings, This Promptly.
  *   provider  connect an AI service (auto-satisfied when ``bootstrap.py``
  *             seeded one from an ``*_API_KEY`` env var).
  *   models    which model does each job, pre-filled with suggestions.
@@ -56,7 +56,7 @@ import { SetupChecklist } from "@/components/setup/SetupChecklist";
  *   summary   what's ready and what was skipped, read from the server.
  *
  * The same page also opens one step by itself (``/setup?step=models``) for
- * the "Finish setting up" checklist; it then returns to Admin → Setup.
+ * the "Finish setting up" checklist; it then returns to Settings, This Promptly.
  */
 type Step =
   | "account"
@@ -242,7 +242,7 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
    *  routes. Must happen before the navigate, or the "needs_setup"
    *  catch-all bounces straight back to /setup. Lands on a new chat, both
    *  after setting everything up and after "Just look around"; whatever
-   *  was skipped is on Today's "Finish setting up" card and Admin → Setup. */
+   *  was skipped is on Today's "Finish setting up" card and Settings, This Promptly. */
   const finish = () => {
     try {
       localStorage.removeItem(SETUP_PROGRESS_KEY);
@@ -254,7 +254,7 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
   };
 
   // One step by itself: back to the checklist when it's done.
-  const backToList = () => navigate("/admin?tab=setup", { replace: true });
+  const backToList = () => navigate("/settings/server", { replace: true });
   const next = (s: Step) => (single ? backToList : () => setStep(after(s)));
   const wide = step === "summary" || step === "outside" || step === "path" || step === "maps" || step === "gifs";
   const back = single ? null : before(step);
@@ -283,7 +283,7 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
 
         {single ? (
           <Link
-            to="/admin?tab=setup"
+            to="/settings/server"
             className="mb-4 inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
@@ -387,7 +387,7 @@ function PathStep({ onFull, onLook }: { onFull: () => void; onLook: () => void }
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
               Go straight in and explore. Files, photos, notes, calendar and messages work right away; Ask
               won't answer until an AI service is connected. Nothing is lost: a "Finish setting up" list waits for
-              you on Today and in Admin.
+              you on Today and in Settings.
             </p>
           </div>
         </div>
@@ -425,13 +425,13 @@ function SummaryStep({ onStep, onFinish }: { onStep: (step: string) => void; onF
           {data.left > 0 && (
             <p className="text-xs leading-relaxed text-[var(--text-muted)]">
               You can do the rest any time. This list stays on <span className="font-medium text-[var(--text)]">Today</span>{" "}
-              and under <span className="font-medium text-[var(--text)]">Admin → Setup</span>.
+              and under <span className="font-medium text-[var(--text)]">Settings, This Promptly</span>.
             </p>
           )}
         </>
       ) : failed ? (
         <p className="text-sm text-[var(--text-muted)]">
-          Couldn't load the list just now. It's under Admin → Setup whenever you want it.
+          Couldn't load the list just now. It's under Settings, This Promptly whenever you want it.
         </p>
       ) : (
         <div className="py-6 text-center text-xs text-[var(--text-muted)]">Checking what's ready…</div>
@@ -658,7 +658,7 @@ function EmbeddingStep({ onDone }: { onDone: () => void }) {
       </div>
 
       <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-        You can change this later in Admin → Models → Defaults.
+        You can change this later in Settings, This Promptly, Models, What does what.
       </p>
 
       <ProviderCard
@@ -702,7 +702,7 @@ function EmbeddingStep({ onDone }: { onDone: () => void }) {
       <ProviderCard
         icon={<Cloud className="h-5 w-5" />}
         title="Set up later"
-        subtitle={cloud ? "Or choose a different one in Admin later." : "Needs Ollama on this server, or an OpenAI or OpenRouter key."}
+        subtitle={cloud ? "Or choose a different one in Settings later." : "Needs Ollama on this server, or an OpenAI or OpenRouter key."}
         bullet="Nothing is set up now. It stays on your Finish setting up list"
         selected={choice === "skip"}
         disabled={done || loading}
@@ -731,7 +731,7 @@ function EmbeddingStep({ onDone }: { onDone: () => void }) {
         >
           {choice === "local" || choice === "cloud"
             ? "Set up and answering. Promptly can now read your files."
-            : "Not set up yet. Promptly can't look things up in your files until you add one (Admin → Models → Defaults)."}
+            : "Not set up yet. Promptly can't look things up in your files until you add one (Settings, This Promptly, Models, What does what)."}
         </div>
       )}
 
@@ -754,7 +754,7 @@ function EmbeddingStep({ onDone }: { onDone: () => void }) {
 
 /** The handful of providers worth offering during first-run. Everything else
  *  (Gemini, DeepSeek, Atlas, any OpenAI-compatible endpoint) is available in
- *  Admin → Models afterwards; this step optimises for "get to a working chat",
+ *  Settings, This Promptly, Models afterwards; this step optimises for "get to a working chat",
  *  not for completeness. `base_url` is left null on purpose — the backend
  *  resolves a per-type default at call time (models_config/provider.py). */
 const SETUP_PROVIDERS: {
@@ -872,9 +872,9 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
         // The provider saved fine but the model list couldn't be fetched
         // (bad key, provider down, Ollama not running). Say so rather than
         // silently continuing — but keep the provider so it can be fixed
-        // in Admin → Models instead of re-entered.
+        // in Settings, This Promptly, Models instead of re-entered.
         setError(
-          "Saved, but couldn't load models from that provider. Check the API key (or that Ollama is running), then use Refresh models in Admin → Models."
+          "Saved, but couldn't load models from that provider. Check the API key (or that Ollama is running), then use Refresh models in Settings, This Promptly, Models."
         );
         setDone(true);
         setModelCount(0);
@@ -901,7 +901,7 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
     <div className="space-y-3">
       <p className="text-xs leading-relaxed text-[var(--text-muted)]">
         Ask runs on an AI service you connect. Pick one
-        now; you can add more later in Admin → Models.
+        now; you can add more later in Settings, This Promptly, Models.
       </p>
 
       {!done &&
@@ -972,7 +972,7 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
           {modelCount
             ? `Connected — ${modelCount} chat model${modelCount === 1 ? "" : "s"} available.`
             : picked === "ollama"
-              ? "Ollama is reachable but has no chat models yet — pull one in Admin → Local models."
+              ? "Ollama is reachable but has no chat models yet — pull one in Settings, This Promptly, Models, On this server."
               : "Provider connected."}
         </div>
       )}
@@ -1102,7 +1102,7 @@ function EmailStep({ onDone }: { onDone: () => void }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   // Display name recipients see in the From header. Fixed here to keep the
-  // wizard compact; editable later under Admin → Settings.
+  // wizard compact; editable later under Settings, This Promptly, Address and email.
   const fromName = "Promptly";
   const [useTls, setUseTls] = useState(true);
 
@@ -1200,7 +1200,7 @@ function EmailStep({ onDone }: { onDone: () => void }) {
           codes, <span className="text-[var(--text)]">notifications</span>,{" "}
           <span className="text-[var(--text)]">automations</span>, and{" "}
           <span className="text-[var(--text)]">feedback</span>. Optional — you
-          can skip and set this up later in Admin → Settings.
+          can skip and set this up later in Settings, This Promptly, Address and email.
         </div>
       </div>
 
@@ -1421,7 +1421,7 @@ function MfaStep({ email, onFinish }: { email: string; onFinish: () => void }) {
             This account controls the whole server. With a second step, a
             stolen password alone can't get in. It takes about a minute with
             an authenticator app or email codes. You can also turn it on any
-            time under Account → Security.
+            time under Settings, Passwords and devices.
           </p>
         </div>
       </div>

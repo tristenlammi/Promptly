@@ -1,5 +1,5 @@
 /**
- * Admin → Rooms' server-wide settings (``/api/admin/rooms/settings``).
+ * Settings, This Promptly, Rooms' server-wide settings (``/api/admin/rooms/settings``).
  * Used by the admin panel and by the setup wizard's GIF step.
  */
 import { apiClient } from "./client";

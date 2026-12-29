@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search } from "lucide-react";
 
-import { SettingsCard } from "@/components/admin/SettingsCard";
+import { Row as RowOf, Rows, Switch } from "@/settings/parts";
 import { notesApi } from "@/notes/api";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -51,65 +50,25 @@ export function AiSearchCard() {
   });
   const any = mail.data ?? notes.data;
   if (!any) return null;
+  if (!any.ready)
+    return (
+      <Rows title="Find by meaning">
+        <RowOf title="Mail and Notes" detail="Choose an embedding model above first. Until then, search looks for the exact words." />
+      </Rows>
+    );
   return (
-    <SettingsCard title="AI search" icon={<Search className="h-4 w-4" />}>
-      {!any.ready ? (
-        <p className="text-sm text-[var(--text-muted)]">Choose an embedding model above first. Until then, mail and notes search look for the exact words.</p>
-      ) : (
-        <div className="space-y-5 text-sm">
-          <p className="text-xs text-[var(--text-muted)]">
-            Finds email and notes by what they mean, not only the words in them. The embedding model ({any.model}){" "}
-            {any.local ? "runs on your own network, so nothing leaves it." : `is ${any.provider}, a cloud service.`}
-          </p>
-          {mail.data && (
-            <Row
-              data={mail.data}
-              label="Mail"
-              noun="emails"
-              pending={setMail.isPending}
-              onChange={(on) => setMail.mutate(on)}
-              cloud="Turning this on sends the text of everyone's email, including people they correspond with, to that service."
-            />
-          )}
-          {notes.data && (
-            <Row
-              data={notes.data}
-              label="Notes"
-              noun="notes"
-              pending={setNotes.isPending}
-              onChange={(on) => setNotes.mutate(on)}
-              cloud="Turning this on sends the words of people's notes to that service. Each person can still keep their own notes out in Notes → Settings."
-              extra="Each person can turn it off for their own notes. Search in Ctrl+K stays words only."
-            />
-          )}
-        </div>
+    <Rows title="Find by meaning" hint={any.local ? "Not only the exact words. The model runs on your own network, so nothing leaves it." : `Not only the exact words. The model is at ${any.provider}, a cloud service.`}>
+      {mail.data && (
+        <One data={mail.data} at="meaning-mail" label="In Mail" noun="emails" pending={setMail.isPending} onChange={(on) => setMail.mutate(on)} cloud="The text of everybody's email, and of who writes to them, goes to that service." />
       )}
-    </SettingsCard>
+      {notes.data && (
+        <One data={notes.data} at="meaning-notes" label="In Notes" noun="notes" pending={setNotes.isPending} onChange={(on) => setNotes.mutate(on)} cloud="The words of everybody's notes go to that service." extra="Each person can keep their own notes out." />
+      )}
+    </Rows>
   );
 }
 
-function Row({ data, label, noun, pending, onChange, cloud, extra }: { data: Status; label: string; noun: string; pending: boolean; onChange: (on: boolean) => void; cloud: string; extra?: string }) {
-  return (
-    <div className="space-y-1.5">
-      <label className="flex items-start gap-3 text-[var(--text)]">
-        <input type="checkbox" checked={data.on} disabled={pending} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />
-        <span>
-          {label}: find {noun} by what they mean, for everyone on this Promptly
-          <span className="mt-1 block text-xs text-[var(--text-muted)]">
-            {data.local
-              ? "It's on unless you turn it off."
-              : `${cloud} It stays off until you choose otherwise, and goes back off if you change the embedding model's provider.`}
-            {extra ? ` ${extra}` : ""}
-          </span>
-        </span>
-      </label>
-      <p className="pl-7 text-xs text-[var(--text-muted)]">
-        {data.on
-          ? data.indexed < data.total
-            ? `Indexed ${data.indexed} of ${data.total} ${noun} so far.`
-            : `All ${data.total} ${noun} are indexed.`
-          : "Off: search looks for the exact words and nothing is sent to the model. Turning it off removes what was indexed."}
-      </p>
-    </div>
-  );
+function One({ data, at, label, noun, pending, onChange, cloud, extra = "" }: { data: Status; at: string; label: string; noun: string; pending: boolean; onChange: (on: boolean) => void; cloud: string; extra?: string }) {
+  const state = !data.on ? "" : data.indexed < data.total ? `${data.indexed} of ${data.total} ${noun} are ready.` : `All ${data.total} ${noun} are ready.`;
+  return <Switch at={at} title={label} detail={[data.local ? "" : cloud, extra, state].filter(Boolean).join(" ") || undefined} checked={data.on} disabled={pending} onChange={onChange} />;
 }

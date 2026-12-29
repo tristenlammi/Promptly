@@ -649,7 +649,7 @@ def _model_failure(detail: str) -> str:
     paragraph of network terms."""
     low = detail.lower()
     if any(w in low for w in ("api key", "unauthor", "401", "403", "permission")):
-        return "The model turned the request away (its key or access needs checking in Admin → Models)."
+        return "The model turned the request away (its key or access needs checking in Settings, This Promptly, Models)."
     if any(w in low for w in ("429", "rate limit", "quota", "credit", "billing", "insufficient")):
         return "The model is out of quota or too busy right now."
     if any(w in low for w in ("not found", "404", "does not exist", "no such model")):

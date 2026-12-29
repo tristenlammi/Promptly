@@ -74,7 +74,7 @@ class WebSearchTool(Tool):
     # per turn matches :data:`MAX_TOOL_HOPS` so the per-tool cap and
     # the global hop limit hit at the same point — neither is the
     # silently-binding constraint by accident. Admins can tune this
-    # under Admin → Settings → Chat tool limits.
+    # under Settings, This Promptly, Limits tool limits.
     max_per_turn = 5
     # Provider adapters carry their own HTTP timeouts (~10s); this is
     # the dispatch-layer backstop for a stalled provider or slow DNS.

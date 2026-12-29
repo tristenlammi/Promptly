@@ -64,7 +64,7 @@ export function EmptyState({
             ? "Couldn't reach the server to load models. Check your connection — this will update when it's back."
             : modelStatus === "none"
               ? isAdmin
-                ? "No models are available yet — connect a provider, or refresh an existing provider's models in Admin → Models."
+                ? "No models are available yet — connect a provider, or refresh an existing provider's models in Settings, This Promptly, Models."
                 : "You don't have access to any models yet. Ask an administrator to add one or give you access."
               : inWorkspace
             ? "This chat uses the workspace's instructions and files. Ask anything, or attach more — answers stream in as they're written."
@@ -73,7 +73,7 @@ export function EmptyState({
 
       {modelStatus === "none" && isAdmin && (
         <Link
-          to="/admin?tab=models"
+          to="/settings/server/models"
           className="mt-5 inline-flex items-center gap-1.5 rounded-input bg-[var(--accent-strong)] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90"
         >
           Set up models

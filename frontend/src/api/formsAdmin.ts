@@ -1,7 +1,7 @@
 import { apiClient } from "./client";
 
 /**
- * Admin → Forms (``/api/admin/forms``, Forms WP-F1.3): the server-wide
+ * Settings, This Promptly, Forms (``/api/admin/forms``, Forms WP-F1.3): the server-wide
  * switch for answers from people without an account, the forms anyone with
  * the link can answer (with reports), and closing one. Admins can't read
  * answers here.

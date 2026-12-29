@@ -117,6 +117,19 @@ async fn news_is_told_once_things_settle_and_as_the_project_wants() {
 
     here.send(&thread, "approve").await;
     assert_eq!(next(&mut news).await.kind, NewsKind::NeedsYou);
+    // It was told of, so its answer is too: the question can go from their other devices.
+    let request = here.open_request(&thread, "approval").await;
+    here.ok(
+        "turns.approve",
+        json!({ "thread_id": thread, "request_id": request, "decision": { "type": "approve" } }),
+    )
+    .await;
+    let answered = next(&mut news).await;
+    assert_eq!(
+        (answered.kind, &answered.thread_id),
+        (NewsKind::Answered, &thread)
+    );
+    assert!(answered.title.is_empty() && answered.project.is_empty());
     running.stop().await;
-    assert!(news.recv().await.is_none());
+    while news.recv().await.is_some() {}
 }

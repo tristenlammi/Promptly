@@ -35,6 +35,7 @@ import time
 import uuid
 from collections import OrderedDict
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, WebSocket, WebSocketDisconnect, status
@@ -471,6 +472,7 @@ async def open_computers(user: User = Depends(get_current_user)) -> dict[str, An
 
 # ------------------------------------------------------------------ news
 
+# ``answered`` says nothing: the question it once told of is no longer open.
 _SAID = {
     "needs_you": "An agent is waiting for your answer.",
     "finished": "The work is done.",
@@ -483,7 +485,13 @@ async def _news(line: link.Line, msg: dict[str, Any]) -> None:
     ours; the computer only says which one, and what it is about."""
     from app.notifications.dispatch import notify_user
 
-    body, thread = _SAID.get(str(msg.get("kind"))), msg.get("thread")
+    kind = str(msg.get("kind"))
+    body, thread = _SAID.get(kind), msg.get("thread")
+    if kind == "answered" and line.projects is not None and isinstance(thread, str) and _THREAD.match(thread):
+        from app.bell import dealt
+
+        await dealt(line.user_id, f"projects:{thread}")
+        return
     if body is None or line.projects is None or not isinstance(thread, str) or not _THREAD.match(thread):
         return
     if any(p.seen for p in line.pages.values()):
@@ -501,7 +509,7 @@ async def _news(line: link.Line, msg: dict[str, Any]) -> None:
         body=f"{project}: {body[0].lower()}{body[1:]}" if project and title else body,
         url=f"/projects?computer={line.link_id}&thread={thread}",
         tag=f"projects:{thread}",
-        inbox=False,
+        extra={"kind": kind},
         # Something waits for them: the phone is woken for it.
         urgency="high" if msg.get("kind") == "needs_you" else None,
     )
@@ -528,6 +536,7 @@ async def _asks(line: link.Line, msg: dict[str, Any]) -> None:
         body=f"On {line.name}. If that is you, tap to compare the number and let it in.",
         url="/projects",
         tag=f"projects-asks:{line.link_id}",
-        inbox=False,
+        # The computer stops asking after five minutes.
+        until=datetime.now(timezone.utc) + timedelta(minutes=5),
         urgency="high",
     )

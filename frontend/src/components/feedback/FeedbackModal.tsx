@@ -9,7 +9,7 @@ import { cn } from "@/utils/cn";
 
 /**
  * A short message to this server's admins. It is kept on the server and
- * shown to them under Admin → Feedback; it goes nowhere else.
+ * shown to them under Settings, This Promptly, Feedback; it goes nowhere else.
  */
 export function FeedbackModal({ onClose }: { onClose: () => void }) {
   const [message, setMessage] = useState("");

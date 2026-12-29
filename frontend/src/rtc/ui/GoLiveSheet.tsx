@@ -25,7 +25,7 @@ const SURFACES: { value: Surface; label: string; hint: string; icon: ComponentTy
   { value: "browser", label: "A browser tab", hint: "A video, a page, a slideshow", icon: Globe },
 ];
 
-// Rough upload per viewer at the top layer (the Admin → Calls estimate).
+// Rough upload per viewer at the top layer (the Settings, This Promptly, Calls estimate).
 const MBPS: Record<StreamQuality, number> = { "720p30": 2.5, "1080p30": 4.5, "1080p60": 7 };
 
 function browser() {

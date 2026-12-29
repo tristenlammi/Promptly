@@ -1,4 +1,4 @@
-"""Admin → Users: inviting someone.
+"""Settings, This Promptly, People: inviting someone.
 
     GET    /api/admin/invites              who's been asked, who joined and how
                                            far they are (steps, never contents)

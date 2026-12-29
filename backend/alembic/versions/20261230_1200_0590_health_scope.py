@@ -11,7 +11,7 @@ from __future__ import annotations
 from alembic import op
 
 revision = "0590_health_scope"
-down_revision = "0610_clock_soft"
+down_revision = "0561_one_bell"
 branch_labels = None
 depends_on = None
 

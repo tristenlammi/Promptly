@@ -1,6 +1,6 @@
 """Take people's content out of exception text before an admin can read it.
 
-Admin → Console → Errors keeps each error's message and stack. Exception
+Settings, This Promptly, What happened → Errors keeps each error's message and stack. Exception
 text can quote what someone was doing: an httpx error carries the request
 URL with its query (``?q=<an address>``), a provider's 4xx can echo the
 prompt, an IMAP error can echo a server reply, an Android crash can name a

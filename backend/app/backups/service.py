@@ -8,7 +8,7 @@ decrypts every stored secret. This module takes ``pg_dump -Fc`` dumps into
 
 * ``pre-migrate-<rev>-<ts>.dump`` whenever the schema is about to change;
 * ``nightly-<ts>.dump`` at 02:00 (arq cron), keeping the last 14;
-* ``manual-<ts>.dump`` from Admin → Backups.
+* ``manual-<ts>.dump`` from Settings, This Promptly, Backups.
 
 Every attempt is a ``backup_runs`` row; a failure alerts every admin.
 
@@ -160,7 +160,7 @@ async def _alert_admins(db, title: str, body: str) -> None:
     for a in admins:
         await notify_user(
             user_id=a.id, category="system_alert", title=title, body=body,
-            url="/admin?tab=backups", tag="promptly-backup-failed",
+            url="/settings/server/backups", tag="promptly-backup-failed",
         )
         try:
             await send_message(db, to=a.email, subject=f"Promptly: {title}", text_body=body)
@@ -194,7 +194,7 @@ async def run_backup(kind: str) -> "BackupRun":  # noqa: F821
                 db,
                 "Database backup failed",
                 f"The {kind} database backup failed: {run.error[:300]} — "
-                "see Admin → Backups.",
+                "see Settings, This Promptly, Backups.",
             )
         await db.refresh(run)
         return run

@@ -15,6 +15,7 @@ import { People } from "@/components/shared/People";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import type { ItemViewProps } from "@/items/types";
 import { todayISO, useWidth } from "@/items/ui";
+import { useAskedSettings } from "@/settings/asked";
 
 import { budgetApi, type SumLine } from "./api";
 import { askBudget } from "./ask";
@@ -77,6 +78,7 @@ export function BudgetPage({ item: raw, isPhone, ask, doc, shell }: ItemViewProp
   const [place, setPlace] = useState<Place | null>(null);
   const [whole, setWhole] = useState<Whole | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  useAskedSettings(() => setSheet("settings"));
   const [bill, setBill] = useState<string | null>(null);
   const [goal, setGoal] = useState<string | null>(null);
   const [sorting, setSorting] = useState<string[] | null>(null);
