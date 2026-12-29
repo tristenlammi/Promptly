@@ -54,17 +54,19 @@ export interface Drawer {
   notes: Note[];
 }
 
-/** What is put away, by label; a note with two labels is in both drawers. */
+/** What is put away: a drawer for each label (also when all of it is on the
+ *  board), and a note with two labels is in both. */
 export function drawersOf(notes: Note[], now = Date.now()): Drawer[] {
   const by = new Map<string, Drawer>();
   const rest: Note[] = [];
   for (const n of [...notes].sort(newestFirst)) {
-    if (n.archived || n.trashed_at || onBoard(n, now)) continue;
-    if (!n.labels.length) rest.push(n);
+    if (n.archived || n.trashed_at) continue;
+    const away = !onBoard(n, now);
+    if (away && !n.labels.length) rest.push(n);
     for (const l of n.labels) {
       const key = l.id || `~${l.name.toLowerCase()}`;
       const d = by.get(key) ?? { id: key, name: l.name, color: l.color, notes: [] };
-      d.notes.push(n);
+      if (away) d.notes.push(n);
       by.set(key, d);
     }
   }

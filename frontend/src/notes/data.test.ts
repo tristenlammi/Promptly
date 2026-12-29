@@ -108,7 +108,7 @@ describe("the board", () => {
   it("drawers by label, and one for the rest", () => {
     const l = (name: string) => ({ id: name, name, color: null });
     const d = drawersOf([note({ id: "a", updated_at: daysAgo(40), labels: [l("Trips")] }), note({ id: "b", updated_at: daysAgo(50) }), note({ id: "c", updated_at: daysAgo(1), labels: [l("Home")] })], now);
-    expect(d.map((x) => [x.name, x.notes.length])).toEqual([["Trips", 1], ["Everything else", 1]]);
+    expect(d.map((x) => [x.name, x.notes.length])).toEqual([["Home", 0], ["Trips", 1], ["Everything else", 1]]);
   });
   it("quiet dates and months", () => {
     expect(quietDate(NOW, NOW)).toBe("Today");

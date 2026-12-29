@@ -1,6 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Settings } from "lucide-react";
-import { useState } from "react";
 
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -9,31 +7,17 @@ import { notesApi } from "../api";
 import { Sheet } from "./Sheet";
 
 /**
- * Notes settings on the rail: "Find notes by meaning" (N2.1). Shown only
+ * Notes settings, in its menu: "Find notes by meaning" (N2.1). Shown only
  * when the server's AI search for notes is on, since otherwise there's
  * nothing to choose. With a cloud indexer it names the service your notes
  * would go to, so each person decides for their own notes.
  */
-export function NotesSettingsButton() {
-  const [open, setOpen] = useState(false);
+export function useHasNotesSettings(): boolean {
   const { data } = useQuery({ queryKey: ["notes-my-search"], queryFn: notesApi.mySearch, staleTime: 5 * 60_000, retry: false });
-  if (!data?.available) return null;
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="mr-2 flex h-11 w-[calc(100%-0.5rem)] items-center gap-4 rounded-r-full pl-5 pr-3 text-left text-sm text-[var(--text)] transition-colors hover:bg-[var(--hover)]"
-      >
-        <Settings className="h-[18px] w-[18px] shrink-0 text-[var(--text-muted)]" />
-        <span className="min-w-0 flex-1 truncate">Settings</span>
-      </button>
-      {open && <NotesSettingsSheet onClose={() => setOpen(false)} />}
-    </>
-  );
+  return !!data?.available;
 }
 
-function NotesSettingsSheet({ onClose }: { onClose: () => void }) {
+export function NotesSettingsSheet({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ["notes-my-search"], queryFn: notesApi.mySearch });
   const change = useMutation({
