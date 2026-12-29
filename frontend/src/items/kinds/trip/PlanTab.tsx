@@ -180,7 +180,7 @@ export function IssuesSheet({ open, onClose, issues, onDay, ask }: { open: boole
             ask("Look at the conflicts check for this trip and fix what you can; tell me what I need to decide.");
           }}
         >
-          Ask the assistant to sort these out
+          Sort these out for me
         </ItemButton>
       }
     >
@@ -583,7 +583,7 @@ function DayView({ item, day, index, events, onEdit, ask, goTo, isPhone, onShow 
         <EmptyState
           icon={CalendarDays}
           title="Nothing planned yet"
-          text="Add things to do, drag ideas in, or let the assistant plan a realistic day around what's nearby."
+          text="Add things to do, drag ideas in, or let Ask plan a realistic day around what's nearby."
           action={
             item.canEdit && (
               <div className="flex flex-wrap justify-center gap-2">
@@ -1072,7 +1072,7 @@ export function PlanTab({ item, isPhone, ask, goTo, doc }: ItemViewProps<Trip>) 
       action={
         item.canEdit && (
           <ItemButton variant="primary" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Help me pick dates for this trip and set them.")}>
-            Ask the assistant
+            Ask
           </ItemButton>
         )
       }

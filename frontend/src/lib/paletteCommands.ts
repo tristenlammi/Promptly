@@ -217,7 +217,7 @@ export const PLACES: Place[] = [
   { label: "Workspaces", to: "/workspaces", words: ["workspaces", "workspace"] },
   { label: "AI tasks", to: "/tasks", words: ["ai tasks", "ai task", "tasks", "automations", "automation", "scheduled"] },
   { label: "Apps", to: "/apps", words: ["apps", "launcher"] },
-  { label: "Item Store", to: "/apps/store", words: ["store", "app store", "item store"] },
+  { label: "Get apps", to: "/apps/store", words: ["store", "app store", "item store"] },
   { label: "Tasks", to: "/apps/tasks", words: ["tasks", "todo", "todos", "to-do", "reminders"] },
   { label: "Budget", to: "/apps/budget", words: ["budget", "money", "finances", "spending"] },
   { label: "Contacts", to: "/apps/contacts", words: ["contacts", "people", "address book"] },

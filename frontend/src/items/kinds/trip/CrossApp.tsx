@@ -165,7 +165,7 @@ export function BudgetSpentCard({ item }: { item: ItemHandle<Trip> }) {
     <Section title="From your Budget" hint="Purchases in your Budget tagged to this trip">
       <Card className="flex flex-col gap-2">
         {!data.has_budget ? (
-          <p className="text-sm text-[var(--text-muted)]">Add Budget from the Item Store to see what you spent on this trip.</p>
+          <p className="text-sm text-[var(--text-muted)]">Add Budget from Apps to see what you spent on this trip.</p>
         ) : (
           <>
             <div className="flex items-baseline justify-between gap-2">

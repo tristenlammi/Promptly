@@ -155,15 +155,8 @@ STATS NOTES
 SPEC = ItemSpec(
     kind="boardgames",
     name="Game Night",
-    tagline="Score pad, plays log and bragging rights for every board game night.",
-    description=(
-        "Keep score at the table on your phone — round-by-round or category sheets with big buttons, a number pad for "
-        "passing the phone around, running totals and the leader highlighted, Yahtzee-style scorecards with automatic "
-        "bonuses and a timer. Every play lands in your log with winners, places, first plays and expansions, and turns "
-        "into stats: win rates, head-to-head records, streaks and Elo ratings per game, H-index and nickels & dimes. "
-        "Thirty-plus popular games come with their official scoring sheets, and the assistant can set up any other game, "
-        "settle rules arguments with sources, log a play from one sentence and suggest what to play next."
-    ),
+    tagline="The score pad for game night, and everything you've played.",
+    description="Keep score on your phone and pass it around the table. Every game you play is remembered: who won, where, and with whom. The scoring of thirty well-known games is already in it; for any other, ask.",
     category="Fun",
     icon="dices",
     color="#C2557A",
@@ -183,14 +176,13 @@ SPEC = ItemSpec(
     ],
     ai_web=True,
     reads=(),
-    replaces="Replaces paper score pads and ScorePal — a BG Stats alternative (no BG Stats / BGG import yet)",
+    replaces="Instead of paper score pads and ScorePal",
     highlights=[
-        "Phone-first score pad: big ± buttons, a number pad for passing the phone, running totals, leader highlight, undo and a timer",
-        "Official scoring sheets for 30+ games — Wingspan, Catan, Terraforming Mars, 7 Wonders, a full Yahtzee scorecard…",
-        "Every win condition: highest or lowest score, win/lose, co-op, teams and finishing order — with tiebreak prompts",
-        "In-progress games live in the file: resume on any device",
-        "Plays log with places, first plays, expansions, locations and filters — export it as CSV any time",
-        "Stats that settle arguments: Elo per game, head-to-head, streaks, H-index, nickels & dimes, superlatives",
-        "An assistant that logs a play from one sentence, sets up any game's scoring and answers rules questions with sources",
+        "Big buttons, running totals and a timer",
+        "Wingspan, Catan, 7 Wonders, Yahtzee and many more, ready to score",
+        "Points, teams, playing together, or just who came first",
+        "Stop halfway and go on later, on any device",
+        "Who wins most, against whom, and the longest streak",
+        "Ask to settle a rule, with where it says so",
     ],
 )

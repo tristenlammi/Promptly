@@ -71,7 +71,7 @@ async def fetch_recipes(url: str) -> list[dict]:
         title = await asyncio.to_thread(parse.page_title, page)
         raise ImportFailed(
             f"No recipe found on {('“' + title + '”') if title else 'that page'}. "
-            "Paste the recipe text instead, or ask the assistant to read the page."
+            "Paste the recipe text instead, or ask Ask to read the page."
         )
     for draft in drafts:
         if not draft.get("source_url"):

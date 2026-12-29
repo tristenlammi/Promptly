@@ -212,7 +212,7 @@ export function RecipeDetail({
               <b>{a}</b> in {h.join(", ")}
             </span>
           ))}
-          . The assistant won't plan it until it's safe.{" "}
+          . Ask won't plan it until it's safe.{" "}
           <button type="button" className="font-medium underline" onClick={() => ask(`Adapt “${recipe.title}” so it's safe for my allergies (${prefs.allergies.join(", ")}) and save the changes.`)}>
             Adapt it with AI
           </button>

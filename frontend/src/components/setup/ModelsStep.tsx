@@ -134,7 +134,7 @@ export function ModelsStep({
           <p className="mt-2">Until one is connected, these won't work:</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-4">
             <li>Chat, and asking questions about your files, mail and photos</li>
-            <li>The assistant inside Notes, Docs, Sheets, Mail and the other apps</li>
+            <li>Ask, beside Notes, Docs, Sheets, Mail and the other apps</li>
             <li>Talking to Promptly</li>
             <li>Summaries, drafts and chat titles</li>
           </ul>

@@ -20,13 +20,13 @@ const KINDS: { kind: InviteKind; label: string; icon: typeof Smile; what: string
     kind: "child",
     label: "A child",
     icon: Baby,
-    what: "The assistant within limits: so much a day, no making pictures. Study speaks to a child.",
+    what: "Ask within limits: so much a day, no making pictures. Study speaks to a child.",
   },
   {
     kind: "guest",
     label: "A guest",
     icon: DoorOpen,
-    what: "Messages with everyone, and a little of the assistant. 5 GB of space.",
+    what: "Messages with everyone, and a little of Ask. 5 GB of space.",
   },
 ];
 

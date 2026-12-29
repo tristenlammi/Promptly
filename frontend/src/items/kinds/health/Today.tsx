@@ -210,11 +210,11 @@ export function TodayView({ item, isPhone, ask, goTo }: ItemViewProps<HealthData
       <input
         value={say}
         onChange={(e) => setSay(e.target.value)}
-        aria-label="Tell the assistant what to log"
+        aria-label="Tell Ask what to log"
         placeholder="“BP 128/82 this morning, slept badly”"
         className="h-10 min-w-0 flex-1 bg-transparent text-base text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] md:text-sm"
       />
-      <IconButton label="Send to the assistant" icon={Send} onClick={() => say.trim() && (ask(`Log this: ${say.trim()}`), setSay(""))} />
+      <IconButton label="Send to Ask" icon={Send} onClick={() => say.trim() && (ask(`Log this: ${say.trim()}`), setSay(""))} />
     </form>
   );
 
@@ -281,7 +281,7 @@ export function TodayView({ item, isPhone, ask, goTo }: ItemViewProps<HealthData
           ))}
         </List>
       ) : (
-        <p className="px-1 text-sm text-[var(--text-muted)]">Nothing yet today — tap a tile above, or tell the assistant.</p>
+        <p className="px-1 text-sm text-[var(--text-muted)]">Nothing yet today — tap a tile above, or tell Ask.</p>
       )}
     </Section>
   );
@@ -378,7 +378,7 @@ export function TodayView({ item, isPhone, ask, goTo }: ItemViewProps<HealthData
         <EmptyState
           icon={Sparkles}
           title="Start with one number"
-          text="Log your weight, blood pressure or last night's sleep — or tell the assistant everything at once. Add your medicines and you'll get dose reminders."
+          text="Log your weight, blood pressure or last night's sleep — or tell Ask everything at once. Add your medicines and you'll get dose reminders."
           action={
             item.canEdit && (
               <div className="flex flex-wrap justify-center gap-2">
