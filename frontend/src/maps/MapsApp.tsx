@@ -94,12 +94,17 @@ export function MapsApp({ embedded = false }: { embedded?: boolean }) {
   useDockAside(!!config?.basemap);
   // 3D buildings: shown at once, saved for this person (their phone reads the same choice).
   const setBuildings3d = useCallback(
-    (on: boolean) => {
+    async (on: boolean) => {
+      // Settings still on their way say how it was: they'd turn the switch back.
+      await qc.cancelQueries({ queryKey: ["maps-config"] });
       qc.setQueryData<MapsConfig>(["maps-config"], (c) => (c ? { ...c, buildings_3d: on } : c));
-      mapsApi.setLook({ buildings_3d: on }).catch(() => {
+      try {
+        await mapsApi.setLook({ buildings_3d: on });
+      } catch {
         qc.setQueryData<MapsConfig>(["maps-config"], (c) => (c ? { ...c, buildings_3d: !on } : c));
         toast.error("Couldn't save that. Check your connection and try again.");
-      });
+      }
+      void qc.invalidateQueries({ queryKey: ["maps-config"] });
     },
     [qc],
   );
@@ -1237,7 +1242,7 @@ export function MapsApp({ embedded = false }: { embedded?: boolean }) {
                   <SwitchRow checked={chargersOn} onChange={setChargersOn}>
                     <span className="flex items-center gap-2 text-sm text-[var(--text)]"><BatteryCharging className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />Charging stations</span>
                   </SwitchRow>
-                  <SwitchRow checked={!!config?.buildings_3d} onChange={setBuildings3d}>
+                  <SwitchRow checked={!!config?.buildings_3d} onChange={(on) => void setBuildings3d(on)}>
                     <span className="flex items-center gap-2 text-sm text-[var(--text)]"><Building2 className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />3D buildings</span>
                     <span className="block pl-6 text-xs text-[var(--text-muted)]">When you zoom in close. On your phone too.</span>
                   </SwitchRow>

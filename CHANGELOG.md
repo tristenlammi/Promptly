@@ -292,6 +292,7 @@ The in-app version tag (in the You menu) reads the injected
 ### Fixed
 - The last four questions that still came up as a browser's own pop-up (deleting feedback, a group, a connector or a search provider) are asked in Promptly's own window.
 - Maps: a place without a date no longer says "Invalid Date".
+- Maps: "3D buildings" no longer jumps back when you tap it while the map is still loading.
 - On a phone, the bar of a running voice conversation shows once, on every page.
 - Today no longer counts muted chats.
 - Rooms: a video is called a video, not a file.

@@ -216,7 +216,7 @@ function FilesRail() {
         )}
 
 
-        <RailLink to="/files/rooms-uploads" icon={MessagesSquare} label="Rooms uploads" hint="Files you've sent in Rooms. AI never reads them" />
+        <RailLink to="/files/rooms-uploads" icon={MessagesSquare} label="Sent in Rooms" hint="Files you've sent in Rooms. AI never reads them" />
         {(chatUploads || generated) && (
           <>
             <button
@@ -410,7 +410,7 @@ function StorageMeter() {
             <div className="flex justify-between" title="Files you've sent in Rooms">
               <dt>
                 <Link to="/files/rooms-uploads" className="hover:underline">
-                  Rooms uploads
+                  Sent in Rooms
                 </Link>
               </dt>
               <dd className="tabular-nums">{humanSize(data.rooms_bytes ?? 0)}</dd>
