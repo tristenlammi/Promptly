@@ -98,7 +98,9 @@ test.describe("notes: across Promptly", () => {
   test("a chat adds to the shopping list note", async ({ alice: page }) => {
     test.setTimeout(150_000);
     const auth = await notesReady(page);
-    const listId = await newNote(page, auth, { kind: "list", title: "Shopping", items: [{ id: crypto.randomUUID(), text: `Bread ${stamp}` }] });
+    await newNote(page, auth, { kind: "list", title: "Shopping", items: [{ id: crypto.randomUUID(), text: `Bread ${stamp}` }] });
+    // There is one shopping list: this note, or the one an earlier test left.
+    const listId = ((await (await page.request.get("/api/notes/shopping", { headers: { Authorization: auth } })).json()) as { note_id: string }).note_id;
     await page.goto("/chat");
     await ready(page);
     await page.locator('button[aria-haspopup="listbox"]').first().click();
@@ -109,7 +111,7 @@ test.describe("notes: across Promptly", () => {
     await expect(page.getByText(/Tool said: Added 2 items to the note “Shopping”/)).toBeVisible({ timeout: 45_000 });
     await page.screenshot({ path: shots("chat") });
     const n = await serverNote(page, auth, listId);
-    expect((n.items as { text: string }[]).map((i) => i.text)).toEqual([`Bread ${stamp}`, ...items]);
+    expect((n.items as { text: string }[]).map((i) => i.text)).toEqual(expect.arrayContaining(items));
     // And it's there in Notes.
     const dlg = await openNote(page, listId, "Shopping");
     await expect(line(dlg, `Eggs ${stamp}`)).toBeVisible();
