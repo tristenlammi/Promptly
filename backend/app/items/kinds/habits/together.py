@@ -175,6 +175,7 @@ async def invite(db: AsyncSession, user: User, data: dict, habit_id: str, people
     """Ask people to do one habit with me. Puts the circle's id on my habit (in
     place; the caller saves). Returns the circle's id. They choose; until they
     do, nothing of theirs or mine is shared."""
+    from app.notifications.actions import buttons
     from app.notifications.dispatch import notify_user
     from app.people.blocks import either
     from app.porch.core import display_name
@@ -210,6 +211,7 @@ async def invite(db: AsyncSession, user: User, data: dict, habit_id: str, people
         await notify_user(
             user_id=u.id, category="invite", title=h["name"], body=f"{display_name(user)} asks if you'd like to do this habit together",
             url="/apps/habits", tag=f"habit-circle:{cid}", actor_user_id=user.id,
+            extra=buttons(u, ("habit_join", str(cid)), ("habit_decline", str(cid))),
         )
     await db.flush()
     return str(cid)

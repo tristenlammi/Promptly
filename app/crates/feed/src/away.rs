@@ -38,7 +38,7 @@ pub trait Projects: Send + Sync {
 /// Something for the person, where they are.
 #[derive(Debug, Clone)]
 pub struct News {
-    /// `needs_you`, `finished` or `failed`.
+    /// `needs_you`, `answered` (that no longer waits), `finished` or `failed`.
     pub kind: &'static str,
     pub thread_id: String,
     pub title: String,

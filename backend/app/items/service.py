@@ -511,6 +511,11 @@ async def save_data(
         from app.notes.reminders import after_tasks_save as _notes_after_save
 
         await _notes_after_save(db, row.id, before or {}, clean)
+    if doc.kind in ("tasks", "habits", "health", "budget", "contacts"):
+        # Something done here leaves the bell.
+        from app.bell import soon
+
+        soon(row.user_id)
     return version
 
 

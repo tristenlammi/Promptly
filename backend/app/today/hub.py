@@ -518,6 +518,52 @@ def build_attention(sec: dict, today: date, coming: list[dict] | None = None) ->
     return out[:8]
 
 
+async def attention(db: AsyncSession, user: User) -> list[dict]:
+    """The same as the board's, for the bell: only the parts it is made of."""
+    from .core import events_on, tasks_section, zone_of
+
+    tz = zone_of(user)
+    now = datetime.now(tz)
+    today = now.date()
+    sec: dict[str, Any] = {}
+
+    async def app(key: str, kind: str, make: Any) -> None:
+        found = await _primary(db, user, kind)
+        if found is None:
+            return
+        try:
+            value = make(found[0].id, found[1].data or {})
+        except Exception:  # noqa: BLE001 — one app's trouble costs its line
+            await trouble(db, user, None, key)
+            return
+        if value:
+            sec[key] = value
+
+    await app("tasks", "tasks", lambda fid, d: tasks_section(fid, d, today))
+    await app("health", "health", lambda fid, d: health_section(fid, d, now))
+    await app("budget", "budget", lambda fid, d: budget_section(fid, d, today))
+    await app("people", "contacts", lambda fid, d: people_section(fid, d, today))
+    coming: list[dict] = []
+    try:
+        from app.maps.today import maps_section
+        from app.widgets.glance import trips
+
+        sec["events"] = {"events": await events_on(db, user, today, tz)}
+        maps = await maps_section(db, user, sec, now)
+        if maps:
+            sec["maps"] = maps
+        arriving = await trips(db, user, now)
+        if arriving:
+            sec.setdefault("maps", {"next": None, "parked": None})["arriving"] = arriving
+        auto = await automations_section(db, user, now)
+        if auto:
+            sec["automations"] = auto
+        coming = await build_coming(db, user, sec, None, today, tz)
+    except Exception:  # noqa: BLE001
+        await trouble(db, user, None, "bell")
+    return build_attention(sec, today, coming)
+
+
 async def build_coming(
     db: AsyncSession, user: User, sec: dict, tasks_data: dict | None, today: date, tz: ZoneInfo,
     workouts: list[dict] | None = None, workout_url: str = "",

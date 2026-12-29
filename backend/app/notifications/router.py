@@ -59,7 +59,9 @@ router = APIRouter()
 
 
 # ---------------------------------------------------------------------
-# Inbox — the durable notification list (0133)
+# Inbox — the durable notification list (0133). Promptly's own pages show the
+# bell instead (``app/bell``), which also has what waits in the apps; this
+# stays for pages opened before it.
 # ---------------------------------------------------------------------
 
 
@@ -75,7 +77,7 @@ async def get_inbox(
         await db.execute(
             select(Notification, User)
             .outerjoin(User, User.id == Notification.actor_user_id)
-            .where(Notification.user_id == user.id)
+            .where(Notification.user_id == user.id, Notification.dealt_at.is_(None))
             .order_by(Notification.created_at.desc())
             .limit(limit)
         )
@@ -85,7 +87,7 @@ async def get_inbox(
     unread = await db.scalar(
         select(sa_func.count())
         .select_from(Notification)
-        .where(Notification.user_id == user.id, Notification.read_at.is_(None))
+        .where(Notification.user_id == user.id, Notification.read_at.is_(None), Notification.dealt_at.is_(None))
     )
     return InboxResponse(
         items=[
@@ -650,7 +652,7 @@ async def _prefs_out(db: AsyncSession, user: User, prefs: PushPreferences) -> Pr
     """The toggles plus quiet hours, the daily-summary choices, and the
     context the page shows (summary time, time zone, quiet right now)."""
     from app.notifications import quiet
-    from app.notifications.dispatch import SUMMARY_CATEGORIES
+    from app.notifications.dispatch import RULES, SUMMARY_CATEGORIES, way_of
     from app.today.push import prefs as today_prefs
 
     try:
@@ -672,6 +674,7 @@ async def _prefs_out(db: AsyncSession, user: User, prefs: PushPreferences) -> Pr
         summary_capable=list(SUMMARY_CATEGORIES),
         summary_time=summary_time,
         timezone=str(tz.key),
+        ways={c: way_of(prefs, c) for c in RULES if isinstance(getattr(prefs, c, None), bool)},
         quiet_now=quiet.is_quiet(prefs, datetime.now(timezone.utc), tz),
     )
 
@@ -692,10 +695,15 @@ async def update_preferences(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> PreferencesSchema:
-    from app.notifications.dispatch import SUMMARY_CATEGORIES
+    from app.notifications.dispatch import SUMMARY_CATEGORIES, set_way
 
     prefs = await _get_or_create_prefs(db, user)
     data = payload.model_dump(exclude_unset=True)
+    for category, way in (data.pop("ways", None) or {}).items():
+        try:
+            set_way(prefs, category, way)
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"{category} can't be told that way.") from exc
     if "summary_categories" in data:
         cats = data.pop("summary_categories") or []
         bad = [c for c in cats if c not in SUMMARY_CATEGORIES]
@@ -725,6 +733,9 @@ async def update_preferences(
             setattr(prefs, key, value)
     await db.commit()
     await db.refresh(prefs)
+    from app.bell import changed
+
+    await changed([user.id])
     return await _prefs_out(db, user, prefs)
 
 

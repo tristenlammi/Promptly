@@ -963,6 +963,10 @@ app.include_router(porch_admin_router, prefix="/api/admin/porch", tags=["porch"]
 from app.badges.router import router as badges_router  # noqa: E402
 
 app.include_router(badges_router, prefix="/api/badges", tags=["badges"])
+# --- The bell (app/bell): the one list of what's new ---
+from app.bell.router import router as bell_router  # noqa: E402
+
+app.include_router(bell_router, prefix="/api/bell", tags=["bell"])
 
 # --- Kept from a page in Promptly for Windows' browser (app/clips) ---
 from app.clips.router import router as clips_router  # noqa: E402
