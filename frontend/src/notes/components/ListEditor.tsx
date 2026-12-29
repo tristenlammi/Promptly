@@ -1,22 +1,25 @@
 import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronDown, GripVertical, Plus, X } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { GripVertical, Store, X } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
+import { IconButton } from "@/components/shared/IconButton";
+import { Menu } from "@/components/shared/Menu";
 import { cn } from "@/utils/cn";
 
 import { aisleName, keptByAisle } from "../aisles";
+import { aisleFor, aislesOf, takeOff, toAisle } from "../lists";
 import { grouped } from "../ops";
 import { addFlusher, notesActions } from "../store";
 import { uuid, type Note, type NoteItem } from "../types";
 
 /**
- * A list note's items. Enter adds an item below (splitting the text at the
- * cursor), Backspace on an empty item removes it, Tab / Shift+Tab indent
- * one level, arrows move between items. Ticked items move to a section at
- * the bottom that folds away. Each change is its own small request, so two
- * people ticking the same list never clash.
+ * A list being changed: reword a line, take it off, drag it to its place (or
+ * its aisle). Enter adds a line below (splitting the words at the cursor),
+ * Backspace on an empty one takes it off, Tab and Shift+Tab move it in and
+ * out, arrows move between lines. Each change is its own small request, so
+ * two people at one list never clash. What is ticked waits outside.
  */
 
 type Focus = { id: string; caret: number | "end" } | null;
@@ -25,28 +28,17 @@ function pos(i: NoteItem | undefined): number {
   return i?.position ?? 0;
 }
 
-export function ListEditor({ note, editable, autoFocusNew }: { note: Note; editable: boolean; autoFocusNew?: boolean }) {
-  const hintId = useId();
+export function ListEditor({ note, focusOn }: { note: Note; focusOn?: string | null }) {
   const all = useMemo(() => grouped(note.items), [note.items]);
   const open = all.filter((i) => !i.checked);
-  const ticked = all.filter((i) => i.checked);
   const ids = useMemo(() => new Set(all.map((i) => i.id)), [all]);
   const openTops = open.filter((i) => !i.parent_id || !ids.has(i.parent_id) || !open.some((p) => p.id === i.parent_id));
   const kidsOf = useCallback((pid: string) => open.filter((i) => i.parent_id === pid), [open]);
   const refs = useRef(new Map<string, HTMLTextAreaElement>());
-  const [focus, setFocus] = useState<Focus>(null);
-  const newRef = useRef<HTMLInputElement>(null);
-  const tickedOpen = note.list_opts.ticked_open ?? true;
-  // Kept by aisle (N2.2): thin aisle lines between groups, and a new item
-  // goes in when it's typed (Enter), so its aisle comes from its words.
+  const [focus, setFocus] = useState<Focus>(focusOn ? { id: focusOn, caret: "end" } : null);
+  const [aisleMenu, setAisleMenu] = useState<{ item: NoteItem; at: HTMLElement } | null>(null);
+  const [aisleOpen, setAisleOpen] = useState(false);
   const byAisle = keptByAisle(note);
-  const [draft, setDraft] = useState("");
-  const commitDraft = () => {
-    const text = draft.trim();
-    if (!text) return;
-    notesActions.addItem(note.id, { id: uuid(), text }, null);
-    setDraft("");
-  };
   /** An aisle line before ``i`` when its aisle differs from the item above. */
   const aisleLine = (list: NoteItem[], at: number) => {
     if (!byAisle) return null;
@@ -55,11 +47,8 @@ export function ListEditor({ note, editable, autoFocusNew }: { note: Note; edita
     const prev = list.slice(0, at).reverse().find((x) => x.aisle);
     if (prev && prev.aisle === a) return null;
     return (
-      <li key={`aisle-${a}-${list[at].id}`} className="list-none px-1 pb-0.5 pt-2 first:pt-0" data-aisle={a}>
-        <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider note-muted">
-          {aisleName(a)}
-          <span aria-hidden className="h-px flex-1 bg-[color-mix(in_srgb,var(--note-text)_14%,transparent)]" />
-        </span>
+      <li key={`aisle-${a}-${list[at].id}`} className="note-aisle list-none" data-aisle={a}>
+        {aisleName(a)}
       </li>
     );
   };
@@ -74,11 +63,6 @@ export function ListEditor({ note, editable, autoFocusNew }: { note: Note; edita
     setFocus(null);
   }, [focus, note.items]);
 
-  useEffect(() => {
-    if (autoFocusNew && editable) newRef.current?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 120, tolerance: 6 } }),
@@ -86,8 +70,6 @@ export function ListEditor({ note, editable, autoFocusNew }: { note: Note; edita
   );
 
   // ------------------------------------------------------------ edits
-  const lastGlobal = () => [...note.items].sort((a, b) => pos(a) - pos(b)).at(-1)?.id ?? null;
-
   const addAfter = (cur: NoteItem, text: string) => {
     const hasKids = !cur.parent_id && kidsOf(cur.id).length > 0;
     const parent = cur.parent_id ? cur.parent_id : hasKids ? cur.id : null;
@@ -124,12 +106,6 @@ export function ListEditor({ note, editable, autoFocusNew }: { note: Note; edita
     const prev = at > 0 ? open[at - 1] : null;
     notesActions.deleteItem(note.id, cur.id);
     if (focusPrev && prev) setFocus({ id: prev.id, caret: "end" });
-  };
-
-  const toggle = (cur: NoteItem, checked: boolean) => {
-    notesActions.patchItem(note.id, cur.id, { checked });
-    // A parent takes its own items with it.
-    if (!cur.parent_id) for (const k of note.items.filter((i) => i.parent_id === cur.id && i.checked !== checked)) notesActions.patchItem(note.id, k.id, { checked });
   };
 
   const onDragEnd = (e: DragEndEvent) => {
@@ -169,26 +145,29 @@ export function ListEditor({ note, editable, autoFocusNew }: { note: Note; edita
     }
   };
 
-  const row = (i: NoteItem, sortable: boolean) => (
+  const row = (i: NoteItem) => (
     <ItemRow
       key={i.id}
       noteId={note.id}
       item={i}
-      editable={editable}
-      sortable={sortable && editable}
       indented={!!i.parent_id && ids.has(i.parent_id)}
       inputRef={(el) => (el ? refs.current.set(i.id, el) : refs.current.delete(i.id))}
       onText={(text) => notesActions.patchItem(note.id, i.id, { text })}
-      onToggle={(c) => toggle(i, c)}
-      onRemove={() => remove(i, false)}
+      onRemove={() => takeOff(note, i)}
+      onAisle={
+        byAisle && !i.parent_id
+          ? (el) => {
+              setAisleMenu({ item: i, at: el });
+              setAisleOpen(true);
+            }
+          : undefined
+      }
       onKey={(e, el) => {
         const caret = el.selectionStart ?? 0;
         const atStart = caret === 0 && el.selectionEnd === 0;
-        const list = i.checked ? ticked : open;
-        const at = list.findIndex((x) => x.id === i.id);
+        const at = open.findIndex((x) => x.id === i.id);
         if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
           e.preventDefault();
-          if (i.checked) return;
           const before = el.value.slice(0, caret);
           const rest = el.value.slice(el.selectionEnd ?? caret);
           if (before !== i.text) notesActions.patchItem(note.id, i.id, { text: before });
@@ -197,26 +176,23 @@ export function ListEditor({ note, editable, autoFocusNew }: { note: Note; edita
           if (!el.value) {
             e.preventDefault();
             remove(i, true);
-          } else if (at > 0 && !i.checked) {
+          } else if (at > 0) {
             e.preventDefault();
-            const prev = list[at - 1];
+            const prev = open[at - 1];
             notesActions.patchItem(note.id, prev.id, { text: prev.text + el.value });
             notesActions.deleteItem(note.id, i.id);
             setFocus({ id: prev.id, caret: prev.text.length });
           }
-        } else if (e.key === "Tab" && !i.checked) {
+        } else if (e.key === "Tab") {
           e.preventDefault();
           if (e.shiftKey) outdent(i);
           else indent(i);
         } else if (e.key === "ArrowUp" && caret === 0 && at > 0) {
           e.preventDefault();
-          setFocus({ id: list[at - 1].id, caret: "end" });
-        } else if (e.key === "ArrowDown" && caret === el.value.length && at < list.length - 1) {
+          setFocus({ id: open[at - 1].id, caret: "end" });
+        } else if (e.key === "ArrowDown" && caret === el.value.length && at < open.length - 1) {
           e.preventDefault();
-          setFocus({ id: list[at + 1].id, caret: "end" });
-        } else if (e.key === "ArrowDown" && caret === el.value.length && at === list.length - 1 && !i.checked) {
-          e.preventDefault();
-          newRef.current?.focus();
+          setFocus({ id: open[at + 1].id, caret: "end" });
         }
       }}
     />
@@ -232,14 +208,14 @@ export function ListEditor({ note, editable, autoFocusNew }: { note: Note; edita
               const line = aisleLine(openTops, at);
               return [
                 line,
-                <SortableGroup key={t.id} id={t.id} enabled={editable}>
-                  {row(t, true)}
+                <SortableGroup key={t.id} id={t.id}>
+                  {row(t)}
                   {kids.length > 0 && (
                     <SortableContext items={kids.map((k) => k.id)} strategy={verticalListSortingStrategy}>
                       <ul className="flex flex-col">
                         {kids.map((k) => (
-                          <SortableGroup key={k.id} id={k.id} enabled={editable}>
-                            {row(k, true)}
+                          <SortableGroup key={k.id} id={k.id}>
+                            {row(k)}
                           </SortableGroup>
                         ))}
                       </ul>
@@ -252,84 +228,23 @@ export function ListEditor({ note, editable, autoFocusNew }: { note: Note; edita
         </SortableContext>
       </DndContext>
 
-      {editable && byAisle && (
-        <div className="flex items-center gap-2 py-1 pl-7">
-          <Plus className="h-4 w-4 shrink-0 note-muted" aria-hidden />
-          <input
-            ref={newRef}
-            aria-label="New list item"
-            aria-describedby={hintId}
-            placeholder="List item"
-            value={draft}
-            enterKeyHint="done"
-            className="h-8 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[var(--note-muted)]"
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commitDraft}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                commitDraft();
-              } else if (e.key === "ArrowUp" && open.length && !draft) {
-                e.preventDefault();
-                setFocus({ id: open[open.length - 1].id, caret: "end" });
-              }
-            }}
-          />
-          <span id={hintId} className="sr-only">Press Enter to add it to its aisle</span>
-        </div>
-      )}
-      {editable && !byAisle && (
-        <div className="flex items-center gap-2 py-1 pl-7">
-          <Plus className="h-4 w-4 shrink-0 note-muted" aria-hidden />
-          <input
-            ref={newRef}
-            aria-label="New list item"
-            placeholder="List item"
-            className="h-8 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[var(--note-muted)]"
-            onChange={(e) => {
-              const text = e.target.value;
-              if (!text) return;
-              e.target.value = "";
-              const id = notesActions.addItem(note.id, { id: uuid(), text }, lastGlobal());
-              setFocus({ id, caret: "end" });
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowUp" && open.length) {
-                e.preventDefault();
-                setFocus({ id: open[open.length - 1].id, caret: "end" });
-              }
-            }}
-          />
-        </div>
-      )}
-
-      {ticked.length > 0 && (
-        <div className="mt-2 border-t border-[color-mix(in_srgb,var(--note-text)_14%,transparent)] pt-1">
-          <button
-            type="button"
-            aria-expanded={tickedOpen}
-            onClick={() => editable && notesActions.patch(note.id, { list_opts: { ...note.list_opts, ticked_open: !tickedOpen } })}
-            className="flex h-9 items-center gap-1.5 rounded-md px-1 text-sm note-muted note-hover"
-          >
-            <ChevronDown className={cn("h-4 w-4 transition", !tickedOpen && "-rotate-90")} />
-            {ticked.length === 1 ? "1 ticked item" : `${ticked.length} ticked items`}
-          </button>
-          {tickedOpen && (
-            <ul aria-label="Ticked items" className="flex flex-col">
-              {ticked.flatMap((i, at) => [aisleLine(ticked, at), <li key={i.id}>{row(i, false)}</li>])}
-            </ul>
-          )}
-        </div>
-      )}
+      <Menu
+        open={aisleOpen}
+        onClose={() => setAisleOpen(false)}
+        anchor={aisleMenu?.at ?? null}
+        placement="bottom-end"
+        label={aisleMenu ? `The aisle for ${aisleMenu.item.text}` : "Aisle"}
+        items={aisleMenu ? aislesOf(note).map((x) => ({ label: x.name, checked: aisleFor(aisleMenu.item) === x.key, onSelect: () => toAisle(note, aisleMenu.item, x.key) })) : []}
+      />
     </div>
   );
 }
 
-function SortableGroup({ id, enabled, children }: { id: string; enabled: boolean; children: React.ReactNode }) {
-  const { setNodeRef, transform, transition, isDragging, attributes, listeners } = useSortable({ id, disabled: !enabled });
+function SortableGroup({ id, children }: { id: string; children: React.ReactNode }) {
+  const { setNodeRef, transform, transition, isDragging, attributes, listeners } = useSortable({ id });
   const style: CSSProperties = { transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 5 : undefined, opacity: isDragging ? 0.85 : undefined };
   return (
-    <HandleContext.Provider value={enabled ? { attributes, listeners } : null}>
+    <HandleContext.Provider value={{ attributes, listeners }}>
       <li ref={setNodeRef} style={style} className="list-none">
         {children}
       </li>
@@ -342,24 +257,20 @@ const HandleContext = createContext<{ attributes: object; listeners: object | un
 function ItemRow({
   noteId,
   item,
-  editable,
-  sortable,
   indented,
   inputRef,
   onText,
-  onToggle,
   onRemove,
+  onAisle,
   onKey,
 }: {
   noteId: string;
   item: NoteItem;
-  editable: boolean;
-  sortable: boolean;
   indented: boolean;
   inputRef: (el: HTMLTextAreaElement | null) => void;
   onText: (t: string) => void;
-  onToggle: (checked: boolean) => void;
   onRemove: () => void;
+  onAisle?: (at: HTMLElement) => void;
   onKey: (e: React.KeyboardEvent<HTMLTextAreaElement>, el: HTMLTextAreaElement) => void;
 }) {
   const handle = useContext(HandleContext);
@@ -411,68 +322,34 @@ function ItemRow({
 
   const label = item.text.trim() || "Empty item";
   return (
-    <div className={cn("group/item flex items-start gap-1 rounded-md py-0.5", indented && "pl-7")}>
-      {sortable && handle ? (
-        <button
-          type="button"
-          aria-label={`Move ${label}`}
-          className="mt-1 flex h-7 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded note-muted opacity-40 hover:opacity-100 focus-visible:opacity-100 md:opacity-0 md:group-hover/item:opacity-100"
-          {...(handle.attributes as object)}
-          {...(handle.listeners as object)}
-        >
-          <GripVertical className="h-4 w-4" />
-        </button>
-      ) : (
-        <span className="w-5 shrink-0" />
-      )}
-      <input
-        type="checkbox"
-        checked={item.checked}
-        disabled={!editable}
-        onChange={(e) => onToggle(e.target.checked)}
-        aria-label={item.checked ? `Untick ${label}` : `Tick ${label}`}
-        className="note-check mt-[7px] shrink-0"
+    <div className={cn("note-edit", indented && "pl-7")}>
+      <button type="button" aria-label={`Move ${label}`} className="ui-ib h-11 w-8 cursor-grab touch-none" {...(handle?.attributes as object)} {...(handle?.listeners as object)}>
+        <GripVertical className="h-[18px] w-[18px]" />
+      </button>
+      <textarea
+        ref={(t) => {
+          el.current = t;
+          inputRef(t);
+        }}
+        rows={1}
+        value={text}
+        aria-label="List item"
+        onFocus={() => (focused.current = true)}
+        onBlur={() => {
+          focused.current = false;
+          flushNow();
+        }}
+        onChange={(e) => {
+          setText(e.target.value.replace(/\n/g, " "));
+          save(e.target.value.replace(/\n/g, " "));
+        }}
+        onKeyDown={(e) => {
+          if (["Enter", "Backspace", "Tab"].includes(e.key)) flushNow();
+          onKey(e, e.currentTarget);
+        }}
       />
-      {editable ? (
-        <textarea
-          ref={(t) => {
-            el.current = t;
-            inputRef(t);
-          }}
-          rows={1}
-          value={text}
-          aria-label="List item"
-          onFocus={() => (focused.current = true)}
-          onBlur={() => {
-            focused.current = false;
-            flushNow();
-          }}
-          onChange={(e) => {
-            setText(e.target.value.replace(/\n/g, " "));
-            save(e.target.value.replace(/\n/g, " "));
-          }}
-          onKeyDown={(e) => {
-            if (["Enter", "Backspace", "Tab"].includes(e.key)) flushNow();
-            onKey(e, e.currentTarget);
-          }}
-          className={cn(
-            "min-h-8 min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-1 text-[15px] leading-6 outline-none",
-            item.checked && "note-muted line-through",
-          )}
-        />
-      ) : (
-        <span className={cn("min-w-0 flex-1 whitespace-pre-wrap break-words py-1 text-[15px] leading-6", item.checked && "note-muted line-through")}>{item.text}</span>
-      )}
-      {editable && (
-        <button
-          type="button"
-          aria-label={`Remove ${label}`}
-          onClick={onRemove}
-          className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full note-muted note-hover opacity-60 hover:opacity-100 focus-visible:opacity-100 md:opacity-0 md:group-hover/item:opacity-100"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      )}
+      {onAisle && <IconButton label={`The aisle for ${label}`} icon={Store} tooltip={false} className="h-11 w-11 rounded-full" onClick={(e) => onAisle(e.currentTarget)} />}
+      <IconButton label={`Take ${label} off`} icon={X} tooltip={false} className="h-11 w-11 rounded-full" onClick={onRemove} />
     </div>
   );
 }

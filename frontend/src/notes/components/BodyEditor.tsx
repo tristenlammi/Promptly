@@ -1,6 +1,6 @@
 import { Extension } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
-import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Placeholder } from "@tiptap/extensions";
 import { Bold, Heading1, Heading2, Italic, Link2, RemoveFormatting, Underline } from "lucide-react";
@@ -12,13 +12,14 @@ import { WikiLinkExtension, type WikiTarget } from "@/components/files/documents
 import { cn } from "@/utils/cn";
 
 import { mergeDocs } from "../merge";
-import { blockId, docText, type DocNode } from "../types";
+import { docText, type DocNode } from "../types";
+import { giveIds, TICKED_NOW, TickBlock } from "./tickNode";
 
 /**
  * A note's body: TipTap with the small schema the server keeps
- * (paragraphs, H1/H2, bold, italic, underline, links). Every paragraph and
- * heading carries a short stable id, which is what lets two people's edits
- * be merged block by block.
+ * (paragraphs, H1/H2, bold, italic, underline, links) and lines to tick
+ * (``mixed.ts`` puts their words in and takes them out). Every line carries
+ * a stable id, which is what lets two people's edits be merged line by line.
  */
 
 const BlockIds = Extension.create({
@@ -38,27 +39,7 @@ const BlockIds = Extension.create({
       },
     ];
   },
-  addProseMirrorPlugins() {
-    return [
-      new Plugin({
-        appendTransaction: (trs, _old, state) => {
-          if (!trs.some((t) => t.docChanged)) return null;
-          const seen = new Set<string>();
-          let tr = state.tr;
-          let changed = false;
-          state.doc.forEach((node, pos) => {
-            if (node.type.name !== "paragraph" && node.type.name !== "heading") return;
-            const id = node.attrs.id as string | null;
-            if (!id || seen.has(id)) {
-              tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, id: blockId() });
-              changed = true;
-            } else seen.add(id);
-          });
-          return changed ? tr.setMeta("addToHistory", false) : null;
-        },
-      }),
-    ];
-  },
+  addProseMirrorPlugins: () => [giveIds()],
 });
 
 /** Escape presses the body editor didn't use itself. ProseMirror calls
@@ -115,8 +96,8 @@ function norm(doc: DocNode | null | undefined): string {
     return docText({ type: "doc", content: [n] });
   };
   const blocks = (doc?.content ?? [])
-    .map((b) => [b.type, b.type === "heading" ? b.attrs?.level : 0, (b.content ?? []).map(inline)])
-    .filter((b, i, all) => !(i === all.length - 1 && (b[2] as unknown[]).length === 0));
+    .map((b) => [b.type, b.type === "heading" ? b.attrs?.level : b.type === "tick" ? `${String(b.attrs?.id)}:${!!b.attrs?.checked}` : 0, (b.content ?? []).map(inline)])
+    .filter((b, i, all) => !(i === all.length - 1 && b[0] !== "tick" && (b[2] as unknown[]).length === 0));
   return JSON.stringify(blocks.length ? blocks : null);
 }
 
@@ -146,13 +127,14 @@ export const BodyEditor = forwardRef<
   {
     value: DocNode | null | undefined;
     /** ``base``: the body this edit started from (for merging with
-     *  someone else's change that arrived meanwhile). */
-    onChange: (doc: DocNode | null, base: DocNode | null) => void;
+     *  someone else's change that arrived meanwhile). ``now``: something was
+     *  ticked, so save it at once. */
+    onChange: (doc: DocNode | null, base: DocNode | null, now?: boolean) => void;
     editable?: boolean;
     placeholder?: string;
     autoFocus?: boolean;
-    /** Show the formatting bar while the body has focus. */
-    toolbar?: "focus" | "never";
+    /** The editor, once it's there (for the bar with bold and headings). */
+    onEditor?: (editor: Editor | null) => void;
     className?: string;
     label?: string;
     /** Who made a change that arrives while you're typing (for the line a
@@ -161,7 +143,7 @@ export const BodyEditor = forwardRef<
     /** This note's id: it isn't offered when linking with ``[[``. */
     noteId?: string;
   }
->(function BodyEditor({ value, onChange, editable = true, placeholder = "Note", autoFocus, toolbar = "focus", className, label = "Note text", theirName, noteId }, ref) {
+>(function BodyEditor({ value, onChange, editable = true, placeholder = "Note", autoFocus, onEditor, className, label = "Note text", theirName, noteId }, ref) {
   const navigate = useNavigate();
   // ``[[`` (or ``@`` after a space) links anything you can open — another
   // note, a task, an event, a file, a person — as an in-app ``/link/…``
@@ -199,7 +181,6 @@ export const BodyEditor = forwardRef<
   const lastIn = useRef<string>(norm(value));
   const base = useRef<DocNode | null>(value ?? null);
   const dirty = useRef(false);
-  const [focused, setFocused] = useState(false);
   const remember = (n: string) => {
     sent.current.push(n);
     if (sent.current.length > 200) sent.current.shift();
@@ -221,6 +202,7 @@ export const BodyEditor = forwardRef<
         link: { openOnClick: false, autolink: true, protocols: ["https", "http", "mailto"], HTMLAttributes: { rel: "noopener noreferrer", target: "_blank" } },
       }),
       Placeholder.configure({ placeholder }),
+      TickBlock,
       BlockIds,
       wiki,
       PassEscape,
@@ -229,14 +211,14 @@ export const BodyEditor = forwardRef<
     editable,
     autofocus: autoFocus ? "end" : false,
     editorProps: { attributes: { "aria-label": label, role: "textbox", "aria-multiline": "true" } },
-    onUpdate: ({ editor: ed }) => {
+    onUpdate: ({ editor: ed, transaction }) => {
       const json = ed.getJSON() as DocNode;
       const empty = ed.isEmpty;
       const out = empty ? null : json;
       lastOut.current = norm(out);
       remember(lastOut.current);
       dirty.current = true;
-      onChangeRef.current(out, base.current);
+      onChangeRef.current(out, base.current, !!transaction.getMeta(TICKED_NOW));
     },
   });
 
@@ -289,6 +271,12 @@ export const BodyEditor = forwardRef<
   useEffect(() => {
     editor?.setEditable(editable);
   }, [editor, editable]);
+  const tellEditor = useRef(onEditor);
+  tellEditor.current = onEditor;
+  useEffect(() => {
+    tellEditor.current?.(editor);
+    return () => tellEditor.current?.(null);
+  }, [editor]);
 
   useImperativeHandle(ref, () => ({
     focus: (where = "end") => editor?.commands.focus(where),
@@ -324,25 +312,24 @@ export const BodyEditor = forwardRef<
         e.preventDefault();
         navigate(href);
       }}
-      onFocus={() => setFocused(true)}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
-      }}
     >
       <EditorContent editor={editor} />
-      {/* Always there while the note can be edited (quieter until the text
-          has focus), so nothing under it moves when focus comes and goes. */}
-      {editable && toolbar === "focus" && editor && <FormatBar editor={editor} quiet={!focused} />}
     </div>
   );
 });
 
-function FormatBar({ editor, quiet = false }: { editor: Editor; quiet?: boolean }) {
-  const btn = (active: boolean) =>
-    cn("flex h-8 w-8 items-center justify-center rounded-md note-hover", active && "bg-[var(--note-hover)] ring-1 ring-[color-mix(in_srgb,currentColor_25%,transparent)]");
-  const keep = (e: React.MouseEvent) => {
-    if (!(e.target as HTMLElement).closest("input")) e.preventDefault(); // keep the editor's focus
-  };
+const MARKS = [
+  { name: "Heading 1", icon: Heading1, on: (e: Editor) => e.isActive("heading", { level: 1 }), run: (e: Editor) => e.chain().focus().toggleHeading({ level: 1 }).run() },
+  { name: "Heading 2", icon: Heading2, on: (e: Editor) => e.isActive("heading", { level: 2 }), run: (e: Editor) => e.chain().focus().toggleHeading({ level: 2 }).run() },
+  { name: "Bold", icon: Bold, on: (e: Editor) => e.isActive("bold"), run: (e: Editor) => e.chain().focus().toggleBold().run() },
+  { name: "Italic", icon: Italic, on: (e: Editor) => e.isActive("italic"), run: (e: Editor) => e.chain().focus().toggleItalic().run() },
+  { name: "Underline", icon: Underline, on: (e: Editor) => e.isActive("underline"), run: (e: Editor) => e.chain().focus().toggleUnderline().run() },
+];
+
+/** Bold, headings, a link: for the words that are picked. */
+export function FormatBar({ editor }: { editor: Editor }) {
+  const active = useEditorState({ editor, selector: ({ editor: e }) => ({ marks: MARKS.map((m) => m.on(e)), link: e.isActive("link") }) });
+  const btn = (on: boolean) => cn("ui-ib h-11 w-11 shrink-0", on && "bg-[var(--hover-strong)] text-[var(--note-text)]");
   const [linking, setLinking] = useState<string | null>(null);
   const applyLink = (url: string) => {
     const href = url.trim();
@@ -354,7 +341,7 @@ function FormatBar({ editor, quiet = false }: { editor: Editor; quiet?: boolean 
   if (linking !== null) {
     return (
       <form
-        className="mt-2 flex items-center gap-1.5"
+        className="flex min-w-0 flex-1 items-center gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
           applyLink(linking);
@@ -374,36 +361,26 @@ function FormatBar({ editor, quiet = false }: { editor: Editor; quiet?: boolean 
           }}
           placeholder="Paste or type a link"
           aria-label="Link address"
-          className="h-8 min-w-0 flex-1 rounded-md border border-[color-mix(in_srgb,var(--note-text)_25%,transparent)] bg-transparent px-2 text-sm outline-none focus:border-[var(--highlight)]"
+          className="h-11 min-w-0 flex-1 rounded-full border border-[var(--border)] bg-transparent px-4 text-base outline-none focus:border-[var(--highlight)]"
         />
-        <button type="submit" className="h-8 rounded-md px-3 text-sm font-medium note-hover">
+        <button type="submit" className="note-text-btn">
           {linking.trim() ? "Add link" : "Remove link"}
         </button>
       </form>
     );
   }
   return (
-    <div role="toolbar" aria-label="Formatting" className={cn("mt-2 flex flex-wrap items-center gap-0.5 note-muted transition-opacity", quiet && "opacity-60")} onMouseDown={keep}>
-      <button type="button" aria-label="Heading 1" aria-pressed={editor.isActive("heading", { level: 1 })} className={btn(editor.isActive("heading", { level: 1 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}>
-        <Heading1 className="h-4 w-4" />
+    <div role="toolbar" aria-label="Formatting" className="flex min-w-0 items-center overflow-x-auto" onMouseDown={(e) => e.preventDefault() /* the words stay picked */}>
+      {MARKS.map((m, i) => (
+        <button key={m.name} type="button" aria-label={m.name} title={m.name} aria-pressed={active.marks[i]} className={btn(active.marks[i])} onClick={() => m.run(editor)}>
+          <m.icon className="h-[18px] w-[18px]" />
+        </button>
+      ))}
+      <button type="button" aria-label="Link" title="Link" aria-pressed={active.link} className={btn(active.link)} onClick={() => setLinking((editor.getAttributes("link").href as string | undefined) ?? "")}>
+        <Link2 className="h-[18px] w-[18px]" />
       </button>
-      <button type="button" aria-label="Heading 2" aria-pressed={editor.isActive("heading", { level: 2 })} className={btn(editor.isActive("heading", { level: 2 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>
-        <Heading2 className="h-4 w-4" />
-      </button>
-      <button type="button" aria-label="Bold" aria-pressed={editor.isActive("bold")} className={btn(editor.isActive("bold"))} onClick={() => editor.chain().focus().toggleBold().run()}>
-        <Bold className="h-4 w-4" />
-      </button>
-      <button type="button" aria-label="Italic" aria-pressed={editor.isActive("italic")} className={btn(editor.isActive("italic"))} onClick={() => editor.chain().focus().toggleItalic().run()}>
-        <Italic className="h-4 w-4" />
-      </button>
-      <button type="button" aria-label="Underline" aria-pressed={editor.isActive("underline")} className={btn(editor.isActive("underline"))} onClick={() => editor.chain().focus().toggleUnderline().run()}>
-        <Underline className="h-4 w-4" />
-      </button>
-      <button type="button" aria-label="Link" aria-pressed={editor.isActive("link")} className={btn(editor.isActive("link"))} onClick={() => setLinking((editor.getAttributes("link").href as string | undefined) ?? "")}>
-        <Link2 className="h-4 w-4" />
-      </button>
-      <button type="button" aria-label="Clear formatting" className={btn(false)} onClick={() => editor.chain().focus().unsetAllMarks().setParagraph().run()}>
-        <RemoveFormatting className="h-4 w-4" />
+      <button type="button" aria-label="Clear formatting" title="Clear formatting" className={btn(false)} onClick={() => editor.chain().focus().unsetAllMarks().setParagraph().run()}>
+        <RemoveFormatting className="h-[18px] w-[18px]" />
       </button>
     </div>
   );

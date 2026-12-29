@@ -167,6 +167,8 @@ html.dark .note-c[data-color]:not([data-color="default"]) { --note-bg: color-mix
 .note-drawer[data-over] { transform: translateY(-10px); box-shadow: 0 0 0 2px var(--highlight), 0 -6px 14px -8px rgba(26, 26, 25, 0.2); }
 
 /* ---- What a note says --------------------------------------------------- */
+.note-founds { margin-top: 26px; padding-top: 10px; border-top: 1px solid var(--border); }
+.note-found[data-ok] > svg { color: var(--success-ink); animation: note-pop 0.3s var(--ease-spring); }
 .note-found { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 0; }
 .note-found > svg { flex: none; color: var(--note-muted); }
 .note-text-btn { flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; font-size: 14px; font-weight: 600; }
@@ -176,19 +178,70 @@ html.dark .note-c[data-color]:not([data-color="default"]) { --note-bg: color-mix
 }
 
 /* ---- An open note ------------------------------------------------------- */
-.note-sheet { display: flex; flex-direction: column; min-height: 0; }
+.note-shade { position: fixed; inset: 0; background: rgba(20, 17, 14, 0.38); cursor: default; }
+.note-sheet { position: fixed; inset: 0; overflow: hidden; outline: none; }
+.note-sheet-in-box { display: flex; flex-direction: column; width: 100%; height: 100%; padding-top: var(--safe-t, env(safe-area-inset-top, 0px)); }
+.note-sheet-top { display: flex; flex: none; align-items: center; gap: 2px; padding: 8px; }
+.note-sheet-top .note-pill { margin-right: 4px; }
+.note-page { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 22px 24px; overscroll-behavior: contain; }
+.note-here { display: flex; align-items: center; gap: 6px; min-width: 0; padding-left: 4px; font-size: 14px; white-space: nowrap; color: var(--note-muted); animation: motion-fade-in var(--motion-slow) ease-out; }
+.note-here > span { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--success-fill); }
+.note-here > b { font-weight: 600; color: var(--note-text); }
+.note-strip { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 14px 6px; padding: 8px 14px; border-radius: 14px; background: color-mix(in srgb, var(--note-text) 8%, transparent); font-size: 14px; }
+.note-stay { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 10px 0 22px; border-top: 1px solid var(--border); font-size: 14px; color: var(--note-muted); }
+.note-stay .note-text-btn { display: inline-flex; align-items: center; gap: 8px; color: var(--note-text); }
+.note-tools { display: flex; flex: none; align-items: center; padding: 2px 10px calc(10px + var(--safe-b, env(safe-area-inset-bottom, 0px))); }
+.note-colours { display: flex; flex: none; gap: 2px; padding: 6px 14px; overflow-x: auto; scrollbar-width: none; animation: motion-rise-in var(--motion-base) var(--ease-out); }
+.note-colours > button { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: none; }
+.note-colours > button::before { content: ""; width: 30px; height: 30px; border-radius: 50%; background: var(--note-bg); box-shadow: inset 0 0 0 1.5px var(--border); transition: transform var(--motion-fast); }
+.note-colours > button[aria-checked="true"]::before { box-shadow: inset 0 0 0 2.5px var(--text-muted); }
+.note-colours > button:active::before { transform: scale(0.9); }
+.note-colours > button:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
+.note-inkpot { width: 22px; height: 22px; border: 2px solid var(--note-muted); border-radius: 50%; background: color-mix(in srgb, var(--note-tint) 70%, var(--card)); }
+@media (min-width: 768px) {
+  .note-sheet { inset: 8vh auto auto 50%; width: min(660px, calc(100vw - 48px)); height: 84vh; margin-left: calc(min(660px, 100vw - 48px) / -2); border-radius: var(--r-dlg); box-shadow: var(--shadow-lg); }
+  .note-page { padding: 4px 32px 24px; }
+  .note-stay { padding-left: 32px; }
+  .note-tools { padding: 2px 20px 12px; }
+  .note-colours { padding: 6px 22px; }
+  .note-strip { margin: 0 24px 6px; }
+}
 .note-sheet-title { width: 100%; resize: none; overflow: hidden; background: transparent; outline: none; font-size: 27px; font-weight: 700; line-height: 1.22; letter-spacing: -0.02em; }
 .note-sheet-title::placeholder { color: var(--note-muted); opacity: 0.8; }
 @media (min-width: 768px) {
   .note-sheet-title { font-size: 30px; }
 }
-.note-add { display: flex; align-items: center; margin: 8px 14px; padding: 3px; border: 1px solid var(--border); border-radius: 26px; background: color-mix(in srgb, var(--card) 72%, transparent); }
+.note-add { display: flex; align-items: center; margin: 8px 14px 10px; padding: 3px; border: 1px solid var(--border); border-radius: 26px; background: color-mix(in srgb, var(--card) 72%, transparent); }
 .note-add:focus-within { border-color: var(--highlight); }
 .note-add input { flex: 1; min-width: 0; height: 44px; padding: 0 8px 0 16px; border: 0; outline: 0; background: none; font-size: 17px; color: var(--note-text, var(--text)); }
 .note-add input::placeholder { color: var(--note-muted, var(--text-muted)); opacity: 1; }
 
+@media (min-width: 768px) {
+  .note-add { margin: 8px 24px 12px; }
+}
+/* What is often bought: one tap, and sideways for the rest. */
+.note-often { display: flex; gap: 8px; padding: 8px 14px 2px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 28px), transparent); }
+@media (min-width: 768px) {
+  .note-often { padding: 8px 24px 2px; }
+}
+
+/* A list, being used and being changed. */
+.note-aisle { min-height: 0; overflow: hidden; padding: 18px 8px 2px; font-size: 14px; font-weight: 600; color: var(--note-muted); }
+section:first-child > .note-line > .note-aisle, .note-aisle:first-child:is(li) { padding-top: 4px; }
+.note-page .note-line, .note-basket { margin: 0 -8px; }
+.note-page .note-basket .note-line { margin: 0; }
+.note-basket { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--border); }
+.note-edit { display: flex; align-items: center; gap: 2px; min-height: 50px; margin: 0 -8px; }
+.note-edit textarea { flex: 1; min-width: 0; min-height: 44px; padding: 10px 6px; resize: none; overflow: hidden; border-bottom: 1px solid var(--border); background: transparent; font-size: 17px; line-height: 24px; outline: none; }
+.note-edit textarea:focus { border-bottom-color: var(--note-muted); }
+.note-edit .ui-ib svg { width: 18px; height: 18px; }
+.note-all-done { padding: 44px 20px 24px; text-align: center; animation: motion-rise-in var(--motion-slow) var(--ease-out); }
+.note-all-done .ui-tick { display: inline-grid; margin: 0 auto 14px; }
+.note-all-done h2 { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+.note-all-done p { margin-top: 4px; font-size: 16px; color: var(--note-muted, var(--text-muted)); }
+
 /* The text of a note. */
-.note-body .ProseMirror { outline: none; min-height: 1.6em; white-space: pre-wrap; word-break: break-word; font-size: 17px; line-height: 1.6; }
+.note-body .ProseMirror { outline: none; min-height: 1.6em; white-space: pre-wrap; word-break: break-word; font-size: 17.5px; line-height: 1.6; }
 .note-body .ProseMirror p { margin: 0 0 0.45em; }
 .note-body .ProseMirror h1 { font-size: 1.35rem; font-weight: 600; margin: 0.6em 0 0.2em; line-height: 1.3; }
 .note-body .ProseMirror h2 { font-size: 1.15rem; font-weight: 600; margin: 0.5em 0 0.15em; line-height: 1.3; }
@@ -208,7 +261,16 @@ html.dark .note-c[data-color]:not([data-color="default"]) { --note-bg: color-mix
 .note-tick[data-done] .note-tick-words > * { background-size: 100% 1.5px; color: var(--note-muted); }
 
 /* ---- In the shop -------------------------------------------------------- */
-.note-shop { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: color-mix(in srgb, var(--note-tint, #7fc0b0) 16%, var(--bg)); color: var(--text); }
+.note-shop { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; outline: none; background: color-mix(in srgb, var(--note-tint, #7fc0b0) 16%, var(--bg)); color: var(--text); }
+.note-shop-top { display: flex; flex: none; align-items: center; gap: 8px; padding: calc(8px + var(--safe-t, env(safe-area-inset-top, 0px))) 14px 8px 8px; }
+.note-shop-foot { display: flex; flex: none; align-items: center; gap: 8px; width: 100%; max-width: 640px; margin: 0 auto; padding: 10px 16px calc(16px + var(--safe-b, env(safe-area-inset-bottom, 0px))); }
+.note-add.note-shop-foot { width: calc(100% - 32px); max-width: 608px; margin-bottom: calc(16px + var(--safe-b, env(safe-area-inset-bottom, 0px))); padding: 5px; }
+.note-shop-plus.ui-ib { width: 56px; height: 56px; border: 1px solid var(--border); border-radius: 50%; background: var(--card); color: var(--text); }
+.note-shop-plus.ui-ib svg { width: 24px; height: 24px; }
+.note-shop-next { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; height: 56px; padding: 0 20px; border: 1px solid var(--border); border-radius: 28px; background: var(--card); font-size: 16px; font-weight: 600; animation: motion-fade-in var(--motion-base) ease-out; transition: transform var(--motion-fast); }
+.note-shop-next.is-end { justify-content: center; border-color: transparent; background: var(--accent); color: var(--on-accent); }
+.note-shop-next:active { transform: scale(0.98); }
+.note-shop-next:focus-visible, .note-shop-seg button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 28px; }
 .note-shop-seg { display: flex; flex: 1; gap: 5px; min-width: 0; }
 .note-shop-seg button { display: flex; align-items: center; min-width: 14px; height: 44px; }
 .note-shop-seg i { display: block; width: 100%; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 14%, transparent); overflow: hidden; transition: height var(--motion-base); }
@@ -216,6 +278,8 @@ html.dark .note-c[data-color]:not([data-color="default"]) { --note-bg: color-mix
 .note-shop-seg i::after { content: ""; display: block; width: var(--done, 0%); height: 100%; border-radius: inherit; background: var(--text); transition: width 0.3s var(--ease-out); }
 .note-shop-lane { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 640px; margin: 0 auto; padding: 14px 22px 20px; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; }
 .note-shop-lane > div { margin-top: auto; }
+.note-shop-lane > .note-all-done { margin-top: 18vh; }
+.note-shop-lane .note-all-done h1 { margin-bottom: 0; }
 .note-shop-lane h1 { margin-bottom: 12px; font-size: 34px; font-weight: 700; line-height: 1.12; letter-spacing: -0.025em; }
 @media (min-width: 860px) {
   .note-shop-lane > div { margin-top: 6vh; }

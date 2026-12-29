@@ -3,7 +3,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import { ArrowLeft, CheckCheck, Flag, GripVertical, Inbox, ListPlus, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { confirm } from "@/components/shared/ConfirmDialog";
 import type { ItemViewProps } from "@/items/types";
@@ -197,6 +197,7 @@ function ListPanel({
   onToggle: (t: Task) => void;
   onEdit: (l: TaskList) => void;
 }) {
+  const navigate = useNavigate();
   const data = item.data;
   const openTasks = useMemo(() => data.tasks.filter((t) => t.list_id === list.id && !t.done).sort(orderKey), [data.tasks, list.id]);
   const doneTasks = useMemo(() => data.tasks.filter((t) => t.list_id === list.id && t.done).sort((a, b) => (b.done_at ?? "").localeCompare(a.done_at ?? "")), [data.tasks, list.id]);
@@ -251,7 +252,7 @@ function ListPanel({
           </DragOverlay>
         </DndContext>
       ) : (
-        <EmptyState icon={CheckCheck} title={doneTasks.length ? "All done here" : "Nothing in this list"} text={list.id === "shopping" ? "Add what you need — “Milk”, “Bread #shopping”." : "Add a task to get started."} />
+        <EmptyState icon={CheckCheck} title={doneTasks.length ? "All done here" : "Nothing in this list"} text={list.id === "shopping" ? "Things to buy are on your shopping list in Notes. What you add here goes there." : "Add a task to get started."} action={list.id === "shopping" ? <ItemButton onClick={() => navigate("/notes/shopping")}>Open the shopping list</ItemButton> : undefined} />
       )}
       {doneTasks.length > 0 && (
         <Fold

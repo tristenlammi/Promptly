@@ -18,7 +18,7 @@ function sem(n: DocNode | null | undefined): unknown {
   if (!n) return null;
   return [
     n.type,
-    n.type === "heading" ? n.attrs?.level ?? 2 : n.type === "tick" ? n.attrs?.id ?? 0 : 0,
+    n.type === "heading" ? n.attrs?.level ?? 2 : n.type === "tick" ? [n.attrs?.id ?? 0, !!n.attrs?.checked] : 0,
     n.type === "text" ? n.text ?? "" : null,
     (n.marks ?? []).map((m) => (m.type === "link" ? `link:${String(m.attrs?.href ?? "")}` : m.type)).sort(),
     (n.content ?? []).map(sem),
@@ -34,6 +34,14 @@ function idOf(b: DocNode): string | undefined {
 /** Give every block an id (old notes, imports, plain-text writes). */
 function withIds(doc: DocNode | null): DocNode[] {
   return (doc?.content ?? []).map((b) => (idOf(b) ? b : { ...b, attrs: { ...(b.attrs ?? {}), id: blockId() } }));
+}
+
+/** A line to tick, changed on both sides: its words and its tick are each
+ *  taken from whoever changed them (mine, when both did). */
+function mergeTick(b: DocNode, t: DocNode, m: DocNode): DocNode {
+  const text = JSON.stringify(sem({ ...m, attrs: {} })) === JSON.stringify(sem({ ...b, attrs: {} })) ? t : m;
+  const mark = !!m.attrs?.checked === !!b.attrs?.checked ? t : m;
+  return { ...text, attrs: { ...t.attrs, checked: !!mark.attrs?.checked } };
 }
 
 export function mergeDocs(base: DocNode | null, theirs: DocNode | null, mine: DocNode | null, theirName: string): DocNode | null {
@@ -57,6 +65,7 @@ export function mergeDocs(base: DocNode | null, theirs: DocNode | null, mine: Do
     }
     if (same(m, t) || (b && same(m, b))) out.push(t);
     else if (b && same(t, b)) out.push(m);
+    else if (b && t.type === "tick" && m.type === "tick") out.push(mergeTick(b, t, m));
     else {
       out.push(t);
       out.push({ type: "paragraph", attrs: { id: blockId() }, content: [{ type: "text", text: `${theirName} changed this while you were editing — your version is below.`, marks: [{ type: "italic" }] }] });

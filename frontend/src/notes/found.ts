@@ -8,14 +8,14 @@
 import { findAddresses } from "@/lib/addresses";
 import { cleanTitle, MONTH_WORDS, parseSpan, parseWhen, WD_WORDS } from "@/lib/quickdate";
 
-import { bodyLines, docText, type LookResult, type Note } from "./types";
+import { bodyLines, docText, type LookResult, type Note, type ProposedTask } from "./types";
 
 export type Found = { key: string } & (
   | { kind: "event"; title: string; date: string; start: string | null; end: string | null; place: string }
   | { kind: "contact"; name: string; phone: string; email: string }
   | { kind: "place"; name: string; address: string }
   | { kind: "recipe" }
-  | { kind: "tasks"; count: number }
+  | { kind: "tasks"; tasks: ProposedTask[] }
 );
 
 const words = (list: [string, number][], from: number) => list.map((w) => w[0]).filter((w) => w.length >= from).join("|");
@@ -51,8 +51,10 @@ function nameIn(line: string, without: string[], title: string): string {
     .replace(/\b(?:call|ring|phone|tel|telephone|mobile|mob|cell|number|no|contact|email|e-mail|address|at|on|is|or|lives|new)\b[.:]*/gi, " ")
     .replace(/[():;|–—]+/g, " ")
     .replace(/\s+/g, " ")
-    .replace(/^[\s,.'’-]+|[\s,.'’-]+$/g, "");
-  if (s.length < 2 || s.split(" ").length > 6 || !/[a-z]/i.test(s)) s = title.trim();
+    .split(/\s*[,.](?:\s+|$)/)
+    .map((x) => x.replace(/^[\s'’-]+|[\s'’-]+$/g, ""))
+    .find((x) => x.length > 1 && /[a-z]/i.test(x)) ?? "";
+  if (s.length < 2 || s.split(" ").length > 5 || !/[a-z]/i.test(s)) s = title.trim();
   return cap(s.slice(0, 80));
 }
 
@@ -62,6 +64,18 @@ function linesOf(n: Note): string[] {
   if (n.kind === "list") out.push(...n.items.filter((i) => !i.checked).map((i) => i.text));
   else for (const l of bodyLines(n.body_doc, n.items)) out.push(...(l.item ? (l.item.checked ? [] : [l.item.text]) : docText({ type: "doc", content: [l.block] }).split("\n")));
   return out.map((l) => l.trim()).filter(Boolean);
+}
+
+/** "Call the vet on Thursday at 3pm" → what to do, and when. */
+function taskOf(line: string, base: string): ProposedTask {
+  const w = parseWhen(line, base);
+  const title = w.due ? cleanTitle(w.rest) : line;
+  return title.length < 3 ? { title: line, due: null, time: null } : { title: cap(title), due: w.due, time: w.time };
+}
+
+/** Every line that could be a thing to do, for "Make tasks" from the menu. */
+export function taskLines(n: Note, now = new Date()): ProposedTask[] {
+  return linesOf(n).slice(0, 50).map((l) => taskOf(l, local(now)));
 }
 
 export function isRecipe(n: Note, lines = linesOf(n)): boolean {
@@ -110,7 +124,9 @@ export function findIn(n: Note, now = new Date()): Found[] {
       }
     }
 
-    for (const address of places) add({ key: keyOf("place", address), kind: "place", name: nameIn(line, [address], first === line ? "" : first) || address, address });
+    // The address of something on a day goes into the calendar with it.
+    const inEvent = out.some((x) => x.kind === "event" && x.place && x.key === keyOf("event", line));
+    for (const address of inEvent ? places.slice(1) : places) add({ key: keyOf("place", address), kind: "place", name: nameIn(line, [address], first === line ? "" : first) || address, address });
 
     const email = EMAIL.exec(line)?.[0] ?? "";
     let phone = "";
@@ -131,7 +147,7 @@ export function findIn(n: Note, now = new Date()): Found[] {
   }
 
   const todo = lines.filter((l) => VERB.test(l));
-  if (todo.length >= 2) add({ key: "tasks:", kind: "tasks", count: todo.length });
+  if (todo.length >= 2) add({ key: "tasks:", kind: "tasks", tasks: todo.map((l) => taskOf(l, base)) });
   return out.slice(0, 6);
 }
 
@@ -143,6 +159,6 @@ export function fromLook(r: LookResult, now = new Date()): Found[] {
   for (const p of r.people) out.push({ key: keyOf("contact", p.phone || p.email || p.name), kind: "contact", name: p.name, phone: p.phone, email: p.email });
   for (const p of r.places) out.push({ key: keyOf("place", p.address), kind: "place", name: p.name || p.address, address: p.address });
   if (r.recipe) out.push({ key: "recipe:", kind: "recipe" });
-  if (r.tasks.length) out.push({ key: "tasks:", kind: "tasks", count: r.tasks.length });
+  if (r.tasks.length) out.push({ key: "tasks:", kind: "tasks", tasks: r.tasks.map((t) => ({ title: t.title, due: t.due, time: null })) });
   return out;
 }
