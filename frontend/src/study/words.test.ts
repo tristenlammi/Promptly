@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Concept, Subject, SubjectFull } from "@/api/study";
 
-import { fresh, gone, rowState, rowWords } from "./course/plan";
+import { fresh, fromWords, gone, rowState, rowWords } from "./course/plan";
 import { asLink, asMaterial } from "./course/material";
 import { inFront, nextOf, under, weekWords } from "./home/words";
 import { questionSays } from "./homework/says";
@@ -98,6 +98,12 @@ describe("the plan", () => {
     expect(fresh(plan("a", "b"), plan("a", "c"))).toEqual(["c"]);
     expect(gone(plan("a", "b"), plan("a", "c"))).toEqual(["b"]);
     expect(fresh(undefined, plan("a"))).toEqual([]);
+  });
+
+  it("never says all of it was read when some of it wasn't", () => {
+    expect(fromWords({ read: true, note: "Page 9 is a picture or empty, so it isn't used.", pages: 12 })).toContain("Page 9");
+    expect(fromWords({ read: true, note: "", pages: 12 })).toBe("12 pages, all read");
+    expect(fromWords({ read: false, note: "", pages: null })).toBe("This couldn't be read");
   });
 
   it("takes an address as it is typed, and nothing that isn't one", () => {

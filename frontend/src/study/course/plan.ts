@@ -1,4 +1,4 @@
-import type { Concept, SubjectFull } from "@/api/study";
+import type { Concept, Source, SubjectFull } from "@/api/study";
 
 import { backOn, canWords } from "../lesson/says";
 
@@ -22,6 +22,13 @@ export function rowWords(c: Concept, state: RowState, now = new Date()): string 
   const about = canWords(c.can) || c.summary;
   if (c.origin === "gap" && c.reason) return `${about} A small step put in to help: ${c.reason}`.trim();
   return about || (state === "now" ? "About ten minutes." : "Comes after what's above it.");
+}
+
+/** What stands under a thing it's taught from. What couldn't be read is said before anything else. */
+export function fromWords(x: Pick<Source, "read" | "note" | "pages">): string {
+  if (x.note) return x.note;
+  if (!x.read) return "This couldn't be read";
+  return x.pages ? (x.pages === 1 ? "One page, read" : `${x.pages} pages, all read`) : "";
 }
 
 /** What came and what went between two plans, for the new rows to glow. */

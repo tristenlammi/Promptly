@@ -20,7 +20,7 @@ import { useStudyAsk } from "../ask";
 import { ProgressLine, Thinking, Trouble } from "../ui/bits";
 import { Give } from "./Give";
 import { asMaterial, MaterialDialog, type Thing } from "./material";
-import { fresh, gone, rowState, rowWords, type RowState } from "./plan";
+import { fresh, fromWords, gone, rowState, rowWords, type RowState } from "./plan";
 import "../study.css";
 
 /* A course: where it's going, the plan with the next thing marked, and beside
@@ -354,7 +354,7 @@ function Row({ c, state, open, onOpen, onStart, onKnow, busy, fresh, leaving, co
 function From({ x, onRemove, busy }: { x: Source; onRemove?: () => void; busy: boolean }) {
   const Icon = x.kind === "file" ? FileText : x.kind === "note" ? NotebookPen : Link2;
   const to = x.kind === "note" && x.note_id ? `/notes/n/${x.note_id}` : x.kind === "file" && x.file_id ? `/files/f/${x.file_id}` : null;
-  const sub = !x.read ? x.note || "This couldn't be read" : x.pages ? `${x.pages} pages, all read` : x.note;
+  const sub = fromWords(x);
   const body = (
     <>
       <Icon className="h-[18px] w-[18px] shrink-0 text-[var(--text-muted)]" aria-hidden />
