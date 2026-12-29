@@ -10,9 +10,9 @@ export const SIDEBAR_ACTIONS = {
 } as const;
 
 registerActions([
-  { id: SIDEBAR_ACTIONS.search, title: "Search threads", defaultChord: "mod+alt+f", group: "Sidebar" },
-  { id: SIDEBAR_ACTIONS.nextThread, title: "Next thread", defaultChord: "alt+arrowdown", group: "Sidebar" },
-  { id: SIDEBAR_ACTIONS.prevThread, title: "Previous thread", defaultChord: "alt+arrowup", group: "Sidebar" },
-  { id: SIDEBAR_ACTIONS.nextNeedsYou, title: "Next thread that needs you", defaultChord: "alt+shift+arrowdown", group: "Sidebar" },
+  { id: SIDEBAR_ACTIONS.search, title: "Search chats", defaultChord: "mod+alt+f", group: "Sidebar" },
+  { id: SIDEBAR_ACTIONS.nextThread, title: "Next chat", defaultChord: "alt+arrowdown", group: "Sidebar" },
+  { id: SIDEBAR_ACTIONS.prevThread, title: "Previous chat", defaultChord: "alt+arrowup", group: "Sidebar" },
+  { id: SIDEBAR_ACTIONS.nextNeedsYou, title: "Next chat that needs you", defaultChord: "alt+shift+arrowdown", group: "Sidebar" },
   { id: SIDEBAR_ACTIONS.addProject, title: "Add a project", group: "Sidebar" },
 ]);

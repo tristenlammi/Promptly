@@ -76,12 +76,12 @@ async function main() {
       await page.waitFor("the project's page", () => location.hash.startsWith("#/p/"));
     });
 
-    await step("new thread from the dialog (message box focused), Create and send", async () => {
-      await page.click("button", "New thread");
+    await step("new chat from the dialog (message box focused), Create and send", async () => {
+      await page.click("button", "New chat");
       await page.waitFor("the message box focused", () => document.activeElement?.id === "nt-message");
       await page.type("write notes.txt");
       await page.click("button", "Create and send");
-      await page.waitFor("the thread", () => location.hash.startsWith("#/t/"));
+      await page.waitFor("the chat", () => location.hash.startsWith("#/t/"));
     });
 
     await step("the write turn asks first; Alt+Y approves", async () => {
@@ -159,6 +159,9 @@ async function main() {
       await engine.stop();
       engine = await startEngine({ appDir, dataDir, uiDir });
       await page.goto(`http://127.0.0.1:${engine.port}/?engine=${encodeURIComponent(engine.wsUrl)}`);
+      // The app opens on its start page, which leads to the archived ones too.
+      await page.click("button", "1 archived project");
+      await page.eval(() => document.querySelector('main[aria-label="Start"] a[href^="#/p/"]').click());
       await page.waitFor("the tab and the archive again", () => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent === "Work" && !!document.querySelector('[aria-label="Archived projects, 1"]'));
       await page.eval(() => document.querySelector('[aria-label="Archived projects, 1"]').click());
       await chooseFromMenu("Bring back from the archive");

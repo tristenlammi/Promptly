@@ -238,19 +238,27 @@ def test_per_month():
 def test_avoid_habits_count_clean_days_and_slips():
     h = habit(type="avoid", start="2026-06-10", logs={"2026-06-12": 1})
     sts = dict(E.day_statuses(h, TODAY))
-    assert sts[D("2026-06-11")] == E.DONE and sts[D("2026-06-12")] == E.MISSED and sts[TODAY] == E.PENDING
-    assert E.streaks(E.unit_statuses(h, TODAY)) == (4, 4)
-    # Confirming today clean counts it.
-    h = habit(type="avoid", start="2026-06-10", logs={"2026-06-12": 1, "2026-06-17": 0})
-    assert E.streaks(E.unit_statuses(h, TODAY)) == (5, 5)
-    # A slip today breaks today.
-    h = habit(type="avoid", start="2026-06-10", logs={"2026-06-17": 2})
-    assert E.streaks(E.unit_statuses(h, TODAY)) == (0, 7)
+    # A day counts once it's ticked, never by itself (owner decision).
+    assert sts[D("2026-06-11")] == E.MISSED and sts[D("2026-06-12")] == E.MISSED and sts[TODAY] == E.PENDING
+    clean = span("2026-06-10", "2026-06-16", 0)
+    h = habit(type="avoid", start="2026-06-10", logs={**clean, "2026-06-12": 1})
+    assert E.hits(h, TODAY)["done"] == 6 and E.say_hits(h, TODAY) == "6 of 7 days"
+    # Ticking today counts it; a slip today doesn't.
+    assert E.hits(habit(type="avoid", start="2026-06-10", logs={**clean, "2026-06-17": 0}), TODAY)["done"] == 8
+    assert E.hits(habit(type="avoid", start="2026-06-10", logs={**clean, "2026-06-17": 2}), TODAY) == {"done": 7, "of": 8, "part": 0}
     # A limit: up to 1 a day is fine.
-    h = habit(type="avoid", start="2026-06-10", limit=1, logs={"2026-06-12": 1})
-    assert E.streaks(E.unit_statuses(h, TODAY)) == (7, 7)
+    assert E.hits(habit(type="avoid", start="2026-06-10", limit=1, logs={**clean, "2026-06-12": 1}), TODAY)["done"] == 7
     st = E.habit_stats(habit(type="avoid", start="2026-06-10", logs={"2026-06-12": 1}), TODAY)
-    assert st["slip_days"] == 1 and st["last_slip"] == "2026-06-12" and st["clean_days"] == 4
+    assert st["slip_days"] == 1 and st["last_slip"] == "2026-06-12" and st["days_since_slip"] == 5
+
+
+def test_an_old_file_keeps_its_clean_days():
+    old = {"habits": [{"id": "smoke", "name": "Smoking", "type": "avoid", "start_date": (date.today() - timedelta(days=9)).isoformat(),
+                       "logs": [{"day": (date.today() - timedelta(days=4)).isoformat(), "value": 1}]}, {"id": "walk", "name": "Walk", "start_date": "2026-06-01"}]}
+    data = SPEC.validate(SPEC.migrate(SPEC.validate(old), 1))
+    smoke, walk = data["habits"]
+    assert E.hits(smoke, date.today()) == {"done": 8, "of": 9, "part": 0} and walk["logs"] == []
+    assert SPEC.validate(SPEC.migrate(data, 1)) == data  # twice is the same
 
 
 def test_count_and_duration_need_the_target():
@@ -397,7 +405,7 @@ async def test_log_unlog_add_and_refusals():
     out = await act(data, "log_habit", {"habit": "water", "value": 3})
     assert out.result["value"] == 3
     out = await act(data, "log_habit", {"habit": "water", "add": True})
-    assert out.result["value"] == 4 and "4/8" in out.summary
+    assert out.result["value"] == 4 and "4 of 8" in out.summary
     out = await act(data, "log_habit", {"habit": "water", "add": True, "value": 4, "note": "hot day"})
     water = data["habits"][0]
     assert water["logs"][-1]["value"] == 8 and water["logs"][-1]["note"] == "hot day"
@@ -406,7 +414,7 @@ async def test_log_unlog_add_and_refusals():
     out = await act(data, "log_habit", {"habit": "smoke", "add": True})
     assert "1 slip" in out.summary
     out = await act(data, "log_habit", {"habit": "smoke", "day": "2026-06-16", "value": 0})
-    assert out.summary.endswith("clean on 2026-06-16")
+    assert out.summary.endswith("a good day on 2026-06-16")
     # Logging before the start moves the start back.
     await act(data, "log_habit", {"habit": "walk", "day": "2026-06-12"})
     assert data["habits"][2]["start_date"] == "2026-06-12"
@@ -418,7 +426,7 @@ async def test_log_unlog_add_and_refusals():
     await act(data, "log_habit", {"habit": "water", "day": "2026-06-11", "value": 0})
     assert "2026-06-11" not in [x["day"] for x in data["habits"][0]["logs"]]
     await act(data, "unlog_habit", {"habit": "walk", "day": "2026-06-12"})
-    with pytest.raises(ActionError, match="Nothing is logged"):
+    with pytest.raises(ActionError, match="Nothing is ticked"):
         await act(data, "unlog_habit", {"habit": "walk", "day": "2026-06-12"})
     out = await act(
         data,
@@ -445,7 +453,7 @@ async def test_skip_ranges_ahead_and_keeps_done_days():
         await act(data, "skip_habit", {"habits": ["a"], "day": "2026-06-01", "until": "2026-12-01"})
 
 
-async def test_settings_and_reviews():
+async def test_settings_and_old_reviews():
     data = SPEC.template(ctx_at(NOW))
     out = await act(data, "set_settings", {"day_ends_at": 3, "week_start": 6, "evening_summary": True, "evening_time": "20:30"})
     s = data["settings"]
@@ -453,10 +461,9 @@ async def test_settings_and_reviews():
     assert out.result == {"day_ends_at": 3, "week_start": 6, "evening_summary": True, "evening_time": "20:30"}
     with pytest.raises(ActionError):
         await act(data, "set_settings", {"evening_time": "8pm"})
-    out = await act(data, "write_review", {"wins": "Walked daily", "insights": "**Mornings** work best."})
-    assert out.result["week"] == "2026-06-14"  # Sunday-start week
-    await act(data, "write_review", {"week": "2026-06-16", "focus": "Read before bed"})
-    assert len(data["reviews"]) == 1 and data["reviews"][0]["wins"] == "Walked daily" and data["reviews"][0]["focus"] == "Read before bed"
+    # Reviews written before stay in the file, to read; there's no form for new ones.
+    data["reviews"] = [{"week": "2026-06-14", "wins": "Walked daily"}]
+    assert SPEC.validate(data)["reviews"][0]["wins"] == "Walked daily" and SPEC.action("write_review") is None
 
 
 async def test_read_only_stats_review_and_risk():
@@ -471,11 +478,13 @@ async def test_read_only_stats_review_and_risk():
     res = out.result
     assert res["today"] == "2026-06-17" and [h["id"] for h in res["habits"]] == ["walk", "read", "gym"]
     walk = res["habits"][0]
-    assert walk["current_streak"] == 16 and walk["best_streak"] == 16 and walk["streak_unit"] == "days" and walk["rate_7d"] == 1.0
-    assert 0 < walk["score"] <= 100 and walk["today"]["due"] and not walk["today"]["done"]
+    assert walk["last_30_days"] == "16 of 16 days" and walk["rate_7d"] == 1.0
+    assert walk["today"]["due"] and not walk["today"]["done"]
+    # No streaks, scores or strengths for the assistant to talk about.
+    assert not any("streak" in k or "score" in k for h in res["habits"] for k in h)
     gym = res["habits"][2]
-    assert gym["current_streak"] == 2 and gym["streak_unit"] == "weeks" and gym["today"]["period"]["required"] == 3
-    assert "perfect_days" in res
+    assert gym["last_30_days"] == "6 times in 30 days" and gym["today"]["period"]["required"] == 3
+    assert "days_everything_was_done" in res
     one = (await act(data, "habit_stats", {"habit": "Read"})).result
     assert len(one["habits"]) == 1 and one["habits"][0]["skipped_days"] == 1
     # The review data for last week (Mon 8 – Sun 14).
@@ -487,20 +496,9 @@ async def test_read_only_stats_review_and_risk():
     assert rows["gym"]["done"] == 3 and rows["gym"]["expected"] == 3
     # 13 June: Read was skipped, so Walk alone made it perfect.
     assert set(wk["wins"]) == {"Walk", "Read", "Gym"} and wk["perfect_days"] == 7
-    # At risk today: Read missed yesterday (never miss twice) beats Walk's streak.
-    risk = (await act(data, "at_risk_habits")).result["at_risk"]
-    assert [r["id"] for r in risk][:2] == ["read", "walk"]
-    assert "never miss twice" in risk[0]["reason"] and "16-day streak" in risk[1]["reason"]
+    left = (await act(data, "habits_today")).result["still_to_do"]
+    assert [r["id"] for r in left] == ["walk", "read", "gym"] and left[0]["last_30_days"] == "16 of 16 days"
     assert json.dumps(data, sort_keys=True) == before  # read-only
-
-
-async def test_at_risk_weekly_target_without_slack():
-    # 3× a week, none done by Friday → 3 needed in 3 days left (Fri, Sat, Sun).
-    data = data_with(habit("gym", kind="per_week", times=3, start="2026-06-08", logs={d: 1 for d in ["2026-06-08", "2026-06-10", "2026-06-12"]}))
-    fri = datetime(2026, 6, 19, 9, 0, tzinfo=TZ)
-    risk = (await act(data, "at_risk_habits", now=fri)).result["at_risk"]
-    assert risk and risk[0]["id"] == "gym" and "today is required" in risk[0]["reason"]
-    assert (await act(data, "at_risk_habits")).result["at_risk"] == []  # Wednesday: plenty of slack
 
 
 # --------------------------------------------------------------- to_text
@@ -516,9 +514,9 @@ def test_to_text():
     data["reviews"] = [{"week": "2026-06-08", "wins": "Walked every day", "insights": "Lunch walks stick."}]
     data = SPEC.validate(data)
     text = SPEC.to_text(data)
-    assert "🚶 Walk" in text and "After lunch" in text and "Smoking" in text and "quitting" in text
+    assert "## Walk" in text and "After lunch" in text and "Smoking" in text and "giving up" in text
     assert "Archived: Old habit" in text and "Lovely sunset" in text and "Walked every day" in text
-    assert "Streak" in text and "strength" in text
+    assert "Done " in text and "treak" not in text and "strength" not in text
     assert len(text) <= 20_000
 
 
@@ -572,16 +570,23 @@ def test_reminder_times_before_the_day_boundary_fall_after_midnight():
     assert first.due_at == datetime(2026, 6, 18, 1, 0, tzinfo=TZ)
 
 
-def test_evening_summary_and_weekly_review_reminders():
+def test_evening_summary_and_the_sunday_idea():
     data = data_with(habit("walk", name="Walk"), habit("read", name="Read"), evening_summary=True, evening_time="21:00")
     rs = {r.key: r for r in reminders(SPEC.validate(data), ctx_at(NOW))}
     assert rs["summary:2026-06-17"].title == "2 habits still to do" and "Walk, Read" in rs["summary:2026-06-17"].body
-    assert "review:2026-06-15" in rs and rs["review:2026-06-15"].due_at == datetime(2026, 6, 21, 18, 0, tzinfo=TZ)
     data["habits"][0]["logs"] = [{"day": "2026-06-17", "value": 1}]
     data["habits"][1]["logs"] = [{"day": "2026-06-17", "value": 1}]
-    data["reviews"] = [{"week": "2026-06-15", "wins": "All good"}]
     keys = _keys(data)
-    assert "summary:2026-06-17" not in keys and "summary:2026-06-18" in keys and "review:2026-06-15" not in keys
+    assert "summary:2026-06-17" not in keys and "summary:2026-06-18" in keys
+    # Sunday: one idea, and only when a habit slips.
+    sunday = datetime(2026, 6, 21, 9, 0, tzinfo=TZ)
+    fine = data_with(habit("walk", name="Walk", logs=span("2026-06-01", "2026-06-20")))
+    assert not any(k.startswith("idea:") for k in _keys(fine, sunday))
+    slips = data_with(habit("read", name="Read", type="duration", target=20, logs=span("2026-06-01", "2026-06-05", 20)))
+    idea = next(r for r in reminders(SPEC.validate(slips), ctx_at(sunday)) if r.key.startswith("idea:"))
+    assert idea.title == "Read" and "10 minutes" in idea.body and idea.due_at == datetime(2026, 6, 21, 18, 0, tzinfo=TZ)
+    slips["settings"]["idea_week"] = "2026-06-15"  # put away
+    assert not any(k.startswith("idea:") for k in _keys(slips, sunday))
 
 
 # --------------------------------------------------------------- AI tools
@@ -593,12 +598,12 @@ def test_tools_have_no_refs_and_cover_the_actions():
     tools = tools_for(SPEC, can_edit=True)
     names = {t["function"]["name"] for t in tools}
     assert {a.name for a in SPEC.actions} <= names
-    assert {"create_habits", "log_habit", "skip_habit", "habit_stats", "at_risk_habits", "weekly_review_data", "read_other_item"} <= names
+    assert {"create_habits", "log_habit", "skip_habit", "habit_stats", "habits_today", "small_change", "weekly_review_data", "read_other_item"} <= names
     assert "$ref" not in json.dumps(tools)
     read_only = {t["function"]["name"] for t in tools_for(SPEC, can_edit=False)}
-    assert {"habit_stats", "weekly_review_data", "at_risk_habits"} <= read_only and "log_habit" not in read_only
-    assert SPEC.reads == ("journal", "health") and len(SPEC.ai_suggestions) >= 4
-    assert "Gollwitzer" in SPEC.ai_brief and "66" in SPEC.ai_brief
+    assert {"habit_stats", "weekly_review_data", "small_change"} <= read_only and "log_habit" not in read_only
+    assert {"journal", "health"} <= set(SPEC.reads) and len(SPEC.ai_suggestions) == 3
+    assert "never miss twice" not in SPEC.ai_brief.lower() and "small_change" in SPEC.ai_brief
 
 
 def test_identity():
@@ -655,7 +660,7 @@ async def test_end_to_end_api_flow(client, db, user):
 
     r = await client.post(f"/api/items/{fid}/actions/log_habit", headers=_auth(user), json={"args": {"habit": "Meditate", "value": 7}})
     assert r.status_code == 200, r.text
-    assert r.json()["result"]["current_streak"] == 1
+    assert r.json()["result"]["last_30_days"] == "1 of 1 day"
     r = await client.post(f"/api/items/{fid}/actions/habit_stats", headers=_auth(user), json={})
     assert r.status_code == 200 and r.json()["result"]["habits"][0]["today"]["done"] is True
     r = await client.post(f"/api/items/{fid}/actions/log_habit", headers=_auth(user), json={"args": {"habit": "nope"}})
@@ -716,6 +721,7 @@ def fixture_outputs(h: dict, today: str, ws: int) -> dict:
         "score": round(series[-1][1], 4) if series else 0,
         "rate_all": E.completion_rate(h, t, None, ws),
         "rate_30": E.completion_rate(h, t, 30, ws),
+        "hits": E.say_hits(h, t),
         "weekdays": " ".join(f"{r['done']}/{r['total']}" for r in E.weekday_breakdown(h, t)),
     }
 
@@ -737,7 +743,7 @@ async def test_editing_the_schedule_keeps_past_days_under_old_rules():
     h = data["habits"][0]
     assert "from today" in out.summary and out.result["history"] == "from_today"
     assert h["history"] == [
-        {"until": "2026-06-17", "type": "yes_no", "target": 1.0, "limit": 0, "schedule": {"kind": "daily", "days": [], "times": 3, "every": 2}, "anchor_date": "2026-06-01"}
+        {"until": "2026-06-17", "type": "yes_no", "target": 1.0, "limit": 0, "schedule": {"kind": "daily", "days": [], "times": 3, "every": 2}, "anchor_date": "2026-06-01", "day_targets": {}}
     ]
     after = E.habit_stats(h, TODAY)
     assert after["rate_all"] == 1.0 and after["streak_unit"] == "weeks"
@@ -844,7 +850,7 @@ def test_to_text_uses_the_owners_now():
         text = SPEC.to_text(data)
     finally:
         _TEXT_NOW.reset(tok)
-    assert "Streak 16 days" in text and "[" + "✓" * 13 + "?]" in text
+    assert "Done 16 of 16 days" in text and "[" + "✓" * 13 + "?]" in text
 
 
 # ------------------------------------------------------------- import

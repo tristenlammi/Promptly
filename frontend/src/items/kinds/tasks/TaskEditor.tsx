@@ -9,9 +9,11 @@ import { Chip, Field, ItemButton, Segmented, Select, Sheet, Stepper, TextArea, T
 import { toast } from "@/store/toastStore";
 import { Link } from "react-router-dom";
 
+import { habitsApi } from "@/items/kinds/habits/api";
 import { cn } from "@/utils/cn";
 
 import { ALERTS, PRIORITY, alertLabel } from "./logic";
+import { canBeHabit, IfMissed } from "./IfMissed";
 import { WEEKDAY_SHORT, describeRepeat, firstDue, makeRepeat, plusDays, weekday } from "./recur";
 import { TaskCheck, useToggle } from "./parts";
 import { nextWeekDay } from "./reschedule";
@@ -291,6 +293,23 @@ export function TaskEditor({ item, taskId, onClose }: { item: ItemHandle<TasksDa
                 <TextInput type="date" value={rep.until ?? ""} onChange={(e) => edit((t) => void (t.repeat && (t.repeat.until = e.target.value || null)))} />
               </Field>
             </div>
+          )}
+          {!ro && !task.done && canBeHabit(rep, task) && (
+            <IfMissed
+              title={title.trim() || task.title}
+              fresh={async () => {
+                commitText();
+                await item.runAction("agenda"); // what's still being saved lands first
+                const h = await habitsApi.fromTask(item.fileId, task.id);
+                await item.refresh();
+                onClose();
+                return h;
+              }}
+              back={async (fileId, habit) => {
+                await habitsApi.toTask(fileId, habit);
+                await item.refresh();
+              }}
+            />
           )}
         </Row>
 

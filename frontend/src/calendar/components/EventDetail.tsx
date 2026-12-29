@@ -1,4 +1,5 @@
 import { mapsSearchLink } from "@/maps/links";
+import { useAskPage } from "@/components/ask/context";
 import { useMapsReady } from "@/maps/useMapsReady";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, BellOff, CalendarDays, ClipboardList, Clock, EyeOff, Hash, Mail, MapPin, Palette, Pencil, Repeat as RepeatIcon, Send, Tag as TagIcon, Text, Trash2, Users, X } from "lucide-react";
@@ -44,6 +45,7 @@ export function EventDetail({
   onChanged: (next: ViewEvent["ev"]) => void;
 }) {
   const ev = v.ev;
+  useAskPage({ app: "calendar", open: { name: ev.title || "Untitled event", ref: { kind: "event", id: ev.id } }, ideas: ["Remind me the day before", "Move it to…", "Am I free the evening before?"] });
   const users = useCalUsers((s) => s.users);
   const refresh = useRefreshEvents();
   const [busy, setBusy] = useState(false);

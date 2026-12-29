@@ -153,7 +153,7 @@ pub(super) async fn create(
         } => {
             if !project.is_git {
                 return Err(ApiError::invalid(
-                    "This project's folder isn't a git repository, so a thread can't have a \
+                    "This project's folder isn't a git repository, so a chat can't have a \
                      worktree of its own there. Work in the project's folder instead, or make \
                      the folder a repository first.",
                 ));
@@ -269,7 +269,7 @@ async fn get(engine: &Arc<Engine>, p: ThreadRef) -> Result<ThreadsGetResult, Api
 
 async fn update(engine: &Arc<Engine>, p: ThreadsUpdateParams) -> Result<Thread, ApiError> {
     let title = match p.title {
-        Some(t) if t.trim().is_empty() => return Err(ApiError::invalid("A thread needs a title.")),
+        Some(t) if t.trim().is_empty() => return Err(ApiError::invalid("A chat needs a title.")),
         t => t.map(|t| t.trim().to_owned()),
     };
     let access_changed = p.access.is_some();
@@ -304,7 +304,7 @@ async fn update(engine: &Arc<Engine>, p: ThreadsUpdateParams) -> Result<Thread, 
             }
         })
         .await?
-        .ok_or_else(|| ApiError::not_found("That thread doesn't exist any more."))?;
+        .ok_or_else(|| ApiError::not_found("That chat doesn't exist any more."))?;
     // What the thread may do holds for its helpers too: those at work hear of it now.
     if access_changed {
         let mut ids = vec![updated.id.clone()];
@@ -384,7 +384,7 @@ async fn side(engine: &Arc<Engine>, p: ThreadRef) -> Result<Thread, ApiError> {
     let parent = engine.thread(&p.thread_id).await?;
     if parent.side_of.is_some() {
         return Err(ApiError::invalid(
-            "This is already a side chat. Start one from the thread it belongs to.",
+            "This is already a side chat. Start one from the chat it belongs to.",
         ));
     }
     let can = engine
@@ -393,7 +393,7 @@ async fn side(engine: &Arc<Engine>, p: ThreadRef) -> Result<Thread, ApiError> {
         .is_some_and(|i| i.capabilities.side_chat);
     if !can {
         return Err(ApiError::invalid(
-            "This thread's agent can't branch a side chat off a conversation.",
+            "This chat's agent can't branch a side chat off a conversation.",
         ));
     }
     // One side chat per thread: a new one replaces the old.
@@ -440,7 +440,7 @@ async fn fork(engine: &Arc<Engine>, p: ThreadsForkParams) -> Result<Thread, ApiE
     };
     if !able {
         return Err(ApiError::invalid(
-            "This thread's agent can't pick a conversation up from an earlier point, so the thread can't be forked.",
+            "This chat's agent can't pick a conversation up from an earlier point, so the chat can't be forked.",
         ));
     }
     let turns = engine.store.turns(&parent.id).await?;
@@ -449,10 +449,10 @@ async fn fork(engine: &Arc<Engine>, p: ThreadsForkParams) -> Result<Thread, ApiE
         // The last one that is over: a running turn has no end to fork from yet.
         None => turns.iter().rev().find(|t| t.completed_at.is_some()),
     }
-    .ok_or_else(|| ApiError::invalid("There is nothing in this thread to fork from yet."))?;
+    .ok_or_else(|| ApiError::invalid("There is nothing in this chat to fork from yet."))?;
     let (session, mark) = engine.store.turn_mark(&turn.id).await?.ok_or_else(|| {
         ApiError::invalid(
-            "The thread can't be forked from there: that turn failed, or it is from before this app could fork. Fork from a later turn.",
+            "The chat can't be forked from there: that turn failed, or it is from before this app could fork. Fork from a later turn.",
         )
     })?;
     let now = now_ms();

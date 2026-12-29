@@ -159,7 +159,7 @@ export function ChatButton() {
   const on = useWebStore((s) => s.look.chat);
   const waits = useAsks((s) => s.cards.length > 0);
   return (
-    <Icon label={on ? "Close the chat" : waits ? "Open the chat, it is waiting for you" : "Chat about this page"} hint="Ctrl+Shift+E" className={cn(on && "on")} aria-pressed={on} onClick={toggleChat}>
+    <Icon label={on ? "Close Ask" : waits ? "Ask, it is waiting for you" : "Ask about this page"} hint="Ctrl+Shift+E" className={cn(on && "on")} aria-pressed={on} onClick={toggleChat}>
       <Sparkles className="i" />
       {waits && !on ? <span className="dot wait" /> : null}
     </Icon>

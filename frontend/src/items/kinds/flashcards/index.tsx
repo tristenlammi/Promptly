@@ -28,7 +28,7 @@ const SAMPLE: { type: "basic" | "reversed" | "cloze" | "typein"; front: string; 
     tags: ["tour"],
   },
   { type: "cloze", front: "Flashcards schedules reviews with {{c1::FSRS}}, the algorithm modern {{c2::Anki}} uses.", back: "", tags: ["tour"] },
-  { type: "reversed", front: "Minimum information principle", back: "One small, atomic fact per card", note: "Rule 4 of SuperMemo's 20 rules — the assistant follows them when it writes cards for you.", tags: ["tour"] },
+  { type: "reversed", front: "Minimum information principle", back: "One small, atomic fact per card", note: "Rule 4 of SuperMemo's 20 rules — Ask follows them when it writes cards for you.", tags: ["tour"] },
   { type: "basic", front: "Euler's identity", back: "$$e^{i\\pi} + 1 = 0$$", note: "Math works anywhere: $…$ inline, $$…$$ on its own line.", tags: ["tour", "math"] },
   { type: "typein", front: "Type the word: the French for *thank you*", back: "merci", tags: ["tour"] },
 ];
@@ -84,7 +84,7 @@ function Onboarding({ item, ask, isPhone }: ItemViewProps<Data>) {
               ask("Build me a first deck — ask me what I'm learning, or which of my notes to use.");
             }}
           >
-            Ask AI
+            Ask
           </ItemButton>
           <ItemButton className="whitespace-nowrap" icon={<Brain className="h-4 w-4" />} onClick={() => finish({ sample: true })}>
             Take the tour

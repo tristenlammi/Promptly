@@ -200,6 +200,9 @@ html.dark .note-c[data-color]:not([data-color="default"]) { --note-bg: color-mix
 .note-inkpot { width: 22px; height: 22px; border: 2px solid var(--note-muted); border-radius: 50%; background: color-mix(in srgb, var(--note-tint) 70%, var(--card)); }
 @media (min-width: 768px) {
   .note-sheet { inset: 8vh auto auto 50%; width: min(660px, calc(100vw - 48px)); height: 84vh; margin-left: calc(min(660px, 100vw - 48px) / -2); border-radius: var(--r-dlg); box-shadow: var(--shadow-lg); }
+  /* Ask beside it: the note stands in the middle of what is left, and the dock is free. */
+  [data-beside] > .note-shade { inset: 14px calc(14px + var(--ask-room, 0px)) max(14px, var(--dock-room, 0px)) 14px; border-radius: 24px; }
+  [data-beside] > .note-sheet { --w: min(660px, calc(100vw - var(--ask-room, 0px) - 76px)); inset: 38px auto auto calc((100vw - var(--ask-room, 0px)) / 2); width: var(--w); height: calc(100vh - 62px - max(14px, var(--dock-room, 0px))); margin-left: calc(var(--w) / -2); }
   .note-page { padding: 4px 32px 24px; }
   .note-stay { padding-left: 32px; }
   .note-tools { padding: 2px 20px 12px; }

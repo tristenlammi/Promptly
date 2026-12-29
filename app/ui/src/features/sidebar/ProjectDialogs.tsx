@@ -114,7 +114,7 @@ export function RemoveProjectDialog({ project, onClose }: { project: Project; on
       }}
       destructive
       title={`Remove ${project.name} from the app?`}
-      description="Its threads are forgotten here. The folder itself and everything in it is never touched."
+      description="Its chats are forgotten here. The folder itself and everything in it is never touched."
       confirmLabel="Remove project"
       onConfirm={async () => {
         const stay = await removeProject(project.id, alsoWorktrees);

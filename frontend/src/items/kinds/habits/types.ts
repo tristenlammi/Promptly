@@ -19,6 +19,18 @@ export interface HabitLog {
   skipped: boolean;
   reason: string;
   at: string;
+  /** Who logged it: "" = the person, a rule's name = the app it follows,
+   *  "off" = the person said no to that app's tick. */
+  src?: string;
+}
+
+export type RuleName = "workout" | "protein" | "water" | "entry" | "lesson" | "steps" | "sleep";
+
+/** The habit ticks itself from another app (backend: follow.py). */
+export interface Source {
+  rule: RuleName;
+  app?: string;
+  target?: number | null;
 }
 
 /** How a habit was set up before ``until`` (exclusive) — see engine eras. */
@@ -29,6 +41,7 @@ export interface Era {
   limit: number;
   schedule: Schedule;
   anchor_date: string | null;
+  day_targets?: Record<string, number>;
 }
 
 /** A running duration timer, stored in the file so it survives closing. */
@@ -41,12 +54,23 @@ export interface Habit {
   id: string;
   name: string;
   emoji: string;
+  /** The line picture in its circle (pictures.tsx); empty = matched from the emoji or the name. */
+  icon?: string;
   color: string;
   area: string;
   type: HabitType;
   target: number;
   unit: string;
   limit: number;
+  /** Another goal on some weekdays: {"5": 10, "6": 10} = ten at the weekend. */
+  day_targets?: Record<string, number>;
+  source?: Source | null;
+  /** Its circle also shows above the tasks, in Today and in Tasks. */
+  in_tasks?: boolean;
+  /** The family circle it belongs to. */
+  circle_id?: string | null;
+  /** It was a repeating task: that task as it was. */
+  task?: Record<string, unknown> | null;
   schedule: Schedule;
   time_of_day: TimeOfDay;
   reminders: string[];
@@ -83,6 +107,8 @@ export interface HabitSettings {
   celebrate: boolean;
   areas: string[];
   onboarded: boolean;
+  /** The week whose Sunday idea was taken or put away. */
+  idea_week?: string;
 }
 
 export interface Review {

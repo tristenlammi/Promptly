@@ -195,7 +195,7 @@ async def cant_use(db, user: User, args: dict[str, Any]) -> tuple[str | None, st
         return str(e), None
     spec = get_spec(doc.kind)
     action = spec.action(str(args.get("action") or "")) if spec else None
-    if action is None or not action.chat:
+    if action is None or not (action.chat or action.writes or action.elsewhere):
         return "That file has no such action. Check read_item.", None
     if action.writes and access != "edit":
         return "They can only read that file.", None
@@ -334,6 +334,10 @@ async def read_back(db, user: User, name: str, args: dict[str, Any]) -> tuple[st
         return await _tell(db, user, args)
     if name == "my_tasks":
         return await _tasks(db, user, args)
+    if name == "my_habits":
+        from app.chat.tools.habits import question as about_habits
+
+        return about_habits(args), None
     if name == "add_to_note":
         # Notes phase 2 (N2.4): named from the real note, or why it can't.
         called, problem = await note_called(db, user, args)
@@ -399,6 +403,7 @@ _DONE = {
     "post_to_room": "Sent.",
     "tell_person": "Sent.",
     "my_tasks": "Done.",
+    "my_habits": "Done.",
     "create_note": "Saved.",
     "add_to_note": "Added.",
     "tick_note_items": "Done.",

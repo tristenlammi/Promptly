@@ -17,7 +17,7 @@ type TurnMethods =
 /** The largest file `turns.attach` keeps, like the engine. */
 const MAX_ATTACHMENT = 20 * 1024 * 1024;
 /** What a thread is called until its first message names it (the engine's `DEFAULT_TITLE`). */
-const DEFAULT_TITLE = "New thread";
+const DEFAULT_TITLE = "New chat";
 
 /** The engine's mime guess: from the extension. */
 function mimeOf(path: string): string {

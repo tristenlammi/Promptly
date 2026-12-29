@@ -104,8 +104,6 @@ test("swiping emails away on a phone: one notice for the run, Undo for the last,
     expect(n.height).toBeLessThan(64);
     const folders = (await page.getByRole("navigation", { name: "Mail folders" }).boundingBox())!;
     expect(n.y + n.height).toBeLessThanOrEqual(folders.y + 1);
-    const ask = await page.getByLabel("Ask about your mail").boundingBox();
-    if (ask) expect(n.y + n.height).toBeLessThanOrEqual(ask.y + 1);
     // Nothing has been done yet: Undo still works.
     expect(state.posted).toEqual([]);
 

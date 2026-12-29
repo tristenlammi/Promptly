@@ -20,7 +20,7 @@ export function fail(code: string, message: string): never {
 }
 
 export function threadRecord(ctx: MockContext, threadId: string): ThreadRecord {
-  return ctx.state.threads.get(threadId) ?? fail("not_found", "That thread no longer exists.");
+  return ctx.state.threads.get(threadId) ?? fail("not_found", "That chat no longer exists.");
 }
 
 export function workspaceOf(ctx: MockContext, ref: WorkspaceRef): Workspace {

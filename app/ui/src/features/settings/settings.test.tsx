@@ -103,7 +103,7 @@ describe("General", () => {
   it("saves a switch as a merge patch and keeps it", async () => {
     const user = userEvent.setup();
     const { unmount } = render(page("projects"));
-    const sw = await screen.findByRole("switch", { name: "New threads get their own worktree" });
+    const sw = await screen.findByRole("switch", { name: "New chats get their own worktree" });
     expect(sw).not.toBeChecked();
     await user.click(sw);
     await waitFor(() => expect(env.engine.data.settings.worktree_by_default).toBe(true));
@@ -149,7 +149,7 @@ describe("General", () => {
   it("puts the value back and shows the engine's sentence when saving fails", async () => {
     const user = userEvent.setup();
     render(page("projects"));
-    const sw = await screen.findByRole("switch", { name: "New threads get their own worktree" });
+    const sw = await screen.findByRole("switch", { name: "New chats get their own worktree" });
     failSettings("The disk is full.");
     await user.click(sw);
     expect(await screen.findByText("The disk is full.")).toBeInTheDocument();
@@ -160,7 +160,7 @@ describe("General", () => {
   it("chooses the default agent (installed ones only) and then its model and effort", async () => {
     const user = userEvent.setup();
     render(page("projects"));
-    await user.click(await screen.findByRole("combobox", { name: "Agent for new threads" }));
+    await user.click(await screen.findByRole("combobox", { name: "Agent for new chats" }));
     const options = await screen.findAllByRole("option");
     expect(options.map((o) => o.textContent)).toEqual(["Ask each time", "Claude Code", "Codex", "OpenCode", "Demo agent"]);
     await user.click(screen.getByRole("option", { name: "Claude Code" }));
@@ -187,7 +187,7 @@ describe("General", () => {
     await waitFor(() => expect(env.engine.data.settings.default_access).toBe("supervised"));
 
     await user.click(screen.getByRole("radio", { name: "Full access" }));
-    const dialog = await screen.findByRole("dialog", { name: "Give new threads full access?" });
+    const dialog = await screen.findByRole("dialog", { name: "Give new chats full access?" });
     expect(env.engine.data.settings.default_access).toBe("supervised");
     await user.click(within(dialog).getByRole("button", { name: "Use full access" }));
     await waitFor(() => expect(env.engine.data.settings.default_access).toBe("full_access"));

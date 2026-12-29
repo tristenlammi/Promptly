@@ -42,7 +42,7 @@ export function ScopePicker({
   const notRepo = isRepo === false ? "This folder is not a git repository." : undefined;
 
   const options: (Option | { heading: string })[] = [
-    { scope: { kind: "thread" }, icon: <MessageSquare />, title: "This thread", detail: "Everything since the first turn", disabledReason: noTurns ? noCheckpoints : undefined },
+    { scope: { kind: "thread" }, icon: <MessageSquare />, title: "This chat", detail: "Everything since the first turn", disabledReason: noTurns ? noCheckpoints : undefined },
     { scope: { kind: "last" }, icon: <History />, title: "Last turn", disabledReason: noTurns ? noCheckpoints : undefined },
   ];
   if (reviewable.length) {
@@ -148,7 +148,7 @@ export function ScopePicker({
         {options.map((o, i) => {
           if ("heading" in o)
             return (
-              <div key={`h${i}`} className="px-2 pb-0.5 pt-2 text-2xs font-medium uppercase tracking-wide text-fg-subtle">
+              <div key={`h${i}`} className="px-2 pb-0.5 pt-2 text-2xs font-semibold text-fg-muted">
                 {o.heading}
               </div>
             );

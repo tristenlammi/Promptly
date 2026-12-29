@@ -1,13 +1,12 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { FolderPlus, ListFilter, PanelLeft, Search, SquarePen, X } from "lucide-react";
+import { FolderPlus, ListFilter, Minimize2, PanelLeft, Search, SquarePen, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Button, EmptyState, IconButton, Input, Skeleton, toast } from "@/components/ui";
+import { Button, EmptyState, IconButton, Input, Skeleton } from "@/components/ui";
 import { useCurrentProjectId, useCurrentThreadId } from "@/app/context";
 import { toggleSidebar } from "@/app/layout";
 import { navigate } from "@/app/router";
 import { useRegisterCommands } from "@/lib/commands";
 import { isAway } from "@/lib/away";
-import { errorMessage } from "@/lib/engine/types";
 import { APP_ACTIONS, useShortcut } from "@/lib/keys";
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
@@ -16,11 +15,12 @@ import { showTab, updateUiSettings, useOrganising, useProjects, useSettings, use
 import { SidebarContext, type SidebarActions } from "./context";
 import { SidebarFooter } from "./Footer";
 import { UpdateNotice } from "@/features/updates";
-import { computerOfThread, letIn, threadsOf, useListed, useOpenThere, useThere, type Computer } from "@/features/there";
+import { letIn, threadsOf, useListed, useOpenThere, useThere, type Computer } from "@/features/there";
 import { buildRows, filtersActive, joinParts, NO_FILTERS, projectStanding, ROW_HEIGHT, threadOrder, type Filters, type Line, type Part } from "./model";
 import { openNewThread } from "./NewThreadDialog";
-import { addProject, hasFolderDialog, pickFolder } from "./ops";
-import { AddProjectDialog, RemoveProjectDialog } from "./ProjectDialogs";
+import { startAddProject } from "./adding";
+import { goToWaiting, searchWanted, stepThread } from "./going";
+import { RemoveProjectDialog } from "./ProjectDialogs";
 import { openProjectSettings } from "./AppDialogs";
 import { ArchivedProjectsRow, ComputerRow, EarlierRow, HelperRow, ProjectRow, ThreadRow } from "./Rows";
 import { SIDEBAR_ACTIONS } from "./shortcuts";
@@ -44,7 +44,7 @@ const foldKey = (c: Computer | null) => (!c ? HERE : isAsleep(c) ? `${c.id}:off`
  * The left panel: one row per project, which says how all of it stands and opens its Main chat.
  * A project's other chats are listed under it only while the person has opened it up.
  */
-export function Sidebar() {
+export function Sidebar({ framed = false }: { /** With the dock below it, which has the ways to everywhere else. */ framed?: boolean }) {
   const { projects, status: projectsStatus } = useProjects();
   // Helpers' own threads too: they are drawn under the thread they work for.
   const { threads } = useThreads(null, { includeArchived: true, includeHelpers: true });
@@ -70,7 +70,6 @@ export function Sidebar() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Thread | null>(null);
   const [removing, setRemoving] = useState<Project | null>(null);
-  const [adding, setAdding] = useState(false);
   const [tabAsk, setTabAsk] = useState<TabAsk | null>(null);
   const [archivedOpen, setArchivedOpen] = useState<Record<string, boolean>>({});
   // For which threads the folded "N finished" helpers are shown. Not kept between visits.
@@ -125,20 +124,6 @@ export function Sidebar() {
   }, [threads, projects, tabId, organising, others]);
 
   // ---- project actions
-  const startAddProject = useCallback(async () => {
-    if (!hasFolderDialog()) {
-      setAdding(true);
-      return;
-    }
-    const path = await pickFolder();
-    if (!path) return;
-    try {
-      await addProject(path);
-    } catch (e) {
-      toast.error("Couldn't add the folder", { description: errorMessage(e) });
-    }
-  }, []);
-
   const actions = useMemo<SidebarActions>(
     () => ({
       now,
@@ -286,27 +271,8 @@ export function Sidebar() {
   }, [waitingHere, organising]);
 
   // ---- keyboard: shortcuts
-  const goToThread = (t: Thread | undefined) => {
-    if (!t) return;
-    const there = threads.some((x) => x.id === t.id) ? null : computerOfThread(t.id);
-    navigate(there ? { name: "there", computer: there, at: { thread: t.id } } : { name: "thread", threadId: t.id });
-  };
-  const step = (delta: 1 | -1) => {
-    const order = threadOrder(rows);
-    if (order.length === 0) return;
-    let at = order.findIndex((t) => t.id === currentThreadId);
-    // A chat that is folded away counts as its project's row.
-    if (at < 0) at = order.findIndex((t) => t.project_id === currentProjectId);
-    goToThread(order[at < 0 ? (delta === 1 ? 0 : order.length - 1) : (at + delta + order.length) % order.length]);
-  };
-  const nextNeedsYou = () => {
-    if (waiting.length === 0) {
-      toast("Nothing is waiting on you");
-      return;
-    }
-    const at = waiting.findIndex((t) => t.id === currentThreadId);
-    goToThread(waiting[(at + 1) % waiting.length]);
-  };
+  const step = (delta: 1 | -1) => stepThread(threadOrder(rows), delta, currentThreadId, currentProjectId);
+  const nextNeedsYou = () => goToWaiting(waiting, currentThreadId);
   const focusSearch = () => {
     searchRef.current?.focus();
     searchRef.current?.select();
@@ -315,22 +281,24 @@ export function Sidebar() {
   useShortcut(SIDEBAR_ACTIONS.nextThread, () => step(1));
   useShortcut(SIDEBAR_ACTIONS.prevThread, () => step(-1));
   useShortcut(SIDEBAR_ACTIONS.nextNeedsYou, nextNeedsYou);
-  useShortcut(SIDEBAR_ACTIONS.addProject, () => (isAway() ? false : void startAddProject()));
+  // Brought back to search in it (`ListKeys`).
+  useEffect(() => {
+    if (searchWanted()) searchRef.current?.focus();
+  }, []);
 
   useRegisterCommands(
     [
-      ...(isAway() ? [] : [{ id: "sidebar.addProject", title: "Add a project…", group: "Projects", keywords: ["folder", "open"], run: () => void startAddProject() }]),
-      { id: "sidebar.search", title: "Search threads", group: "Thread", shortcut: SIDEBAR_ACTIONS.search, run: focusSearch },
-      { id: "sidebar.nextThread", title: "Next thread", group: "Thread", shortcut: SIDEBAR_ACTIONS.nextThread, run: () => step(1) },
-      { id: "sidebar.prevThread", title: "Previous thread", group: "Thread", shortcut: SIDEBAR_ACTIONS.prevThread, run: () => step(-1) },
-      { id: "sidebar.nextNeedsYou", title: "Next thread that needs you", group: "Thread", shortcut: SIDEBAR_ACTIONS.nextNeedsYou, run: nextNeedsYou },
+      { id: "sidebar.search", title: "Search chats", group: "Chat", shortcut: SIDEBAR_ACTIONS.search, run: focusSearch },
+      { id: "sidebar.nextThread", title: "Next chat", group: "Chat", shortcut: SIDEBAR_ACTIONS.nextThread, run: () => step(1) },
+      { id: "sidebar.prevThread", title: "Previous chat", group: "Chat", shortcut: SIDEBAR_ACTIONS.prevThread, run: () => step(-1) },
+      { id: "sidebar.nextNeedsYou", title: "Next chat that needs you", group: "Chat", shortcut: SIDEBAR_ACTIONS.nextNeedsYou, run: nextNeedsYou },
       { id: "sidebar.newTab", title: "New project tab…", group: "Projects", keywords: ["group", "work", "personal"], run: () => setTabAsk({ tab: null, projectId: null }) },
       ...(organising.tabs.length > 0 ? [{ id: "sidebar.tab.all", title: "Show all projects", group: "Projects", run: () => void showTab(null) }] : []),
       ...computers.flatMap((c) => c.projects.map((p) => ({ id: `there.${c.id}.${p.id}`, title: `${p.name} on ${c.name}`, group: "Projects", keywords: ["open", "computer"], run: () => navigate({ name: "there", computer: c.id, at: { project: p.id } }) }))),
       ...organising.tabs.map((t) => ({ id: `sidebar.tab.${t.id}`, title: `Show the ${t.name} projects`, group: "Projects", keywords: ["tab"], run: () => void showTab(t.id) })),
     ],
     // The closures read the latest rows and threads through these.
-    [rows, waiting, currentThreadId, currentProjectId, startAddProject, organising, computers],
+    [rows, waiting, currentThreadId, currentProjectId, organising, computers],
   );
 
   const toggleEarlier = useCallback((parentId: string) => setEarlierOpen((o) => ({ ...o, [parentId]: !o[parentId] })), []);
@@ -342,23 +310,32 @@ export function Sidebar() {
 
   return (
     <SidebarContext.Provider value={actions}>
-      <nav aria-label="Projects and threads" className="flex h-full min-w-0 flex-col bg-sidebar">
-        <div className="flex h-[var(--topbar-height)] shrink-0 items-center gap-2.5 px-3">
-          <Logo />
-          <span className="min-w-0 flex-1 truncate text-md font-semibold tracking-tight text-fg">Projects</span>
+      <nav aria-label="Projects and chats" className={cn("flex h-full min-w-0 flex-col", framed ? "bg-canvas" : "bg-sidebar")}>
+        <div className="flex h-[var(--topbar-height)] shrink-0 items-center gap-1 pl-3 pr-2">
+          {framed ? <IconButton label="Back to Start" icon={<Minimize2 />} onClick={() => navigate({ name: "home" })} className="-ml-1" /> : <Logo className="mr-1.5 size-6" />}
+          <h2 className="min-w-0 truncate text-lg font-semibold tracking-tight text-fg">Projects</h2>
+          {waiting.length > 0 ? (
+            <button
+              type="button"
+              onClick={nextNeedsYou}
+              aria-label={plural(waiting.length, "needs you", "need you")}
+              title={`${plural(waiting.length, "needs you", "need you")}: go to the next one`}
+              className="ui-count ml-1.5 focus-ring"
+            >
+              {waiting.length > 9 ? "9+" : waiting.length}
+            </button>
+          ) : null}
+          <span className="flex-1" />
+          <IconButton label="New chat" shortcut={APP_ACTIONS.newThread} icon={<SquarePen />} onClick={() => openNewThread()} />
           <IconButton label="Hide sidebar" shortcut={APP_ACTIONS.toggleSidebar} icon={<PanelLeft />} onClick={toggleSidebar} />
         </div>
-        <div className="flex shrink-0 flex-col gap-2 px-3 pt-1">
-          {isAway() ? null : (
-            <Button variant="primary" size="lg" className="w-full" icon={<FolderPlus />} title="Add a folder as a project" onClick={() => void startAddProject()}>
-              Add project
-            </Button>
-          )}
+        <div className="flex shrink-0 items-center gap-1 px-3 pb-2 pt-1">
           <Input
             ref={searchRef}
             size="md"
-            aria-label="Search projects and threads"
-            placeholder="Search projects and threads"
+            className="min-w-0 flex-1"
+            aria-label="Search projects and chats"
+            placeholder="Search"
             leading={<Search />}
             trailing={
               filters.query ? (
@@ -378,28 +355,13 @@ export function Sidebar() {
               }
             }}
           />
-        </div>
-        <div className="flex h-9 shrink-0 items-center gap-1 pl-4 pr-3 pt-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-accent-text">Projects</h2>
-          {waiting.length > 0 ? (
-            <button
-              type="button"
-              onClick={nextNeedsYou}
-              title="Go to the next one that needs you"
-              className="ml-1 rounded-full bg-warning-soft px-1.5 text-2xs font-medium tabular-nums text-warning-text hover:underline focus-ring"
-            >
-              {plural(waiting.length, "needs you", "need you")}
-            </button>
-          ) : null}
-          <span className="flex-1" />
-          <IconButton size="sm" label="Filter threads" icon={<ListFilter />} aria-expanded={chips} onClick={() => (chips ? (setFiltersShown(false), setFilters((f) => ({ ...NO_FILTERS, query: f.query }))) : setFiltersShown(true))} />
-          <IconButton size="sm" label="New thread" shortcut={APP_ACTIONS.newThread} icon={<SquarePen />} onClick={() => openNewThread()} />
+          <IconButton label="Filter chats" icon={<ListFilter />} aria-expanded={chips} data-on={chips ? "" : undefined} onClick={() => (chips ? (setFiltersShown(false), setFilters((f) => ({ ...NO_FILTERS, query: f.query }))) : setFiltersShown(true))} />
         </div>
         {projects.length > 0 ? (
           <ProjectTabs tabs={organising.tabs} current={tabId} waiting={waitingIn} onNew={() => setTabAsk({ tab: null, projectId: null })} onEdit={(t) => setTabAsk({ tab: t, projectId: null })} />
         ) : null}
         {chips ? (
-          <div className="flex shrink-0 items-center gap-1 px-3 pb-1.5 pt-0.5" role="group" aria-label="Filter threads">
+          <div className="flex shrink-0 items-center gap-1 px-3 pb-1.5 pt-0.5" role="group" aria-label="Filter chats">
             <Chip pressed={filters.running} onClick={() => toggleFilter("running")} label="Running" count={counts.running} />
             <Chip pressed={filters.unread} onClick={() => toggleFilter("unread")} label="Unread" count={counts.unread} />
             <Chip pressed={filters.archived} onClick={() => toggleFilter("archived")} label="Archived" count={counts.archived} />
@@ -459,9 +421,8 @@ export function Sidebar() {
         </div>
 
         <UpdateNotice />
-        <SidebarFooter />
+        <SidebarFooter framed={framed} />
       </nav>
-      {adding ? <AddProjectDialog onClose={() => setAdding(false)} /> : null}
       {tabAsk ? <TabDialog ask={tabAsk} onClose={() => setTabAsk(null)} /> : null}
       {deleting ? <DeleteThreadDialog thread={deleting} onClose={() => setDeleting(null)} /> : null}
       {removing ? <RemoveProjectDialog project={removing} onClose={() => setRemoving(null)} /> : null}
@@ -492,10 +453,10 @@ function Chip({ pressed, onClick, label, count }: { pressed: boolean; onClick: (
       type="button"
       aria-pressed={pressed}
       onClick={onClick}
-      title={label === "Archived" ? "Show only archived threads" : `Show only ${label.toLowerCase()} threads`}
+      title={label === "Archived" ? "Show only archived chats" : `Show only ${label.toLowerCase()} chats`}
       className={cn(
-        "inline-flex h-5 min-w-0 items-center gap-1 rounded-full border px-2 text-2xs font-medium focus-ring",
-        pressed ? "border-highlight bg-active text-fg" : "border-border text-fg-muted hover:bg-hover hover:text-fg",
+        "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-row px-2.5 text-xs font-medium transition-colors focus-ring",
+        pressed ? "bg-active text-fg" : "bg-well text-fg-muted hover:bg-active hover:text-fg",
       )}
     >
       <span className="truncate">{label}</span>

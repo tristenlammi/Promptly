@@ -262,7 +262,7 @@ export function RecipesView({ item, isPhone, ask, doc }: ItemViewProps<MealPlanD
         <EmptyState
           icon={UtensilsCrossed}
           title="No recipes yet"
-          text="Save recipes from a link, paste them from a note, or write your own. The assistant can also find some that fit your diet and time."
+          text="Save recipes from a link, paste them from a note, or write your own. Ask can also find some that fit your diet and time."
           action={
             item.canEdit ? (
               <div className="flex w-full max-w-xs flex-col gap-2">{addMenu}</div>

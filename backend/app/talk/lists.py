@@ -8,6 +8,8 @@ for adds to a checklist, your shopping list among them, and never on a turn that
 is read back and waits for a yes like any change. An add to a text note waits
 for a yes too, because it can't be taken back exactly.
 
+Ticking a habit ("did my vitamins") is the same: at once, and undone by a word.
+
 "Undo" ("undo that", "take it off") within :data:`UNDO_S` of the add removes
 exactly the items it added, without the model.
 """
@@ -22,9 +24,10 @@ from app.auth.models import User
 
 logger = logging.getLogger("promptly.talk")
 
-QUICK = frozenset({"add_to_note"})
+QUICK = frozenset({"add_to_note", "my_habits"})
 UNDO_S = 120.0
 SAY_UNDO = "Say undo to take it off."
+SAY_UNDO_TICK = "Say undo to take it back."
 _UNDO = re.compile(
     r"^\W*(?:(?:please|okay|ok|no)\W+)?(?:undo(?:\W+(?:that|it|this))?|take\W+(?:it|that|them|those)\W+(?:off|back(?:\W+off)?)|scratch\W+that|remove\W+(?:it|that))(?:\W+please)?\W*$",
     re.IGNORECASE,
@@ -35,9 +38,12 @@ def is_undo(words: str) -> bool:
     return bool(_UNDO.match(words or ""))
 
 
-async def quick(user: User, args: dict[str, Any]) -> bool:
+async def quick(user: User, args: dict[str, Any], name: str = "add_to_note") -> bool:
     """Can this add run without a yes? It can, unless it would go onto a text note.
-    (A note that can't be found runs too: the tool then says so.)"""
+    (A note that can't be found runs too: the tool then says so.) Of a habit
+    only the tick is as light as that; changing one is asked about."""
+    if name == "my_habits":
+        return args.get("do") == "done"
     from app.chat.tools.base import ToolContext, ToolError
     from app.chat.tools.notes import _resolve
     from app.database import SessionLocal
@@ -61,6 +67,8 @@ async def quick(user: User, args: dict[str, Any]) -> bool:
 
 def added_line(meta: dict[str, Any]) -> str:
     """ "Added milk and eggs to Shopping. Say undo to take it off." """
+    if isinstance(meta.get("take_back"), dict):
+        return f"{str(meta.get('summary') or 'Ticked')[:240]}. {SAY_UNDO_TICK}"
     items = [str(i).strip() for i in meta.get("items") or [] if str(i).strip()]
     title = str(meta.get("title") or "your list").strip()
     if not items:
@@ -85,6 +93,12 @@ async def undo(user: User, held: dict[str, Any]) -> str:
     try:
         async with SessionLocal() as db:
             me = await db.get(User, user.id)
+            if me is not None and info.get("habits"):
+                from app.chat.tools.habits import take_back
+
+                await take_back(db, me, info)
+                await db.commit()
+                return "Taken back."
             if me is None or not items:
                 return "There's nothing to undo."
             if info.get("note"):

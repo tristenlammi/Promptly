@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 
+import { useAsk } from "@/components/ask/state";
 import { isTopLayer, lockScroll, pushLayer, removeLayer, trapTab } from "@/components/shared/overlayStack";
 
 import { askingToDelete } from "../actions";
@@ -22,6 +23,14 @@ export function useModal(box: RefObject<HTMLElement | null>, onEscape: () => voi
     });
     const onKey = (e: KeyboardEvent) => {
       if (askingToDelete() || !isTopLayer(me)) return;
+      // Ask stands beside an open note and has its own keys.
+      if (document.activeElement?.closest("#ask")) {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        takeEscape(e);
+        useAsk.getState().setOpen(false);
+        box.current?.focus({ preventScroll: true });
+        return;
+      }
       if (e.key === "Escape") {
         if (escapeTaken(e)) return;
         takeEscape(e);

@@ -1,4 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+
+import { forgetPage, showPage, takeTurn } from "./page";
 
 /** What the open page tells the Ask panel. A small reference, never the page's text. */
 export interface AskPage {
@@ -12,16 +14,17 @@ export interface AskPage {
   closed?: boolean;
 }
 
-let shown: AskPage | null = null;
-
-/** Register what the page shows, while it is shown. */
+/** Register what the page shows, while it is shown. A part of a page (one
+ *  opened note) may call it too: the innermost one counts. The name is only
+ *  for the person's own screen; the server gets `app` and `open.ref`, and each
+ *  kind needs its small function there (backend/app/looking). */
 export function useAskPage(page: AskPage | null): void {
-  const key = JSON.stringify(page);
+  // Taken while drawing, so a part of a page always comes after the page.
+  const [turn] = useState(takeTurn);
+  const says = page ? JSON.stringify(page) : "";
   useEffect(() => {
-    const mine = JSON.parse(key) as AskPage | null;
-    shown = mine;
-    return () => {
-      if (shown === mine) shown = null;
-    };
-  }, [key]);
+    if (!says) return;
+    showPage(turn, JSON.parse(says) as AskPage);
+    return () => forgetPage(turn);
+  }, [turn, says]);
 }

@@ -30,6 +30,7 @@ import {
   StickyNote,
   House,
   CalendarDays,
+  CircleCheckBig,
   ListTodo,
   Mail,
   Send,
@@ -332,6 +333,13 @@ const TOOL_INFO: Record<
     noun: (n) => (n === 1 ? "task" : "tasks"),
     icon: ListTodo,
   },
+  my_habits: {
+    verb: "Looking at your habits",
+    past: "looked at your habits",
+    once: true,
+    noun: (n) => (n === 1 ? "habit" : "habits"),
+    icon: CircleCheckBig,
+  },
   tell_person: {
     verb: "Passing it on",
     past: "passed it on",
@@ -395,6 +403,13 @@ const TOOL_INFO: Record<
     noun: (n) => (n === 1 ? "change" : "changes"),
     icon: LayoutGrid,
   },
+  change_item: {
+    verb: "Changing it",
+    past: "changed it",
+    once: true,
+    noun: (n) => (n === 1 ? "change" : "changes"),
+    icon: PenLine,
+  },
   search_apps: {
     verb: "Looking through your apps",
     past: "looked through your apps",
@@ -416,12 +431,14 @@ const SAYS_ITSELF = new Set([
   "calendar_add_event",
   "calendar_change_event",
   "my_tasks",
+  "my_habits",
   "tell_person",
   "post_to_room",
   "mail_draft_reply",
   "mail_write",
   "mail_send_reply",
   "use_item",
+  "change_item",
   "save_recipe",
 ]);
 
@@ -577,7 +594,7 @@ function stepDetail(step: ActivityStep): string | null {
 
 function formatElapsed(ms?: number | null): string | null {
   if (ms == null || ms < 0) return null;
-  if (ms < 1000) return `${ms}ms`;
+  if (ms < 1000) return null; // at once: nothing to say
   const s = ms / 1000;
   return s < 10 ? `${s.toFixed(1)}s` : `${Math.round(s)}s`;
 }

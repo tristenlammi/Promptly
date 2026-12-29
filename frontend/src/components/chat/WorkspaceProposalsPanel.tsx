@@ -49,7 +49,11 @@ const PRIORITY_DOT: Record<string, string> = {
 export function WorkspaceProposalsPanel({
   conversationId,
   workspaceId,
+  waitingOnly,
 }: {
+  /** Leave out what was applied: in the Ask panel's one long conversation
+   *  they would pile up. */
+  waitingOnly?: boolean;
   conversationId: string;
   /** ``null`` outside a workspace — only file-change proposals there. */
   workspaceId: string | null;
@@ -110,7 +114,7 @@ export function WorkspaceProposalsPanel({
   });
 
   const visible = (proposals ?? []).filter(
-    (p) => p.status === "pending" || p.status === "applied"
+    (p) => p.status === "pending" || (p.status === "applied" && !waitingOnly)
   );
   if (visible.length === 0) return null;
 

@@ -1,63 +1,17 @@
-import { nowISO, uid } from "@/items/ui";
+import { timeLabel } from "@/calendar/dates";
+import { nowISO, uid } from "@/items/ui/format";
 
-import { configOn, describeSchedule, dn, ds, logicalToday, startOf } from "./engine";
-import type { Habit, HabitLog, HabitsData, HabitType, TimeOfDay } from "./types";
+import { configOn, describeGoal, describeSchedule, dn, ds, isMet, logicalToday, startOf, targetOn } from "./engine";
+import type { Habit, HabitLog, HabitsData, TimeOfDay } from "./types";
 
-export const ACCENT = "#7B6CD9";
+/** The colours a new habit takes turns with (the server has the same ones). */
+export const COLOURS = ["#5A9E57", "#4B8FC4", "#C08A35", "#C9694F", "#9A74C4", "#3D9A86", "#CC6688", "#5B79CC"];
 
-export const COLORS = ["#7B6CD9", "#3B7DD8", "#2C9CC8", "#2F8F83", "#4E9F5B", "#C08B2C", "#D9902F", "#E2725B", "#D9506A", "#C2557A", "#8A6F5A", "#5B6DD9"];
-
-export const EMOJIS = [
-  "💧", "🏃", "🧘", "📚", "✍️", "🥗", "🍎", "💪", "🚶", "🛏️", "😴", "🦷",
-  "🧠", "🎯", "🗣️", "🎸", "🎨", "🧹", "🌱", "☀️", "🙏", "💊", "📵", "🚭",
-  "🍷", "🍬", "☕", "💰", "📞", "❤️", "🐕", "🚴", "🏊", "🧴", "📝", "⏰",
-];
-
-export const TIMES: { id: TimeOfDay; label: string; hint: string }[] = [
-  { id: "morning", label: "Morning", hint: "Until noon" },
-  { id: "afternoon", label: "Afternoon", hint: "Noon – 6 pm" },
-  { id: "evening", label: "Evening", hint: "After 6 pm" },
-  { id: "anytime", label: "Anytime", hint: "Whenever it fits" },
-];
-
-export const TYPE_LABEL: Record<HabitType, string> = {
-  yes_no: "Yes / no",
-  count: "Count",
-  duration: "Minutes",
-  avoid: "Quit / avoid",
-};
-
-export interface Idea {
-  name: string;
-  emoji: string;
-  color: string;
-  area: string;
-  type: HabitType;
-  target?: number;
-  unit?: string;
-  time_of_day: TimeOfDay;
-  intention: string;
-  schedule?: Partial<Habit["schedule"]>;
-}
-
-/** Starter habits — small, anchored, tested. */
-export const IDEAS: Idea[] = [
-  { name: "Drink water", emoji: "💧", color: "#2C9CC8", area: "Health", type: "count", target: 8, unit: "glasses", time_of_day: "anytime", intention: "After each bathroom break, I will refill my bottle" },
-  { name: "Meditate", emoji: "🧘", color: "#7B6CD9", area: "Mind", type: "duration", target: 2, time_of_day: "morning", intention: "After I pour my coffee, I will sit and breathe for 2 minutes" },
-  { name: "Read", emoji: "📚", color: "#C08B2C", area: "Learning", type: "count", target: 10, unit: "pages", time_of_day: "evening", intention: "After I get into bed, I will read one page" },
-  { name: "Walk", emoji: "🚶", color: "#4E9F5B", area: "Fitness", type: "duration", target: 10, time_of_day: "afternoon", intention: "After lunch, I will walk around the block" },
-  { name: "Workout", emoji: "💪", color: "#E2725B", area: "Fitness", type: "yes_no", time_of_day: "morning", intention: "After I wake up, I will put on my gym clothes", schedule: { kind: "per_week", times: 3 } },
-  { name: "Journal", emoji: "✍️", color: "#B5835A", area: "Mind", type: "yes_no", time_of_day: "evening", intention: "After I brush my teeth, I will write one line about today" },
-  { name: "Floss", emoji: "🦷", color: "#3B7DD8", area: "Health", type: "yes_no", time_of_day: "evening", intention: "After I brush my teeth, I will floss one tooth" },
-  { name: "Lights out by 11", emoji: "😴", color: "#5B6DD9", area: "Health", type: "yes_no", time_of_day: "evening", intention: "When my 10:30 alarm goes, I will put my phone on the charger outside the bedroom" },
-  { name: "No phone in bed", emoji: "📵", color: "#D9506A", area: "Mind", type: "avoid", time_of_day: "evening", intention: "When I get into bed, my phone stays in the kitchen" },
-  { name: "Eat vegetables", emoji: "🥗", color: "#4E9F5B", area: "Health", type: "count", target: 3, unit: "servings", time_of_day: "anytime", intention: "When I plate a meal, I will fill half with veg first" },
-  { name: "Gratitude", emoji: "🙏", color: "#D9902F", area: "Mind", type: "yes_no", time_of_day: "morning", intention: "After I sit down for breakfast, I will name one thing I'm grateful for" },
-  { name: "No sugary drinks", emoji: "🍬", color: "#C2557A", area: "Health", type: "avoid", time_of_day: "anytime", intention: "When I want a soft drink, I will have sparkling water instead" },
-  { name: "Call family", emoji: "📞", color: "#E2725B", area: "Relationships", type: "yes_no", time_of_day: "anytime", intention: "After Sunday lunch, I will call someone I love", schedule: { kind: "per_week", times: 1 } },
-  { name: "Tidy for 10 min", emoji: "🧹", color: "#2F8F83", area: "Home", type: "duration", target: 10, time_of_day: "evening", intention: "After dinner, I will set a 10-minute timer and tidy" },
-  { name: "Practise an instrument", emoji: "🎸", color: "#C08B2C", area: "Learning", type: "duration", target: 15, time_of_day: "evening", intention: "After I get home, I will pick up my guitar before my phone" },
-  { name: "Water the plants", emoji: "🌱", color: "#4E9F5B", area: "Home", type: "yes_no", time_of_day: "morning", intention: "After I make my coffee, I will water the plants", schedule: { kind: "every_n_days", every: 3 } },
+export const TIMES: { id: TimeOfDay; label: string }[] = [
+  { id: "morning", label: "Morning" },
+  { id: "afternoon", label: "Afternoon" },
+  { id: "evening", label: "Evening" },
+  { id: "anytime", label: "Any time" },
 ];
 
 export function slugId(name: string, taken: Set<string>): string {
@@ -72,17 +26,22 @@ export function slugId(name: string, taken: Set<string>): string {
 }
 
 export function blankHabit(data: HabitsData, partial: Partial<Habit> = {}, createdAt: string = nowISO()): Habit {
-  const today = logicalToday(data.settings.day_ends_at);
-  const name = partial.name ?? "";
+  const today = logicalToday(data.settings?.day_ends_at ?? 0);
   return {
-    id: slugId(name || "habit", new Set(data.habits.map((h) => h.id))),
-    name,
+    id: slugId(partial.name ?? "habit", new Set(data.habits.map((h) => h.id))),
+    name: "",
     emoji: "",
-    color: ACCENT,
+    icon: "",
+    color: COLOURS[data.habits.length % COLOURS.length],
     area: "",
     type: "yes_no",
     target: 1,
     unit: "",
+    day_targets: {},
+    source: null,
+    in_tasks: true,
+    circle_id: null,
+    task: null,
     limit: 0,
     schedule: { kind: "daily", days: [], times: 3, every: 2 },
     time_of_day: "anytime",
@@ -103,21 +62,6 @@ export function blankHabit(data: HabitsData, partial: Partial<Habit> = {}, creat
     end_date: null,
     ...partial,
   };
-}
-
-export function habitFromIdea(data: HabitsData, idea: Idea): Habit {
-  return blankHabit(data, {
-    name: idea.name,
-    emoji: idea.emoji,
-    color: idea.color,
-    area: idea.area,
-    type: idea.type,
-    target: idea.target ?? 1,
-    unit: idea.unit ?? "",
-    time_of_day: idea.time_of_day,
-    intention: idea.intention,
-    schedule: { kind: "daily", days: [], times: 3, every: 2, ...(idea.schedule ?? {}) },
-  });
 }
 
 // ----------------------------------------------------------- mutations
@@ -153,7 +97,7 @@ export function writeLog(d: HabitsData, habitId: string, day: string, entry: Par
   const rest = h.logs.filter((l) => l.day !== day);
   if (entry) {
     if (rest.length >= MAX_LOGS) return; // refused in the UI before we get here
-    rest.push({ day, value: 1, note: "", skipped: false, reason: "", ...(prev ?? {}), at, ...entry });
+    rest.push({ day, value: 1, note: "", skipped: false, reason: "", ...(prev ?? {}), src: "", at, ...entry });
     rest.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
     backfillStart(h, day, entry.skipped);
   }
@@ -180,63 +124,49 @@ export function getLog(h: Habit, day: string): HabitLog | undefined {
   return h.logs.find((l) => l.day === day);
 }
 
-/** What a single tap means, decided from what the person sees. */
-export type TapIntent = "inc" | "fill" | "done" | "confirm" | "clear";
-
-export function tapIntent(h: Habit, day: string): { intent: TapIntent; completes: boolean; value: number } {
-  const v = configOn(h, dn(day)); // the rules that day had
-  const cur = getLog(h, day);
-  const value = cur && !cur.skipped ? cur.value : 0;
-  if (v.type === "count") {
-    if (value >= v.target) return { intent: "clear", completes: false, value: 0 };
-    return { intent: "inc", completes: value + 1 >= v.target, value: value + 1 };
-  }
-  if (v.type === "duration") {
-    if (value >= v.target) return { intent: "clear", completes: false, value: 0 };
-    return { intent: "fill", completes: true, value: v.target };
-  }
-  if (v.type === "avoid") {
-    // Tap = "clean today" (confirm); tap again = undo the confirmation.
-    if (cur && !cur.skipped) return { intent: "clear", completes: false, value: 0 };
-    return { intent: "confirm", completes: true, value: 0 };
-  }
-  if (cur && !cur.skipped && value > 0) return { intent: "clear", completes: false, value: 0 };
-  return { intent: "done", completes: true, value: 1 };
+/** Untick a day. Where another app ticked it, the person's no is kept, so that
+ *  app doesn't tick it again. Mirrors actions._clear. */
+export function clearDay(d: HabitsData, habitId: string, day: string, at: string): void {
+  const h = d.habits.find((x) => x.id === habitId);
+  const old = h?.logs.find((l) => l.day === day);
+  if (!h || !old) return;
+  const byApp = h.source && old.src && old.src !== "off";
+  writeLog(d, habitId, day, byApp ? { value: 0, skipped: false, reason: "", src: "off" } : null, at);
 }
 
-/** Apply a tap inside a mutator, relative to the draft. */
-export function applyTap(d: HabitsData, habitId: string, day: string, intent: TapIntent, at: string): void {
+/** One tap on a circle: a count goes up by one, minutes fill up, anything else
+ *  is done or not done, and a resting habit is on again. Mirrors actions.tap_habit
+ *  (the same tap in Today, Tasks and on the phone). */
+export function applyTap(d: HabitsData, habitId: string, day: string, at: string): void {
   const h = d.habits.find((x) => x.id === habitId);
   if (!h) return;
-  const cur = h.logs.find((l) => l.day === day);
-  const live = cur && !cur.skipped ? cur.value : 0;
-  const v = configOn(h, dn(day));
-  switch (intent) {
-    case "inc":
-      addToLog(d, habitId, day, 1, at);
-      return;
-    case "fill":
-      writeLog(d, habitId, day, { value: Math.max(live, v.target), skipped: false, reason: "" }, at);
-      return;
-    case "done":
-      writeLog(d, habitId, day, { value: 1, skipped: false, reason: "" }, at);
-      return;
-    case "confirm":
-      if (!cur || cur.skipped) writeLog(d, habitId, day, { value: 0, skipped: false, reason: "" }, at); // slips logged elsewhere stay
-      return;
-    case "clear":
-      writeLog(d, habitId, day, null, at);
-  }
+  const cur = getLog(h, day);
+  const n = dn(day);
+  const v = configOn(h, n); // the rules that day had
+  if (cur?.skipped) writeLog(d, habitId, day, null, at);
+  else if (v.type === "count") addToLog(d, habitId, day, 1, at);
+  else if (isMet(v, cur, n)) clearDay(d, habitId, day, at);
+  else fillDay(d, habitId, day, at);
 }
 
-/** The inverse of a tap, for Undo. ``before`` = the log as it was seen. */
-export function undoTap(d: HabitsData, habitId: string, day: string, intent: TapIntent, before: HabitLog | undefined, at: string): void {
-  if (intent === "inc") {
-    addToLog(d, habitId, day, -1, at);
-    return;
-  }
-  writeLog(d, habitId, day, before ? { ...before } : null, before?.at ?? at);
+/** All of the day's goal, whatever it is. */
+export function fillDay(d: HabitsData, habitId: string, day: string, at: string): void {
+  const h = d.habits.find((x) => x.id === habitId);
+  if (!h) return;
+  const n = dn(day);
+  const v = configOn(h, n);
+  const cur = getLog(h, day);
+  const live = cur && !cur.skipped ? cur.value : 0;
+  const value = v.type === "avoid" ? 0 : v.type === "yes_no" ? 1 : Math.max(live, goalOn(v, day));
+  writeLog(d, habitId, day, { value, skipped: false, reason: "" }, at);
 }
+
+/** Undo: the day as it was. */
+export function putBack(d: HabitsData, habitId: string, day: string, before: HabitLog | undefined, at: string): void {
+  writeLog(d, habitId, day, before ? { ...before, src: before.src ?? "" } : null, before?.at || at);
+}
+
+export const goalOn = (h: Habit, day: string): number => targetOn(configOn(h, dn(day)), dn(day));
 
 // ------------------------------------------------------------- timer
 
@@ -267,9 +197,9 @@ export function stopTimer(d: HabitsData, habitId: string, stopAt: string, keep =
 
 // --------------------------------------------------- editing a habit
 
-const RULE_FIELDS = ["type", "target", "limit", "schedule"] as const;
+const RULE_FIELDS = ["type", "target", "limit", "schedule", "day_targets"] as const;
 
-function rulesKey(h: Pick<Habit, "type" | "target" | "limit" | "schedule">): string {
+function rulesKey(h: Pick<Habit, "type" | "target" | "limit" | "schedule" | "day_targets">): string {
   const s = h.schedule;
   return JSON.stringify([
     h.type,
@@ -279,6 +209,7 @@ function rulesKey(h: Pick<Habit, "type" | "target" | "limit" | "schedule">): str
     s.kind === "weekdays" ? [...s.days].sort() : [],
     s.kind === "per_week" || s.kind === "per_month" ? s.times : 0,
     s.kind === "every_n_days" ? s.every : 0,
+    h.type === "count" || h.type === "duration" ? Object.entries(h.day_targets ?? {}).sort() : [],
   ]);
 }
 
@@ -312,9 +243,10 @@ export function changedFields(before: Habit, after: Habit): Partial<Habit> {
  * engine.note_config_change.
  */
 export function applyHabitEdit(h: Habit, patch: Partial<Habit>, today: string, applyToPast: boolean): void {
-  const before = { type: h.type, target: h.target, limit: h.limit, schedule: structuredClone(h.schedule), anchor_date: h.anchor_date ?? null };
+  const before = { type: h.type, target: h.target, limit: h.limit, schedule: structuredClone(h.schedule), anchor_date: h.anchor_date ?? null, day_targets: { ...(h.day_targets ?? {}) } };
   Object.assign(h, patch);
   if (h.type === "yes_no") h.target = 1;
+  if (h.type === "yes_no" || h.type === "avoid") h.day_targets = {};
   const touched = RULE_FIELDS.some((k) => k in patch);
   if (!touched || rulesKey(before as Habit) === rulesKey(h)) return;
   if (applyToPast) {
@@ -376,35 +308,7 @@ export function downloadText(name: string, text: string, type = "text/csv"): voi
   window.setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-// --------------------------------------------- the header's "New habit"
-
-/** The shell renders the header button; the views listen here (a module
- *  signal rather than a window event). A request made before a view
- *  mounts (after ``goTo``) waits for it. */
-let newRequested = false;
-const newListeners = new Set<() => void>();
-
-/** True when an open view took it; false = queued for the next one to mount. */
-export function requestNewHabit(): boolean {
-  if (newListeners.size) {
-    newListeners.forEach((f) => f());
-    return true;
-  }
-  newRequested = true;
-  return false;
-}
-
-export function onNewHabitRequest(f: () => void): () => void {
-  newListeners.add(f);
-  if (newRequested) {
-    newRequested = false;
-    f();
-  }
-  return () => {
-    newListeners.delete(f);
-  };
-}
-
+/** A light buzz, where the phone has one. */
 export function buzz(pattern: number | number[] = 12): void {
   try {
     navigator.vibrate?.(pattern);
@@ -413,22 +317,19 @@ export function buzz(pattern: number | number[] = 12): void {
   }
 }
 
-export function pct(v: number | null | undefined): string {
-  return v === null || v === undefined ? "–" : `${Math.round(v * 100)}%`;
+/** "Every evening", "Monday to Friday, in the morning", "Three times a week". */
+export function describeWhen(h: Habit): string {
+  const part = h.time_of_day;
+  if (h.schedule.kind === "daily" && part !== "anytime") return `Every ${part}`;
+  const days = describeSchedule(h);
+  return part === "anytime" ? days : `${days}, in the ${part}`;
 }
 
-export function todayNum(data: HabitsData): number {
-  return dn(logicalToday(data.settings.day_ends_at));
-}
+/** "Every evening, 20 minutes". */
+export const describeHabit = (h: Habit): string => [describeWhen(h), h.type === "yes_no" ? "" : describeGoal(h)].filter(Boolean).join(", ");
 
-export function habitLabel(h: Habit): string {
-  return `${h.emoji ? `${h.emoji} ` : ""}${h.name}`;
+/** "22:30" as people say it, in the person's own way of writing times. */
+export function clock(t: string): string {
+  const [h, m] = t.split(":").map(Number);
+  return timeLabel(new Date(2000, 0, 1, h, m)).toLowerCase();
 }
-
-export const reducedMotion = () => {
-  try {
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  } catch {
-    return false;
-  }
-};

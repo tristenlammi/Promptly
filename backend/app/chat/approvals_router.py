@@ -56,6 +56,24 @@ async def decide_tool_call(
     return ApprovalResponse(tool_call=decision.call, content=decision.content)
 
 
+class UndoResponse(BaseModel):
+    tool_calls: list[dict[str, Any]]
+
+
+@router.post("/messages/{message_id}/undo", response_model=UndoResponse)
+async def undo_reply(message_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> UndoResponse:
+    """Undo what this reply changed (``undo.py``). Asking twice changes
+    nothing more."""
+    from app.chat import undo
+
+    try:
+        return UndoResponse(tool_calls=await undo.undo_reply(db, user, message_id))
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Message not found") from None
+    except undo.CantUndo as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
+
+
 @router.post("/conversations/{conversation_id}/tool-calls/{call_id}/answer")
 async def answer_waiting_call(
     conversation_id: uuid.UUID,

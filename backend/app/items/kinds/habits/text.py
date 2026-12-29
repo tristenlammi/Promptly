@@ -28,7 +28,7 @@ def _marks(h: dict, today, ws: int) -> str:
             out.append(" ")
         elif E.is_skipped(log):
             out.append("s")
-        elif E.is_met(v := E.config_on(h, d), log, d, today) and (log is not None or v.get("type") == "avoid"):
+        elif E.is_met(v := E.config_on(h, d), log, d, today):
             out.append("✓")
         elif not E.is_flexible(v) and not E.is_due(v, d, start):
             out.append("-")
@@ -54,16 +54,16 @@ def to_text(data: dict) -> str:
     )
     if live:
         pd = E.perfect_days(data, today)
-        lines.append(f"Perfect days: {pd['total']} in all, {pd['last_30']} in the last 30, current run {pd['current_streak']}.")
+        lines.append(f"Days when everything was done: {pd['total']} in all, {pd['last_30']} in the last 30.")
     lines.append("")
     for h in live:
         st = E.habit_stats(h, today, ws)
-        head = f"## {h.get('emoji') + ' ' if h.get('emoji') else ''}{h['name']}"
+        head = f"## {h['name']}"
         meta = [E.describe_goal(h) if h.get("type") != "yes_no" else None, E.describe_schedule(h), TOD.get(h.get("time_of_day", "anytime"))]
         if h.get("area"):
             meta.append(h["area"])
         if h.get("type") == "avoid":
-            meta.insert(0, "quitting")
+            meta.insert(0, "giving up")
         lines.append(f"{head} ({', '.join(m for m in meta if m)})")
         if h.get("intention"):
             lines.append(f"Plan: {h['intention']}")
@@ -71,14 +71,11 @@ def to_text(data: dict) -> str:
             lines.append(f"Identity: {h['identity']}")
         if h.get("why"):
             lines.append(f"Why: {h['why'][:300]}")
-        lines.append(
-            f"Streak {st['current_streak']} {st['streak_unit']} (best {st['best_streak']}); "
-            f"strength {st['score']:.0f}/100 ({st['score_change_30d']:+.0f} in 30 d); "
-            f"done {_pct(st['rate_7d'])} last 7 d, {_pct(st['rate_30d'])} last 30 d, {_pct(st['rate_all'])} all time; "
-            f"last done {st['last_done'] or 'never'}."
-        )
-        if h.get("type") == "avoid":
-            lines.append(f"Clean for {st.get('clean_days', 0)} days; last slip {st.get('last_slip') or 'none'}.")
+        lines.append(f"Done {st['last_30_days']} ({st['times_done']} times in all); last done {st['last_done'] or 'never'}.")
+        if h.get("source"):
+            lines.append(f"Ticks itself from {h['source']['app']} ({h['source']['rule']}).")
+        if h.get("type") == "avoid" and st.get("last_slip"):
+            lines.append(f"Last slip {st['last_slip']}.")
         lines.append(f"Last 14 days: [{_marks(h, today, ws)}]")
         notes = [log for log in reversed(h.get("logs", [])) if log.get("note")][:5]
         for log in notes:

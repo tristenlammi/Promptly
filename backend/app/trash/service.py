@@ -35,10 +35,10 @@ logger = logging.getLogger("promptly.trash")
 RETENTION_DAYS = 30
 
 # Snapshot kinds → the app they're grouped under.
-ENTRY_APPS = {"calendar_event": "calendar", "album": "photos", "task": "tasks", "contact": "contacts"}
+ENTRY_APPS = {"calendar_event": "calendar", "album": "photos", "task": "tasks", "contact": "contacts", "habit": "habits"}
 
 # Item kinds whose records are trashed one by one: item kind → (list key, trash kind).
-ITEM_RECORDS = {"tasks": ("tasks", "task"), "contacts": ("contacts", "contact")}
+ITEM_RECORDS = {"tasks": ("tasks", "task"), "contacts": ("contacts", "contact"), "habits": ("habits", "habit")}
 # A runaway save (a whole list replaced) shouldn't write thousands of rows.
 MAX_RECORDS_PER_SAVE = 2000
 
@@ -254,7 +254,7 @@ def _record_title(kind: str, rec: dict) -> str:
             return display_name(rec) or "Contact"
         except Exception:  # noqa: BLE001
             return "Contact"
-    return str(rec.get("title") or "Task")
+    return str(rec.get("title") or rec.get("name") or kind.capitalize())
 
 
 async def capture_item_removals(
@@ -336,7 +336,7 @@ async def _restore_item_record(db: AsyncSession, user: User, entry: TrashEntry) 
     if entry.kind == "task":
         if rec.get("list_id") not in {x.get("id") for x in data.get("lists") or []}:
             rec["list_id"] = "inbox"
-    else:
+    elif entry.kind == "contact":
         live = {r.get("id") for r in recs if isinstance(r, dict)}
         for rel in rec.get("relationships") or []:
             if rel.get("contact_id") and rel["contact_id"] not in live:

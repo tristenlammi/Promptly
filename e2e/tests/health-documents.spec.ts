@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { expect, ready, stamp, test } from "../fixtures";
 
-/** Attach a report in the Health app's AI chat. The model's side is covered by the
+/** Attach a report in the Ask panel beside Health. The model's side is covered by the
  *  backend tests: here, that the file goes up and is sent with the message. */
 
 async function bearer(page: Page): Promise<string> {
@@ -22,38 +22,29 @@ test("a report attached in the Ask panel goes with the message", async ({ alice:
   // Installed apps add tools to every chat: don't leave it for the other tests.
   try {
 
-    let sent: { message?: string; attachment_ids?: string[] } = {};
-    await page.route(`**/api/items/${fileId}/ai`, async (route) => {
-      if (route.request().method() !== "POST") return route.continue();
-      sent = route.request().postDataJSON();
-      await route.fulfill({
-        status: 200,
-        contentType: "text/event-stream",
-        body: `data: ${JSON.stringify({ type: "text", text: "Logged 3 results." })}\n\ndata: ${JSON.stringify({ type: "done", changed: false, revision: 1, version_id: null })}\n\n`,
-      });
+    let sent: { content?: string; attachment_ids?: string[]; looking_at?: { kind?: string; id?: string } } = {};
+    page.on("request", (r) => {
+      if (r.method() === "POST" && /\/api\/chat\/conversations\/[^/]+\/messages$/.test(r.url())) sent = r.postDataJSON();
     });
 
     await page.goto(`/apps/health/${fileId}`);
-    const attach = page.locator('input[type="file"][aria-label="Attach a file"]');
-    await expect(page.getByRole("button", { name: /^Ask AI/ })).toBeVisible({ timeout: 20_000 });
-    // It may remember being open.
-    if (!(await attach.count())) await page.getByRole("button", { name: /^Ask AI/ }).click();
+    await page.getByRole("button", { name: "Ask", exact: true }).first().click();
+    const ask = page.getByRole("complementary", { name: "Ask" });
     const name = `bloods-${stamp}.txt`;
-    await attach.setInputFiles({
+    await ask.locator('input[type="file"]').setInputFiles({
       name,
       mimeType: "text/plain",
       buffer: Buffer.from("Collected 28 Oct 2026 08:15\nFerritin 18 ug/L (30-500)\n"),
     });
-    const chip = page.getByRole("button", { name: `Remove ${name}` });
+    const chip = ask.getByRole("button", { name: `Leave out ${name}` });
     await expect(chip).toBeVisible({ timeout: 20_000 });
 
     // Just the file, with nothing typed.
-    await page.getByRole("button", { name: "Send" }).click();
-    await expect(page.getByText("Logged 3 results.")).toBeVisible({ timeout: 20_000 });
-    expect(sent.attachment_ids).toHaveLength(1);
-    expect(sent.message).toBeTruthy();
+    await ask.getByRole("button", { name: "Send" }).click();
+    await expect.poll(() => sent.attachment_ids?.length, { timeout: 20_000 }).toBe(1);
+    expect(sent.looking_at).toMatchObject({ kind: "item", id: fileId });
     await expect(chip).toHaveCount(0);
-    await expect(page.getByText(`[Attached: ${name}]`, { exact: false })).toBeVisible();
+    await expect(ask.getByText(name).first()).toBeVisible();
   } finally {
     await page.request.delete("/api/items/store/health", { headers });
   }

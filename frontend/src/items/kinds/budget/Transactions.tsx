@@ -492,9 +492,9 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
         })()}
         {f.filter === "uncategorised" && rows.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-[var(--border)] p-3 text-sm">
-            <span className="flex-1 text-[var(--text-muted)]">{rows.length} to sort. Tap a category icon, or let the assistant do a first pass.</span>
+            <span className="flex-1 text-[var(--text-muted)]">{rows.length} to sort. Tap a category icon, or let Ask do a first pass.</span>
             <ItemButton size="sm" onClick={() => ask("Categorise my uncategorised transactions. Use rules for payees that repeat.")}>
-              Ask AI to categorise
+              Let Ask sort them
             </ItemButton>
           </div>
         )}

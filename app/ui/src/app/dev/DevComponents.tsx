@@ -65,7 +65,7 @@ export default function DevComponents() {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="border-b border-border-subtle px-6 py-5">
-      <h2 className="mb-3 text-2xs font-medium uppercase tracking-wide text-fg-subtle">{title}</h2>
+      <h2 className="mb-3 text-2xs font-semibold text-fg-muted">{title}</h2>
       <div className="flex flex-col gap-3">{children}</div>
     </section>
   );
@@ -241,7 +241,7 @@ function Gallery({ theme }: { theme: string }) {
         <Dialog
           open={dialog}
           onOpenChange={setDialog}
-          title="Rename thread"
+          title="Rename chat"
           description="A short name you'll recognise in the list."
           footer={
             <>
@@ -259,7 +259,7 @@ function Gallery({ theme }: { theme: string }) {
         <ConfirmDialog
           open={confirm}
           onOpenChange={setConfirm}
-          title="Delete this thread?"
+          title="Delete this chat?"
           description="Its conversation is removed. This can't be undone."
           confirmLabel="Delete"
           destructive

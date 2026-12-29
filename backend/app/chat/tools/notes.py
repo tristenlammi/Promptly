@@ -343,7 +343,10 @@ class CreateNoteTool(Tool):
         what = f"a list with {len(items)} item{'' if len(items) == 1 else 's'}" if items else "a note"
         return ToolResult(
             content=f"Made {what}: “{service.display_title(note)}” (id {note.id}).",
-            meta={"note": str(note.id), "url": _url(note.id), "summary": f"Made the note “{service.display_title(note)}”"},
+            meta={
+                "note": str(note.id), "url": _url(note.id), "summary": f"Made the note “{service.display_title(note)}”",
+                "undo": {"note": str(note.id), "made": True},
+            },
         )
 
 
@@ -465,15 +468,17 @@ class TickNoteItemsTool(Tool):
         if not items:
             raise ToolError("That note has nothing to tick.")
         picked, missing = _pick(items, want, lambda i: i.checked != checked)
-        changed = 0
+        did_change: list[str] = []
         try:
             for it in picked:
                 _, did = await service.update_item(ctx.db, ctx.user, note, it.id, {"checked": checked})
-                changed += int(did)
+                if did:
+                    did_change.append(str(it.id))
             await ctx.db.commit()
         except HTTPException as e:
             await ctx.db.rollback()
             raise ToolError(str(e.detail)) from e
+        changed = len(did_change)
         if changed:
             await _tell(ctx, note)
         verb = "Ticked" if checked else "Unticked"
@@ -481,7 +486,8 @@ class TickNoteItemsTool(Tool):
         said += f" ({', '.join(i.text for i in picked)})." if picked else "."
         if missing:
             said += " Not on the list: " + ", ".join(missing) + "."
-        return ToolResult(content=said, meta={"note": str(note.id), "url": _url(note.id), "summary": said})
+        undo = {"undo": {"note": str(note.id), "ticks": did_change, "checked": checked}} if did_change else {}
+        return ToolResult(content=said, meta={"note": str(note.id), "url": _url(note.id), "summary": said, **undo})
 
 
 async def _settled(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -539,6 +545,7 @@ class ChangeNoteTool(Tool):
         note = await _resolve(ctx, str(args.get("note") or ""), lock=True)
         did: list[str] = []
         missing: list[str] = []
+        back: dict[str, Any] = {}  # what Undo on its card needs (chat/undo.py)
         try:
             items = await service.items_of(ctx.db, note.id)
             raw: dict[str, Any] = {}
@@ -547,28 +554,34 @@ class ChangeNoteTool(Tool):
                 did.append(f"named it “{raw['title'][:80]}”")
             old, new = str(args.get("old") or ""), str(args.get("new") or "")
             if old:
-                raw |= await self._replace(ctx, note, items, old, new, did)
+                raw |= await self._replace(ctx, note, items, old, new, did, back)
             elif args.get("text") is not None:
                 if note.kind == "list" or items:
                     raise ToolError("This note has lines to tick: change words in it with old and new, or its items with add_to_note and remove_items.")
                 raw["text"] = str(args["text"])[:40_000]
                 did.append("wrote its text anew")
             if raw:
-                await service.patch(ctx.db, ctx.user, note, note.revision, await service.clean_changes(raw), reason="ai")
+                if await service.patch(ctx.db, ctx.user, note, note.revision, await service.clean_changes(raw), reason="ai"):
+                    before = (await service.list_versions(ctx.db, note))[:1]
+                    back |= {"version": str(before[0].id), "fields": ["body_doc" if k == "text" else k for k in raw], "revision": note.revision}
             want = _strings(args.get("remove_items"))
             if want:
                 picked, missing = _pick(items, want, lambda i: not i.checked)
                 if picked:
                     await service.save_version(ctx.db, note, ctx.user, reason="ai")
+                gone_ids = {it.id for it in picked}
+                back["put"] = [service.item_row(it) for it in items if it.id in gone_ids or it.parent_id in gone_ids]
                 for it in picked:
                     await service.delete_item(ctx.db, ctx.user, note, it.id)
                 if picked:
                     did.append("took off " + ", ".join(i.text for i in picked))
             add, off = _strings(args.get("add_labels"))[:20], _strings(args.get("remove_labels"))[:20]
             if add:
+                had = {str(lb["id"]) for lb in (await service._labels(ctx.db, ctx.user, [note.id])).get(note.id, [])}
                 ids = await tag_ids_for(ctx.db, ctx.user.id, [x.lstrip("#")[:60] for x in add])
                 for tid in set(ids.values()):
                     await service.add_label(ctx.db, ctx.user, note, tid, on=True)
+                back["labels"] = {str(t): False for t in set(ids.values()) if str(t) not in had}
                 did.append("labelled it " + ", ".join("#" + x.lstrip("#") for x in add))
             if off:
                 have = {lb["name"].casefold(): lb["id"] for lb in (await service._labels(ctx.db, ctx.user, [note.id])).get(note.id, [])}
@@ -576,9 +589,11 @@ class ChangeNoteTool(Tool):
                 for x in gone:
                     await service.add_label(ctx.db, ctx.user, note, uuid.UUID(have[x.casefold()]), on=False)
                 if gone:
+                    back["labels"] = {**back.get("labels", {}), **{str(have[x.casefold()]): True for x in gone}}
                     did.append("took off the label " + ", ".join("#" + x for x in gone))
             if isinstance(args.get("keep_at_hand"), bool):
                 hand = args["keep_at_hand"]
+                back["pinned"] = bool((await service.state_for(ctx.db, note.id, ctx.user.id)).pinned)
                 await service.set_state(ctx.db, ctx.user, note, pinned=True if hand else None, board=None if hand else False)
                 did.append("kept it at hand" if hand else "put it away")
             if not did:
@@ -592,9 +607,9 @@ class ChangeNoteTool(Tool):
             raise
         await _tell(ctx, note)
         said = f"“{service.display_title(note)}”: {'; '.join(did)}." + (f" Not on it: {', '.join(missing)}." if missing else "")
-        return ToolResult(content=said, meta={"note": str(note.id), "url": _url(note.id), "summary": said})
+        return ToolResult(content=said, meta={"note": str(note.id), "url": _url(note.id), "summary": said, "undo": {"note": str(note.id), "changed": back}})
 
-    async def _replace(self, ctx: ToolContext, note: Any, items: list[Any], old: str, new: str, did: list[str]) -> dict[str, Any]:
+    async def _replace(self, ctx: ToolContext, note: Any, items: list[Any], old: str, new: str, did: list[str], back: dict[str, Any]) -> dict[str, Any]:
         """``old`` → ``new``, in the one item or line that says it. The rest
         of the note (bold words, links, ticks) stays as it is."""
         from app.notes import service
@@ -608,6 +623,7 @@ class ChangeNoteTool(Tool):
         did.append(f"changed “{old[:60]}” to “{new[:60]}”" if new else f"took out “{old[:60]}”")
         if hits:
             await service.save_version(ctx.db, note, ctx.user, reason="ai")
+            back["words"] = {str(hits[0].id): [hits[0].text.replace(old, new).strip(), hits[0].text]}
             await service.update_item(ctx.db, ctx.user, note, hits[0].id, {"text": hits[0].text.replace(old, new).strip()})
             return {}
         block, piece = spots[0]

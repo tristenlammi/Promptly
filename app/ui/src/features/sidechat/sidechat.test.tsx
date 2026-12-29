@@ -45,7 +45,7 @@ async function renderPanel(threadId: string) {
 }
 
 describe("the side chat", () => {
-  it("starts beside the thread, takes a question, and leaves the thread as it was", async () => {
+  it("starts beside the chat, takes a question, and leaves the chat as it was", async () => {
     const before = env.engine.data.threads.get(THREAD)!.items.length;
     const user = await renderPanel(THREAD);
     await user.click(screen.getByRole("button", { name: "Ask a question" }));
@@ -54,7 +54,7 @@ describe("the side chat", () => {
     expect(side.access).toBe("supervised");
 
     const box = await screen.findByRole("textbox", { name: "Message" });
-    expect(box).toHaveAttribute("placeholder", "Ask about this thread…");
+    expect(box).toHaveAttribute("placeholder", "Ask about this chat…");
     // A side chat answers: it has a model to pick, and no mode or access of its own.
     expect(screen.queryByRole("button", { name: /^Access:/ })).not.toBeInTheDocument();
     await user.click(box);
@@ -65,7 +65,7 @@ describe("the side chat", () => {
     expect(env.engine.data.threads.get(THREAD)!.items.length).toBe(before);
   });
 
-  it("is in no thread list, and a new one replaces it", async () => {
+  it("is in no chat list, and a new one replaces it", async () => {
     const user = await renderPanel(THREAD);
     await user.click(screen.getByRole("button", { name: "Ask a question" }));
     await waitFor(() => expect(sideOf(THREAD)).toBeDefined());

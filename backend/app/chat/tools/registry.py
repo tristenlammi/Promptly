@@ -26,7 +26,7 @@ from app.chat.tools.mail import MailDraftReplyTool, MailReadTool, MailReplyTool,
 from app.chat.tools.files import ListMyFilesTool, ProposeFileChangesTool, ReadFileTool
 from app.chat.tools.generate_image import GenerateImageTool
 from app.chat.tools.generate_pdf import GeneratePdfTool
-from app.chat.tools.items import ListMyItemsTool, ReadItemTool, UseItemTool
+from app.chat.tools.items import ChangeItemTool, ListMyItemsTool, ReadItemTool, UseItemTool
 from app.chat.tools.recipes import SaveRecipeTool
 from app.chat.tools.memory import ForgetTool, RecallTool, RememberTool
 from app.chat.tools.past_chats import SearchPastChatsTool
@@ -116,6 +116,8 @@ REGISTRY: list[Tool] = [
     ListMyItemsTool(),
     ReadItemTool(),
     UseItemTool(),
+    # Only in the app that's open beside the Ask panel (app/looking).
+    ChangeItemTool(),
     SaveRecipeTool(),
     # Mail (category "mail"): search and read, and a draft for the person to send.
     # mail_reply is the phone's: it waits for a spoken yes, and Chat never gets it.
@@ -187,11 +189,12 @@ from app.chat.tools.together import EverythingAboutTool  # noqa: E402
 REGISTRY.append(EverythingAboutTool())
 
 # Whole jobs in one call: tasks by their words, telling someone, a new email.
+from app.chat.tools.habits import MyHabitsTool  # noqa: E402
 from app.chat.tools.mail import MailWriteTool  # noqa: E402
 from app.chat.tools.people import TellPersonTool  # noqa: E402
 from app.chat.tools.tasks import MyTasksTool  # noqa: E402
 
-REGISTRY.extend([MyTasksTool(), TellPersonTool(), MailWriteTool()])
+REGISTRY.extend([MyTasksTool(), MyHabitsTool(), TellPersonTool(), MailWriteTool()])
 # What else there is, when a message was sent without the tool it needed
 # (category "more", app/chat/tools/select.py). Only the chat router offers it.
 from app.chat.tools.more import MoreTools  # noqa: E402

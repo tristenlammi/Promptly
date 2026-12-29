@@ -1,8 +1,9 @@
-import { ArrowLeft, ArrowRight, ExternalLink, House, LayoutGrid, Pin, PinOff, Sparkles, Tag, Tags } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, House, LayoutGrid, PanelRight, Pin, PinOff, Sparkles, Tag, Tags } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { authApi } from "@/api/auth";
+import { ask as askBeside, useAsk } from "@/components/ask/state";
 import { Button } from "@/components/shared/Button";
 import { Menu, useContextMenu, type MenuItem } from "@/components/shared/Menu";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -10,6 +11,7 @@ import { useNavBadges } from "@/hooks/useNavBadges";
 import { useInbox } from "@/hooks/useInbox";
 import type { NavApp } from "@/items/builtInApps";
 import { useAllApps, useNavApps } from "@/items/navApps";
+import { desktopLook } from "@/lib/desktop";
 import { useAuthStore } from "@/store/authStore";
 import { useUIStore } from "@/store/uiStore";
 
@@ -131,11 +133,15 @@ export function Dock() {
   const setPanel = useFrame((s) => s.open);
   const ownAsk = useFrame((s) => s.asks > 0);
   const openBox = useUIStore((s) => s.openBox);
+  const beside = useAsk((s) => s.open);
+  const closeAsk = useAsk((s) => s.setOpen);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { apps, toggle, reorder, iconStyle } = useNavApps();
   const { all } = useAllApps();
   const names = useDockNames();
+  // The desktop app's own dock, beside this one, does the same.
+  useEffect(() => void desktopLook({ names: names.names }), [names.names]);
   const cards = useLiveCards();
   const news = useInbox().data?.unread_count ?? 0;
   const invites = useInviteCount();
@@ -298,10 +304,17 @@ export function Dock() {
         {!phone && <span className="dock-line" aria-hidden />}
         {!phone && live && <LivePill cards={cards} />}
         {ask && (
-          <button type="button" onClick={() => openBox()} aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog" className="dock-ask">
-            <Sparkles className="h-[17px] w-[17px]" aria-hidden />
-            <span>{phone ? "Ask or find" : "Ask or find anything"}</span>
-          </button>
+          <span className="dock-asks">
+            <button type="button" onClick={() => openBox()} aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog" className="dock-ask">
+              <Sparkles className="h-[17px] w-[17px]" aria-hidden />
+              <span>{phone ? "Ask or find" : "Ask or find anything"}</span>
+            </button>
+            {!phone && (
+              <button type="button" onClick={() => (beside ? closeAsk(false) : askBeside())} aria-label="Ask beside this page" aria-pressed={beside} aria-keyshortcuts="Control+J Meta+J" title="Ask beside this page (Ctrl+J)" className="dock-beside">
+                <PanelRight className="h-[17px] w-[17px]" aria-hidden />
+              </button>
+            )}
+          </span>
         )}
         <button
           type="button"

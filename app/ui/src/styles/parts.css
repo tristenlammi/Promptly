@@ -1,0 +1,221 @@
+/*
+ * The shared parts (`components/ui`): the same measures, states and movement as the web's
+ * (`frontend/src/components/shared/shared.css`), from the same tokens. In the "components" layer
+ * and one class strong (hence `:where`), so a utility given from outside wins.
+ */
+@layer components {
+  /* ---- Button and IconButton ---- */
+  .ui-btn {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: var(--h-control);
+    padding: 0 13px;
+    border-radius: var(--r-btn);
+    background: var(--well);
+    color: var(--text);
+    font-size: var(--t-body);
+    font-weight: 500;
+    line-height: 1.25;
+    white-space: nowrap;
+    user-select: none;
+    transition: background-color var(--motion-fast), color var(--motion-fast), transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast);
+  }
+  .ui-btn:where(:not([data-size="sm"])) > svg { width: 17px; height: 17px; }
+  .ui-btn > svg { width: 15px; height: 15px; flex: none; }
+  .ui-btn:where([data-size="sm"]) { height: var(--h-small); padding: 0 11px; gap: 6px; font-size: var(--t-small); }
+  .ui-btn:where([data-size="lg"]) { height: calc(var(--h-control) + 6px); padding: 0 18px; }
+  .ui-btn:where([data-variant="primary"]) { background: var(--accent); color: var(--on-accent); }
+  .ui-btn:where([data-variant="danger"]) { background: var(--danger-fill); color: #fff; }
+  .ui-btn:where([data-variant="ghost"]) { background: transparent; }
+  .ui-btn:active:not(:disabled) { transform: scale(0.97); }
+  .ui-btn:disabled { pointer-events: none; opacity: 0.45; }
+  .ui-btn:where([aria-busy="true"]):disabled { opacity: 0.75; }
+
+  .ui-ib {
+    position: relative;
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: var(--h-control);
+    height: var(--h-control);
+    border-radius: var(--r-btn);
+    color: var(--text-muted);
+    transition: background-color var(--motion-fast), color var(--motion-fast), transform var(--motion-fast) var(--ease-out);
+  }
+  .ui-ib > svg { width: 18px; height: 18px; }
+  .ui-ib:where([data-size="sm"]) { width: var(--h-small); height: var(--h-small); border-radius: var(--r-row); }
+  .ui-ib:where([data-size="sm"]) > svg { width: 16px; height: 16px; }
+  .ui-ib:where([data-size="xs"]) { width: 22px; height: 22px; border-radius: var(--radius-sm); }
+  .ui-ib:where([data-size="xs"]) > svg { width: 14px; height: 14px; }
+  .ui-ib:where([data-variant="secondary"]) { background: var(--well); }
+  .ui-ib:where([data-variant="primary"]) { background: var(--accent); color: var(--on-accent); }
+  .ui-ib:where([data-on]) { background: var(--active); color: var(--text); }
+  .ui-ib:active:not(:disabled) { transform: scale(0.94); }
+  .ui-ib:disabled { pointer-events: none; opacity: 0.35; }
+
+  @media (hover: hover) {
+    .ui-btn:hover { background: var(--active); }
+    .ui-btn:where([data-variant="primary"]):hover { background: var(--accent-hover); }
+    .ui-btn:where([data-variant="danger"]):hover { background: color-mix(in srgb, var(--danger-fill) 88%, #000); }
+    .ui-btn:where([data-variant="ghost"]):hover { background: var(--hover); }
+    .ui-ib:hover { background: var(--hover); color: var(--text); }
+    .ui-ib:where([data-variant="secondary"], [data-on]):hover { background: var(--active); }
+    .ui-ib:where([data-variant="primary"]):hover { background: var(--accent-hover); color: var(--on-accent); }
+  }
+
+  /* ---- One of a few ---- */
+  .ui-seg {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    flex: none;
+    max-width: 100%;
+    height: var(--h-control);
+    padding: 2px;
+    border-radius: var(--r-btn);
+    background: var(--well);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ui-seg:where([data-size="sm"]) { height: var(--h-small); }
+  .ui-seg:where([data-wide]) { display: flex; width: 100%; }
+  .ui-seg > button {
+    display: inline-flex;
+    flex: 1 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 12px;
+    border-radius: var(--r-row);
+    color: var(--text-muted);
+    font-size: var(--t-body);
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+    transition: color var(--motion-fast);
+  }
+  .ui-seg:where([data-wide]) > button { flex: 1 1 0; min-width: 0; padding: 0 8px; }
+  .ui-seg:where([data-size="sm"]) > button { padding: 0 9px; font-size: var(--t-small); }
+  .ui-seg > button > svg { width: 15px; height: 15px; }
+  .ui-seg > button:is(:hover, [data-state="on"]) { color: var(--text); }
+  .ui-seg > button:disabled { opacity: 0.4; }
+  .ui-seg > button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  /* Until it has been measured the chosen one is its own thumb. */
+  .ui-seg:not([data-measured]) > button[data-state="on"] { background: var(--thumb); box-shadow: var(--shadow-thumb); }
+  .ui-seg-thumb {
+    position: absolute;
+    z-index: -1;
+    left: 0;
+    top: 2px;
+    bottom: 2px;
+    border-radius: var(--r-row);
+    background: var(--thumb);
+    box-shadow: var(--shadow-thumb);
+    transition: transform var(--motion-slow) var(--ease-out), width var(--motion-slow) var(--ease-out);
+  }
+
+  /* ---- On or off ---- */
+  .ui-toggle {
+    --tw: 42px;
+    --th: 25px;
+    position: relative;
+    display: block;
+    flex: none;
+    width: var(--tw);
+    height: var(--th);
+    padding: 2px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text) 16%, transparent);
+    transition: background-color var(--motion-base);
+  }
+  .ui-toggle:where([data-size="sm"]) { --tw: 32px; --th: 19px; }
+  .ui-toggle > span {
+    display: block;
+    width: calc(var(--th) - 4px);
+    height: calc(var(--th) - 4px);
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    transition: transform var(--motion-slow) var(--ease-out);
+  }
+  .ui-toggle[data-state="checked"] { background: var(--accent); }
+  .ui-toggle[data-state="checked"] > span { transform: translateX(calc(var(--tw) - var(--th))); }
+  .ui-toggle:disabled { cursor: not-allowed; opacity: 0.45; }
+
+  /* ---- Typed and picked ---- */
+  .ui-field {
+    width: 100%;
+    min-width: 0;
+    height: var(--h-control);
+    padding: 0 11px;
+    border: 1px solid transparent;
+    border-radius: var(--r-btn);
+    background-color: var(--well);
+    color: var(--text);
+    font-size: var(--t-body);
+    outline: none;
+    transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
+  }
+  .ui-field:where([data-size="sm"]) { height: var(--h-small); padding: 0 9px; border-radius: var(--r-row); font-size: var(--t-small); }
+  .ui-field:where(textarea) { height: auto; padding: 7px 11px; }
+  .ui-field::placeholder { color: var(--text-subtle); opacity: 1; }
+  .ui-field:is(input, textarea):focus { border-color: var(--highlight); box-shadow: 0 0 0 0.5px var(--highlight); }
+  .ui-field[aria-invalid="true"] { border-color: var(--danger-ink); }
+  .ui-field:disabled { cursor: not-allowed; opacity: 0.5; }
+
+  /* ---- What floats ---- */
+  .ui-pop {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--over);
+    color: var(--text);
+    box-shadow: var(--shadow-lg);
+    outline: none;
+  }
+  .ui-toast {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 6px 6px 6px 14px;
+    border-radius: 14px;
+    background: var(--toast);
+    color: var(--on-toast);
+    box-shadow: var(--shadow-lg);
+    font-size: var(--t-body);
+    line-height: 1.35;
+  }
+  .ui-toast button { border-radius: var(--r-row); transition: background-color var(--motion-fast); }
+  .ui-toast button:hover { background: rgba(255, 255, 255, 0.1); }
+  .ui-toast button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+
+  /* ---- A list of rows on a card ---- */
+  /* Settings: rows that follow each other are one card, whichever part drew them. */
+  .set-row { padding: 11px 16px; border: 1px solid var(--border); border-block-width: 0; background: var(--card); }
+  .set-row + .set-row { border-top: 1px solid var(--line); }
+  .set-row:not(.set-row + .set-row) { border-top-width: 1px; border-top-left-radius: var(--r-card); border-top-right-radius: var(--r-card); }
+  .set-row:not(:has(+ .set-row)) { border-bottom-width: 1px; border-bottom-left-radius: var(--r-card); border-bottom-right-radius: var(--r-card); }
+
+  .ui-list { overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--card); }
+  .ui-list > * + * { border-top: 1px solid var(--line); }
+}
+
+/* How many are new: the one thing written smaller than 12. */
+.ui-count {
+  display: inline-block;
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-align: center;
+}

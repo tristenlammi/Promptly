@@ -88,7 +88,7 @@ export function Welcome() {
                 </Callout>
               ))
             : null}
-          <ul className="flex flex-col divide-y divide-border-subtle rounded-lg border border-border bg-surface">
+          <ul className="flex flex-col divide-y divide-border-subtle rounded-card border border-border bg-surface">
             {providers.map((p) => (
               <AgentRow key={p.id} provider={p} />
             ))}

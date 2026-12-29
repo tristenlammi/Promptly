@@ -38,7 +38,7 @@ export function TerminalDrawer({ workspace }: { workspace: WorkspaceRef | null }
         compact
         icon={<SquareTerminal />}
         title="No project open"
-        description="Open a project or a thread to get a terminal in its folder."
+        description="Open a project or a chat to get a terminal in its folder."
       />
     );
   }

@@ -65,12 +65,14 @@ function Page() {
   if (waiting) return <Splash />;
   if (!on || !here || alone)
     return (
-      <div className="flex h-full flex-col bg-canvas text-fg">
+      <div className="fr">
         <ConnectionBanner />
-        <div className="min-h-0 flex-1">
-          <ErrorBoundary what="The settings" resetKey={JSON.stringify(route)}>
-            <SettingsPage section={route.name === "settings" ? route.section : "general"} />
-          </ErrorBoundary>
+        <div className="fr-stage">
+          <section className="fr-sheet">
+            <ErrorBoundary what="The settings" resetKey={JSON.stringify(route)}>
+              <SettingsPage section={route.name === "settings" ? route.section : "general"} />
+            </ErrorBoundary>
+          </section>
         </div>
       </div>
     );

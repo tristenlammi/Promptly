@@ -151,7 +151,7 @@ function Panel({ project }: { project: Project }) {
       <div>
         <div className="flex items-center gap-1">
           <SegmentedControl
-            tone="accent"
+            wide
             aria-label="How fixes start"
             className="min-w-0 flex-1"
             value={setup.mode}

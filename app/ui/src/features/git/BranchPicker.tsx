@@ -122,7 +122,7 @@ export function BranchPicker({ data, reload, disabled }: { data: GitBranchesResu
           />
           <ul aria-label="Branches" className="max-h-64 overflow-y-auto">
             {shownLocal.map(row)}
-            {shownRemote.length ? <li className="px-2 pb-0.5 pt-1.5 text-2xs font-medium uppercase tracking-wide text-fg-subtle">On the remote</li> : null}
+            {shownRemote.length ? <li className="px-2 pb-0.5 pt-1.5 text-2xs font-semibold text-fg-muted">On the remote</li> : null}
             {shownRemote.map(row)}
             {!shownLocal.length && !shownRemote.length ? <li className="px-2 py-2 text-xs text-fg-subtle">No branch matches.</li> : null}
           </ul>

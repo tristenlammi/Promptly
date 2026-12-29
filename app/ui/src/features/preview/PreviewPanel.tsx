@@ -20,7 +20,7 @@ import { VIEWPORTS, fitScale, type ViewportId } from "./viewport";
 
 /** The panel. One per thread: switching threads starts it afresh with that thread's address. */
 export function PreviewPanel({ threadId }: { threadId: string | null }) {
-  if (!threadId) return <EmptyState compact icon={<Globe />} title="No thread open" description="Open a thread to preview the app it is building." />;
+  if (!threadId) return <EmptyState compact icon={<Globe />} title="No chat open" description="Open a chat to preview the app it is building." />;
   return <ThreadPreview key={threadId} threadId={threadId} />;
 }
 

@@ -98,7 +98,7 @@ export async function createThreadAndOpen(
   params: Omit<ThreadsCreateParams, "project_id"> = {},
 ): Promise<string | null> {
   if (!projectId) {
-    toast("Add a project first", { description: "Threads live in a project folder." });
+    toast("Add a project first", { description: "Chats live in a project folder." });
     return null;
   }
   if ((await confirmSecondChat(projectId)) !== "create") return null;
@@ -108,7 +108,7 @@ export async function createThreadAndOpen(
     navigate({ name: "thread", threadId: thread.id });
     return thread.id;
   } catch (e) {
-    toast.error("Couldn't start a thread", { description: errorMessage(e) });
+    toast.error("Couldn't start a chat", { description: errorMessage(e) });
     return null;
   }
 }

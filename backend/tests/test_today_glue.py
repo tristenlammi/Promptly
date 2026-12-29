@@ -285,9 +285,11 @@ async def test_a_full_day_builds_without_one_section_failing(client, db, pushes,
     kinds = {a["kind"] for a in day["attention"]}
     assert {"med", "bill", "person", "arriving", "trip"} <= kinds, kinds
     assert day["progress"]["total"] >= 2
-    # What's read out is what's on the page.
+    # What's read out is what's on the page: the few that matter most (late in
+    # the evening tomorrow's bill gives way), and it says so when that isn't all.
     said = b.json()["script"]
-    assert "Standup" in said and "Pay rent" in said and "Netflix" in said and "Sam Lee" in said
+    assert "Standup" in said and "Pay rent" in said and "Sam Lee" in said
+    assert said.endswith("The rest is on Today." if "Netflix" not in said else ("That's it.", "The rest is on Today."))
 
 
 async def test_a_new_account_has_a_clean_page(client, db, pushes, caplog):  # noqa: F811

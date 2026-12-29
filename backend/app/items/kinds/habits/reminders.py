@@ -1,7 +1,7 @@
 """Habit nudges: each habit at its reminder times on the days it's still
 open (recomputed on every save — logging a habit removes the day's pending
-reminder), an optional evening "still to do" summary, and a weekly review
-reminder."""
+reminder), an optional evening "still to do" summary, and on Sundays one idea
+for a habit that slips (``ideas.py``), only when there is one."""
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
@@ -9,6 +9,7 @@ from datetime import date, datetime, time, timedelta
 from app.items.spec import REMINDER_HORIZON, ItemContext, Reminder
 
 from . import engine as E
+from .ideas import one_idea
 
 
 def _moment(ctx: ItemContext, day: date, clock: str, day_ends_at: int) -> datetime:
@@ -57,10 +58,28 @@ def open_on(h: dict, day: date, today: date, week_start: int, logs: dict) -> boo
     return E.is_due(h, day, start)
 
 
+def still_wanted(data: dict, habit_id: str, day: str) -> bool:
+    """Is this habit still open on ``day``? (A later reminder, about to go out.)"""
+    h = next((h for h in E.active(data) if h["id"] == habit_id), None)
+    if h is None:
+        return False
+    d = E.parse_day(day)
+    return open_on({**h, "reminder_days": [], "remind_when_behind": False}, d, d, int((data.get("settings") or {}).get("week_start") or 0), E.logs_by_day(h))
+
+
 def _short_list(names: list[str]) -> str:
     if len(names) <= 3:
         return ", ".join(names)
     return f"{', '.join(names[:3])} and {len(names) - 3} more"
+
+
+def _body(h: dict, day: date, logs: dict) -> str:
+    t = h.get("type", "yes_no")
+    if t not in ("count", "duration"):
+        return "Did today go well?" if t == "avoid" else "Tick it off when it's done"
+    goal, unit = E.target_on(h, day), "minutes" if t == "duration" else (h.get("unit") or "times")
+    so_far = float((logs.get(day) or {}).get("value") or 0)
+    return f"{E.fmt(so_far)} of {E.fmt(goal)} {unit} so far" if so_far else f"{E.fmt(goal)} {unit} today"
 
 
 def reminders(data: dict, ctx: ItemContext) -> list[Reminder]:
@@ -82,21 +101,13 @@ def reminders(data: dict, ctx: ItemContext) -> list[Reminder]:
             logs = logs_of[h["id"]]
             if not open_on(h, day, today, ws, logs):
                 continue
-            label = f"{h.get('emoji') + ' ' if h.get('emoji') else ''}{h['name']}"
             if not E.is_flexible(h):
                 still.append(h["name"])
             for clock in h.get("reminders") or []:
                 due = _moment(ctx, day, clock, boundary)
                 if due <= ctx.now or due > horizon:
                     continue
-                body = h.get("intention") or ""
-                if not body:
-                    goal = E.describe_goal(h)
-                    body = {
-                        "avoid": "Stay on track today — you've got this.",
-                        "yes_no": "Time for your habit.",
-                    }.get(h.get("type", "yes_no"), f"Today's goal: {goal}.")
-                out.append(Reminder(key=f"habit:{h['id']}:{day.isoformat()}:{clock}", due_at=due, title=label, body=body))
+                out.append(Reminder(key=f"habit:{h['id']}:{day.isoformat()}:{clock}", due_at=due, title=h["name"], body=h.get("intention") or _body(h, day, logs)))
         if s.get("evening_summary") and still:
             due = _moment(ctx, day, s.get("evening_time") or "21:00", boundary)
             if ctx.now < due <= horizon:
@@ -106,21 +117,15 @@ def reminders(data: dict, ctx: ItemContext) -> list[Reminder]:
                         key=f"summary:{day.isoformat()}",
                         due_at=due,
                         title=f"{n} habit{'s' if n != 1 else ''} still to do",
-                        body=f"{_short_list(still)} — a tiny version still counts.",
+                        body=_short_list(still),
                     )
                 )
-        if s.get("review_reminder", True) and habits and day.weekday() == int(s.get("review_weekday", 6)):
-            wk = E.week_start_of(day, ws).isoformat()
-            done = next((r for r in data.get("reviews", []) if r.get("week") == wk and (r.get("wins") or r.get("notes") or r.get("insights"))), None)
+        if offset == 0 and s.get("review_reminder", True) and day.weekday() == int(s.get("review_weekday", 6)):
+            # Once a week, and only when there's something worth changing.
+            wk = E.week_start_of(day, 0).isoformat()
             due = _moment(ctx, day, s.get("review_time") or "18:00", boundary)
-            if done is None and ctx.now < due <= horizon:
-                out.append(
-                    Reminder(
-                        key=f"review:{wk}",
-                        due_at=due,
-                        title="Your weekly habit review",
-                        body="Two minutes: what went well, what got in the way, one tweak for next week.",
-                    )
-                )
+            idea = one_idea(data, today) if s.get("idea_week") != wk and ctx.now < due <= horizon else None
+            if idea:
+                out.append(Reminder(key=f"idea:{wk}", due_at=due, title=idea["name"], body=idea["say"]))
     out.sort(key=lambda r: r.due_at)
     return out

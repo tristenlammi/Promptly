@@ -63,11 +63,11 @@ export function ProjectsSection() {
       <SectionTitle title="General" intro="How the agents in your projects go about their work." />
       <NewThreadDefaults settings={s} providers={providers} />
       <Row
-        label="New threads get their own worktree"
-        hint="Each thread works in its own copy of the project (a git worktree), so several agents can work at once without stepping on each other."
+        label="New chats get their own worktree"
+        hint="Each chat works in its own copy of the project (a git worktree), so several agents can work at once without stepping on each other."
       >
         <Switch
-          aria-label="New threads get their own worktree"
+          aria-label="New chats get their own worktree"
           checked={s.worktree_by_default}
           onChange={(v) => void updateSettings({ worktree_by_default: v })}
         />
@@ -75,7 +75,7 @@ export function ProjectsSection() {
       <Row
         label="Remove old worktrees"
         htmlFor="set-worktree-cleanup"
-        hint="An archived thread's worktree is removed by itself after this long without use, but only when nothing would be lost: everything in it is committed, and its commits are merged or pushed. The thread and its conversation stay."
+        hint="An archived chat's worktree is removed by itself after this long without use, but only when nothing would be lost: everything in it is committed, and its commits are merged or pushed. The chat and its conversation stay."
       >
         <Select
           id="set-worktree-cleanup"
@@ -253,10 +253,10 @@ function NewThreadDefaults({ settings: s, providers }: { settings: Settings; pro
 
   return (
     <>
-      <Row label="Agent for new threads" htmlFor="set-provider" hint="Only agents installed on this computer are listed. A project can choose its own.">
+      <Row label="Agent for new chats" htmlFor="set-provider" hint="Only agents installed on this computer are listed. A project can choose its own.">
         <Select
           id="set-provider"
-          aria-label="Agent for new threads"
+          aria-label="Agent for new chats"
           value={s.default_provider ?? NONE}
           onChange={(v) => void updateSettings({ default_provider: v === NONE ? null : v, default_model: null })}
           options={[
@@ -321,7 +321,7 @@ function NewThreadDefaults({ settings: s, providers }: { settings: Settings; pro
       <ConfirmDialog
         open={confirmFull}
         onOpenChange={setConfirmFull}
-        title="Give new threads full access?"
+        title="Give new chats full access?"
         description="With full access an agent can run any command and change any file in the project without asking you first. Mistakes can't be taken back one by one, so make sure the project is in git."
         confirmLabel="Use full access"
         destructive
@@ -394,7 +394,7 @@ function EditorRow({ settings: s }: { settings: Settings }) {
         </div>
       </Row>
       {custom ? (
-        <div className="border-b border-border-subtle pb-3">
+        <div className="set-row">
           <Field
             label="Command"
             htmlFor="set-editor-cmd"

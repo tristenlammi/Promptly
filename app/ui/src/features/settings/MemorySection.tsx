@@ -102,7 +102,7 @@ export function MemorySection() {
     <section>
       <SectionTitle
         title="Memory"
-        intro="What your agents are told at the start of every conversation: how the project is built, what to avoid, how you like things done. Each agent reads its own file; write the same thing in each for the agents you use. A thread already open sees a change when its agent next starts."
+        intro="What your agents are told at the start of every conversation: how the project is built, what to avoid, how you like things done. Each agent reads its own file; write the same thing in each for the agents you use. A chat already open sees a change when its agent next starts."
         action={<IconButton size="sm" label="Read the files again" icon={<RotateCw />} disabled={loading} onClick={() => void load()} />}
       />
 
@@ -127,7 +127,7 @@ export function MemorySection() {
       ) : files ? (
         <ul className="flex flex-col gap-2" aria-label="Instruction files">
           {files.map((f) => (
-            <li key={f.path} className="rounded-lg border border-border">
+            <li key={f.path} className="rounded-card border border-border bg-surface">
               <div className="flex items-center gap-3 px-3 py-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">

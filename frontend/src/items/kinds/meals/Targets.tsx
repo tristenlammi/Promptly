@@ -519,7 +519,7 @@ function Preferences({ item }: { item: ItemHandle<MealsData> }) {
   const tags = useMemo(() => new Set(p.diet_tags), [p.diet_tags]);
   return (
     <>
-      <Section title="Diet" hint="The assistant's suggestions respect these">
+      <Section title="Diet" hint="What Ask suggests respects these">
         <Card className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">
             {DIET_TAGS.map((t) => (
@@ -627,7 +627,7 @@ export function Onboarding({ item, ask }: ItemViewProps<MealsData>) {
             ask("Help me set up my calorie and macro targets — ask me what you need.");
           }}
         >
-          Set up with the assistant
+          Set up with Ask
         </ItemButton>
       </div>
     </div>

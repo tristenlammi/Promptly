@@ -94,15 +94,8 @@ SPEC = ItemSpec(
     name="Recipes",
     was=("Meal Planner",),
     ai_dropped_keys=("text",),
-    tagline="Your recipes, a plan for the week and its grocery list.",
-    description=(
-        "Save recipes from most recipe websites or by pasting them, and cook from clear steps in the measures and oven "
-        "temperatures you use at home. Plan the week from them with drag and drop, and get a grocery list "
-        "that merges and sums ingredients across recipes, skips what's in your pantry and groups everything by aisle. "
-        "Cook step by step with big text, tap-to-start timers and the screen kept awake. Share the file with your "
-        "household so everyone plans and shops from the same list (it syncs when each person saves) — and ask the built-in assistant to plan a "
-        "balanced week around your diets, allergies, time and budget."
-    ),
+    tagline="Your recipes, the week's dinners and the shopping list.",
+    description="Keep recipes from any website, put them on the days of the week, and the shopping list makes itself. While you cook it goes along step by step. Share it, and the whole house plans and shops from one list.",
     category="Food",
     icon="chef-hat",
     color="#D9902F",
@@ -127,7 +120,7 @@ SPEC = ItemSpec(
         ItemAction("set_preferences", "Change household size, diets, allergies, dislikes, cuisines, time limits, budget, skill, equipment, week start, meal slots, units, nutrition targets or reminders. Lists replace the whole list.", A.SetPreferences, A.set_preferences),
         ItemAction("add_starter_recipes", "Add six reliable starter recipes (fajitas, dal, salmon, stir-fry, overnight oats, chickpea salad).", A.AddStarters, A.add_starter_recipes),
         ItemAction("what_can_i_make", "Rank saved recipes by what's on hand (given ingredients, or the pantry): what's missing for each. Read-only.", A.WhatCanIMake, A.what_can_i_make, writes=False),
-        ItemAction("send_grocery_list_to_tasks", "Send the grocery list to the person's Tasks app as a \"Groceries\" list, ordered by aisle (sending again updates the same list). Changes their Tasks, not this file.", _SendToTasks, _send_to_tasks, writes=False, chat=False),
+        ItemAction("send_grocery_list_to_tasks", "Send the grocery list to the person's Tasks app as a \"Groceries\" list, ordered by aisle (sending again updates the same list). Changes their Tasks, not this file.", _SendToTasks, _send_to_tasks, writes=False, chat=False, elsewhere=True),
         # Notes phase 2 (N2.3): a write (to a note), so chat asks first on an untrusted turn; the plan itself doesn't change.
         ItemAction("send_grocery_list_to_note", "Send the grocery list to the person's shopping list in Notes (or the note_id they pick from find_notes), by aisle. Sending again updates the same items, ticks what's ticked here and never touches items people typed. Changes the note, not this file.", _SendToNote, _send_to_note),
         ItemAction("plan_summary", "A date range of the plan in numbers: meals per day, empty slots, repeats, cuisines, time-limit breaches, allergy/diet warnings, per-person calories/protein from recipes vs targets (incl. the Meals & Macros item). Read-only.", A.PlanSummary, A.plan_summary, writes=False),
@@ -148,16 +141,14 @@ SPEC = ItemSpec(
     remind_collaborators=True,
     reminder_tabs={"prep:": "plan", "shop:": "groceries"},
     router=router,
-    replaces="Replaces Mealime and Plan to Eat",
+    replaces="Instead of Mealime or Plan to Eat",
     highlights=[
-        "Save recipes from a link, or paste them as text",
-        "Shown in your own measures: °C with fan, or °F; grams and ml, or cups and ounces. One tap shows the recipe as written",
-        "Scale servings with sensible rounding, and log a serving in Macros",
-        "Drag-and-drop weekly plan with leftovers (cook once, eat twice)",
-        "Aisle-grouped grocery list that merges ingredients, sums amounts, skips your pantry and works offline in the store",
-        "Cook mode: step by step, ingredient checklist, tap-to-start timers",
-        "An AI that plans balanced, low-waste weeks around your diet, time and budget",
-        "Allergy checks on every recipe and plan (hidden sources like pesto, fish sauce, tahini included)",
-        "Share with your household — everyone plans and shops from one list and gets the reminders",
+        "Keep a recipe with its link, or paste it",
+        "In your own measures: grams or cups, °C or °F",
+        "Drag dinners onto the week, leftovers too",
+        "A shopping list by aisle, without what's already in the kitchen",
+        "Cook step by step, with timers",
+        "Watches out for allergies in every recipe",
+        "Ask for a week that fits your taste, time and money",
     ],
 )

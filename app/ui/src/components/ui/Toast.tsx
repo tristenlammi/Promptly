@@ -1,7 +1,6 @@
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { create } from "zustand";
-import { cn } from "@/lib/cn";
 
 export type ToastKind = "info" | "success" | "warning" | "error";
 
@@ -49,11 +48,12 @@ export function dismissToast(id: string): void {
   useToasts.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
 }
 
+// On its dark ground, in both themes.
 const icons: Record<ToastKind, ReactNode> = {
-  info: <Info className="text-info-text" />,
-  success: <CircleCheck className="text-success-text" />,
-  warning: <TriangleAlert className="text-warning-text" />,
-  error: <CircleAlert className="text-danger-text" />,
+  info: <Info className="opacity-70" />,
+  success: <CircleCheck className="text-[#6ee7b7]" />,
+  warning: <TriangleAlert className="text-[#fcd34d]" />,
+  error: <CircleAlert className="text-[#fca5a5]" />,
 };
 
 function ToastView({ t }: { t: ToastEntry }) {
@@ -67,19 +67,16 @@ function ToastView({ t }: { t: ToastEntry }) {
     <div
       role={t.kind === "error" ? "alert" : "status"}
       data-toast
-      className={cn(
-        "pointer-events-auto flex w-[340px] max-w-[calc(100vw-24px)] items-start gap-2.5 rounded-lg border border-border",
-        "bg-overlay px-3 py-2.5 shadow-lg animate-slide-up [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0",
-      )}
+      className="ui-toast pointer-events-auto w-[360px] max-w-[calc(100vw-24px)] animate-slide-up [&>svg]:mt-[7px] [&>svg]:size-[18px] [&>svg]:shrink-0"
     >
       {icons[t.kind]}
-      <div className="min-w-0 flex-1">
-        <div className="text-sm font-medium text-fg">{t.title}</div>
-        {t.description ? <div className="mt-0.5 text-xs text-fg-muted">{t.description}</div> : null}
+      <div className="min-w-0 flex-1 py-1.5 [overflow-wrap:anywhere]">
+        <div className="font-medium">{t.title}</div>
+        {t.description ? <div className="mt-0.5 text-xs opacity-75">{t.description}</div> : null}
         {t.action ? (
           <button
             type="button"
-            className="mt-1.5 rounded-sm text-xs font-medium text-accent-text hover:underline focus-ring"
+            className="-ml-2.5 mt-0.5 h-8 px-2.5 font-semibold text-[var(--toast-action)]"
             onClick={() => {
               t.action?.onClick();
               dismissToast(t.id);
@@ -89,13 +86,8 @@ function ToastView({ t }: { t: ToastEntry }) {
           </button>
         ) : null}
       </div>
-      <button
-        type="button"
-        aria-label="Dismiss"
-        onClick={() => dismissToast(t.id)}
-        className="-mr-1 rounded-sm p-0.5 text-fg-subtle hover:bg-hover hover:text-fg focus-ring"
-      >
-        <X className="size-3.5" />
+      <button type="button" aria-label="Dismiss" onClick={() => dismissToast(t.id)} className="touch-reach relative grid size-8 shrink-0 place-items-center opacity-70 hover:opacity-100">
+        <X className="size-4" />
       </button>
     </div>
   );
@@ -107,7 +99,7 @@ export function Toaster() {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed bottom-3 right-3 z-[60] flex flex-col items-end gap-2"
+      className="pointer-events-none fixed bottom-[calc(14px+var(--dock-room,0px))] right-4 z-[60] flex flex-col items-end gap-2"
     >
       {toasts.map((t) => (
         <ToastView key={t.id} t={t} />

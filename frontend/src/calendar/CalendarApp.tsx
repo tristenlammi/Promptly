@@ -91,6 +91,8 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
   const isPhone = useIsMobile(767);
   // Below this the calendars panel becomes a sheet.
   const narrow = useIsMobile(1023);
+  // The side panel is there and leaves the bar little room: a shorter month.
+  const tight = useIsMobile(1279) && !narrow;
   const toBoard = useHasBoardButton();
   const { data: b, isLoading, isError, refetch } = useBootstrap();
   const calMap = useCalendarsMap(b?.calendars);
@@ -436,11 +438,11 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
     switch (view) {
       case "month":
       case "agenda":
-        return fmt(cursor, { month: isPhone ? "short" : "long", year: "numeric" });
+        return fmt(cursor, { month: isPhone || tight ? "short" : "long", year: "numeric" });
       case "week": {
         const s = isPhone ? cursor : startOfWeek(cursor);
         const e = addDays(s, weekDays - 1);
-        if (isPhone || s.getMonth() === e.getMonth()) return fmt(s, { month: isPhone ? "short" : "long", year: "numeric" });
+        if (isPhone || s.getMonth() === e.getMonth()) return fmt(s, { month: isPhone || tight ? "short" : "long", year: "numeric" });
         return `${fmt(s, { month: "short" })} – ${fmt(e, { month: "short", year: "numeric" })}`;
       }
       case "day":

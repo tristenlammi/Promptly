@@ -8,7 +8,7 @@ Calendar days are ``YYYY-MM-DD`` in the person's *logical* day (see
 """
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -19,6 +19,12 @@ HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
 HabitType = Literal["yes_no", "count", "duration", "avoid"]
 ScheduleKind = Literal["daily", "weekdays", "per_week", "per_month", "every_n_days"]
 TimeOfDay = Literal["morning", "afternoon", "evening", "anytime"]
+# What a habit can follow in the person's other apps (``follow.py``), and whose it is.
+Rule = Literal["workout", "protein", "water", "entry", "lesson", "steps", "sleep"]
+RULE_APPS = {
+    "workout": "workout", "protein": "meals", "water": "meals", "entry": "journal",
+    "lesson": "study", "steps": "health", "sleep": "health",
+}
 
 Clock = Annotated[str, Field(pattern=HHMM)]
 
@@ -69,6 +75,13 @@ class Log(BaseModel):
     skipped: bool = False
     reason: str = Field(default="", max_length=200)
     at: str = Field(default="", max_length=40)
+    # Who logged it: "" = the person, a rule's name = the app it follows,
+    # "off" = the person said no to what that app ticked (it's left alone then).
+    src: str = Field(default="", max_length=20)
+
+
+def _day_targets(v: dict[str, float] | None) -> dict[str, float]:
+    return {k: float(x) for k, x in sorted((v or {}).items()) if k in "0123456" and len(k) == 1 and 0 < float(x) <= 100_000}
 
 
 class Era(BaseModel):
@@ -83,6 +96,26 @@ class Era(BaseModel):
     limit: int = Field(default=0, ge=0, le=1000)
     schedule: Schedule = Field(default_factory=Schedule)
     anchor_date: str | None = Field(default=None, pattern=DAY)
+    day_targets: dict[str, float] = Field(default_factory=dict)
+
+    @field_validator("day_targets")
+    @classmethod
+    def _targets(cls, v: dict[str, float]) -> dict[str, float]:
+        return _day_targets(v)
+
+
+class Source(BaseModel):
+    """The habit ticks itself from another app (``follow.py``). ``target`` =
+    the amount that counts; None = whatever that app's own goal is."""
+
+    rule: Rule
+    app: str = ""
+    target: float | None = Field(default=None, gt=0, le=1_000_000)
+
+    @model_validator(mode="after")
+    def _app(self) -> "Source":
+        self.app = RULE_APPS[self.rule]
+        return self
 
 
 class ActiveTimer(BaseModel):
@@ -97,12 +130,24 @@ class Habit(BaseModel):
     id: str = Field(min_length=1, max_length=48)
     name: str = Field(min_length=1, max_length=80)
     emoji: str = Field(default="", max_length=16)
+    # The line picture in its circle (a name from the app's own set). Empty:
+    # matched from the emoji or the name when it's drawn.
+    icon: str = Field(default="", max_length=40, pattern=r"^[a-z0-9-]*$")
     color: str = Field(default=DEFAULT_COLOR, pattern=HEX)
     area: str = Field(default="", max_length=40)
     type: HabitType = "yes_no"
     # count: per day ("8" glasses); duration: minutes per day. yes/no: 1.
     target: float = Field(default=1, gt=0, le=100_000)
     unit: str = Field(default="", max_length=24)
+    # A smaller (or bigger) goal on some weekdays: {"5": 10, "6": 10} = ten at the weekend.
+    day_targets: dict[str, float] = Field(default_factory=dict)
+    source: Source | None = None
+    # Its circle also shows above the tasks, in Today and in Tasks.
+    in_tasks: bool = True
+    # Done together: the family circle it belongs to (``together.py``).
+    circle_id: str | None = Field(default=None, max_length=40)
+    # It was a repeating task: that task as it was, so it can go back.
+    task: dict[str, Any] | None = None
     # avoid: slips allowed per day before the day counts as missed (0 = none).
     limit: int = Field(default=0, ge=0, le=1000)
     schedule: Schedule = Field(default_factory=Schedule)
@@ -132,6 +177,9 @@ class Habit(BaseModel):
     def _normalise(self) -> "Habit":
         if self.type == "yes_no":
             self.target = 1
+        self.day_targets = _day_targets(self.day_targets) if self.type in ("count", "duration") else {}
+        if self.type == "avoid":
+            self.source = None  # nothing another app knows says you didn't do something
         # One log per day, oldest first (a later entry for a day wins).
         by_day: dict[str, Log] = {}
         for log in self.logs:
@@ -164,6 +212,8 @@ class Settings(BaseModel):
         default_factory=lambda: list(DEFAULT_AREAS), max_length=24
     )
     onboarded: bool = False
+    # The week (its first day) whose Sunday idea was taken or put away.
+    idea_week: str = Field(default="", max_length=10)
 
 
 class Review(BaseModel):

@@ -110,7 +110,7 @@ export function GroceryView({ item, isPhone, ask, goTo }: ItemViewProps<MealPlan
           <MenuBtn icon={Trash2} label="Clear checked items" disabled={!done.length} onClick={() => { setMenu(false); clearChecked(); }} />
           <MenuBtn icon={X} label="Clear the whole list" disabled={!g.items.length} onClick={() => { setMenu(false); if (window.confirm("Clear the whole grocery list?")) item.update((d) => { d.grocery = { items: [], start: null, end: null, generated_at: null, covered: [], removed: [] }; }); }} />
           <MenuBtn icon={Share2} label="Share with your household" onClick={() => { setMenu(false); toast.info("Use ⋯ → Share at the top to give your household edit access — everyone shops from the same list (each device syncs when it saves) and gets the reminders."); }} />
-          <MenuBtn icon={Sparkles} label="Ask AI to tidy the list" onClick={() => { setMenu(false); ask("Tidy my grocery list: merge duplicates, fix aisles, and tell me anything I might be missing for this week's meals."); }} />
+          <MenuBtn icon={Sparkles} label="Tidy the list" onClick={() => { setMenu(false); ask("Tidy my grocery list: merge duplicates, fix aisles, and tell me anything I might be missing for this week's meals."); }} />
         </div>
       )}
     </div>

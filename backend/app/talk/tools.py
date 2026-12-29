@@ -58,11 +58,12 @@ WRITES = (
     # Talk phase 2 (WP-T10): a Rooms message to someone on Promptly, and notes.
     "post_to_room", "create_note", "tick_note_items",
     # Tasks by their words, and telling someone something.
-    "my_tasks", "tell_person",
+    "my_tasks", "my_habits", "tell_person",
 )
 # Adding to a checklist runs at once, with "undo" (owner decision 5, ``lists.py``),
 # unless the turn read outside content or it's going onto a text note.
-QUICK = ("add_to_note",)
+# and so does ticking a habit: a tap, said out loud.
+QUICK = ("add_to_note", "my_habits")
 # Promptly Home: lights, scenes and speakers happen at once (a light is as
 # easily switched back); the tool never opens, unlocks or disarms anything.
 # On a turn that read outside content its own guard asks first.
@@ -90,6 +91,7 @@ NOT_ON_VOICE = (
     "deep_research", "run_agents", "generate_image", "generate_pdf", "fetch_url",
     "propose_file_changes", "propose_photo_action", "propose_workspace_note", "propose_board_cards",
     "propose_board_updates", "forget", "mail_draft_reply", "mail_write",
+    "change_item",
 )
 # Writes whose tools hold on a turn that read outside content (R-019); the
 # gate asks first, out loud, like any change, and marks the card as held for
@@ -97,7 +99,7 @@ NOT_ON_VOICE = (
 # itself and it always needed a yes.
 GUARDED = frozenset(
     {"calendar_add_event", "calendar_change_event", "use_item", "remember", "post_to_room", "create_note", "add_to_note", "tick_note_items",
-     "my_tasks", "tell_person"}
+     "my_tasks", "my_habits", "tell_person"}
 )
 
 # Tool categories a spoken turn may draw from; the names above narrow them.
@@ -142,6 +144,7 @@ LABELS = {
     "read_item": "Looking at your apps",
     "use_item": "Getting that ready",
     "my_tasks": "Getting that ready",
+    "my_habits": "Looking at your habits",
     "tell_person": "Getting that ready",
     "timeline_day": "Checking your timeline",
     "timeline_visits": "Checking your timeline",
@@ -258,7 +261,12 @@ def prompt(names: set[str], *, device: str, driving: bool, locked: bool = False)
             "- To message someone on Promptly, call tell_person with who they said and only the words they said (they're read "
             "the message and asked before it's sent)."
         )
-    if set(QUICK) & names:
+    if "my_habits" in names:
+        lines.append(
+            "- 'Did my vitamins', 'two more glasses of water', 'I meditated': my_habits do=done straight away, all in one call, and "
+            "they can say undo. Never ask first, and never praise."
+        )
+    if "add_to_note" in names:
         lines.append(
             "- Adding things to their shopping list or another checklist (add_to_note, note='shopping list' for shopping) "
             "happens straight away, and they can say undo."
@@ -424,7 +432,9 @@ class VoiceGate:
             # going onto a text note: then it's asked about like any change.
             from . import lists
 
-            if not (turn or {}).get("untrusted") and not self.read and await lists.quick(self.user, args):
+            if name == "my_habits" and args.get("do") == "how":
+                return None
+            if not (turn or {}).get("untrusted") and not self.read and await lists.quick(self.user, args, name):
                 self.quick.add(name)
                 return None
         elif not is_write(name) or (name == "my_tasks" and args.get("do") == "list"):

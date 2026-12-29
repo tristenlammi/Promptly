@@ -230,7 +230,7 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
       <p className="text-sm text-[var(--text-muted)]">Highlights, what was hard, what you learned — and an intention for next week.</p>
       <div className="flex flex-wrap gap-2 pt-1">
         <ItemButton size="sm" icon={<Sparkles className="h-3.5 w-3.5" />} onClick={() => ask("Help me reflect on my week — summarise it from my entries and ask me a couple of questions.")}>
-          Reflect with the assistant
+          Think it over with Ask
         </ItemButton>
         {canEdit && data.templates.some((t) => t.id === "weekly-reflection") && (
           <ItemButton size="sm" variant="ghost" onClick={() => write({ templateId: "weekly-reflection" })}>

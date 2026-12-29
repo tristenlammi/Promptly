@@ -16,18 +16,6 @@ export interface IconButtonProps extends Omit<ComponentProps<"button">, "childre
   noTooltip?: boolean;
 }
 
-const sizes = {
-  xs: "size-5 [&_svg]:size-3.5 rounded-sm",
-  sm: "size-6 [&_svg]:size-4 rounded-md",
-  md: "size-7 [&_svg]:size-4 rounded-md",
-};
-
-const variants = {
-  ghost: "text-fg-muted hover:bg-hover hover:text-fg",
-  secondary: "border border-border bg-surface text-fg-muted shadow-xs hover:text-fg hover:bg-subtle",
-  primary: "bg-accent text-on-accent hover:bg-accent-hover",
-};
-
 /** A square button with only an icon. Always has a label (and a tooltip that shows it). */
 export function IconButton({
   label,
@@ -46,14 +34,10 @@ export function IconButton({
       type={type}
       aria-label={label}
       aria-pressed={active}
-      className={cn(
-        "touch-reach relative inline-flex shrink-0 items-center justify-center transition-colors duration-100 focus-ring",
-        "disabled:pointer-events-none disabled:opacity-40",
-        sizes[size],
-        variants[variant],
-        active && variant === "ghost" && "bg-active text-fg",
-        className,
-      )}
+      data-size={size}
+      data-variant={variant}
+      data-on={active && variant === "ghost" ? "" : undefined}
+      className={cn("ui-ib touch-reach focus-ring", className)}
       {...rest}
     >
       {icon}

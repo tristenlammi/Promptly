@@ -145,7 +145,7 @@ export function DecksTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
             </ItemButton>
           )}
           <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Build me a deck — ask me the topic or which of my files to use.")}>
-            Ask AI
+            Ask
           </ItemButton>
         </div>
       }

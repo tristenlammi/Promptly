@@ -119,7 +119,7 @@ impl Busy {
             })?;
         if self.folder_busy(folder) {
             return Err(ApiError::conflict(
-                "A turn is running in this folder (in this thread or another thread of the \
+                "A turn is running in this folder (in this chat or another chat of the \
                  project). Stop it before going back to a saved point.",
             ));
         }

@@ -187,7 +187,7 @@ export function PersonalContextPanel() {
 
       <div className="space-y-5 px-4 py-4">
         <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-          Tell the assistant where and when you are, once. It'll silently
+          Say where and when you are, once. Promptly will silently
           factor in your local date, time, and region on every reply —
           no need to repeat it in chat, and the AI won't make a fuss
           about knowing.

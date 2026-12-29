@@ -18,6 +18,7 @@ import {
   ListTodo,
   Mic,
   MoreHorizontal,
+  PanelRight,
   Pencil,
   Pin,
   PinOff,
@@ -42,6 +43,7 @@ import type { Editor } from "@tiptap/react";
 
 import type { PhotoItem } from "@/api/photos";
 import { tagColor } from "@/api/tags";
+import { ask, useAsk } from "@/components/ask/state";
 import { IconButton } from "@/components/shared/IconButton";
 import { Menu, type MenuItem } from "@/components/shared/Menu";
 import { UserAvatar } from "@/components/shared/UserAvatar";
@@ -52,6 +54,7 @@ import { useAvailableModels } from "@/hooks/useProviders";
 import { useWakeLock } from "@/items/kinds/mealplan/helpers";
 import { useEditorModel } from "@/lib/editorModel";
 import { toast } from "@/store/toastStore";
+import { cn } from "@/utils/cn";
 
 import { makeCopy, openAsDocument } from "../across";
 import { noteOps } from "../actions";
@@ -92,6 +95,7 @@ type MenuOf = "main" | "list" | "ai" | "copy";
 export function NoteSheet({ note, onClose, onShop, autoFocus, startWith }: { note: Note; onClose: () => void; onShop: () => void; autoFocus?: "title" | "body" | "list"; startWith?: "record" }) {
   const id = note.id;
   const phone = useIsMobile();
+  const asking = useAsk((s) => s.open);
   const covered = useKeyboardInset();
   const navigate = useNavigate();
   const me = useNotes((s) => s.uid);
@@ -228,6 +232,7 @@ export function NoteSheet({ note, onClose, onShop, autoFocus, startWith }: { not
       !isDraft && { label: "Make tasks…", icon: ListTodo, onSelect: () => pick("tasks") },
       isList && { label: "Change the list…", icon: SlidersHorizontal, onSelect: () => setMenu("list") },
       !isList && { label: "Turn into a list", icon: CheckSquare, onSelect: () => (flush(), notesActions.patch(id, { kind: "list" })) },
+      hasModel && !isDraft && { label: "Ask about this note", icon: PanelRight, onSelect: () => (flush(), ask()) },
       hasModel && { label: "With AI…", icon: Sparkles, onSelect: () => setMenu("ai") },
       !isDraft && { label: "Make a copy…", icon: Copy, onSelect: () => setMenu("copy") },
       !isDraft && { label: "Earlier versions", icon: History, onSelect: () => pick("versions") },
@@ -297,9 +302,9 @@ export function NoteSheet({ note, onClose, onShop, autoFocus, startWith }: { not
   );
 
   return createPortal(
-    <div className="fixed inset-0 z-50">
+    <div className={cn("fixed inset-0", asking ? "z-[29]" : "z-50")} data-beside={asking || undefined}>
       <button type="button" aria-label="Close note" tabIndex={-1} ref={shade} onClick={leave} className="note-shade" />
-      <div ref={box} role="dialog" aria-modal="true" aria-label={displayTitle(note)} tabIndex={-1} data-color={note.color} className="note-c note-sheet">
+      <div ref={box} role="dialog" aria-modal={!asking} aria-label={displayTitle(note)} tabIndex={-1} data-color={note.color} className="note-c note-sheet">
         <div ref={inner} className="note-sheet-in-box" style={covered ? { paddingBottom: covered } : undefined}>
           <div className="note-sheet-top">
             <IconButton label={phone ? "Back to notes" : "Close"} icon={phone ? ArrowLeft : X} tooltip={false} onClick={leave} className="h-11 w-11 rounded-full" />

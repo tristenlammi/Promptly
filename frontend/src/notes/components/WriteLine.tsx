@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { PhotoItem } from "@/api/photos";
 import { IconButton } from "@/components/shared/IconButton";
+import { useBesidePage } from "@/hooks/useIsMobile";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
@@ -38,6 +39,7 @@ export function WriteLine({
   onSaved: (id: string) => void;
 }) {
   const [text, setText] = useState("");
+  const beside = useBesidePage((s) => s.width > 0);
   const field = useRef<HTMLTextAreaElement>(null);
   const offers = useMemo(() => offersFor(text), [text]);
   const start = label ? { labels: [label] } : {};
@@ -133,7 +135,7 @@ export function WriteLine({
             if (writing) save();
           }}
           aria-label="Write anything"
-          placeholder={label ? `Write something for ${label.name}` : phone ? "Write anything" : "Write anything: a note, things to buy, something to remember"}
+          placeholder={label ? `Write something for ${label.name}` : phone || beside ? "Write anything" : "Write anything: a note, things to buy, something to remember"}
         />
         {!writing && (
           <span className="flex shrink-0 items-center">

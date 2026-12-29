@@ -73,7 +73,7 @@ export function BrowserSide({ state }: { state: PpWebState }) {
     </>
   );
   return (
-    <main ref={body} className={cn("br", layout, side, state.maximised && "large")}>
+    <main ref={body} className={cn("br", layout, side, look.chat && "chatting", state.maximised && "large")}>
       {marks && (layout === "row" || layout === "side") ? <Marks /> : null}
       <div className="body">
         <TabList

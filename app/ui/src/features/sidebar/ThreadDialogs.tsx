@@ -40,7 +40,7 @@ export function DeleteThreadDialog({ thread, onClose }: { thread: Thread; onClos
         if (!o && !busy) onClose();
       }}
       size="sm"
-      title="Delete this thread?"
+      title="Delete this chat?"
       description={`"${thread.title}" and its conversation will be gone for good. This cannot be undone.`}
       hideClose
       footer={

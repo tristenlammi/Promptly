@@ -17,14 +17,14 @@ const LISTS: { kind: Kind; title: string; hint: string; icon: ReactNode; example
   {
     kind: "allow",
     title: "Allowed without asking",
-    hint: "The agent does these without stopping for a yes, whatever the thread's access level.",
+    hint: "The agent does these without stopping for a yes, whatever the chat's access level.",
     icon: <Check className="size-3.5 text-success-text" aria-hidden />,
     example: "Bash(npm run *)",
   },
   {
     kind: "ask",
     title: "Always ask",
-    hint: "The agent stops and asks before these, even in a thread with full access.",
+    hint: "The agent stops and asks before these, even in a chat with full access.",
     icon: <CircleHelp className="size-3.5 text-warning-text" aria-hidden />,
     example: "Bash(git push *)",
   },
@@ -82,7 +82,7 @@ export function PermissionsSection() {
           <>
             Rules for what agents may do without asking, must always ask about, and may never do. They are written the way {takers[0] ?? "Claude Code"} writes
             its own: a tool's name, with what it applies to in brackets, where <code className="font-mono text-xs">*</code> stands for anything. This app keeps
-            them and hands them to the agent when it starts; a thread already open takes a change at its next message.
+            them and hands them to the agent when it starts; a chat already open takes a change at its next message.
           </>
         }
       />
@@ -173,7 +173,7 @@ function RuleList({
   };
 
   return (
-    <div className="rounded-lg border border-border p-3" role="group" aria-label={title}>
+    <div className="rounded-card border border-border bg-surface p-4" role="group" aria-label={title}>
       <h2 className="flex items-center gap-1.5 text-sm font-medium text-fg">
         {icon}
         {title}

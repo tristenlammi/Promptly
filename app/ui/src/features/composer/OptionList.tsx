@@ -83,7 +83,7 @@ export function OptionList({ groups, label, className }: { groups: OptionGroup[]
       {groups.map((g) => (
         <div key={g.id} role="group" aria-label={typeof g.heading === "string" ? g.heading : undefined}>
           {g.heading ? (
-            <div className="px-2 pb-1 pt-1.5 text-2xs font-medium uppercase tracking-wide text-fg-subtle">{g.heading}</div>
+            <div className="px-2 pb-1 pt-1.5 text-2xs font-semibold text-fg-muted">{g.heading}</div>
           ) : null}
           {g.note ? <p className="px-2 pb-1.5 text-xs text-fg-muted">{g.note}</p> : null}
           {g.items.map((item) => (

@@ -1,5 +1,5 @@
 import { ArrowLeft, House, RotateCw, Settings } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { badgeCount } from "@/app/desktop";
 import { BrowserTools } from "@/features/browser";
 import { useWebStore, web } from "@/features/browser/store";
@@ -96,13 +96,13 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
     <>
       {ready ? (
         <>
-          <Button variant="ghost" size="sm" title="Go to Promptly's start page" aria-label="Go to Promptly's start page" icon={<House />} onClick={() => void promptly()?.home()} />
-          <Button variant="ghost" size="sm" title="Load the page again" aria-label="Load the page again" icon={<RotateCw />} onClick={() => void promptly()?.reload()} />
+          <Tool label="Go to Promptly's start page" icon={<House className="i" />} onClick={() => void promptly()?.home()} />
+          <Tool label="Load the page again" icon={<RotateCw className="i" />} onClick={() => void promptly()?.reload()} />
         </>
       ) : null}
       {side === "projects" ? null : <UpdateHint onOpen={() => openAppSettings("about")} />}
       {/* In the browser's one-row layout they are in its menu. */}
-      <Button variant="ghost" size="sm" title="The app's settings" aria-label="The app's settings" aria-pressed={side === "settings"} icon={<Settings />} onClick={() => openAppSettings("general", side !== "projects")} />
+      <Tool label="The app's settings" on={side === "settings"} icon={<Settings className="i" />} onClick={() => openAppSettings("general", side !== "projects")} />
     </>
   );
   const ctl = browser ? <WindowButtons maximised={browser.maximised} /> : null;
@@ -168,5 +168,13 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
       </header>
       <UpdateBar />
     </>
+  );
+}
+
+function Tool({ label, icon, on, onClick }: { label: string; icon: ReactNode; on?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={cn("ib", on && "on")} title={label} aria-label={label} aria-pressed={on} onClick={onClick}>
+      {icon}
+    </button>
   );
 }

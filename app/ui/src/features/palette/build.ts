@@ -14,7 +14,9 @@ export type Row =
   | { kind: "shortcut"; key: string; action: ActionDef; chord: string | null }
   | { kind: "link"; key: string; title: string }
   /** The answer typed for a command that asked for one. */
-  | { kind: "answer"; key: string; text: string };
+  | { kind: "answer"; key: string; text: string }
+  /** What was typed, as the first message of a new thread. */
+  | { kind: "ask"; key: string; text: string };
 
 export interface Section {
   id: string;
@@ -129,7 +131,7 @@ function projectRows(text: string, projects: Project[], n: number): { rows: Row[
 function newThreadRows(text: string, projects: Project[], n: number): Row[] {
   const scored: Scored<Project>[] = [];
   for (const p of projects) {
-    const s = scoreFields(text, [{ text: `New thread in ${p.name}`, weight: 1 }]);
+    const s = scoreFields(text, [{ text: `New chat in ${p.name}`, weight: 1 }]);
     if (s !== null) scored.push({ item: p, score: s });
   }
   return top(scored, n).items.map((project) => ({ kind: "newThread", key: `new:${project.id}`, project }));
@@ -159,7 +161,7 @@ function commandSections(input: BuildInput, includeNew: boolean): Section[] {
   }
   const out: Section[] = section("recent", "Recently used", recent.map(commandRow));
   for (const [g, cs] of groups) out.push({ id: `group:${g}`, heading: g, rows: cs.map(commandRow) });
-  if (includeNew) out.push(...section("new-thread", "New thread", newThreadRows("", projects, LIMITS.single)));
+  if (includeNew) out.push(...section("new-thread", "New chat", newThreadRows("", projects, LIMITS.single)));
   return out;
 }
 
@@ -190,7 +192,7 @@ export function buildSections(input: BuildInput, projectName: (id: string) => st
       return commandSections(input, true);
     case "threads": {
       const { rows, more } = threadRows(text, input.threads, projectName, LIMITS.single);
-      return section("threads", "Threads", rows, more);
+      return section("threads", "Chats", rows, more);
     }
     case "projects": {
       const { rows, more } = projectRows(text, text ? input.projects : current(input), LIMITS.single);
@@ -212,7 +214,7 @@ export function buildSections(input: BuildInput, projectName: (id: string) => st
         const t = threadRows("", input.threads, projectName, LIMITS.emptyThreads);
         return [
           ...section("recent", "Recently used", recent.map(commandRow)),
-          ...section("threads", "Recent threads", t.rows),
+          ...section("threads", "Recent chats", t.rows),
           ...section("commands", "Commands", rest.map(commandRow)),
         ];
       }
@@ -223,8 +225,8 @@ export function buildSections(input: BuildInput, projectName: (id: string) => st
       const p = projectRows(text, input.projects, LIMITS.mixedProjects);
       return [
         ...section("commands", "Commands", c.items.map(commandRow), c.more),
-        ...section("new-thread", "New thread", newThreadRows(text, current(input), LIMITS.mixedNewThread)),
-        ...section("threads", "Threads", t.rows, t.more),
+        ...section("new-thread", "New chat", newThreadRows(text, current(input), LIMITS.mixedNewThread)),
+        ...section("threads", "Chats", t.rows, t.more),
         ...section("projects", "Projects", p.rows, p.more),
       ];
     }

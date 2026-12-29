@@ -48,7 +48,7 @@ function helperRun(id: string, name: string, task: string, status: Thread["statu
 }
 
 describe("how a helper's run stands", () => {
-  it("comes from its thread and how its last turn ended", () => {
+  it("comes from its chat and how its last turn ended", () => {
     const t = (status: string) => ({ status }) as unknown as Thread;
     expect(runState(t("running"), null)).toBe("working");
     expect(runState(t("needs_you"), "completed")).toBe("needs_you");

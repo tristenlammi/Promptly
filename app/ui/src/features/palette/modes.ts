@@ -20,7 +20,7 @@ export const MODE_PREFIX: Record<Exclude<Mode, "all">, string> = {
 export const MODE_LABEL: Record<Mode, string> = {
   all: "Everything",
   commands: "Commands",
-  threads: "Threads",
+  threads: "Chats",
   projects: "Projects",
   files: "Files",
   shortcuts: "Keyboard shortcuts",

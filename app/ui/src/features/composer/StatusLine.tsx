@@ -16,7 +16,8 @@ import { useGitStatus, useProvider, useRateLimits, useRunningTurn } from "@/stor
  */
 export function StatusLine({ thread }: { thread: Thread }) {
   return (
-    <div className="flex min-h-5 min-w-0 items-center gap-3 px-1 pt-1.5 text-2xs text-fg-subtle">
+    // On a phone over the box, which has the place at the bottom.
+    <div className="flex min-h-5 min-w-0 items-center gap-3 px-1 pt-1.5 text-2xs text-fg-subtle max-[720px]:order-first max-[720px]:px-3 max-[720px]:pb-1.5 max-[720px]:pt-0">
       <WorkspaceLabel thread={thread} />
       <span className="flex-1" />
       <RateLimitsLabel providerId={thread.provider_id} model={thread.model} projectId={thread.project_id} />
@@ -186,7 +187,7 @@ export function ContextMeter({ thread }: { thread: Thread }) {
           ) : null}
           <p className="text-2xs text-fg-subtle">
             {canCompact ? "Compacting replaces the conversation so far with a summary, which frees room and loses detail. " : ""}
-            {running ? "The thread is working: this waits for the turn to end." : "The answer appears in the thread."}
+            {running ? "The chat is working: this waits for the turn to end." : "The answer appears in the chat."}
           </p>
         </div>
       ) : null}

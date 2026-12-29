@@ -124,7 +124,7 @@ function Sites({ now, run }: { now: PpSites | null; run: (op: string, args?: PpW
         {now.sites.map((s) => {
           const what = ASKED.find((k) => k.id === s.kind)?.short ?? s.kind;
           return (
-            <li key={`${s.site} ${s.kind}`} className="flex items-center gap-3 border-b border-border-subtle py-2">
+            <li key={`${s.site} ${s.kind}`} className="set-row flex items-center gap-3 py-2!">
               <span className="min-w-0 flex-1 truncate text-sm text-fg" title={s.site}>
                 {plain(s.site)}
               </span>

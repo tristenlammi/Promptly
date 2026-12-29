@@ -215,16 +215,16 @@ function ComposerView({ threadId, side, beside }: { threadId: string; side: bool
       {
         id: "composer.goal",
         title: "Set a goal (keep going until it is met)",
-        group: "Thread",
+        group: "Chat",
         keywords: ["goal", "until done", "loop", "autonomous"],
         when: () => canGoalRef.current,
         run: startGoal,
       },
-      { id: "composer.stop", title: "Stop the agent", group: "Thread", when: () => runningRef.current, run: () => void stop() },
+      { id: "composer.stop", title: "Stop the agent", group: "Chat", when: () => runningRef.current, run: () => void stop() },
       {
         id: "composer.clearDraft",
         title: "Clear the message being written",
-        group: "Thread",
+        group: "Chat",
         run: () => {
           clearDraft(threadId);
           focus();
@@ -244,8 +244,8 @@ function ComposerView({ threadId, side, beside }: { threadId: string; side: bool
         keywords: ["composer", "steer", "queue", "mid-turn", "interrupt"],
         run: () => updateUiSettings({ composer: { steerFirst: !steerFirst } }),
       },
-      { id: "composer.cycleModel", title: "Switch to the next model", group: "Thread", shortcut: COMPOSER_ACTIONS.cycleModel, run: () => void cycleModel() },
-      { id: "composer.focus", title: "Focus the message box", group: "Thread", shortcut: COMPOSER_ACTIONS.focus, run: focus },
+      { id: "composer.cycleModel", title: "Switch to the next model", group: "Chat", shortcut: COMPOSER_ACTIONS.cycleModel, run: () => void cycleModel() },
+      { id: "composer.focus", title: "Focus the message box", group: "Chat", shortcut: COMPOSER_ACTIONS.focus, run: focus },
     ],
     [threadId, stop, focus, enterSends, steerFirst, cycleModel, side, startGoal],
   );
@@ -317,7 +317,7 @@ function ComposerView({ threadId, side, beside }: { threadId: string; side: bool
     : beside
       ? beside.placeholder
       : side
-      ? "Ask about this thread…"
+      ? "Ask about this chat…"
       : `Ask ${provider?.name ?? "the agent"}… @ for files, / for skills and commands`;
   // What Enter does while a turn runs, and what the second button does instead.
   const steersNow = running && steerFirst && !!provider?.capabilities.steer;
@@ -328,7 +328,7 @@ function ComposerView({ threadId, side, beside }: { threadId: string; side: bool
   const { commands: slashCommands, refresh: refreshCommands } = useThreadCommands(threadId, caps?.slash_commands ?? NO_COMMANDS);
 
   return (
-    <div className="@container/composer mx-auto w-full max-w-3xl px-4 pb-3 pt-1" data-side-composer={side || undefined}>
+    <div className="@container/composer mx-auto w-full max-w-3xl px-4 pb-3 pt-1 max-[720px]:flex max-[720px]:flex-col max-[720px]:px-3" data-side-composer={side || undefined}>
       <QueueChips threadId={threadId} />
       {/* With no agent ready at all, the thread view's setup callout says it once. */}
       {(refusal && (away || !(online && providersReady && !providers.some(isProviderReady)))) || sendError ? (
@@ -355,8 +355,10 @@ function ComposerView({ threadId, side, beside }: { threadId: string; side: bool
       {thread && !side ? <GoalStrip thread={thread} running={running} /> : null}
       <div
         className={cn(
-          "relative rounded-xl border border-border bg-surface px-2 pb-1.5 pt-2 shadow-sm transition-colors",
+          "relative rounded-box border border-border bg-surface px-2 pb-1.5 pt-2 shadow-sm transition-colors",
           "focus-within:border-highlight",
+          // On a phone it lies where the bar does, in its form (frame.css).
+          "ph-box",
           dragging && "border-highlight bg-subtle",
         )}
         onDragOver={onDragOver}
@@ -366,8 +368,11 @@ function ComposerView({ threadId, side, beside }: { threadId: string; side: bool
         onDrop={onDrop}
       >
         {beside?.row ? (
-          <div className="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 pt-0.5" aria-label="Sent along" role="list">
-            {beside.row}
+          <div className="flex flex-wrap items-center gap-1.5 px-1.5 pb-1.5 pt-0.5 has-[[role=listitem]:only-child]:flex-nowrap">
+            <span className="shrink-0 text-xs text-fg-muted">Looking at</span>
+            <div className="contents" aria-label="Sent along" role="list">
+              {beside.row}
+            </div>
           </div>
         ) : null}
         <ContextRow threadId={threadId} onRemoved={focus} />

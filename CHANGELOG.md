@@ -22,6 +22,13 @@ The in-app version tag (in the You menu) reads the injected
 ## [Unreleased]
 
 ### Added
+- Windows app, Projects: a start page. What needs you, what's being worked on, what's new, what to go on with, all your projects (also those on your other computers) and how much of your subscriptions is used.
+- Windows app, Projects: the box (Ctrl+K) comes up from the dock, and its last line starts a new chat with what you typed.
+- Ask is one conversation beside every page. Ask about a note, go to Calendar, carry on: it comes along. Open it from the dock, with Ctrl+J or with an app's Ask button; on a phone it comes up from the bottom. The page makes room, and you can drag how wide it is.
+- Ask shows what it's looking at ("Looking at: Shopping list"), and one tap takes that off. It can't see Rooms, the Porch or your passwords, and says so.
+- What Ask changed can be undone from its answer, in Chats too: an event, a note, a task, anything in an app.
+- "Start fresh" begins again with one click. Earlier questions are kept under More, and "Open in Chats" turns the conversation into a normal chat.
+- Beside a document or a sheet you can add what you selected to your question, and put an answer in where your cursor is.
 - Promptly has a new frame. Your board is the first page, a dock at the bottom takes you everywhere, and the old sidebar is gone, so every page has the whole window.
 - The board: Today, as living tiles. Each shows what matters from one app, as big as it needs to be, and still ticks, logs, reads your day aloud and offers what it did before. Press one and it grows into its app; go back and it shrinks into its place. Your order and the tiles you took off are as you left them, and Customise can make a tile one or two columns wide.
 - The dock: your apps, the box, all your apps and you. Drag an icon to its place, right-click it for more. It starts with names under the icons and asks once, when you know your way, whether you want only the icons (also in Settings, "Dock & apps"). It never lies over a page. For a document, a sheet, a whiteboard, a map or a lesson it steps aside, and the small grey line at the bottom brings it back.
@@ -83,9 +90,34 @@ The in-app version tag (in the You menu) reads the injected
 - Notes: ask your notes. Type "what's the gate code?" in the search box and press Enter: the answer comes from your own notes, with the note beside it. Nothing goes to a model before you press Enter.
 - Notes: a date, a phone number, an address or a recipe in a note gets a button: Add to calendar, Save the contact, Save the place, Save to Recipes, Make tasks. It is found without AI. "Look closer" lets AI read that one note.
 - Notes: "Earlier versions" in a note's menu, to look at them and put one back.
-- Chat: change a note, take something off a list, be reminded about a note, put a label on it, and share it (it always asks you first).
+- Chat: change a note, take something off a list, be reminded about a note, put a label on it, and share it (it always asks you first). What it changed can be undone from its card.
+- Notes: Ask stands beside an open note, and both can be used at once. "Ask about this note" is in the note's menu.
+- Habits is one page now: today's habits as circles, and the last five weeks underneath. Tap a circle and it fills like water from under your finger. Tap a name for its month, where a tap puts a forgotten day right.
+- Habits: the same circles stand above your tasks, on the board and in Tasks. Hold one to take it off there.
+- Habits: add one in a line, "read 20 minutes every evening". The picture, colour, days, time and the rest are one tap away.
+- Habits: some tick themselves. Finish a workout, write in your journal, finish a lesson, or reach your protein, water, steps or sleep. Promptly offers it when you add the habit, and you can still tick it yourself.
+- Habits: do one together. Ask the people you live with, and everyone gets a piece of the circle. They see that habit only, who's done it today and the days you all did; never who missed one.
+- Habits: say it and it's ticked. "Did my vitamins and two glasses of water" works in any chat and out loud, and you can undo it.
+- Habits: when one keeps slipping, Promptly offers one small change with a button, such as ten minutes at weekends. On Sunday it looks at whether any needs one. Ask "why does reading keep slipping?" for the same in a chat.
+- Habits: rest one, or all of them, until a day you choose. A habit can have a smaller goal at weekends.
+- Habits: a reminder has Done and Later on it. For something you count, Done adds one.
+- Tasks: a repeating task has one choice, what happens if you miss it: keep it waiting, or start fresh next time. Starting fresh makes it a habit and brings the days you've ticked along. It goes back the same way.
+- A habit you delete goes to the Trash.
 
 ### Changed
+- Windows app: Promptly, Projects and Browser look like one thing. The strip at the top is the same above all three and stays where it is when you switch, and the mark of the side you're on glides over.
+- Windows app, Projects: the page lies on the same ground as Promptly's, with a dock under it: Start, your projects with how many chats wait for you, New, the box to find or ask, Plugins and You. In a chat the dock steps aside and leaves the room to your work; the small grey handle at the bottom brings it back, and "Keep the dock while working" keeps it there. The list of projects and chats is where it was.
+- Windows app, Projects: the app opens on the start page, no longer in the last project. "Go on with" there leads back to it.
+- Windows app: settings are lists of rows like in Promptly, and buttons, menus, dialogs, switches and fields have the same shape and movement everywhere.
+- Windows app, browser: the same colours, corners and buttons as Promptly, and Ask is a sheet beside the page that says what it's looking at. Your tabs, bookmarks and the four layouts are as they were.
+- Projects: a conversation with an agent is called a chat everywhere now, also in the browser's Ask and in what the app tells you. "Thread" is gone.
+- Phone: Promptly, P Projects and P Browser have the same bar at the bottom, floating and round. In Projects it has the search and your own menu (light or dark, log out), and in a chat the message box lies in its place.
+- P Browser: the bar has new corners, colours and movement and still does all it did. A long address keeps its end, which says whose site it is, and menus come up as a round sheet.
+- Windows app, Projects in a narrow window: the start page with that same bar, everything else one tap away at the right, and the settings fit.
+- The Ask panels inside the apps, Files, documents and Mail are now that one panel. It can do what each of them could. What you asked in an app before is under its ⋯ menu, "Earlier questions".
+- Files: "Ask about this" and "Summarize" answer beside your files instead of taking you to a new chat.
+- Ask finds the right email more often: it also looks for other words for the same thing, and between two dates.
+- Everything is called the same everywhere: Ask, Trash, Settings, Apps. The Item Store is simply Apps, and every app says in plain words what you get.
 - Every page starts the same way: its name, its parts, and on the left the way back to the board.
 - Opening Promptly brings you to the board. Before, it was a new chat.
 - Admin, settings, archive, trash, invites, feedback, light and dark, installing and logging out are in one menu behind your picture.
@@ -121,9 +153,14 @@ The in-app version tag (in the You menu) reads the injected
 - Notes: the search box marks the words it found.
 - Notes: the long menu of a note is short now, with the rest one step further.
 - Recipes: "Send to list" goes to your shopping list or another list in Notes. Sending it to Tasks is gone, so there is one list.
+- Habits: what counts is how many of the last 30 days you did it. A missed day is one small gap; nothing goes back to zero, and part of the goal shows as part.
+- Habits: a day of something you're giving up counts when you've ticked it. The clean days you had before are ticked for you.
+- Habits: line pictures instead of emoji. Yours were matched where one fits, and kept where none does.
 
 ### Fixed
 - With no reception, a page that is open stays open: Promptly no longer reloads itself when a part of it can't be fetched.
+- **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today."
+- Windows app, Promptly side: in a low window Passwords no longer lies over the top edge of the dock.
 - **Phone: calls ring on Android 16 even with other Promptly notifications waiting.** Android put the call in a bundle with them, which can silence it and keep the screen dark.
 - Apps: Undo on one of the assistant's messages takes back only what that message changed. It used to put the whole app back to how it was then, so anything added since went too.
 - Apps: an example in the assistant ("BP 128/82 this morning") goes into the box for you to change. Tapping it used to send it, which could log something that never happened.
@@ -145,6 +182,7 @@ The in-app version tag (in the You menu) reads the injected
 
 ### Removed
 - The sidebar, its narrow strip of icons, and the menu that slid in on a phone. Everything in them has a new place: see All apps and the menu behind your picture.
+- Habits: the Stats and Review tabs, the scores and runs, and the warning after two missed days. The weekly reviews you wrote are still there to read, under More.
 
 ## [0.73.0] - 2026-12-29
 

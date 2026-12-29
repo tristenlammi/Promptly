@@ -205,6 +205,14 @@ async def _my_tag_ids(db: AsyncSession, user: User, tag_ids: list[uuid.UUID]) ->
 # ------------------------------------------------------------------ versions
 
 
+def item_row(i: NoteItem) -> dict[str, Any]:
+    """An item as a version and an undo keep it."""
+    return {
+        "id": str(i.id), "parent_id": str(i.parent_id) if i.parent_id else None, "text": i.text, "checked": i.checked,
+        "position": i.position, "aisle": i.aisle, "ref": i.ref,
+    }
+
+
 def _snapshot(note: Note, items: list[NoteItem]) -> dict[str, Any]:
     return {
         "title": note.title,
@@ -212,13 +220,7 @@ def _snapshot(note: Note, items: list[NoteItem]) -> dict[str, Any]:
         "body_doc": note.body_doc,
         "color": note.color,
         "list_opts": note.list_opts or {},
-        "items": [
-            {
-                "id": str(i.id), "parent_id": str(i.parent_id) if i.parent_id else None, "text": i.text, "checked": i.checked,
-                "position": i.position, "aisle": i.aisle, "ref": i.ref,
-            }
-            for i in items
-        ],
+        "items": [item_row(i) for i in items],
     }
 
 

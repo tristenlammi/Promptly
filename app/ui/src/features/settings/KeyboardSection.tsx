@@ -102,7 +102,7 @@ export function KeyboardSection() {
           </Button>
         }
       />
-      <section aria-label="Message box" className="mb-5 rounded-lg border border-border bg-surface px-3 py-2.5">
+      <section aria-label="Message box" className="mb-5 rounded-card border border-border bg-surface px-4 py-3">
         <div className="flex items-center gap-3">
           <label htmlFor="kb-enter-sends" className="min-w-0 flex-1 text-sm text-fg">
             Enter sends the message
@@ -128,7 +128,7 @@ export function KeyboardSection() {
       {groups.length === 0 ? <p className="text-sm text-fg-muted">No shortcut matches "{query}".</p> : null}
       {groups.map(([group, list]) => (
         <section key={group} aria-label={group} className="mb-5">
-          <h2 className="mb-1 text-xs font-semibold uppercase tracking-wider text-accent-text">{group}</h2>
+          <h2 className="mb-1 text-sm font-semibold text-fg-muted">{group}</h2>
           <ul>
             {list.map((a) => {
               const chord = chordFor(a.id);
@@ -136,7 +136,7 @@ export function KeyboardSection() {
               const isRecording = recording === a.id;
               const overridden = a.id in overrides;
               return (
-                <li key={a.id} className="border-b border-border-subtle py-2">
+                <li key={a.id} className="set-row py-2!">
                   <div className="flex items-center gap-2">
                     <span className="min-w-0 flex-1 truncate text-sm text-fg">{a.title}</span>
                     {isRecording ? (

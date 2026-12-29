@@ -134,7 +134,7 @@ function Finished({ threadId, turn, fileChangeIds }: { threadId: string; turn: T
           <IconButton size="xs" label="Expand all in this turn" icon={<ChevronsUpDown />} onClick={() => expandAll(true)} />
           <IconButton size="xs" label="Collapse all in this turn" icon={<ChevronsDownUp />} onClick={() => expandAll(false)} />
           {canFork ? (
-            <IconButton size="xs" label="Fork the thread from here" icon={<GitFork />} onClick={() => void forkThread(threadId, turn.id)} />
+            <IconButton size="xs" label="Fork the chat from here" icon={<GitFork />} onClick={() => void forkThread(threadId, turn.id)} />
           ) : null}
           {canRewind ? (
             <Button size="sm" variant="ghost" icon={<History />} onClick={() => setRewinding(true)} className="h-6 px-1.5 text-xs">

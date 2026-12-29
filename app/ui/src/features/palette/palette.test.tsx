@@ -79,7 +79,7 @@ describe("opening and closing", () => {
   it("closes on an outside click", async () => {
     const user = userEvent.setup();
     await openWith();
-    const overlay = document.querySelector(".bg-backdrop");
+    const overlay = document.querySelector("[data-veil]");
     expect(overlay).not.toBeNull();
     await user.click(overlay as Element);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -152,8 +152,8 @@ describe("commands", () => {
   });
 });
 
-describe("threads and projects", () => {
-  it("@ lists only threads and Enter opens one", async () => {
+describe("chats and projects", () => {
+  it("@ lists only chats and Enter opens one", async () => {
     const user = userEvent.setup();
     await openWith("@");
     await waitFor(() => expect(options().length).toBeGreaterThan(3));
@@ -165,12 +165,12 @@ describe("threads and projects", () => {
     await waitFor(() => expect(window.location.hash).toBe("#/t/t-pagination"));
   });
 
-  it("prefers word starts: 'dark' finds the dark mode thread before a loose match", async () => {
+  it("prefers word starts: 'dark' finds the dark mode chat before a loose match", async () => {
     await openWith("@dark");
     await waitFor(() => expect(options()[0]).toMatch(/^Fix dark mode/));
   });
 
-  it("shows the project and a status mark for each thread", async () => {
+  it("shows the project and a status mark for each chat", async () => {
     await openWith("@dark");
     const row = await screen.findByRole("option", { name: /Fix dark mode/ });
     expect(row).toHaveTextContent(projects[0] ? /\w+/ : /./);
@@ -192,11 +192,11 @@ describe("threads and projects", () => {
     const user = userEvent.setup();
     const target = projects[0] as Project;
     const run = vi.fn();
-    const off = registerCommand({ id: "thread.new", title: "New thread…", run });
-    await openWith(`new thread in ${target.name}`);
-    await waitFor(() => expect(options()).toContain(`New thread in ${target.name}`));
-    fireEvent.change(box(), { target: { value: `>new thread in ${target.name}` } });
-    const row = await screen.findByRole("option", { name: `New thread in ${target.name}` });
+    const off = registerCommand({ id: "thread.new", title: "New chat…", run });
+    await openWith(`new chat in ${target.name}`);
+    await waitFor(() => expect(options()).toContain(`New chat in ${target.name}`));
+    fireEvent.change(box(), { target: { value: `>new chat in ${target.name}` } });
+    const row = await screen.findByRole("option", { name: `New chat in ${target.name}` });
     await user.click(row);
     await waitFor(() => expect(run).toHaveBeenCalledWith({ projectId: target.id }));
     off();
@@ -210,7 +210,7 @@ describe("files", () => {
     expect(screen.queryByText("files")).not.toBeInTheDocument();
     fireEvent.change(box(), { target: { value: "/zzz" } });
     // "/" is plain text then: it searches everything.
-    await waitFor(() => expect(screen.getByText(/Nothing matches/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("option", { name: "Ask “/zzz” in a new chat" })).toBeInTheDocument());
   });
 
   it("quick-opens a file through files.openFile when it is registered", async () => {
@@ -231,7 +231,7 @@ describe("files", () => {
   it("says so when there is no workspace", async () => {
     reg({ id: "files.openFile", title: "Open file" });
     await openWith("/x");
-    expect(await screen.findByText(/Open a project or a thread/)).toBeInTheDocument();
+    expect(await screen.findByText(/Open a project or a chat/)).toBeInTheDocument();
   });
 
   it("asks for a command's argument in a second step and runs it with the answer", async () => {
@@ -307,8 +307,8 @@ describe("keyboard shortcuts help", () => {
 describe("the empty state", () => {
   it("hints at the prefixes", async () => {
     await openWith();
-    for (const word of ["commands", "threads", "projects", "shortcuts"]) expect(screen.getByRole("button", { name: new RegExp(word) })).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("button", { name: /threads/ }));
+    for (const word of ["commands", "chats", "projects", "shortcuts"]) expect(screen.getByRole("button", { name: new RegExp(word) })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: /chats/ }));
     expect(box()).toHaveValue("@");
   });
 });

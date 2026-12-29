@@ -36,7 +36,7 @@ export function Phrases({ value, canEdit, onChange, busy, silent }: { value: str
       {silent ? (
         <p role="note" className="mt-2 text-[13px]">{value.length > 0 ? "Saying this won't work yet. " : ""}It unlocks or opens something, so it can't be started by voice until you turn that on.</p>
       ) : (
-        <p className="hm-muted mt-2 text-[13px]">Say it to the assistant, out loud or typed. Anyone in this home can.</p>
+        <p className="hm-muted mt-2 text-[13px]">Say it to Promptly, out loud or typed. Anyone in this home can.</p>
       )}
     </div>
   );

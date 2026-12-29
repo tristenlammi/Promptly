@@ -272,7 +272,7 @@ function Row({ tab, state, cell = false }: { tab: PpWebTab; state: PpWebState; c
           {tab.loading ? <Spinner size="sm" label="Loading" /> : <Fav url={tab.url} app={tab.app} />}
           <span className="n">{name}</span>
         </button>
-        {working ? <Sparkles className="i work" aria-label="The chat is using this tab" /> : null}
+        {working ? <Sparkles className="i work" aria-label="Ask is using this tab" /> : null}
         <Sound tab={tab} />
         <button type="button" className="x" aria-label={cell && tab.pinned ? `Take ${name} out of the split` : `Close ${name}`} title={cell && tab.pinned ? "Take out of the split. It stays pinned" : "Close"} onPointerDown={(e) => e.stopPropagation()} onClick={() => void web("close", { id: tab.id })}>
           <X className="i" />
@@ -326,7 +326,7 @@ function GroupHead({ group, tabs }: { group: PpWebGroup; tabs: PpWebTab[] }) {
   const on = useProjectsOn() && !window.__PP_PRIVATE__;
   const sync = useSync((s) => s.now);
   const set = (args: Parameters<typeof web>[1]) => void web("group-set", { group: group.id, ...args });
-  const called = chat && chat.title !== "New thread" ? chat.title : undefined;
+  const called = chat && chat.title !== "New chat" ? chat.title : undefined;
   const name = group.name || called || tabs[0]?.title || "Group";
   const named = () => {
     setNaming(false);

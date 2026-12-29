@@ -387,7 +387,7 @@ export function ImportSheet({
                     Paste text instead
                   </ItemButton>
                   <ItemButton size="sm" icon={<Link2 className="h-3.5 w-3.5" />} onClick={() => onAsk(`Save the recipe from this page to my recipes: ${url.trim()}`)}>
-                    Ask the assistant
+                    Ask
                   </ItemButton>
                 </div>
               )}

@@ -254,7 +254,7 @@ export function Diary({ item, isPhone, ask }: ItemViewProps<MealsData>) {
         <EmptyState
           icon={Salad}
           title="Your food diary starts here"
-          text="Search or scan a food, or just describe what you ate — “2 eggs and toast” — and the assistant logs it with estimates."
+          text="Search or scan a food, or just describe what you ate — “2 eggs and toast” — and Ask logs it with estimates."
           action={
             item.canEdit && (
               <div className="flex flex-wrap justify-center gap-2">
@@ -442,7 +442,7 @@ function MealCard({
         <div className="flex flex-col py-1">
           <MenuItem icon={Copy} label="Copy from another day" onClick={() => (setMenu(false), onCopy())} />
           <MenuItem icon={BookmarkPlus} label="Save as a meal" disabled={!entries.length} onClick={() => (setMenu(false), onSave())} />
-          <MenuItem icon={Sparkles} label="Describe it to the assistant" onClick={() => (setMenu(false), onDescribe())} />
+          <MenuItem icon={Sparkles} label="Describe it" onClick={() => (setMenu(false), onDescribe())} />
           <MenuItem icon={Trash2} label={`Clear ${name.toLowerCase()}`} danger disabled={!entries.length} onClick={() => (setMenu(false), onClear())} />
         </div>
       </Sheet>
@@ -575,7 +575,7 @@ function EntrySheet({ entry, onClose, item, day }: { entry: Entry | null; onClos
       )}
       {entry.source !== "food" && (
         <p className="mt-3 text-xs text-[var(--text-muted)]">
-          {entry.source === "ai" ? "Logged by the assistant" : entry.source === "copy" ? "Copied from another day" : entry.source === "meal" ? "From a saved meal" : entry.source === "mealplan" ? "From Recipes" : entry.source === "quick" ? "Quick add" : "From Open Food Facts"}
+          {entry.source === "ai" ? "Logged by Ask" : entry.source === "copy" ? "Copied from another day" : entry.source === "meal" ? "From a saved meal" : entry.source === "mealplan" ? "From Recipes" : entry.source === "quick" ? "Quick add" : "From Open Food Facts"}
           {entry.estimate ? " — nutrition is an estimate." : "."}
         </p>
       )}

@@ -394,15 +394,54 @@ async def test_chat_changes_labels_and_reminds(client, db, people):  # noqa: F81
 
 
 async def test_the_open_note_for_the_assistant(client, db, people):  # noqa: F811
-    from app.notes.describe import describe
+    from app.looking import look
 
     ann, bob, cat = people
     n = await new_note(client, ann, title="Gate", text="4471")
-    d = await describe(db, ann, n["id"])
-    assert d["name"] == "Gate" and "4471" in d["text"] and not d["others"]
-    assert await describe(db, bob, n["id"]) is None and await describe(db, cat, "nonsense") is None
+    page = {"app": "notes", "kind": "note", "id": n["id"]}
+    mine = await look(db, ann, page)
+    assert "4471" in mine.says and "change_note" in mine.tools
+    assert "4471" not in (await look(db, bob, page)).says and "4471" not in (await look(db, cat, page)).says
     await share(client, ann, n["id"], bob)
-    assert (await describe(db, bob, n["id"]))["others"]
+    assert "read_note" in (await look(db, bob, page)).says and "4471" not in (await look(db, bob, page)).says
+
+
+async def test_undo_of_what_the_assistant_changed(client, db, people):  # noqa: F811
+    from app.chat.tools.notes import ChangeNoteTool
+    from app.chat.undo import CantUndo, take_back
+    from tests.test_notes_chat_tools import ctx
+
+    ann = people[0]
+    lst = await new_list(client, ann, ("Milk", "Bread"))
+
+    async def change(**args):
+        done = await ChangeNoteTool().run(ctx(db, ann), {"note": lst["id"], **args})
+        return done.meta["undo"]
+
+    async def now():
+        note = await get(client, ann, lst["id"])
+        return note["title"], [i["text"] for i in note["items"]], [i["checked"] for i in note["items"]], [x["name"] for x in note["labels"]]
+
+    undo = await change(title="Food", remove_items=["Milk"], add_labels=["home"])
+    assert await now() == ("Food", ["Bread"], [False], ["home"])
+    # What was ticked since stays ticked.
+    bread = (await get(client, ann, lst["id"]))["items"][0]["id"]
+    await client.patch(f"/api/notes/{lst['id']}/items/{bread}", headers=H(ann), json={"checked": True})
+    db.expire_all()
+    await db.refresh(ann)
+    await take_back(db, ann, undo)
+    title, texts, checked, labels = await now()
+    assert (title, texts, labels) == ("Shopping", ["Milk", "Bread"], []) and checked == [False, True]
+
+    # Words changed again since: said, and nothing touched.
+    undo = await change(old="Bread", new="Rye bread")
+    await client.patch(f"/api/notes/{lst['id']}/items/{bread}", headers=H(ann), json={"text": "Two rye breads"})
+    db.expire_all()
+    await db.refresh(ann)
+    with pytest.raises(CantUndo):
+        await take_back(db, ann, undo)
+    await db.refresh(ann)
+    assert (await now())[1] == ["Milk", "Two rye breads"]
 
 
 async def test_today_has_the_shopping_list_while_there_is_something_to_buy(client, people):  # noqa: F811

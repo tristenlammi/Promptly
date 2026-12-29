@@ -126,7 +126,7 @@ function OpenApproval({ item }: { item: Item }) {
           </Button>
           {forThread ? (
             <Button disabled={busy} onClick={forThread}>
-              {inTeam ? "Always for the team" : "Approve for this thread"}
+              {inTeam ? "Always for the team" : "Approve for this chat"}
               {threadChord ? <Kbd chord={threadChord} /> : null}
             </Button>
           ) : null}

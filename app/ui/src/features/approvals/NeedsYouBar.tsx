@@ -186,7 +186,7 @@ function Bar({ item, more, ofHelper }: { item: Item; more: number; ofHelper: boo
                 onClick={() => decide(always)}
                 title={(inTeam ? forTeamExplanation(approvalReq) : forThreadExplanation(approvalReq)) ?? undefined}
               >
-                {inTeam ? "Always for the team" : "For this thread"}
+                {inTeam ? "Always for the team" : "For this chat"}
               </Button>
             ) : null}
             <Button size="sm" disabled={busy} onClick={() => (isPlan ? show() : decide("deny"))}>

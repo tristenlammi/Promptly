@@ -37,7 +37,7 @@ export function splitTools(text: string): string[] {
 }
 
 function modelLabel(model: string | null | undefined): string {
-  if (!model) return "Same model as the thread";
+  if (!model) return "Same model as the chat";
   return SHORT_MODELS.find((m) => m.value === model)?.label.replace(/ \(.*/, "") ?? model;
 }
 
@@ -114,8 +114,8 @@ export function HelpersSection() {
         title="Helper agents"
         intro={
           <>
-            {intro} {provider?.name} keeps these as files, so one made here also works in its terminal. Threads see a new or changed helper from their
-            next message after the agent restarts; new threads see it at once.
+            {intro} {provider?.name} keeps these as files, so one made here also works in its terminal. Chats see a new or changed helper from their
+            next message after the agent restarts; new chats see it at once.
           </>
         }
         action={
@@ -168,7 +168,7 @@ export function HelpersSection() {
           description="Make one for a job you hand out often: running the tests, searching the code, reviewing a change."
         />
       ) : entries ? (
-        <ul className="divide-y divide-border-subtle rounded-lg border border-border" aria-label="Helper agents">
+        <ul className="divide-y divide-border-subtle rounded-card border border-border bg-surface" aria-label="Helper agents">
           {entries.map((e) => (
             <li key={`${e.scope}:${e.path}`} className="flex items-center gap-3 px-3 py-2">
               <div className="min-w-0 flex-1">
@@ -203,7 +203,7 @@ export function HelpersSection() {
 
       {entries?.length ? (
         <p className="mt-2 text-xs text-fg-subtle">
-          To use one, ask for it by name in a thread ("use the {entries[0]!.agent.name} helper to…"), or let the agent pick it from its description.
+          To use one, ask for it by name in a chat ("use the {entries[0]!.agent.name} helper to…"), or let the agent pick it from its description.
         </p>
       ) : null}
 
@@ -250,7 +250,7 @@ function HelperForm({
   const [error, setError] = useState<string | null>(null);
 
   const models = useMemo(() => {
-    const out = [{ value: SAME_MODEL, label: "Same model as the thread" }, ...SHORT_MODELS];
+    const out = [{ value: SAME_MODEL, label: "Same model as the chat" }, ...SHORT_MODELS];
     // "default" is the agent's own pick, which is what "same as the thread" already gives.
     for (const m of provider.models) if (m.id !== "default" && !out.some((o) => o.value === m.id)) out.push({ value: m.id, label: `${m.name} (exactly this one)` });
     if (!out.some((o) => o.value === model)) out.push({ value: model, label: model });
@@ -285,7 +285,7 @@ function HelperForm({
 
   const title = was ? `Change ${was.name}` : "New helper";
   return (
-    <form onSubmit={submit} aria-label={title} className="mb-4 rounded-lg border border-border bg-surface p-3">
+    <form onSubmit={submit} aria-label={title} className="mb-4 rounded-card border border-border bg-surface p-4">
       <h2 className="mb-2 text-sm font-medium text-fg">{title}</h2>
       <div className="flex flex-wrap gap-3">
         <label className="block min-w-40 flex-1 text-xs text-fg-muted">
@@ -350,7 +350,7 @@ function HelperForm({
           autoComplete="off"
           spellCheck={false}
         />
-        <span className="mt-1 block text-fg-subtle">Separated by commas. Empty: every tool the thread has. Your permission rules and approvals apply to a helper too.</span>
+        <span className="mt-1 block text-fg-subtle">Separated by commas. Empty: every tool the chat has. Your permission rules and approvals apply to a helper too.</span>
       </label>
 
       {!was ? (

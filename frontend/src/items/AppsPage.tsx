@@ -141,8 +141,8 @@ export function AppsPage() {
           <div className="flex max-w-md flex-col gap-1">
             <p className="text-lg font-semibold text-[var(--text)]">Your apps live here</p>
             <p className="text-sm text-[var(--text-muted)]">
-              Workout, Budget, Habits, Journal and more — free apps that keep everything in your Promptly, with an
-              assistant built into each. Your chats can read them too.
+              Workout, Budget, Habits, Journal and more — free apps that keep everything in your Promptly. Ask can
+              use every one of them.
             </p>
           </div>
           <button

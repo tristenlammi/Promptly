@@ -15,7 +15,7 @@ import "./commands";
 
 /** The person's own git workflow: branch, stage, commit, push, pull request. */
 export function GitPanel({ workspace }: { workspace: WorkspaceRef | null }) {
-  if (!workspace) return <EmptyState compact icon={<GitBranch />} title="No project open" description="Open a project or a thread to see its git state." />;
+  if (!workspace) return <EmptyState compact icon={<GitBranch />} title="No project open" description="Open a project or a chat to see its git state." />;
   return <Git workspace={workspace} />;
 }
 

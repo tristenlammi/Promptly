@@ -28,7 +28,7 @@ class TrashEntry(Base):
         Index("ix_trash_entries_user_deleted", "user_id", "deleted_at"),
         Index("ix_trash_entries_container", "container_id"),
         CheckConstraint(
-            "kind IN ('calendar_event', 'album', 'task', 'contact')", name="ck_trash_entries_kind"
+            "kind IN ('calendar_event', 'album', 'task', 'contact', 'habit')", name="ck_trash_entries_kind"
         ),
     )
 
@@ -39,7 +39,7 @@ class TrashEntry(Base):
     deleted_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    # calendar_event | album | task | contact
+    # calendar_event | album | task | contact | habit
     kind: Mapped[str] = mapped_column(String(24), nullable=False)
     title: Mapped[str] = mapped_column(String(300), nullable=False, default="")
     # The deleted thing's own id (a uuid, or a record id inside an item file).

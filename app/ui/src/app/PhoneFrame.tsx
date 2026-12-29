@@ -1,33 +1,48 @@
 import { useEffect, type ReactNode } from "react";
 import { AppDialogs, Sidebar } from "@/features/sidebar";
+import { ListKeys } from "@/features/sidebar/going";
 import { ThereArea } from "@/features/there";
 import { isBare } from "@/lib/away";
+import { useProjects } from "@/stores";
 import { ConnectionBanner } from "./ConnectionBanner";
+import { hasDock } from "./dockPrefs";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { setLayout, useLayout } from "./layout";
+import { PhoneBar } from "./PhoneBar";
 import { RightPanel } from "./RightPanel";
-import { href, useRoute } from "./router";
+import { href, useRoute, type Route } from "./router";
 import { TopBar } from "./TopBar";
 
+/** Where a message box lies in the bar's place, or is about to. */
+const TALKS: Route["name"][] = ["thread", "project", "there"];
+
 /**
- * The window on a phone: one thing at a time. The conversation fills it; the project list comes
- * in from the left and the side panel covers it, each until it is closed or something is chosen.
+ * The window on a phone: one thing at a time, with Promptly's bar under it. In a chat the message
+ * box has the bar's place, and the way back is at the top. The side panel covers the page until it
+ * is closed. On another device the page around this one has the bar.
  */
 export function PhoneFrame({ children }: { children: ReactNode }) {
   const layout = useLayout();
   const route = useRoute();
   const at = href(route);
+  const { projects, status } = useProjects();
+  // The first visit is one thing at a time: the agents and a folder.
+  const first = status === "ready" && projects.length === 0 && route.name === "home";
+  const bar = hasDock() && !TALKS.includes(route.name);
   useEffect(() => {
     setLayout({ sidebarOpen: false, rightOpen: false });
   }, [at]);
 
   return (
-    <div className="flex h-full flex-col bg-canvas text-fg">
+    <div className="relative flex h-full flex-col bg-canvas text-fg">
       <ConnectionBanner />
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <div className="flex h-full min-w-0 flex-col" inert={(layout.sidebarOpen && !isBare()) || layout.rightOpen ? true : undefined}>
-          <TopBar />
-          <main className="relative min-h-0 flex-1 bg-canvas">{children}</main>
+          {/* The pages of the bar say themselves what they are. */}
+          {bar ? null : <TopBar />}
+          <main key={bar ? "page" : "chat"} className={bar ? "ph-page" : "relative min-h-0 flex-1 bg-canvas"} data-home={route.name === "home" || undefined}>
+            {children}
+          </main>
         </div>
         <ErrorBoundary what="The other computer">
           <ThereArea />
@@ -55,6 +70,8 @@ export function PhoneFrame({ children }: { children: ReactNode }) {
           </>
         ) : null}
       </div>
+      {layout.sidebarOpen || isBare() ? null : <ListKeys />}
+      {bar && !first ? <PhoneBar /> : null}
       <AppDialogs />
     </div>
   );

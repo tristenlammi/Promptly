@@ -303,7 +303,7 @@ async def create_item(
         if kind in await disabled_kinds(db):
             raise ItemNotFound()
         if kind not in await installed_kinds(db, user):
-            raise ItemError(f"Add {spec.name} from the Item Store first.")
+            raise ItemError(f"Add {spec.name} from Apps first.")
     if not spec.hidden and not extra:
         # One file per app per person. The lock makes two launches at once
         # (a double-tap, two devices) agree on a single file.
@@ -505,6 +505,14 @@ async def save_data(
     from app.items.shared import after_save as _shared_after_save
 
     await _shared_after_save(db, user, row, doc.kind, before or {}, clean)
+    # Habits that follow another app tick themselves, and one done together
+    # tells the others it's done today.
+    from app.items.kinds.habits.follow import after_save as _habits_follow
+    from app.items.kinds.habits.together import after_save as _habits_together
+
+    await _habits_follow(db, user, row, doc.kind, before or {}, clean)
+    if doc.kind == "habits":
+        await _habits_together(db, row, doc.data)
     # Notes: a reminder on a note is a task here (app/notes/reminders.py).
     if doc.kind == "tasks":
         from app.notes.reminders import after_tasks_save as _notes_after_save

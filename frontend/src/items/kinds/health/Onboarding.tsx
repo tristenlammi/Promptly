@@ -136,7 +136,7 @@ export function Onboarding({ item, ask }: ItemViewProps<HealthData>) {
               ask("Help me set up Body & Health: my height, weight, goal, medicines and what I want to track.");
             }}
           >
-            Set up with the assistant
+            Set up with Ask
           </ItemButton>
         </div>
       </Card>

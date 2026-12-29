@@ -16,7 +16,7 @@ const EVENTS: { value: HookEvent; label: string; hint: string; tools: boolean }[
   { value: "before_tool", label: "Before a tool", hint: "Before the agent uses a tool. If the command fails, the tool is stopped.", tools: true },
   { value: "turn_end", label: "When the agent finishes", hint: "When the agent ends its answer: run the tests, notify.", tools: false },
   { value: "message_sent", label: "When you send a message", hint: "When your message reaches the agent.", tools: false },
-  { value: "session_start", label: "When the agent starts", hint: "When the agent's session starts in a thread.", tools: false },
+  { value: "session_start", label: "When the agent starts", hint: "When the agent's session starts in a chat.", tools: false },
 ];
 
 export const eventLabel = (e: HookEvent) => EVENTS.find((x) => x.value === e)?.label ?? e;
@@ -64,8 +64,8 @@ export function HooksSection() {
         intro={
           <>
             Commands that run by themselves at moments in the agent's work: format a file after every edit, run the tests when the agent says it is done.
-            They run on this computer as you, in the thread's folder, with no question asked, so add only commands you would run yourself. This app keeps
-            them and hands them to {takers[0] ?? "Claude Code"} when it starts; a thread already open takes a change at its next message.
+            They run on this computer as you, in the chat's folder, with no question asked, so add only commands you would run yourself. This app keeps
+            them and hands them to {takers[0] ?? "Claude Code"} when it starts; a chat already open takes a change at its next message.
           </>
         }
         action={
@@ -126,7 +126,7 @@ export function HooksSection() {
           description="A common first one: after a tool, for Edit|Write, run your formatter."
         />
       ) : (
-        <ul className="divide-y divide-border-subtle rounded-lg border border-border" aria-label="Hooks">
+        <ul className="divide-y divide-border-subtle rounded-card border border-border bg-surface" aria-label="Hooks">
           {hooks.map((h, i) => (
             <li key={`${i}:${h.event}:${h.command}`} className="flex items-center gap-3 px-3 py-2">
               <div className="min-w-0 flex-1">
@@ -180,7 +180,7 @@ function AddHook({ onClose, onAdd }: { onClose: () => void; onAdd: (h: Hook) => 
   };
 
   return (
-    <form onSubmit={submit} aria-label="Add a hook" className="mb-4 rounded-lg border border-border bg-surface p-3">
+    <form onSubmit={submit} aria-label="Add a hook" className="mb-4 rounded-card border border-border bg-surface p-4">
       <h2 className="mb-2 text-sm font-medium text-fg">Add a hook</h2>
       <div className="flex flex-wrap gap-3">
         <div className="text-xs text-fg-muted">
@@ -221,7 +221,7 @@ function AddHook({ onClose, onAdd }: { onClose: () => void; onAdd: (h: Hook) => 
           spellCheck={false}
           autoFocus
         />
-        <span className="mt-1 block text-fg-subtle">Runs in the thread's folder, as you, without asking. The agent's program hands it the details of what happened on its input.</span>
+        <span className="mt-1 block text-fg-subtle">Runs in the chat's folder, as you, without asking. The agent's program hands it the details of what happened on its input.</span>
       </label>
 
       <div className="mt-3 flex justify-end gap-2">

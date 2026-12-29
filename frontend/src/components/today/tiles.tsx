@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle, Cake, CalendarClock, CalendarDays, Check, ClipboardList, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Hash, Link2, ListChecks, ListTodo, Loader2, Mail, MessageCircle, Moon, Navigation, Pill, Plane, Plus, Receipt, Snowflake, Sparkles, StickyNote, Stethoscope, Sun, Volume2, Wallet, Workflow, X, type LucideIcon } from "lucide-react";
 
-import type { TodayAttention, TodayBooking, TodayComing, TodayData, TodayDose, TodayHabit, TodayScheduleItem, TodayTask, TodayWeather } from "@/api/today";
+import type { TodayAttention, TodayBooking, TodayComing, TodayData, TodayDose, TodayScheduleItem, TodayTask, TodayWeather } from "@/api/today";
 import { workspacesApi } from "@/api/workspaces";
 import { timeLabel } from "@/calendar/dates";
 import { Button } from "@/components/shared/Button";
@@ -12,6 +12,7 @@ import { Mark } from "@/components/shared/Mark";
 import { ProgressBar, ProgressRing } from "@/components/shared/Progress";
 import { Tile } from "@/components/shared/Tile";
 import { itemsApi } from "@/items/api";
+import { HabitStrip, toGo } from "@/items/kinds/habits/Strip";
 import { mailApi } from "@/mail/api";
 import { joinVoice } from "@/rtc/ui/uiStore";
 import { namesList } from "@/rtc/ui/words";
@@ -244,48 +245,21 @@ function TasksTile({ tasks, room }: { tasks: Has<"tasks">; room: Room }) {
 // ----------------------------------------------------------------- habits
 
 function HabitsTile({ habits, room }: { habits: Has<"habits">; room: Room }) {
-  const { busy, run } = useRun();
-  // Minutes there were before a tick filled them up, so unticking gives them back.
-  const had = useRef<Record<string, number>>({});
-  const log = (h: TodayHabit, more: object) => itemsApi.action(habits.file_id, "log_habit", { habit: h.id, day: habits.day, ...more });
-  /** Counted habits go up and down by one, as they do in Habits. */
-  const tick = (h: TodayHabit) =>
-    run(h.id, () => {
-      const now = h.value || 0;
-      if (h.type === "count") return log(h, h.done ? { value: Math.max(0, now - 1) } : { add: true, value: 1 });
-      if (h.type === "duration") {
-        if (h.done) return log(h, { value: had.current[h.id] ?? 0 });
-        had.current[h.id] = now;
-      }
-      return h.done ? itemsApi.action(habits.file_id, "unlog_habit", { habit: h.id, day: habits.day }) : log(h, {});
-    });
-  const says = (h: TodayHabit) => (h.type === "count" ? `${h.done ? "Take one off" : "Add one to"} ${h.name}` : `${h.done ? "Undo" : "Tick"} ${h.name}`);
-  const { shown, more } = cut(habits.habits, room, 42);
+  const shown = habits.habits.filter((h) => h.in_tasks !== false);
+  const across = habitsAcross(room.w, room.phone);
+  // Each row of circles is 82 px, names and all.
+  const most = room.phone && !room.full ? across : across * Math.max(1, fits(room.h, 82));
+  const cutTo = shown.length > most ? most - 1 : most;
+  const left = toGo(habits);
   return (
-    <Tile mark={<AppMark app="habits" />} title="Habits" aside={habits.left ? `${habits.left} to go` : "All done"} to={habits.url}>
-      <Lines two={room.w > 1}>
-        {shown.map((h) => (
-          <div key={h.id} className="tl-tick">
-            <CheckCircle done={h.done} disabled={busy === h.id} label={says(h)} onChange={() => void tick(h)} />
-            <span className="flex items-baseline gap-2">
-              <span className={h.done ? "min-w-0 flex-1 truncate text-[var(--text-muted)]" : "min-w-0 flex-1 truncate"}>
-                {h.emoji ? `${h.emoji} ` : ""}
-                {h.name}
-              </span>
-              {h.type !== "yes_no" && h.type !== "avoid" && (
-                <span className="tl-end">
-                  {h.value || 0} of {h.target}
-                  {h.unit ? ` ${h.unit}` : ""}
-                </span>
-              )}
-            </span>
-          </div>
-        ))}
-      </Lines>
-      <More n={more} to={habits.url} />
+    <Tile mark={<AppMark app="habits" />} title="Habits" aside={left ? `${left} to go` : "All done"} to={habits.url}>
+      <HabitStrip section={habits} most={cutTo} across={across} />
+      <More n={shown.length - Math.min(shown.length, cutTo)} to={habits.url} />
     </Tile>
   );
 }
+
+const habitsAcross = (w: number, phone?: boolean) => (phone ? 5 : w > 1 ? 7 : 4);
 
 // ----------------------------------------------------- medication, health
 
@@ -970,6 +944,7 @@ export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean): R
   const calendarPx = (data.schedule.all_day.length ? 32 : 0) + (today ? today * 46 : 30) + (agenda.next.length ? 28 + agenda.next.length * 46 : 0);
   const due = s.tasks ? s.tasks.overdue.length + s.tasks.today.length : 0;
   const lines = s.budget ? s.budget.bills.length + s.budget.overspent.length : 0;
+  const circles = s.habits?.habits.filter((h) => h.in_tasks !== false).length ?? 0;
   const photoYear = new Date(data.date).getFullYear();
   return {
     attention: attention.length ? { w: 1, h: listRows(Math.min(attention.length, 5), 46), full: true, body: (r) => <AttentionTile items={attention} room={r} /> } : undefined,
@@ -983,7 +958,7 @@ export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean): R
     mail: s.mail ? { w: 1, h: listRows(Math.min(s.mail.items.length, 4), 46, s.mail.needs_reply ? 28 : 0), full: true, to: s.mail.url, body: (r) => <MailTile m={s.mail!} room={r} /> } : undefined,
     meds: s.health?.doses.length ? { w: 1, h: rows(Math.min(s.health.doses.length, 6) * 48 + (s.health.doses.filter((d) => d.state === "due").length > 1 ? 44 : 0)), full: true, body: (r) => <MedsTile health={s.health!} room={r} /> } : undefined,
     notes: s.notes ? { w: 1, h: listRows(Math.min(5, s.notes.pinned.length + s.notes.transcribing.length), 46), full: s.notes.pinned.length + s.notes.transcribing.length > 1, to: s.notes.url, body: (r) => <NotesTile n={s.notes!} room={r} /> } : undefined,
-    habits: s.habits ? { w: s.habits.habits.length > 6 ? 2 : 1, h: listRows(Math.min(8, s.habits.habits.length), 46), full: true, to: s.habits.url, body: (r) => <HabitsTile habits={s.habits!} room={r} /> } : undefined,
+    habits: circles ? { w: circles > 8 ? 2 : 1, h: (w) => rows(Math.min(circles > 8 ? 2 : 3, Math.ceil(circles / habitsAcross(w))) * 82), full: true, to: s.habits!.url, body: (r) => <HabitsTile habits={s.habits!} room={r} /> } : undefined,
     nutrition: s.nutrition ? { w: 1, h: (w) => (w > 1 ? 3 : 4), full: true, to: s.nutrition.url, body: (r) => <MacrosTile n={s.nutrition!} room={r} /> } : undefined,
     health: s.health ? { w: 1, h: healthRows(s.health), full: true, to: s.health.url, body: (r) => <HealthTile health={s.health!} today={data.date} hideWater={!!s.nutrition} room={r} /> } : undefined,
     workout: s.workout ? { w: 1, h: rows(s.workout.sessions.length > 2 ? s.workout.sessions.length * 46 : 90), full: s.workout.sessions.length > 1, to: s.workout.url, body: () => <WorkoutTile w={s.workout!} /> } : undefined,

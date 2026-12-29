@@ -19,7 +19,7 @@ use crate::util::safe_file_name;
 /// The thread's attachments folder (it may not exist yet).
 pub fn dir_of(engine: &Engine, thread_id: &str) -> Result<PathBuf, ApiError> {
     if thread_id.is_empty() || safe_file_name(thread_id) != thread_id {
-        return Err(ApiError::internal("That thread's id can't name a folder."));
+        return Err(ApiError::internal("That chat's id can't name a folder."));
     }
     Ok(engine.data_dir.join("attachments").join(thread_id))
 }
@@ -51,7 +51,7 @@ pub async fn check_input(
         }
         let refused = || {
             ApiError::invalid(
-                "A picture or file in the message is not one attached to this thread or in its \
+                "A picture or file in the message is not one attached to this chat or in its \
                  folder, so it was not sent. Attach it again.",
             )
         };
@@ -74,7 +74,7 @@ pub async fn read(
     thread_id: &str,
     path: &str,
 ) -> Result<(Vec<u8>, String), ApiError> {
-    let not_one = || ApiError::not_found("That picture isn't one attached to this thread.");
+    let not_one = || ApiError::not_found("That picture isn't one attached to this chat.");
     let dir = real(&dir_of(engine, thread_id)?)
         .await
         .ok_or_else(not_one)?;
