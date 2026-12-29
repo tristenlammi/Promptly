@@ -1,6 +1,7 @@
 import { apiClient } from "@/api/client";
 
 import type { PatchOp } from "./jsonpatch";
+import type { Answer, Got, Older } from "./months";
 
 /** The Item Store and item files (backend: app/items). */
 
@@ -47,6 +48,9 @@ export interface ItemDoc<T = Record<string, unknown>> {
   can_archive?: boolean;
   /** Opened from this device's copy, with no connection. */
   offline?: boolean;
+  /** A long diary: the months that aren't in ``data`` (months.ts). */
+  older?: Older;
+  opened?: Older;
   spec: ItemSpecInfo | null;
 }
 
@@ -58,12 +62,13 @@ export interface ItemListEntry {
   updated_at: string | null;
 }
 
-export interface ActionResult<T = Record<string, unknown>> {
+export interface ActionResult<T = Record<string, unknown>> extends Answer<T> {
   summary: string;
   result: unknown;
-  revision: number;
-  data: T;
 }
+
+/** A long diary comes without its older months. */
+const RECENT = { recent: 1 };
 
 export interface AiTurn {
   role: "user" | "assistant";
@@ -134,35 +139,43 @@ export const itemsApi = {
     return data;
   },
   async get<T>(fileId: string): Promise<ItemDoc<T>> {
-    const { data } = await apiClient.get(`/items/${fileId}`);
+    const { data } = await apiClient.get(`/items/${fileId}`, { params: RECENT });
+    return data;
+  },
+  /** Older months of it; all of them when none is named. */
+  async older(fileId: string, months: string[]): Promise<{ revision: number; months: Got }> {
+    const { data } = await apiClient.get(`/items/${fileId}/older`, { params: months.length ? { months: months.join(",") } : undefined, timeout: 60_000 });
     return data;
   },
   async revision(fileId: string): Promise<number> {
     const { data } = await apiClient.get(`/items/${fileId}/revision`);
     return data.revision;
   },
-  /** Throws an axios error; a 409 carries ``{revision, data}`` (the newer state). */
+  /** The whole file, answered with the whole file.
+   *  Throws an axios error; a 409 carries ``{revision, data}`` (the newer state). */
   async save<T>(fileId: string, data: T, baseRevision: number): Promise<{ revision: number; data: T }> {
     const res = await apiClient.put(`/items/${fileId}`, { data, base_revision: baseRevision });
     return res.data;
   },
   /** Save as a patch against ``baseRevision``; the answer's ``fix`` is what
-   *  the server's validation changed (apply it to what you sent). */
-  async savePatch(fileId: string, patch: PatchOp[], baseRevision: number): Promise<{ revision: number; fix: PatchOp[] }> {
-    const res = await apiClient.put(`/items/${fileId}`, { patch, base_revision: baseRevision });
+   *  the server's validation changed (apply it to what you sent). ``saveId``
+   *  is the save's own name: sent again because no answer came, one that had
+   *  landed is answered with the file as it is (``had``), not done twice. */
+  async savePatch<T>(fileId: string, patch: PatchOp[], baseRevision: number, saveId: string): Promise<{ revision: number; fix: PatchOp[]; older?: Older; had?: undefined } | (Answer<T> & { had: true })> {
+    const res = await apiClient.put(`/items/${fileId}`, { patch, base_revision: baseRevision, save_id: saveId }, { params: RECENT });
     return res.data;
   },
   async action<T>(fileId: string, name: string, args: Record<string, unknown> = {}): Promise<ActionResult<T>> {
-    const { data } = await apiClient.post(`/items/${fileId}/actions/${name}`, { args }, { timeout: 60_000 });
+    const { data } = await apiClient.post(`/items/${fileId}/actions/${name}`, { args }, { params: RECENT, timeout: 60_000 });
     return data;
   },
   /** Move data older than ``before`` (YYYY-MM-DD) into a new archive file. */
-  async archive<T>(fileId: string, before: string): Promise<{ archive_id: string; revision: number; data: T; size_bytes: number }> {
-    const { data } = await apiClient.post(`/items/${fileId}/archive`, { before }, { timeout: 120_000 });
+  async archive<T>(fileId: string, before: string): Promise<Answer<T> & { archive_id: string; size_bytes: number }> {
+    const { data } = await apiClient.post(`/items/${fileId}/archive`, { before }, { params: RECENT, timeout: 120_000 });
     return data;
   },
-  async restore<T>(fileId: string, versionId: string): Promise<{ revision: number; data: T }> {
-    const { data } = await apiClient.post(`/items/${fileId}/restore/${versionId}`);
+  async restore<T>(fileId: string, versionId: string): Promise<Answer<T>> {
+    const { data } = await apiClient.post(`/items/${fileId}/restore/${versionId}`, undefined, { params: RECENT });
     return data;
   },
   /** What was asked inside this app before the one Ask panel. */

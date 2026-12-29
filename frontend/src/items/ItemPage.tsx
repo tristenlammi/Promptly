@@ -491,7 +491,7 @@ function FileBanners({ doc, item, filled }: { doc: ItemDoc<any>; item: ItemHandl
     setBusy(true);
     try {
       const res = await itemsApi.archive(doc.file_id, before);
-      item.accept(res.data, res.revision);
+      item.accept(res);
       setSize(res.size_bytes);
       setOpen(false);
       toast.success("Older data moved to an archive file next to this one.");

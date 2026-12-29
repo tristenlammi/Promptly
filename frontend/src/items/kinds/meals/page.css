@@ -41,6 +41,10 @@
 .mc-day[data-wide] .mc-macros > div { display: flex; justify-content: space-between; min-height: 27px; }
 .mc-day[data-wide] .mc-sum { padding-top: 0; }
 
+/* A day from long ago, on its way: no numbers that aren't its own. */
+.mc-day:not([data-at="here"]) :is(.mc-sum, .mc-water) { visibility: hidden; }
+.mc-none[data-soon] { animation: mc-soon 200ms 400ms both; }
+@keyframes mc-soon { from { opacity: 0; } }
 .mc-line-of-day { margin-top: 18px; animation: motion-rise-in 300ms var(--ease-out); }
 .mc-row { position: relative; display: flex; align-items: center; gap: 14px; width: calc(100% + 20px); min-height: 68px; margin: 0 -10px; padding: 9px 10px; border-radius: 16px; text-align: left; transition: background var(--motion-base); }
 .mc-row time { flex: none; width: 52px; color: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; line-height: 1.25; overflow-wrap: anywhere; }

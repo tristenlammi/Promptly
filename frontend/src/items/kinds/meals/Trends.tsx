@@ -28,6 +28,7 @@ import { useTrends } from "./api";
 import { today as todayNow, useToday } from "./clock";
 import { IntakeBars, NumberInput } from "./components";
 import { MACRO_COLOR, MICROS, energy, errorText, fmtEnergy, fmtWeight, macroSplit, meals, targetsFor, total, weightIn, weightOut } from "./lib";
+import { useOlder } from "./older";
 import type { MealsData, TdeeEstimate } from "./types";
 
 const RANGES = [
@@ -133,17 +134,18 @@ export function Trends({ item, isPhone, ask }: ItemViewProps<MealsData>) {
   }, [tr, days, today, s]);
 
   const split = avg ? macroSplit(avg) : null;
+  const older = useOlder(item);
   const streak = useMemo(() => {
     let n = 0;
     for (let i = 0; i < 400; i++) {
       const d = addDays(today, -i);
-      if (data.days[d]?.entries.length) n++;
+      if (data.days[d]?.entries.length || older?.days.has(d)) n++;
       else if (i > 0) break;
     }
     return n;
-  }, [data.days, today]);
+  }, [data.days, older, today]);
 
-  if (!Object.keys(data.days).length) {
+  if (!Object.keys(data.days).length && !Object.keys(item.apart).length) {
     return (
       <Page>
         <EmptyState icon={TrendingUp} title="Trends appear as you log" text="Log a few days of food (and weigh in now and then) to see your averages, macro split and an adaptive estimate of your maintenance calories." />

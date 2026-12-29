@@ -106,6 +106,16 @@ export const Box = forwardRef<
     return () => window.removeEventListener("online", again);
   }, [away]);
 
+  // Something had long ago: the page needs its day, to change it or make a meal of it.
+  const { open: openMonths, data: diary, apart } = item;
+  useEffect(() => {
+    const ids = got?.answer.kind === "foods" ? got.answer.lines.map((l) => l.log?.entry_id).filter(Boolean) : [];
+    if (!ids.length || !Object.keys(apart).length) return;
+    const here = new Set(Object.values(diary.days).flatMap((d) => (d.entries ?? []).map((e) => e.id)));
+    if (ids.some((id) => !here.has(id as string))) void openMonths().catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [got]);
+
   // Its lines, with the amounts already changed by hand and the guesses had.
   useEffect(() => {
     const a = got?.answer;

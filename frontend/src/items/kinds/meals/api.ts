@@ -3,6 +3,8 @@ import { useCallback, useMemo } from "react";
 
 import { apiClient } from "@/api/client";
 
+import type { Answer } from "@/items/months";
+
 import type { BoxAnswer, BoxLine, Food, FoundFood, MealsData, PhotoAsk, Suggestion, TrendsResponse } from "./types";
 
 /* The kind's own endpoints (backend: app/items/kinds/meals/off.py), at
@@ -62,12 +64,10 @@ export function useSuggestions(fileId: string, revision: number, on: boolean) {
   });
 }
 
-export interface Did {
+export interface Did extends Answer<MealsData> {
   says: string;
   undo: { kind: "item"; file: string; version: string } | null;
   logged: string | null;
-  data: MealsData;
-  revision: number;
 }
 
 export const macrosApi = {
@@ -75,8 +75,8 @@ export const macrosApi = {
   box: async (fileId: string, text: string, just: string | null, day: string, signal?: AbortSignal) =>
     (await apiClient.post<BoxAnswer>(`${BASE}/box/${fileId}`, { text, just, day }, { signal, timeout: 15_000 })).data,
   /** Do what the box plainly said: water, "same as yesterday", "only one egg". */
-  do: async (fileId: string, text: string, just: string | null, pick: string | undefined, day: string) => (await apiClient.post<Did>(`${BASE}/do/${fileId}`, { text, just, pick, day }, { timeout: 20_000 })).data,
-  undo: async (undo: NonNullable<Did["undo"]>) => void (await apiClient.post(`/items/${undo.file}/undo/${undo.version}`)),
+  do: async (fileId: string, text: string, just: string | null, pick: string | undefined, day: string) => (await apiClient.post<Did>(`${BASE}/do/${fileId}`, { text, just, pick, day }, { params: { recent: 1 }, timeout: 20_000 })).data,
+  undo: async (undo: NonNullable<Did["undo"]>) => (await apiClient.post<Answer<MealsData>>(`/items/${undo.file}/undo/${undo.version}`, undefined, { params: { recent: 1 } })).data,
   guess: async (fileId: string, foods: string[], signal?: AbortSignal) =>
     (await apiClient.post<{ lines: (BoxLine | null)[] }>(`${BASE}/guess/${fileId}`, { foods }, { signal, timeout: 90_000 })).data.lines,
   photo: async (fileId: string, photo: Blob, said: string) => {

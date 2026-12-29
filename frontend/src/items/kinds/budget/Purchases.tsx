@@ -187,7 +187,7 @@ export function Purchases({ item, isPhone, ask, start = "all" }: { item: H; isPh
     setSyncing(true);
     try {
       const r = await upApi.sync(item.fileId);
-      item.accept(r.data, r.revision);
+      item.accept(r);
       if (r.sync?.ok) toast.success(r.sync.added ? `${r.sync.added} new from Up` : "Up is up to date");
       else if (!r.sync?.full) toast.error(r.sync?.error || "Sync failed");
     } catch (e) {

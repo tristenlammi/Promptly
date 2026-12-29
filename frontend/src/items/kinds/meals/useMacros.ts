@@ -29,7 +29,7 @@ export function useMacros(item: ItemHandle<MealsData>, day: string, today: strin
   const told = useRef("");
   const here = useRef({ day, showing });
   here.current = { day, showing };
-  const { fileId, update, runAction, accept, refresh } = item;
+  const { fileId, update, runAction, send } = item;
 
   /** Its last word goes: the box is about to answer in the same spot. */
   const hush = useCallback(() => toast.dismiss(told.current), []);
@@ -101,20 +101,19 @@ export function useMacros(item: ItemHandle<MealsData>, day: string, today: strin
   const say = useCallback(
     async (text: string, pick?: string) => {
       try {
-        const r = await macrosApi.do(fileId, text, just, pick, day);
-        accept(r.data, r.revision);
+        const r = await send(() => macrosApi.do(fileId, text, just, pick, day));
         setSaid(r.says);
         if (r.logged) setJust(r.logged);
         setFresh((f) => f && { ...f, at: Date.now() });
         const undo = r.undo;
-        told.current = toast.success(r.says, undo ? { action: { label: "Undo", onClick: () => void macrosApi.undo(undo).then(refresh, (e) => toast.error(errorText(e))) } } : undefined);
+        told.current = toast.success(r.says, undo ? { action: { label: "Undo", onClick: () => void send(() => macrosApi.undo(undo)).catch((e) => toast.error(errorText(e))) } } : undefined);
         return true;
       } catch (e) {
         toast.error(errorText(e));
         return false;
       }
     },
-    [accept, day, fileId, just, refresh],
+    [day, fileId, just, send],
   );
 
   const put = useCallback(

@@ -154,6 +154,10 @@ export function useTripHandle(file: ItemHandle<TripFile>, tripId: string | null)
       canUndo: file.canUndo,
       accept: () => undefined,
       refresh: file.refresh,
+      send: () => Promise.reject(new Error("A trip's own actions go through runAction.")),
+      has: () => true,
+      open: async () => undefined,
+      apart: {},
     };
     return h;
   }, [data, file, tripId]);

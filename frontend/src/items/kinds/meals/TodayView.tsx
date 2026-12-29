@@ -12,6 +12,7 @@ import { Box } from "./Box";
 import { nowHM } from "./clock";
 import { Kcal, PlusRound, Roll, Sizes, unitWord } from "./bits";
 import { dayOf, energy, meals, targetsFor, total, waterOut } from "./lib";
+import { useDayHere } from "./older";
 import { onPlate, Plate } from "./plate/Plate";
 import { clockWords, dayTitle, listWords, mealsByUse, minutes, onDay, rowsOf, slotName, unitTotal, type Row } from "./rows";
 import type { Entry, MealsData, Suggestion } from "./types";
@@ -141,6 +142,7 @@ export function TodayView({
   const data = meals(item.data);
   const s = data.settings;
   const d = dayOf(item.data, day);
+  const at = useDayHere(item, day);
   const isToday = day === today;
   const now = useNow(isToday);
   const rows = useMemo(() => rowsOf(d.entries, s), [d.entries, s]);
@@ -261,7 +263,7 @@ export function TodayView({
   const never = !rows.length && !offers.length;
 
   return (
-    <div className="mc-day" data-wide={wide || undefined}>
+    <div className="mc-day" data-wide={wide || undefined} data-at={at}>
       <div className="mc-scroll promptly-scroll">
         <div className="mc-two">
           <div className="mc-left">
@@ -318,7 +320,8 @@ export function TodayView({
                   </Fragment>
                 ),
               )}
-              {never && (
+              {never && at !== "here" && <p className="mc-none" data-soon={at === "opening" || undefined}>{at === "away" ? "That day is from a while ago, and needs a connection." : "One moment…"}</p>}
+              {never && at === "here" && (
                 <p className="mc-none">
                   {!isToday ? `Nothing written down ${onDay(day, today)}.` : item.canEdit ? "Write what you had, in your own words. “Two eggs and toast” is enough." : "Nothing yet today."}
                 </p>

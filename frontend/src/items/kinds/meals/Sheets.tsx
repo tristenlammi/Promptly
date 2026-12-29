@@ -10,6 +10,7 @@ import { addDays, fmtNum, uid } from "@/items/ui";
 import { Kcal, unitWord } from "./bits";
 import { NutrientTable } from "./components";
 import { dayOf, daySlots, energy, ensureDay, meals, microsCoverage, targetsFor, total } from "./lib";
+import { useDayHere } from "./older";
 import { dayTitle, listWords, onDay } from "./rows";
 import type { Entry, MealsData } from "./types";
 import type { Macros } from "./useMacros";
@@ -71,6 +72,7 @@ export function CopySheet({ item, macros, day, today, open, onClose }: { item: I
   useEffect(() => {
     if (open) setFrom(addDays(day, -1));
   }, [open, day]);
+  const at = useDayHere(item, from, open);
   const src = dayOf(item.data, from).entries;
   const groups = daySlots(s, src).filter((g) => g.entries.length);
   const copy = (es: Entry[], name: string) => {
@@ -90,7 +92,7 @@ export function CopySheet({ item, macros, day, today, open, onClose }: { item: I
           <span>As on</span>
           <TextInput type="date" value={from} max={today} onChange={(e) => e.target.value && setFrom(e.target.value)} />
         </label>
-        {src.length ? (
+        {at === "here" && src.length ? (
           <>
             {groups.map((g) => (
               <button key={g.slot.id} type="button" className="mc-hint" onClick={() => copy(g.entries, g.slot.name)}>
@@ -106,7 +108,7 @@ export function CopySheet({ item, macros, day, today, open, onClose }: { item: I
             </Button>
           </>
         ) : (
-          <p className="mc-fine">Nothing was written down {onDay(from, today)}.</p>
+          <p className="mc-fine">{at === "here" ? `Nothing was written down ${onDay(from, today)}.` : at === "away" ? "That day needs a connection." : "One moment…"}</p>
         )}
       </div>
     </Dialog>

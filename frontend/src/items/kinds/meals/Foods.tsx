@@ -29,6 +29,7 @@ import { today as todayNow } from "./clock";
 import { EstBadge, NutrientTable, RecipeUnknown } from "./components";
 import { FoodEditor } from "./FoodEditor";
 import { defaultPortionText, fmtEnergy, foodLabel, guessSlot, meals, portionOf, scaleTotals, searchFoods, } from "./lib";
+import { newDays, useOlder } from "./older";
 import type { Food, MealsData } from "./types";
 import type { Macros } from "./useMacros";
 
@@ -193,11 +194,14 @@ function FoodDetail({ food, item, macros, fav, onEdit, bare }: { food: Food; mac
   const [serving, setServing] = useState<string>(() => food.default_serving ?? food.servings[0]?.id ?? "100");
   const grams = serving === "100" ? 100 : food.servings.find((x) => x.id === serving)?.grams ?? 100;
   const n = recipe ? food.per100 : scaleTotals(food.per100, grams / 100);
+  const older = useOlder(item);
   const used = useMemo(() => {
-    let times = 0;
-    for (const d of Object.values(meals(item.data).days)) for (const e of d.entries) if (e.food_ref === food.id) times++;
+    if (!older) return 0; // not known yet: rather nothing than too few
+    let times = older.foods[food.id] ?? 0;
+    for (const d of newDays(item)) for (const e of d.entries ?? []) if (e.food_ref === food.id) times++;
     return times;
-  }, [item.data, food.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.data, item.apart, older, food.id]);
   const body = (
     <div className="flex flex-col gap-3">
       {!bare && (
