@@ -1,4 +1,4 @@
-"""One line of weather for "Read me my day" (Talk phase 2, WP-T12).
+"""The weather for "Read me my day" (Talk phase 2, WP-T12) and Today's brief.
 
 From the Open-Meteo forecast API (open-meteo.com): no key, free for
 non-commercial use under 10,000 calls a day, data under CC BY 4.0 (credited on
@@ -9,9 +9,13 @@ place, so a household shares one call. Admins can turn it off
 off, or no answer: no weather line, nothing else changes.
 
 "Sunny, 31 degrees. A storm likely after three."
+
+The brief on Today reads the same forecast (:func:`hours`), and mentions it only
+when it changes something the person is doing (``brief._weather_facts``).
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from datetime import datetime
@@ -88,6 +92,32 @@ def describe(data: dict[str, Any], now: datetime) -> str | None:
     return line
 
 
+def hours(data: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """What the brief looks at: the hours a storm or rain is likely today, and
+    how hot and cold it gets."""
+    hourly, daily = data.get("hourly") or {}, data.get("daily") or {}
+    storm, rain = [], []
+    for t, c, p in zip(hourly.get("time") or [], hourly.get("weather_code") or [], hourly.get("precipitation_probability") or []):
+        try:
+            at = datetime.fromisoformat(str(t))
+        except ValueError:
+            continue
+        if at.date() != now.date() or c is None or p is None or p < LIKELY:
+            continue
+        if c >= 95:
+            storm.append(at.hour)
+        elif 51 <= c <= 67 or 80 <= c <= 82:
+            rain.append(at.hour)
+
+    def first(key: str) -> float | None:
+        try:
+            return float((daily.get(key) or [None])[0])
+        except (TypeError, ValueError, IndexError):
+            return None
+
+    return {"storm": storm, "rain": rain, "high": first("temperature_2m_max"), "low": first("temperature_2m_min")}
+
+
 async def _fetch(lat: float, lon: float) -> dict[str, Any] | None:
     params = {
         "latitude": lat,
@@ -127,14 +157,47 @@ async def home(db: AsyncSession, user: User) -> tuple[float, float] | None:
 
 
 async def line(db: AsyncSession, user: User, now: datetime) -> str | None:
+    data = await forecast(db, user)
+    return describe(data, now) if data else None
+
+
+_asking: set[asyncio.Task] = set()
+
+
+async def forecast(db: AsyncSession, user: User, *, wait: bool = True) -> dict[str, Any] | None:
+    """The forecast for Home, if there is one. ``wait=False`` never holds a page
+    up: what isn't in the cache yet is fetched beside it, for the next look."""
     if not await enabled(db):
         return None
     where = await home(db, user)
     if where is None:
         return None
+    if wait:
+        return await _held(where)
     from app.redis_client import redis
 
-    key = f"weather:{where[0]:.1f},{where[1]:.1f}"
+    try:
+        held = await redis.get(_key(where))
+        if held:
+            return json.loads(held)
+        # One try a minute, however many people look (and none pile up when it's down).
+        if await redis.set(f"{_key(where)}:asked", "1", ex=60, nx=True):
+            task = asyncio.create_task(_held(where), name="weather")
+            _asking.add(task)
+            task.add_done_callback(_asking.discard)
+    except Exception:  # noqa: BLE001 - no cache, no weather in the brief
+        logger.info("weather: the cache can't be reached")
+    return None
+
+
+def _key(where: tuple[float, float]) -> str:
+    return f"weather:{where[0]:.1f},{where[1]:.1f}"
+
+
+async def _held(where: tuple[float, float]) -> dict[str, Any] | None:
+    from app.redis_client import redis
+
+    key = _key(where)
     data: dict[str, Any] | None = None
     try:
         held = await redis.get(key)
@@ -150,4 +213,4 @@ async def line(db: AsyncSession, user: User, now: datetime) -> str | None:
             await redis.set(key, json.dumps(data), ex=CACHE_S)
         except Exception:  # noqa: BLE001
             pass
-    return describe(data, now)
+    return data

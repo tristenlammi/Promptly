@@ -14,6 +14,11 @@ server that was down at 08:00 still sends at 09:00, never at noon) is
 claimed for the day with one atomic write to their settings
 (``morning_summary_sent``), so a restart or an overlapping pass never sends
 twice. A day with nothing on sends nothing.
+
+What it says shows on a locked phone, so it says little: how many of each, and
+the first thing on. With ``user.settings.morning_full`` (their choice, off) it
+is the whole brief at the top of Today (``day.py``). If a model words that for
+them, it's asked just before, so the push never waits for one.
 """
 from __future__ import annotations
 
@@ -35,7 +40,10 @@ UTC = timezone.utc
 WINDOW = timedelta(hours=3)
 SENT_KEY = "morning_summary_sent"
 PREF_KEY = "morning_summary"
+FULL_KEY = "morning_full"
 DEFAULT_TIME = "08:00"
+# How long before the push a model may start on the brief.
+AHEAD = timedelta(minutes=3)
 _TICK_S = 60
 _CLOCK = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -64,18 +72,25 @@ async def prefs(db: AsyncSession, user: User) -> dict:
     found = await service.primary_file(db, user, "tasks")
     if found is not None:
         on, at = _from_tasks(found[1].data)
-        return {"on": on, "time": at, "source": "tasks", "file_id": str(found[0].id)}
+        return {"on": on, "time": at, "source": "tasks", "file_id": str(found[0].id), "full": _full(user)}
     on, at = _from_account(user)
-    return {"on": on, "time": at, "source": "account", "file_id": None}
+    return {"on": on, "time": at, "source": "account", "file_id": None, "full": _full(user)}
 
 
-async def set_prefs(db: AsyncSession, user: User, on: bool, at: str) -> dict:
+def _full(user: User) -> bool:
+    return bool((user.settings or {}).get(FULL_KEY))
+
+
+async def set_prefs(db: AsyncSession, user: User, on: bool, at: str, *, full: bool | None = None) -> dict:
     """Turn it on/off and set its time, wherever it lives. Committed."""
     from sqlalchemy.orm.attributes import flag_modified
 
     from app.items import service
 
     at = _clock(at)
+    if full is not None and full != _full(user):
+        user.settings = {**(user.settings or {}), FULL_KEY: full}
+        await db.commit()
     found = await service.primary_file(db, user, "tasks")
     if found is not None:
         row, doc, _ = await service.load(db, user, found[0].id, need="edit", lock=True)
@@ -152,6 +167,19 @@ def compose(summary: dict) -> tuple[str, str] | None:
     return title[:200], body[:300]
 
 
+async def whole_brief(db: AsyncSession, u: User, now: datetime) -> tuple[str, str] | None:
+    """(title, body) with everything the brief says, or None on a day that
+    leaves nothing to say. Never waits for a model."""
+    from . import core, day, hub
+
+    out = await core.build(db, u, now, photos=False)
+    await hub.extend(db, u, out)
+    got = await day.for_today(db, u, out, button=False)
+    if got is None or not got["worth_a_push"]:
+        return None
+    return core.greeting(now.astimezone(core.zone_of(u)), u), got["text"][:600]
+
+
 def _utc_iso(local_iso: str) -> str:
     try:
         return datetime.fromisoformat(local_iso).astimezone(UTC).isoformat().replace("+00:00", "Z")
@@ -226,20 +254,29 @@ async def send_due(db: AsyncSession, now: datetime | None = None) -> int:
         hh, mm = (int(x) for x in at.split(":"))
         due = datetime.combine(local.date(), time(hh, mm), tzinfo=tz)
         day = local.date().isoformat()
+        if _full(u) and timedelta(0) < due - local <= AHEAD and (u.settings or {}).get("brief"):
+            try:
+                await whole_brief(db, u, now)  # only so the model can get on with it
+            except Exception:  # noqa: BLE001
+                logger.exception("getting the brief ready for %s failed", u.id)
+                await db.rollback()
+            continue
         if local < due or local - due > WINDOW or (u.settings or {}).get(SENT_KEY) == day:
             continue
         try:
             if not await _claim(db, u.id, day):
                 continue
-            summary = await core.build(db, u, now, photos=False)
-            msg = compose(summary)
+            if _full(u):
+                msg = await whole_brief(db, u, now)
+            else:
+                msg = compose(await core.build(db, u, now, photos=False))
             # Pushes held for the daily summary (or by quiet hours) ride
             # along as counts, so there's one morning push, not two.
             held = await held_loops.take_for_morning(db, u, local.date())
             if msg is None and held:
                 msg = (held_loops.SUMMARY_TITLE, held)
             elif msg is not None and held:
-                msg = (msg[0], f"{msg[1]}\nAlso: {held}".strip()[:300])
+                msg = (msg[0], f"{msg[1]}\nAlso: {held}".strip()[: 700 if _full(u) else 300])
             if msg is None:
                 continue
             await dispatch.notify_user(

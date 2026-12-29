@@ -243,7 +243,8 @@ async def today_section(db: AsyncSession, user: User) -> dict[str, Any] | None:
     return {
         "url": "/mail", "unread": int(unread), "needs_reply": len(waiting),
         "items": [
-            {"from": r.from_name or r.from_addr, "subject": r.subject or "(No subject)", "summary": r.summary, "url": f"/mail?open={r.account_id}/{r.thread_key}"}
+            {"from": r.from_name or r.from_addr, "subject": r.subject or "(No subject)", "summary": r.summary, "url": f"/mail?open={r.account_id}/{r.thread_key}",
+             "addr": r.from_addr, "at": r.sent_at.isoformat()}  # for the brief: who, and since when
             for r in waiting[:4]
         ],
     }

@@ -10,7 +10,6 @@ morning push doesn't call this; it stays on ``core.build``.
 """
 from __future__ import annotations
 
-import logging
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
@@ -21,9 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
 
-from .core import _primary, directions_url, item_url, local_clock, occurrences_between
-
-logger = logging.getLogger("promptly.today.hub")
+from .core import _primary, directions_url, item_url, local_clock, occurrences_between, trouble
 
 COMING_DAYS = 7
 BILL_DAYS = 7
@@ -210,7 +207,7 @@ def budget_section(file_id: uuid.UUID, data: dict, today: date) -> dict | None:
     t0, end = today.isoformat(), (today + timedelta(days=BILL_DAYS)).isoformat()
     bills = sorted(
         (
-            {"name": x["name"], "date": x["next_due"], "amount": logic.fmt(x["amount_cents"], cur)}
+            {"name": x["name"], "date": x["next_due"], "amount": logic.fmt(x["amount_cents"], cur), "kind": x.get("kind") or "subscription"}
             for x in data.get("subscriptions", [])
             if subscriptions.is_live(x) and x.get("next_due") and t0 <= x["next_due"] <= end
         ),
@@ -268,6 +265,12 @@ def trip_section(file_id: uuid.UUID, data: dict, now: datetime, tz: ZoneInfo) ->
         "end": t.get("end"),
         **ph,
         "next": [{"what": m["what"], "in": m["in"]} for m in moments],
+        # What leaves with you on it, by the clock of the place it leaves from.
+        "departs": [
+            {"title": e["title"], "time": e["time"], "at": e["at"].isoformat()}
+            for e in logic.booking_events(t, tz)
+            if e["edge"] == "start" and e["word"] == "Depart" and e["at"] is not None and e["time"] and now <= e["at"] <= now + timedelta(days=2)
+        ][:4],
         "packed": pack.get("packed", 0),
         "packing_total": pack.get("total", 0),
     }
@@ -450,11 +453,12 @@ def _day_word(day: str, today: date) -> str:
 
 
 def build_attention(sec: dict, today: date, coming: list[dict] | None = None) -> list[dict]:
-    """What needs you now, most pressing first."""
+    """What needs you now, most pressing first. ``key`` is what the brief above
+    it calls the same thing (``brief.Fact.covers``), so nothing is said twice."""
     out: list[dict] = []
     trip = (sec.get("maps") or {}).get("next")
     if trip and trip.get("soon"):
-        out.append({"kind": "leave", "level": "warn", "title": f"Leave by {trip['leave_by_label']} for {trip['title']}", "detail": trip.get("warning") or f"{trip['minutes']} min drive", "url": trip["url"]})
+        out.append({"kind": "leave", "key": "leave", "level": "warn", "title": f"Leave by {trip['leave_by_label']} for {trip['title']}", "detail": trip.get("warning") or f"{trip['minutes']} min drive", "url": trip["url"]})
     for a in (sec.get("maps") or {}).get("arriving") or []:
         mins = a.get("minutes")
         out.append({"kind": "arriving", "level": "info",
@@ -468,7 +472,7 @@ def build_attention(sec: dict, today: date, coming: list[dict] | None = None) ->
     t = sec.get("tasks")
     if t and t["overdue_count"]:
         n = t["overdue_count"]
-        out.append({"kind": "task", "level": "danger", "title": f"{n} overdue task{'' if n == 1 else 's'}", "detail": t["overdue"][0]["title"], "url": t["url"], "anchor": "tasks"})
+        out.append({"kind": "task", "key": "tasks", "level": "danger", "title": f"{n} overdue task{'' if n == 1 else 's'}", "detail": t["overdue"][0]["title"], "url": t["url"], "anchor": "tasks"})
     if h:
         for a in h["appointments"]:
             if a["date"] == today.isoformat():
@@ -479,7 +483,7 @@ def build_attention(sec: dict, today: date, coming: list[dict] | None = None) ->
         for bill in b["bills"]:
             if bill["date"] <= soon:
                 when = _day_word(bill["date"], today) or "soon"
-                out.append({"kind": "bill", "level": "warn", "title": f"{bill['name']} due {when}", "detail": bill["amount"], "url": b["url"]})
+                out.append({"kind": "bill", "key": f"bill:{bill['name']}", "level": "warn", "title": f"{bill['name']} due {when}", "detail": bill["amount"], "url": b["url"]})
         if b["overspent"]:
             n = len(b["overspent"])
             out.append({"kind": "budget", "level": "warn", "title": f"{b['overspent'][0]['name']} is over budget" if n == 1 else f"{n} categories over budget",
@@ -488,7 +492,7 @@ def build_attention(sec: dict, today: date, coming: list[dict] | None = None) ->
     if p:
         for x in p["dates"]:
             if x["in_days"] == 0:
-                out.append({"kind": "person", "level": "info", "title": f"{x['name']}'s {x['label'].lower()} today", "detail": f"turns {x['turns']}" if x.get("turns") else "", "url": x["url"]})
+                out.append({"kind": "person", "key": f"person:{x['name']}", "level": "info", "title": f"{x['name']}'s {x['label'].lower()} today", "detail": f"turns {x['turns']}" if x.get("turns") else "", "url": x["url"]})
     # A trip or stay on your calendar that starts in the next couple of days.
     for c in coming or []:
         if c.get("kind") == "event" and c.get("nights") and (date.fromisoformat(c["date"]) - today).days <= STAY_DAYS:
@@ -505,7 +509,7 @@ def build_attention(sec: dict, today: date, coming: list[dict] | None = None) ->
     m = sec.get("mail")
     if m and m.get("needs_reply"):
         n, first = m["needs_reply"], (m.get("items") or [{}])[0]
-        out.append({"kind": "mail", "level": "info", "title": f"{first.get('from') or 'An email'} is waiting for a reply" if n == 1 else f"{n} emails are waiting for a reply",
+        out.append({"kind": "mail", "key": "mail", "level": "info", "title": f"{first.get('from') or 'An email'} is waiting for a reply" if n == 1 else f"{n} emails are waiting for a reply",
                     "detail": first.get("subject") or "", "url": (first.get("url") if n == 1 else None) or m["url"]})
     a = sec.get("automations")
     if a and a["failed_24h"]:
@@ -604,13 +608,13 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
     sec = out["sections"]
 
     async def add(key: str, kind: str, make: Any) -> dict | None:
-        found = await _primary(db, user, kind)
+        found = await _primary(db, user, kind, out)
         if not found:
             return None
         try:
             value = make(found[0].id, found[1].data or {}, found)
         except Exception:  # noqa: BLE001 — one app's trouble costs its card, not the page
-            logger.exception("today %s section failed", key)
+            await trouble(db, user, out, key)
             return found[1].data
         if value:
             sec[key] = value
@@ -630,7 +634,7 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
         if mail:
             sec["mail"] = mail
     except Exception:  # noqa: BLE001
-        logger.exception("today mail section failed")
+        await trouble(db, user, out, "mail")
     # A stay or booked day in your mail that isn't on your calendar yet. Shown
     # as "from an email" and added only when you tap (app/mail/bookings.py).
     try:
@@ -638,7 +642,7 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
 
         out["bookings"] = await mail_bookings(db, user, today, tz)
     except Exception:  # noqa: BLE001
-        logger.exception("today bookings section failed")
+        await trouble(db, user, out, "bookings")
         out["bookings"] = []
     # Suggestions (app/suggestions): off until turned on, and then a stay found
     # in your mail is one of them instead of a line under Coming up.
@@ -650,7 +654,7 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
             suggested = await suggestions.urls(db, user)
             out["bookings"] = [b for b in out["bookings"] if b["url"] not in suggested]
     except Exception:  # noqa: BLE001
-        logger.exception("today suggestions section failed")
+        await trouble(db, user, out, "suggestions")
         out["suggestions"] = None
     try:
         from app.passwords.models import PwHealth
@@ -662,13 +666,13 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
             if total:
                 sec["passwords"] = {"attention": total, "updated_at": h.updated_at.isoformat() if h.updated_at else None}
     except Exception:  # noqa: BLE001
-        logger.exception("today passwords section failed")
+        await trouble(db, user, out, "passwords")
     try:
         a = await automations_section(db, user, now)
         if a:
             sec["automations"] = a
     except Exception:  # noqa: BLE001
-        logger.exception("today automations section failed")
+        await trouble(db, user, out, "automations")
 
     try:
         from app.maps.today import maps_section
@@ -677,7 +681,7 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
         if m:
             sec["maps"] = m
     except Exception:  # noqa: BLE001
-        logger.exception("today maps section failed")
+        await trouble(db, user, out, "maps")
     # Someone sharing their trip with you: who, and when they get there. The
     # same rows as Maps → People (no position), on the same card.
     try:
@@ -687,7 +691,7 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
         if arriving:
             sec.setdefault("maps", {"next": None, "parked": None})["arriving"] = arriving
     except Exception:  # noqa: BLE001
-        logger.exception("today arriving section failed")
+        await trouble(db, user, out, "arriving")
     # Notes (app/notes): pinned notes and voice notes still being transcribed.
     try:
         from app.notes.today import section as notes_section
@@ -696,7 +700,7 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
         if n:
             sec["notes"] = n
     except Exception:  # noqa: BLE001
-        logger.exception("today notes section failed")
+        await trouble(db, user, out, "notes")
 
     # Forms (WP-F1.4): new answers and forms closing today. Counts only.
     try:
@@ -706,7 +710,7 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
         if f:
             sec["forms"] = f
     except Exception:  # noqa: BLE001
-        logger.exception("today forms section failed")
+        await trouble(db, user, out, "forms")
     # Study: the subject in hand, how far along, what is next.
     try:
         from app.study.router import today_section as learn_today
@@ -715,7 +719,7 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
         if learn:
             sec["learn"] = learn
     except Exception:  # noqa: BLE001
-        logger.exception("today learn section failed")
+        await trouble(db, user, out, "learn")
     # Calls: who's hanging out in a voice channel of your spaces right now.
     try:
         from app.calls.apps import today_section as voice_today
@@ -724,7 +728,7 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
         if v:
             sec["voice"] = v
     except Exception:  # noqa: BLE001
-        logger.exception("today voice section failed")
+        await trouble(db, user, out, "voice")
 
     # Porch: new posts from your ticked groups, today's birthdays in them.
     try:
@@ -734,7 +738,7 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
         if p:
             sec["porch"] = p
     except Exception:  # noqa: BLE001
-        logger.exception("today porch section failed")
+        await trouble(db, user, out, "porch")
 
     found = await _primary(db, user, "tasks")
     tasks_data = found[1].data if found else None
@@ -746,7 +750,7 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
             workouts=(wk[1].data or {}).get("planned") if wk else None, workout_url=item_url("workout", wk[0].id) if wk else "",
         )
     except Exception:  # noqa: BLE001
-        logger.exception("today coming-up failed")
+        await trouble(db, user, out, "coming")
         out["coming"] = []
     out["attention"] = build_attention(sec, today, out["coming"])
     out["progress"] = build_progress(sec, tasks_data, today)
@@ -755,6 +759,6 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
         off = await service.disabled_kinds(db)
         out["discover"] = [{"kind": k, "name": n, "why": w} for k, n, w in DISCOVER if k not in have and k not in off and get_spec(k)][:4]
     except Exception:  # noqa: BLE001
-        logger.exception("today discover failed")
+        await trouble(db, user, out, "discover")
         out["discover"] = []
     return out

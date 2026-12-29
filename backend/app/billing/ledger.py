@@ -80,6 +80,7 @@ SOURCES: frozenset[str] = frozenset(
         "photos",  # captions and photo questions
         "search_query",  # turning a message into a search query
         "embedding",
+        "brief",  # wording the brief at the top of Today, once a morning
         "voice_stt",
         "voice_tts",
         "search",  # a web search or page fetch through a search provider

@@ -14,12 +14,14 @@ photos with a LIMIT.
 from __future__ import annotations
 
 import logging
+import sys
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import extract, func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
@@ -350,13 +352,26 @@ def meals_section(file_id: uuid.UUID, data: dict, today: date) -> dict | None:
     return {"file_id": str(file_id), "url": item_url("mealplan", file_id, "?tab=plan"), "meals": out}
 
 
-async def _primary(db: AsyncSession, user: User, kind: str):  # noqa: ANN202
+async def trouble(db: AsyncSession, user: User, out: dict[str, Any] | None, key: str) -> None:
+    """One part of Today failed (called from its ``except``). The page goes on
+    without it, but remembers which: a day whose calendar couldn't be read
+    isn't an empty one. After a database error the session is put right again,
+    or everything after this part would fail with it."""
+    logger.exception("today %s section failed", key)
+    if out is not None and key not in out.setdefault("failed", []):
+        out["failed"].append(key)
+    if isinstance(sys.exc_info()[1], SQLAlchemyError) or not db.is_active:
+        await db.rollback()
+        await db.refresh(user)
+
+
+async def _primary(db: AsyncSession, user: User, kind: str, out: dict[str, Any] | None = None):  # noqa: ANN202
     from app.items import service
 
     try:
         found = await service.primary_file(db, user, kind)
     except Exception:  # noqa: BLE001
-        logger.exception("reading %s for today failed", kind)
+        await trouble(db, user, out, kind)
         return None
     if found is None:
         return None
@@ -435,12 +450,8 @@ async def work_section(db: AsyncSession, user: User, today: date, tz: ZoneInfo) 
     today's shifts and the week's coming ones — what the My work page held."""
     from app.workspaces.router import _my_shifts, my_work
 
-    try:
-        cards = (await my_work(db=db, user=user)).cards
-        week = await _my_shifts(db, user, days=8)
-    except Exception:  # noqa: BLE001
-        logger.exception("my work for today failed")
-        return None
+    cards = (await my_work(db=db, user=user)).cards
+    week = await _my_shifts(db, user, days=8)
     shifts = [s for s in week if s.date == today.isoformat()]
     upcoming = [s for s in week if s.date > today.isoformat()][:5]
     if not cards and not shifts and not upcoming:
@@ -503,51 +514,58 @@ async def build(db: AsyncSession, user: User, now: datetime | None = None, *, ph
         "now": now.isoformat(),
         "greeting": greeting(now, user),
         "sections": {},
+        # The parts that couldn't be read just now (:func:`trouble`).
+        "failed": [],
     }
     sec = out["sections"]
 
-    events = await events_on(db, user, today, tz)
-    if events or await has_calendar(db, user):
-        sec["events"] = {"events": events, "url": "/calendar"}
+    try:
+        events = await events_on(db, user, today, tz)
+        if events or await has_calendar(db, user):
+            sec["events"] = {"events": events, "url": "/calendar"}
+    except Exception:  # noqa: BLE001 — one part's trouble costs that part, never the page
+        await trouble(db, user, out, "events")
 
-    found = await _primary(db, user, "tasks")
-    if found:
-        sec["tasks"] = tasks_section(found[0].id, found[1].data, today)
-    found = await _primary(db, user, "habits")
-    if found:
-        h = habits_section(found[0].id, found[1].data, now)
-        if h:
-            sec["habits"] = h
-    found = await _primary(db, user, "workout")
-    if found:
-        w = workout_section(found[0].id, found[1].data, today)
-        if w:
-            sec["workout"] = w
-    found = await _primary(db, user, "mealplan")
-    if found:
-        m = meals_section(found[0].id, found[1].data, today)
-        if m:
-            sec["meals"] = m
+    async def app(key: str, kind: str, make: Any) -> None:
+        found = await _primary(db, user, kind, out)
+        if not found:
+            return
+        try:
+            value = make(found[0].id, found[1].data)
+        except Exception:  # noqa: BLE001
+            await trouble(db, user, out, key)
+            return
+        if value:
+            sec[key] = value
+
+    await app("tasks", "tasks", lambda fid, d: tasks_section(fid, d, today))
+    await app("habits", "habits", lambda fid, d: habits_section(fid, d, now))
+    await app("workout", "workout", lambda fid, d: workout_section(fid, d, today))
+    await app("meals", "mealplan", lambda fid, d: meals_section(fid, d, today))
 
     if photos:
         try:
             p = await on_this_day(db, user, today)
+            if p:
+                sec["photos"] = p
         except Exception:  # noqa: BLE001
-            logger.exception("on this day for today failed")
-            p = None
-        if p:
-            sec["photos"] = p
-
-    r = await rooms_unread(db, user)
-    if r and r["total"]:
-        sec["rooms"] = r
-    w = await work_section(db, user, today, tz)
-    if w:
-        sec["work"] = w
+            await trouble(db, user, out, "photos")
+    try:
+        r = await rooms_unread(db, user)
+        if r and r["total"]:
+            sec["rooms"] = r
+    except Exception:  # noqa: BLE001
+        await trouble(db, user, out, "rooms")
+    try:
+        w = await work_section(db, user, today, tz)
+        if w:
+            sec["work"] = w
+    except Exception:  # noqa: BLE001
+        await trouble(db, user, out, "work")
     return out
 
 
 __all__ = [
     "build", "day_bounds", "directions_url", "event_days", "events_on", "occurrences_between", "greeting", "local_clock", "on_this_day", "photos_taken_on",
-    "rooms_unread", "tasks_section", "habits_section", "workout_section", "meals_section", "zone_of",
+    "rooms_unread", "tasks_section", "habits_section", "workout_section", "meals_section", "trouble", "zone_of",
 ]
