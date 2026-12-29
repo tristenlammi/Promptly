@@ -88,7 +88,7 @@ fun TabGrid(private: Boolean, locked: Boolean, atTop: Boolean, hands: GridHands)
     val state = rememberLazyGridState(tabs.indexOfFirst { it.id == book.current }.coerceAtLeast(0).let { (it - 2).coerceAtLeast(0) })
     Column(Modifier.fillMaxSize().background(l.bg).statusBarsPadding().navigationBarsPadding()) {
         val bar = @Composable {
-            if (chosen.isEmpty()) GridBar(private, tabs.size, hands) else ChosenBar(tabs.filter { it.id in chosen }, book.groups, hands) { chosen = emptySet() }
+            if (chosen.isEmpty()) GridBar(private, tabs.size, atTop, hands) else ChosenBar(tabs.filter { it.id in chosen }, book.groups, atTop, hands) { chosen = emptySet() }
         }
         if (atTop) bar()
         if (private && locked) {
@@ -130,25 +130,25 @@ fun TabGrid(private: Boolean, locked: Boolean, atTop: Boolean, hands: GridHands)
 }
 
 @Composable
-private fun GridBar(private: Boolean, n: Int, hands: GridHands) {
+private fun GridBar(private: Boolean, n: Int, atTop: Boolean, hands: GridHands) {
     val l = look
     var more by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().height(56.dp).background(l.surface).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Press(Icons.Plus, if (private) "New private tab" else "New tab") { hands.new(private) }
+    Dock(atTop) {
+        Face(Icons.Plus, if (private) "New private tab" else "New tab") { hands.new(private) }
         Row(
-            Modifier.weight(1f).padding(horizontal = 8.dp).height(42.dp).clip(RoundedCornerShape(8.dp)).background(l.hover).border(1.dp, l.line, RoundedCornerShape(8.dp)).padding(3.dp),
+            Modifier.weight(1f).boxed().padding(4.dp),
             Arrangement.spacedBy(2.dp),
         ) {
             for (p in listOf(false, true)) {
                 val on = p == private
                 Box(
-                    Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(6.dp)).background(if (on) l.raised else Color.Transparent).clickable(role = Role.Tab) { hands.side(p) }.semantics { selected = on },
+                    Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(17.dp)).background(if (on) l.lifted else Color.Transparent).clickable(role = Role.Tab) { hands.side(p) }.semantics { selected = on },
                     contentAlignment = Alignment.Center,
                 ) { Words(if (p) "Private" else if (n == 1 && !private) "1 tab" else if (!private) "$n tabs" else "Tabs", Type.tiny, color = if (on) l.text else l.muted) }
             }
         }
         Box {
-            Press(Icons.More, "More") { more = true }
+            Face(Icons.More, "More") { more = true }
             DropdownMenu(more, { more = false }, containerColor = l.surface) {
                 Item("Close all ${if (private) "private " else ""}tabs", Icons.Close) { more = false; hands.closeAll(private) }
                 if (!private) Item("Reopen closed tab", Icons.Undo) { more = false; hands.closed() }
@@ -163,15 +163,17 @@ fun Item(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, t
 
 /** What can be done with the tabs that were picked with a long press. */
 @Composable
-private fun ChosenBar(tabs: List<Tab>, groups: List<Group>, hands: GridHands, done: () -> Unit) {
+private fun ChosenBar(tabs: List<Tab>, groups: List<Group>, atTop: Boolean, hands: GridHands, done: () -> Unit) {
     val l = look
     var into by remember { mutableStateOf(false) }
     val ids = tabs.map { it.id }
-    Row(Modifier.fillMaxWidth().height(56.dp).background(l.surface).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Press(Icons.Close, "Done", onClick = done)
-        Words("${tabs.size} chosen", Type.strong, Modifier.weight(1f), lines = 1)
+    // Up to seven buttons beside each other: narrow ones, or a small phone has no room for them.
+    val slim = Modifier.width(38.dp)
+    Dock(atTop, gap = 0.dp) {
+        Press(Icons.Close, "Done", slim, onClick = done)
+        Words("${tabs.size} chosen", Type.tiny, Modifier.weight(1f), lines = 1)
         Box {
-            Press(Icons.Group, "Put in a group") { into = true }
+            Press(Icons.Group, "Put in a group", slim) { into = true }
             DropdownMenu(into, { into = false }, containerColor = l.surface) {
                 Item("New group", Icons.Plus) { into = false; Browser.change { it.group(ids) }; done() }
                 for (g in groups) Item(g.name.ifEmpty { "Group" }, null) { into = false; Browser.change { it.group(ids, g.id) }; done() }
@@ -179,12 +181,12 @@ private fun ChosenBar(tabs: List<Tab>, groups: List<Group>, hands: GridHands, do
             }
         }
         val pinned = tabs.all { it.pinned }
-        if (tabs.none { it.private }) Press(if (pinned) Icons.PinOff else Icons.Pin, if (pinned) "Unpin" else "Pin") { Browser.change { b -> ids.fold(b) { x, id -> x.pin(id, !pinned) } }; done() }
+        if (tabs.none { it.private }) Press(if (pinned) Icons.PinOff else Icons.Pin, if (pinned) "Unpin" else "Pin", slim) { Browser.change { b -> ids.fold(b) { x, id -> x.pin(id, !pinned) } }; done() }
         val out = sendable(tabs)
-        if (out.isNotEmpty() && Post.state != Post.State.ABSENT) Press(Icons.Smartphone, "Send to another device") { hands.send(out); done() }
-        Press(Icons.ArrowLeft, "Move forward") { Browser.change { b -> step(b, ids, -1) } }
-        Press(Icons.ArrowRight, "Move back") { Browser.change { b -> step(b, ids, 1) } }
-        Press(Icons.Trash, "Close them", tint = l.danger) { ids.forEach { Browser.close(it) }; done() }
+        if (out.isNotEmpty() && Post.state != Post.State.ABSENT) Press(Icons.Smartphone, "Send to another device", slim) { hands.send(out); done() }
+        Press(Icons.ArrowLeft, "Move forward", slim) { Browser.change { b -> step(b, ids, -1) } }
+        Press(Icons.ArrowRight, "Move back", slim) { Browser.change { b -> step(b, ids, 1) } }
+        Press(Icons.Trash, "Close them", slim, tint = l.danger) { ids.forEach { Browser.close(it) }; done() }
     }
 }
 
