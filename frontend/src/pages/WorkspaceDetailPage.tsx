@@ -2661,7 +2661,7 @@ function WorkspaceCanvasPaneFrame({
       <Suspense
         fallback={
           <div className="flex flex-1 items-center justify-center text-sm text-[var(--text-muted)]">
-            Loading canvas…
+            Loading…
           </div>
         }
       >

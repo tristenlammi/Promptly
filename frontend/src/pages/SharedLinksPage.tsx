@@ -48,6 +48,7 @@ export function SharedLinksPage() {
   return (
     <>
       <FilesHead<"with_me" | "by_me" | "links">
+        hideNew
         title="Shared"
         sections={[
           { value: "with_me", label: "With me" },

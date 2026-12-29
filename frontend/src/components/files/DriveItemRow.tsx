@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useRef, useState, type ReactNode } from "react";
-import { Check, Download, Eye, Minus, MoreVertical, Star } from "lucide-react";
+import { Check, Download, Eye, Minus, MoreHorizontal, Star } from "lucide-react";
 
 import type { FileItem, FolderItem, SystemFolderKind } from "@/api/files";
 import type { ContextMenuItem } from "./ContextMenu";
@@ -331,7 +331,7 @@ function MenuButton({ onOpen, className }: { onOpen: (x: number, y: number) => v
         className
       )}
     >
-      <MoreVertical className="h-4 w-4" />
+      <MoreHorizontal className="h-4 w-4" />
     </button>
   );
 }

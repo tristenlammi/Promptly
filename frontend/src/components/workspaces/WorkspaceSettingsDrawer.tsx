@@ -922,7 +922,7 @@ function SettingsTab({
           <p className="text-xs text-[var(--text-muted)]">
             Deleting moves the workspace to Recently deleted (in the Archive
             tab) for 30 days, where you can restore it. After that its pages,
-            boards, sheets, canvases, rosters and discussions are gone for
+            boards, sheets, whiteboards, rosters and discussions are gone for
             good; chats go back to whoever started them.
           </p>
           <TransferOwnership workspace={workspace} />

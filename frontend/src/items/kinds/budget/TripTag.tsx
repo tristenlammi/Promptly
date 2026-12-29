@@ -27,7 +27,7 @@ export function TripTag({ item, txn, date }: { item: H; txn: Txn; date: string }
     });
   const known = !current || trips.some((t) => t.ref === current);
   return (
-    <Field label="Trip" hint="Counts towards the trip's “Spent so far” in Trip Planner">
+    <Field label="Trip" hint="Counts towards the trip's “Spent so far” in Trips">
       <div className="flex flex-col gap-2">
         {!current && during && txn.amount_cents < 0 && item.canEdit && (
           <button

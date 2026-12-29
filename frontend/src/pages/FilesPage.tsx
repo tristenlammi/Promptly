@@ -819,8 +819,8 @@ export function FilesPage({
   return (
     <>
       <FilesHead<"with_me" | "by_me" | "links">
-        title={title}
-        aside={subtitle}
+        title={crumbs.length ? crumbs[crumbs.length - 1].name : title === "Files" ? (belowLg ? "Files" : "My files") : title}
+        aside={crumbs.length ? undefined : subtitle}
         hideNew={writable}
         sections={
           scope === "shared" && !folderId
@@ -1304,6 +1304,8 @@ function Breadcrumbs({
   ) => Promise<DropOutcome>;
 }) {
   const rootLabel = scope === "mine" ? "My files" : "Shared";
+  // At the top there is nothing to go back to, and the page's title says where you are.
+  if (!crumbs.length) return <span className="flex-1" />;
   return (
     <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-sm text-[var(--text-muted)]">
       <CrumbButton

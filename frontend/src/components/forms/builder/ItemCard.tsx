@@ -9,7 +9,7 @@ import {
   ImagePlus,
   KeyRound,
   Loader2,
-  MoreVertical,
+  MoreHorizontal,
   Plus,
   Sparkles,
   Square,
@@ -503,7 +503,7 @@ function Footer(
           />
         </>
       )}
-      <Menu label="More" icon={<MoreVertical className="h-4 w-4" />} up>
+      <Menu label="More" icon={<MoreHorizontal className="h-4 w-4" />} up>
         {(close) => (
           <>
             {item.kind !== "text" && item.kind !== "section" && (

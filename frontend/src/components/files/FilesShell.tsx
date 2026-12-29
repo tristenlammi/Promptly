@@ -497,6 +497,9 @@ function FilesPhoneNew() {
   const [params] = useSearchParams();
   const folderId = folderMatch && params.get("scope") !== "shared" ? folderMatch.params.folderId ?? null : null;
   const bumpTree = useFilesShellStore((s) => s.bumpTree);
+  const { pathname } = useLocation();
+  // Pages that are about something else: nothing new begins there.
+  if (/^\/files\/(trash|devices|links|import)/.test(pathname)) return null;
   return (
     <div className="fixed bottom-[calc(16px+var(--dock-room,env(safe-area-inset-bottom,0px))+var(--selection-bar-lift,0px))] right-4 z-30">
       <NewMenu variant="fab" folderId={folderId} onChanged={bumpTree} />

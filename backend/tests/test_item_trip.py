@@ -1155,10 +1155,10 @@ async def test_to_text_covers_every_trip():
         text = SPEC.to_text(d)
     finally:
         _TEXT_NOW.reset(token)
-    assert text.startswith("Trip Planner — 3 trips: Japan 2027 (upcoming); Bali (upcoming); Rome 2026 (past)")
+    assert text.startswith("Trips — 3 trips: Japan 2027 (upcoming); Bali (upcoming); Rome 2026 (past)")
     assert "Villa Ubud" in text and "trip id trip-bali" in text and "Past trips:" in text and "Rome" in text
     assert text.index("Japan 2027 —") < text.index("Bali —") < text.index("Past trips:")
-    assert SPEC.to_text(_new()) == "Trip Planner: no trips yet."
+    assert SPEC.to_text(_new()) == "Trips: none yet."
 
 
 def test_tools_cover_trip_actions():

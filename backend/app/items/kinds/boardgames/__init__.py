@@ -154,7 +154,8 @@ STATS NOTES
 
 SPEC = ItemSpec(
     kind="boardgames",
-    name="Game Night",
+    name="Games",
+    was=("Game Night",),
     tagline="The score pad for game night, and everything you've played.",
     description="Keep score on your phone and pass it around the table. Every game you play is remembered: who won, where, and with whom. The scoring of thirty well-known games is already in it; for any other, ask.",
     category="Fun",

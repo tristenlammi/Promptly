@@ -1240,7 +1240,7 @@ ACTIONS = [
     ItemAction("log_play", "Log a complete, finished play in one go (\"We played Catan, I won with 10, Sam 8, Jo 7\"). Winners/places are worked out from the scores unless given.", LogPlay, log_play),
     ItemAction("edit_play", "Change a logged play: date, location, duration, notes, game, expansions, or replace the seats and scores.", EditPlay, edit_play),
     ItemAction("delete_play", "Delete a logged play (only when asked).", DeletePlay, delete_play),
-    ItemAction("update_settings", "Change Game Night settings (default location, Elo K-factor, confetti, min plays for 'best player').", SettingsIn, update_settings),
+    ItemAction("update_settings", "Change the settings of Games (default location, Elo K-factor, confetti, min plays for 'best player').", SettingsIn, update_settings),
     ItemAction("player_stats", "A player's record: plays, wins, win rate, average place, Elo (overall and per game), streaks, wins by game, head-to-head.", PlayerRef, player_stats, writes=False),
     ItemAction("game_stats", "A game's stats: plays, high/low/average scores, best player, average duration, seat advantage, category averages, Elo leaderboard, scores over time.", GameRef, game_stats, writes=False),
     ItemAction("head_to_head", "Two players' record against each other, overall and by game.", H2H, head_to_head, writes=False),

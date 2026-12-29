@@ -126,7 +126,7 @@ export function TrashPage() {
 
   return (
     <>
-      <FilesHead title="Trash" more={empty ? undefined : [{ label: "Empty Trash", icon: Trash2, danger: true, onSelect: () => setEmptyOpen(true) }]} />
+      <FilesHead hideNew title="Trash" more={empty ? undefined : [{ label: "Empty Trash", icon: Trash2, danger: true, onSelect: () => setEmptyOpen(true) }]} />
 
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="w-full px-6 py-6">

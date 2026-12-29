@@ -147,7 +147,6 @@ export function TripsHome({ file, isPhone, ask }: { file: ItemHandle<TripFile>; 
     <div className={cn("mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-4 md:px-6 md:py-6", isPhone && "pb-28")}>
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold text-[var(--text)]">Trips</h1>
           <p className="text-sm tabular-nums text-[var(--text-muted)]">
             {rows.length === 0
               ? "Everything for every trip, in one place."

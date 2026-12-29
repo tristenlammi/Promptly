@@ -322,11 +322,10 @@ export function WorkspaceOverviewPane({
                 {(
                   [
                     // [key, singular, plural, count, Icon] — explicit plural so
-                    // "canvas" reads "canvases", not the naive +"s" "canvass".
                     ["note", "page", "pages", counts?.notes ?? 0, FileText],
                     ["board", "board", "boards", counts?.boards ?? 0, Columns3],
                     ["sheet", "sheet", "sheets", counts?.sheets ?? 0, Table2],
-                    ["canvas", "canvas", "canvases", counts?.canvases ?? 0, PenTool],
+                    ["canvas", "whiteboard", "whiteboards", counts?.canvases ?? 0, PenTool],
                     ["roster", "roster", "rosters", counts?.rosters ?? 0, CalendarDays],
                     ["discussion", "discussion", "discussions", counts?.discussions ?? 0, MessagesSquare],
                     ["chat", "chat", "chats", counts?.chats ?? 0, MessageSquare],

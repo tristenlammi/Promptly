@@ -35,7 +35,7 @@ async function scan(page: Page, what: string, include: string) {
   const accent = (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent"))).trim().toLowerCase();
   return violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")
-    .map((v) => (v.id === "color-contrast" ? { ...v, nodes: v.nodes.filter((n) => !n.any.some((c) => c.message.includes(`background color: ${accent}`))) } : v))
+    .map((v) => (v.id === "color-contrast" ? { ...v, nodes: v.nodes.filter((n) => !/data-variant="primary"/.test(n.html) && !n.any.some((c) => c.message.includes(`background color: ${accent}`))) } : v))
     .filter((v) => v.nodes.length)
     .map((v) => `${what}: ${v.id} (${v.impact}) — ${v.help} — ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
 }

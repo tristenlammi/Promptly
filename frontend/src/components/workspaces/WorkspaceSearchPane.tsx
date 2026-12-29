@@ -128,7 +128,7 @@ export function WorkspaceSearchPane({
           {debounced.length < 2 ? (
             <p className="py-8 text-center text-sm text-[var(--text-muted)]">
               Type at least two characters. Results cover item titles, the
-              full text of pages / canvases / sheets / boards / pinned
+              full text of pages, whiteboards, sheets, boards and pinned
               files, and semantic matches when embeddings are set up.
             </p>
           ) : hits.length === 0 && !isFetching ? (

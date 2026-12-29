@@ -104,7 +104,7 @@ test("the owner reads, steps through, deletes and downloads answers", async ({ a
   // The Responses tab: total, "new since you last looked", the summary.
   await card.getByRole("link", { name: new RegExp(title) }).click();
   await expect(alice).toHaveURL(new RegExp(`/files/form/${fileId}\\?tab=responses`));
-  await expect(alice.getByRole("tab", { name: /Responses \(3\)/ })).toHaveAttribute("aria-selected", "true");
+  await expect(alice.getByRole("tab", { name: /Responses\s*3/ })).toHaveAttribute("aria-selected", "true");
   await expect(alice.getByTestId("responses-total")).toHaveText("3 answers", { timeout: 20_000 });
   await expect(alice.getByText("3 new since you last looked")).toBeVisible();
   const summary = alice.getByTestId("responses-summary");
