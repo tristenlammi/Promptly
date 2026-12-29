@@ -57,21 +57,19 @@ type Tab = "prompts" | "commands" | "scheduled" | "history";
 const TABS: {
   key: Tab;
   label: string;
-  hint: string;
   quiet?: boolean;
 }[] = [
   // Automations lead (V13) — the page used to open on Prompts, which are
   // text snippets, not automations.
-  { key: "scheduled", label: "AI tasks", hint: "Things the AI does for you on a schedule" },
-  { key: "commands", label: "Commands", hint: "Things Promptly does when you ask" },
-  { key: "prompts", label: "Prompts", hint: "Text you insert with /" },
+  { key: "scheduled", label: "AI tasks" },
+  { key: "commands", label: "Commands" },
+  { key: "prompts", label: "Prompts" },
   // Set apart deliberately — italic and dimmed. History is a record, not
   // a place you build things, and it shouldn't compete with the three
   // tabs that are actually the feature.
   {
     key: "history",
     label: "History",
-    hint: "What has run recently",
     quiet: true,
   },
 ];
@@ -222,7 +220,6 @@ export function TasksPage() {
     <>
       <TopNav
         title={canAutomate ? "AI tasks" : "Prompts & commands"}
-        subtitle={tabs.find((t) => t.key === tab)?.hint}
         actions={
           <div className="flex items-center gap-2">
             {tab === "history" ? null : tab === "scheduled" ? (

@@ -20,6 +20,7 @@ import { useUIStore } from "@/store/uiStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
 import type { BoardTile, Room } from "./Board";
+import { fits, listRows, rows } from "./layout";
 import { AppMark, appAt, dayName, DayBars, hhmm, Line, Lines, plural, Sparkline, useRun } from "./parts";
 
 /**
@@ -32,10 +33,6 @@ import { AppMark, appAt, dayName, DayBars, hhmm, Line, Lines, plural, Sparkline,
 type Sections = TodayData["sections"];
 type Has<K extends keyof Sections> = NonNullable<Sections[K]>;
 type Def = Omit<BoardTile, "key" | "label">;
-
-/** Rows a list needs: how many lines, and how high one is. */
-const rowsFor = (lines: number, px = 42): 1 | 2 | 3 => (lines * px <= 98 ? 1 : lines * px <= 262 ? 2 : 3);
-const fits = (h: number, px = 42) => (h === 1 ? Math.floor(98 / px) : h === 2 ? Math.floor(262 / px) : Math.floor(430 / px));
 
 /** How many lines go in, with room for "and 3 more" when they don't all. */
 function cut<T>(all: T[], room: Room, px = 42): { shown: T[]; more: number } {
@@ -62,7 +59,7 @@ function WeatherTile({ w }: { w: TodayWeather }) {
   const later = w.later ? `${w.later.kind === "storm" ? "A storm" : "Rain"} likely from ${hhmm(`${w.later.hour}:00`)}.` : w.high !== null && w.low !== null ? `${w.high}° at most, ${w.low}° tonight.` : "";
   return (
     <Tile title={w.words} label="Weather" aside={<Icon className="h-[18px] w-[18px]" aria-hidden />} foot={
-        <span className="flex items-end justify-between gap-2">
+        <span className="flex flex-wrap items-end justify-between gap-x-2">
           <span>{later}</span>
           {/* Its licence asks to be named. */}
           <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" title="Weather data by Open-Meteo.com" className="shrink-0 opacity-70 hover:underline">
@@ -234,7 +231,7 @@ function TasksTile({ tasks, room }: { tasks: Has<"tasks">; room: Room }) {
         ))}
       </Lines>
       <More n={more + unseen} to={tasks.url} />
-      {(room.h > 1 || room.full) && (
+      {(room.h > 2 || room.full) && (
         <button type="button" onClick={() => openBox("add task ")} className="tl mt-auto w-[calc(100%+16px)] !text-[var(--text-muted)]">
           <Plus aria-hidden />
           Add a task
@@ -496,22 +493,23 @@ function MacrosTile({ n, room }: { n: Has<"nutrition">; room: Room }) {
 
 function BudgetTile({ b, today, room }: { b: Has<"budget">; today: string; room: Room }) {
   const list = [...b.overspent.map((o) => ({ key: o.name, title: o.name, second: `Over by ${o.by}`, end: "" })), ...b.bills.map((x) => ({ key: `${x.name}${x.date}`, title: x.name, second: dayName(x.date, today), end: x.amount }))];
-  const rows = room.h > 1 || room.w > 1 || room.full ? list.slice(0, room.w > 1 && room.h === 1 ? 2 : 3) : [];
+  const low = room.w > 1 && room.h < 3 && !room.phone;
+  const lines = room.h > 2 || room.w > 1 || room.full ? list.slice(0, low ? 2 : 3) : [];
   const words = b.left ? (b.over ? "over budget" : "left to spend") : "spent";
   return (
-    <Tile mark={<AppMark app="budget" />} title="Budget" aside={b.label} to={b.url} foot={rows.length ? undefined : b.projected_over && !b.over ? `On the way to ${b.projected_over} over` : `${plural(b.days_left, "day")} to go`}>
-      <div className={room.w > 1 && room.h === 1 && rows.length ? "grid grid-cols-2 items-center gap-x-6" : undefined}>
+    <Tile mark={<AppMark app="budget" />} title="Budget" aside={b.label} to={b.url} foot={lines.length ? undefined : b.projected_over && !b.over ? `On the way to ${b.projected_over} over` : `${plural(b.days_left, "day")} to go`}>
+      <div className={low && lines.length ? "grid grid-cols-2 items-center gap-x-6" : undefined}>
         <div>
           <p className="flex items-baseline gap-2">
             <span className={b.over ? "tl-num text-[var(--danger)]" : "tl-num"}>{b.left ? b.left.replace("-", "") : b.spent}</span>
             <span className="tl-second">{words}</span>
           </p>
           {b.pct !== null && <ProgressBar value={b.pct / 100} color={b.over ? "var(--danger-fill)" : undefined} className="mt-2" />}
-          {rows.length > 0 && <p className="tl-second mt-1.5">{b.projected_over && !b.over ? `On the way to ${b.projected_over} over` : `${plural(b.days_left, "day")} to go`}</p>}
+          {lines.length > 0 && <p className="tl-second mt-1.5">{b.projected_over && !b.over ? `On the way to ${b.projected_over} over` : `${plural(b.days_left, "day")} to go`}</p>}
         </div>
-        {rows.length > 0 && (
-          <div className={room.w > 1 ? "" : "mt-2"}>
-            {rows.map((r) => (
+        {lines.length > 0 && (
+          <div className={low ? "" : "mt-2"}>
+            {lines.map((r) => (
               <Line key={r.key} icon={Receipt} title={r.title} second={r.second} end={r.end} />
             ))}
           </div>
@@ -546,7 +544,7 @@ function MapsTile({ m }: { m: Has<"maps"> }) {
 function TripTile({ t, room }: { t: Has<"trip">; room: Room }) {
   const during = t.phase === "during";
   const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString([], { day: "numeric", month: "short" });
-  const big = room.h > 1 || room.w > 1 || room.full;
+  const big = room.h > 2 || room.w > 1 || room.full;
   return (
     <Tile mark={<AppMark app="trip" />} title={`${t.emoji ? `${t.emoji} ` : ""}${t.title}`} to={t.url} foot={t.start ? `${day(t.start)}${t.end ? ` to ${day(t.end)}` : ""}` : undefined}>
       <p className="flex items-baseline gap-2">
@@ -951,6 +949,14 @@ function GlanceTile({ numbers, room }: { numbers: ReturnType<typeof glanceOf>; r
 
 // ------------------------------------------------------------------- all
 
+/** The weight and its line, then how they feel or their other numbers, then the next visit. */
+function healthRows(h: Has<"health">) {
+  const line = h.weight_series.filter((v) => v !== null).length > 1 ? 64 : 0;
+  const numbers = Math.min(4, h.goals.length + h.numbers.filter((n) => n.value && !["mood", "weight"].includes(n.metric)).length);
+  const mood = h.numbers.some((n) => n.metric === "mood");
+  return rows(52 + line + (mood ? 62 : numbers * 30) + (h.appointments.length ? 50 : 0));
+}
+
 /** The tiles there is something to say on, by their key. */
 export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean): Record<string, Def | undefined> {
   const s = data.sections;
@@ -960,39 +966,42 @@ export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean): R
   const bookings = data.bookings ?? [];
   const attention = data.attention.filter((a) => !a.said);
   const glance = glanceOf(s, (k) => hidden.has(k));
-  const calendarLines = agenda.left.length + agenda.next.length + (data.schedule.all_day.length ? 1 : 0);
+  const today = Math.min(agenda.left.length, 5);
+  const calendarPx = (data.schedule.all_day.length ? 32 : 0) + (today ? today * 46 : 30) + (agenda.next.length ? 28 + agenda.next.length * 46 : 0);
+  const due = s.tasks ? s.tasks.overdue.length + s.tasks.today.length : 0;
+  const lines = s.budget ? s.budget.bills.length + s.budget.overspent.length : 0;
   const photoYear = new Date(data.date).getFullYear();
   return {
-    attention: attention.length ? { w: 1, h: rowsFor(Math.min(attention.length, 5), 46), full: true, body: (r) => <AttentionTile items={attention} room={r} /> } : undefined,
-    glance: glance.length ? { w: glance.length > 5 ? 2 : 1, h: glance.length > 2 ? 2 : 1, full: true, body: (r) => <GlanceTile numbers={glance} room={r} /> } : undefined,
-    weather: data.weather ? { w: 1, h: 1, body: () => <WeatherTile w={data.weather!} /> } : undefined,
-    events: calendar ? { w: 2, h: calendarLines > 2 || agenda.next.length > 0 ? 2 : 1, full: true, to: s.events?.url ?? "/calendar", body: (r) => <CalendarTile data={data} withNext={!hidden.has("events")} room={r} /> } : undefined,
+    attention: attention.length ? { w: 1, h: listRows(Math.min(attention.length, 5), 46), full: true, body: (r) => <AttentionTile items={attention} room={r} /> } : undefined,
+    glance: glance.length ? { w: glance.length > 5 ? 2 : 1, h: listRows(glance.length), full: true, body: (r) => <GlanceTile numbers={glance} room={r} /> } : undefined,
+    weather: data.weather ? { w: 1, h: 2, body: () => <WeatherTile w={data.weather!} /> } : undefined,
+    events: calendar ? { w: 2, h: rows(calendarPx), full: true, to: s.events?.url ?? "/calendar", body: (r) => <CalendarTile data={data} withNext={!hidden.has("events")} room={r} /> } : undefined,
     // Joining a voice channel from a page nobody sees any more would be a surprise.
-    voice: !start && s.voice?.channels.length ? { w: 1, h: rowsFor(s.voice.channels.length, 46), full: true, to: "/rooms", body: () => <VoiceTile v={s.voice!} /> } : undefined,
-    tasks: s.tasks ? { w: 1, h: s.tasks.overdue.length + s.tasks.today.length > 2 ? 2 : 1, full: s.tasks.overdue.length + s.tasks.today.length > 3, to: s.tasks.url, body: (r) => <TasksTile tasks={s.tasks!} room={r} /> } : undefined,
-    rooms: s.rooms ? { w: 1, h: s.rooms.rooms.length === 1 ? 1 : rowsFor(Math.min(s.rooms.rooms.length, 6)), full: s.rooms.rooms.length > 1, to: s.rooms.rooms.length === 1 ? s.rooms.rooms[0].url : s.rooms.url, body: (r) => <RoomsTile rooms={s.rooms!} room={r} /> } : undefined,
-    mail: s.mail ? { w: 1, h: rowsFor(Math.min(s.mail.items.length, 4), 46), full: true, to: s.mail.url, body: (r) => <MailTile m={s.mail!} room={r} /> } : undefined,
-    meds: s.health?.doses.length ? { w: 1, h: s.health.doses.length > 1 ? 2 : 1, full: true, body: (r) => <MedsTile health={s.health!} room={r} /> } : undefined,
-    notes: s.notes ? { w: 1, h: rowsFor(Math.min(5, s.notes.pinned.length + s.notes.transcribing.length), 46), full: s.notes.pinned.length + s.notes.transcribing.length > 1, to: s.notes.url, body: (r) => <NotesTile n={s.notes!} room={r} /> } : undefined,
-    habits: s.habits ? { w: s.habits.habits.length > 6 ? 2 : 1, h: s.habits.habits.length > 2 ? 2 : 1, full: true, to: s.habits.url, body: (r) => <HabitsTile habits={s.habits!} room={r} /> } : undefined,
-    nutrition: s.nutrition ? { w: 1, h: 2, full: true, to: s.nutrition.url, body: (r) => <MacrosTile n={s.nutrition!} room={r} /> } : undefined,
-    health: s.health ? { w: 1, h: s.health.weight_series.filter((v) => v !== null).length > 1 || s.health.goals.length + s.health.numbers.length + s.health.appointments.length > 0 ? 2 : 1, full: true, to: s.health.url, body: (r) => <HealthTile health={s.health!} today={data.date} hideWater={!!s.nutrition} room={r} /> } : undefined,
-    workout: s.workout ? { w: 1, h: s.workout.sessions.length > 2 ? 2 : 1, full: s.workout.sessions.length > 1, to: s.workout.url, body: () => <WorkoutTile w={s.workout!} /> } : undefined,
-    meals: s.meals ? { w: 1, h: rowsFor(Math.min(5, s.meals.meals.length), 44), full: s.meals.meals.length > 1, to: s.meals.url, body: (r) => <MealsTile m={s.meals!} room={r} /> } : undefined,
-    budget: s.budget ? { w: 1, h: s.budget.bills.length + s.budget.overspent.length > 0 ? 2 : 1, full: s.budget.bills.length + s.budget.overspent.length > 0, to: s.budget.url, body: (r) => <BudgetTile b={s.budget!} today={data.date} room={r} /> } : undefined,
-    learn: s.learn ? { w: 1, h: 1, to: "/study", body: () => <LearnTile l={s.learn!} /> } : undefined,
-    study: s.study ? { w: 1, h: 1, to: s.study.url, body: () => <CardsTile s={s.study!} /> } : undefined,
-    trip: s.trip ? { w: 1, h: s.trip.next.length || s.trip.packing_total ? 2 : 1, full: !!(s.trip.next.length || s.trip.packing_total), to: s.trip.url, body: (r) => <TripTile t={s.trip!} room={r} /> } : undefined,
-    maps: s.maps ? { w: 1, h: (s.maps.next ? 2 : 0) + (s.maps.arriving?.length ?? 0) + (s.maps.parked ? 1 : 0) > 2 ? 2 : 1, full: true, to: "/maps", body: () => <MapsTile m={s.maps!} /> } : undefined,
-    porch: s.porch ? { w: 1, h: s.porch.birthdays.length + (s.porch.new_posts ? 1 : 0) > 1 ? 2 : 1, full: true, to: s.porch.url, body: () => <PorchTile p={s.porch!} /> } : undefined,
-    people: s.people ? { w: 1, h: rowsFor(Math.min(5, s.people.dates.length + s.people.catchup.length), 46), full: true, to: s.people.url, body: (r) => <PeopleTile p={s.people!} today={data.date} room={r} /> } : undefined,
-    journal: s.journal ? { w: 1, h: 1, to: s.journal.url, body: () => <JournalTile j={s.journal!} /> } : undefined,
-    coming: rest.length + bookings.length > 0 ? { w: 1, h: rowsFor(Math.min(5, rest.length) + bookings.length * 1.2, 46), full: true, body: (r) => <ComingTile coming={rest} bookings={bookings} today={data.date} room={r} /> } : undefined,
-    work: s.work ? { w: 1, h: rowsFor(Math.min(5, s.work.cards.length + s.work.shifts.length + (s.work.upcoming?.length ?? 0)), 46), full: true, to: s.work.url, body: (r) => <WorkTile work={s.work!} today={data.date} room={r} /> } : undefined,
-    forms: s.forms ? { w: 1, h: rowsFor(Math.min(5, s.forms.forms.length + s.forms.closing.length + (s.forms.to_mark?.length ?? 0))), full: true, to: s.forms.url, body: (r) => <FormsTile f={s.forms!} room={r} /> } : undefined,
-    passwords: s.passwords ? { w: 1, h: 1, to: "/passwords", body: () => <PasswordsTile p={s.passwords!} /> } : undefined,
-    automations: s.automations ? { w: 1, h: rowsFor(Math.min(4, s.automations.next.length), 46), full: true, to: s.automations.url, body: (r) => <AutomationsTile a={s.automations!} room={r} /> } : undefined,
-    photos: s.photos ? { w: 2, h: 1, full: true, to: s.photos.url, body: () => <PhotosTile p={s.photos!} year={photoYear} /> } : undefined,
-    discover: data.discover.length ? { w: 1, h: rowsFor(Math.min(4, data.discover.length), 46), full: true, to: "/apps", body: () => <DiscoverTile apps={data.discover} /> } : undefined,
+    voice: !start && s.voice?.channels.length ? { w: 1, h: listRows(s.voice.channels.length, 46), full: true, to: "/rooms", body: () => <VoiceTile v={s.voice!} /> } : undefined,
+    tasks: s.tasks ? { w: 1, h: due > 2 ? listRows(Math.min(due, 6), 44, 42) : 2, full: due > 3, to: s.tasks.url, body: (r) => <TasksTile tasks={s.tasks!} room={r} /> } : undefined,
+    rooms: s.rooms ? { w: 1, h: listRows(Math.min(s.rooms.rooms.length, 6), 44), full: s.rooms.rooms.length > 1, to: s.rooms.rooms.length === 1 ? s.rooms.rooms[0].url : s.rooms.url, body: (r) => <RoomsTile rooms={s.rooms!} room={r} /> } : undefined,
+    mail: s.mail ? { w: 1, h: listRows(Math.min(s.mail.items.length, 4), 46, s.mail.needs_reply ? 28 : 0), full: true, to: s.mail.url, body: (r) => <MailTile m={s.mail!} room={r} /> } : undefined,
+    meds: s.health?.doses.length ? { w: 1, h: rows(Math.min(s.health.doses.length, 6) * 48 + (s.health.doses.filter((d) => d.state === "due").length > 1 ? 44 : 0)), full: true, body: (r) => <MedsTile health={s.health!} room={r} /> } : undefined,
+    notes: s.notes ? { w: 1, h: listRows(Math.min(5, s.notes.pinned.length + s.notes.transcribing.length), 46), full: s.notes.pinned.length + s.notes.transcribing.length > 1, to: s.notes.url, body: (r) => <NotesTile n={s.notes!} room={r} /> } : undefined,
+    habits: s.habits ? { w: s.habits.habits.length > 6 ? 2 : 1, h: listRows(Math.min(8, s.habits.habits.length), 46), full: true, to: s.habits.url, body: (r) => <HabitsTile habits={s.habits!} room={r} /> } : undefined,
+    nutrition: s.nutrition ? { w: 1, h: (w) => (w > 1 ? 3 : 4), full: true, to: s.nutrition.url, body: (r) => <MacrosTile n={s.nutrition!} room={r} /> } : undefined,
+    health: s.health ? { w: 1, h: healthRows(s.health), full: true, to: s.health.url, body: (r) => <HealthTile health={s.health!} today={data.date} hideWater={!!s.nutrition} room={r} /> } : undefined,
+    workout: s.workout ? { w: 1, h: rows(s.workout.sessions.length > 2 ? s.workout.sessions.length * 46 : 90), full: s.workout.sessions.length > 1, to: s.workout.url, body: () => <WorkoutTile w={s.workout!} /> } : undefined,
+    meals: s.meals ? { w: 1, h: listRows(Math.min(5, s.meals.meals.length), 44), full: s.meals.meals.length > 1, to: s.meals.url, body: (r) => <MealsTile m={s.meals!} room={r} /> } : undefined,
+    budget: s.budget ? { w: 1, h: (w) => (lines ? rows(w > 1 && lines < 3 ? 96 : 96 + Math.min(3, lines) * 44) : 2), full: lines > 0, to: s.budget.url, body: (r) => <BudgetTile b={s.budget!} today={data.date} room={r} /> } : undefined,
+    learn: s.learn ? { w: 1, h: 2, to: "/study", body: () => <LearnTile l={s.learn!} /> } : undefined,
+    study: s.study ? { w: 1, h: 2, to: s.study.url, body: () => <CardsTile s={s.study!} /> } : undefined,
+    trip: s.trip ? { w: 1, h: rows(66 + Math.min(2, s.trip.next.length) * 42 + (s.trip.packing_total ? 40 : 0)), full: !!(s.trip.next.length || s.trip.packing_total), to: s.trip.url, body: (r) => <TripTile t={s.trip!} room={r} /> } : undefined,
+    maps: s.maps ? { w: 1, h: rows((s.maps.next ? 84 : 0) + ((s.maps.arriving?.length ?? 0) + (s.maps.parked ? 1 : 0)) * 46), full: true, to: "/maps", body: () => <MapsTile m={s.maps!} /> } : undefined,
+    porch: s.porch ? { w: 1, h: rows(s.porch.birthdays.length * 50 + (s.porch.new_posts ? 90 : 0)), full: true, to: s.porch.url, body: () => <PorchTile p={s.porch!} /> } : undefined,
+    people: s.people ? { w: 1, h: listRows(Math.min(5, s.people.dates.length + s.people.catchup.length), 46), full: true, to: s.people.url, body: (r) => <PeopleTile p={s.people!} today={data.date} room={r} /> } : undefined,
+    journal: s.journal ? { w: 1, h: 2, to: s.journal.url, body: () => <JournalTile j={s.journal!} /> } : undefined,
+    coming: rest.length + bookings.length > 0 ? { w: 1, h: listRows(Math.min(5, rest.length), 46, bookings.length * 56), full: true, body: (r) => <ComingTile coming={rest} bookings={bookings} today={data.date} room={r} /> } : undefined,
+    work: s.work ? { w: 1, h: listRows(Math.min(5, s.work.cards.length + s.work.shifts.length + (s.work.upcoming?.length ?? 0)), 46), full: true, to: s.work.url, body: (r) => <WorkTile work={s.work!} today={data.date} room={r} /> } : undefined,
+    forms: s.forms ? { w: 1, h: listRows(Math.min(5, s.forms.forms.length + s.forms.closing.length + (s.forms.to_mark?.length ?? 0))), full: true, to: s.forms.url, body: (r) => <FormsTile f={s.forms!} room={r} /> } : undefined,
+    passwords: s.passwords ? { w: 1, h: 2, to: "/passwords", body: () => <PasswordsTile p={s.passwords!} /> } : undefined,
+    automations: s.automations ? { w: 1, h: listRows(Math.min(4, s.automations.next.length), 46), full: true, to: s.automations.url, body: (r) => <AutomationsTile a={s.automations!} room={r} /> } : undefined,
+    photos: s.photos ? { w: 2, h: 2, full: true, to: s.photos.url, body: () => <PhotosTile p={s.photos!} year={photoYear} /> } : undefined,
+    discover: data.discover.length ? { w: 1, h: listRows(Math.min(4, data.discover.length), 46), full: true, to: "/apps", body: () => <DiscoverTile apps={data.discover} /> } : undefined,
   };
 }

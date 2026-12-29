@@ -189,7 +189,7 @@ interface FilesPageProps {
 export function FilesPage({
   forcedScope,
   title = "Files",
-  subtitle = "Your documents, notes, spreadsheets, presentations, whiteboards and files.",
+  subtitle,
 }: FilesPageProps = {}) {
   const navigate = useNavigate();
   const routeParams = useParams<{ folderId?: string }>();
@@ -2172,7 +2172,6 @@ export function SharedWithMePage() {
     <FilesPage
       forcedScope="shared"
       title="Shared"
-      subtitle="Folders and files shared with you, or by you, with other Promptly users."
     />
   );
 }

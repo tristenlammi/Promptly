@@ -14,6 +14,7 @@ import { useSelectedModel } from "@/store/modelStore";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
+import { listRows } from "./layout";
 import type { BoardTile, Room } from "./Board";
 import { dayName, hhmm, Lines } from "./parts";
 
@@ -32,7 +33,7 @@ export function suggestionsTile(data: TodayData): Omit<BoardTile, "key" | "label
   if (!s) return undefined;
   const items = s.items.filter((x) => !x.said);
   if (s.on && !items.length) return undefined;
-  return { w: 1, h: s.on && items.length > 1 ? 2 : 1, full: true, body: (room) => <SuggestionsTile data={s} today={data.date} room={room} /> };
+  return { w: 1, h: s.on ? listRows(items.length, 84) : 2, full: true, body: (room) => <SuggestionsTile data={s} today={data.date} room={room} /> };
 }
 
 function SuggestionsTile({ data, today, room }: { data: TodaySuggestions; today: string; room: Room }) {

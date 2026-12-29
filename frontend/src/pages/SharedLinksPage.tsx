@@ -48,7 +48,6 @@ export function SharedLinksPage() {
     <>
       <TopNav
         title="Shared links"
-        subtitle="Links that let anyone open a file or folder."
         actions={<FilesTopNavSearch />}
       />
       <DriveSubNav />

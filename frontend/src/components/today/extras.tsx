@@ -17,6 +17,7 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
 import type { BoardTile } from "./Board";
+import { fits, listRows } from "./layout";
 import { AppMark, Line, Lines } from "./parts";
 import { RECENTS_KEY, RecentMark, recentWords, useRecents } from "./recents";
 
@@ -45,15 +46,14 @@ export function useRecentTile(on: boolean): Def | undefined {
       toast.error(apiErrorMessage(err, "Couldn't clear that."));
     }
   };
-  const few = data.length < 3;
   return {
     w: 1,
-    h: few ? 1 : 2,
+    h: listRows(Math.min(5, data.length), 44),
     full: true,
     body: (r) => (
       <Tile title="Go on with" aside={<IconButton label="Clear this list" icon={X} onClick={() => void clear()} className="!-my-2 !-mr-2" />}>
         <Lines two={r.w > 1}>
-          {data.slice(0, r.phone ? 5 : r.h === 1 ? 2 * r.w : 5 * r.w).map((e) => (
+          {data.slice(0, r.phone ? 5 : fits(r.h, 44) * r.w).map((e) => (
             <Line key={`${e.kind}:${e.id}`} to={e.url} lead={<RecentMark e={e} />} title={e.title} second={recentWords(e)} />
           ))}
         </Lines>
@@ -87,7 +87,7 @@ export function useSetupTile(on: boolean): Def | undefined {
   const mute = data.rows.some((r) => r.id === "provider" && r.status !== "done");
   return {
     w: 1,
-    h: 2,
+    h: 4,
     full: true,
     fixed: true,
     body: () => (
@@ -128,7 +128,7 @@ export function useJoiningTile(on: boolean): Def | undefined {
   };
   return {
     w: 1,
-    h: 1,
+    h: 2,
     full: true,
     fixed: true,
     body: () => (
@@ -165,7 +165,7 @@ export function useInstallTile(on: boolean): Def | undefined {
   };
   return {
     w: 1,
-    h: 1,
+    h: 2,
     fixed: true,
     full: true,
     body: () => (
@@ -201,7 +201,7 @@ export function beginTiles(there: string[]): BoardTile[] {
       key: b.key,
       label: b.title,
       w: 1,
-      h: 1,
+      h: 2,
       to: b.to,
       fixed: true,
       body: () => (

@@ -196,8 +196,7 @@ export function WorkspaceOverviewPane({
     <div className="mx-auto w-full max-w-5xl px-6 py-8">
       {/* ---- Identity header ------------------------------------------ */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        {/* The workspace name is the page title in the top bar now (titleSize
-            "lg"), so the overview leads with context, not a duplicate title. */}
+        {/* The workspace name is the page title in the top bar, so the overview leads with context, not a duplicate title. */}
         <div className="min-w-0">
           {/* No stock subtitle: "everything here is context" is said once,
               by the banner (or Get started) below — it used to appear three

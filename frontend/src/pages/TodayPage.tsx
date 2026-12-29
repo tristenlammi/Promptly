@@ -96,16 +96,16 @@ function Loading() {
   return (
     <div aria-busy="true" aria-label="Loading your day" className="mx-auto w-full max-w-[1158px] pt-[46px]">
       <div className="board !grid-cols-2 min-[1100px]:!grid-cols-4">
-        <div className="col-span-2 space-y-3 px-2 pt-2">
+        <div className="col-span-2 row-span-2 space-y-3 px-2 pt-2">
           <Skeleton className="h-6 w-56" />
           <Skeleton className="h-6 w-full max-w-md" />
           <Skeleton className="h-6 w-2/3 max-w-xs" />
         </div>
-        <Skeleton className="!rounded-[24px]" />
-        <Skeleton className="!rounded-[24px]" />
-        <Skeleton className="col-span-2 row-span-2 !rounded-[24px]" />
         <Skeleton className="row-span-2 !rounded-[24px]" />
         <Skeleton className="row-span-2 !rounded-[24px]" />
+        <Skeleton className="col-span-2 row-span-4 !rounded-[24px]" />
+        <Skeleton className="row-span-3 !rounded-[24px]" />
+        <Skeleton className="row-span-3 !rounded-[24px]" />
       </div>
     </div>
   );
@@ -185,6 +185,7 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
   const [first] = useState(() => !shownBefore);
   useEffect(() => void (shownBefore = true), []);
   const day = useReadMyDay();
+  const [max, setMax] = useState(1158);
 
   const said = tilesOf(data, hidden, start);
   const defs: Record<string, Omit<BoardTile, "key" | "label"> | undefined> = {
@@ -200,7 +201,7 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
   const brief = hidden.has("brief") ? null : (data.brief ?? null);
   const letters = brief?.lines.reduce((n, l) => n + l.parts.reduce((m, [w]) => m + w.length, 1), 0) ?? 0;
   const tiles: BoardTile[] = [
-    { key: "brief", label: "Your day", w: 2, h: letters > 300 || (brief?.gaps.length ?? 0) > 1 ? 2 : 1, full: true, fixed: true, body: () => <Brief data={{ ...data, brief }} /> },
+    { key: "brief", label: "Your day", w: 2, h: letters > 300 || (brief?.gaps.length ?? 0) > 1 ? 4 : 2, full: true, fixed: true, body: () => <Brief data={{ ...data, brief }} fresh={!shown.some((k) => said[k])} /> },
     ...(setup ? [{ key: "setup", label: "Finish setting up", ...setup }] : []),
     ...(joining ? [{ key: "joining", label: "Finish setting up", ...joining }] : []),
     ...shown.map((key) => ({ key, label: labelOf(key), ...defs[key]! })),
@@ -211,8 +212,8 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
   const hide = (key: string) => void save({ today_hidden: [...hidden, key] });
 
   return (
-    <div className="flex flex-1 flex-col">
-      <header className="mx-auto flex h-9 w-full items-center gap-1 pl-2 md:max-w-[1158px]">
+    <div className={cn("w-full", !start && "board-mid")}>
+      <header className="mx-auto flex h-9 w-full items-center gap-1 pl-2" style={{ maxWidth: max }}>
         <p className="min-w-0 flex-1 truncate text-sm text-[var(--text-muted)]">
           {longDate(data.date)}
           {p && p.total > 0 && <span className="max-sm:sr-only">, {p.done === p.total ? "all done" : `${p.done} of ${p.total} done`}</span>}
@@ -238,7 +239,7 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
         )}
       </header>
       {editing && <Tray data={data} there={(k) => !!defs[k]} hidden={hidden} start={start} save={save} />}
-      <div className={cn("pt-2.5", !start && "board-mid")}>
+      <div className="pt-2.5">
         <Board
           tiles={tiles}
           wide={wide}
@@ -248,6 +249,7 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
           onOrder={(keys) => void save({ today_order: merged(order, keys.filter((k) => KEYS.includes(k))) })}
           onWide={(key, on) => void setWide(key, on)}
           onRemove={hide}
+          onMax={setMax}
         />
         {!shown.length && !editing && hidden.size > 5 && <p className="mt-6 text-center text-sm text-[var(--text-muted)]">Every tile is off. Customise brings them back.</p>}
       </div>

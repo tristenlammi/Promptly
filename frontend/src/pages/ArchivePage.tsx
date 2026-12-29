@@ -78,7 +78,6 @@ export function ArchivePage() {
     <>
       <TopNav
         title="Archive"
-        subtitle="Chats you've archived are kept here, out of your list and out of search. Restore them anytime, or delete them forever."
       />
 
       <div className="promptly-scroll flex-1 overflow-y-auto">

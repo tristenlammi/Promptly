@@ -6,7 +6,7 @@
 
 export interface Piece {
   key: string;
-  /** Columns and rows it would like. */
+  /** Columns and half rows it would like. */
   w: number;
   h: number;
   /** May become wider when there is room beside it. */
@@ -51,11 +51,27 @@ export function pack(pieces: Piece[], cols: number): { places: Record<string, Pl
       me.w++;
     }
   }
-  return { places, rows: taken.length };
+  // A little room left below it, before the next tile or the end: it reaches down to that.
+  const rows = taken.length;
+  for (const p of pieces) {
+    const me = places[p.key];
+    if (me.h < 2 || me.row + me.h >= rows || !free(me.row + me.h, me.col, me.w, 1)) continue;
+    take(p.key, me.row + me.h, me.col, me.w, 1);
+    me.h++;
+  }
+  return { places, rows };
 }
 
 const GAP = 14;
-const ROW = 154;
+/** Half the smallest tile, without the gap in it. */
+const ROW = 70;
+
+/** A row of the board is 70 px and 14 between; a tile keeps 56 for its edge and its name. */
+export const fits = (h: number, px = 42) => Math.max(1, Math.floor((84 * h - 70) / px));
+/** The rows for this many pixels of content. */
+export const rows = (px: number) => Math.min(6, Math.max(2, Math.ceil((px + 70) / 84)));
+/** The rows for a list: half of them when it lies in two columns. */
+export const listRows = (n: number, px = 42, extra = 0) => (w: number) => rows(Math.ceil(n / w) * px + extra);
 
 /** How many columns there are, and how wide the board is. On a big screen no
  *  more of them than it takes to see everything at once: a few tiles stay

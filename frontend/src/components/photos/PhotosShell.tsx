@@ -108,24 +108,24 @@ export function PhotosShell({ app = false }: { app?: boolean } = {}) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* One row that never wraps: the title, the menu (scrolling sideways
-          on a narrow window), then Upload — in the same place on every page. */}
-      <header className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-2.5">
+      {/* One row: the title, the menu (scrolling sideways on a narrow window),
+          then Upload. On a phone the menu has a row of its own. */}
+      <header className={cn("flex items-center gap-2 px-4 py-2.5", isPhone && !phoneApp && "flex-wrap gap-y-1 pb-1.5")}>
         <BoardButton className="-ml-2" />
         {/* The page's heading on the timeline; elsewhere the page below has
             its own (Albums, People…). */}
         {onTimeline ? (
-          <h1 className="mr-2 shrink-0 text-base font-semibold text-[var(--text)]">Photos</h1>
+          <h1 className="ui-head-title mr-2 shrink-0 text-[var(--text)]">Photos</h1>
         ) : (
-          <Link to={photosPath()} className="mr-2 shrink-0 text-base font-semibold text-[var(--text)]">
+          <Link to={photosPath()} className="ui-head-title mr-2 shrink-0 text-[var(--text)]">
             Photos
           </Link>
         )}
-        {phoneApp && <span className="flex-1" />}
+        {isPhone && <span className="flex-1" />}
         <nav
           ref={nav}
           aria-label="Photos"
-          className={cn("min-w-0 flex-1 gap-0.5 overflow-x-auto [scrollbar-width:none]", phoneApp ? "hidden" : "flex")}
+          className={cn("min-w-0 flex-1 gap-0.5 overflow-x-auto [scrollbar-width:none]", phoneApp ? "hidden" : "flex", isPhone && "order-last basis-full")}
         >
           {MAIN.map((m) => {
             const Icon = m.icon;

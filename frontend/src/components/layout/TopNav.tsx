@@ -1,77 +1,44 @@
 import type { ReactNode } from "react";
 
-import { BoardButton } from "@/components/frame/BoardButton";
+import { BoardButton, useHasBoardButton } from "@/components/frame/BoardButton";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { VoicePill } from "@/rtc/ui/VoicePill";
 import { cn } from "@/utils/cn";
 
-
-interface TopNavProps {
-  /** Rendered inside an <h1>. Strings are truncated; pass a ReactNode for
-   *  interactive titles (e.g. an inline-editable input). */
-  title: ReactNode;
-  subtitle?: string;
-  actions?: ReactNode;
-  className?: string;
-  /** ``"lg"`` gives the title real page-heading prominence — used where the
-   *  header IS the page's primary title (e.g. a workspace), so the title
-   *  doesn't have to be re-printed larger further down the page. Defaults to
-   *  the compact size every other surface uses. */
-  titleSize?: "default" | "lg";
-}
-
+/**
+ * The top of a page whose name can be changed in place, or that puts more than
+ * buttons at its end. It looks like ``PageHeader``: use that one for anything new.
+ */
 export function TopNav({
   title,
   subtitle,
   actions,
   className,
-  titleSize = "default",
-}: TopNavProps) {
-  const titleIsString = typeof title === "string";
-  const isMobile = useIsMobile();
-
+}: {
+  /** In the page's h1. Words are cut off when they don't fit; a node (a name
+   *  to change, a tag) looks after itself. */
+  title: ReactNode;
+  /** A quiet line under it, on a computer: a state, not what the page is for. */
+  subtitle?: string;
+  actions?: ReactNode;
+  className?: string;
+}) {
+  const phone = useIsMobile();
+  const toBoard = useHasBoardButton();
   return (
     <>
-    {/* Calls: on a phone, the "you're in voice" bar above every page. */}
-    {isMobile && <VoicePill />}
-    <header
-      className={cn(
-        // Phase 5 — pad the top safe-area inset (notch / status bar)
-        // and the horizontal insets so the title stays readable in
-        // landscape on devices with rounded corners. Uses padding
-        // rather than translate so child layouts stay flush against
-        // the bar without overlap.
-        "flex h-14 shrink-0 items-center justify-between gap-3 px-4 pt-safe pl-safe pr-[max(0.5rem,env(safe-area-inset-right))] md:px-6",
-        className
-      )}
-    >
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <BoardButton className="-ml-1.5" />
-        <div className="min-w-0 flex-1">
-          <h1
-            className={cn(
-              "font-semibold tracking-tight",
-              titleSize === "lg"
-                ? "text-lg leading-tight"
-                : "text-sm",
-              titleIsString && "truncate"
-            )}
-          >
-            {title}
-          </h1>
-          {subtitle && (
-            // Hidden on mobile — the active model is already represented
-            // by the chevron in the top-right and a second header line
-            // wastes vertical space on phones. Desktop still gets the
-            // long "Provider · Model · Routing" subtitle.
-            <p className="hidden truncate text-xs text-[var(--text-muted)] md:block">
-              {subtitle}
-            </p>
-          )}
+      {/* Calls: on a phone, the "you're in voice" bar above every page. */}
+      {phone && <VoicePill />}
+      <header className={cn("ui-head pl-safe pr-safe", className)}>
+        <div className="ui-head-line" data-back={toBoard ? "" : undefined}>
+          {toBoard && <BoardButton />}
+          <div className="min-w-0 flex-1">
+            <h1 className={typeof title === "string" ? "ui-head-title" : "min-w-0 text-[length:var(--t-title)] font-semibold leading-tight"}>{title}</h1>
+            {subtitle && !phone && <p className="ui-small truncate">{subtitle}</p>}
+          </div>
+          {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </div>
-      </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
-    </header>
+      </header>
     </>
   );
 }

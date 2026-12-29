@@ -437,7 +437,7 @@
   .ui-composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* ---- Page top ----------------------------------------------------------- */
-  .ui-head { flex: none; padding-top: env(safe-area-inset-top, 0px); }
+  .ui-head { flex: none; padding-top: var(--safe-t, env(safe-area-inset-top, 0px)); }
   .ui-head-line { display: flex; align-items: center; gap: 12px; height: var(--h-head); padding: 0 16px 0 20px; }
   .ui-head-line:where([data-back]) { padding-left: 10px; gap: 6px; }
   .ui-head-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-title); font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }

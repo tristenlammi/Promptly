@@ -6,6 +6,12 @@ import { lookOf, outside } from "./StartPage";
 const one = (key: string, over: Partial<Piece> = {}): Piece => ({ key, w: 1, h: 1, ...over });
 
 describe("where the tiles lie", () => {
+  it("lets a tile reach down over a little room left under it", () => {
+    const { places } = pack([one("a", { h: 2 }), one("b", { h: 3 }), one("wide", { w: 2, h: 2 })], 2);
+    expect(places.a.h).toBe(3);
+    expect(places.wide.row).toBe(3);
+  });
+
   it("keeps the order, and lets a later small one fill a gap", () => {
     const { places, rows } = pack([one("day", { w: 2 }), one("a", { h: 2 }), one("wide", { w: 2 }), one("b"), one("c")], 4);
     expect(places.day).toEqual({ col: 0, row: 0, w: 2, h: 1 });
@@ -39,7 +45,7 @@ describe("where the tiles lie", () => {
 
   it("uses more columns on a big screen only when there is something to put in them", () => {
     const few = [one("day", { w: 2 }), one("a"), one("b")];
-    const many = Array.from({ length: 20 }, (_, i) => one(`t${i}`, { h: 2 }));
+    const many = Array.from({ length: 20 }, (_, i) => one(`t${i}`, { h: 4 }));
     expect(shapeOf(few, 2500, 1200).cols).toBe(4);
     expect(shapeOf(many, 2500, 1200).cols).toBe(6);
     expect(shapeOf(many, 1224, 700).cols).toBe(4);

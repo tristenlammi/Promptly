@@ -42,7 +42,6 @@ export function WorkspaceDrivePage() {
     <>
       <TopNav
         title={data?.title ?? "Workspace"}
-        subtitle="Documents, sheets, whiteboards and pinned files in this workspace."
         actions={<FilesTopNavSearch />}
       />
       <DriveSubNav />
@@ -113,7 +112,7 @@ export function WorkspaceDrivesIndexPage() {
   const { data, isLoading } = useWorkspaces();
   return (
     <>
-      <TopNav title="Workspaces" subtitle="Each workspace you belong to, like a shared drive." actions={<FilesTopNavSearch />} />
+      <TopNav title="Workspaces" actions={<FilesTopNavSearch />} />
       <DriveSubNav />
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-2 px-4 py-6 sm:grid-cols-2 sm:px-6 lg:grid-cols-3">

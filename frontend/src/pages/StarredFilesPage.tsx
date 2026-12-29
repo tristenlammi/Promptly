@@ -99,7 +99,6 @@ export function StarredFilesPage() {
     <>
       <TopNav
         title="Starred"
-        subtitle="Quick access to folders and files you've marked."
         actions={<FilesTopNavSearch />}
       />
       <DriveSubNav />

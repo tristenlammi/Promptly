@@ -193,8 +193,7 @@ export function AccountSecurityPage() {
   return (
     <>
       <TopNav
-        title="Account"
-        subtitle="Personalisation, chat defaults, notifications, and security"
+        title="Settings"
       />
       <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
         {/* Mobile: horizontal chip strip pinned under the top bar. */}

@@ -53,7 +53,6 @@ export function RecentFilesPage() {
     <>
       <TopNav
         title="Recent"
-        subtitle="Files you've touched recently, across every folder."
         actions={<FilesTopNavSearch />}
       />
       <DriveSubNav />

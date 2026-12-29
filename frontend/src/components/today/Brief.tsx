@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { briefApi, type BriefSettings, type TodayBrief, type TodayData } from "@/api/today";
@@ -16,17 +16,26 @@ const LARGE = "text-pretty text-[1.4375rem] font-medium leading-[1.42] tracking-
 /** Fades in after a moment (index.css has the keyframes, and cuts it short for reduced motion). */
 const comesIn = (delay: number): CSSProperties => ({ animation: `motion-fade-in 650ms ease-out ${delay}ms both` });
 
+/** Whether these words are new to the page: only then do they come in. */
+let lastSaid = "";
+function useNew(words: string): boolean {
+  const [isNew] = useState(() => words !== lastSaid);
+  useEffect(() => void (lastSaid = words), [words]);
+  return isNew;
+}
+
 const orList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`);
 
 /** The day in a few sentences, at the top of Today (``app/today/day.py``): a
  *  greeting, what matters with a quiet link on each thing, and at most one
  *  button. Without a brief (nothing known yet, or taken off) only the greeting. */
-export function Brief({ data }: { data: TodayData }) {
+export function Brief({ data, fresh = false }: { data: TodayData; /** Nothing on the board yet. */ fresh?: boolean }) {
   const brief = data.brief;
   return (
     <section aria-label="Your day" className="ui-tile" data-bare="">
       <h1 className={cn(LARGE, "text-[var(--text-muted)]")}>{data.greeting}.</h1>
       {brief && brief.lines.length > 0 && <Words key={brief.text} brief={brief} />}
+      {!brief?.lines.length && fresh && <p className={LARGE}>Your day comes together here as you use your apps.</p>}
       {brief && brief.gaps.length > 0 && <p className="mt-2 text-sm text-[var(--text-muted)]">Couldn't read {orList(brief.gaps)} just now.</p>}
       {brief?.action && <Action key={brief.action.key} action={brief.action} />}
       {/* One question at a time: Suggestions may be asking theirs. */}
@@ -37,10 +46,11 @@ export function Brief({ data }: { data: TodayData }) {
 
 /** Each sentence comes in a moment after the one before it. New words fade in once. */
 function Words({ brief }: { brief: TodayBrief }) {
+  const isNew = useNew(brief.text);
   return (
     <p className={cn(LARGE, "text-[var(--text)]")} data-testid="today-brief" data-by={brief.by}>
       {brief.lines.map((line, i) => (
-        <span key={line.facts.join()} style={comesIn(i * 110)}>
+        <span key={line.facts.join()} style={isNew ? comesIn(i * 110) : undefined}>
           {line.parts.map(([words, url], j) =>
             url ? (
               <Link
@@ -87,7 +97,7 @@ function Action({ action }: { action: NonNullable<TodayBrief["action"]> }) {
     }, "Couldn't do that.");
   };
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-1" style={comesIn(380)}>
+    <div className="mt-4 flex flex-wrap items-center gap-1">
       <Button variant="primary" disabled={busy} onClick={go}>
         {action.label}
       </Button>

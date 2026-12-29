@@ -49,7 +49,6 @@ export function FilesDevicesPage() {
     <>
     <TopNav
       title="Devices"
-      subtitle="Back up your phone's photos and videos to Photos with the Promptly Android app."
       actions={
         <Button variant="primary" size="sm" leftIcon={<Plus className="h-3.5 w-3.5" />} onClick={() => setAdding(true)}>
           Add device

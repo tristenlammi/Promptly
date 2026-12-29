@@ -9,7 +9,7 @@ import "./board.css";
 
 /** What a tile gets to know about the room it has. */
 export interface Room {
-  /** Columns and rows. On a phone always one of each: a list there has one
+  /** Columns and half rows. On a phone always one of each: a list there has one
    *  column, and is as high as what is in it. */
   w: number;
   h: number;
@@ -21,9 +21,10 @@ export interface Room {
 export interface BoardTile {
   key: string;
   label: string;
-  /** Columns and rows it would like on a computer. */
+  /** Columns it would like on a computer. */
   w: 1 | 2;
-  h: 1 | 2 | 3;
+  /** Half rows it would like there, for its width: 2 is the smallest tile, 6 the highest. */
+  h: number | ((w: number) => number);
   /** The whole width of a phone. */
   full?: boolean;
   /** The page it opens, for the way it grows and shrinks. */
@@ -80,6 +81,7 @@ export function Board({
   onOrder,
   onWide,
   onRemove,
+  onMax,
 }: {
   /** In the person's order. */
   tiles: BoardTile[];
@@ -91,6 +93,8 @@ export function Board({
   onOrder: (keys: string[]) => void;
   onWide: (key: string, wide: boolean) => void;
   onRemove: (key: string) => void;
+  /** How wide it is, for what stands over it. */
+  onMax?: (px: number) => void;
 }) {
   const outer = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -108,11 +112,11 @@ export function Board({
   const pieces = order.map((key): Piece => {
     const t = of.get(key)!;
     const w = wide(key) ? 2 : wide(key) === false ? 1 : phone && t.full ? 2 : t.w;
-    // Its lines need as much room as before, so half as wide is higher.
-    return { key, w, h: phone ? 1 : w === 1 && t.w === 2 && t.h < 3 && !t.fixed ? t.h + 1 : t.h, grows: !t.fixed && wide(key) !== false };
+    return { key, w, h: phone ? 1 : typeof t.h === "number" ? t.h : t.h(w), grows: !t.fixed && wide(key) !== false };
   });
   const { cols, max } = shapeOf(pieces, room.w, room.h - 190);
   const { places } = pack(pieces, cols);
+  useLayoutEffect(() => onMax?.(max), [max, onMax]);
   const drawing = JSON.stringify([cols, places]);
 
   // They slide from where they were seen last to where they are now.

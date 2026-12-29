@@ -55,7 +55,7 @@ export function TagsPage() {
   );
   return (
     <>
-      <TopNav title="Tags" subtitle="One set of tags across Tasks, Files, Calendar, Contacts, Recipes, Budget and Photos" />
+      <TopNav title="Tags" />
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-4 py-6">
           {(data?.length ?? 0) > 8 && (
@@ -249,7 +249,6 @@ export function TagPage() {
     <>
       <TopNav
         title={data ? <TagChip tag={data.tag} link={false} className="h-8 text-sm" /> : "Tag"}
-        subtitle="Everything with this tag, across your apps"
         actions={
           <Link to="/tags" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-[var(--text-muted)] hover:bg-[var(--hover)]">
             <ArrowLeft className="h-3.5 w-3.5" /> All tags

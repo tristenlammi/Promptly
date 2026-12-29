@@ -63,7 +63,6 @@ interface TabDef {
   id: TabId;
   label: string;
   icon: React.ReactNode;
-  subtitle: string;
 }
 
 const TABS: TabDef[] = [
@@ -71,118 +70,96 @@ const TABS: TabDef[] = [
     id: "users",
     label: "Users",
     icon: <Users className="h-3.5 w-3.5" />,
-    subtitle: "Manage accounts, model access and per-user security state.",
   },
   {
     id: "setup",
     label: "Setup",
     icon: <ListChecks className="h-3.5 w-3.5" />,
-    subtitle: "What's set up on this server and what's still to do.",
   },
   {
     id: "groups",
     label: "Groups",
     icon: <Users2 className="h-3.5 w-3.5" />,
-    subtitle:
-      "Bundle users into teams to scope connector access by identity.",
   },
   {
     id: "models",
     label: "Models",
     icon: <Settings2 className="h-3.5 w-3.5" />,
-    subtitle:
-      "Connect LLM providers and pick which models are available in Chat.",
   },
   {
     id: "connectors",
     label: "Connectors",
     icon: <Plug className="h-3.5 w-3.5" />,
-    subtitle:
-      "Web-search providers and remote MCP servers the AI can use in chat.",
   },
   {
     id: "analytics",
     label: "Analytics",
     icon: <BarChart3 className="h-3.5 w-3.5" />,
-    subtitle: "Usage, tokens and cost across every account.",
   },
   {
     id: "console",
     label: "Console",
     icon: <Terminal className="h-3.5 w-3.5" />,
-    subtitle: "Live structured log tail and grouped server errors.",
   },
   {
     id: "audit",
     label: "Audit log",
     icon: <ScrollText className="h-3.5 w-3.5" />,
-    subtitle: "Every authentication and admin event, with IP and timestamps.",
   },
   {
     id: "feedback",
     label: "Feedback",
     icon: <MessageSquare className="h-3.5 w-3.5" />,
-    subtitle: "Messages people sent you with Send feedback.",
   },
   {
     id: "backups",
     label: "Backups",
     icon: <DatabaseBackup className="h-3.5 w-3.5" />,
-    subtitle: "Database backups taken before every update and every night.",
   },
   {
     id: "passwords",
     label: "Passwords",
     icon: <KeyRound className="h-3.5 w-3.5" />,
-    subtitle: "Policy for Passwords. No one here can read a vault.",
   },
   {
     id: "forms",
     label: "Forms",
     icon: <ClipboardList className="h-3.5 w-3.5" />,
-    subtitle: "Answers from people without an account, link forms and reports.",
   },
   {
     id: "porch",
     label: "Porch",
     icon: <House className="h-3.5 w-3.5" />,
-    subtitle: "Who can use Porch, video limits, the Everyone group, and reports.",
   },
   {
     id: "storage",
     label: "Storage",
     icon: <HardDrive className="h-3.5 w-3.5" />,
-    subtitle: "Disk space, the nightly integrity check, and files to restore from a backup.",
   },
   {
     id: "rooms",
     label: "Rooms",
     icon: <MessagesSquare className="h-3.5 w-3.5" />,
-    subtitle: "GIF search, link previews, custom emoji limits, and where the other Rooms settings are.",
   },
   {
     id: "calls",
     label: "Calls",
     icon: <PhoneCall className="h-3.5 w-3.5" />,
-    subtitle: "Voice channels: turn them on, check they work from outside, and see who's in voice now.",
   },
   {
     id: "home",
     label: "Home",
     icon: <Router className="h-3.5 w-3.5" />,
-    subtitle: "Promptly Home: smart devices. Turn it on here, then use the Home page.",
   },
   {
     id: "talk",
     label: "Talk",
     icon: <AudioLines className="h-3.5 w-3.5" />,
-    subtitle: "Live spoken conversations: who can talk, how many at once, and how fast it answers.",
   },
   {
     id: "settings",
     label: "App settings",
     icon: <Settings className="h-3.5 w-3.5" />,
-    subtitle: "MFA enforcement and SMTP server configuration.",
   },
 ];
 
@@ -216,11 +193,10 @@ export function AdminPage() {
     },
     [searchParams, setSearchParams]
   );
-  const active = visibleTabs.find((t) => t.id === tab) ?? visibleTabs[0];
 
   return (
     <>
-      <TopNav title="Admin" subtitle={active.subtitle} />
+      <TopNav title="Admin" />
 
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-5xl px-4 py-5 md:px-6 md:py-6">
