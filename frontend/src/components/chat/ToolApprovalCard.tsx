@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Check, Loader2, Mic, Send, ShieldAlert, X } from "lucide-react";
 
 import { chatApi } from "@/api/chat";
 import type { PersistedToolCall, ToolInvocation } from "@/api/types";
 import { extractError } from "@/components/files/helpers";
-import { useChatStore } from "@/store/chatStore";
+import { ChatStoreContext, useThisChat } from "@/store/chatStore";
 import { cn } from "@/utils/cn";
 
 type Approval = "pending" | "running" | "approved" | "declined" | "failed" | "expired";
@@ -55,7 +55,7 @@ export function ToolApprovalCards({
  * is on the finished reply.
  */
 export function LiveApprovalCards({ toolInvocations }: { toolInvocations: ToolInvocation[] }) {
-  const conversationId = useChatStore((s) => s.streamingConversationId);
+  const conversationId = useThisChat((s) => s.streamingConversationId);
   const asks = toolInvocations.filter((t) => t.ask);
   if (asks.length === 0 || !conversationId) return null;
   return (
@@ -82,6 +82,7 @@ function ApprovalCard({
   /** Set while the reply is waiting on this card. */
   liveConversationId?: string;
 }) {
+  const chat = useContext(ChatStoreContext);
   const meta = call.meta ?? {};
   const state = meta.approval as Approval;
   const [busy, setBusy] = useState<"approve" | "decline" | null>(null);
@@ -129,7 +130,7 @@ function ApprovalCard({
     }
     try {
       const { tool_call, content } = await chatApi.decideToolCall(messageId, call.id, approve);
-      const store = useChatStore.getState();
+      const store = chat.getState();
       store.setMessages(
         store.messages.map((m) =>
           m.id === messageId

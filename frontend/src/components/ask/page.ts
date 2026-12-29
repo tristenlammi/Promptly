@@ -71,6 +71,9 @@ export interface AskRef {
   id?: string;
 }
 
+/** Which page it is: the same again after a while says the same. */
+export const keyOf = (page: AskPage | null): string => (page ? [page.app, page.open?.ref.kind, page.open?.ref.id].filter(Boolean).join(":") : "");
+
 /** What goes to the server with a question: never a name, never any text, and
  *  from a closed page nothing at all. */
 export function refOf(page: AskPage | null, taken: boolean): AskRef | null {

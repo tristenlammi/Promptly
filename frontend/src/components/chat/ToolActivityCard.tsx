@@ -377,6 +377,13 @@ const TOOL_INFO: Record<
     noun: (n) => (n === 1 ? "change" : "changes"),
     icon: LayoutGrid,
   },
+  change_item: {
+    verb: "Changing it",
+    past: "changed it",
+    once: true,
+    noun: (n) => (n === 1 ? "change" : "changes"),
+    icon: PenLine,
+  },
   search_apps: {
     verb: "Looking through your apps",
     past: "looked through your apps",
@@ -404,6 +411,7 @@ const SAYS_ITSELF = new Set([
   "mail_write",
   "mail_send_reply",
   "use_item",
+  "change_item",
   "save_recipe",
 ]);
 
@@ -559,7 +567,7 @@ function stepDetail(step: ActivityStep): string | null {
 
 function formatElapsed(ms?: number | null): string | null {
   if (ms == null || ms < 0) return null;
-  if (ms < 1000) return `${ms}ms`;
+  if (ms < 1000) return null; // at once: nothing to say
   const s = ms / 1000;
   return s < 10 ? `${s.toFixed(1)}s` : `${Math.round(s)}s`;
 }

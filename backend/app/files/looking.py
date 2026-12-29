@@ -26,10 +26,8 @@ async def file(db: AsyncSession, user: User, id: str) -> Look | None:
     if row is None or row.trashed_at is not None:
         return None
     if not await can_read(db, fid, user.id):
-        # A workspace's file: its members may open it, but chat's file tools
-        # work in the person's own Drive. Raises when they aren't one.
+        # A workspace's file, for its members. Raises when they aren't one.
         await _load_readable_file(db, fid, user)
-        return Look("a file in a workspace. You can't open it from here: they can attach it with the plus button")
     kind = kind_label(row.source_kind, row.mime_type, row.filename)
     called = _CALLED.get(kind, "a file")
     if kind in ("image", "video", "audio"):

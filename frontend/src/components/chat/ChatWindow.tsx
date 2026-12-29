@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, Eye, X } from "lucide-react";
 
 import { useAuthStore } from "@/store/authStore";
-import { useChatStore } from "@/store/chatStore";
+import { useThisChat } from "@/store/chatStore";
 import { useModelStore } from "@/store/modelStore";
 import { cn } from "@/utils/cn";
 import type { ConversationParticipant } from "@/api/types";
@@ -137,32 +137,32 @@ export function ChatWindow({
   onRememberToWorkspace,
   streaming,
 }: ChatWindowProps) {
-  const messages = useChatStore((s) => s.messages);
-  const activeId = useChatStore((s) => s.activeId);
+  const messages = useThisChat((s) => s.messages);
+  const activeId = useThisChat((s) => s.activeId);
   const currentUserId = useAuthStore((s) => s.user?.id ?? null);
-  const streamingContent = useChatStore((s) => s.streamingContent);
+  const streamingContent = useThisChat((s) => s.streamingContent);
   // Live-bubble copy with any leaked tool-call markup elided (see
   // stripLeakedToolCallXml above). Cheap: no-ops unless a "<" is present.
   const displayStreamingContent = useMemo(
     () => stripLeakedToolCallXml(streamingContent),
     [streamingContent]
   );
-  const streamingSources = useChatStore((s) => s.streamingSources);
-  const streamingAttachments = useChatStore((s) => s.streamingAttachments);
-  const toolInvocations = useChatStore((s) => s.toolInvocations);
-  const visionRelayInvocations = useChatStore(
+  const streamingSources = useThisChat((s) => s.streamingSources);
+  const streamingAttachments = useThisChat((s) => s.streamingAttachments);
+  const toolInvocations = useThisChat((s) => s.toolInvocations);
+  const visionRelayInvocations = useThisChat(
     (s) => s.visionRelayInvocations,
   );
-  const storeStreaming = useChatStore((s) => s.isStreaming);
+  const storeStreaming = useThisChat((s) => s.isStreaming);
   // Scope every streaming affordance (live bubble, thinking indicator,
   // edit/regenerate guards, auto-scroll) to THIS view. When the caller passes
   // ``streaming`` it reflects whether the on-screen conversation is the one
   // streaming; a stream in a different conversation then no longer leaks its
   // live bubble here. Falls back to the global flag when the prop is omitted.
   const isStreaming = streaming ?? storeStreaming;
-  const streamError = useChatStore((s) => s.streamError);
-  const streamErrorMeta = useChatStore((s) => s.streamErrorMeta);
-  const setStreamError = useChatStore((s) => s.setStreamError);
+  const streamError = useThisChat((s) => s.streamError);
+  const streamErrorMeta = useThisChat((s) => s.streamErrorMeta);
+  const setStreamError = useThisChat((s) => s.setStreamError);
   const endRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -261,7 +261,7 @@ export function ChatWindow({
     // One frame of grace so the new bubble is mounted before we ask
     // the browser to scroll to it.
     requestAnimationFrame(() => {
-      const node = document.querySelector<HTMLElement>(
+      const node = scrollRef.current?.querySelector<HTMLElement>(
         `[data-message-id="${CSS.escape(last.id)}"]`
       );
       if (node) {
@@ -587,8 +587,8 @@ export function ChatWindow({
 }
 
 function VisionWarningBanner() {
-  const warnings = useChatStore((s) => s.visionWarnings);
-  const dismiss = useChatStore((s) => s.dismissVisionWarning);
+  const warnings = useThisChat((s) => s.visionWarnings);
+  const dismiss = useThisChat((s) => s.dismissVisionWarning);
 
   if (warnings.length === 0) return null;
 

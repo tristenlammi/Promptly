@@ -82,14 +82,20 @@ class MailSearchTool(Tool):
         "type": "object",
         "properties": {
             "query": {"type": "string", "description": "Words or a sender; leave out for the newest."},
+            "also": {
+                "type": "array", "items": {"type": "string"}, "maxItems": 5,
+                "description": "Other words such an email would have: for a stay, booking, check-in, lockbox.",
+            },
+            "after": {"type": "string", "description": "Arrived on or after, YYYY-MM-DD."},
+            "before": {"type": "string", "description": "Arrived on or before, YYYY-MM-DD."},
             "needs_reply": {"type": "boolean"},
         },
     }
 
     async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
+        from app.mail import ask as finder
         from app.mail.models import MailFolder, MailMessage
         from app.mail.router import _NEEDS_REPLY, _my_account_ids
-        from app.mail.search import nearest
 
         _outside(ctx)
         mine = await _my_account_ids(ctx.db, ctx.user)
@@ -99,16 +105,17 @@ class MailSearchTool(Tool):
         base = select(MailMessage).join(MailFolder, MailFolder.id == MailMessage.folder_id).where(MailMessage.account_id.in_(mine), MailFolder.role.not_in(("trash", "spam", "drafts")))
         rows: list[Any] = []
         if query:
-            from sqlalchemy import text as sql
-
-            from app.mail.router import _SEARCHABLE
-
-            exact = (await ctx.db.execute(sql(
-                f"SELECT id FROM mail_messages WHERE account_id = ANY(:ids) AND {_SEARCHABLE} @@ websearch_to_tsquery('simple', :q) ORDER BY sent_at DESC LIMIT :n"
-            ), {"ids": mine, "q": query, "n": MAX_FOUND})).scalars().all()
-            ids = list(dict.fromkeys([*exact, *await nearest(ctx.db, mine, query, limit=MAX_FOUND)]))[:MAX_FOUND]
+            also = [str(w) for w in args.get("also") or [] if isinstance(w, str)][:5]
+            plan = finder.parse_plan(
+                {"searches": [query, *also], "senders": [query] if len(query.split()) <= 3 else [], "sent_after": args.get("after"), "sent_before": args.get("before")},
+                query,
+            )
+            # Best match first: exact words, their other words, the sender, and
+            # by meaning where the admin has that on.
+            ids = (await finder.ranked(ctx.db, mine, query, plan))[:MAX_FOUND]
             if ids:
-                rows = list((await ctx.db.execute(base.where(MailMessage.id.in_(ids)).order_by(MailMessage.sent_at.desc()))).scalars())
+                got = {m.id: m for m in (await ctx.db.execute(base.where(MailMessage.id.in_(ids)))).scalars()}
+                rows = [got[i] for i in ids if i in got]
         elif args.get("needs_reply"):
             from sqlalchemy import text as sql
 

@@ -79,13 +79,16 @@ test.describe("editor AI", () => {
     await built;
 
     // Ask about the sheet from the header.
-    await page.getByRole("button", { name: "Ask AI about this file" }).click();
-    const ask = page.getByRole("complementary", { name: "Ask AI" });
+    await page.getByRole("button", { name: "Ask about this file" }).click();
+    const ask = page.getByRole("complementary", { name: "Ask" });
+    // The one conversation goes along: another test may have left something in it.
+    const fresh = ask.getByRole("button", { name: "Start fresh" });
+    if (await fresh.count()) await fresh.click();
     await ask.getByRole("button", { name: "What does this sheet show?" }).click();
-    await expect(ask.getByTestId("ask-answer").first()).toContainText("What does this sheet show?", { timeout: 30_000 });
+    await expect(ask.getByText(/Echo #/).first()).toBeVisible({ timeout: 30_000 });
   });
 
-  test("Ask in a document answers about it and can insert the answer", async ({ alice: page }) => {
+  test("Ask in a document answers about it and can put the answer in", async ({ alice: page }) => {
     const auth = await bearer(page);
     const r = await page.request.post("/api/files/office", {
       headers: { Authorization: auth },
@@ -97,14 +100,14 @@ test.describe("editor AI", () => {
     await expect(editor).toBeVisible({ timeout: 20_000 });
     await editor.click();
     await page.keyboard.type("The launch moves to the first of May.");
-    await page.getByRole("button", { name: "Ask AI about this file" }).click();
-    const ask = page.getByRole("complementary", { name: "Ask AI" });
-    await ask.getByLabel("Ask about this file").fill("When is the launch?");
-    await ask.getByRole("button", { name: "Ask", exact: true }).click();
-    const answer = ask.getByTestId("ask-answer").first();
-    await expect(answer).toContainText("When is the launch?", { timeout: 30_000 });
-    // The question went with the document's text.
-    await answer.getByRole("button", { name: "Insert" }).click();
+    await page.getByRole("button", { name: "Ask about this file" }).click();
+    const ask = page.getByRole("complementary", { name: "Ask" });
+    const fresh = ask.getByRole("button", { name: "Start fresh" });
+    if (await fresh.count()) await fresh.click();
+    await ask.getByRole("textbox", { name: "Ask" }).fill("When is the launch?");
+    await ask.getByRole("button", { name: "Send" }).click();
+    await expect(ask.getByText(/Echo #/).first()).toBeVisible({ timeout: 30_000 });
+    await ask.getByRole("button", { name: "Put it in" }).click();
     await expect(editor).toContainText("Echo #");
     await expect(editor).toContainText("When is the launch?");
   });

@@ -191,6 +191,8 @@ from app.search.service import (
 )
 
 logger = logging.getLogger("promptly.chat")
+
+NO_MODEL = "There's no AI model to answer with yet. An admin can add one in Settings, under Models."
 # How long a send waits for its attachments to index before inlining them
 # instead (R-320) — well under the client's 30 s request timeout.
 _ATTACHMENT_INDEX_WAIT_SECONDS = 15.0
@@ -1775,10 +1777,7 @@ async def send_message(
     if provider_id is None or not model_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "No model configured. Send provider_id + model_id in the request "
-                "or PATCH the conversation with defaults first."
-            ),
+            detail=NO_MODEL,
         )
 
     provider = await db.get(ModelProvider, provider_id)
@@ -2069,10 +2068,7 @@ async def edit_and_resend_message(
     if provider_id is None or not model_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "No model configured for this conversation. Pick one from "
-                "the model selector before retrying."
-            ),
+            detail=NO_MODEL,
         )
 
     provider = await db.get(ModelProvider, provider_id)
@@ -2409,10 +2405,7 @@ async def regenerate_assistant_message(
     if provider_id is None or not model_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "No model configured for this conversation. Pick one from "
-                "the model selector before retrying."
-            ),
+            detail=NO_MODEL,
         )
 
     provider = await db.get(ModelProvider, provider_id)
@@ -2582,10 +2575,7 @@ async def continue_assistant_message(
     if provider_id is None or not model_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "No model configured for this conversation. Pick one from "
-                "the model selector before retrying."
-            ),
+            detail=NO_MODEL,
         )
 
     provider = await db.get(ModelProvider, provider_id)

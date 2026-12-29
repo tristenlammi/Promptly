@@ -21,6 +21,7 @@ import {
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
+import { useAskPage } from "@/components/ask/context";
 import { filesApi, type FileItem } from "@/api/files";
 import { formsApi, type FormDefinition, type FormView } from "@/api/forms";
 import { officeApi, officeEditorPath, type OfficeEditorInfo } from "@/api/office";
@@ -136,6 +137,11 @@ function Builder({ fileId, initial, info }: { fileId: string; initial: FormView;
   useEffect(() => {
     document.title = `${doc.def.title || "Untitled form"} · Forms`;
   }, [doc.def.title]);
+  useAskPage({
+    app: "forms",
+    open: { name: doc.def.title || "Untitled form", ref: { kind: "form", id: file.id } },
+    ideas: answerCount ? ["What do the answers say?", "Did anyone write something unusual?"] : ["Is anything missing in these questions?"],
+  });
 
   const setAccepting = async (on: boolean) => {
     const before = view;

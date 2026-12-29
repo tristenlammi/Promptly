@@ -117,10 +117,17 @@ html.dark .dock { box-shadow: 0 0 0 1px var(--border), 0 12px 34px -8px rgba(0, 
   text-decoration: none;
   transition: background-color var(--motion-fast), color var(--motion-fast);
 }
+.dock-asks { position: relative; display: flex; flex: 0 1 240px; min-width: 0; }
+.dock-asks > .dock-ask { flex: 1; }
+.dock-asks > .dock-ask:not(:last-child) { padding-right: 46px; }
+.dock-beside { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 13px; color: var(--text-muted); outline: none; transition: background-color var(--motion-fast), color var(--motion-fast); }
+.dock-beside:hover { background: var(--active); color: var(--text); }
+.dock-beside[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: var(--shadow-sm); }
+.dock-beside:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .dock-ask > svg { flex: none; }
 .dock-ask > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dock-ask:hover { background: var(--active); color: var(--text); }
-.dock[data-names] .dock-ask { width: 240px; margin: 0 4px 20px; }
+.dock[data-names] .dock-asks { width: 240px; margin: 0 4px 20px; }
 
 /* What is happening now: a call, an upload, what's next. */
 .dock-live { display: flex; flex: none; align-items: center; height: 44px; max-width: 220px; border-radius: 16px; background: var(--well); }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
+import { useAskPage } from "@/components/ask/context";
 import { photosApi } from "@/api/photos";
 import {
   ArrowDown,
@@ -253,6 +254,8 @@ export function FilesPage({
   const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage]);
 
   const crumbs = data?.breadcrumbs ?? [];
+  const here = folderId ? crumbs[crumbs.length - 1] : undefined;
+  useAskPage(here && folderId ? { app: "files", open: { name: here.name, ref: { kind: "folder", id: folderId } }, ideas: ["What's in here?", "Tidy up this folder", "Find a file about…"] } : null);
   const writable = data?.writable ?? false;
 
   // Surface storage pressure: a warning chip once the user is ≥80% of a
@@ -502,7 +505,7 @@ export function FilesPage({
   // F2 → rename the single selected item in place.
   const [renameKey, setRenameKey] = useState<string | null>(null);
 
-  // "Ask about this / these": a chat with the selected files — a folder
+  // "Ask about this / these": the Ask panel with the selected files — a folder
   // contributes the files directly inside it.
   const handleAsk = useCallback(async () => {
     const files = (data?.files ?? []).filter((f) => selFiles.has(f.id));
@@ -518,8 +521,8 @@ export function FilesPage({
       toast.info("There are no files to ask about in that selection.");
       return;
     }
-    askAboutFiles(files, navigate);
-  }, [data, selFiles, selFolders, scope, navigate]);
+    askAboutFiles(files);
+  }, [data, selFiles, selFolders, scope]);
 
   const handleBulkTrash = useCallback(async () => {
     const count = selFiles.size + selFolders.size;
