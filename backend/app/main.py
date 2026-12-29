@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import logging
 import traceback
 from contextlib import asynccontextmanager
@@ -167,6 +168,11 @@ async def lifespan(_: FastAPI):
     except Exception:  # noqa: BLE001 — a fresh database, a missing table…
         logger.exception("Stored-secret check didn't run")
     try:
+        # What starting up made (over a million objects: the code, its tables, the
+        # food list) stays for good. Python's full clean-up walked through all of
+        # it now and then, and every request waited half a second.
+        gc.collect()
+        gc.freeze()
         yield
     finally:
         logger.info("Promptly backend shutting down")

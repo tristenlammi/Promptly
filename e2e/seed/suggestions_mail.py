@@ -34,7 +34,7 @@ async def main() -> None:
             return
         account = MailAccount(
             user_id=user.id, email=EMAIL, display_name="Alex", imap_host="mail.invalid", imap_port=993, imap_security="ssl", smtp_host="mail.invalid",
-            smtp_port=465, smtp_security="ssl", username=EMAIL, secret_encrypted=encrypt_secret("not-a-real-password"), status="ok", notify=False,
+            smtp_port=465, smtp_security="ssl", username=EMAIL, secret_encrypted=encrypt_secret("not-a-real-password"), status="ok", notify_about="people",
         )
         db.add(account)
         await db.flush()

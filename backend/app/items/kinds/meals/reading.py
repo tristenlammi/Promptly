@@ -15,6 +15,7 @@ import re
 from datetime import timedelta
 from typing import Any
 
+from app.items.parts import since
 from app.items.spec import ItemContext
 
 from . import actions as A
@@ -240,8 +241,7 @@ def _again(data: dict, ctx: ItemContext, words: str, p: Piece) -> dict | None:
     """Exactly this was in the diary before, and they gave it a number then."""
     if p.unit or p.into or p.size_word:
         return None
-    since = (ctx.today - timedelta(days=60)).isoformat()
-    for d in sorted((d for d in data["days"] if since <= d <= ctx.today.isoformat()), reverse=True):
+    for d in reversed(since(data["days"], (ctx.today - timedelta(days=60)).isoformat(), ctx.today.isoformat())):
         for e in reversed(data["days"][d]["entries"]):
             if e.get("meal_id") or e.get("food_ref") or match.plain(e["name"]) != words or not e["n"].get("kcal"):
                 continue

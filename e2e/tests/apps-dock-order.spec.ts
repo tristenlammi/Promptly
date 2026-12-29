@@ -16,7 +16,10 @@ const dockOrder = (page: Page) =>
 test("the dock's apps can be put in order from Edit", async ({ alice: page }) => {
   const headers = { Authorization: await bearer(page) };
   const me = (await (await page.request.get("/api/auth/me", { headers })).json()) as { settings?: { nav_apps?: string[] } };
+  // Tasks and the other apps kept in a file come a moment after the rest.
+  const loaded = page.waitForResponse((r) => r.url().endsWith("/api/items/launcher") && r.ok());
   await page.goto("/apps");
+  await loaded;
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit" }).click();
   // Start from an empty dock: a run that stopped part way (this one
@@ -55,7 +58,7 @@ test("the dock's apps can be put in order from Edit", async ({ alice: page }) =>
     await expect.poll(() => dockOrder(page)).toEqual(["Maps", "Calendar", "Rooms"]);
 
     // Using the list doesn't close Edit, and the order is saved.
-    await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible();
     await page.waitForTimeout(500);
     await page.reload();
     await expect.poll(() => dockOrder(page)).toEqual(["Maps", "Calendar", "Rooms"]);

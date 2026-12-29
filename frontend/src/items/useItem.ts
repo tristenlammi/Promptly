@@ -6,7 +6,9 @@ import { useAuthStore } from "@/store/authStore";
 
 import { itemsApi, type ItemDoc } from "./api";
 import { applyKept, applyPatch, changes, diff, draftOf, type KeptOp } from "./jsonpatch";
+import { heldOf, landed, merge, missing, open as opening, type Answer, type Got, type Held, type Older } from "./months";
 import { offlineStore } from "./offlineStore";
+import { uid } from "./ui/format";
 
 /**
  * The live handle on an item file every item view works through.
@@ -27,6 +29,10 @@ import { offlineStore } from "./offlineStore";
  * IndexedDB, written at once) and survive the app being closed; the last confirmed state is
  * cached so the item opens with no connection. Saving resumes when the
  * connection comes back.
+ *
+ * A page's changes go one after the other: a save waits for an action that is
+ * running and the other way round, and a save that got no answer is sent again
+ * under its own name, so it's never done twice.
  */
 
 export type SaveStatus = "saved" | "saving" | "offline" | "error" | "readonly";
@@ -53,7 +59,17 @@ export interface ItemHandle<T> {
   undo: () => void;
   canUndo: boolean;
   /** Take a newer server state (the AI panel calls this when it's done). */
-  accept: (data: T, revision: number) => void;
+  accept: (answer: Answer<T>) => void;
+  /** Ask the server for something else that changes this file and answers with
+   *  it: what is waiting is saved first, and the new state is taken. */
+  send: <R extends Answer<T>>(ask: () => Promise<R>) => Promise<R>;
+  /** A long diary (``data.days``) comes with its last months. Whether this
+   *  day's month is here; ``open`` fetches months ("2024-03"), or all. */
+  has: (day: string) => boolean;
+  open: (months?: string[]) => Promise<void>;
+  /** The months that are kept apart, here or not: what is counted over all of
+   *  the diary, the server counts for these. */
+  apart: Older;
   /** Re-read from the server now. */
   refresh: () => Promise<void>;
 }
@@ -64,14 +80,39 @@ const UNDO_DEPTH = 30;
 const OUTBOX_DELAY_MS = 250;
 const CACHE_DELAY_MS = 1500;
 
+/** ``data`` with these changes, as far as they still fit it. */
+function applied<T>(data: T, mutators: ((d: T) => void)[]): T {
+  if (!mutators.length) return data;
+  const { draft, done } = draftOf(data);
+  for (const m of mutators) {
+    try {
+      m(draft);
+    } catch (e) {
+      console.warn("item change no longer applies", e);
+    }
+  }
+  return done();
+}
+
 export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
   const fileId = doc.file_id;
   const canEdit = doc.access === "edit";
   const userId = useAuthStore((s) => s.user?.id) ?? "anon";
   // What the server has confirmed, and the changes made on top of it.
-  const confirmed = useRef<{ data: T; revision: number }>({ data: doc.data, revision: doc.revision });
+  const start = useRef<Held<T>>(undefined as unknown as Held<T>);
+  start.current ??= heldOf(doc);
+  const confirmed = useRef<Held<T>>(start.current);
   const pending = useRef<((d: T) => void)[]>([]);
   const inFlight = useRef(false);
+  const acting = useRef(0);
+  // A save on its way, until the server says what became of it.
+  const sent = useRef<{ id: string; batch: ((d: T) => void)[] } | null>(null);
+  const nextId = useRef("");
+  nextId.current ||= uid("s_");
+  /** The save that is on its way, or the one that goes next. */
+  const saving = useCallback(() => sent.current ?? { id: nextId.current, batch: isolate.current ? pending.current.slice(0, 1) : pending.current.slice() }, []);
+  // A newer state that came while a save was on its way.
+  const later = useRef<Answer<T> | null>(null);
   const timer = useRef<number | null>(null);
   const retry = useRef(0);
   // After a refused save: send one change at a time, so only the bad one is lost.
@@ -79,9 +120,9 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
   const history = useRef<KeptOp[][]>([]);
   const outboxTimer = useRef<number | null>(null);
   const cacheTimer = useRef<number | null>(null);
-  const [view, setViewState] = useState<{ data: T; revision: number }>({ data: doc.data, revision: doc.revision });
+  const [view, setViewState] = useState<Held<T>>(start.current);
   const viewRef = useRef(view);
-  const setView = useCallback((v: { data: T; revision: number }) => {
+  const setView = useCallback((v: Held<T>) => {
     viewRef.current = v;
     setViewState(v);
   }, []);
@@ -112,11 +153,17 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
           void offlineStore.clearOutbox(userId, fileId);
           return;
         }
-        const ops = changes(confirmed.current.data, viewRef.current.data);
-        if (ops.length) {
+        const { id, batch } = saving();
+        const all = batch.length === pending.current.length;
+        const mid = all ? viewRef.current.data : applied(confirmed.current.data, batch);
+        const ops = changes(confirmed.current.data, mid);
+        const more = all ? [] : changes(mid, viewRef.current.data);
+        if (ops.length || more.length) {
           void offlineStore.putOutbox(userId, fileId, {
             base_revision: confirmed.current.revision,
             ops,
+            save_id: id,
+            ...(more.length ? { more } : {}),
             at: new Date().toISOString(),
           });
         }
@@ -126,78 +173,134 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
       if (now || Date.now() - boxWritten.current > OUTBOX_DELAY_MS) write();
       else outboxTimer.current = window.setTimeout(write, OUTBOX_DELAY_MS);
     },
-    [canEdit, fileId, userId],
+    [canEdit, fileId, saving, userId],
   );
 
   const cacheConfirmed = useCallback(() => {
     if (cacheTimer.current) window.clearTimeout(cacheTimer.current);
     cacheTimer.current = window.setTimeout(() => {
-      void offlineStore.putDoc(userId, { ...doc, data: confirmed.current.data, revision: confirmed.current.revision });
+      void offlineStore.putDoc(userId, { ...doc, data: confirmed.current.data, revision: confirmed.current.revision, older: { ...confirmed.current.closed, ...confirmed.current.opened }, opened: confirmed.current.opened });
     }, CACHE_DELAY_MS);
   }, [doc, userId]);
 
   const recompute = useCallback(() => {
-    let d = confirmed.current.data;
-    if (pending.current.length) {
-      const { draft, done } = draftOf(d);
-      for (const m of pending.current) {
-        try {
-          m(draft);
-        } catch (e) {
-          console.warn("item change no longer applies", e);
-        }
-      }
-      d = done();
-    }
-    setView({ data: d, revision: confirmed.current.revision });
+    setView({ ...confirmed.current, data: applied(confirmed.current.data, pending.current) });
   }, [setView]);
 
-  const flush = useCallback(async (): Promise<void> => {
-    if (inFlight.current || !pending.current.length || !canEdit) return;
+  /** Make ``a`` the confirmed state, if it's newer (``own``: whatever it is).
+   *  Months that are here and have changed are fetched first. */
+  const adopt = useCallback(
+    (a: Answer<T>, own = false): Promise<void> | undefined => {
+      if (inFlight.current && !own) {
+        if (a.revision > (later.current?.revision ?? 0)) later.current = a;
+        return undefined;
+      }
+      const go = (got: Got): Promise<void> | undefined => {
+        if (!own && a.revision <= confirmed.current.revision) return undefined;
+        const next = merge(confirmed.current, a, got);
+        if (!Array.isArray(next)) {
+          confirmed.current = next;
+          recompute();
+          cacheConfirmed();
+          return undefined;
+        }
+        return itemsApi.older(fileId, next).then(async (x) => {
+          const same = next.every((m) => x.months[m]?.id === a.older![m][0]);
+          if (inFlight.current && !own) return adopt(a);
+          return same ? go({ ...got, ...x.months }) : adopt(await itemsApi.get<T>(fileId), own);
+        });
+      };
+      return go({});
+    },
+    [cacheConfirmed, fileId, recompute],
+  );
+
+  const open = useCallback(
+    async (months?: string[]) => {
+      const want = () => Object.keys(confirmed.current.closed).filter((m) => !months || months.includes(m));
+      for (let n = 0; want().length; n++) {
+        if (n > 2) throw new Error("That day couldn't be opened.");
+        // Not the ones that were here a moment ago: they changed since.
+        if (n) await adopt(await itemsApi.get<T>(fileId));
+        const got = await itemsApi.older(fileId, months ? want() : []);
+        const next = opening(confirmed.current, got.months);
+        if (next === confirmed.current) continue;
+        confirmed.current = next;
+        recompute();
+        cacheConfirmed();
+      }
+    },
+    [adopt, cacheConfirmed, fileId, recompute],
+  );
+
+  /** ``leaving``: the page goes, so not even an action is waited for. */
+  const flush = useCallback(async (leaving = false): Promise<void> => {
+    if (inFlight.current || !pending.current.length || !canEdit || (acting.current && !leaving)) return;
     inFlight.current = true;
     setStatus("saving");
-    const batch = isolate.current ? pending.current.slice(0, 1) : pending.current.slice();
-    const { draft, done } = draftOf(confirmed.current.data);
-    for (const m of batch) {
-      try {
-        m(draft);
-      } catch {
-        /* dropped: didn't apply to the newer state */
-      }
+    if (!sent.current) {
+      sent.current = saving();
+      nextId.current = uid("s_");
     }
-    const next = done();
+    const { id, batch } = sent.current;
+    const made = () => {
+      const base = confirmed.current;
+      const next = applied(base.data, batch);
+      const ops = diff(base.data, next);
+      return { base, next, ops, small: ops.length <= 2000 && JSON.stringify(ops).length <= 256_000 };
+    };
+    const drop = () => (pending.current = pending.current.filter((m) => !batch.includes(m)));
+    const whole = async (next: T, revision: number) => {
+      const res = await itemsApi.save<T>(fileId, next, revision, id);
+      confirmed.current = heldOf(res);
+    };
     try {
       // Send only what changed (a few fields, not a multi-MB file); the
       // whole file only when the change is most of it anyway.
-      const ops = diff(confirmed.current.data, next);
+      let { base, next, ops, small } = made();
+      if (!small && Object.keys(base.closed).length) {
+        await open();
+        ({ base, next, ops, small } = made());
+      }
       if (!ops.length) {
         // Nothing actually changed — no save needed.
-      } else if (ops.length <= 2000 && JSON.stringify(ops).length <= 256_000) {
+      } else if (small) {
         try {
-          const res = await itemsApi.savePatch(fileId, ops, confirmed.current.revision);
-          confirmed.current = { data: res.fix.length ? applyPatch(next, res.fix) : next, revision: res.revision };
+          const res = await itemsApi.savePatch<T>(fileId, ops, base.revision, id);
+          if (res.had) {
+            drop();
+            await adopt(res, true);
+          } else confirmed.current = landed(base, confirmed.current, res.fix.length ? applyPatch(next, res.fix) : next, res.revision, res.older);
         } catch (e) {
           // A server that doesn't take patches (an older version mid-update)
           // answers 422 — send the whole file instead of losing the change.
-          if (!(axios.isAxiosError(e) && e.response?.status === 422)) throw e;
-          const res = await itemsApi.save<T>(fileId, next, confirmed.current.revision);
-          confirmed.current = { data: res.data, revision: res.revision };
+          if (!(axios.isAxiosError(e) && e.response?.status === 422) || Object.keys(base.closed).length) throw e;
+          await whole(next, base.revision);
         }
-      } else {
-        const res = await itemsApi.save<T>(fileId, next, confirmed.current.revision);
-        confirmed.current = { data: res.data, revision: res.revision };
-      }
-      pending.current = pending.current.slice(batch.length);
+      } else await whole(next, base.revision);
+      sent.current = null;
+      drop();
       if (!pending.current.length) isolate.current = false;
       retry.current = 0;
       setConnected(true);
       cacheConfirmed();
       if (ops.length && !pending.current.length) tellToday();
       if (alive.current) setStatus(pending.current.length ? "saving" : "saved");
-    } catch (e) {
+    } catch (err) {
+      let e: unknown = err;
+      // An answer of any kind, so it isn't on its way any more.
+      if (axios.isAxiosError(e) && e.response && e.response.status < 500 && e.response.status !== 408) sent.current = null;
+      let taken = false;
       if (axios.isAxiosError(e) && e.response?.status === 409 && e.response.data?.data) {
         // Changed elsewhere: take theirs, replay ours on top, save again.
-        confirmed.current = { data: e.response.data.data as T, revision: e.response.data.revision };
+        try {
+          await adopt(e.response.data as Answer<T>, true);
+          taken = true;
+        } catch (gone) {
+          e = gone; // a month of it couldn't be fetched: again in a moment
+        }
+      }
+      if (taken) {
         retry.current = 0;
       } else if (axios.isAxiosError(e) && e.response && e.response.status < 500 && e.response.status !== 408) {
         if (batch.length > 1) {
@@ -205,7 +308,7 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
           isolate.current = true;
           retry.current = 0;
         } else {
-          pending.current = pending.current.slice(batch.length);
+          drop();
           if (!pending.current.length) isolate.current = false;
           if (alive.current) setStatus("error");
           const detail = e.response.data?.detail;
@@ -225,12 +328,15 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
       // Saved everything: clear the device copy at once (a delay could let a
       // closed app replay a change that already landed).
       persistOutbox(!pending.current.length);
+      const newer = later.current;
+      later.current = null;
+      if (newer) void adopt(newer)?.catch(() => undefined);
     }
     if (pending.current.length && alive.current) {
       const wait = retry.current ? Math.min(30_000, 1000 * 2 ** retry.current) : 0;
       timer.current = window.setTimeout(() => void flush(), wait);
     }
-  }, [cacheConfirmed, canEdit, fileId, persistOutbox, recompute, setStatus, tellToday]);
+  }, [adopt, cacheConfirmed, canEdit, fileId, open, persistOutbox, recompute, saving, setStatus, tellToday]);
 
   const schedule = useCallback(() => {
     if (timer.current) window.clearTimeout(timer.current);
@@ -245,13 +351,29 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
       recompute();
       // Undo = the inverse of just this change (not a snapshot of the file).
       const inverse = changes(viewRef.current.data, before);
+      const away = missing(confirmed.current, inverse);
+      if (away.length) {
+        // A day that isn't here: fetched first, or the change would be made to an empty one.
+        pending.current = pending.current.filter((m) => m !== mutator);
+        recompute();
+        void open(away).then(
+          () => again.current(mutator),
+          async () => {
+            const { toast } = await import("@/store/toastStore");
+            toast.error("No connection, so that day can't be opened now.");
+          },
+        );
+        return;
+      }
       if (inverse.length) history.current = [...history.current.slice(-(UNDO_DEPTH - 1)), inverse];
       setStatus("saving");
       persistOutbox();
       schedule();
     },
-    [canEdit, persistOutbox, recompute, schedule, setStatus],
+    [canEdit, open, persistOutbox, recompute, schedule, setStatus],
   );
+  const again = useRef(update);
+  again.current = update;
 
   const saveNow = useCallback(() => {
     if (timer.current) window.clearTimeout(timer.current);
@@ -270,43 +392,49 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
   const refresh = useCallback(async () => {
     try {
       const fresh = await itemsApi.get<T>(fileId);
-      if (fresh.revision !== confirmed.current.revision) {
-        confirmed.current = { data: fresh.data, revision: fresh.revision };
-        recompute();
-        cacheConfirmed();
-      }
+      await adopt(fresh);
     } catch {
       /* offline: keep what's on screen */
     }
-  }, [cacheConfirmed, fileId, recompute]);
+  }, [adopt, fileId]);
 
   const accept = useCallback(
-    (data: T, revision: number) => {
-      if (revision <= confirmed.current.revision) return;
-      confirmed.current = { data, revision };
-      recompute();
-      cacheConfirmed();
+    (a: Answer<T>) => {
+      // Without a month of it, the next look at the server brings it.
+      void adopt(a)?.catch(() => undefined);
     },
-    [cacheConfirmed, recompute],
+    [adopt],
+  );
+
+  const send = useCallback(
+    async <R extends Answer<T>>(ask: () => Promise<R>) => {
+      // Our own pending edits land first, so the action sees them.
+      if (timer.current) window.clearTimeout(timer.current);
+      while (pending.current.length || inFlight.current || acting.current) {
+        if (!inFlight.current && !acting.current) await flush();
+        else await new Promise((r) => setTimeout(r, 60));
+        if (statusRef.current === "offline") break;
+      }
+      acting.current += 1;
+      try {
+        const res = await ask();
+        await adopt(res)?.catch(() => undefined);
+        tellToday();
+        return res;
+      } finally {
+        acting.current -= 1;
+        if (pending.current.length) schedule();
+      }
+    },
+    [adopt, flush, schedule, tellToday],
   );
 
   const runAction = useCallback(
     async <R,>(name: string, args: Record<string, unknown> = {}) => {
-      // Our own pending edits land first, so the action sees them.
-      if (timer.current) window.clearTimeout(timer.current);
-      while (pending.current.length || inFlight.current) {
-        if (!inFlight.current) await flush();
-        else await new Promise((r) => setTimeout(r, 60));
-        if (statusRef.current === "offline") break;
-      }
-      const res = await itemsApi.action<T>(fileId, name, args);
-      confirmed.current = { data: res.data, revision: res.revision };
-      recompute();
-      cacheConfirmed();
-      tellToday();
+      const res = await send(() => itemsApi.action<T>(fileId, name, args));
       return { summary: res.summary, result: res.result as R };
     },
-    [cacheConfirmed, fileId, flush, recompute, tellToday],
+    [fileId, send],
   );
 
   // Unsaved changes from an earlier visit (the app was closed offline):
@@ -315,15 +443,28 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
     if (!canEdit) return;
     let live = true;
     void offlineStore.getOutbox(userId, fileId).then((box) => {
-      boxRead.current = true;
-      const ops = box?.ops;
-      if (ops?.length) pending.current.unshift((d) => applyKept(d, ops));
-      if (!live) return;
-      if (ops?.length) {
-        recompute();
-        schedule();
-      }
-      if (pending.current.length) persistOutbox(true);
+      const ops = [...(box?.ops ?? []), ...(box?.more ?? [])];
+      const replay = () => {
+        boxRead.current = true;
+        const left = [box?.ops, box?.more].filter((x) => x?.length).map((x) => (d: T) => applyKept(d, x as KeptOp[]));
+        pending.current.unshift(...left);
+        // It may have landed just as the app was closed: the server knows it by its name.
+        if (box?.save_id && box.ops.length && !sent.current) sent.current = { id: box.save_id, batch: left.slice(0, 1) };
+        if (!live) return;
+        if (ops.length) {
+          recompute();
+          schedule();
+        }
+        if (pending.current.length) persistOutbox(true);
+      };
+      // About a day in a month that isn't here: that first. Until then it
+      // stays where it is, on the device.
+      const get = (): void => {
+        const away = live && ops.length ? missing(confirmed.current, ops) : [];
+        if (away.length) void open(away).then(replay, () => window.setTimeout(get, POLL_MS));
+        else replay();
+      };
+      get();
     });
     cacheConfirmed();
     return () => {
@@ -365,7 +506,7 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
     const beforeUnload = (e: BeforeUnloadEvent) => {
       if (pending.current.length) {
         persistOutbox(true);
-        void flush();
+        void flush(true);
         e.preventDefault();
       }
     };
@@ -382,7 +523,7 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
       // Leaving the page: keep what's pending on the device, and send it.
       if (pending.current.length) {
         persistOutbox(true);
-        void flush();
+        void flush(true);
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -403,7 +544,11 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
       canUndo: history.current.length > 0,
       accept,
       refresh,
+      send,
+      has: (day: string) => !(day.slice(0, 7) in view.closed),
+      open,
+      apart: { ...view.closed, ...view.opened },
     }),
-    [fileId, view, canEdit, status, connected, update, saveNow, runAction, undo, accept, refresh],
+    [fileId, view, canEdit, status, connected, update, saveNow, runAction, undo, accept, refresh, send, open],
   );
 }

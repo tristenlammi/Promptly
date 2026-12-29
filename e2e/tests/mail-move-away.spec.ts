@@ -16,6 +16,13 @@ const press = (page: Page, name: string) => reader(page).getByRole("button", { n
 
 test("going straight to Trash after deleting finds it there", async ({ alice: page }) => {
   const state = await mailbox(page);
+  // Trash's first answer is slow, and from before the delete.
+  let asked = 0;
+  await page.route(/\/api\/mail\/threads\?.*role=trash/, async (r) => {
+    if (asked++ > 0) return r.fallback();
+    await new Promise((done) => setTimeout(done, 700));
+    await r.fulfill({ json: { threads: [], next: null } }).catch(() => undefined);
+  });
   await press(page, "Delete");
   await expect(notice(page, "Deleted")).toBeVisible();
   expect(state.acted).toEqual([]);

@@ -25,7 +25,7 @@ import { ask as askPanel, onAskChanged, useAsk } from "@/components/ask/state";
 import { ErrorState } from "@/components/shared/Callout";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { shortName } from "@/components/frame/dockParts";
-import { useInFrame } from "@/components/frame/dockState";
+import { useInFrame, useIsApp } from "@/components/frame/dockState";
 import { Button } from "@/components/shared/Button";
 import { Dialog } from "@/components/shared/Dialog";
 import { Field, TextInput } from "@/components/shared/Field";
@@ -109,6 +109,7 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const item = useItem<any>(doc);
+  useIsApp(doc.kind);
   const spec = doc.spec;
   const tabs = module?.tabs ?? [];
   const tabParam = params.get("tab");
@@ -385,7 +386,7 @@ function FileBanners({ doc, item, filled }: { doc: ItemDoc<any>; item: ItemHandl
     setBusy(true);
     try {
       const res = await itemsApi.archive(doc.file_id, before);
-      item.accept(res.data, res.revision);
+      item.accept(res);
       setSize(res.size_bytes);
       setOpen(false);
       toast.success("The older things are in a file next to this one.");
