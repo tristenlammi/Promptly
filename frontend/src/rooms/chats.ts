@@ -1,0 +1,227 @@
+/**
+ * The one list: everybody and every group you talk with, as the page draws
+ * them. Worked out from the bootstrap (which knows rooms, groups and people
+ * apart); pure, so the unit tests run it without a browser.
+ */
+import { groupLineOf, type Bootstrap, type Message, type MessageWhat, type Room, type RoomPreview, type RoomUser, type Space } from "@/api/rooms";
+
+import { dmTitle, effectiveNotify, shortName } from "./cache";
+import { plainSnippet } from "./format";
+
+export interface Chat {
+  /** The room that opens: a conversation, or a group's own chat. */
+  id: string;
+  room: Room;
+  group: Space | null;
+  /** A group's topics, in their order (the chat itself isn't one). */
+  topics: Room[];
+  title: string;
+  /** New messages you want to hear about, and those in what you've muted. */
+  unread: number;
+  quiet: number;
+  muted: boolean;
+  pinned: boolean;
+  /** When something was last said, anywhere in it. */
+  at: string | null;
+  /** Where the latest thing was said (a topic, maybe). */
+  last: Room | null;
+}
+
+export function mainRoom(group: Space): Room | undefined {
+  return group.rooms.find((r) => r.id === group.main_room_id) ?? group.rooms.find((r) => r.kind !== "voice");
+}
+
+export function topicsOf(group: Space): Room[] {
+  const main = mainRoom(group);
+  return group.rooms.filter((r) => r.id !== main?.id && r.kind !== "voice");
+}
+
+function countOf(room: Room, group: Space | null): { loud: number; quiet: number } {
+  const level = effectiveNotify(room, group);
+  if (level === "all") return { loud: room.unread, quiet: 0 };
+  if (level === "mentions") return { loud: group ? room.mentions : room.unread, quiet: Math.max(0, group ? room.unread - room.mentions : 0) };
+  return { loud: 0, quiet: room.unread };
+}
+
+function later(a: Room | null, b: Room): Room {
+  if (!a?.last_message_at) return b;
+  return b.last_message_at && b.last_message_at > a.last_message_at ? b : a;
+}
+
+export function groupChat(group: Space): Chat | null {
+  const room = mainRoom(group);
+  if (!room) return null;
+  const topics = topicsOf(group);
+  let unread = 0;
+  let quiet = 0;
+  let last: Room = room;
+  for (const r of [room, ...topics]) {
+    const n = countOf(r, group);
+    unread += n.loud;
+    quiet += n.quiet;
+    last = later(last, r);
+  }
+  return { id: room.id, room, group, topics, title: group.name, unread, quiet, muted: effectiveNotify(room, group) === "none", pinned: !!room.pinned_at, at: last.last_message_at, last };
+}
+
+export function dmChat(b: Bootstrap, room: Room): Chat {
+  const n = countOf(room, null);
+  return { id: room.id, room, group: null, topics: [], title: dmTitle(b, room), unread: n.loud, quiet: n.quiet, muted: effectiveNotify(room, null) === "none", pinned: !!room.pinned_at, at: room.last_message_at, last: room };
+}
+
+/** Every chat of yours, newest first. */
+export function allChats(b: Bootstrap | undefined): Chat[] {
+  if (!b) return [];
+  const out = [...b.spaces.map(groupChat).filter((c): c is Chat => !!c), ...b.dms.map((r) => dmChat(b, r))];
+  return out.sort((x, y) => (y.at ?? "").localeCompare(x.at ?? "") || x.title.localeCompare(y.title));
+}
+
+/** What stands in the list: the ones kept at the top (in the order they were
+ *  put there), then the rest. Left out: hidden ones, and conversations nobody
+ *  has said anything in, unless it's the one that's open. */
+export function chatList(b: Bootstrap | undefined, openId?: string | null): { pinned: Chat[]; rest: Chat[] } {
+  const all = allChats(b).filter((c) => c.id === openId || c.topics.some((t) => t.id === openId) || (!c.room.hidden && (c.group || c.room.last_seq > 0)));
+  return {
+    pinned: all.filter((c) => c.pinned).sort((x, y) => (x.room.pinned_at ?? "").localeCompare(y.room.pinned_at ?? "")),
+    rest: all.filter((c) => !c.pinned),
+  };
+}
+
+export function chatOf(b: Bootstrap | undefined, roomId: string | null | undefined): Chat | null {
+  if (!b || !roomId) return null;
+  const group = b.spaces.find((s) => s.rooms.some((r) => r.id === roomId));
+  if (group) return groupChat(group);
+  const dm = b.dms.find((r) => r.id === roomId);
+  return dm ? dmChat(b, dm) : null;
+}
+
+/** The people in a chat besides you, in the order they joined. */
+export function othersIn(b: Bootstrap | undefined, chat: Chat | null): string[] {
+  const ids = chat?.group ? chat.group.member_ids : chat?.room.members ?? [];
+  return ids.filter((id) => id !== b?.me.id);
+}
+
+export function isManager(chat: Chat | null): boolean {
+  return chat?.group?.role === "owner" || chat?.group?.role === "admin";
+}
+
+// ---- words ----------------------------------------------------------------
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? `A ${one}` : `${n} ${many}`);
+
+/** "A photo", "3 photos", "Voice message": a message that isn't just words. */
+export function whatWords(w: MessageWhat): string {
+  switch (w.type) {
+    case "photo":
+      return plural(w.count, "photo", "photos");
+    case "video":
+      return plural(w.count, "video", "videos");
+    case "media":
+      return `${w.count} photos and videos`;
+    case "file":
+      return plural(w.count, "file", "files");
+    case "voice":
+      return "Voice message";
+    case "poll":
+      return "A poll";
+    case "plan":
+      return "A plan";
+    case "place":
+      return "A place";
+    case "live":
+      return "Sharing where they are";
+    case "gif":
+      return "A GIF";
+    case "share":
+      return "Something shared";
+    case "call":
+      return "Call";
+  }
+}
+
+/** What a loaded message is besides its words: the page's own copy of the
+ *  server's ``core.what_is``. */
+export function whatOf(m: Pick<Message, "meta" | "attachments">): MessageWhat | null {
+  const meta = m.meta ?? {};
+  for (const [key, type] of [["poll", "poll"], ["voice", "voice"], ["place", "place"], ["live", "live"], ["gif", "gif"], ["event_id", "plan"], ["share", "share"], ["call", "call"]] as const) if (meta[key]) return { type, count: 1 };
+  const files = m.attachments ?? [];
+  if (!files.length) return null;
+  const photos = files.filter((a) => a.mime.startsWith("image/")).length;
+  const videos = files.filter((a) => a.mime.startsWith("video/")).length;
+  const type = photos === files.length ? "photo" : videos === files.length ? "video" : photos + videos === files.length ? "media" : "file";
+  return { type, count: files.length, thumb_url: files.find((a) => a.thumb_url)?.thumb_url ?? null };
+}
+
+/** The words of a quote or a preview, without who said them. */
+export function saidWords(m: { body: string; deleted?: boolean; what?: MessageWhat | null }, mine = false, max = 140): string {
+  if (m.deleted) return "Message taken back";
+  const w = m.what;
+  if (w?.type === "live") return mine ? "Sharing where you are" : "Sharing where they are";
+  const words = plainSnippet(m.body, max);
+  if (w && (w.type === "poll" || w.type === "plan" || w.type === "share" || w.type === "place" || w.type === "call")) return words || whatWords(w);
+  return words || (w ? whatWords(w) : "");
+}
+
+/** "Ann added Bob and you", with the names you use. */
+export function groupLineWords(b: Bootstrap | undefined, m: { body: string; meta?: Record<string, unknown> | null }): string {
+  const line = groupLineOf(m);
+  if (!line) return m.body;
+  const me = b?.me.id;
+  const by = line.by === me ? "You" : shortName(b?.users, line.by);
+  const who = nameList(line.people.map((id) => (id === me ? "you" : shortName(b?.users, id))));
+  switch (line.act) {
+    case "started":
+      return `${by} started the group`;
+    case "added":
+      return `${by} added ${who}`;
+    case "left":
+      return `${by} left`;
+    case "removed":
+      return `${by} took ${who} out of the group`;
+    case "renamed":
+      return line.text ? `${by} named it ${line.text}` : `${by} took the name off`;
+    case "picture":
+      return `${by} changed the picture`;
+    case "topic":
+      return `${by} made the topic ${line.text}`;
+    default:
+      return m.body;
+  }
+}
+
+export function nameList(names: string[]): string {
+  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+export interface PreviewWords {
+  /** The topic it was said in, when it wasn't in the chat itself. */
+  topic: string | null;
+  /** Who said it: only in a group, or when it was you. */
+  who: string | null;
+  text: string;
+}
+
+export function previewWords(b: Bootstrap | undefined, chat: Chat): PreviewWords | null {
+  const p: RoomPreview | null | undefined = chat.last?.preview;
+  if (!p) return null;
+  const topic = chat.last && chat.last.id !== chat.id ? chat.last.name : null;
+  if (p.kind === "system") return { topic, who: null, text: p.meta?.call ? plainSnippet(p.body) : groupLineWords(b, { body: p.body, meta: p.meta }) };
+  const mine = !!p.author_id && p.author_id === b?.me.id && p.kind === "user";
+  const text = saidWords(p, mine);
+  const others = chat.group ? 2 : (chat.room.members?.length ?? 2) - 1;
+  const who = p.kind === "promptly" ? "Promptly" : mine ? "You" : others > 1 ? shortName(b?.users, p.author_id) : null;
+  return { topic, who: p.what?.type === "live" ? (mine ? null : who) : who, text };
+}
+
+/** Names a picker or a header shows for a chat's people: "Dad, Ann, Milo". */
+export function peopleWords(b: Bootstrap | undefined, chat: Chat): string {
+  const others = othersIn(b, chat).map((id) => shortName(b?.users, id));
+  if (!others.length) return "Just you";
+  return others.join(", ");
+}
+
+/** Does what somebody typed find this person, by any name they have for you? */
+export function personMatches(u: RoomUser, words: string[]): boolean {
+  const hay = `${u.name ?? ""} ${u.short ?? ""} ${u.username}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
+}

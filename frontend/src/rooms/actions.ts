@@ -1,12 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { roomsApi, type Attachment, type LibraryGif, type Message, type RemindWhen, type SharedPlace, type VoiceSend } from "@/api/rooms";
+import { roomsApi, type Attachment, type LibraryGif, type Message, type PollDraft, type RemindWhen, type RoomPreview, type SharedPlace, type VoiceSend } from "@/api/rooms";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
 import { patchRoom } from "./cache";
+import { whatOf } from "./chats";
 import { newClientId } from "./format";
-import { useRoomsStore, type PendingMessage } from "./store";
+import { useRoomsStore, type LocalFile, type PendingMessage } from "./store";
 
 export function toggleReaction(m: Message, emoji: string, meId: string) {
   const store = useRoomsStore.getState();
@@ -33,17 +34,17 @@ export async function togglePin(m: Message) {
   try {
     const updated = await roomsApi.editMessage(m.id, { pinned: !m.pinned });
     if (updated) store.upsertMessage(updated);
-    toast.success(m.pinned ? "Unpinned" : "Pinned to this room");
+    toast.success(m.pinned ? "No longer kept" : "Kept for everyone here");
   } catch (err) {
     store.patchMessage(m.room_id, m.id, (cur) => ({ ...cur, pinned: m.pinned }));
-    toast.error(apiErrorMessage(err, "Couldn't pin that message."));
+    toast.error(apiErrorMessage(err, "Couldn't keep that message."));
   }
 }
 
 /** How long "Undo" stays on offer after a delete. */
 const UNDO_MS = 10_000;
 
-/** Delete now, for everyone, with a few seconds to change your mind: Undo
+/** Take it back now, for everyone, with a few seconds to change your mind: Undo
  *  asks the server to put the message back exactly as it was. */
 export function deleteMessage(m: Message) {
   if (m.deleted) return;
@@ -51,7 +52,7 @@ export function deleteMessage(m: Message) {
   store.patchMessage(m.room_id, m.id, (cur) => ({ ...cur, deleted: true, body: "", attachments: [], reactions: [] }));
   roomsApi.deleteMessage(m.id).then(
     () => {
-      toast.success("Message deleted", {
+      toast.success("Taken back", {
         duration: UNDO_MS,
         action: {
           label: "Undo",
@@ -66,7 +67,7 @@ export function deleteMessage(m: Message) {
     },
     (err) => {
       store.patchMessage(m.room_id, m.id, () => m);
-      toast.error(apiErrorMessage(err, "Couldn't delete that message, so it's back."));
+      toast.error(apiErrorMessage(err, "Couldn't take that back."));
     },
   );
 }
@@ -104,8 +105,63 @@ export async function copyText(m: Message) {
     await navigator.clipboard.writeText(m.body);
     toast.success("Copied");
   } catch {
-    toast.error("Couldn't copy — your browser blocked the clipboard.");
+    toast.error("Your browser didn't let that be copied.");
   }
+}
+
+// ---- sending ----------------------------------------------------------------
+//
+// A message is on screen the moment it's sent. Behind that each chat has one
+// line to the server: one message at a time, so they arrive in the order they
+// were written. Without reception the whole line waits, and goes out by itself
+// (the server knows each by its client id: nothing is ever posted twice).
+
+export interface SendInput {
+  body: string;
+  reply_to_id: string | null;
+  attachments: Attachment[];
+  place?: SharedPlace | null;
+  gif?: LibraryGif | null;
+  voice?: VoiceSend | null;
+  poll?: PollDraft | null;
+  /** Pictures and files still on their way up: shown now, sent when there. */
+  uploading?: { files: LocalFile[]; ready: Promise<Attachment[]> };
+}
+
+const lines = new Map<string, { list: PendingMessage[]; busy: boolean; quiet: boolean }>();
+/** What a waiting message still has to bring along (this page only). */
+const uploads = new Map<string, Promise<Attachment[]>>();
+
+/** No answer at all, or the server is busy or restarting: it can go later.
+ *  Anything else is a no (blocked, taken out of the group, too big). */
+export function canGoLater(err: unknown): boolean {
+  const status = (err as { response?: { status?: number } } | null)?.response?.status;
+  return status === undefined ? !(err instanceof UploadRefused) : status === 408 || status === 429 || status >= 500;
+}
+
+export class UploadRefused extends Error {}
+
+const WAITS = [4_000, 10_000, 30_000, 60_000];
+let tries = 0;
+let later: ReturnType<typeof setTimeout> | null = null;
+
+/** Everything that waits, once more, oldest first in each chat. */
+export function sendWaiting(qc: QueryClient, only?: (p: PendingMessage) => boolean) {
+  const { pending } = useRoomsStore.getState();
+  for (const [roomId, list] of Object.entries(pending)) {
+    for (const p of [...list].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+      if (p.status === "failed" && !p.refused && (only?.(p) ?? true)) void sendMessage(qc, roomId, p, p, { quiet: true });
+    }
+  }
+}
+
+function tryLater(qc: QueryClient) {
+  if (later) return;
+  later = setTimeout(() => {
+    later = null;
+    tries++;
+    sendWaiting(qc);
+  }, WAITS[Math.min(tries, WAITS.length - 1)]);
 }
 
 /** Optimistic send: a pending row appears at once and is swapped for the
@@ -113,51 +169,114 @@ export async function copyText(m: Message) {
 export async function sendMessage(
   qc: QueryClient,
   roomId: string,
-  input: { body: string; reply_to_id: string | null; attachments: Attachment[]; place?: SharedPlace | null; gif?: LibraryGif | null; voice?: VoiceSend | null },
+  input: SendInput,
   retryOf?: PendingMessage,
-  /** ``quiet``: no "didn't send" toast (a resend nobody asked for just now). */
+  /** ``quiet``: no word about it when it fails (a resend nobody asked for). */
   opts?: { quiet?: boolean },
-) {
+): Promise<void> {
   const store = useRoomsStore.getState();
-  const pending: PendingMessage = retryOf
-    ? { ...retryOf, status: "sending" }
-    : {
-        client_id: newClientId(),
-        room_id: roomId,
-        body: input.body,
-        reply_to_id: input.reply_to_id,
-        attachments: input.attachments,
-        place: input.place ?? null,
-        gif: input.gif ?? null,
-        voice: input.voice ?? null,
-        status: "sending",
-        created_at: new Date().toISOString(),
-      };
-  if (retryOf) store.setPendingStatus(roomId, retryOf.client_id, "sending");
-  else store.addPending(pending);
-  try {
-    const msg = await roomsApi.send(roomId, {
-      body: pending.body,
-      reply_to_id: pending.reply_to_id,
-      attachment_ids: pending.attachments.map((a) => a.id),
-      client_id: pending.client_id,
-      ...(pending.place ? { place: pending.place } : {}),
-      ...(pending.gif ? { gif: pending.gif } : {}),
-      ...(pending.voice ? { voice: pending.voice } : {}),
-    });
-    store.removePending(roomId, pending.client_id);
-    store.upsertMessage(msg);
-    patchRoom(qc, roomId, (r) => ({
-      ...r,
-      last_seq: Math.max(r.last_seq, msg.seq),
-      last_read_seq: Math.max(r.last_read_seq, msg.seq),
-      last_message_at: msg.created_at,
-      preview: { author_id: msg.author_id, body: msg.body, kind: msg.kind },
-      unread: 0,
-      mentions: 0,
-    }));
-  } catch (err) {
-    store.setPendingStatus(roomId, pending.client_id, "failed");
-    if (!opts?.quiet) toast.error(apiErrorMessage(err, "Your message didn't send. Tap it to retry."));
+  const line = lines.get(roomId) ?? { list: [], busy: false, quiet: true };
+  lines.set(roomId, line);
+  if (retryOf) {
+    if (line.list.some((p) => p.client_id === retryOf.client_id)) return;
+    store.setPendingStatus(roomId, retryOf.client_id, "sending");
+    line.list.push({ ...retryOf, status: "sending" });
+  } else {
+    const pending: PendingMessage = {
+      client_id: newClientId(),
+      room_id: roomId,
+      body: input.body,
+      reply_to_id: input.reply_to_id,
+      attachments: input.attachments,
+      place: input.place ?? null,
+      gif: input.gif ?? null,
+      voice: input.voice ?? null,
+      poll: input.poll ?? null,
+      ...(input.uploading ? { files: input.uploading.files } : {}),
+      status: "sending",
+      created_at: new Date().toISOString(),
+    };
+    if (input.uploading) uploads.set(pending.client_id, input.uploading.ready);
+    store.addPending(pending);
+    line.list.push(pending);
   }
+  line.quiet = line.quiet && !!opts?.quiet;
+  if (line.busy) return;
+  line.busy = true;
+  try {
+    while (line.list.length) {
+      const p = line.list[0];
+      try {
+        await post(qc, p);
+        line.list.shift();
+        tries = 0;
+      } catch (err) {
+        if (canGoLater(err)) {
+          // What was written after it waits behind it.
+          for (const w of line.list.splice(0)) store.setPendingStatus(roomId, w.client_id, "failed");
+          tryLater(qc);
+        } else {
+          line.list.shift();
+          uploads.delete(p.client_id);
+          store.setPendingStatus(roomId, p.client_id, "failed", true);
+          if (!line.quiet) toast.error(apiErrorMessage(err, "That didn't send."));
+        }
+      }
+    }
+  } finally {
+    line.busy = false;
+    line.quiet = true;
+  }
+}
+
+async function post(qc: QueryClient, p: PendingMessage) {
+  const store = useRoomsStore.getState();
+  // Taken back while it waited.
+  if (!(store.pending[p.room_id] ?? []).some((x) => x.client_id === p.client_id)) return;
+  let attachments = p.attachments;
+  const coming = uploads.get(p.client_id);
+  if (coming) {
+    attachments = [...attachments, ...(await coming)];
+    uploads.set(p.client_id, Promise.resolve(attachments));
+  } else if (p.files?.length && !attachments.length) {
+    throw new UploadRefused("The page was closed before the file was up.");
+  }
+  const msg = await roomsApi.send(p.room_id, {
+    body: p.body,
+    reply_to_id: p.reply_to_id,
+    attachment_ids: attachments.map((a) => a.id),
+    client_id: p.client_id,
+    ...(p.place ? { place: p.place } : {}),
+    ...(p.gif ? { gif: p.gif } : {}),
+    ...(p.voice ? { voice: p.voice } : {}),
+    ...(p.poll ? { poll: p.poll } : {}),
+  });
+  uploads.delete(p.client_id);
+  store.removePending(p.room_id, p.client_id);
+  store.upsertMessage(msg);
+  noteLast(qc, msg, true);
+}
+
+/** The list's line for a chat: this was said last. ``read``: and you know it. */
+export function noteLast(qc: QueryClient, m: Message, read: boolean) {
+  patchRoom(qc, m.room_id, (r) => {
+    const fresh = m.seq >= r.last_seq;
+    return {
+      ...r,
+      last_seq: Math.max(r.last_seq, m.seq),
+      last_message_at: fresh ? m.created_at : r.last_message_at,
+      preview: fresh ? previewOf(m) : r.preview,
+      ...(read ? { last_read_seq: Math.max(r.last_read_seq, m.seq), unread: 0, mentions: 0, hidden: false } : {}),
+    };
+  });
+}
+
+export function previewOf(m: Message): RoomPreview {
+  return { seq: m.seq, author_id: m.author_id, body: m.body, kind: m.kind, deleted: m.deleted, what: whatOf(m), meta: m.meta, created_at: m.created_at };
+}
+
+/** Take back something that hasn't gone out yet. */
+export function discardPending(p: PendingMessage) {
+  uploads.delete(p.client_id);
+  useRoomsStore.getState().removePending(p.room_id, p.client_id);
 }

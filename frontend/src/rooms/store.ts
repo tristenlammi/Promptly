@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import type { Attachment, LibraryGif, Message, SharedPlace, VoiceSend } from "@/api/rooms";
+import type { Attachment, LibraryGif, Message, PollDraft, SharedPlace, VoiceSend } from "@/api/rooms";
 
 /**
  * Client state for Rooms that isn't a plain server read:
@@ -27,6 +27,15 @@ export interface RoomWindow {
   version: number;
 }
 
+/** A picture or file of yours that isn't on the server yet. */
+export interface LocalFile {
+  name: string;
+  mime: string;
+  size: number;
+  /** A picture of it on this device (``blob:``). */
+  url: string | null;
+}
+
 export interface PendingMessage {
   client_id: string;
   room_id: string;
@@ -39,7 +48,12 @@ export interface PendingMessage {
   gif?: LibraryGif | null;
   /** A voice message: its recording is already uploaded (``attachments``). */
   voice?: VoiceSend | null;
+  poll?: PollDraft | null;
+  /** Still going up; shown from this device meanwhile. */
+  files?: LocalFile[];
   status: "sending" | "failed";
+  /** The server said no: it doesn't go again by itself. */
+  refused?: boolean;
   created_at: string;
 }
 
@@ -70,7 +84,7 @@ interface RoomsState {
   dropRoom: (roomId: string) => void;
 
   addPending: (p: PendingMessage) => void;
-  setPendingStatus: (roomId: string, clientId: string, status: PendingMessage["status"]) => void;
+  setPendingStatus: (roomId: string, clientId: string, status: PendingMessage["status"], refused?: boolean) => void;
   removePending: (roomId: string, clientId: string) => void;
 
   setTyping: (roomId: string, userId: string) => void;
@@ -195,11 +209,11 @@ export const useRoomsStore = create<RoomsState>((set) => ({
 
   addPending: (p) =>
     set((s) => ({ pending: { ...s.pending, [p.room_id]: [...(s.pending[p.room_id] ?? []), p] } })),
-  setPendingStatus: (roomId, clientId, status) =>
+  setPendingStatus: (roomId, clientId, status, refused = false) =>
     set((s) => ({
       pending: {
         ...s.pending,
-        [roomId]: (s.pending[roomId] ?? []).map((p) => (p.client_id === clientId ? { ...p, status } : p)),
+        [roomId]: (s.pending[roomId] ?? []).map((p) => (p.client_id === clientId ? { ...p, status, refused } : p)),
       },
     })),
   removePending: (roomId, clientId) =>

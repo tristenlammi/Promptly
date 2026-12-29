@@ -13,17 +13,19 @@ export function updateBootstrap(qc: QueryClient, fn: (b: Bootstrap) => Bootstrap
 
 /** Change one room wherever it lives (a space's rooms or the DM list). */
 export function patchRoom(qc: QueryClient, roomId: string, patch: (r: Room) => Room) {
-  updateBootstrap(qc, (b) => ({
+  updateBootstrap(qc, (b) => withRoom(b, roomId, patch));
+}
+
+export function withRoom(b: Bootstrap, roomId: string, patch: (r: Room) => Room): Bootstrap {
+  return {
     ...b,
     spaces: b.spaces.map((s) =>
       s.rooms.some((r) => r.id === roomId) ? { ...s, rooms: s.rooms.map((r) => (r.id === roomId ? patch(r) : r)) } : s,
     ),
     dms: b.dms.map((r) => (r.id === roomId ? patch(r) : r)),
-  }));
+  };
 }
 
-/** Insert or replace a room from the server. Returns false when its space
- *  isn't known yet (the caller refetches the bootstrap). */
 /** Add or update a room in the cached bootstrap. ``users``: names that
  *  came with it (a conversation a call just opened for you). */
 export function upsertRoom(qc: QueryClient, room: Room, users?: Record<string, RoomUser>): boolean {
@@ -71,24 +73,35 @@ export function findRoom(b: Bootstrap | undefined, roomId: string | null | undef
   return dm ? { room: dm, space: null } : null;
 }
 
+/** What this reader calls somebody: the name in their own Contacts, else the
+ *  one they sign in with. */
 export function userName(users: Record<string, RoomUser> | undefined, id: string | null | undefined): string {
   if (!id) return "Someone";
-  return users?.[id]?.username ?? "Someone";
+  const u = users?.[id];
+  return u?.name || u?.username || "Someone";
+}
+
+/** The same person in a word: "Dad" where the whole name is "Dad Lammers". */
+export function shortName(users: Record<string, RoomUser> | undefined, id: string | null | undefined): string {
+  return (id && users?.[id]?.short) || userName(users, id);
 }
 
 /** "Sam", "Sam, Alex and Jo" — a DM's name from its other members. */
 export function dmTitle(b: Bootstrap | undefined, room: Room): string {
   if (room.name && room.kind === "group") return room.name;
   const others = (room.members ?? []).filter((id) => id !== b?.me.id);
-  if (others.length === 0) return b?.me.username ? `${b.me.username} (you)` : "Just you";
-  const names = others.map((id) => userName(b?.users, id));
-  if (names.length === 1) return names[0];
+  if (others.length === 0) return "Just you";
+  if (others.length === 1) return userName(b?.users, others[0]);
+  const names = others.map((id) => shortName(b?.users, id));
   if (names.length <= 3) return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   return `${names.slice(0, 2).join(", ")} and ${names.length - 2} others`;
 }
 
 export function roomTitle(b: Bootstrap | undefined, room: Room): string {
-  return room.space_id ? room.name : dmTitle(b, room);
+  if (!room.space_id) return dmTitle(b, room);
+  const group = b?.spaces.find((s) => s.id === room.space_id);
+  // The group's own chat goes by the group's name; a topic by its own.
+  return group && (group.main_room_id === room.id || group.rooms.length === 1) ? group.name : room.name;
 }
 
 export function effectiveNotify(room: Room, space: Space | null): NotifyLevel {
@@ -106,6 +119,7 @@ export function totals(b: Bootstrap | undefined) {
     let unread = false;
     let mentions = 0;
     for (const r of s.rooms) {
+      if (r.hidden) continue;
       const n = effectiveNotify(r, s);
       if (r.unread > 0 && n === "all") unread = true;
       mentions += r.mentions;
@@ -115,7 +129,7 @@ export function totals(b: Bootstrap | undefined) {
     spaces[s.id] = { unread, mentions };
   }
   for (const r of b.dms) {
-    if (effectiveNotify(r, null) === "none") continue;
+    if (r.hidden || effectiveNotify(r, null) === "none") continue;
     dmUnread += r.unread;
   }
   total += dmUnread;

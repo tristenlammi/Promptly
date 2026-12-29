@@ -16,14 +16,31 @@ export type MessageKind = "user" | "promptly" | "system";
 export interface RoomUser {
   id: string;
   username: string;
+  /** What *you* call them (your Contacts), when that's something of your own.
+   *  For you only: never put it in anything that's sent. */
+  name?: string;
+  /** The short one: "Dad", "Ann". */
+  short?: string;
   avatar_url: string | null;
   color: string | null;
 }
 
+/** What a message is besides its words. */
+export interface MessageWhat {
+  type: "photo" | "video" | "media" | "file" | "voice" | "poll" | "plan" | "place" | "live" | "gif" | "share" | "call";
+  count: number;
+  thumb_url?: string | null;
+}
+
 export interface RoomPreview {
+  seq?: number;
   author_id: string | null;
   body: string;
   kind: MessageKind;
+  deleted?: boolean;
+  what?: MessageWhat | null;
+  meta?: Record<string, unknown> | null;
+  created_at?: string | null;
 }
 
 export interface Room {
@@ -42,8 +59,14 @@ export interface Room {
   notify: NotifyLevel | null;
   /** Quiet until then, whatever the level ("mute for a while"). */
   muted_until?: string | null;
-  /** Conversations: how far each other person has got (Delivered / Seen).
-   *  Absent in space rooms, and when the server has receipts off. */
+  /** Out of your list until somebody writes. */
+  hidden?: boolean;
+  /** Kept at the top of your list. */
+  pinned_at?: string | null;
+  /** Everything up to here was said before you came. */
+  from_seq?: number;
+  /** How far each other person has got (Delivered / Seen). Absent in very
+   *  big groups, and when the server has receipts off. */
   receipts?: Record<string, { read: number; delivered: number }>;
   /** DMs: the member ids (you included). */
   members?: string[];
@@ -56,11 +79,15 @@ export interface Room {
   voice?: VoiceChannelSettings;
 }
 
+/** A group. (The server's older word for it is a space.) */
 export interface Space {
   id: string;
   name: string;
   emoji: string | null;
   color: string | null;
+  picture_url?: string | null;
+  /** The chat itself; its other rooms are topics. */
+  main_room_id?: string | null;
   role: SpaceRole;
   notify: NotifyLevel;
   /** The whole space is quiet until then. */
@@ -258,8 +285,10 @@ export interface ReplySnippet {
   /** Optional: lets "tap the quote" jump straight there. */
   seq?: number;
   author_id: string | null;
+  kind?: MessageKind;
   body: string;
   deleted: boolean;
+  what?: MessageWhat | null;
 }
 
 export interface Message {
@@ -328,6 +357,8 @@ export interface PollMeta {
   anonymous: boolean;
   closes_at: string | null;
   closed_at: string | null;
+  /** It became this plan. */
+  planned?: { event_id: string; start: string; all_day: boolean } | null;
 }
 
 export interface PollState {
@@ -353,7 +384,73 @@ export function pollOf(m: { meta: Record<string, unknown> | null }): PollMeta | 
     anonymous: p.anonymous === true,
     closes_at: typeof p.closes_at === "string" ? p.closes_at : null,
     closed_at: typeof p.closed_at === "string" ? p.closed_at : null,
+    planned: p.planned && typeof p.planned === "object" && typeof p.planned.event_id === "string" && typeof p.planned.start === "string" ? p.planned : null,
   };
+}
+
+/** Somebody shares where they are with the chat (``meta.live``). */
+export interface LiveMeta {
+  until: string;
+  /** Where they're going, when it's until they arrive. */
+  to: string | null;
+  ended_at?: string | null;
+  arrived?: boolean;
+}
+
+export function liveOf(m: { meta: Record<string, unknown> | null }): LiveMeta | null {
+  const l = m.meta?.live as Partial<LiveMeta> | undefined;
+  if (!l || typeof l !== "object" || typeof l.until !== "string") return null;
+  return { until: l.until, to: typeof l.to === "string" ? l.to : null, ended_at: typeof l.ended_at === "string" ? l.ended_at : null, arrived: l.arrived === true };
+}
+
+/** A line about the group itself (``meta.who``), to write with your names. */
+export interface GroupLine {
+  act: "started" | "added" | "left" | "removed" | "renamed" | "picture" | "topic";
+  by: string;
+  people: string[];
+  text: string;
+}
+
+export function groupLineOf(m: { meta?: Record<string, unknown> | null }): GroupLine | null {
+  const w = m.meta?.who as Partial<GroupLine> | undefined;
+  if (!w || typeof w !== "object" || typeof w.act !== "string" || typeof w.by !== "string") return null;
+  return { act: w.act, by: w.by, people: Array.isArray(w.people) ? w.people.filter((x): x is string => typeof x === "string") : [], text: typeof w.text === "string" ? w.text : "" };
+}
+
+export interface LiveWhere {
+  live: boolean;
+  until: string;
+  at: { lat: number; lon: number; age_s: number | null; state: string } | null;
+  to_go_m?: number;
+}
+
+/** A photo, video or file of a chat, with the message it came in. */
+export interface MediaItem extends Attachment {
+  message_id: string;
+  room_id: string;
+  seq: number;
+  author_id: string | null;
+  body: string;
+  created_at: string | null;
+}
+
+/** The line under a chat kept at the top. */
+export interface ComingUp {
+  plan?: { id: string; event_id: string; title: string; start: string; end: string | null; all_day: boolean; my_status: string | null };
+  poll?: { message_id: string; room_id: string; seq: number; question: string };
+}
+
+export interface Found {
+  messages: SearchHit[];
+  photos: MediaItem[];
+  files: MediaItem[];
+}
+
+/** A group you already have with exactly the people you picked. */
+export interface SameGroup {
+  id: string;
+  room_id: string;
+  name: string;
 }
 
 export interface PollDraft {
@@ -446,9 +543,23 @@ export const roomsApi = {
   },
 
   // ---- spaces ----
-  async createSpace(body: { name: string; emoji?: string | null; color?: string | null }): Promise<Space> {
-    const { data } = await apiClient.post<Space>("/rooms/spaces", body);
+  /** Start a group. With people you already have a group with, the answer is
+   *  that group (``same``) unless ``again``. */
+  async createSpace(body: { name: string; emoji?: string | null; color?: string | null; user_ids?: string[]; again?: boolean }): Promise<Space | { same: SameGroup[] }> {
+    const { data } = await apiClient.post<Space | { same: SameGroup[] }>("/rooms/spaces", body);
     return data;
+  },
+  /** Undo deleting a group (for a minute). */
+  async restoreSpace(id: string): Promise<void> {
+    await apiClient.post(`/rooms/spaces/${id}/restore`);
+  },
+  async setSpacePicture(id: string, file: Blob): Promise<void> {
+    const form = new FormData();
+    form.append("file", file, "group.jpg");
+    await apiClient.put(`/rooms/spaces/${id}/picture`, form, { headers: { "Content-Type": "multipart/form-data" } });
+  },
+  async removeSpacePicture(id: string): Promise<void> {
+    await apiClient.delete(`/rooms/spaces/${id}/picture`);
   },
   async updateSpace(id: string, body: { name?: string; emoji?: string | null; color?: string | null }): Promise<void> {
     await apiClient.patch(`/rooms/spaces/${id}`, body);
@@ -456,14 +567,16 @@ export const roomsApi = {
   async deleteSpace(id: string): Promise<void> {
     await apiClient.delete(`/rooms/spaces/${id}`);
   },
-  async addSpaceMembers(id: string, user_ids: string[]): Promise<void> {
-    await apiClient.post(`/rooms/spaces/${id}/members`, { user_ids });
+  async addSpaceMembers(id: string, user_ids: string[]): Promise<{ added: string[]; skipped: string[] }> {
+    const { data } = await apiClient.post<{ added: string[]; skipped: string[] }>(`/rooms/spaces/${id}/members`, { user_ids });
+    return data;
   },
   async setSpaceMemberRole(id: string, userId: string, role: SpaceRole): Promise<void> {
     await apiClient.patch(`/rooms/spaces/${id}/members/${userId}`, { role });
   },
-  async removeSpaceMember(id: string, userId: string): Promise<void> {
-    await apiClient.delete(`/rooms/spaces/${id}/members/${userId}`);
+  /** Take somebody out, or leave. ``next``: who looks after the group then. */
+  async removeSpaceMember(id: string, userId: string, next?: string | null): Promise<void> {
+    await apiClient.delete(`/rooms/spaces/${id}/members/${userId}`, { params: next ? { next } : undefined });
   },
   async setSpaceNotify(id: string, notify: NotifyLevel): Promise<void> {
     await apiClient.patch(`/rooms/spaces/${id}/me`, { notify });
@@ -488,9 +601,31 @@ export const roomsApi = {
   async deleteRoom(id: string): Promise<void> {
     await apiClient.delete(`/rooms/rooms/${id}`);
   },
+  async restoreRoom(id: string): Promise<void> {
+    await apiClient.post(`/rooms/rooms/${id}/restore`);
+  },
+  /** Where an old address leads now. */
+  async where(id: string): Promise<string> {
+    const { data } = await apiClient.get<{ room_id: string }>(`/rooms/rooms/${id}/where`);
+    return data.room_id;
+  },
+  /** A chat's photos and videos, or its other files, newest first. */
+  async media(id: string, kind: "photos" | "files", before?: string | null, limit = 60): Promise<{ items: MediaItem[]; next: string | null }> {
+    const { data } = await apiClient.get<{ items: MediaItem[]; next: string | null }>(`/rooms/rooms/${id}/media`, { params: { kind, limit, ...(before ? { before } : {}) } });
+    return data;
+  },
+  /** The next plan and the poll to answer, for each chat kept at the top. */
+  async comingUp(): Promise<Record<string, ComingUp>> {
+    const { data } = await apiClient.get<Record<string, ComingUp>>("/rooms/next");
+    return data;
+  },
+  async find(q: string, roomId?: string | null): Promise<Found> {
+    const { data } = await apiClient.get<Found>("/rooms/find", { params: roomId ? { q, room_id: roomId } : { q } });
+    return data;
+  },
   async updateMyRoom(
     id: string,
-    body: { notify?: NotifyLevel | null; muted_until?: string | null; hidden?: boolean },
+    body: { notify?: NotifyLevel | null; muted_until?: string | null; hidden?: boolean; pinned?: boolean },
   ): Promise<Room | null> {
     const { data } = await apiClient.patch<Room | null>(`/rooms/rooms/${id}/me`, body);
     return data ?? null;
@@ -540,6 +675,33 @@ export const roomsApi = {
     const { data } = await apiClient.post<Message>(`/rooms/messages/${id}/restore`);
     return data;
   },
+  /** Send it on to other chats, as your own. */
+  async forward(id: string, room_ids: string[]): Promise<Message[]> {
+    const { data } = await apiClient.post<{ messages: Message[] }>(`/rooms/messages/${id}/forward`, { room_ids });
+    return data.messages;
+  },
+  /** @promptly couldn't answer: once more. */
+  async askAgain(id: string): Promise<void> {
+    await apiClient.post(`/rooms/messages/${id}/ask-again`);
+  },
+  /** Your own copy of a photo or video, in your Photos. */
+  async savePhoto(attachmentId: string): Promise<string> {
+    const { data } = await apiClient.post<{ file_id: string }>(`/rooms/attachments/${attachmentId}/save`);
+    return data.file_id;
+  },
+  // ---- where you are ----
+  async startLive(roomId: string, body: { minutes?: number; to?: { name: string; lat: number; lon: number }; lat?: number; lon?: number; client_id?: string }): Promise<Message> {
+    const { data } = await apiClient.post<Message>(`/rooms/rooms/${roomId}/live`, body);
+    return data;
+  },
+  async liveWhere(messageId: string): Promise<LiveWhere> {
+    const { data } = await apiClient.get<LiveWhere>(`/rooms/messages/${messageId}/live`);
+    return data;
+  },
+  async stopLive(messageId: string): Promise<Message> {
+    const { data } = await apiClient.post<Message>(`/rooms/messages/${messageId}/live/stop`);
+    return data;
+  },
   async addReaction(id: string, emoji: string): Promise<void> {
     await apiClient.put(`/rooms/messages/${id}/reactions`, { emoji });
   },
@@ -558,6 +720,11 @@ export const roomsApi = {
   },
   async closePoll(messageId: string): Promise<Message> {
     const { data } = await apiClient.post<Message>(`/rooms/messages/${messageId}/poll/close`);
+    return data;
+  },
+  /** This poll became that plan. */
+  async pollPlanned(messageId: string, event_id: string): Promise<Message> {
+    const { data } = await apiClient.put<Message>(`/rooms/messages/${messageId}/poll/planned`, { event_id });
     return data;
   },
   async pins(roomId: string): Promise<Message[]> {

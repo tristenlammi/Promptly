@@ -8,10 +8,10 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
-import { roomsApi, type Bootstrap, type RoomEvent } from "@/api/rooms";
+import { groupLineOf, roomsApi, type Bootstrap, type RoomEvent } from "@/api/rooms";
 
-import { BOOTSTRAP_KEY, findRoom, patchRoom, refreshTail, removeRoom, updateBootstrap, upsertRoom } from "./cache";
-import { sendMessage } from "./actions";
+import { BOOTSTRAP_KEY, findRoom, patchRoom, refreshTail, removeRoom, updateBootstrap, upsertRoom, withRoom } from "./cache";
+import { previewOf, sendWaiting } from "./actions";
 import { useRoomsStore } from "./store";
 import { subscribeRoomsStream } from "./stream";
 
@@ -33,12 +33,7 @@ export function useRoomsEvents(openRoomId: string | null) {
 
     // Back on the network: what didn't send goes again by itself (the server
     // knows each message by its client id, so nothing is sent twice).
-    const resend = () => {
-      const { pending } = useRoomsStore.getState();
-      for (const [roomId, list] of Object.entries(pending)) {
-        for (const p of list) if (p.status === "failed") void sendMessage(qc, roomId, p, p);
-      }
-    };
+    const resend = () => sendWaiting(qc);
     const unsubscribe = subscribeRoomsStream({
       onEvent: (ev) => applyRoomEvent(qc, ev),
       onReconnect: () => {
@@ -95,23 +90,32 @@ export function applyRoomEvent(qc: QueryClient, ev: RoomEvent) {
       if (m.author_id && b && !b.users[m.author_id]) refetchBootstrapSoon(qc);
       const mine = !!b && m.author_id === b.me.id && m.kind === "user";
       const reading = readingNow.roomId === m.room_id;
-      // A conversation's message has reached this device: "Delivered" for
-      // whoever sent it.
-      if (!found.space && !mine && m.kind === "user") deliveredSoon(m.room_id, m.seq);
+      // It has reached this device: "Delivered" for whoever sent it.
+      if (found.room.receipts && !mine && m.kind === "user") deliveredSoon(m.room_id, m.seq);
       patchRoom(qc, m.room_id, (r) => {
         const fresh = m.seq > r.last_seq;
         const next = {
           ...r,
           last_seq: Math.max(r.last_seq, m.seq),
           last_message_at: fresh ? m.created_at : r.last_message_at,
-          preview: fresh ? { author_id: m.author_id, body: m.body, kind: m.kind } : r.preview,
+          preview: fresh ? previewOf(m) : r.preview,
         };
-        if (!fresh || m.kind === "system") return next;
+        // A line about the group ("Ann added Bob") isn't news to whoever was
+        // up to date, unless it's about them: the server counts it the same.
+        if (fresh && m.kind === "system") {
+          const forMe = !!b && (groupLineOf(m)?.people ?? []).includes(b.me.id);
+          return forMe ? { ...next, unread: r.unread + 1 } : r.last_read_seq >= m.seq - 1 ? { ...next, last_read_seq: m.seq, unread: 0 } : { ...next, unread: r.unread + 1 };
+        }
+        if (!fresh) return next;
         if (mine || reading) return { ...next, last_read_seq: Math.max(r.last_read_seq, mine ? m.seq : r.last_read_seq) };
         const mentioned = !!b && m.mentions.includes(b.me.id);
         return { ...next, unread: r.unread + 1, mentions: r.mentions + (mentioned ? 1 : 0) };
       });
-      // A DM someone wrote in shows again even if you'd closed it.
+      // A chat you'd put away comes back when somebody writes, in a topic too.
+      if (m.kind !== "system") {
+        const home = found.space ? found.space.main_room_id : m.room_id;
+        if (home && findRoom(b, home)?.room.hidden) patchRoom(qc, home, (r) => ({ ...r, hidden: false }));
+      }
       if (!found.space) {
         updateBootstrap(qc, (cur) => {
           const at = cur.dms.findIndex((r) => r.id === m.room_id);
@@ -126,11 +130,21 @@ export function applyRoomEvent(qc: QueryClient, ev: RoomEvent) {
     case "message_edit": {
       // Sent to the whole room, so a poll in it carries nobody's own vote.
       const had = ev.message.poll && !ev.message.poll.mine ? store.windows[ev.message.room_id]?.messages.find((x) => x.id === ev.message.id)?.poll?.mine : undefined;
-      store.upsertMessage(had ? { ...ev.message, poll: { ...ev.message.poll!, mine: had } } : ev.message);
+      // The same for "Promptly couldn't answer", which only you are told.
+      const unanswered = store.windows[ev.message.room_id]?.messages.find((x) => x.id === ev.message.id)?.meta?.unanswered;
+      const m = { ...ev.message, ...(had ? { poll: { ...ev.message.poll!, mine: had } } : {}), ...(unanswered && !ev.message.deleted ? { meta: { ...ev.message.meta, unanswered } } : {}) };
+      store.upsertMessage(m);
+      if (findRoom(b, m.room_id)?.room.last_seq === m.seq) patchRoom(qc, m.room_id, (r) => ({ ...r, preview: previewOf(m) }));
       return;
     }
     case "message_delete":
-      store.patchMessage(ev.room_id, ev.id, (m) => ({ ...m, deleted: true, body: "", attachments: [], reactions: [] }));
+      store.patchMessage(ev.room_id, ev.id, (m) => ({ ...m, deleted: true, body: "", attachments: [], reactions: [], meta: {} }));
+      updateBootstrap(qc, (cur) => {
+        const gone = store.windows[ev.room_id]?.messages.find((x) => x.id === ev.id);
+        const room = findRoom(cur, ev.room_id)?.room;
+        if (!gone || !room || room.last_seq !== gone.seq || !room.preview) return cur;
+        return withRoom(cur, ev.room_id, (r) => ({ ...r, preview: { ...r.preview!, body: "", deleted: true, what: null } }));
+      });
       return;
     case "reaction":
       store.patchMessage(ev.room_id, ev.message_id, (m) => ({ ...m, reactions: ev.reactions }));
