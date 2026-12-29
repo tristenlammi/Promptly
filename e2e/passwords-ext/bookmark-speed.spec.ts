@@ -7,7 +7,7 @@
 // PW_BM_LIMIT_MS raises the limit for it.
 import { expect, type Page, test } from "@playwright/test";
 
-import { lockAfterSetup, otherWaysIn, BASE, connect, launch, makeUsers, MASTER, type Rig, signIn, unlockExt } from "./lib";
+import { joinWithSheet, BASE, connect, launch, makeUsers, MASTER, type Rig, signIn, unlockExt } from "./lib";
 
 const DIST = process.env.PW_BM_DIST || undefined;
 const LIMIT_MS = Number(process.env.PW_BM_LIMIT_MS ?? 10_000);
@@ -45,14 +45,9 @@ async function join(rig: Rig, secret: string) {
   await page.getByRole("button", { name: "Connect" }).click();
   const tab = await approve;
   await tab.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(tab.getByText("Connected.")).toBeVisible();
+  await expect(tab.getByText("You can close this and go back to the device.")).toBeVisible();
   await tab.close();
-  await otherWaysIn(page);
-  await page.getByRole("button", { name: "Use my recovery kit" }).click();
-  await page.getByLabel("Secret Key").fill(secret);
-  await page.getByLabel("Vault password").fill(MASTER);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await lockAfterSetup(page);
+  await joinWithSheet(page, secret);
   await page.close();
   await unlockExt(rig);
 }
@@ -62,7 +57,7 @@ async function turnOn(rig: Rig) {
   await page.goto(`chrome-extension://${rig.extId}/vault.html#/bookmarks`);
   const panel = page.getByTestId("bookmark-settings");
   await expect(panel).toBeVisible({ timeout: 30_000 });
-  await panel.getByRole("checkbox", { name: /same in every browser/ }).click();
+  await panel.getByRole("switch", { name: /same everywhere/ }).click();
   await expect(panel.getByTestId("bookmark-status")).toBeVisible();
   await page.close();
 }

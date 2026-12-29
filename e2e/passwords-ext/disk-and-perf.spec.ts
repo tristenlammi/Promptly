@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { connect, launch, makeUsers, MASTER, type Rig, siteA, startSite, unlockExt } from "./lib";
+import { connect, launch, makeUsers, MASTER, type Rig, siteA, startSite, unlockExt, inVault, go, addLogin, go as toRoute } from "./lib";
 
 test.describe.configure({ mode: "serial", timeout: 900_000 });
 
@@ -59,16 +59,10 @@ test("nothing typed into the vault lands in the browser profile as plain text", 
     await page.goto(url);
     if (n === 1) {
       await page.getByLabel("Vault password").fill(MASTER);
-      await page.getByRole("button", { name: "Unlock", exact: true }).click();
+      await page.getByRole("button", { name: "Open", exact: true }).click();
     }
-    await expect(page.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 60_000 });
-    await page.getByRole("button", { name: "New", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Login" }).click();
-    await page.getByLabel("Name", { exact: true }).fill(`${CANARY}_title${n}`);
-    await page.getByLabel("Username or email").fill(`${CANARY}_user${n}`);
-    await page.getByLabel("Password", { exact: true }).fill(`${CANARY}_password${n}`);
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByRole("article", { name: `${CANARY}_title${n}` })).toBeVisible();
+    await expect(inVault(page)).toBeVisible({ timeout: 60_000 });
+    await addLogin(page, { title: `${CANARY}_title${n}`, username: `${CANARY}_user${n}`, password: `${CANARY}_password${n}` });
     await page.close();
   }
   // Give Chrome time to write its autofill database, then look through everything it wrote.
@@ -85,26 +79,27 @@ test("5,000 items: unlock, search, popup, delta sync, memory", async () => {
   const web = await rig.ctx.newPage();
   await web.goto("/passwords");
   await web.getByLabel("Vault password").fill(MASTER);
-  await web.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(web.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 60_000 });
-  await web.getByRole("navigation", { name: "Passwords" }).getByText("Import and export", { exact: true }).click();
+  await web.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(inVault(web)).toBeVisible({ timeout: 60_000 });
+  await toRoute(web, "transfer");
+  await web.getByRole("button", { name: /^Another file/ }).click();
   const importStart = Date.now();
   await web.getByLabel("Choose a file to import").setInputFiles({ name: "chrome.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });
-  const go = web.getByRole("button", { name: /^Import \d/ }).first();
+  const go = web.getByRole("button", { name: "Bring them in" });
   await expect(go).toBeVisible({ timeout: 120_000 });
   await go.click();
-  await expect(web.getByText(/Imported|imported/).first()).toBeVisible({ timeout: 600_000 });
+  await expect(web.getByTestId("import-done")).toBeVisible({ timeout: 600_000 });
   const importMs = Date.now() - importStart;
 
   // Web: unlock, of which the key stretching is a fixed cost, and then search.
   await web.reload();
   await web.getByLabel("Vault password").fill(MASTER);
   const unlockStart = Date.now();
-  await web.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(web.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 120_000 });
+  await web.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(inVault(web)).toBeVisible({ timeout: 120_000 });
   const unlockMs = Date.now() - unlockStart;
-  await web.getByRole("navigation", { name: "Passwords" }).getByText("All items", { exact: true }).click();
-  await expect(web.getByText("Site 4999").first()).toBeVisible({ timeout: 60_000 });
+  await toRoute(web, "all");
+  await expect(web.getByText(/^Site \d+$/).first()).toBeVisible({ timeout: 60_000 });
   const box = web.getByLabel("Search your vault");
   const searches: number[] = [];
   for (const q of ["site 4321", "user77@", "s1234.example", "note 3", "nothing-matches-this"]) {

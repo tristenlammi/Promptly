@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { expect, type Page, test } from "@playwright/test";
 
-import { addItem, BASE, connect, launch, makeUsers, popupFor, type Rig, startSite, testHook, unlockExt } from "./lib";
+import { addItem, BASE, connect, launch, makeUsers, popupFor, type Rig, startSite, testHook, unlockExt, go, opened } from "./lib";
 
 let rig: Rig;
 let site: { close: () => void };
@@ -42,7 +42,7 @@ test("before it's connected, the panel explains setup and brings the server's ad
   // Aim it as the toolbar would see a Promptly page in front.
   await pop.goto(`chrome-extension://${rig.extId}/popup.html`);
   await expect(pop.getByRole("heading", { name: "Set up Promptly Passwords" })).toBeVisible();
-  await expect(pop.getByText("Signing in on the website doesn't connect the extension")).toBeVisible();
+  await expect(pop.getByText("It takes about a minute, once for each browser.")).toBeVisible();
   await expect(pop.getByTestId("setup-server")).toHaveCount(0);
   await pop.close();
 
@@ -105,29 +105,29 @@ test("the sections all open, with this site's logins first", async () => {
   await pop.getByRole("button", { name: "Logins" }).click();
 
   await pop.getByRole("button", { name: "Codes", exact: true }).click();
-  await expect(pop.getByRole("button", { name: "Copy 2FA code for Panel Site" })).toBeVisible();
-  await expect(pop.getByRole("button", { name: /2FA code for Elsewhere/ })).toHaveCount(0);
+  await expect(pop.getByRole("button", { name: "Copy the code for Panel Site" })).toBeVisible();
+  await expect(pop.getByRole("button", { name: /the code for Elsewhere/ })).toHaveCount(0);
   await shot(pop, "3-codes");
 
   await pop.getByRole("button", { name: "Generator" }).click();
   const made = pop.getByTestId("generated");
   await expect(made).not.toBeEmpty();
   const password = await made.innerText();
-  await pop.getByRole("button", { name: "passphrase" }).click();
+  await pop.getByRole("button", { name: "Words" }).click();
   await expect.poll(() => made.innerText()).toMatch(/^[a-z]+(-[a-z]+){4}/);
   await pop.getByRole("button", { name: "PIN" }).click();
   await expect.poll(() => made.innerText()).toMatch(/^\d{6}$/);
-  await pop.getByRole("button", { name: "password", exact: true }).click();
+  await pop.getByRole("button", { name: "Password", exact: true }).click();
   await expect.poll(() => made.innerText()).not.toBe(password);
   await shot(pop, "4-generator");
 
   await pop.getByRole("button", { name: "More", exact: true }).click();
-  await expect(pop.getByRole("button", { name: "Security check" })).toBeVisible();
+  await expect(pop.getByRole("button", { name: "Check-up" })).toBeVisible();
   await expect(pop.getByRole("button", { name: "Sync now" })).toBeVisible();
   await shot(pop, "5-more");
   const opened = rig.ctx.waitForEvent("page");
-  await pop.getByRole("button", { name: "Security check" }).click();
-  expect((await opened).url()).toContain("vault.html#/security");
+  await pop.getByRole("button", { name: "Check-up" }).click();
+  expect((await opened).url()).toContain("vault.html#/check-up");
 });
 
 test("describing a form says what was decided about each box, and holds no values", async () => {
@@ -187,7 +187,7 @@ test("bookmarks: the panel says how to turn it on, shows what's synced, and only
   await helper.goto(`chrome-extension://${rig.extId}/test.html`);
   const folder = await helper.evaluate(async () => (await chrome.bookmarks.create({ parentId: "1", title: "Reading" })).id);
   await helper.evaluate(async (parentId) => chrome.bookmarks.create({ parentId, title: "A good read", url: "https://read.example/article" }), folder);
-  await settings.getByTestId("bookmark-settings").getByRole("checkbox", { name: /same in every browser/ }).click();
+  await settings.getByTestId("bookmark-settings").getByRole("switch", { name: /same everywhere/ }).click();
   await expect(settings.getByTestId("bookmark-status")).toContainText("2 bookmarks and folders", { timeout: 30_000 });
   await shot(settings, "7-bookmarks-page");
 
@@ -275,14 +275,14 @@ test("bookmarks: with sync on the section is never blank, and says what's wrong 
   await helper.close();
 });
 
-test("the web vault has the screen too, and says the extension's where it's turned on", async () => {
+test("the web vault has the screen too, and says where it's turned on", async () => {
   const page = await rig.ctx.newPage();
   await page.goto(`${BASE}/passwords`);
   const master = page.getByLabel("Vault password");
   await master.fill("correct horse battery staple 7!");
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await page.getByRole("navigation", { name: "Passwords" }).getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("navigation", { name: "Passwords" }).getByText("Bookmarks", { exact: true }).click();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await opened(page);
+  await go(page, "bookmarks");
   await expect(page.getByTestId("bookmarks-get-extension")).toBeVisible();
   await expect(page.getByText("No bookmarks yet.")).toBeVisible();
   await page.close();

@@ -5,7 +5,7 @@
 //   cd e2e && npx playwright test --config passwords-ext.config.ts passwords-ext/browsersync.spec.ts
 import { expect, type Page, test } from "@playwright/test";
 
-import { lockAfterSetup, otherWaysIn, BASE, bg, connect, launch, makeUsers, MASTER, PORT_A, popupFor, type Rig, signIn, startSite, unlockExt } from "./lib";
+import { joinWithSheet, BASE, bg, connect, launch, makeUsers, PORT_A, popupFor, type Rig, signIn, startSite, unlockExt } from "./lib";
 
 let a: Rig;
 let b: Rig;
@@ -22,14 +22,9 @@ async function join(rig: Rig, secret: string) {
   await page.getByRole("button", { name: "Connect" }).click();
   const tab = await approve;
   await tab.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(tab.getByText("Connected.")).toBeVisible();
+  await expect(tab.getByText("You can close this and go back to the device.")).toBeVisible();
   await tab.close();
-  await otherWaysIn(page);
-  await page.getByRole("button", { name: "Use my recovery kit" }).click();
-  await page.getByLabel("Secret Key").fill(secret);
-  await page.getByLabel("Vault password").fill(MASTER);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await lockAfterSetup(page);
+  await joinWithSheet(page, secret);
   await page.close();
   await unlockExt(rig);
 }
@@ -42,8 +37,8 @@ const syncNow = (rig: Rig) => ask(rig, { t: "bs:syncNow" });
 /** The real box on the real Settings page. */
 async function setBox(rig: Rig, testId: string, on: boolean) {
   const page = await rig.ctx.newPage();
-  await page.goto(`chrome-extension://${rig.extId}/vault.html#/settings`);
-  const box = page.getByTestId(testId);
+  await page.goto(`chrome-extension://${rig.extId}/vault.html#/settings/filling`);
+  const box = page.getByTestId(testId).getByRole("switch");
   await expect(box).toBeVisible({ timeout: 60_000 });
   if ((await box.isChecked()) !== on) await box.click();
   await expect(box).toBeChecked({ checked: on });
@@ -184,7 +179,7 @@ test("history stays off until it's turned on, keeps excluded sites out, and can 
   const screen = await b.ctx.newPage();
   await screen.goto(`chrome-extension://${b.extId}/vault.html#/browser-sync`);
   await screen.getByTestId("delete-history").click();
-  await screen.getByTestId("confirm-delete-history").click();
+  await screen.getByRole("dialog").getByRole("button", { name: "Delete it" }).click();
   await expect(screen.getByTestId("synced-history")).toContainText("No synced history");
   await screen.close();
   expect((await ask<{ rows: unknown[] }>(a, { t: "bs:history", query: "", all: true })).rows).toEqual([]);

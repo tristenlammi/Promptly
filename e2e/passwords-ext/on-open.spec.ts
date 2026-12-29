@@ -69,16 +69,16 @@ test("off until it's turned on in Settings, and then the page is filled and neve
   await before.close();
 
   const v = await rig.ctx.newPage();
-  await v.goto(`chrome-extension://${rig.extId}/vault.html#/settings`);
-  const box = v.getByTestId("settings").getByRole("checkbox", { name: "Fill sign-in pages when they open" });
+  await v.goto(`chrome-extension://${rig.extId}/vault.html#/settings/filling`);
+  const box = v.getByRole("switch", { name: "Fill sign-in pages when they open" });
   await expect(box).not.toBeChecked();
-  await expect(v.getByRole("checkbox", { name: "Also on my home network, on pages without https" })).toHaveCount(0);
+  await expect(v.getByRole("switch", { name: "Also on my home network, on pages without https" })).toHaveCount(0);
   await box.click();
   await expect(box).toBeChecked();
-  const home = v.getByRole("checkbox", { name: "Also on my home network, on pages without https" });
+  const home = v.getByRole("switch", { name: "Also on my home network, on pages without https" });
   await expect(home).not.toBeChecked();
   await expect(v.getByText("a computer with the same address could get that password")).toBeVisible();
-  if (process.env.PW_SHOTS) await v.getByTestId("settings").screenshot({ path: `${process.env.PW_SHOTS}/fill-on-open.png` });
+  if (process.env.PW_SHOTS) await v.screenshot({ path: `${process.env.PW_SHOTS}/fill-on-open.png` });
   await v.close();
 
   const page = await open(at("one", "login.html"));

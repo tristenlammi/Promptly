@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import { verifyAuthenticationResponse, verifyRegistrationResponse } from "@simplewebauthn/server";
 
-import { bg, connect, launch, makeUsers, MASTER, PASSKEY_PIN, type Rig, saveWithPin, signInWithPin, siteA, startSite, tabIdOf, testHook, typePasskeyPin, unlockExt } from "./lib";
+import { bg, connect, launch, makeUsers, MASTER, PASSKEY_PIN, type Rig, saveWithPin, signInWithPin, siteA, startSite, tabIdOf, testHook, typePasskeyPin, unlockExt, go, row } from "./lib";
 
 test.describe.configure({ mode: "serial" });
 
@@ -311,9 +311,9 @@ test("passkey PIN: the page can't see it, type it, or answer for the window", as
 test("passkey PIN: changed in Settings with the current PIN, and only the new one works after", async () => {
   const v = await rig.ctx.newPage();
   await v.goto(`chrome-extension://${rig.extId}/vault.html`);
-  await v.getByRole("navigation", { name: "Passwords" }).getByText("Settings").click();
+  await go(v, "settings/passkeys");
   const panel = v.getByTestId("passkey-pin");
-  await expect(panel).toContainText("Set. It's asked each time");
+  await expect(v.getByText("Asked each time you sign in with a passkey")).toBeVisible();
   // A wrong current PIN counts, like one in the passkey window.
   await panel.getByTestId("passkey-pin-proof").fill("907153");
   await panel.getByTestId("passkey-pin-new").fill("739104");
@@ -347,7 +347,7 @@ test("passkey PIN: changed in Settings with the current PIN, and only the new on
   // And back, with the vault password this time, so the other tests' PIN stands.
   const back = await rig.ctx.newPage();
   await back.goto(`chrome-extension://${rig.extId}/vault.html`);
-  await back.getByRole("navigation", { name: "Passwords" }).getByText("Settings").click();
+  await go(back, "settings/passkeys");
   const p2 = back.getByTestId("passkey-pin");
   await p2.getByTestId("passkey-pin-proof").fill(MASTER);
   await p2.getByTestId("passkey-pin-new").fill(PASSKEY_PIN);
@@ -461,10 +461,10 @@ test("the passkey is in the vault, syncs, and shows in the vault page", async ()
   const vault = await rig.ctx.newPage();
   await vault.goto(`chrome-extension://${rig.extId}/vault.html`);
   // Named for its RP ID. What the site calls itself isn't trusted with the vault's list.
-  await expect(vault.getByRole("list", { name: "Items" }).getByRole("button", { name: /localhost/ }).first()).toBeVisible({ timeout: 20_000 });
+  await expect(row(vault, "localhost").first()).toBeVisible({ timeout: 20_000 });
   // Two items have that name by now, in no set order.
-  await vault.getByRole("list", { name: "Items" }).getByRole("button", { name: /localhost ana@example.com/ }).click();
-  await expect(vault.getByText(/localhost · ana@example.com/)).toBeVisible();
+  await row(vault, "ana@example.com").filter({ hasText: "localhost" }).first().click();
+  await expect(vault.getByRole("article", { name: "localhost" })).toContainText("ana@example.com");
   await vault.close();
 });
 

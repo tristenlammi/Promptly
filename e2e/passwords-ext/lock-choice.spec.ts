@@ -6,7 +6,7 @@ import fs from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { verifyAuthenticationResponse, verifyRegistrationResponse } from "@simplewebauthn/server";
 
-import { addItem, bg, connect, launch, lockExt, makeUsers, MASTER, popupFor, type Rig, saveWithPin, signInWithPin, siteA, startSite, testHook, unlockExt } from "./lib";
+import { addItem, bg, connect, launch, lockExt, makeUsers, MASTER, popupFor, type Rig, saveWithPin, signInWithPin, siteA, startSite, testHook, unlockExt, inVault } from "./lib";
 
 test.describe.configure({ mode: "serial" });
 
@@ -139,8 +139,8 @@ test("Never: after a real restart, the panel, the vault page, filling and a pass
 
   const v = await rig.ctx.newPage();
   await v.goto(`chrome-extension://${rig.extId}/vault.html`);
-  await expect(v.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
-  await expect(v.getByText("Your vault is locked")).toHaveCount(0);
+  await expect(inVault(v)).toBeVisible({ timeout: 30_000 });
+  await expect(v.getByText("Passwords is locked")).toHaveCount(0);
   await v.close();
 
   const login = await rig.ctx.newPage();
@@ -195,12 +195,12 @@ test("When the browser closes: no timer, sleep still follows its own box, and a 
   expect((await kept()).kept).toBe(false);
 
   const p = await more();
-  await p.getByRole("checkbox", { name: "Also lock when the computer sleeps" }).setChecked(false);
-  await expect(p.getByRole("checkbox", { name: "Also lock when the computer sleeps" })).not.toBeChecked();
+  await p.getByRole("switch", { name: "Lock when the computer sleeps" }).setChecked(false);
+  await expect(p.getByRole("switch", { name: "Lock when the computer sleeps" })).not.toBeChecked();
   await testHook(rig, "idle", { state: "locked" });
   expect(await unlocked()).toBe(true);
-  await p.getByRole("checkbox", { name: "Also lock when the computer sleeps" }).setChecked(true);
-  await expect(p.getByRole("checkbox", { name: "Also lock when the computer sleeps" })).toBeChecked();
+  await p.getByRole("switch", { name: "Lock when the computer sleeps" }).setChecked(true);
+  await expect(p.getByRole("switch", { name: "Lock when the computer sleeps" })).toBeChecked();
   await p.close();
   await testHook(rig, "idle", { state: "locked" });
   expect(await unlocked()).toBe(false);
@@ -230,10 +230,10 @@ test("a page that fills on load doesn't postpone the lock", async () => {
 test("a secret that no longer opens the vault locks an open vault page too", async () => {
   const v = await rig.ctx.newPage();
   await v.goto(`chrome-extension://${rig.extId}/vault.html`);
-  await expect(v.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
+  await expect(inVault(v)).toBeVisible({ timeout: 30_000 });
   expect((await testHook<{ unlocked: boolean }>(rig, "staleSecret")).unlocked).toBe(false);
   await expect(v.getByLabel("Vault password")).toBeVisible({ timeout: 15_000 });
-  await expect(v.getByRole("navigation", { name: "Passwords" })).toHaveCount(0);
+  await expect(inVault(v)).toHaveCount(0);
   await v.close();
   await unlockExt(rig);
 });
@@ -247,7 +247,7 @@ test("Lock in the vault page takes hold even when the server doesn't answer", as
     held++; // and no answer, ever
   });
   await v.goto(`chrome-extension://${rig.extId}/vault.html`);
-  await expect(v.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
+  await expect(inVault(v)).toBeVisible({ timeout: 30_000 });
   await v.getByRole("button", { name: "Lock", exact: true }).click();
   await expect.poll(unlocked, { timeout: 10_000 }).toBe(false);
   expect((await kept()).kept).toBe(false);
@@ -260,13 +260,12 @@ test("Lock in the vault page takes hold even when the server doesn't answer", as
 
 async function changePassword(from: string, to: string) {
   const v = await rig.ctx.newPage();
-  await v.goto(`chrome-extension://${rig.extId}/vault.html#/settings`);
-  await v.getByTestId("settings-advanced").locator("summary").click();
-  await v.getByLabel("Current vault password").fill(from);
+  await v.goto(`chrome-extension://${rig.extId}/vault.html#/settings/password`);
+  await v.getByLabel("Your vault password now").fill(from);
   await v.getByLabel("New vault password").fill(to);
   await v.getByLabel("Type it again").fill(to);
   await v.getByRole("button", { name: "Change it" }).click();
-  await expect(v.getByLabel("Current vault password")).toHaveValue("", { timeout: 60_000 });
+  await expect(v.getByText("Your vault password is changed")).toBeVisible({ timeout: 60_000 });
   await v.close();
 }
 
@@ -343,11 +342,12 @@ test("Never: a vault reset elsewhere locks it and takes the secret away", async 
   const web = await rig.ctx.newPage();
   await web.goto("/passwords");
   await expect(web.getByLabel("Vault password")).toBeVisible({ timeout: 20_000 });
-  await web.getByText("I've lost my vault password and my kit").click();
-  await web.getByRole("button", { name: "Reset vault…" }).click();
+  await web.getByRole("button", { name: "Forgot it?" }).click();
+  await web.getByRole("button", { name: "None of these" }).click();
+  await web.getByRole("button", { name: "Destroy my vault and start again" }).click();
   await web.getByLabel("Your Promptly sign-in password").fill(u.password);
   await web.getByLabel("Type DELETE MY VAULT").fill("DELETE MY VAULT");
-  await web.getByRole("button", { name: "Destroy my vault" }).click();
+  await web.getByRole("button", { name: "Destroy my vault", exact: true }).click();
   await expect(web.getByText("I understand")).toBeVisible({ timeout: 30_000 });
   await web.close();
 

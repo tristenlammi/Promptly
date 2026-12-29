@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 const QRCode = createRequire(import.meta.url)("../../frontend/node_modules/qrcode");
 
 import { BACKEND } from "../passwords-tests/helpers";
-import { addItem, connect, launch, lockExt, makeUsers, MASTER, askMenu, menuFrame, popupFor, type Rig, siteA, startSite, tabIdOf, unlockExt } from "./lib";
+import { addItem, connect, launch, lockExt, makeUsers, MASTER, askMenu, menuFrame, popupFor, type Rig, siteA, startSite, tabIdOf, unlockExt, inVault, go, row, fromMenu } from "./lib";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
@@ -71,7 +71,7 @@ async function openMenu(page: Page, selector: string) {
 async function vaultPage(): Promise<Page> {
   const p = await rig.ctx.newPage();
   await p.goto(`chrome-extension://${rig.extId}/vault.html`);
-  await expect(p.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
+  await expect(inVault(p)).toBeVisible({ timeout: 30_000 });
   return p;
 }
 
@@ -86,9 +86,9 @@ test("mail codes stay off until turned on, then fill from the menu as text", asy
   await off.close();
 
   const v = await vaultPage();
-  await v.getByRole("navigation", { name: "Passwords" }).getByText("Settings").click();
-  await v.getByTestId("settings").getByRole("checkbox", { name: /codes and sign-in links/ }).click();
-  await expect(v.getByTestId("settings").getByRole("checkbox", { name: /codes and sign-in links/ })).toBeChecked();
+  await go(v, "settings/filling");
+  await v.getByRole("switch", { name: /codes and sign-in links/ }).click();
+  await expect(v.getByRole("switch", { name: /codes and sign-in links/ })).toBeChecked();
   await v.close();
 
   const page = await rig.ctx.newPage();
@@ -219,11 +219,10 @@ test("the background refuses a code from another sender, whatever the menu asks"
 test("a pending new password fills the new boxes, and the old one the current box", async () => {
   await addItem(rig, { title: "Changer", url: "http://localhost:8111", username: "ana", password: "Old-Pass-1!" });
   const v = await vaultPage();
-  await v.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
-  await v.getByText("Changer").first().click();
-  await v.getByRole("button", { name: "Change password" }).click();
-  await v.getByTestId("change-flow").getByRole("button", { name: "Make a new password" }).click();
-  await expect(v.getByTestId("change-flow").getByText("Your new password is saved")).toBeVisible();
+  await go(v, "all");
+  await row(v, "Changer").first().click();
+  await fromMenu(v, "Changer", "Change the password");
+  await expect(v.getByTestId("change-flow").getByText("New password, already saved here")).toBeVisible();
   // The background sees the change through the shared copy.
   await v.waitForTimeout(1500);
 
@@ -240,16 +239,22 @@ test("a pending new password fills the new boxes, and the old one the current bo
   await pop.close().catch(() => undefined);
 
   // The site said yes: now it's the password, and the old one's in history.
+  await v.reload();
+  await inVault(v).first().waitFor();
+  await go(v, "all");
+  await row(v, "Changer").first().click();
+  await v.getByRole("article", { name: "Changer" }).getByRole("button", { name: "Finish" }).click();
   await v.getByTestId("change-flow").getByRole("button", { name: "Yes, it's changed" }).click();
-  await v.getByRole("button", { name: "History", exact: true }).click();
+  await expect(v.getByTestId("change-flow")).toHaveCount(0);
+  await fromMenu(v, "Changer", "Earlier versions");
   await expect(v.getByRole("heading", { name: "Earlier passwords" })).toBeVisible();
   await v.close();
 });
 
 test("a PIN unlocks, needs 6 digits, and five wrong tries wipe it", async () => {
   const v = await vaultPage();
-  await v.getByRole("navigation", { name: "Passwords" }).getByText("Settings").click();
-  const s = v.getByTestId("settings");
+  await go(v, "settings/unlock");
+  const s = v;
   // Review F3: four digits isn't enough for a new PIN.
   await s.getByLabel(/A PIN for this browser/).fill("4821");
   await s.getByRole("button", { name: "Set PIN" }).click();
@@ -328,10 +333,11 @@ test("fill on load only happens when the item asks", async () => {
   await first.close();
 
   const v = await vaultPage();
-  await v.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
-  await v.getByText("Onload").first().click();
-  await v.getByRole("button", { name: "Edit" }).click();
-  await v.getByRole("checkbox", { name: /page load|loads/i }).check();
+  await go(v, "all");
+  await row(v, "Onload").first().click();
+  await v.getByRole("button", { name: "Edit", exact: true }).click();
+  await v.getByRole("button", { name: "More choices" }).click();
+  await v.getByRole("switch", { name: /Fill in as soon as the page opens/ }).click();
   await v.getByRole("button", { name: "Save", exact: true }).click();
   await v.waitForTimeout(1500);
   await v.close();

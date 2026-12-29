@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, expect, type Page, test } from "@playwright/test";
 
 import { onboard as onboardWeb, signedIn } from "../passwords-tests/helpers";
-import { addItem, BASE, bg, connect, launch, lockExt, makeUsers, MASTER, askMenu, menuFrame, popupFor, readClipboard, type Rig, siteA, startSite, tabIdOf, testHook, unlockExt, writeClipboard } from "./lib";
+import { addItem, BASE, bg, connect, launch, lockExt, makeUsers, MASTER, askMenu, menuFrame, popupFor, readClipboard, type Rig, siteA, startSite, tabIdOf, testHook, unlockExt, writeClipboard, inVault, go, newEntry, row } from "./lib";
 
 test.describe.configure({ mode: "serial", timeout: 240_000 });
 
@@ -66,15 +66,15 @@ const saveFrame = (page: Page) => page.frames().find((f) => f.url().includes("/s
 async function vaultPage(route = ""): Promise<Page> {
   const p = await rig.ctx.newPage();
   await p.goto(`chrome-extension://${rig.extId}/vault.html${route}`);
-  await expect(p.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
+  await expect(inVault(p)).toBeVisible({ timeout: 30_000 });
   return p;
 }
 
 async function setSettings(change: { lockMinutes?: number; clipboardSeconds?: number; lockOnSleep?: boolean }) {
   const v = await vaultPage("#/settings");
   if (change.lockMinutes !== undefined) await v.getByLabel("Lock this browser's vault").selectOption(String(change.lockMinutes));
-  if (change.clipboardSeconds !== undefined) await v.locator('input[type=number][min="5"]').fill(String(change.clipboardSeconds));
-  if (change.lockOnSleep !== undefined) await v.getByRole("checkbox", { name: "Also lock when the computer sleeps" }).setChecked(change.lockOnSleep);
+  if (change.clipboardSeconds !== undefined) await v.getByLabel("Clear what I copy after").selectOption(String(change.clipboardSeconds));
+  if (change.lockOnSleep !== undefined) await v.getByRole("switch", { name: "Lock when the computer sleeps" }).setChecked(change.lockOnSleep);
   await v.waitForTimeout(400);
   await v.close();
 }
@@ -169,7 +169,7 @@ test("auto-lock: the Settings screen's minutes set the alarm, and using the vaul
 test("auto-lock: when the alarm fires, the background and an open vault page both lock", async () => {
   const v = await vaultPage();
   await bg(rig, `await chrome.alarms.create("autolock", { delayInMinutes: 0.02 });`);
-  await expect(v.getByText("Your vault is locked")).toBeVisible({ timeout: 30_000 });
+  await expect(v.getByText("Passwords is locked")).toBeVisible({ timeout: 30_000 });
   expect(await bg<boolean>(rig, `return !!(await chrome.storage.session.get("unlock")).unlock;`)).toBe(false);
   await v.close();
   await unlockExt(rig);
@@ -200,7 +200,7 @@ test("lock on sleep: honours the setting, for the idle event and for a long gap 
 test("locking from the popup takes an open vault page with it", async () => {
   const v = await vaultPage();
   await lockExt(rig);
-  await expect(v.getByText("Your vault is locked")).toBeVisible({ timeout: 15_000 });
+  await expect(v.getByText("Passwords is locked")).toBeVisible({ timeout: 15_000 });
   await v.close();
   await unlockExt(rig);
 });
@@ -209,8 +209,8 @@ test("locking from the popup takes an open vault page with it", async () => {
 
 test("the on-click box tells the truth: unticking asks for the permission, and a no keeps it ticked", async () => {
   const scripts = () => bg<string[]>(rig, `return (await chrome.scripting.getRegisteredContentScripts()).map((x) => x.id).sort();`);
-  const v = await vaultPage("#/settings");
-  const box = v.getByTestId("settings").getByRole("checkbox", { name: "Only fill when I click the toolbar button" });
+  const v = await vaultPage("#/settings/filling");
+  const box = v.getByRole("switch", { name: "Only fill when I click its button" });
   await box.click();
   await expect(box).toBeChecked();
   await expect.poll(scripts).toEqual([]);
@@ -236,7 +236,7 @@ test("the on-click box tells the truth: unticking asks for the permission, and a
     chrome.permissions.request = (async () => false) as never;
   });
   await box.click();
-  await expect(v.getByTestId("settings").getByText("filling stays on click")).toBeVisible();
+  await expect(v.getByText("so it still waits for your click")).toBeVisible();
   await expect(box).toBeChecked();
   expect(await scripts()).toEqual([]);
 
@@ -259,20 +259,20 @@ test("a reprompt item shows no 2FA code until the vault password's been given ag
   await page.goto("http://guarded.localhost:8111/login.html");
   const pop = await popupFor(rig, page);
   await expect(pop.getByRole("button", { name: "Fill Guarded" })).toBeVisible();
-  await expect(pop.getByRole("button", { name: "Copy 2FA code for Guarded" })).toHaveCount(0);
+  await expect(pop.getByRole("button", { name: "Copy the code for Guarded" })).toHaveCount(0);
 
   // Asking the background directly gets nothing either, from any page.
   const direct = await pop.evaluate(async (id) => chrome.runtime.sendMessage({ t: "totp", id }), it.id);
   expect(direct.r).toBeNull();
 
-  await pop.getByRole("button", { name: "Show 2FA code for Guarded" }).click();
+  await pop.getByRole("button", { name: "Show the code for Guarded" }).click();
   await pop.getByLabel("Vault password again").fill("not the password");
   await pop.getByRole("button", { name: "Continue" }).click();
   await expect(pop.getByText("That isn't your vault password.")).toBeVisible({ timeout: 30_000 });
-  await expect(pop.getByRole("button", { name: "Copy 2FA code for Guarded" })).toHaveCount(0);
+  await expect(pop.getByRole("button", { name: "Copy the code for Guarded" })).toHaveCount(0);
   await pop.getByLabel("Vault password again").fill(MASTER);
   await pop.getByRole("button", { name: "Continue" }).click();
-  await expect(pop.getByRole("button", { name: "Copy 2FA code for Guarded" })).toBeVisible({ timeout: 30_000 });
+  await expect(pop.getByRole("button", { name: "Copy the code for Guarded" })).toBeVisible({ timeout: 30_000 });
   await pop.close();
   await page.close();
 });
@@ -285,39 +285,41 @@ test("a fill-only member gets a filled box, and no code on screen or on the clip
     const ctx = await signedIn(browser, alice, { baseURL: BASE });
     const a = await ctx.newPage();
     await onboardWeb(a);
-    await a.getByRole("navigation", { name: "Passwords" }).getByText("Shared vaults").click();
-    await a.getByRole("button", { name: "New vault" }).click();
-    await a.getByLabel("Name").fill("Family");
-    await a.getByRole("button", { name: "Make vault" }).click();
-    const card = a.getByTestId("shared-vault").filter({ hasText: "Family" });
-    await expect(card).toBeVisible();
-    await card.getByTestId("add-person").selectOption({ label: owner.username });
-    await card.locator("label", { hasText: "They can" }).locator("select").selectOption({ label: "Can fill only (can't reveal)" });
-    await card.getByRole("button", { name: "Invite" }).click();
-    await card.getByTestId("member-row").filter({ hasText: owner.username }).getByRole("button", { name: "Safety words" }).click();
-    await a.getByRole("button", { name: "They match" }).click();
+    await go(a, "family");
+    await a.getByRole("button", { name: /New shared vault/ }).click();
+    await a.getByRole("dialog").getByLabel("Name").fill("Family");
+    await a.getByRole("dialog").getByRole("button", { name: "Make it" }).click();
+    await expect(a.getByTestId("shared-vault")).toBeVisible();
+    await a.getByTestId("add-person").click();
+    const add = a.getByRole("dialog");
+    await add.getByRole("radio", { name: owner.username }).click();
+    await add.getByLabel("They").selectOption("fill");
+    await add.getByRole("button", { name: `Add ${owner.username}` }).click();
+    await a.getByRole("button", { name: "They're the same" }).click();
+    await expect(a.getByTestId("member-row").filter({ hasText: owner.username })).toBeVisible({ timeout: 30_000 });
 
-    await a.getByRole("navigation", { name: "Passwords" }).getByText("All items").click();
-    await a.getByRole("button", { name: "New", exact: true }).click();
-    await a.getByRole("menuitem", { name: "Login" }).click();
-    await a.getByLabel("Name", { exact: true }).fill("Shared login");
-    await a.getByLabel("Username or email").fill("house@example.com");
-    await a.getByLabel("Password", { exact: true }).fill("Sh4red-Pass!");
-    await a.locator('input[aria-label="Website 1"]').fill("http://shared.localhost:8111");
-    await a.getByLabel("2FA secret or otpauth link").fill("JBSWY3DPEHPK3PXP");
-    await a.locator("label", { hasText: "Vault" }).locator("select").selectOption({ label: "Family" });
-    await a.getByRole("button", { name: "Save" }).click();
-    await expect(a.getByRole("article", { name: "Shared login" })).toBeVisible();
+    await go(a, "all");
+    const sheet = await newEntry(a);
+    await sheet.getByLabel("Website or app").fill("Shared login");
+    await sheet.getByLabel("Username or email").fill("house@example.com");
+    await sheet.getByLabel("Password, made for you").fill("Sh4red-Pass!");
+    await sheet.getByRole("button", { name: "Add a code or a note" }).click();
+    await sheet.getByLabel("One-time code").fill("JBSWY3DPEHPK3PXP");
+    await sheet.getByRole("button", { name: "More choices" }).click();
+    await sheet.getByLabel("Website 1", { exact: true }).fill("http://shared.localhost:8111");
+    await sheet.getByRole("combobox", { name: "Vault" }).selectOption({ label: "Family" });
+    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(row(a, "Shared login")).toBeVisible();
 
     // The member accepts, on the web, and the extension picks it up.
     const web = await rig.ctx.newPage();
     await web.goto(`${BASE}/passwords`);
     await web.getByLabel("Vault password").fill(MASTER);
-    await web.getByRole("button", { name: "Unlock", exact: true }).click();
-    await expect(web.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 60_000 });
-    await web.getByRole("navigation", { name: "Passwords" }).getByText("Shared vaults").click();
-    await web.getByTestId("invitation").getByRole("button", { name: "Accept" }).click();
-    await expect(web.getByTestId("shared-vault").filter({ hasText: "Family" })).toBeVisible();
+    await web.getByRole("button", { name: "Open", exact: true }).click();
+    await expect(inVault(web)).toBeVisible({ timeout: 60_000 });
+    await go(web, "family");
+    await web.getByTestId("invitation").getByRole("button", { name: "Yes" }).click();
+    await expect(web.getByTestId("invitation")).toHaveCount(0, { timeout: 30_000 });
     await web.close();
 
     await expect
@@ -333,7 +335,7 @@ test("a fill-only member gets a filled box, and no code on screen or on the clip
     await page.goto("http://shared.localhost:8111/login.html");
     const pop = await popupFor(rig, page);
     await expect(pop.getByRole("button", { name: "Fill Shared login" })).toBeVisible();
-    await expect(pop.getByRole("button", { name: /2FA code for Shared login/ })).toHaveCount(0);
+    await expect(pop.getByRole("button", { name: /the code for Shared login/ })).toHaveCount(0);
     expect((await pop.evaluate(async (id) => chrome.runtime.sendMessage({ t: "totp", id }), it.id)).r).toBeNull();
     await pop.getByRole("button", { name: "Fill Shared login" }).click();
     await expect.poll(() => page.evaluate(() => (window as any).__state().pass)).toBe("Sh4red-Pass!");
@@ -490,7 +492,7 @@ test("the 2FA code isn't copied at the email step, or when the next page has a b
 });
 
 test("the 2FA code is copied once the next page has no box, with a notice, and clears", async () => {
-  await setSettings({ clipboardSeconds: 5 });
+  await setSettings({ clipboardSeconds: 10 });
   const it = await saved({ title: "Copier", url: "http://copier.localhost:8111", username: "c@example.com", password: "Copier-Pw-1" });
   await patch(it.id, { totp: { secret: "JBSWY3DPEHPK3PXP", algorithm: "SHA1", digits: 6, period: 30 } });
   await writeClipboard(rig, "sentinel");
@@ -504,9 +506,9 @@ test("the 2FA code is copied once the next page has no box, with a notice, and c
   await page.click("#go");
   await page.waitForURL(/welcome/);
   await expect.poll(() => readClipboard(rig), { timeout: 15_000, intervals: [500] }).toMatch(/^\d{6}$/);
-  await expect.poll(async () => (await testHook<{ notices: string[] }>(rig, "log")).notices.at(-1)).toContain("2FA code copied");
+  await expect.poll(async () => (await testHook<{ notices: string[] }>(rig, "log")).notices.at(-1)).toContain("Code copied");
   // Cleared on time.
-  await expect.poll(() => readClipboard(rig), { timeout: 15_000, intervals: [1000] }).toBe("");
+  await expect.poll(() => readClipboard(rig), { timeout: 25_000, intervals: [1000] }).toBe("");
   await page.close();
   await setSettings({ clipboardSeconds: 30 });
 });
@@ -584,7 +586,7 @@ test("a new device's request reaches the badge and the top of the popup on the s
 // ---- Clipboard (plan 4) --------------------------------------------------------------------
 
 test("clipboard: a popup copy clears with the popup closed, and never touches something newer when it can tell", async () => {
-  await setSettings({ clipboardSeconds: 5 });
+  await setSettings({ clipboardSeconds: 10 });
   const page = await rig.ctx.newPage();
   await page.goto("http://nomatch.localhost:8111/login.html");
   const copyFromPopup = async () => {
@@ -594,33 +596,33 @@ test("clipboard: a popup copy clears with the popup closed, and never touches so
     await expect(pop.getByTestId("generated")).not.toBeEmpty();
     const value = (await pop.getByTestId("generated").textContent())!;
     await pop.getByRole("button", { name: "Copy", exact: true }).click();
-    await expect(pop.getByRole("status")).toHaveText("Copied.");
+    await expect(pop.getByRole("status")).toContainText("Copied");
     await pop.close();
     return value;
   };
 
   const value = await copyFromPopup();
   expect(await readClipboard(rig)).toBe(value);
-  await expect.poll(() => readClipboard(rig), { timeout: 15_000, intervals: [1000] }).toBe("");
+  await expect.poll(() => readClipboard(rig), { timeout: 25_000, intervals: [1000] }).toBe("");
 
   // Something else went on the clipboard since, and we have the permission to see that.
   await copyFromPopup();
   await writeClipboard(rig, "something of mine");
-  await page.waitForTimeout(6500);
+  await page.waitForTimeout(11_500);
   expect(await readClipboard(rig)).toBe("something of mine");
 
   // Without the permission there's no telling, so it's cleared.
   await testHook(rig, "noClipRead", { on: true });
   await copyFromPopup();
   await writeClipboard(rig, "can't be told apart");
-  await expect.poll(() => readClipboard(rig), { timeout: 15_000, intervals: [1000] }).toBe("");
+  await expect.poll(() => readClipboard(rig), { timeout: 25_000, intervals: [1000] }).toBe("");
   await testHook(rig, "noClipRead", { on: false });
   await page.close();
   await setSettings({ clipboardSeconds: 30 });
 });
 
 test("clipboard: the alarm still clears it after the worker's been killed", async () => {
-  await setSettings({ clipboardSeconds: 5 });
+  await setSettings({ clipboardSeconds: 10 });
   const page = await rig.ctx.newPage();
   await page.goto("http://nomatch.localhost:8111/login.html");
   const pop = await popupFor(rig, page);
@@ -629,7 +631,7 @@ test("clipboard: the alarm still clears it after the worker's been killed", asyn
   await expect(pop.getByTestId("generated")).not.toBeEmpty();
   const value = (await pop.getByTestId("generated").textContent())!;
   await pop.getByRole("button", { name: "Copy", exact: true }).click();
-  await expect(pop.getByRole("status")).toHaveText("Copied.");
+  await expect(pop.getByRole("status")).toContainText("Copied");
   await pop.close();
   const cdp = await rig.ctx.newCDPSession(page);
   await cdp.send("ServiceWorker.enable");
@@ -914,14 +916,13 @@ test("a parent frame hiding a whole frame: style checks can't see it, and Inters
 
 async function addCard() {
   const v = await vaultPage("#/all");
-  await v.getByRole("button", { name: "New", exact: true }).click();
-  await v.getByRole("menuitem", { name: "Card" }).click();
-  await v.getByLabel("Name", { exact: true }).fill("Frame Visa");
-  await v.getByLabel("Card number").fill("4111111111111111");
-  await v.getByLabel("Name on card").fill("Ana Example").catch(() => undefined);
-  await v.getByLabel("Security code").fill("123");
-  await v.getByRole("button", { name: "Save" }).click();
-  await expect(v.getByRole("article", { name: "Frame Visa" })).toBeVisible();
+  const sheet = await newEntry(v, "Card");
+  await sheet.getByLabel("Name", { exact: true }).fill("Frame Visa");
+  await sheet.getByLabel("Card number", { exact: true }).fill("4111111111111111");
+  await sheet.getByLabel("Name on card", { exact: true }).fill("Ana Example");
+  await sheet.getByLabel("Security code", { exact: true }).fill("123");
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(row(v, "Frame Visa")).toBeVisible();
   await v.close();
   await bg(rig, `await chrome.runtime.sendMessage({ t: "sync" });`);
 }

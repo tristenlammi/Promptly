@@ -3,7 +3,7 @@
 // on a lookalike. Local names only: *.localhost reaches the fixture server on 127.0.0.1.
 import { expect, type Page, test } from "@playwright/test";
 
-import { addItem, bg, connect, launch, makeUsers, askMenu, menuFrame, popupFor, type Rig, startSite, tabIdOf, testHook, unlockExt } from "./lib";
+import { addItem, bg, connect, launch, makeUsers, askMenu, menuFrame, popupFor, type Rig, startSite, tabIdOf, testHook, unlockExt, row } from "./lib";
 
 test.describe.configure({ mode: "serial", timeout: 240_000 });
 
@@ -175,8 +175,9 @@ test("ports: a public site's address with no port fills on any port", async () =
 test("the item's match setting, from the vault page's editor", async () => {
   const v = await rig.ctx.newPage();
   await v.goto(`chrome-extension://${rig.extId}/vault.html#/all`);
-  await v.getByRole("list", { name: "Items" }).getByRole("button").filter({ hasText: "NAS" }).filter({ hasNotText: "DSM" }).first().click();
-  await v.getByRole("button", { name: "Edit" }).click();
+  await row(v, "NAS").filter({ hasNotText: "DSM" }).first().click();
+  await v.getByRole("button", { name: "Edit", exact: true }).click();
+  await v.getByRole("button", { name: "More choices" }).click();
   const select = v.getByLabel("How this login matches websites");
   await expect(select).toHaveValue("auto");
   await select.selectOption("port");

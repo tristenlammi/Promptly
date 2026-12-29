@@ -13,7 +13,7 @@ import { expect, test } from "@playwright/test";
 import { By } from "selenium-webdriver";
 
 import { BASE as FF_BASE, button, byText, click, fill, labelled, MASTER as FF_MASTER, newFirefox, see, signIn as ffSignIn, lockAfterSetup as ffLockAfterSetup, useKit } from "../passwords-firefox/lib.mjs";
-import { lockAfterSetup, otherWaysIn, BACKEND, BASE, connect, launch, makeUsers, MASTER, type Rig, signIn, testHook, unlockExt } from "./lib";
+import { joinWithSheet, BACKEND, BASE, connect, launch, makeUsers, MASTER, type Rig, signIn, testHook, unlockExt, inVault } from "./lib";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require_ = createRequire(path.resolve(here, "../../frontend/package.json"));
@@ -105,14 +105,9 @@ async function join(rig: Rig, secret: string) {
   await page.getByRole("button", { name: "Connect" }).click();
   const tab = await approve;
   await tab.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(tab.getByText("Connected.")).toBeVisible();
+  await expect(tab.getByText("You can close this and go back to the device.")).toBeVisible();
   await tab.close();
-  await otherWaysIn(page);
-  await page.getByRole("button", { name: "Use my recovery kit" }).click();
-  await page.getByLabel("Secret Key").fill(secret);
-  await page.getByLabel("Vault password").fill(MASTER);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await lockAfterSetup(page);
+  await joinWithSheet(page, secret);
   await page.close();
   await unlockExt(rig);
 }
@@ -153,7 +148,7 @@ async function joinFirefox(secret: string) {
     if ((await driver.getCurrentUrl()).includes("/passwords/connect")) break;
   }
   await click(driver, button("Connect"));
-  await see(driver, byText("Connected."));
+  await see(driver, byText("You can close this and go back to the device."));
   await driver.close();
   await driver.switchTo().window(extTab);
   await useKit(driver);
@@ -173,7 +168,7 @@ async function turnOn(rig: Rig) {
   await page.goto(`chrome-extension://${rig.extId}/vault.html#/bookmarks`);
   const panel = page.getByTestId("bookmark-settings");
   await expect(panel).toBeVisible({ timeout: 30_000 });
-  await panel.getByRole("checkbox", { name: /same in every browser/ }).click();
+  await panel.getByRole("switch", { name: /same everywhere/ }).click();
   await expect(panel.getByTestId("bookmark-status")).toBeVisible();
   await page.close();
 }
@@ -186,7 +181,7 @@ async function turnOnFirefox() {
     await click(driver, button("Unlock"));
     await see(driver, By.css('[data-testid="bookmark-settings"]'), 60000);
   });
-  await click(driver, By.css('[data-testid="bookmark-settings"] input[type="checkbox"]'));
+  await click(driver, By.css('[data-testid="bookmark-settings"] button[role="switch"]'));
   await see(driver, By.css('[data-testid="bookmark-status"]'), 30000);
 }
 
@@ -387,10 +382,10 @@ test("the server holds no bookmark in the clear, and a copy can be saved", async
 test("turning it off keeps the bookmarks, and the vault's items don't show as items", async () => {
   const page = await chrome_.ctx.newPage();
   await page.goto(`chrome-extension://${chrome_.extId}/vault.html#/all`);
-  await expect(page.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 30_000 });
+  await expect(inVault(page)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Made while locked")).toHaveCount(0);
   await page.goto(`chrome-extension://${chrome_.extId}/vault.html#/bookmarks`);
-  await page.getByTestId("bookmark-settings").getByRole("checkbox", { name: /same in every browser/ }).click();
+  await page.getByTestId("bookmark-settings").getByRole("switch", { name: /same everywhere/ }).click();
   await expect(page.getByTestId("bookmark-status")).toHaveCount(0);
   await page.close();
   const before = await rigEval<number>(second!, `return (await chrome.bookmarks.search({ title: "Made while locked" })).length;`);

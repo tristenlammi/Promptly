@@ -7,9 +7,9 @@ import { fileURLToPath } from "node:url";
 
 import { type BrowserContext, chromium, expect, type Frame, type Page } from "@playwright/test";
 
-import { BACKEND, BASE, makeUsers, MASTER, onboard, type User } from "../passwords-tests/helpers";
+import { addLogin, BACKEND, BASE, fromMenu, go, makeUsers, MASTER, newEntry, onboard, opened, otherWaysIn, row, type User } from "../passwords-tests/helpers";
 
-export { BACKEND, BASE, makeUsers, MASTER, onboard };
+export { addLogin, BACKEND, BASE, fromMenu, go, makeUsers, MASTER, newEntry, onboard, opened, row };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const EXT = path.join(ROOT, "passwords", "extension", "dist", "chrome-test");
@@ -95,15 +95,10 @@ export async function connect(rig: Rig, user: User): Promise<string> {
   await page.getByRole("button", { name: "Connect" }).click();
   const tab = await approve;
   await tab.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(tab.getByText("Connected.")).toBeVisible();
+  await expect(tab.getByText("You can close this and go back to the device.")).toBeVisible();
   await tab.close();
 
-  await otherWaysIn(page);
-  await page.getByRole("button", { name: "Use my recovery kit" }).click();
-  await page.getByLabel("Secret Key").fill(secret);
-  await page.getByLabel("Vault password").fill(MASTER);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-    await lockAfterSetup(page);
+  await joinWithSheet(page, secret);
   await page.close();
   return secret;
 }
@@ -251,18 +246,19 @@ export async function holdBrowserPasskey(rig: Rig, page: Page, rpId: string, cre
   });
 }
 
-/** A new device asks for the vault password alone when the server has its locked copy. This goes
- *  past that, to the other ways in, whichever of the two screens comes. */
-export async function otherWaysIn(page: Page): Promise<void> {
-  const past = page.getByRole("button", { name: "Use another device or my recovery kit" });
-  await past.or(page.getByRole("button", { name: "Use my recovery kit" })).first().waitFor();
-  if (await past.isVisible()) await past.click();
-}
+/** Any of the vault's own screens, once it's open. */
+export const inVault = (page: Page) => page.getByRole("tablist", { name: "Passwords" }).or(page.getByRole("navigation", { name: "Passwords", exact: true })).or(page.getByTestId("wallet"));
 
-/** Set-up ends with the vault open, since the password was only just typed. These tests start
- *  from a locked one. */
-export async function lockAfterSetup(page: Page): Promise<void> {
-  await expect(page.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 60_000 });
+/** A new device asks for the vault password alone when the server has its locked copy. This goes
+ *  past that, in with the sheet, and ends with a locked vault: set-up leaves it open, since the
+ *  password was only just typed, and these tests start from a locked one. */
+export async function joinWithSheet(page: Page, secret: string): Promise<void> {
+  await otherWaysIn(page, "Use my recovery sheet");
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("Secret Key").fill(secret);
+  await sheet.getByLabel("Vault password").fill(MASTER);
+  await sheet.getByRole("button", { name: "Open", exact: true }).click();
+  await opened(page, 60_000);
   await page.getByRole("button", { name: "Lock", exact: true }).click();
-  await expect(page.getByText("Your vault is locked")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Passwords is locked")).toBeVisible({ timeout: 30_000 });
 }

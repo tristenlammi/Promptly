@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { addItem, BASE, bg, connect, launch, lockExt, makeUsers, MASTER, askMenu, menuFrame, popupFor, type Rig, signIn, siteA, startSite, unlockExt } from "./lib";
+import { addItem, BASE, bg, connect, launch, lockExt, makeUsers, MASTER, askMenu, menuFrame, popupFor, type Rig, signIn, siteA, startSite, unlockExt, inVault, row } from "./lib";
 
 test.describe.configure({ mode: "serial" });
 
@@ -111,10 +111,11 @@ test("multi-step sign-in continues: username, password, then the 2FA code", asyn
   // Give it a 2FA secret through the vault page.
   const vault = await rig.ctx.newPage();
   await vault.goto(`chrome-extension://${rig.extId}/vault.html#/all`);
-  await vault.getByRole("list", { name: "Items" }).getByRole("button", { name: /Stepper/ }).click();
-  await vault.getByRole("button", { name: "Edit" }).click();
-  await vault.getByLabel("2FA secret or otpauth link").fill("JBSWY3DPEHPK3PXP");
-  await vault.getByRole("button", { name: "Save" }).click();
+  await row(vault, "Stepper").click();
+  await vault.getByRole("button", { name: "Edit", exact: true }).click();
+  await vault.getByRole("button", { name: "Add a code or a note" }).click();
+  await vault.getByLabel("One-time code").fill("JBSWY3DPEHPK3PXP");
+  await vault.getByRole("button", { name: "Save", exact: true }).click();
   await expect(vault.getByTestId("totp-code")).toBeVisible();
   await vault.close();
 
@@ -167,8 +168,8 @@ test("the vault's own pages get no inline menu and never offer to save the vault
   await page.waitForTimeout(1_500);
   expect(menuFrame(page)).toBeUndefined();
   await page.getByLabel("Vault password").fill(MASTER);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Passwords" })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(inVault(page)).toBeVisible({ timeout: 60_000 });
   await page.waitForTimeout(6_000);
   expect(page.frames().some((f) => f.url().includes("/save.html"))).toBe(false);
   await page.close();

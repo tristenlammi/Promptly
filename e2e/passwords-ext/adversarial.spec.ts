@@ -3,7 +3,7 @@
 // its own case, both when the page tampers before the menu shows and after it does.
 import { expect, test, type Page } from "@playwright/test";
 
-import { addItem, connect, launch, makeUsers, askMenu, menuFrame, popupFor, type Rig, siteA, startSite, unlockExt } from "./lib";
+import { addItem, connect, launch, makeUsers, askMenu, menuFrame, popupFor, type Rig, siteA, startSite, unlockExt, newEntry, row } from "./lib";
 
 test.describe.configure({ mode: "serial" });
 
@@ -169,13 +169,12 @@ test("cross-origin iframe: nothing fills until the person confirms its real orig
 test("cards and addresses never fill from one inline click, or without a confirmation", async () => {
   const vault = await rig.ctx.newPage();
   await vault.goto(`chrome-extension://${rig.extId}/vault.html#/all`);
-  await vault.getByRole("button", { name: "New", exact: true }).click();
-  await vault.getByRole("menuitem", { name: "Card" }).click();
-  await vault.getByLabel("Name", { exact: true }).fill("My Visa");
-  await vault.getByLabel("Card number").fill("4111111111111111");
-  await vault.getByLabel("Security code").fill("123");
-  await vault.getByRole("button", { name: "Save" }).click();
-  await expect(vault.getByRole("article", { name: "My Visa" })).toBeVisible();
+  const sheet = await newEntry(vault, "Card");
+  await sheet.getByLabel("Name", { exact: true }).fill("My Visa");
+  await sheet.getByLabel("Card number", { exact: true }).fill("4111111111111111");
+  await sheet.getByLabel("Security code", { exact: true }).fill("123");
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(row(vault, "My Visa")).toBeVisible();
   await vault.close();
 
   const page = await rig.ctx.newPage();
