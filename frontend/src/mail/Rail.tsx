@@ -7,7 +7,7 @@ import { Segmented } from "@/components/shared/Segmented";
 
 import type { MailAccount, MailLabel } from "./api";
 import { labelRows, labelsInside, readFolded, saveFolded, unfolded } from "./labelTree";
-import { boxName, CAN_LAND, PLACES, type Role, type View } from "./places";
+import { CAN_LAND, PLACES, type Role, type View } from "./places";
 
 const ALL = "all";
 
@@ -16,14 +16,15 @@ export function Boxes({ accounts, current, onPick, asLine = false }: { accounts:
   if (accounts.length < 2) return null;
   const chosen = accounts.find((a) => a.id === current);
   const all = accounts.length === 2 ? "Both" : "All";
-  if (!asLine && accounts.length <= 3) {
+  // Names that don't fit beside each other get the list, where they do.
+  if (!asLine && accounts.length <= 3 && accounts.reduce((n, a) => n + a.short.length, 0) <= 17) {
     return (
       <Segmented
         label="Mailbox"
         className="em-boxes"
         value={current ?? ALL}
         onChange={(v) => onPick(v === ALL ? undefined : v)}
-        options={[{ value: ALL, label: <span>{all}</span>, name: "All mailboxes" }, ...accounts.map((a) => ({ value: a.id, label: <span>{boxName(a, accounts)}</span>, name: a.email }))]}
+        options={[{ value: ALL, label: <span>{all}</span>, name: "All mailboxes" }, ...accounts.map((a) => ({ value: a.id, label: <span>{a.short}</span>, name: a.short === a.email ? a.email : `${a.short}, ${a.email}` }))]}
       />
     );
   }
@@ -34,11 +35,11 @@ export function Boxes({ accounts, current, onPick, asLine = false }: { accounts:
       className={asLine ? "em-boxname" : "em-pl em-boxpick"}
       items={[
         { label: "All mailboxes", checked: !current, onSelect: () => onPick(undefined) },
-        ...accounts.map((a) => ({ label: a.email, checked: a.id === current, onSelect: () => onPick(a.id) })),
+        ...accounts.map((a) => ({ label: a.short, checked: a.id === current, onSelect: () => onPick(a.id) })),
       ]}
     >
       {!asLine && <i aria-hidden style={{ background: chosen?.color ?? "var(--highlight)" }} />}
-      <span>{chosen ? boxName(chosen, accounts) : asLine ? `${all} mailboxes` : "All mailboxes"}</span><ChevronDown size={16} aria-hidden />
+      <span>{chosen ? chosen.short : asLine ? `${all} mailboxes` : "All mailboxes"}</span><ChevronDown size={16} aria-hidden />
     </MenuButton>
   );
 }

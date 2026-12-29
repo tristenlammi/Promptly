@@ -25,6 +25,8 @@ class MailAccount(UUIDPKMixin, CreatedAtMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     display_name: Mapped[str] = mapped_column(String(120), nullable=False, default="", server_default="")
+    # Your own short name for the mailbox; empty: one made from its address (names.py).
+    name: Mapped[str] = mapped_column(String(20), nullable=False, default="", server_default="")
     # Never the orange: that one means "new" and "press here" everywhere else.
     color: Mapped[str] = mapped_column(String(9), nullable=False, default="#4F7FE0", server_default="#4F7FE0")
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")

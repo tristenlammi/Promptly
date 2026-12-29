@@ -1,4 +1,4 @@
-import { Bell, Settings, Store } from "lucide-react";
+import { Bell, ChevronRight, Settings, Store } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -36,7 +36,10 @@ function Inside({ close }: { close: () => void }) {
   const { all } = useAllApps();
   const { iconStyle } = useNavApps();
   const badges = useNavBadges(useMemo(() => all.map((a) => a.id), [all]));
-  const news = (bell?.lines ?? []).filter((n) => n.unread);
+  const lines = bell?.lines ?? [];
+  const news = lines.filter((n) => n.unread).slice(0, 3);
+  // All that isn't here is behind the one button that says how much it is.
+  const more = lines.length - news.length;
   const toNews = () => {
     close();
     show("inbox");
@@ -70,23 +73,20 @@ function Inside({ close }: { close: () => void }) {
               Mark all as read
             </Button>
           </div>
-          {news.slice(0, 3).map((n) => (
+          {news.map((n) => (
             <NewsRow key={n.id} line={n} onLeave={close} />
           ))}
-          <Button
-            size="sm"
-            variant="ghost"
-            className="ml-1 mt-0.5"
-            onClick={toNews}
-          >
-            {news.length > 3 ? `${news.length - 3} more` : "Earlier"}
-          </Button>
+          {more > 0 && (
+            <Button size="sm" variant="ghost" className="ml-1 mt-0.5" rightIcon={<ChevronRight className="h-4 w-4" />} onClick={toNews}>
+              {more} more
+            </Button>
+          )}
         </section>
       )}
       <div className="flex items-center justify-between px-2 pb-1.5">
         <h2 className="ui-heading">Apps</h2>
         <div className="flex items-center gap-0.5">
-          {news.length === 0 && <IconButton label="What's new" icon={Bell} onClick={toNews} />}
+          {(news.length === 0 || more === 0) && <IconButton label="What's new" icon={Bell} onClick={toNews} />}
           <IconButton
             label="Get and arrange apps"
             icon={Store}

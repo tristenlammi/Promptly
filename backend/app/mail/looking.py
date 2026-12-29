@@ -32,15 +32,16 @@ async def mail(db: AsyncSession, user: User, id: str) -> Look | None:
 
 @thing("mailbox")
 async def mailbox(db: AsyncSession, user: User, id: str) -> Look | None:
-    """One of their own mailboxes, picked in Mail: only its address, nothing
-    that's in it."""
+    """One of their own mailboxes, picked in Mail: only its address and what
+    they call it, nothing that's in it."""
     from app.mail.models import MailAccount
 
     row = await db.scalar(select(MailAccount).where(MailAccount.id == as_uuid(id), MailAccount.user_id == user.id))
     if row is None:
         return None
+    called = f' (they call it "{one_line(row.name, 20)}")' if row.name else ""
     return Look(
-        f"one of their mailboxes, {one_line(row.email, 120)}. mail_search looks in it first, then in their other mailboxes",
+        f"one of their mailboxes, {one_line(row.email, 120)}{called}. mail_search looks in it first, then in their other mailboxes",
         tools=("mail_search", "mail_read"),
         mailbox=row.id,
     )
