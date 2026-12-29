@@ -131,12 +131,14 @@ internal fun EditScreen(go: Go.Edit) {
     val scope = rememberCoroutineScope()
     val kind = body.kind
     val login = kind == "login"
+    // Nobody types a card's brand by hand. It's there when something brought one along, and under More choices.
+    val brand = !initial.str("cardBrand").isNullOrEmpty()
     val urls = body.urls
     val writable = desk.vaults.filter { (it.vault.role == "manage" || it.vault.role == "edit") && it.vault.id !in client.keyChanges && !client.isDirect(it.vault.id) }
     val name = remember { FocusRequester() }
 
     val dirty = remember(body) { kept != null || stable(JsonObject(body.fields)) != stable(JsonObject(initial.fields)) }
-    val typed = dirty && (id != null || body.title != initial.title || body.password != made || !body.notes.isNullOrEmpty() || otp.isNotEmpty() || (FIELDS[kind] ?: emptyList()).any { !body.str(it.key).isNullOrEmpty() })
+    val typed = dirty && (id != null || body.title != initial.title || (login && (body.password != made || (body.username ?: "") != (initial.takeIf { it.kind == "login" }?.username ?: usual))) || !body.notes.isNullOrEmpty() || otp.isNotEmpty() || (FIELDS[kind] ?: emptyList()).any { !body.str(it.key).isNullOrEmpty() })
     // A lock half-way mustn't lose it.
     SideEffect { Draft.typing = if (typed) Draft(id, target, body) else null }
     DisposableEffect(Unit) { onDispose { if (Pw.unlocked) Draft.typing = null } }
@@ -283,7 +285,7 @@ internal fun EditScreen(go: Go.Edit) {
                 }
                 if (id != null || finer || go.url != null) Websites(urls) { body = body.withUrls(it) }
             }
-            FieldBoxes(body, id == null) { body = it }
+            FieldBoxes(body, id == null, brand) { body = it }
             if (kind == "wifi") Pick("Security", listOf("WPA" to "WPA, WPA2 or WPA3", "WEP" to "WEP", "nopass" to "None"), body.str("wifiSecurity") ?: "WPA", "edit-wifi-security") { text("wifiSecurity", it) }
             if (kind == "totp" || (login && more)) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecretBox(otp, ::setCode, "One-time code", "edit-totp", start = initial.totp == null)
@@ -305,6 +307,7 @@ internal fun EditScreen(go: Go.Edit) {
             }
             Fold(finer) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (kind == "card" && !brand) OutlinedTextField(body.str("cardBrand") ?: "", { text("cardBrand", it) }, Modifier.fillMaxWidth().testTag("edit-cardBrand"), label = { Text("Brand") }, singleLine = true)
                     if (id == null && writable.size > 1) Pick("Vault", writable.map { it.vault.id to if (it.vault.kind == "personal") "Only mine" else it.displayName }, target ?: "", "edit-vault") { target = it }
                     if (login) {
                         val rule = Match.ITEM_MATCHES.firstOrNull { it.first == (body.match ?: "auto") } ?: Match.ITEM_MATCHES[0]
@@ -359,8 +362,8 @@ private fun Websites(urls: List<LoginUrl>, set: (List<LoginUrl>) -> Unit) {
 }
 
 @Composable
-private fun FieldBoxes(body: ItemBody, fresh: Boolean, set: (ItemBody) -> Unit) {
-    val defs = FIELDS[body.kind] ?: return
+private fun FieldBoxes(body: ItemBody, fresh: Boolean, brand: Boolean, set: (ItemBody) -> Unit) {
+    val defs = (FIELDS[body.kind] ?: return).filter { brand || it.key != "cardBrand" }
 
     @Composable
     fun box(f: FieldDef, m: Modifier) {

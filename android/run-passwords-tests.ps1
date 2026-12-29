@@ -3,7 +3,8 @@
 #   .\android\run-passwords-tests.ps1 AutofillE2ETest
 # JVM tests are separate: gradlew :app:testServerDebugUnitTest "-Dpw.stack=http://localhost:8092"
 # Chrome on the emulator is never opened: its first-run terms stay unaccepted.
-param([string]$Class = "", [string]$Serial = "emulator-5554", [switch]$NoBuild)
+# Another branch's own stack: -Container PromptlyPasswords-Backend -Server http://10.0.2.2:8099
+param([string]$Class = "", [string]$Serial = "emulator-5554", [switch]$NoBuild, [string]$Container = "PromptlyPw-Backend", [string]$Server = "http://10.0.2.2:8092")
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -50,7 +51,7 @@ async def main():
 asyncio.run(main())
 '@
     $users = @{}
-    $seed | docker exec -i PromptlyPw-Backend python - 2>$null | Select-String '^PW_TOKEN ' | ForEach-Object { $p = $_.Line -split ' '; $users[$p[1]] = $p }
+    $seed | docker exec -i $Container python - 2>$null | Select-String '^PW_TOKEN ' | ForEach-Object { $p = $_.Line -split ' '; $users[$p[1]] = $p }
 
     $cmd = @("-s", $Serial, "shell", "am", "instrument", "-w",
         "-e", "pwBearer", $users["a"][2], "-e", "pwBearer2", $users["b"][2], "-e", "pwUser2", $users["b"][3],
@@ -60,11 +61,11 @@ asyncio.run(main())
         "-e", "pwBearer7", $users["g"][2], "-e", "pwAppUser7", $users["g"][3], "-e", "pwAppPassword7", $users["g"][4],
         "-e", "pwBearer8", $users["h"][2], "-e", "pwBearer9", $users["i"][2],
         "-e", "pwBearer10", $users["j"][2], "-e", "pwBearer11", $users["k"][2], "-e", "pwBearer12", $users["l"][2],
-        "-e", "pwServer", "http://10.0.2.2:8092")
+        "-e", "pwServer", $Server)
     $runner = "org.promptly.app.test/androidx.test.runner.AndroidJUnitRunner"
     $mailClass = "org.promptly.sync.passwords.MailRealStackTest"
     if ($Class -and $Class -ne "MailRealStackTest") {
-        & $adb @($cmd + @("-e", "class", "org.promptly.sync.passwords.$Class", $runner))
+        & $adb @($cmd + @("-e", "class", (($Class -split ",").ForEach({ "org.promptly.sync.passwords.$($_.Trim())" }) -join ","), $runner))
     } else {
         if (-not $Class) { & $adb @($cmd + @("-e", "package", "org.promptly.sync.passwords", "-e", "notClass", $mailClass, $runner)) }
         # Mail only counts for ten minutes, so this class goes last, with its mail seeded right before it.
@@ -93,7 +94,7 @@ async def main():
         await db.commit()
 asyncio.run(main())
 "@
-        $mail | docker exec -i PromptlyPw-Backend python - 2>&1 | Out-Null
+        $mail | docker exec -i $Container python - 2>&1 | Out-Null
         & $adb @($cmd + @("-e", "class", $mailClass, $runner))
     }
 } finally {

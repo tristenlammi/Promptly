@@ -105,15 +105,37 @@ object Harness {
         waitFor(By.pkg(pkg), 15_000)
     }
 
+    /** UiAutomator keeps its own copy of the screen, and Compose doesn't tell it of every change: a line that
+     *  is long gone can stay in it for minutes. So the copy is thrown away while waiting. */
+    private fun fresh() {
+        if (android.os.Build.VERSION.SDK_INT >= 34) runCatching { inst.uiAutomation.clearCache() }
+    }
+
+    fun find(sel: BySelector, ms: Long): UiObject2? {
+        val end = System.currentTimeMillis() + ms
+        while (true) {
+            val left = end - System.currentTimeMillis()
+            device.wait(Until.findObject(sel), left.coerceIn(1, 1500))?.let { return it }
+            if (left <= 0) return null
+            fresh()
+        }
+    }
+
     fun waitFor(sel: BySelector, ms: Long = 15_000): UiObject2 =
-        device.wait(Until.findObject(sel), ms) ?: run {
+        find(sel, ms) ?: run {
             val dump = runCatching { dumpWindow() }.getOrDefault("")
             throw AssertionError("Not on screen: $sel\nWindow:\n$dump")
         }
 
-    fun gone(sel: BySelector, ms: Long = 5_000): Boolean = device.wait(Until.gone(sel), ms) ?: false
+    fun gone(sel: BySelector, ms: Long = 5_000): Boolean {
+        fresh()
+        return device.wait(Until.gone(sel), ms) ?: false
+    }
 
-    fun has(sel: BySelector, ms: Long = 2_500): Boolean = device.wait(Until.hasObject(sel), ms) ?: false
+    fun has(sel: BySelector, ms: Long = 2_500): Boolean {
+        fresh()
+        return find(sel, ms) != null
+    }
 
     fun dumpWindow(): String {
         val os = java.io.ByteArrayOutputStream()
@@ -135,6 +157,8 @@ object Harness {
         shell("cmd statusbar collapse")
         // The "Viewing full screen" first-use hint.
         shell("settings put secure immersive_mode_confirmations confirmed")
+        // Leaving and coming back is where you were, on purpose. Not from one test to the next.
+        inst.runOnMainSync { org.promptly.sync.passwords.ui.Trail.start() }
     }
 
     /** Tap a suggestion, in the keyboard's strip or the dropdown. The field keeps focus, so
@@ -196,8 +220,30 @@ object Harness {
         f.text = text
     }
 
+    /** A screen that's still sliding in is drawn anew under the finger: look for it again then. */
     fun tap(tag: String, ms: Long = 15_000) {
+        for (i in 1..4) {
+            try {
+                return waitFor(By.res(tag), ms).click()
+            } catch (_: androidx.test.uiautomator.StaleObjectException) {
+                fresh()
+                Thread.sleep(250)
+            }
+        }
         waitFor(By.res(tag), ms).click()
+    }
+
+    /** What it says now. A screen that still moves makes a found thing stale at once, so it looks again. */
+    fun read(tag: String, ms: Long = 15_000): String {
+        for (i in 1..4) {
+            try {
+                return waitFor(By.res(tag), ms).text ?: ""
+            } catch (_: androidx.test.uiautomator.StaleObjectException) {
+                fresh()
+                Thread.sleep(250)
+            }
+        }
+        return waitFor(By.res(tag), ms).text ?: ""
     }
 
     /** Several suites share this stack, and its rate limits: wait them out rather than fail. */
@@ -237,6 +283,7 @@ object Harness {
             val end = System.currentTimeMillis() + ms
             var problem: String? = null
             while (System.currentTimeMillis() < end) {
+                fresh()
                 if (device.hasObject(next)) return
                 problem = runCatching { device.findObject(By.res("error"))?.text }.getOrNull()
                 if (problem != null) break
@@ -265,17 +312,24 @@ object Harness {
         }
     }
 
+    /** Swipe between two heights until it's there. A screen may still be sliding in, so it gets a moment
+     *  first, and what UI Automator remembers of the screen before is thrown out each time. */
+    private fun lookFor(tag: String, from: Int, to: Int) {
+        val h = device.displayHeight
+        var tries = 0
+        while (!has(By.res(tag), if (tries == 0) 1_500 else 300) && tries++ < 12) {
+            device.swipe(device.displayWidth / 2, h * from / 100, device.displayWidth / 2, h * to / 100, 30)
+            Thread.sleep(500)
+            if (android.os.Build.VERSION.SDK_INT >= 34) InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+        }
+        waitFor(By.res(tag), 3_000)
+    }
+
     /** Scroll a long screen slowly until this is there and has stopped moving, then tap it.
      *  The keyboard goes first: it covers the bottom of the form and eats swipes. */
     fun scrollTap(tag: String) {
         dismissKeyboard()
-        val h = device.displayHeight
-        var tries = 0
-        while (device.findObject(By.res(tag)) == null && tries++ < 12) {
-            device.swipe(device.displayWidth / 2, h * 45 / 100, device.displayWidth / 2, h * 15 / 100, 30)
-            Thread.sleep(500)
-        }
-        waitFor(By.res(tag), 3_000)
+        lookFor(tag, 45, 15)
         var last = device.findObject(By.res(tag)).visibleBounds
         for (i in 1..10) {
             Thread.sleep(200)
@@ -289,13 +343,12 @@ object Harness {
     /** The same scrolling, for something that's only to be looked at. */
     fun scrollToTag(tag: String) {
         dismissKeyboard()
-        val h = device.displayHeight
-        var tries = 0
-        while (device.findObject(By.res(tag)) == null && tries++ < 12) {
-            device.swipe(device.displayWidth / 2, h * 45 / 100, device.displayWidth / 2, h * 15 / 100, 30)
-            Thread.sleep(500)
-        }
-        waitFor(By.res(tag), 3_000)
+        lookFor(tag, 45, 15)
+    }
+
+    /** The other way: back up a long screen until it's there. */
+    fun scrollUpTo(tag: String) {
+        lookFor(tag, 40, 75)
     }
 
     fun dismissKeyboard() {

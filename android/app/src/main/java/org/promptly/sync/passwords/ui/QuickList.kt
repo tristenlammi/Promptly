@@ -133,7 +133,13 @@ internal fun EntryRow(item: Item, codes: Boolean = false, query: String = "", co
             Row(
                 Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Copy the code") { desk.copy(item, "code") }.testTag("code-${item.body.title}").heightIn(min = 48.dp).padding(horizontal = 10.dp),
                 Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-            ) { CodeText(cfg); CodeRing(cfg) }
+            ) {
+                // "Ask for my vault password first" counts here too: no numbers, and copying asks.
+                if (item.body.reprompt) {
+                    Text("••• •••", Modifier.semantics { contentDescription = "Asks for your vault password" }, color = ink.textMuted, letterSpacing = 1.sp)
+                    Icon(Marks.Lock, null, Modifier.size(18.dp), tint = ink.textMuted)
+                } else { CodeText(cfg); CodeRing(cfg) }
+            }
         }
         else if (copies && main != null) IconPress(if (hit > 0) Marks.Check else Marks.Copy, "Copy the ${main.label.lowercase()} for ${item.body.title}", Modifier.testTag("copy-${item.body.title}"), if (hit > 0) ink.successInk else ink.textMuted) {
             hit++

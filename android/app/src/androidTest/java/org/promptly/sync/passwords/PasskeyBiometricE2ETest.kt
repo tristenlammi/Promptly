@@ -257,7 +257,7 @@ class PasskeyBiometricE2ETest {
         // And on again, in Settings, with the vault password first.
         open()
         tap("tab-more", 30_000)
-        tap("open-settings")
+        tap("open-opening")
         Harness.scrollTap("biometric")
         Harness.fill("confirm-password", Harness.MASTER)
         tap("confirm")

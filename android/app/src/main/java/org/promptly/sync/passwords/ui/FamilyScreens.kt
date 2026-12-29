@@ -26,6 +26,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,6 +102,7 @@ internal fun FamilyScreen(lock: @Composable () -> Unit, back: (() -> Unit)?) {
     val trusted = rememberTrusted()
     var words by remember { mutableStateOf<List<String>>(emptyList()) }
     var adding by remember { mutableStateOf(false) }
+    var everyone by rememberSaveable { mutableStateOf(false) }
     var person by remember { mutableStateOf<Person?>(null) }
     var making by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
@@ -114,7 +116,7 @@ internal fun FamilyScreen(lock: @Composable () -> Unit, back: (() -> Unit)?) {
     val items = desk.items.filter { !it.body.archived }
     val count = { id: String -> items.count { i -> desk.inVault(i.vaultId).any { it.id == id } } }
     val without = desk.people.filter { !it.hasVault && it.home }
-    val listed = desk.ready.sortedWith(compareBy({ !it.home }, { it.username.lowercase() })).filter { p -> p.home || count(p.id) > 0 || trusted.mine.any { it.personId == p.id } }
+    val listed = desk.ready.sortedWith(compareBy({ count(it.id) == 0 }, { !it.home }, { it.username.lowercase() })).filter { p -> p.home || count(p.id) > 0 || trusted.mine.any { it.personId == p.id } }
     val shared = desk.vaults.filter { it.vault.kind == "shared" }
     val groups = shared.map { v -> Triple(v, desk.nameOf(v.vault.id), items.filter { it.vaultId == v.vault.id }) }
         // Made for sharing one login and empty again: nothing to see there.
@@ -134,11 +136,13 @@ internal fun FamilyScreen(lock: @Composable () -> Unit, back: (() -> Unit)?) {
         trusted.theirs.filter { it.state == "invited" }.forEach { TrustInvitation(it, trusted) }
 
         if (listed.isNotEmpty()) Lines(Modifier.testTag("family-people")) {
-            listed.forEachIndexed { n, p ->
+            val many = !everyone && listed.size > 8
+            (if (many) listed.take(6) else listed).forEachIndexed { n, p ->
                 val c = count(p.id)
                 val helps = trusted.mine.any { it.personId == p.id && it.state == "ready" }
                 LineRow(p.username, Modifier.testTag("person-${p.username}"), detail = if (c > 0) "$c shared with ${p.username}" else "Nothing shared yet", value = if (helps) "Trusted" else null, first = n == 0, lead = { FaceOf(p.username, 36.dp) }) { person = p }
             }
+            if (many) LineRow("Show all ${listed.size} people", Modifier.testTag("people-all"), end = { Icon(Marks.Down, null, Modifier.padding(end = 8.dp).size(18.dp), tint = ink.textMuted) }) { everyone = true }
         } else Notice(if (desk.ready.isNotEmpty() || without.isNotEmpty()) "Share a login with somebody here: open it and tap Share." else "Nobody else here has set up Passwords yet. Once they have, you can share a login with a tap.")
         if (without.isNotEmpty()) Small("${Show.andList(without.map { it.username })} ${if (without.size > 1) "haven't" else "hasn't"} set up Passwords yet.", Modifier.padding(horizontal = 4.dp))
 

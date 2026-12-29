@@ -377,7 +377,8 @@ internal class Desk(val activity: PasswordsActivity, val client: VaultClient, va
             if (value == null) return@guard say("That code doesn't work. Check its setup key.", bad = true)
             next = Show.nextLine(now, line.id, hidden)?.let { n -> Offer("Copy ${n.label.lowercase()}") { copy(now, n.id) } }
             said = null
-            if (line.secret) Clip.copySecret(activity, line.label, value) else Clip.copyPlain(activity, line.label, value)
+            // A note can hold anything, a PIN or a safe's code too, so it goes from the clipboard as a password does.
+            if (line.secret || line.long) Clip.copySecret(activity, line.label, value) else Clip.copyPlain(activity, line.label, value)
             Pw.markUsed(now.id)
             uses = Uses.used(uses, now.id)
             val keep = uses

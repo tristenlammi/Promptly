@@ -84,6 +84,18 @@ class FeaturesUiTest {
         if (existing != null && overwrite != null) overwrite.click()
     }
 
+    /** Made up on each run, and strong enough for the rule a file's password has too. */
+    private val FILE_PASSWORD = "file-" + java.util.UUID.randomUUID()
+
+    private fun waitUntilTrue(what: String, ms: Long = 30_000, check: () -> Boolean) {
+        val end = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < end) {
+            if (check()) return
+            Thread.sleep(250)
+        }
+        throw AssertionError("$what\nWindow:\n${Harness.dumpWindow()}")
+    }
+
     private fun shellCat(path: String) = Harness.shell("cat $path")
 
     @Test fun securityCheckFindsIssuesOnScreen() {
@@ -93,16 +105,19 @@ class FeaturesUiTest {
         client.saveNew(vault, newBody("login", "Same A").withText("password", "kX9!vQ2#mL7pR4zQ").withUrls(listOf(LoginUrl("https://a.example"))))
         client.saveNew(vault, newBody("login", "Same B").withText("password", "kX9!vQ2#mL7pR4zQ").withUrls(listOf(LoginUrl("https://b.example"))))
         open()
-        tap("tab-more", 30_000)
-        tap("open-security")
-        assertEquals("Checked 3 logins.", waitFor(By.res("health-checked"), 30_000).text)
-        assertEquals("1", device.findObject(By.res("health-count-weak")).text)
-        assertEquals("2", device.findObject(By.res("health-count-reused")).text)
-        // Offline: it says the breach check didn't happen, rather than saying all's well.
-        assertTrue(has(By.textContains("breaches weren't checked"), 3_000))
-        tap("health-weak")
-        Harness.scrollTap("health-http")
-        assertEquals("1", device.findObject(By.res("health-count-http")).text)
+        tap("tab-check", 30_000)
+        // Each login once, under the worst thing about it.
+        waitFor(By.text("3 passwords to change"), 30_000)
+        waitFor(By.res("to-change-Weak one"))
+        waitFor(By.text("Easy to guess"))
+        waitFor(By.text("The same password as one other"))
+        // Offline: it says the leak check didn't happen, rather than saying all's well.
+        Harness.scrollToTag("health-checked")
+        assertTrue(Harness.read("health-checked").contains("leaks", true))
+        Harness.scrollUpTo("better-http")
+        tap("better-http")
+        waitFor(By.text("Saved with an open address"), 15_000)
+        waitFor(By.text("Weak one"))
     }
 
     @Test fun wifiItemShowsAJoinQr() {
@@ -122,9 +137,11 @@ class FeaturesUiTest {
         open()
         tap("tab-more", 30_000)
         tap("open-transfer")
+        Harness.scrollTap("import-from-other")
         tap("import-pick")
         pickFromSystem(name)
-        assertEquals("Browser: 1 to add, 1 duplicates left out", waitFor(By.res("import-summary"), 20_000).text)
+        assertEquals("1 is new", Harness.read("import-summary", 20_000))
+        waitFor(By.textContains("1 is here already and gets left alone."))
         waitFor(By.res("import-row-GitHub"))
         tap("import-confirm")
         waitFor(By.res("transfer-message"), 20_000)
@@ -136,46 +153,44 @@ class FeaturesUiTest {
     @Test fun encryptedExportThenImportBack() {
         val client = Harness.seedOffline()
         client.saveNew(client.personalVaultId(), newBody("login", "To export").withText("password", "pw-Export-1!"))
-        val name = "promptly-passwords-export.json"
+        val day = java.time.LocalDate.now()
+        val name = "promptly-vault-backup-$day.json"
         Harness.shell("rm -f /sdcard/Download/$name")
         open()
         tap("tab-more", 30_000)
-        tap("open-transfer")
+        Harness.scrollTap("open-backup")
         // A wrong vault password stops it, and no file picker opens.
-        Harness.scrollTap("export-master")
-        fill("export-master", "not the vault password")
-        Harness.scrollTap("export-password")
-        fill("export-password", "export-file-password")
+        fill("reminder-master", "not the vault password")
+        fill("reminder-password", FILE_PASSWORD)
         Harness.dismissKeyboard()
-        fill("export-password-again", "export-file-password")
-        Harness.scrollTap("export-encrypted")
+        fill("reminder-password-again", FILE_PASSWORD)
+        Harness.scrollTap("reminder-save")
         waitFor(By.textContains("vault password isn't right"), 20_000)
         assertFalse(has(By.pkg("com.google.android.documentsui"), 500))
-        Harness.scrollTap("export-master")
-        fill("export-master", Harness.MASTER)
-        Harness.scrollTap("export-encrypted")
+        Harness.dismissKeyboard()
+        fill("reminder-master", Harness.MASTER)
+        Harness.scrollTap("reminder-save")
         saveInSystem(name)
-        waitFor(By.res("transfer-message"), 20_000)
+        waitFor(By.res("open-backup"), 20_000)
         val exportedAt = Pw.prefs.exportLast
         assertTrue("An encrypted export resets the reminder", exportedAt > 0)
         val text = shellCat("/sdcard/Download/$name")
         assertTrue(text, text.contains("promptly-pw-export"))
         assertFalse(text.contains("pw-Export-1!"))
-        val back = Importers.importFile(name, text.toByteArray(), "export-file-password")
+        val back = Importers.importFile(name, text.toByteArray(), FILE_PASSWORD)
         assertEquals("pw-Export-1!", back.items.single().body.password)
         Harness.shell("rm -f /sdcard/Download/$name")
         // Plain needs the vault password too, and the word typed in full.
-        waitFor(By.res("export-master"))
+        tap("open-backup")
+        Harness.scrollTap("export-plain")
         fill("export-master", Harness.MASTER)
-        Harness.scrollTap("export-typed")
         fill("export-typed", "export")
-        Harness.scrollTap("export-plain")
-        assertFalse(waitFor(By.res("export-plain")).isEnabled)
-        Harness.scrollTap("export-typed")
+        Harness.scrollToTag("export-kind-json")
+        assertFalse(waitFor(By.res("export-kind-json")).isEnabled)
         fill("export-typed", "EXPORT")
-        val plainName = "promptly-passwords.json"
+        val plainName = "promptly-vault-$day.json"
         Harness.shell("rm -f /sdcard/Download/$plainName")
-        Harness.scrollTap("export-plain")
+        Harness.scrollTap("export-kind-json")
         saveInSystem(plainName)
         Thread.sleep(1500)
         val plain = shellCat("/sdcard/Download/$plainName")
@@ -207,14 +222,16 @@ class FeaturesUiTest {
         client.saveNew(client.personalVaultId(), newBody("login", "Guarded").withTotp(org.promptly.sync.passwords.core.TotpConfig("JBSWY3DPEHPK3PXP")).withFlag("reprompt", true))
         client.saveNew(client.personalVaultId(), newBody("login", "Open").withTotp(org.promptly.sync.passwords.core.TotpConfig("JBSWY3DPEHPK3PXP")))
         open()
-        tap("tab-codes", 30_000)
+        tap("chip-codes", 30_000)
         waitFor(By.res("code-Open"))
-        waitFor(By.res("code-reveal-Guarded"))
-        assertFalse(has(By.res("code-Guarded"), 300))
-        tap("code-reveal-Guarded")
+        // Its line is there without the numbers, and opening it asks first.
+        val guarded = waitFor(By.res("code-Guarded"))
+        assertTrue((guarded.children.mapNotNull { it.text } + listOfNotNull(guarded.text)).none { t -> t.any { it.isDigit() } })
+        tap("item-Guarded")
+        tap("open-closed")
         fill("confirm-password", Harness.MASTER)
         tap("confirm")
-        waitFor(By.res("code-Guarded"), 20_000)
+        waitFor(By.res("totp-code"), 20_000)
     }
 
     /** Password-style keyboards that don't learn, on the secrets that are shown as typed. */
@@ -224,6 +241,7 @@ class FeaturesUiTest {
         open()
         tap("item-To edit", 30_000)
         tap("edit")
+        Harness.scrollTap("edit-more")
         Harness.scrollTap("edit-totp")
         Thread.sleep(800)
         val noLearning = 0x1000000
@@ -279,14 +297,26 @@ class FeaturesUiTest {
         client.lock()
         val elsewhere = VaultClient(VaultApi(server, { bearer }), MemoryStore(), MemoryKeeper())
         elsewhere.unlock(Harness.MASTER, old)
-        val fresh = elsewhere.rotateSecretKey(Harness.MASTER)
+        var fresh = elsewhere.rotateSecretKey(Harness.MASTER)
         // A new key's kit was saved where the new key was made.
         elsewhere.api.confirmKit()
         open()
         fill("master-password", Harness.MASTER)
         tap("unlock")
+        // The vault password alone fetches the new key, as it would on a new phone (D191).
+        waitFor(By.res("item-Survives"), 60_000)
+        client.lock()
+
+        // Turned off by their owner, the password alone isn't enough any more, and the app says why.
+        elsewhere.setJoin(false)
+        elsewhere.sync()
+        fresh = elsewhere.rotateSecretKey(Harness.MASTER)
+        elsewhere.api.confirmKit()
+        fill("master-password", Harness.MASTER)
+        tap("unlock")
         waitFor(By.textContains("changed on another device"), 40_000)
         tap("rejoin")
+        tap("join-others-open", 30_000)
         tap("join-kit", 30_000)
         fill("secret-key", SecretKeys.encode(fresh))
         fill("master-password", Harness.MASTER)
@@ -322,24 +352,23 @@ class FeaturesUiTest {
 
         // Make a vault here and invite them, fill only.
         open()
-        tap("tab-more", 30_000)
-        tap("open-shared")
-        tap("new-vault")
+        tap("tab-family", 30_000)
+        Harness.scrollTap("new-vault")
         fill("new-vault-name", "Our vault")
-        tap("new-vault-create")
-        waitFor(By.res("vault-Our vault"), 30_000)
+        tap("new-vault-name-save")
+        waitFor(By.res("add-person"), 30_000)
         val myItem = client.saveNew(client.vaults().first { it.displayName == "Our vault" }.vault.id, newBody("login", "In our vault").withUrls(listOf(LoginUrl("https://ours.example"))).withText("username", "both").withText("password", "pw-Ours-1!"))
         client.sync()
         tap("add-person")
         waitFor(By.text(otherName!!)).click()
-        tap("add-role")
-        waitFor(By.textContains("fill only")).click()
-        tap("invite-person")
-        waitFor(By.textContains("$otherName (invited)"), 20_000)
-        // Their safety words on this screen are the ones their device shows.
-        tap("member-words-$otherName")
-        waitFor(By.textContains(other.myIdentityWords().joinToString(" ")), 15_000)
-        waitFor(By.text("They match")).click()
+        Harness.scrollTap("add-role")
+        tap("add-role-fill")
+        Harness.scrollTap("invite-person")
+        // Their safety words on this screen are the ones their device shows, and nothing's shared before.
+        assertEquals(other.myIdentityWords().joinToString(" "), Harness.read("their-words", 15_000))
+        assertEquals(1, client.api.members(client.vaults().first { it.displayName == "Our vault" }.vault.id).size)
+        tap("words-same")
+        waitFor(By.textContains("hasn't said yes yet"), 20_000)
 
         other.sync()
         // To them it's only an invitation from someone they haven't accepted: no name, no items.
@@ -352,10 +381,12 @@ class FeaturesUiTest {
         assertFalse(other.canReveal(ourVault.id))
 
         // Remove them: rotation, and the list of passwords to change.
-        tap("member-remove-$otherName")
+        tap("member-role-$otherName")
+        tap("member-remove")
         // Who gets the new key, shown before it goes.
-        waitFor(By.text("Only you will have the new key."), 15_000)
-        waitFor(By.text("Remove them")).click()
+        waitFor(By.res("recipients"), 15_000)
+        assertFalse(has(By.res("plan-$otherName"), 300))
+        tap("remove-yes")
         waitFor(By.res("change-In our vault"), 40_000)
         other.sync()
         assertTrue(other.vaults().none { it.vault.id == ourVault.id })
@@ -373,21 +404,20 @@ class FeaturesUiTest {
         device.pressBack()
 
         device.pressBack()
-        tap("open-shared", 20_000)
         // Who it's from and their words show before anything's trusted; the name doesn't yet.
-        waitFor(By.res("invite-$otherName"), 30_000)
-        assertTrue(waitFor(By.res("invite-words")).text.contains(other.myIdentityWords().joinToString(" ")))
+        waitFor(By.res("invitation"), 30_000)
+        assertFalse(has(By.textContains("Their vault"), 300))
+        tap("invite-really")
+        assertTrue(Harness.read("invite-words").contains(other.myIdentityWords().joinToString(" ")))
         tap("invite-accept")
-        waitFor(By.res("vault-Their vault"), 30_000)
-        device.pressBack()
+        waitUntilTrue("The vault should have opened") { client.get(theirItem.id) != null }
         tap("tab-items")
         tap("item-Fill only login", 30_000)
         waitFor(By.res("fill-only-note"))
-        assertEquals("fill-user", device.findObject(By.res("detail-username")).text)
+        assertEquals("fill-user", Harness.read("detail-username"))
         assertFalse("A password row on a fill-only item", has(By.res("detail-password"), 500))
-        assertFalse(has(By.res("detail-totp"), 300))
+        assertFalse(has(By.res("totp-code"), 300))
         assertFalse(has(By.res("edit"), 300))
-        assertFalse(has(By.res("history"), 300))
         assertEquals(theirItem.id, client.get(theirItem.id)!!.id)
         tap("back")
 
@@ -399,7 +429,6 @@ class FeaturesUiTest {
             put("ed25519", kotlinx.serialization.json.JsonPrimitive(org.promptly.sync.passwords.core.b64u(org.promptly.sync.passwords.core.randomBytes(32))))
             put("firstSeen", kotlinx.serialization.json.JsonPrimitive(known.firstSeen))
         })))
-        tap("tab-more")
         tap("lock-now")
         fill("master-password", Harness.MASTER)
         tap("unlock")
@@ -408,55 +437,47 @@ class FeaturesUiTest {
         assertEquals("pw-Ours-1!", client.get(myItem.id)!!.body.password)
         assertNull("The shut vault's items stay shut", client.get(theirItem.id))
         assertTrue(theirVault in client.keyChanges)
-        tap("tab-more")
-        tap("open-shared")
-        waitFor(By.textContains("aren't the ones you saw before"), 30_000)
+        tap("tab-family")
         Harness.scrollTap("key-accept")
         val until = System.currentTimeMillis() + 20_000
         while (client.get(theirItem.id) == null && System.currentTimeMillis() < until) Thread.sleep(300)
         assertEquals("pw-Fill-1!", client.get(theirItem.id)!!.body.password)
-        device.pressBack()
 
         // Decline a second invitation.
         val declined = other.createSharedVault("Not for me")
         other.addMember(declined, client.userId!!, "view")
-        tap("open-shared", 20_000)
-        waitFor(By.res("invite-$otherName"), 30_000)
+        tap("tab-items")
+        tap("tab-family")
+        waitFor(By.res("invitation"), 30_000)
         tap("invite-decline")
         val gone = System.currentTimeMillis() + 20_000
         while (client.store.getVaults().any { it.id == declined } && System.currentTimeMillis() < gone) Thread.sleep(300)
         assertTrue(client.store.getVaults().none { it.id == declined })
-        device.pressBack()
 
-        // A Secure Send, made here, and the link copied.
+        // Something sent once, made here, and the link copied.
+        tap("tab-more")
+        Harness.scrollTap("open-tools")
         tap("open-sends", 20_000)
+        tap("send-new", 20_000)
         fill("send-title", "For a friend")
         fill("send-text", "the wifi is pw-Send-1!")
         Harness.scrollTap("send-create")
-        val link = waitFor(By.res("send-link"), 30_000).text
+        val link = Harness.read("send-link", 30_000)
         assertTrue(link, link.startsWith("$server/passwords/send/") && link.contains("#"))
         assertFalse("The key never goes to the server in the path", link.substringBefore('#').contains(link.substringAfter('#')))
         tap("send-copy")
+        tap("back")
         waitFor(By.res("send-row"), 15_000)
         device.pressBack()
+        device.pressBack()
 
-        // Emergency: they ask for this vault; a phone is where you'd be when it comes.
+        // Their trusted person: they're locked out and ask for help. A phone is where you'd be when it comes.
         client.markVerified(otherId)
-        client.emergencyInvite(otherId, 1)
-        val row = other.api.emergencyList().first { it.grantorId == client.userId }
-        other.api.emergencyAct(row.id, "accept")
+        other.markVerified(client.userId!!)
+        other.trustedInvite(client.userId!!)
         client.sync()
-        other.api.emergencyAct(row.id, "request")
-        assertTrue(AlertsCheck.run(ctx))
-        device.openNotification()
-        waitFor(By.text("Emergency access needs you"), 10_000)
-        device.pressBack()
-        tap("open-emergency", 20_000)
-        assertTrue(waitFor(By.res("emergency-state"), 30_000).text.startsWith("Asked."))
-        tap("emergency-refuse")
-        waitFor(By.text("Refused."), 20_000)
-        assertEquals("refused", client.api.emergencyList().first { it.id == row.id }.state)
-        device.pressBack()
+        client.trustedAccept(client.trustedList().first { it.ownerId == other.userId })
+        assertEquals(1, client.trustedList().count { it.ownerId == other.userId })
 
         // A new device asking is one more alert.
         val joining = VaultClient(VaultApi(server, { bearer }), MemoryStore(), MemoryKeeper())
@@ -485,7 +506,7 @@ class FeaturesUiTest {
         waitFor(By.res("attachment-$name"), 40_000)
         assertEquals(name, client.get(myItem.id)!!.body.attachments.single().name)
         Harness.scrollTap("attachment-open")
-        assertEquals("attachment body pw-Attach-1!", waitFor(By.res("attachment-text"), 30_000).text)
+        assertEquals("attachment body pw-Attach-1!", Harness.read("attachment-text", 30_000))
         tap("attachment-close")
         Harness.scrollTap("attachment-delete")
         val end = System.currentTimeMillis() + 20_000
@@ -495,14 +516,16 @@ class FeaturesUiTest {
         // Travel mode: a vault comes off this phone, and back with the vault password.
         tap("back")
         tap("tab-more")
-        Harness.scrollTap("open-settings")
+        Harness.scrollTap("open-tools")
+        tap("open-travel")
         Harness.scrollTap("travel-hide-Our vault")
+        Harness.scrollTap("travel-start")
         waitFor(By.res("travel-hidden"), 30_000)
         assertNull(client.get(myItem.id))
         assertTrue(client.store.getItems(client.vaults().first { it.displayName == "Our vault" }.vault.id).isEmpty())
-        Harness.scrollTap("travel-password")
-        fill("travel-password", Harness.MASTER)
         Harness.scrollTap("travel-end")
+        fill("travel-password", Harness.MASTER)
+        tap("travel-go")
         val back = System.currentTimeMillis() + 30_000
         while (client.get(myItem.id) == null && System.currentTimeMillis() < back) Thread.sleep(300)
         assertEquals("pw-Ours-1!", client.get(myItem.id)!!.body.password)

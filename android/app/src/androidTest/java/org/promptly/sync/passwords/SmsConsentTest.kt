@@ -23,12 +23,13 @@ class SmsConsentTest {
         Harness.seedOffline()
         Pw.prefs.lockOnScreenOff = false
         ctx.startActivity(Intent(ctx, PasswordsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        tap("tab-codes", 30_000)
+        tap("tab-more", 30_000)
+        Harness.scrollTap("open-tools")
         tap("codes-sms")
         Harness.note("Waiting for the host's SMS")
         // Android's sheet: "Allow" lets this app read that one message.
         waitFor(By.text("Allow"), 60_000).click()
-        val code = waitFor(By.res("sms-code"), 15_000).text
-        assertEquals("From SMS, copied: 482913", code)
+        waitFor(By.res("pill"), 15_000)
+        assertEquals("482913", ctx.getSystemService(android.content.ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString())
     }
 }

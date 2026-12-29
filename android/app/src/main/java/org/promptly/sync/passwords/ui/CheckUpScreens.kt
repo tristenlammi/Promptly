@@ -244,8 +244,8 @@ internal fun ChangeScreen() {
     fun next() {
         done = null
         at += 1
+        // Past the last one it leaves by itself, below. Once: twice would skip the page it was opened from.
         ChangeQueue.at = at
-        if (at >= ids.size) leave()
     }
     if (at >= ids.size) {
         LaunchedEffect(Unit) { leave() }

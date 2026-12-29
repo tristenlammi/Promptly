@@ -301,7 +301,7 @@ class ConnectionsUiTest {
     private fun settings() {
         open()
         tap("tab-more", 30_000)
-        tap("open-settings")
+        Harness.scrollTap("open-filling")
         Harness.scrollToTag("mail-codes")
     }
 
@@ -326,7 +326,7 @@ class ConnectionsUiTest {
         Store(ctx).account = null
         settings()
         tap("mail-codes")
-        waitFor(By.res("mail-scope-add"), 15_000)
+        Harness.scrollToTag("mail-scope-add")
         assertFalse("Not on until it can be", Pw.prefs.mailCodes)
         assertTrue("And nothing's changed", client.unlocked)
         assertEquals("device-1", Pw.prefs.deviceId)
@@ -342,8 +342,7 @@ class ConnectionsUiTest {
 
     private fun security() {
         open()
-        tap("tab-more", 30_000)
-        tap("open-security")
+        tap("tab-check", 30_000)
     }
 
     @Test fun aSecurityEmailIsRaisedAgainstItsLoginMatchedHere() {
@@ -359,26 +358,24 @@ class ConnectionsUiTest {
         security()
         waitFor(By.res("mail-alert-real"), 20_000)
         // The domain, not the name the email gave itself.
-        assertEquals("mail.instagram.com says your password changed. Was that you?", waitFor(By.res("mail-alert-text")).text)
+        assertEquals("mail.instagram.com says your password changed. Was that you?", Harness.read("mail-alert-text"))
         waitFor(By.textContains("Your password was changed"))
         for (id in listOf("fake", "nobody", "odd")) assertFalse(id, has(By.res("mail-alert-$id"), 300))
 
         // Not me leads to changing it, and the login's untouched until a step there says otherwise.
         tap("alert-change")
-        waitFor(By.res("change-start"), 15_000)
-        assertEquals("Instagram", waitFor(By.res("change-title")).text)
+        waitFor(By.res("change-open"), 15_000)
+        assertEquals("Instagram", Harness.read("change-title"))
         assertEquals("Long-Passphrase-For-Instagram-1", client.get(insta.id)!!.body.password)
         tap("back")
 
         // That was me: gone, and it stays gone on this phone.
-        tap("tab-more", 30_000)
-        tap("open-security")
         tap("alert-dismiss", 20_000)
         assertTrue(Harness.gone(By.res("mail-alert-real")))
         waitUntil("It's remembered") { client.store.getMeta("alerts_dismissed").toString().contains("real") }
-        tap("back")
-        tap("open-security")
-        waitFor(By.res("health-checked"), 30_000)
+        tap("tab-items")
+        tap("tab-check")
+        Harness.scrollToTag("health-checked")
         assertFalse(has(By.res("mail-alert-real"), 500))
     }
 
@@ -405,43 +402,40 @@ class ConnectionsUiTest {
         tap("change-queue", 30_000)
 
         // The first: made and saved first, with the old one still the password.
-        Harness.waitTextRes("change-position", "1 of 3", 15_000)
-        tap("change-start")
-        waitFor(By.res("change-waiting"), 15_000)
+        Harness.waitTextRes("change-title", "First weak", 15_000)
+        waitUntil("The new one's saved before anything else") { client.get(first.id)!!.body.str("pendingPassword") != null }
+        waitFor(By.res("change-note"))
         val pending = client.get(first.id)!!.body.str("pendingPassword")!!
         assertTrue(pending.length >= 16)
         assertEquals("aaaaaa", client.get(first.id)!!.body.password)
         assertTrue("Nothing's offered on the page's behalf", opened.isEmpty())
         tap("change-open")
         assertEquals("https://first.example/.well-known/change-password", opened.single())
-        waitFor(By.res("change-copy-current"))
-        waitFor(By.res("change-copy-new"))
-        waitFor(By.res("change-note"))
+        waitFor(By.res("change-current-copy"))
+        waitFor(By.res("change-new-copy"))
         tap("change-yes")
 
         // Saved with history, and on to the next, whose page is known.
-        Harness.waitTextRes("change-position", "2 of 3", 15_000)
+        tap("change-next", 15_000)
+        Harness.waitTextRes("change-title", "Second weak", 15_000)
         val done = client.get(first.id)!!.body
         assertEquals(pending, done.password)
         assertEquals(null, done.str("pendingPassword"))
         assertEquals("aaaaaa", done.passwordHistory.first().first)
-        tap("change-start")
-        waitFor(By.res("change-waiting"), 15_000)
+        waitUntil("Saved before it's copied") { client.get(second.id)!!.body.str("pendingPassword") != null }
         tap("change-open")
         assertEquals("https://you.23andme.com/user/edit/password/", opened[1])
         tap("change-no")
 
         // A no leaves the password as it was, and keeps the new one where it can be got back.
-        Harness.waitTextRes("change-position", "3 of 3", 15_000)
+        Harness.waitTextRes("change-title", "Third weak", 15_000)
         assertEquals("bbbbbb", client.get(second.id)!!.body.password)
         assertEquals(null, client.get(second.id)!!.body.str("pendingPassword"))
         assertEquals(1, client.get(second.id)!!.body.passwordHistory.size)
         tap("change-skip")
 
-        waitFor(By.res("change-all-done"), 15_000)
-        assertEquals("cccccc", client.get(third.id)!!.body.password)
-        tap("change-close")
         waitFor(By.res("tab-more"), 15_000)
+        assertEquals("cccccc", client.get(third.id)!!.body.password)
         assertFalse(ChangeQueue.active)
     }
 
@@ -450,12 +444,14 @@ class ConnectionsUiTest {
         val (client, _) = seed()
         val weak = login(client, "Only weak", "aaaaaa", "https://first.example/login")
         security()
-        tap("health-weak", 30_000)
-        tap("health-change-Only weak", 15_000)
-        assertFalse("One login isn't a queue", has(By.res("change-position"), 500))
-        tap("change-start", 15_000)
-        waitFor(By.res("change-waiting"), 15_000)
-        tap("change-yes")
+        tap("health-change-Only weak", 30_000)
+        waitFor(By.res("change-open"), 15_000)
+        assertFalse("One login isn't a queue", has(By.res("change-skip"), 500))
+        waitUntil("Saved first") { client.get(weak.id)!!.body.str("pendingPassword") != null }
+        Links.opener = { _, url -> opened += url }
+        tap("change-open")
+        tap("change-yes", 15_000)
+        tap("change-close", 15_000)
         waitFor(By.res("tab-more"), 15_000)
         assertTrue(client.get(weak.id)!!.body.password != "aaaaaa")
         assertFalse(ChangeQueue.active)
@@ -467,27 +463,30 @@ class ConnectionsUiTest {
         Links.opener = { _, url -> opened += url }
         security()
         tap("change-queue", 30_000)
-        tap("change-start", 15_000)
-        waitFor(By.res("change-waiting"), 15_000)
+        waitUntil("Saved first") { client.get(item.id)!!.body.str("pendingPassword") != null }
+        tap("change-open", 15_000)
+        waitFor(By.res("change-asked"), 15_000)
         Pw.lock("test")
         Harness.fill("master-password", Harness.MASTER)
         tap("unlock")
         tap("change-yes", 30_000)
+        tap("change-close", 15_000)
         waitFor(By.res("tab-more"), 15_000)
         assertEquals("aaaaaa", Pw.client()!!.get(item.id)!!.body.passwordHistory.first().first)
     }
 
     @Test fun aLoginSaysWhenAChangeIsWaitingAndCanFinishIt() {
-        val (client, _) = seed()
+        val (client, s) = seed()
+        s.up(client)
         val item = login(client, "Waiting one", "Old-Password-1!", "https://first.example")
         client.update(item.id, org.promptly.sync.passwords.core.PasswordChange.withPending(item.body, "New-Password-2!"))
         open()
         tap("item-${item.body.title}", 30_000)
         waitFor(By.res("detail-pending"), 15_000)
-        tap("detail-change")
-        waitFor(By.res("change-waiting"), 15_000)
+        waitFor(By.text("Finish")).click()
+        waitFor(By.res("change-asked"), 15_000)
         tap("change-no")
-        waitFor(By.res("tab-more"), 15_000)
+        waitFor(By.res("item-detail"), 15_000)
         assertEquals("Old-Password-1!", client.get(item.id)!!.body.password)
     }
 
@@ -554,7 +553,9 @@ class ConnectionsUiTest {
         val (_, s) = seed()
         s.answersFor("POST /api/passwords/mail/plus-rule", "application/json", """{"label":"Plus addresses/shopnow"}""".toByteArray())
         open()
-        tap("tab-generator", 30_000)
+        tap("tab-more", 30_000)
+        Harness.scrollTap("open-tools")
+        tap("open-generator")
         tap("gen-mode-3")
         Harness.scrollToTag("plus-tag")
         assertFalse(has(By.res("plus-label"), 300))
@@ -571,8 +572,11 @@ class ConnectionsUiTest {
         val (_, s) = seed()
         s.answersFor("POST /api/passwords/mail/plus-rule", "application/json", "not json".toByteArray())
         open()
-        tap("tab-generator", 30_000)
+        tap("tab-more", 30_000)
+        Harness.scrollTap("open-tools")
+        tap("open-generator")
         tap("gen-mode-3")
+        Harness.scrollToTag("plus-tag")
         Harness.fill("plus-email", "not an address")
         Harness.fill("plus-tag", "shop")
         Harness.waitTextRes("gen-output", "That isn't an email address")
@@ -586,8 +590,9 @@ class ConnectionsUiTest {
         s.json("/activity", """[{"event":"unlocked","at":"2026-11-07T01:02:03Z"},{"event":"bad","at":"not a time"},{"event":"odd_event‮gnp","at":"2026-11-06T01:02:03Z"}]""")
         open()
         tap("tab-more", 30_000)
+        Harness.scrollTap("open-tools")
         tap("open-activity")
-        waitFor(By.text("Unlocked"), 15_000)
+        waitFor(By.text("Opened"), 15_000)
         waitFor(By.text("odd_eventgnp"))
         assertFalse("A row with no real time isn't shown", has(By.text("bad"), 300))
     }
@@ -599,10 +604,9 @@ class ConnectionsUiTest {
         val (client, s) = seed()
         client.saveNew(client.personalVaultId(), org.promptly.sync.passwords.core.newBody("login", "Secret title").withText("username", "ana").withText("password", "aaaaaa").withUrls(listOf(org.promptly.sync.passwords.core.LoginUrl("https://bank.example"))))
         open()
-        tap("tab-more", 30_000)
-        tap("open-security")
-        waitFor(By.res("health-checked"), 30_000)
-        waitFor(By.res("health-optin-why"))
+        tap("tab-check", 30_000)
+        Harness.scrollToTag("health-optin")
+        waitFor(By.textContains("Your server gets the count only"))
         assertFalse(s.calls.contains("PUT /api/passwords/health"))
 
         tap("health-optin")
@@ -611,15 +615,11 @@ class ConnectionsUiTest {
         assertEquals("""{"weak":1,"reused":0,"breached":0,"old":0}""", body)
         assertTrue(Pw.prefs.healthOptIn)
 
-        // Each check after that posts again.
-        val before = s.calls.count { it == "PUT /api/passwords/health" }
+        // It isn't said twice: a check that finds the same tells the server nothing.
         Harness.scrollTap("health-again")
-        waitUntil("Check again posts") { s.calls.count { it == "PUT /api/passwords/health" } > before }
+        Thread.sleep(2500)
+        assertEquals(1, s.calls.count { it == "PUT /api/passwords/health" })
 
-        Harness.device.swipe(Harness.device.displayWidth / 2, Harness.device.displayHeight * 25 / 100, Harness.device.displayWidth / 2, Harness.device.displayHeight * 90 / 100, 60)
-        Thread.sleep(600)
-        Harness.device.swipe(Harness.device.displayWidth / 2, Harness.device.displayHeight * 25 / 100, Harness.device.displayWidth / 2, Harness.device.displayHeight * 90 / 100, 60)
-        Thread.sleep(1200)
         tap("health-optin")
         waitUntil("Off takes them back") { s.calls.contains("DELETE /api/passwords/health") }
         assertFalse(Pw.prefs.healthOptIn)
