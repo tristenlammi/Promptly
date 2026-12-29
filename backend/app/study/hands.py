@@ -158,6 +158,14 @@ def _build_number(raw: dict[str, Any], rng: random.Random) -> tuple[dict[str, An
     return pub, key
 
 
+def _as_written(raw: Any, value: Fraction) -> dict[str, int]:
+    """2/4 stays 2/4 on its bar when the question says 2/4."""
+    m = re.fullmatch(r"\s*(\d{1,2})\s*/\s*(\d{1,2})\s*", str(raw))
+    if m and 0 < int(m[2]) <= 12 and Fraction(int(m[1]), int(m[2])) == value:
+        return {"top": int(m[1]), "bottom": int(m[2])}
+    return {"top": value.numerator, "bottom": value.denominator}
+
+
 def _build_bars(raw: dict[str, Any], rng: random.Random) -> tuple[dict[str, Any], dict[str, Any]]:
     mode = raw.get("mode") if raw.get("mode") in ("shade", "add", "take") else "shade" if raw.get("b") in (None, "") else "add"
     a = _value(raw.get("a"), "a")
@@ -179,7 +187,7 @@ def _build_bars(raw: dict[str, Any], rng: random.Random) -> tuple[dict[str, Any]
         both = lcm(a.denominator, b.denominator)
         if both > MAX_PIECES:
             raise Invalid(f"the two bars need at most {MAX_PIECES} pieces in common")
-        pub["bars"] = [{"top": a.numerator, "bottom": a.denominator}, {"top": b.numerator, "bottom": b.denominator}]
+        pub["bars"] = [_as_written(raw.get("a"), a), _as_written(raw.get("b"), b)]
         # Cuts they can try: every size that isn't silly, the ones that fit among them.
         pub["pieces"] = sorted({n for n in (*range(2, 13), both) if n <= MAX_PIECES})
     shown = numbers.show(want, "fraction")

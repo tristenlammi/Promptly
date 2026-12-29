@@ -101,6 +101,7 @@ def test_bars_keep_what_was_right():
     assert grade("bars", p, {"text": "6/8"})[0] == "correct"
     outcome, nudge, _kept = grade("bars", p, {"text": "2/6", "pieces": 4})
     assert outcome != "correct" and nudge == "Cut the half in two first."
+    assert made("bars", a="2/4", b="1/4")["public"]["bars"] == [{"top": 2, "bottom": 4}, {"top": 1, "bottom": 4}]  # as the question says it
     p = steps.build("bars", {"mode": "shade", "question": "Shade three quarters.", "a": "3/4"}, seed=1)
     assert grade("bars", p, {"pieces": 8, "shaded": 6})[0] == "correct"  # eighths will do
     assert grade("bars", p, {"pieces": 4, "shaded": 2})[0] == "partial"  # the cut is right

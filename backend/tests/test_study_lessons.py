@@ -247,3 +247,48 @@ async def test_a_second_miss_is_explained_from_what_they_wrote(client, db, model
     assert "The sea is heavy" in again and "The sea moves by itself" in again
     row = (await db.execute(select(StudyStep).where(StudyStep.id == uuid.UUID(step["id"])).execution_options(populate_existing=True))).scalar_one()
     assert row.grade["again_md"].startswith("You put the sea first")
+
+
+# ------------------------------------------------------- small things kept
+
+
+def test_the_picture_on_the_first_page_comes_from_the_lesson():
+    from app.study import packs
+
+    assert packs.art(None) == ""
+    assert packs.art(packs.check_pack(raw_pack(open={**kit.raw_step("bars"), "kind": "bars"}), valid=set())) == "bars"
+
+
+def test_bars_are_offered_by_the_name_of_the_course_too():
+    from app.study import packs
+
+    assert "bars" in packs.kinds_for("skill", child=True, title="Fractions Add what matches")
+    assert "bars" not in packs.kinds_for("skill", child=True, title="Long division")
+
+
+def test_boxes_for_a_whole_and_a_part():
+    from app.study import steps
+
+    p = steps.build("number", {"question": "1 1/4 + 1/2?", "answer": "1 3/4", "calc": "5/4 + 1/2"}, seed=1)
+    assert p["public"]["pad"] == "mixed"
+    for right in ("1 3/4", "7/4", "1.75", "1,75"):
+        assert steps.grade_local("number", p, steps.check_answer("number", p, {"text": right}))["outcome"] == "correct", right
+
+
+async def test_the_pace_said_at_the_end_is_kept(client, db, model):  # noqa: F811
+    u = await mk_user(db, "pat")
+    sid = await new_subject(client, db, u)
+    for pace, kept in (("slower", -1), ("slower", -1), ("right", -1), ("faster", 0), ("faster", 1), ("faster", 1)):
+        r = await client.patch(f"{API}/subjects/{sid}", json={"pace": pace}, headers=H(u))
+        assert r.status_code == 200, r.text
+        assert (await client.get(f"{API}/subjects/{sid}", headers=H(u))).json()["pace"] == kept
+    assert (await client.patch(f"{API}/subjects/{sid}", json={"pace": "warp"}, headers=H(u))).status_code == 422
+
+
+async def test_a_chapter_asked_for_twice_is_planned_once(db, user, model):  # noqa: F811
+    from app.study import base, course
+
+    s = await kit.make_subject(db, user)
+    n = len(await base.concepts_of(db, s.id))
+    assert n > 2 and not await course.plan_more(s.id, user.id, near=True)  # there is plenty still to do
+    assert await course.plan_more(s.id, user.id) and len(await base.concepts_of(db, s.id)) > n

@@ -297,14 +297,16 @@ def more_job(subject_id: uuid.UUID, user_id: uuid.UUID) -> asyncio.Task[Any]:
 
     job = _more_jobs.get(subject_id)
     if job is None or job.done():
-        job = spawn(plan_more(subject_id, user_id), name=f"study-more-{subject_id}")
+        job = spawn(plan_more(subject_id, user_id, near=True), name=f"study-more-{subject_id}")
         _more_jobs[subject_id] = job
         job.add_done_callback(lambda t: _more_jobs.pop(subject_id, None) if _more_jobs.get(subject_id) is t else None)
     return job
 
 
-async def plan_more(subject_id: uuid.UUID, user_id: uuid.UUID) -> bool:
-    """Plan the next chapter in steps, knowing how the last ones went."""
+async def plan_more(subject_id: uuid.UUID, user_id: uuid.UUID, *, near: bool = False) -> bool:
+    """Plan the next chapter in steps, knowing how the last ones went.
+    ``near``: only if they are still near the end of what is planned (two may
+    have asked, and the first one was answered)."""
     from app.database import SessionLocal
 
     async with SessionLocal() as db:
@@ -313,7 +315,7 @@ async def plan_more(subject_id: uuid.UUID, user_id: uuid.UUID) -> bool:
             return False
         concepts = await base.concepts_of(db, subject_id)
         unit = await next_chapter(db, subject, concepts)
-        if unit is None or len(concepts) >= MAX_CONCEPTS or not wants_more(concepts):  # planned while this one was asked for
+        if unit is None or len(concepts) >= MAX_CONCEPTS or (near and not wants_more(concepts)):
             return False
         unit_id = unit.id
         about = StudyConcept(title=unit.title, summary=unit.summary, objectives=[], pages=[])
