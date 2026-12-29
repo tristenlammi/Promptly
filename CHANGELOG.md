@@ -194,6 +194,7 @@ The in-app version tag (in the You menu) reads the injected
 - Windows app, browser: bookmarks no longer lose their icons when old history is removed just after the app starts.
 - Rooms: changing your answer in a poll right after voting counts. The second tap used to be lost.
 - Without a connection, something that can't be loaded no longer reloads the page you're on and takes it away.
+- Settings changed quickly one after another are all kept, such as three apps put in the dock in a row. One could undo another.
 
 ### Removed
 - The sidebar, its narrow strip of icons, and the menu that slid in on a phone. Everything in them has a new place: see All apps and the menu behind your picture.
