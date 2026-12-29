@@ -153,7 +153,7 @@ export function Reminders({ times, onChange }: { times: string[]; onChange: (tim
         </span>
       ))}
       {times.length < 6 && (
-        <Button variant="ghost" size="sm" onClick={() => onChange([...new Set([...times, ["08:00", "12:30", "18:00", "21:00", "07:00", "15:00", "20:00"].find((x) => !times.includes(x))!])].sort())}>
+        <Button variant="ghost" size="sm" onClick={() => onChange([...new Set([...times, ["08:00", "12:30", "18:00", "21:00", "07:00", "15:00", "20:00"].find((x) => !times.includes(x)) ?? "10:00"])].sort())}>
           Another time
         </Button>
       )}

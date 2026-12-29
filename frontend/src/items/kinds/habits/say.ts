@@ -91,7 +91,7 @@ export function understand(text: string): Said {
     if (part === "anytime") part = /breakfast|wak|get up|shower|coffee/i.test(cue[3]) ? "morning" : /lunch|school/i.test(cue[3]) ? "afternoon" : "evening";
   }
   if (at || noon) {
-    let h = noon ? 12 : Number(at![1]);
+    let h = at ? Number(at[1]) : 12;
     const m = at?.[2] ?? "00";
     const half = (at?.[3] ?? "").toLowerCase()[0];
     if (half === "p" && h < 12) h += 12;

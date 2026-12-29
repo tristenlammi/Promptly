@@ -36,7 +36,7 @@ const FROM_EMOJI: Record<string, string> = {
 };
 
 /** Skin tones, "man"/"woman" and the picture sign say nothing about the habit. */
-const plain = (emoji: string) => emoji.replace(/[\u{1F3FB}-\u{1F3FF}\uFE0F]|\u200D[\u2640\u2642]/gu, "");
+const plain = (emoji: string) => emoji.replace(/[\u{1F3FB}-\u{1F3FF}]|\uFE0F|\u200D(?:\u2640|\u2642)/gu, "");
 
 // The first that fits wins, so what is said more exactly stands first.
 const FROM_WORDS: [RegExp, string][] = [

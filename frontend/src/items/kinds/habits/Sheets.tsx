@@ -1,21 +1,22 @@
 import { X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/shared/Button";
 import { Dialog } from "@/components/shared/Dialog";
 import { DraftInput } from "@/components/shared/DraftInput";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { Select, TextInput } from "@/components/shared/Field";
+import { Field, Select, TextInput } from "@/components/shared/Field";
 import { IconButton } from "@/components/shared/IconButton";
 import { ListRow } from "@/components/shared/ListRow";
 import { Toggle } from "@/components/shared/Toggle";
 import { parseDay } from "@/items/ui";
 import type { ItemHandle } from "@/items/useItem";
 
-import { dn, hits, sayHits, WEEKDAY_NAMES } from "./engine";
+import { dn, ds, hits, sayHits, WEEKDAY_NAMES } from "./engine";
 import { Picture } from "./pictures";
 import { sayIt } from "./press";
-import type { HabitSettings, HabitsData } from "./types";
+import type { Habit, HabitSettings, HabitsData } from "./types";
+import type { HabitTools } from "./useHabits";
 
 type Item = ItemHandle<HabitsData>;
 
@@ -138,6 +139,47 @@ export function SettingsSheet({ open, onClose, item }: { open: boolean; onClose:
           )}
         </div>
       </div>
+    </Dialog>
+  );
+}
+
+/** Away or ill: nothing counts against them until then. One habit, or all of them. */
+export function RestSheet({ open, onClose, habit, today, tools }: { open: boolean; onClose: () => void; habit?: Habit | null; today: string; tools: HabitTools }) {
+  const [until, setUntil] = useState(today);
+  useEffect(() => {
+    if (open) setUntil(ds(dn(today) + 1));
+  }, [open, today]);
+  const day = parseDay(until || today);
+  const name = habit ? habit.name : "Everything";
+  const last = day.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={habit ? `Rest ${habit.name}` : "Rest everything"}
+      description="Resting days never count against you."
+      widthClass="max-w-[400px]"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!until || until < today}
+            onClick={() => {
+              onClose();
+              void tools.act("skip_habit", { ...(habit ? { habits: [habit.id] } : {}), day: today, until }, `${name} ${habit ? "is resting" : "rests"} until ${last}`);
+            }}
+          >
+            Rest
+          </Button>
+        </>
+      }
+    >
+      <Field label="Up to and including">
+        <TextInput type="date" value={until} min={today} max={ds(dn(today) + 365)} onChange={(e) => setUntil(e.target.value)} />
+      </Field>
     </Dialog>
   );
 }

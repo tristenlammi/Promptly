@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Bell, ChevronLeft, ChevronRight, Clock, Link2, ListTodo, MoreHorizontal, NotebookPen, Pencil, Repeat, Trash2, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, ChevronLeft, ChevronRight, Clock, Link2, ListTodo, Moon, MoreHorizontal, NotebookPen, Pencil, Repeat, Trash2, Users } from "lucide-react";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -20,6 +20,7 @@ import { beads, dn, ds, hits, isDue, logMap, periodOf, periods, startOf, wd, typ
 import { HabitForm, Reminders } from "./HabitForm";
 import { captionOf, FOLLOW, piecesOf, PressCircle, sayIt } from "./press";
 import { understand } from "./say";
+import { RestSheet } from "./Sheets";
 import { Together } from "./Together";
 import type { Habit, HabitsData, RuleName } from "./types";
 import { AROUND, type HabitTools } from "./useHabits";
@@ -41,7 +42,7 @@ function inWords(h: Habit, today: number, ws: number, circle: HabitCircleState |
 
   if (circle && circle.people.filter((p) => p.joined).length > 1) {
     const n = circle.people.filter((p) => p.joined).length;
-    if (circle.everyone_30) return [first, `${WORDS[n] ?? `All ${n}`} of you together on ${circle.everyone_30} of them.`];
+    if (circle.everyone_30) return [first, `${WORDS[n] ?? `All ${n}`} of you together on ${circle.everyone_30} day${circle.everyone_30 === 1 ? "" : "s"} of the last 30.`];
     return [first, "The first day you've all done it will show here."];
   }
   if (of === null) {
@@ -160,6 +161,7 @@ export function HabitSheet({
   const h = item.data.habits.find((x) => x.id === id) ?? null;
   const [editing, setEditing] = useState<{ from: Habit; to: Habit; past: boolean } | null>(null);
   const [asking, setAsking] = useState(false);
+  const [resting, setResting] = useState(false);
   const [notNow, setNotNow] = useState<string | null>(null);
   const can = useQuery({ queryKey: ["habits", "follow"], queryFn: habitsApi.follow, enabled: !!h && own, staleTime: 60_000 }).data;
   useEffect(() => {
@@ -292,34 +294,38 @@ export function HabitSheet({
     );
   }
 
-  return (
-    <Dialog open={!!id} onClose={onClose} label={h.name} widthClass="max-w-[460px]">
-      <div className="flex flex-col gap-4 pb-1">
-        <div className="hb-head md:-mt-[52px] md:pr-9">
-          <PressCircle c={c} pieces={pieces} hands={tools.handsOf(c, today)} disabled={ro} />
-          <div className="min-w-0 flex-1">
-            <h2 className="text-[19px] font-semibold leading-tight tracking-[-0.01em] text-[var(--text)]">{h.name}</h2>
-            <p className="text-[15px] text-[var(--text-muted)]">{captionOf(c, pieces, { when: every ? "Not yet" : "Not on today" })}</p>
-          </div>
-          {!ro && (
-            <MenuButton
-              label={`More for ${h.name}`}
-              items={[
-                { label: "Change it", icon: Pencil, onSelect: () => setEditing({ from: h, to: structuredClone(h), past: false }) },
-                { label: "A note for today", icon: NotebookPen, onSelect: () => void note() },
-                { type: "divider" },
-                { label: "Move it earlier", icon: ArrowUp, onSelect: () => onMove(h.id, -1) },
-                { label: "Move it later", icon: ArrowDown, onSelect: () => onMove(h.id, 1) },
-                own && !h.circle_id && h.type !== "avoid" && h.schedule.kind !== "per_week" && h.schedule.kind !== "per_month" && { label: "Make it a repeating task", icon: Repeat, onSelect: () => void toTask() },
-                { type: "divider" },
-                { label: "Delete it", icon: Trash2, danger: true, onSelect: remove },
-              ]}
-            >
-              <MoreHorizontal className="h-5 w-5" aria-hidden />
-            </MenuButton>
-          )}
-        </div>
+  const head = (
+    <span className="hb-head">
+      <PressCircle c={c} pieces={pieces} hands={tools.handsOf(c, today)} disabled={ro} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[19px] font-semibold leading-tight tracking-[-0.01em]">{h.name}</span>
+        <span className="block text-[15px] font-normal text-[var(--text-muted)]">{captionOf(c, pieces, { when: every ? "Not yet" : "Not on today" })}</span>
+      </span>
+      {!ro && (
+        <MenuButton
+          label={`More for ${h.name}`}
+          className="ui-ib ui-reach -mt-1 self-start"
+          items={[
+            { label: "Change it", icon: Pencil, onSelect: () => setEditing({ from: h, to: structuredClone(h), past: false }) },
+            { label: "A note for today", icon: NotebookPen, onSelect: () => void note() },
+            { label: "Rest until…", icon: Moon, onSelect: () => setResting(true) },
+            { type: "divider" },
+            { label: "Move it earlier", icon: ArrowUp, onSelect: () => onMove(h.id, -1) },
+            { label: "Move it later", icon: ArrowDown, onSelect: () => onMove(h.id, 1) },
+            own && !h.circle_id && h.type !== "avoid" && h.schedule.kind !== "per_week" && h.schedule.kind !== "per_month" && { label: "Make it a repeating task", icon: Repeat, onSelect: () => void toTask() },
+            { type: "divider" },
+            { label: "Delete it", icon: Trash2, danger: true, onSelect: remove },
+          ]}
+        >
+          <MoreHorizontal className="h-5 w-5" aria-hidden />
+        </MenuButton>
+      )}
+    </span>
+  );
 
+  return (
+    <Dialog open={!!id} onClose={onClose} title={head} widthClass="max-w-[460px]">
+      <div className="flex flex-col gap-4 pb-1">
         <div>
           <p className="hb-big">{first}</p>
           {second && !(offered && !ro && notNow !== h.id) && <p className="mt-1 text-[15px] text-[var(--text-muted)]">{second}</p>}
@@ -404,6 +410,7 @@ export function HabitSheet({
           </div>
         )}
       </div>
+      <RestSheet open={resting} onClose={() => setResting(false)} habit={h} today={today} tools={tools} />
       <Together open={asking} onClose={() => setAsking(false)} habit={h} circle={circle} fileId={item.fileId} tools={tools} />
     </Dialog>
   );
@@ -417,7 +424,7 @@ function useOffer(item: ItemHandle<HabitsData>, h: Habit | null, today: string, 
   const { data } = useQuery({
     queryKey: [...AROUND, "idea", h?.id, item.revision],
     enabled,
-    queryFn: async () => (await item.runAction<Idea | { say: string }>("small_change", { habit: h!.id })).result,
+    queryFn: async () => (await item.runAction<Idea | { say: string }>("small_change", { habit: h?.id })).result,
   });
   if (idea) return idea;
   return enabled && data && "button" in data ? data : null;

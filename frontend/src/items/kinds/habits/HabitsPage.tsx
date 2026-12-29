@@ -1,7 +1,7 @@
 import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Archive, CircleCheckBig, FileDown, NotebookPen, Settings2, Sparkles } from "lucide-react";
+import { Archive, CircleCheckBig, FileDown, Moon, NotebookPen, Settings2, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useSearchParams } from "react-router-dom";
 
@@ -25,7 +25,7 @@ import { HabitSheet } from "./HabitSheet";
 import { NewHabit } from "./NewHabit";
 import "./page.css";
 import { buzzFull, captionOf, closingWords, piecesOf, PressCircle, sayIt, type Hands } from "./press";
-import { ReviewsSheet, SettingsSheet, StoppedSheet } from "./Sheets";
+import { RestSheet, ReviewsSheet, SettingsSheet, StoppedSheet } from "./Sheets";
 import type { Habit, HabitsData } from "./types";
 import { back, circlesOf, counted, useAround, useHabits, useToday } from "./useHabits";
 import { clock, describeWhen } from "./util";
@@ -91,7 +91,7 @@ export function HabitsPage({ item, isPhone, doc, shell }: ItemViewProps<HabitsDa
   const tools = useHabits(item, today, around?.circles);
   const [adding, setAdding] = useState(false);
   const [born, setBorn] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<"settings" | "stopped" | "reviews" | "data" | null>(null);
+  const [sheet, setSheet] = useState<"settings" | "stopped" | "reviews" | "data" | "rest" | null>(null);
 
   const id = params.get("habit");
   const open = (to: string | null) =>
@@ -185,6 +185,7 @@ export function HabitsPage({ item, isPhone, doc, shell }: ItemViewProps<HabitsDa
   };
 
   const menu: MenuItem[] = [
+    item.canEdit && active.length > 0 && { label: "Rest everything until…", icon: Moon, onSelect: () => setSheet("rest") },
     item.canEdit && { label: "Settings", icon: Settings2, onSelect: () => setSheet("settings") },
     data.habits.some((h) => h.archived) && { label: "Stopped habits", icon: Archive, onSelect: () => setSheet("stopped") },
     data.reviews.length > 0 && { label: "Weekly reviews", icon: NotebookPen, onSelect: () => setSheet("reviews") },
@@ -277,7 +278,8 @@ export function HabitsPage({ item, isPhone, doc, shell }: ItemViewProps<HabitsDa
                     <div className="hb-board" role="group" aria-label={`Habits, ${name}`}>
                       {circles.map((c, i) => {
                         const pieces = piecesOf(around?.circles, c);
-                        const h = byId.get(c.id)!;
+                        const h = byId.get(c.id);
+                        if (!h) return null;
                         return (
                           <Cell
                             key={c.id}
@@ -322,6 +324,7 @@ export function HabitsPage({ item, isPhone, doc, shell }: ItemViewProps<HabitsDa
       <NewHabit open={adding} onClose={() => setAdding(false)} onAdded={setBorn} item={item} own={own} tools={tools} />
       <SettingsSheet open={sheet === "settings"} onClose={() => setSheet(null)} item={item} />
       <StoppedSheet open={sheet === "stopped"} onClose={() => setSheet(null)} item={item} today={today} />
+      <RestSheet open={sheet === "rest"} onClose={() => setSheet(null)} today={today} tools={tools} />
       <ReviewsSheet open={sheet === "reviews"} onClose={() => setSheet(null)} item={item} />
       <DataSheet open={sheet === "data"} onClose={() => setSheet(null)} item={item} onDone={(t: string) => sayIt(t)} />
     </div>
