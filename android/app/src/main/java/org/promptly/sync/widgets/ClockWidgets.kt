@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.SystemClock
+import android.os.UserManager
 import android.provider.AlarmClock
 import android.text.SpannableString
 import android.text.Spanned
@@ -51,9 +52,11 @@ import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
+import java.util.concurrent.atomic.AtomicBoolean
 import org.promptly.sync.R
 import org.promptly.sync.clock.ClockState
 import org.promptly.sync.clock.ClockTimer
+import org.promptly.sync.clock.Ringer
 import androidx.glance.unit.ColorProvider as GlanceColor
 import kotlinx.coroutines.launch
 import kotlin.math.min
@@ -117,19 +120,39 @@ object ClockWidgets {
         Boundaries.schedule(ctx)
     }
 
-    /** From the app's start: any change to the timers or alarms (the Clock app, the
-     *  assistant, one that rang) shows on the widgets at once. Costs nothing between
-     *  changes: they're all made in this process. */
-    fun follow(ctx: Context) {
+    private var drawn = -1
+    private val waiting = AtomicBoolean()
+    @Volatile private var owed = false
+
+    /** After every change to the timers and alarms, whoever made it: the Clock app, the
+     *  assistant, one that rang, another device. The clock calls this itself instead of the
+     *  widgets listening, because a wake-up may start the app only to make one change. Returns
+     *  at once, and does nothing when none of these is on the home screen. Before the phone's
+     *  first unlock no widget can be drawn: it's kept for [unlocked]. */
+    fun changed(ctx: Context, version: Int) {
         val app = ctx.applicationContext
-        Widgets.scope.launch {
-            var seen = PhoneClock.load(app).version
-            PhoneClock.state.collect {
-                if (it.version == seen) return@collect
-                seen = it.version
-                if (Widgets.placed(app)) redraw(app)
+        synchronized(this) {
+            if (version == drawn) return
+            if (!app.getSystemService(UserManager::class.java).isUserUnlocked) {
+                owed = true
+                return
             }
+            drawn = version
         }
+        if (KINDS.none { Widgets.has(app, it) }) return
+        // Several changes at once are one drawing.
+        if (waiting.getAndSet(true)) return
+        Widgets.scope.launch {
+            waiting.set(false)
+            redraw(app)
+        }
+    }
+
+    /** At the app's start once the phone is unlocked: what changed before that. */
+    fun unlocked(ctx: Context) {
+        if (!owed) return
+        owed = false
+        changed(ctx, PhoneClock.load(ctx).version)
     }
 
     /** When they next need drawing again by themselves, if any of them is on the home screen. */
@@ -243,7 +266,7 @@ class ClockWidget : ClockBase() {
         if (face == ClockFace.ORBIT) {
             return RemoteViews(ctx.packageName, if (glass) R.layout.wc_face_orbit_glass else R.layout.wc_face_orbit).sized(R.id.wc_text, d * 0.155f).apply {
                 setCharSequence(R.id.wc_text, "setFormat12Hour", "h:mm")
-                setCharSequence(R.id.wc_text, "setFormat24Hour", "H:mm")
+                setCharSequence(R.id.wc_text, "setFormat24Hour", "HH:mm")
             }
         }
         if (d < 96f) return RemoteViews(ctx.packageName, if (glass) R.layout.wc_face_plain_glass else R.layout.wc_face_plain)
@@ -349,7 +372,8 @@ class TimersWidget : ClockBase() {
     override fun Face(state: ClockState, prefs: Preferences, now: Long) {
         val ctx = LocalContext.current
         val size = LocalSize.current
-        val timers = ClockWords.order(state.timers)
+        val shown = ClockWords.shown(state.timers, now)
+        val timers = ClockWords.order(shown)
         val presets = ClockWords.presets(prefs[PRESETS])
         val w = size.width.value - 2 * Fit.side(size)
         val h = size.height.value - 2 * Fit.top(size)
@@ -373,7 +397,7 @@ class TimersWidget : ClockBase() {
                 val room = h - (if (startMore) strip + 8f else 0f) - (if (timers.size > n) Fit.more(scale) else 0f)
                 val tall = (room / n).coerceIn(row, row * 1.6f)
                 Column(GlanceModifier.defaultWeight().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    for (t in ClockWords.steady(state.timers, n)) TimerRow(t, w, tall, now, open)
+                    for (t in ClockWords.steady(shown, n)) TimerRow(t, w, tall, now, open)
                     if (timers.size > n) MoreLine("${timers.size - n} more", open)
                 }
                 if (startMore) Presets(presets, w, strip)
@@ -409,7 +433,9 @@ class TimersWidget : ClockBase() {
         val ctx = LocalContext.current
         val (n, unit) = ClockWords.preset(minutes)
         Box(
-            GlanceModifier.size(d.dp).shape(WColors.surface, 100.dp).clickable(actionRunCallback<StartTimer>(actionParametersOf(StartTimer.MINUTES to minutes)))
+            GlanceModifier.size(d.dp).shape(WColors.surface, 100.dp)
+                // Not allowed to ring yet: the Clock says what's missing instead of a timer nobody hears.
+                .clickable(if (Ringer.ready(ctx)) actionRunCallback<StartTimer>(actionParametersOf(StartTimer.MINUTES to minutes)) else ClockApp.open(ctx, "timers"))
                 .semantics { contentDescription = "Start ${ClockWords.presetSaid(minutes)}" },
             contentAlignment = Alignment.Center,
         ) {
@@ -512,6 +538,8 @@ class TimersWidget : ClockBase() {
     /** Pause or go on, a minute more, stop. A ringing one: stop, or a minute more. */
     @Composable
     private fun TimerButtons(t: ClockTimer, d: Float, spread: Boolean = false) {
+        // Somebody else's, shared with you: theirs to stop.
+        if (!t.mine) return
         fun act(what: String): Action = actionRunCallback<ChangeTimer>(actionParametersOf(ChangeTimer.ID to t.id, ChangeTimer.WHAT to what))
         val name = ClockWords.name(t)
         val plain = if (t.ringing) WColors.fixed(androidx.compose.ui.graphics.Color(0x40FFFFFF)) else WColors.surface

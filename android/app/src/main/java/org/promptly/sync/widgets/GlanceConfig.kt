@@ -6,8 +6,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -31,7 +29,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.promptly.sync.ReadAloud
 import org.promptly.sync.Store
 import org.promptly.sync.capture.CaptureTheme
 import java.time.LocalDate
@@ -245,7 +243,8 @@ class CountdownConfigActivity : ComponentActivity() {
  * on screen and a Stop button. Only speaks; never listens.
  */
 class ReadDayActivity : ComponentActivity() {
-    private var tts: TextToSpeech? = null
+    private var speaking by mutableStateOf(false)
+    private val voice by lazy { ReadAloud(this) { speaking = it } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -256,7 +255,6 @@ class ReadDayActivity : ComponentActivity() {
             CaptureTheme {
                 var words by remember { mutableStateOf<String?>(null) }
                 var problem by remember { mutableStateOf<String?>(null) }
-                var speaking by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) {
                     if (account == null) {
                         problem = "Link this phone to Promptly first."
@@ -268,9 +266,8 @@ class ReadDayActivity : ComponentActivity() {
                         return@LaunchedEffect
                     }
                     words = script
-                    speak(script) { speaking = it }
+                    voice.read(script)
                 }
-                DisposableEffect(Unit) { onDispose { tts?.stop(); tts?.shutdown(); tts = null } }
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text("Your day", style = MaterialTheme.typography.headlineSmall)
@@ -284,7 +281,7 @@ class ReadDayActivity : ComponentActivity() {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (words != null) {
                                 Button(onClick = {
-                                    if (speaking) { tts?.stop(); speaking = false } else speak(words!!) { speaking = it }
+                                    if (speaking) voice.stop() else voice.read(words!!)
                                 }) { Text(if (speaking) "Stop" else "Read it again") }
                             }
                             TextButton(onClick = { finish() }) { Text("Close") }
@@ -295,32 +292,8 @@ class ReadDayActivity : ComponentActivity() {
         }
     }
 
-    private fun speak(text: String, onSpeaking: (Boolean) -> Unit) {
-        val go = { t: TextToSpeech ->
-            t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) = runOnUiThread { onSpeaking(true) }
-                override fun onDone(utteranceId: String?) = runOnUiThread { onSpeaking(false) }
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) = runOnUiThread { onSpeaking(false) }
-            })
-            t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "day")
-        }
-        val ready = tts
-        if (ready != null) {
-            go(ready)
-            return
-        }
-        var made: TextToSpeech? = null
-        made = TextToSpeech(applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) made?.let { go(it) }
-        }
-        tts = made
-    }
-
     override fun onDestroy() {
-        tts?.stop()
-        tts?.shutdown()
-        tts = null
+        voice.close()
         super.onDestroy()
     }
 }

@@ -29,5 +29,10 @@
             android:name=".widgets.WidgetSeed"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+        <!-- The Clock against a pretend server on this computer (adb only). -->
+        <receiver
+            android:name=".clock.ClockDebug"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>

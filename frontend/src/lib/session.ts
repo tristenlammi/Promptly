@@ -22,6 +22,7 @@ const USER_SCOPED_KEYS = [
   "promptly.chat-folders-ui",
   "promptly.autoCompact",
   "promptly.ws.contextBannerDismissed",
+  "promptly.clock",
 ];
 const USER_SCOPED_PREFIXES = [
   "promptly.ws.recents.",

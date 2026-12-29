@@ -10,6 +10,7 @@ import android.net.Uri
 import android.provider.AlarmClock
 import android.util.Log
 import org.json.JSONObject
+import org.promptly.sync.clock.AskedActivity
 import org.promptly.sync.clock.Clock
 import org.promptly.sync.clock.ClockAlarm
 import org.promptly.sync.clock.Ringer
@@ -35,6 +36,7 @@ object PhoneActions {
         "photos" to ("PhotosLauncher" to "/photos"),
         "rooms" to ("RoomsLauncher" to "/rooms/"),
         "calendar" to ("CalendarLauncher" to "/calendar"),
+        "clock" to ("ClockLauncher" to "/clock"),
         "mail" to ("MailLauncher" to "/mail"),
         "maps" to ("MapsLauncher" to "/maps"),
         "contacts" to ("ContactsLauncher" to "/app/open/contacts"),
@@ -85,6 +87,13 @@ object PhoneActions {
         false
     }
 
+    /** To the phone's other clock app, while Promptly isn't allowed to ring. Never to Promptly
+     *  itself, which answers the same requests from other apps ([AskedActivity]). */
+    private fun hand(context: Context, intent: Intent): String? {
+        val other = AskedActivity.elsewhere(context, intent)
+        return if (other != null && start(context, other)) null else "Promptly isn't allowed to ring on this phone yet. Open Clock to allow it."
+    }
+
     private fun label(action: JSONObject): String? =
         action.optString("label").take(60).takeIf { it.isNotBlank() }
 
@@ -100,7 +109,7 @@ object PhoneActions {
             .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
         label(action)?.let { intent.putExtra(AlarmClock.EXTRA_MESSAGE, it) }
-        return if (start(context, intent)) null else "There's no clock app on this phone that can set a timer."
+        return hand(context, intent)
     }
 
     private fun alarm(context: Context, action: JSONObject): String? {
@@ -112,8 +121,7 @@ object PhoneActions {
         if (Ringer.ready(context)) {
             val on = days.map(DayOfWeek::of).toSet()
             // The same one again turns that one on, not a second beside it.
-            val same = Clock.load(context).alarms.firstOrNull { it.hour == hour && it.minute == minute && it.days == on && it.label == label(action).orEmpty() }
-            Clock.save(context, ClockAlarm(same?.id ?: UUID.randomUUID().toString(), label(action).orEmpty(), hour, minute, on))
+            AskedActivity.put(context, ClockAlarm(UUID.randomUUID().toString(), label(action).orEmpty(), hour, minute, on))
             return null
         }
         val intent = Intent(AlarmClock.ACTION_SET_ALARM)
@@ -121,7 +129,7 @@ object PhoneActions {
             .putExtra(AlarmClock.EXTRA_MINUTES, minute)
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
         label(action)?.let { intent.putExtra(AlarmClock.EXTRA_MESSAGE, it) }
-        return if (start(context, intent)) null else "There's no clock app on this phone that can set an alarm."
+        return hand(context, intent)
     }
 
     /** A change to a timer or an alarm that's already there. "*": every one of them. */

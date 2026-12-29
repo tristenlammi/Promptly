@@ -190,3 +190,5 @@ from app.invites.models import Invite, MemberSetup  # noqa: F401
 
 # Together: what someone said doesn't belong on a page (0515).
 from app.together.models import TogetherNo  # noqa: F401
+# The Clock: a person's timers, alarms and cities on all of their devices (0522).
+from app.clock.models import ClockAlarm, ClockPerson, ClockTimer  # noqa: F401

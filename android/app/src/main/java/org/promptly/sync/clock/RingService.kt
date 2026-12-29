@@ -8,7 +8,6 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -30,13 +29,15 @@ class RingService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var player: MediaPlayer? = null
     private var playing: Int = 0
+    private var known = emptySet<String>()
+    private var gently = false
     private var focus: AudioFocusRequest? = null
     private var wake: PowerManager.WakeLock? = null
     private var volume = 0f
 
     private val louder = object : Runnable {
         override fun run() {
-            volume = (volume + if (playing == R.raw.clock_alarm) 0.03f else 0.12f).coerceAtMost(1f)
+            volume = (volume + if (gently) 0.03f else 0.12f).coerceAtMost(1f)
             player?.setVolume(volume, volume)
             if (volume < 1f) main.postDelayed(this, 1000)
         }
@@ -53,50 +54,50 @@ class RingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val s = Clock.load(this)
+        // Another one starting while this rings lights the screen again, and gets its own ten minutes.
+        val ids = (s.alarms.filter { it.ringing }.map { it.id } + s.timers.filter { it.ringing }.map { it.id }).toSet()
+        val more = (ids - known).isNotEmpty()
+        known = ids
         try {
-            ServiceCompat.startForeground(this, Ringer.NOTE_RING, Ringer.ringNote(this, s), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            val note = Ringer.ringNote(this, s, first = playing == 0 || more && !Ringer.seen) // decides the number too
+            ServiceCompat.startForeground(this, Ringer.noteRing, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } catch (e: IllegalStateException) {
             Log.w("PromptlyClock", "Couldn't ring in the background", e)
             stopSelf()
             return START_NOT_STICKY
         }
-        val alarm = s.alarms.any { it.ringing }
-        if (!alarm && s.timers.none { it.ringing }) {
+        val alarm = s.alarms.firstOrNull { it.ringing }
+        if (alarm == null && s.timers.none { it.ringing }) {
             stopSelf()
             return START_NOT_STICKY
         }
-        sound(if (alarm) R.raw.clock_alarm else R.raw.clock_timer)
+        if (more) {
+            main.removeCallbacks(giveUp)
+            main.postDelayed(giveUp, GIVE_UP_MS)
+            val lock = wake ?: getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "promptly:clock").apply { setReferenceCounted(false) }.also { wake = it }
+            lock.acquire(GIVE_UP_MS + 30_000)
+        }
+        sound(alarm?.let { Sounds.of(it.sound).file } ?: R.raw.clock_timer, alarm != null)
         // Not sticky: if the phone ends it, the next start of the app settles what's due.
         return START_NOT_STICKY
     }
 
-    private fun sound(which: Int) {
+    private fun sound(which: Int, alarm: Boolean) {
         if (playing == which) return
         val first = playing == 0
         playing = which
+        gently = alarm
         val audio = getSystemService(AudioManager::class.java)
         // On a call, a soft sound in your ear is enough.
         val calling = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION
-        val how = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
         if (first) {
-            wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "promptly:clock").apply { acquire(GIVE_UP_MS + 30_000) }
-            focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(how).build().also(audio::requestAudioFocus)
-            main.postDelayed(giveUp, GIVE_UP_MS)
+            focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(Sounds.HOW).build().also(audio::requestAudioFocus)
             buzz(calling)
         }
         player?.release()
         main.removeCallbacks(louder)
-        volume = if (calling) 0.08f else if (which == R.raw.clock_alarm) 0.12f else 0.35f
-        player = runCatching {
-            MediaPlayer().apply {
-                setAudioAttributes(how)
-                setDataSource(this@RingService, Uri.parse("android.resource://$packageName/$which"))
-                isLooping = true
-                setVolume(volume, volume)
-                prepare()
-                start()
-            }
-        }.onFailure { Log.w("PromptlyClock", "Couldn't play the sound", it) }.getOrNull()
+        volume = if (calling) 0.08f else if (alarm) 0.12f else 0.35f
+        player = Sounds.player(this, which, volume, loops = true)
         if (!calling) main.postDelayed(louder, 1000)
     }
 

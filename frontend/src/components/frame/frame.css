@@ -30,11 +30,17 @@
 /* The frame keeps a page off a phone's notch and gesture area; what lies over
    the whole screen does that for itself. */
 .fr-page .fixed { --safe-t: initial; --safe-b: initial; --safe-x: initial; }
-/* The page ends above the dock; the paper goes on under it. */
+/* On a computer the page is a sheet that ends above the dock. (One that something
+   outside this window is laid over keeps its size, and the page in it ends there.) */
+@media (min-width: 769px) {
+  .fr-sheet:not([data-full]) { bottom: max(var(--edge), var(--dock-room, 0px)); transition: bottom var(--motion-base) var(--ease-out); }
+  .fr-sheet:not([data-full]) > .fr-room { display: none; }
+}
+/* On a phone it is as large as the screen: the paper goes on under the bar. */
 .fr-sheet > .fr-room { flex: none; height: max(0px, calc(var(--dock-room, 0px) - var(--edge))); transition: height var(--motion-base) var(--ease-out); }
 
 /* Projects is kept loaded outside the frame, and lies where the page is. */
-.fr-over { position: fixed; z-index: 10; inset: 14px 14px var(--dock-room, 0px); overflow: hidden; border-radius: 24px 24px 0 0; background: var(--sheet); animation: motion-fade-in var(--motion-base) 160ms backwards; }
+.fr-over { position: fixed; z-index: 10; inset: 14px 14px max(14px, var(--dock-room, 0px)); overflow: hidden; border-radius: 24px; background: var(--sheet); animation: motion-fade-in var(--motion-base) 160ms backwards; }
 .fr-over[data-keys] { bottom: var(--keys); }
 
 /* ---- The dock ------------------------------------------------------------ */

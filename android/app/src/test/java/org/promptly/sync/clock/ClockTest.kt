@@ -118,4 +118,47 @@ class ClockTest {
         assertEquals(30.0, j.getJSONArray("timers").getJSONObject(0).getDouble("left_s"), 0.01)
         assertEquals("2026-12-30T06:05", j.getJSONArray("alarms").getJSONObject(0).getString("next"))
     }
+
+    @Test
+    fun what_rang_when_the_app_was_ended_does_not_ring_for_ever() {
+        lateA.clear(); lateT.clear()
+        val now = at(30, 9)
+        val ringing = ClockState(
+            listOf(ClockTimer("new", "", 60_000, now - 60_000, ringing = true), ClockTimer("old", "eggs", 60_000, now - 3_600_000, ringing = true)),
+            listOf(ClockAlarm("a", "", 7, 0, setOf(DayOfWeek.WEDNESDAY), ringing = true, at = now - 7_200_000)),
+        )
+        val s = Clock.settle(ringing, now, lateA, lateT)
+        assertEquals(listOf("new"), s.timers.map { it.id })
+        assertEquals(listOf("old"), lateT.map { it.id })
+        assertEquals(listOf("a"), lateA.map { it.id })
+        assertTrue(s.alarms.single().on && !s.alarms.single().ringing)
+    }
+
+    @Test
+    fun a_sound_this_version_does_not_know_is_the_first_one() {
+        assertEquals(Sounds.HARP, Sounds.of("harp"))
+        assertEquals(Sounds.MARIMBA, Sounds.of("from the future"))
+        assertEquals(Sounds.entries.size, Sounds.entries.map { it.file }.distinct().size)
+    }
+
+    @Test
+    fun what_rings_behind_the_one_on_the_screen() {
+        val eggs = ClockTimer("e", "eggs", 1000, 0, ringing = true)
+        val tea = eggs.copy(id = "t", label = "tea")
+        val wake = ClockAlarm("a", "", 6, 30, ringing = true)
+        assertNull(Ringer.behind(ClockState(listOf(eggs), emptyList(), 1)))
+        assertEquals("Also done: Tea", Ringer.behind(ClockState(listOf(eggs, tea), emptyList(), 1)))
+        assertEquals("Also done: Eggs", Ringer.behind(ClockState(listOf(eggs), listOf(wake), 1)))
+        assertEquals("2 more timers are done", Ringer.behind(ClockState(listOf(eggs, tea), listOf(wake), 1)))
+    }
+
+    @Test
+    fun the_day_after_the_alarm() {
+        assertEquals(listOf(false, true, true, false), listOf(3, 4, 11, 12).map(MorningActivity::wakes))
+        val d = Day.of(org.json.JSONObject("""{"greeting":"Good morning, Alex","script":"All of it.","sections":[{"key":"weather","text":"Sunny."},{"key":"x","text":""}]}"""))
+        assertEquals(listOf("Sunny."), d.lines)
+        assertEquals("Good morning, Alex", d.greeting)
+        // A phone that isn't linked has no day to show.
+        assertTrue(!MorningActivity.there(ctx))
+    }
 }

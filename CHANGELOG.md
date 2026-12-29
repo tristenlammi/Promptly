@@ -31,6 +31,14 @@ The in-app version tag (in the You menu) reads the injected
 - Projects opens inside the frame like every other page, with the dock under it. The project you had open is still there when you come back.
 - On a phone the same bar is at the bottom of every page. In a chat its place goes to the box you write in.
 - The board can show the weather at your Home.
+- Android: the Clock app. One living clock face for everything: pull its edge to start a timer, see each running timer as an arc round it, your alarms, a stopwatch with laps, and the time where your people are. Or type "eggs 7 min" or "6:15 weekdays". It has its own icon.
+- Android: slide to stop an alarm, tap to snooze. After a morning alarm your day comes up in a few lines, and it can be read to you. On a locked phone only after you unlock it.
+- Android: soft sounds of our own for alarms (Marimba, Kalimba, Harp, Piano, Handpan) and timers.
+- Android: other apps, and the phone's assistant, can set timers and alarms in Promptly.
+- Clock: your timers and alarms are on all your devices, and stop everywhere when you stop them. You can share one timer with a group; nobody else sees any of it, admins included.
+- Clock: an alarm can start one of your own Home routines when it rings. Never one that touches a lock, a door or the garage.
+- Clock on the web, at /clock: the same face, timers, alarms for your phone, stopwatch and world clock. A timer started in the browser rings on any page of Promptly, and on your phone.
+- Android: when a second alarm or timer goes off while one is ringing, the screen lights again and says what else is done.
 - For who builds screens: one set of shared parts (page top, buttons, rows, tiles, dialogs, sharing, the box you write in) with a page that shows them all in every state, `/dev/parts`.
 - Android: Promptly has its own timers and alarms. They ring without your server or a connection, start softly and get louder, show over the lock screen with big Snooze and Stop buttons, and set themselves again when the phone restarts, even before it's unlocked. A running timer counts down in your notifications, with Pause, 1 more minute and Stop. Without permission for notifications and exact alarms, the phone's own clock app is used as before.
 - Talk: ask about your timers and alarms. "How long's left on the pasta?", "add five minutes", "pause it", "cancel all timers", "what alarms have I got", "skip tomorrow's alarm", "wake me at six every weekday". On a locked phone too.
@@ -74,6 +82,7 @@ The in-app version tag (in the You menu) reads the injected
 - "Item Store" is now "Get apps", and the page Account is called Settings.
 - Unread and due counts are on the icons in the dock.
 - Inside Promptly the parts of Photos, Porch and other apps are at the top on a phone, so there is one bar at the bottom, not two. An app opened from its own icon keeps its own bar.
+- Recipes: timers in cooking mode are now real ones. They go on when you close the recipe, ring on any page, and show on your phone and in the Clock.
 - A new look, first step: buttons, switches, lists, menus, dialogs and short messages are drawn the same everywhere. Buttons are softly rounded, plain ones are grey, and what you chose is marked in grey.
 - Dialogs come up from the bottom on a phone, everywhere. Pull them down to close them, and they stay above the keyboard.
 - Short messages at the bottom are one dark line with one button, such as Undo.
@@ -100,6 +109,7 @@ The in-app version tag (in the You menu) reads the injected
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
 
 ### Fixed
+- **Phone: calls ring on Android 16 even with other Promptly notifications waiting.** Android put the call in a bundle with them, which can silence it and keep the screen dark.
 - Apps: Undo on one of the assistant's messages takes back only what that message changed. It used to put the whole app back to how it was then, so anything added since went too.
 - Apps: an example in the assistant ("BP 128/82 this morning") goes into the box for you to change. Tapping it used to send it, which could log something that never happened.
 - Today: ticking a counted habit adds one, as it does in Habits, and unticking takes one off. It used to jump to the whole goal, then wipe the day.

@@ -211,7 +211,7 @@ object Widgets {
      *  keeps it anyway; this covers a cleared app). */
     fun upgrade(ctx: Context) {
         publishPreviews(ctx)
-        ClockWidgets.follow(ctx)
+        ClockWidgets.unlocked(ctx)
         if (placed(ctx)) {
             WidgetSync.periodic(ctx)
             val app = ctx.applicationContext

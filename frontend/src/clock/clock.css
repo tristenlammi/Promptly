@@ -1,0 +1,58 @@
+/* The Clock page. What moves here is about time or about what you just did;
+   index.css stops all of it for people who ask for less motion. */
+/* What scrolls away under the header fades instead of being cut off. */
+.clock-body { container-type: inline-size; mask-image: linear-gradient(transparent, #000 12px); }
+.clock-grid { max-width: 34rem; margin: 0 auto; padding: 0.75rem 1.25rem 9rem; }
+.clock-dial { width: min(100%, 22.5rem); margin: 0 auto; }
+@container (min-width: 52rem) {
+  .clock-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4rem; max-width: 66rem; padding: 2rem 2.5rem 9rem; align-items: start; }
+  .clock-dial { width: min(100%, 26rem); }
+  .clock-first { position: sticky; top: 2rem; }
+  .clock-quick { flex-wrap: wrap; margin: 0; padding-inline: 0; }
+}
+/* Low and wide: a phone on its side. */
+@media (max-height: 30rem) {
+  @container (min-width: 36rem) {
+    .clock-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1.5rem; max-width: none; padding-top: 0; align-items: start; }
+    .clock-dial { width: min(100%, 15rem); }
+    .clock-first { position: sticky; top: 0; }
+  }
+}
+@media (max-height: 30rem) and (min-width: 40rem) {
+  .clock-body ~ .clock-ask { left: 45%; }
+}
+
+.clock-face { display: block; width: 100%; overflow: visible; user-select: none; -webkit-user-select: none; }
+.clock-face .arcs { transition: opacity 200ms; }
+.clock-face[data-wind] .arcs { opacity: 0.25; }
+.clock-face .knob circle { transition: r 260ms var(--ease-out); }
+.clock-dial > div:not(:hover) > .clock-face:not([data-wind], [data-empty], [data-focus]) .knob circle { r: 0; }
+.clock-face .edge, .clock-grip { cursor: grab; }
+.clock-face[data-wind] .edge, .clock-face[data-wind] + .clock-grip { cursor: grabbing; }
+.clock-grip { position: absolute; width: 3.25rem; height: 3.25rem; margin: -1.625rem; border-radius: 50%; touch-action: none; }
+.clock-face .halo { opacity: 0; transition: opacity 120ms; }
+.clock-face[data-focus] .halo { opacity: 1; }
+
+.clock-num { font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+
+.clock-fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 300ms var(--ease-out), opacity 200ms; }
+.clock-fold[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.clock-fold > div { overflow: hidden; min-height: 0; margin: 0 -3px; padding: 0 3px; }
+
+.clock-row { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 280ms var(--ease-out), opacity 180ms; }
+.clock-row > div { min-height: 0; min-width: 0; }
+.clock-row[data-new] { animation: clock-in 320ms var(--ease-out); }
+.clock-row[data-gone] { grid-template-rows: 0fr; opacity: 0; }
+.clock-row[data-gone] > div { overflow: hidden; }
+@keyframes clock-in { from { grid-template-rows: 0fr; opacity: 0; } }
+
+.clock-page { animation: clock-page 300ms var(--ease-out); }
+@keyframes clock-page { from { opacity: 0; transform: translateY(6px); } }
+
+.clock-ring { animation: clock-ring 380ms var(--ease-out); }
+@keyframes clock-ring { from { opacity: 0; transform: translateY(-14px) scale(0.98); } }
+.clock-bell { animation: clock-bell 1.6s ease-in-out infinite; transform-origin: 50% 15%; }
+@keyframes clock-bell { 0%, 50%, 100% { transform: none; } 10%, 30% { transform: rotate(13deg); } 20%, 40% { transform: rotate(-13deg); } }
+
+.clock-strip { --strip-night: #4B4540; --strip-day: #F1E4D3; }
+html.dark .clock-strip { --strip-night: #131110; --strip-day: #8C7F70; }
