@@ -263,14 +263,19 @@ internal fun FirstDay() {
 
 /** One box to type a name in. */
 @Composable
-internal fun NameDialog(title: String, start: String, label: String, yes: String, tag: String, onClose: () -> Unit, onName: (String) -> Unit) {
+internal fun NameDialog(title: String, start: String, label: String, yes: String, tag: String, onClose: () -> Unit, detail: String? = null, onName: (String) -> Unit) {
     var name by remember { mutableStateOf(start) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val go = { if (name.isNotBlank()) { onClose(); onName(name.trim()) } }
     AlertDialog(
         onClose, { Button(go, Modifier.testTag("$tag-save"), name.isNotBlank()) { Text(yes) } }, Modifier.exposeTags(), { TextButton(onClose) { Text("Cancel") } }, { Text(title) },
-        { OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag(tag).focusRequester(focus), label = { Text(label) }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { go() })) },
+        {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (detail != null) Text(detail)
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag(tag).focusRequester(focus), label = { Text(label) }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { go() }))
+            }
+        },
     )
 }
 

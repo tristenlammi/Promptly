@@ -4,75 +4,57 @@ package org.promptly.sync.passwords.ui
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.fragment.app.FragmentActivity
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import org.promptly.sync.Api
 import org.promptly.sync.Store
-import org.promptly.sync.passwords.ChangeQueue
 import org.promptly.sync.passwords.Clip
 import org.promptly.sync.passwords.Links
 import org.promptly.sync.passwords.Pw
 import org.promptly.sync.passwords.ScopeConnect
-import org.promptly.sync.passwords.core.ActivityLog
-import org.promptly.sync.passwords.core.ActivityOut
 import org.promptly.sync.passwords.core.ApiError
 import org.promptly.sync.passwords.core.DriveFile
 import org.promptly.sync.passwords.core.DriveFiles
+import org.promptly.sync.passwords.core.Item
 import org.promptly.sync.passwords.core.PasskeyPin
 import org.promptly.sync.passwords.core.PinCheck
-import org.promptly.sync.passwords.core.Generator
-import org.promptly.sync.passwords.core.Item
-import org.promptly.sync.passwords.core.LoginUrl
-import org.promptly.sync.passwords.core.Match
-import org.promptly.sync.passwords.core.PasswordChange
 import org.promptly.sync.passwords.core.SecurityEvent
 import org.promptly.sync.passwords.core.SecurityEvents
-import org.promptly.sync.passwords.core.Totp
-import org.promptly.sync.passwords.core.TotpConfig
+import org.promptly.sync.passwords.core.Show
 import org.promptly.sync.passwords.core.VaultApi
 import org.promptly.sync.passwords.core.VaultClient
 import org.promptly.sync.passwords.core.WrongAccountError
-import org.promptly.sync.passwords.core.newBody
 import org.promptly.sync.passwords.core.parseInstant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /** The server's time, in this phone's zone and format. */
 fun localTime(iso: String): String = parseInstant(iso)?.let {
@@ -88,40 +70,10 @@ fun <T> withSession(client: VaultClient, block: () -> T): T = try {
     block()
 }
 
-// ---- Activity ---------------------------------------------------------------------------
-
-@Composable
-fun ActivityScreen(client: VaultClient, onBack: () -> Unit) {
-    var rows by remember { mutableStateOf<List<ActivityOut>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { runCatching { withSession(client) { client.api.activity() } } }
-            .onSuccess { rows = it }
-            .onFailure { error = errorText(it) }
-    }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Header("Activity", onBack)
-        Text("Things that happened to your vault. It never records item names.", style = MaterialTheme.typography.bodySmall)
-        error?.let { ErrorCard(it) }
-        val list = rows
-        if (list == null && error == null) CircularProgressIndicator()
-        if (list != null && list.isEmpty()) Text("Nothing yet.", Modifier.testTag("activity-empty"))
-        LazyColumn(Modifier.weight(1f)) {
-            itemsIndexed(list ?: emptyList()) { i, r ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("activity-$i"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(ActivityLog.text(r.event), Modifier.weight(1f))
-                    Text(localTime(r.at), style = MaterialTheme.typography.bodySmall)
-                }
-                HorizontalDivider()
-            }
-        }
-    }
-}
-
 /** The passkey PIN, set or changed here as well as the first time a passkey's used. Changing it
  *  takes the vault password or the PIN it replaces, and wrong PINs here count the same. */
 @Composable
-fun PasskeyPinSetting(client: VaultClient) {
+fun PasskeyPinSetting(client: VaultClient, onDone: () -> Unit) {
     var isSet by remember { mutableStateOf<Boolean?>(null) }
     var proof by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
@@ -140,7 +92,7 @@ fun PasskeyPinSetting(client: VaultClient) {
             return
         }
         if (pin != again) {
-            error = "Those two don't match."
+            error = "Those two aren't the same."
             return
         }
         busy = true
@@ -182,25 +134,18 @@ fun PasskeyPinSetting(client: VaultClient) {
         }
     }
 
-    val known = isSet ?: return
-    Text("Passkey PIN", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    val known = isSet ?: return Working("Looking…")
     Text(
-        if (known) "Set. It's asked each time you sign in with a passkey or make one, on all your devices. Five wrong in a row locks your vault. 4 to 12 digits, and not an easy one like 1234."
-        else "Not set yet. You'll be asked to choose one the first time you use or make a passkey, or you can set it here. 4 to 12 digits, and not an easy one like 1234.",
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.testTag("passkey-pin-state"),
+        if (known) "Asked each time you sign in with a passkey or make one, on all your devices. Five wrong in a row locks your vault." else "Asked before a passkey is used. You're asked to choose one the first time, or you can do it here.",
+        Modifier.padding(horizontal = 4.dp).testTag("passkey-pin-state"), color = ink.textMuted,
     )
-    SecretField(proof, { proof = it }, if (known) "Vault password or current passkey PIN" else "Vault password", "passkey-pin-proof")
+    SecretField(proof, { proof = it }, if (known) "Vault password, or your passkey PIN now" else "Vault password", "passkey-pin-proof")
     PinField(pin, { pin = it }, "New passkey PIN", "passkey-pin-new", { save() })
+    Small("4 to 12 digits, and not an easy one like 1234.", Modifier.padding(horizontal = 4.dp))
     PinField(again, { again = it }, "Type the new PIN again", "passkey-pin-again", { save() })
     error?.let { ErrorCard(it) }
-    done?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("passkey-pin-done")) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Button(onClick = { save() }, enabled = !busy && proof.isNotEmpty() && pin.isNotEmpty() && again.isNotEmpty(), modifier = Modifier.testTag("passkey-pin-save")) {
-            Text(if (known) "Change passkey PIN" else "Set passkey PIN")
-        }
-        if (busy) CircularProgressIndicator(Modifier.padding(start = 4.dp))
-    }
+    done?.let { Notice(it, Modifier.testTag("passkey-pin-done"), Tone.Good, "Done" to onDone) }
+    Button({ save() }, Modifier.fillMaxWidth().testTag("passkey-pin-save"), !busy && proof.isNotEmpty() && pin.isNotEmpty() && again.isNotEmpty()) { Text(if (known) "Change passkey PIN" else "Set passkey PIN") }
 }
 
 // ---- Mail codes, and adding what a phone needs for them ----------------------------------------
@@ -214,40 +159,37 @@ fun MailCodesSetting(client: VaultClient) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    Text("Email codes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Offer codes and sign-in links from Promptly Mail when a site asks", Modifier.weight(1f))
-        Switch(on, { want ->
-            error = null
-            if (!want) {
-                on = false
-                Pw.prefs.mailCodes = false
-                needScope = false
-            } else {
-                busy = true
-                scope.launch {
-                    val r = withContext(Dispatchers.IO) { runCatching { client.api.devices().firstOrNull { it.current }?.scopes } }
-                    busy = false
-                    r.onSuccess { scopes ->
-                        if (scopes != null && "mail_codes" in scopes) {
-                            on = true
-                            Pw.prefs.mailCodes = true
-                        } else {
-                            needScope = true
-                        }
-                    }.onFailure { error = errorText(it) }
-                }
+    fun set(want: Boolean) {
+        error = null
+        if (!want) {
+            on = false
+            Pw.prefs.mailCodes = false
+            needScope = false
+        } else {
+            busy = true
+            scope.launch {
+                val r = withContext(Dispatchers.IO) { runCatching { client.api.devices().firstOrNull { it.current }?.scopes } }
+                busy = false
+                r.onSuccess { scopes ->
+                    if (scopes != null && "mail_codes" in scopes) {
+                        on = true
+                        Pw.prefs.mailCodes = true
+                    } else {
+                        needScope = true
+                    }
+                }.onFailure { error = errorText(it) }
             }
-        }, enabled = !busy, modifier = Modifier.testTag("mail-codes"))
+        }
     }
-    Text("Autofill shows a row on a code box, and on a sign-in step that only asks for your email. Pick it and this phone asks your server for your mail from the last ten minutes, then compares the senders with the site itself. Your server isn't told which site. Nothing fills until you tap it, and a sender that isn't the site gets no row.", style = MaterialTheme.typography.bodySmall)
+    Lines { SwitchRow("Codes from my email", on, "mail-codes", "Offers the code or sign-in link from Promptly Mail when a site asks for one", first = true, enabled = !busy) { set(it) } }
+    Small("Your phone asks your server for your mail of the last ten minutes, and compares who sent it with the site itself. Your server isn't told which site, and nothing is filled in until you tap it.", Modifier.padding(horizontal = 4.dp))
     error?.let { ErrorCard(it) }
     if (needScope) MailScopePanel(client, "This phone was connected before email codes, so it isn't allowed to read them yet. Connecting it again adds that. Your vault and everything on this phone stay as they are.", turnsOnMail = true) {
         needScope = false
         added = true
         on = Pw.prefs.mailCodes
     }
-    if (added) Text("This phone is connected for your email now.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("mail-scope-done"))
+    if (added) Notice("This phone is connected for your email now.", Modifier.testTag("mail-scope-done"), Tone.Good)
 }
 
 /** A device token's scopes are fixed when it's made, so this makes a new one and drops the old one:
@@ -324,17 +266,14 @@ fun MailScopePanel(client: VaultClient, why: String, turnsOnMail: Boolean = fals
     }
 
     Card(Modifier.fillMaxWidth().testTag("mail-scope")) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(why, style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp)) {
+            Text(why)
             error?.let { ErrorCard(it) }
-            code?.let {
-                Text("Approve this in your browser. This phone's code:", style = MaterialTheme.typography.bodySmall)
-                Text(it, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace, modifier = Modifier.testTag("mail-scope-code"))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { start() }, enabled = !busy && code == null, modifier = Modifier.testTag("mail-scope-add")) { Text("Connect this phone again") }
-                if (busy || code != null) CircularProgressIndicator()
-            }
+            if (code != null) {
+                Text("Say yes in your browser. This phone's code:")
+                Text(code, Modifier.testTag("mail-scope-code"), style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace)
+                Working("Waiting for your browser…")
+            } else OutlinedButton({ start() }, Modifier.testTag("mail-scope-add"), !busy) { Text("Connect this phone again") }
         }
     }
 }
@@ -371,151 +310,26 @@ fun MailAlertsPanel(client: VaultClient, onChange: (Item) -> Unit, onOpen: (Stri
                 again++
             }
         } else {
-            TextButton(onClick = { adding = true }, Modifier.testTag("mail-alerts-add")) { Text("Watch your email for security alerts too") }
+            TextButton(onClick = { adding = true }, Modifier.testTag("mail-alerts-add")) { Text("Look out for warnings in my email too") }
         }
     }
     if (alerts.isEmpty()) return
-    Column(Modifier.testTag("mail-alerts"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("From your email", fontWeight = FontWeight.SemiBold)
-        for (a in alerts) {
-            Card(Modifier.fillMaxWidth().testTag("mail-alert-${a.event.id}"), Tone.Warn) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(a.text, Modifier.testTag("mail-alert-text"))
-                    Text("From ${a.event.fromDomain}, ${localTime(a.event.at)}. Subject: ${a.event.subject}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("mail-alert-from"))
-                    if (client.canEdit(a.item.vaultId)) OutlinedButton(onClick = { onChange(a.item) }, Modifier.fillMaxWidth().testTag("alert-change")) { Text("Not me: change password") }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(onClick = { onOpen(a.item.id) }, Modifier.testTag("alert-open")) { Text("Open login") }
-                        TextButton(onClick = {
-                            val next = dismissed + a.event.id
-                            dismissed = next
-                            scope.launch { withContext(Dispatchers.IO) { runCatching { client.store.setMeta(SecurityEvents.DISMISSED_META, JsonArray(next.toList().takeLast(200).map { JsonPrimitive(it) })) } } }
-                        }, Modifier.testTag("alert-dismiss")) { Text("That was me") }
-                    }
+    Column(Modifier.testTag("mail-alerts"), Arrangement.spacedBy(10.dp)) {
+        for (a in alerts) Card(Modifier.fillMaxWidth().testTag("mail-alert-${a.event.id}"), Tone.Warn) {
+            Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
+                Text(a.text, Modifier.testTag("mail-alert-text"), fontWeight = FontWeight.Medium)
+                Small("From ${a.event.fromDomain}, ${localTime(a.event.at)}. Subject: ${a.event.subject}", Modifier.testTag("mail-alert-from"))
+                Flow {
+                    if (client.canEdit(a.item.vaultId)) OutlinedButton({ onChange(a.item) }, Modifier.testTag("alert-change")) { Text("It wasn't me, change it") }
+                    TextButton({
+                        val next = dismissed + a.event.id
+                        dismissed = next
+                        scope.launch { withContext(Dispatchers.IO) { runCatching { client.store.setMeta(SecurityEvents.DISMISSED_META, JsonArray(next.toList().takeLast(200).map { JsonPrimitive(it) })) } } }
+                    }, Modifier.testTag("alert-dismiss")) { Text("That was me") }
+                    TextButton({ onOpen(a.item.id) }, Modifier.testTag("alert-open")) { Text("Look at the login") }
                 }
             }
         }
-    }
-}
-
-// ---- Changing a password with the site (plan 5.10) -----------------------------------------------
-
-/** One password, with the site, at the person's pace, or a list of them one at a time. It's never a
- *  bot: each step is someone's tap. On a phone the site opens in the browser, where Android's autofill
- *  can offer the current and new password, and where it doesn't the two are here to copy. */
-@Composable
-fun ChangePasswordScreen(client: VaultClient, onBack: () -> Unit) {
-    var at by remember { mutableIntStateOf(ChangeQueue.at) }
-    val ids = ChangeQueue.ids
-    fun leave() {
-        ChangeQueue.clear()
-        onBack()
-    }
-    fun next() {
-        at += 1
-        ChangeQueue.at = at
-        if (ids.size == 1) leave()
-    }
-    if (at >= ids.size) {
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Header("All done", { leave() })
-            Text("You've been through the list. Run the Security check again to see what's left.", Modifier.testTag("change-all-done"))
-            Button(onClick = { leave() }, Modifier.testTag("change-close")) { Text("Close") }
-        }
-        return
-    }
-    key(ids[at]) { ChangeOne(client, ids[at], if (ids.size > 1) "${at + 1} of ${ids.size}" else null, { next() }, { leave() }) }
-}
-
-@Composable
-private fun ChangeOne(client: VaultClient, id: String, position: String?, onNext: () -> Unit, onClose: () -> Unit) {
-    val ctx = LocalContext.current
-    val version by Pw.version.collectAsState()
-    val item = remember(id, version) { client.get(id) }
-    // A vault that's loading holds nothing for a moment, and a locked one nothing at all. Only what's
-    // in the store says a login's really gone, or the queue would be lost to the moment (A56).
-    val stored = remember(id, version) { runCatching { client.store.getItem(id) }.getOrNull() }
-    if (!Pw.unlocked || (item == null && stored != null && !stored.deleted && !stored.purged)) {
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Header("Change password", onClose)
-            CircularProgressIndicator()
-        }
-        return
-    }
-    if (item == null || item.deleted || !client.canEdit(item.vaultId)) {
-        LaunchedEffect(Unit) { onNext() }
-        return
-    }
-    var passed by remember { mutableStateOf(!item.body.reprompt) }
-    if (!passed) {
-        ConfirmIdentityPane(ctx as FragmentActivity, "Confirm it's you", item.body.title, true, { passed = true }, onClose)
-        return
-    }
-    val scope = rememberCoroutineScope()
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val pending = item.body.str("pendingPassword")
-    val url = remember(item.body.urls) { PasswordChange.changePageUrl(item.body) }
-
-    fun act(done: () -> Unit = {}, block: () -> Unit) {
-        busy = true
-        error = null
-        scope.launch {
-            val r = withContext(Dispatchers.IO) {
-                runCatching {
-                    block()
-                    // Saved here first. The server catches up when it can.
-                    runCatching { client.sync() }
-                }
-            }
-            busy = false
-            r.onSuccess { done() }.onFailure { error = errorText(it) }
-        }
-    }
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("change-flow"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Header("Change password", onClose)
-        position?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("change-position")) }
-        Text(item.body.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("change-title"))
-        error?.let { ErrorCard(it) }
-        if (pending == null) {
-            Text("A new password gets made for this site and saved here first, so a failed change can't lose it. You then change it on the site.")
-            Button(onClick = {
-                act {
-                    val fresh = client.get(id) ?: throw IllegalStateException("That login's gone.")
-                    client.update(id, PasswordChange.withPending(fresh.body, Generator.forSite(fresh.body.urls.firstOrNull()?.url?.let { Match.hostOf(it) })))
-                }
-            }, enabled = !busy, modifier = Modifier.testTag("change-start")) { Text("Make a new password") }
-        } else {
-            Text("Your new password is saved, waiting on the site.", Modifier.testTag("change-waiting"))
-            if (url != null) OutlinedButton(onClick = { Links.open(ctx, url) }, Modifier.fillMaxWidth().testTag("change-open")) { Text("Open the site's change page") }
-            Text("If Passwords is your autofill service, tap the password box on that page and pick this login: it fills the current password and the new one. If nothing's offered, copy them from here.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("change-note"))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = {
-                    Clip.copySecret(ctx, "Current password", item.body.password ?: "")
-                    toast(ctx, "Current password copied")
-                }, Modifier.testTag("change-copy-current")) { Text("Copy current") }
-                OutlinedButton(onClick = {
-                    Clip.copySecret(ctx, "New password", pending)
-                    toast(ctx, "New password copied")
-                }, Modifier.testTag("change-copy-new")) { Text("Copy new") }
-            }
-            Text("Did the site accept it?", fontWeight = FontWeight.Medium)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(onClick = {
-                    act({
-                        toast(ctx, "Password changed. The old one's in its history.")
-                        onNext()
-                    }) { client.update(id, PasswordChange.commit(client.get(id)!!.body)) }
-                }, enabled = !busy, modifier = Modifier.testTag("change-yes")) { Text("Yes, it's changed") }
-                OutlinedButton(onClick = {
-                    act({
-                        toast(ctx, "Kept the old password. The new one's in its history.")
-                        onNext()
-                    }) { client.update(id, PasswordChange.drop(client.get(id)!!.body)) }
-                }, enabled = !busy, modifier = Modifier.testTag("change-no")) { Text("No, keep the old one") }
-            }
-        }
-        if (position != null) TextButton(onClick = onNext, enabled = !busy, modifier = Modifier.testTag("change-skip")) { Text("Skip this one") }
     }
 }
 
@@ -541,8 +355,6 @@ fun PlusAddressPanel(client: VaultClient, email: String, onEmail: (String) -> Un
             }
         }
     }
-    Text("Or a plus-address", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-    Text("A one-site address that lands in your inbox, so you can see who leaked or sold it. Your email provider has to support plus-addressing.", style = MaterialTheme.typography.bodySmall)
     OutlinedTextField(email, onEmail, label = { Text("Your email") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("plus-email"))
     OutlinedTextField(tag, onTag, label = { Text("This site") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("plus-tag"))
     error?.let { ErrorCard(it) }
@@ -554,7 +366,7 @@ fun PlusAddressPanel(client: VaultClient, email: String, onEmail: (String) -> Un
     } else if (valid) {
         OutlinedButton(onClick = { rule() }, enabled = !busy, modifier = Modifier.testTag("plus-label")) { Text("Label its mail in Promptly Mail") }
     }
-    label?.let { Text("Mail to this address will be labelled $it", Modifier.testTag("plus-result")) }
+    label?.let { Notice("Mail to this address will be labelled $it", Modifier.testTag("plus-result"), Tone.Good) }
 }
 
 // ---- Documents from Files (plan 5.12) ------------------------------------------------------------
@@ -581,44 +393,46 @@ fun FromFilesPane(client: VaultClient, item: Item, onClose: () -> Unit) {
         }
     }
     val got = moved
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("from-files"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (got != null) {
-            Header("It's in the vault", onClose)
-            Text("${got.name} is now encrypted here. The original is still in Files, where your server can read it.", Modifier.testTag("files-moved"))
-            error?.let { ErrorCard(it) }
-            if (trashed) Text("Moved to Files' Trash.", Modifier.testTag("files-trashed"))
-            else if (!checked) Text("This phone couldn't read it back to check it just now, so the original isn't offered for the Trash. Open it from the vault first, then bin the original in Files if it's right.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("files-unchecked"))
-            else Button(onClick = { act({ client.api.driveTrash(got.id) }) { trashed = true } }, Modifier.testTag("files-trash")) { Text("Move the original to Trash") }
-            HorizontalDivider()
-            Text("Calendar isn't end-to-end encrypted, so a reminder just says \"Document expires soon\", and nothing about which one.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("files-remind-why"))
-            OutlinedTextField(remind, { remind = it }, label = { Text("Remind me in Calendar on (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("files-remind"))
-            val day = DriveFiles.validDay(remind)
-            if (reminded) Text("Reminder added.", Modifier.testTag("files-reminded"))
-            else OutlinedButton(onClick = { day?.let { d -> act({ client.api.reminder(d) }) { reminded = true } } }, enabled = day != null, modifier = Modifier.testTag("files-remind-add")) { Text("Add the reminder") }
-            TextButton(onClick = onClose, Modifier.testTag("files-done")) { Text("Done") }
-        } else {
-            Header("Add from Files", onClose)
-            LaunchedEffect(query) {
-                delay(200)
-                withContext(Dispatchers.IO) { runCatching { withSession(client) { client.api.driveFiles(query) } } }
-                    .onSuccess {
-                        files = it
-                        loaded = true
-                    }
-                    .onFailure { error = errorText(it) }
-            }
-            OutlinedTextField(query, { query = it }, label = { Text("Search your files") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("files-search"))
-            error?.let { ErrorCard(it) }
-            for (f in files) {
-                Column(Modifier.fillMaxWidth().clickable(enabled = busy == null) {
-                    busy = "Encrypting ${f.name}"
+    if (got != null) return Page("It's in your vault", onClose, "from-files") {
+        Text("${got.name} is locked in here now. The original is still in Files, where your server can read it.", Modifier.testTag("files-moved"))
+        error?.let { ErrorCard(it) }
+        if (trashed) Notice("The original is in Files' Trash.", Modifier.testTag("files-trashed"), Tone.Good)
+        else if (!checked) Notice("This phone couldn't read it back just now to check it, so the original stays. Open it from your vault first, and if it's right, delete the original in Files.", Modifier.testTag("files-unchecked"))
+        else OutlinedButton({ act({ client.api.driveTrash(got.id) }) { trashed = true } }, Modifier.testTag("files-trash")) { Text("Move the original to the Trash") }
+        Section("Does it run out?")
+        Small("Your calendar isn't locked like your vault, so a reminder only says “Document expires soon”, not which one.", Modifier.padding(horizontal = 4.dp).testTag("files-remind-why"))
+        DayBox("Remind me on", remind, "files-remind") { remind = it }
+        val day = DriveFiles.validDay(remind)
+        if (reminded) Notice("It's in your calendar.", Modifier.testTag("files-reminded"), Tone.Good)
+        else OutlinedButton({ day?.let { d -> act({ client.api.reminder(d) }) { reminded = true } } }, Modifier.testTag("files-remind-add"), day != null) { Text("Add the reminder") }
+        Button(onClose, Modifier.fillMaxWidth().testTag("files-done")) { Text("Done") }
+    }
+    Page("Add from Files", onClose, "from-files") {
+        LaunchedEffect(query) {
+            delay(200)
+            withContext(Dispatchers.IO) { runCatching { withSession(client) { client.api.driveFiles(query) } } }
+                .onSuccess {
+                    files = it
+                    loaded = true
+                }
+                .onFailure { error = errorText(it) }
+        }
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("files-search"), label = { Text("Find a file") }, singleLine = true)
+        error?.let { ErrorCard(it) }
+        busy?.let { Box(Modifier.testTag("files-busy")) { Working(it) } }
+        if (loaded && files.isEmpty()) Notice("Nothing found.", Modifier.testTag("files-empty"))
+        else if (files.isNotEmpty()) Lines {
+            files.forEachIndexed { n, f ->
+                LineRow(f.name, Modifier.testTag("files-row-${f.name}"), Marks.Clip, "%.1f MB".format(f.sizeBytes / 1048576.0), first = n == 0) {
+                    if (busy != null) return@LineRow
+                    busy = "Locking ${f.name}…"
                     error = null
                     scope.launch {
                         // The original's only offered for the Trash once what's in the vault has been read back.
                         val r = withContext(Dispatchers.IO) {
                             runCatching {
-                                withSession(client) { client.addFromFiles(item.id, f) { d, t -> busy = "Encrypting ${f.name}: $d of $t MB" } }
-                                busy = "Checking ${f.name}"
+                                withSession(client) { client.addFromFiles(item.id, f) { d, t -> busy = "Locking ${f.name}: $d of $t MB" } }
+                                busy = "Checking ${f.name}…"
                                 withSession(client) { client.fromFilesMatches(item.id, f) }
                             }
                         }
@@ -628,17 +442,6 @@ fun FromFilesPane(client: VaultClient, item: Item, onClose: () -> Unit) {
                             moved = f
                         }.onFailure { error = errorText(it) }
                     }
-                }.padding(vertical = 8.dp).testTag("files-row-${f.name}")) {
-                    Text(f.name)
-                    Text("%.1f MB".format(f.sizeBytes / 1048576.0), style = MaterialTheme.typography.bodySmall)
-                }
-                HorizontalDivider()
-            }
-            if (loaded && files.isEmpty()) Text("Nothing found.", Modifier.testTag("files-empty"))
-            busy?.let {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CircularProgressIndicator()
-                    Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("files-busy"))
                 }
             }
         }
@@ -650,7 +453,7 @@ fun FromFilesPane(client: VaultClient, item: Item, onClose: () -> Unit) {
 fun ExpiryReminderRow(client: VaultClient, item: Item, canEdit: Boolean) {
     val day = remember(item.body) { item.body.str("expiresOn")?.let { DriveFiles.validDay(it) } } ?: return
     if (item.body.bool("remindExpiry")) {
-        Text("A reminder is on your Calendar for $day.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("reminder-set"))
+        Small("Your calendar reminds you on ${Show.fullDate(day)}.", Modifier.padding(horizontal = 4.dp).testTag("reminder-set"))
         return
     }
     if (!canEdit) return
@@ -671,69 +474,7 @@ fun ExpiryReminderRow(client: VaultClient, item: Item, canEdit: Boolean) {
             busy = false
             r.onFailure { error = errorText(it) }
         }
-    }, enabled = !busy, modifier = Modifier.testTag("reminder-add")) { Text("Remind me in Calendar") }
-    Text("It'll just say \"Document expires soon\", since Calendar isn't end-to-end encrypted.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("reminder-why"))
+    }, enabled = !busy, modifier = Modifier.testTag("reminder-add")) { Text("Remind me in my calendar") }
+    Small("It only says “Document expires soon”, not which one: your calendar isn't locked like your vault.", Modifier.padding(horizontal = 4.dp).testTag("reminder-why"))
     error?.let { ErrorCard(it) }
-}
-
-// ---- Promptly's own login (plan 5.14) ------------------------------------------------------------
-
-/** Your Promptly login is the one you'd most hate to lose, and a good first thing to save. Offered
- *  once, when a vault's made here. Nothing's taken from this phone's stored app password. */
-@Composable
-fun SavePromptlyStep(client: VaultClient, onDone: () -> Unit) {
-    val ctx = LocalContext.current
-    var username by remember { mutableStateOf(runCatching { Store(ctx).account }.getOrNull()?.takeIf { it.server.trimEnd('/') == client.api.baseUrl }?.username ?: "") }
-    var password by remember { mutableStateOf("") }
-    var otp by remember { mutableStateOf("") }
-    var saved by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    if (saved) {
-        Text("Saved your Promptly login. Your vault password is the one thing it can't hold for you.", Modifier.testTag("promptly-saved"))
-        Button(onClick = onDone, Modifier.testTag("promptly-continue")) { Text("Open my vault") }
-        return
-    }
-    Text("Save your Promptly login here", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("promptly-offer"))
-    OutlinedTextField(username, { username = it }, label = { Text("Username or email") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("promptly-username"))
-    SecretField(password, { password = it }, "Promptly password", "promptly-password")
-    VisibleSecretField(otp, { otp = it }, "Promptly 2FA setup key, if you have one", "promptly-otp")
-    Text("An otpauth link, or the key your authenticator shows.", style = MaterialTheme.typography.bodySmall)
-    Card(Modifier.fillMaxWidth().testTag("promptly-warning"), Tone.Warn) {
-        Text("This is the one login you need to reach your server. If it's only in here and you lose your kit too, keep in mind you'd have neither. Keep your kit, and keep your Promptly password somewhere else as well.", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
-    }
-    error?.let { ErrorCard(it) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Button(onClick = {
-            busy = true
-            error = null
-            val name = username
-            val pw = password
-            val key = otp.trim()
-            scope.launch {
-                val r = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val totp = when {
-                            key.isEmpty() -> null
-                            key.startsWith("otpauth://") -> Totp.parseOtpauth(key)
-                            else -> key.replace(" ", "").uppercase().let {
-                                Totp.base32Decode(it)
-                                TotpConfig(it)
-                            }
-                        }
-                        client.saveNew(client.personalVaultId(), newBody("login", "Promptly").withText("username", name).withText("password", pw).withUrls(listOf(LoginUrl(client.api.baseUrl))).withTotp(totp))
-                        runCatching { client.sync() }
-                    }
-                }
-                busy = false
-                r.onSuccess {
-                    password = ""
-                    saved = true
-                }.onFailure { error = errorText(it) }
-            }
-        }, enabled = !busy && username.isNotBlank() && password.isNotEmpty(), modifier = Modifier.testTag("promptly-save")) { Text("Save it") }
-        TextButton(onClick = onDone, enabled = !busy, modifier = Modifier.testTag("promptly-skip")) { Text("Not now") }
-        if (busy) CircularProgressIndicator()
-    }
 }

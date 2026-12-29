@@ -11,9 +11,9 @@ import androidx.compose.ui.unit.dp
 /** The same line icons as the vault on the web: Lucide, ISC licence. Each is only made when it's
  *  first drawn. */
 internal object Marks {
-    private fun icon(vararg paths: String) = lazy(LazyThreadSafetyMode.NONE) {
+    private fun icon(vararg paths: String, full: Boolean = false) = lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
-            for (p in paths) addPath(PathParser().parsePathString(p).toNodes(), stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+            for (p in paths) addPath(PathParser().parsePathString(p).toNodes(), fill = if (full) SolidColor(Color.Black) else null, stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
         }.build()
     }
 
@@ -34,6 +34,7 @@ internal object Marks {
     val Lock by icon("M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2z", "M7 11V7a5 5 0 0 1 10 0v4")
     val LockOpen by icon("M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2z", "M7 11V7a5 5 0 0 1 9.9-1")
     val Star by icon("M12L2L15.09L8.26L22L9.27L17L14.14L18.18L21.02L12L17.77L5.82L21.02L7L14.14L2L9.27L8.91L8.26L12L2z")
+    val StarOn by icon("M12L2L15.09L8.26L22L9.27L17L14.14L18.18L21.02L12L17.77L5.82L21.02L7L14.14L2L9.27L8.91L8.26L12L2z", full = true)
     val Edit by icon("M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z", "m15 5 4 4")
     val Trash by icon("M3 6h18", "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2", "M10 11L10 17", "M14 11L14 17")
     val Archive by icon("M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-18a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1z", "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8", "M10 12h4")

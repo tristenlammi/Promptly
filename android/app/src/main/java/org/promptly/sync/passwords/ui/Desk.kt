@@ -29,6 +29,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import org.promptly.sync.passwords.ChangeQueue
 import org.promptly.sync.passwords.Clip
 import org.promptly.sync.passwords.Pw
 import org.promptly.sync.passwords.core.BackinMine
@@ -52,7 +53,7 @@ internal enum class Place(val label: String, val tag: String) { Vault("Vault", "
 
 internal sealed class Go {
     data class Entry(val id: String) : Go()
-    data class Edit(val id: String? = null, val kind: String = "login", val url: String? = null, val title: String? = null, val folderId: String? = null, val vaultId: String? = null, val draft: Boolean = false) : Go()
+    data class Edit(val id: String? = null, val kind: String = "login", val url: String? = null, val title: String? = null, val folderId: String? = null, val vaultId: String? = null, val draft: Boolean = false, val username: String? = null, val note: String? = null) : Go()
     data class SharedVault(val id: String) : Go()
     data object Trusted : Go()
     data object Look : Go()
@@ -71,7 +72,6 @@ internal sealed class Go {
     data object ExportNow : Go()
     data object Activity : Go()
     data object Duplicates : Go()
-    data object Leaks : Go()
     data object Better : Go()
     data object Change : Go()
 }
@@ -109,7 +109,7 @@ internal class Offer(val label: String, val run: () -> Unit)
 internal class Member(val id: String, val name: String, val yes: Boolean)
 
 /** A question that has to be answered before anything goes on. */
-internal class Question(val title: String, val text: String?, val yes: String, val no: String = "Cancel", val danger: Boolean = false, val onNo: () -> Unit = {}, val onYes: () -> Unit)
+internal class Question(val title: String, val text: String?, val yes: String, val no: String? = "Cancel", val danger: Boolean = false, val onNo: () -> Unit = {}, val onYes: () -> Unit)
 
 @Stable
 internal class Desk(val activity: PasswordsActivity, val client: VaultClient, val scope: CoroutineScope) {
@@ -407,6 +407,21 @@ internal class Desk(val activity: PasswordsActivity, val client: VaultClient, va
     fun at(place: Place) {
         Trail.behind.clear()
         Trail.place = place
+    }
+
+    /** A new password for these, one after another. */
+    fun change(ids: List<String>) {
+        ChangeQueue.start(ids)
+        Trail.behind.remove(Go.Change)
+        go(Go.Change)
+    }
+
+    /** The list, of only this vault. */
+    var wanted by mutableStateOf<Sieve?>(null)
+
+    fun showVault(id: String) {
+        wanted = Sieve(vaultId = id)
+        at(Place.Vault)
     }
 
     /** In place of the form that's open: what was just saved. */

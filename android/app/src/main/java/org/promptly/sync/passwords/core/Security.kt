@@ -74,8 +74,8 @@ object StrengthCheck {
 
     /** What's wrong with it as a new vault password, or null. The same rule as `mustBeGood` in vault.ts. */
     fun vaultPassword(password: String): String? = when {
-        password.codePointCount(0, password.length) < MIN_PASSWORD -> "Use at least $MIN_PASSWORD characters."
-        !goodEnough(password) -> "That's too easy to guess. Three or four unrelated words work well."
+        password.codePointCount(0, password.length) < MIN_PASSWORD -> "Use at least $MIN_PASSWORD characters. A few random words work well."
+        !goodEnough(password) -> "That's too easy to guess. Try four or five random words."
         else -> null
     }
 

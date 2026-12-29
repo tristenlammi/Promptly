@@ -147,7 +147,7 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
      *  chose a weaker one before keeps it; the check-up tells them. */
     private fun mustBeGood(password: String) {
         if (password.codePointCount(0, password.length) < StrengthCheck.MIN_PASSWORD) throw WeakPasswordError("Use at least ${StrengthCheck.MIN_PASSWORD} characters.")
-        if (!strongEnough(password)) throw WeakPasswordError("That's too easy to guess. Three or four unrelated words work well.")
+        if (!strongEnough(password)) throw WeakPasswordError("That's too easy to guess. Try four or five random words.")
     }
 
     /** An item goes on under another id. For whatever counts or remembers by id. */

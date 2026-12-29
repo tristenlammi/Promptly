@@ -376,6 +376,7 @@ fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Un
             val done = withContext(Dispatchers.IO) { runCatching { Pw.client()!!.unlock(password) } }
             busy = false
             done.onSuccess {
+                if (inApp) Typed.password = password
                 password = ""
                 Pw.touch()
                 onProof?.invoke(ProofKind.MASTER)
