@@ -107,7 +107,7 @@ test.describe("talk admin", () => {
       await expect(on).toBeChecked({ timeout: 20_000 });
       await on.click();
       await expect(on).not.toBeChecked();
-      await expect(dana.getByRole("radio", { name: "Everyone" })).toBeDisabled();
+      await expect(dana.getByRole("radio", { name: "Everybody" })).toBeDisabled();
 
       await alice.goto("/chat");
       await ready(alice);
@@ -155,7 +155,7 @@ test.describe("talk admin", () => {
     // Limiting to groups shows the groups (or how to make one).
     await dana.getByRole("radio", { name: "Only people in some groups" }).check();
     await expect(dana.getByText(/Tick at least one group|There are no groups yet/)).toBeVisible();
-    await dana.getByRole("radio", { name: "Everyone" }).check();
+    await dana.getByRole("radio", { name: "Everybody" }).check();
     await dana.screenshot({ path: test.info().outputPath("admin-talk-phone.png"), fullPage: true });
 
     await dana.mouse.move(0, 0);
