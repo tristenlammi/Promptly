@@ -105,6 +105,7 @@ PUBLIC: dict[str, str] = {
     "GET /api/rooms/emojis/{emoji_id}/file": "a signed Rooms media link (reviewed 2026-11)",
     "GET /api/rooms/previews/{message_id}/image": "a signed Rooms media link (reviewed 2026-11)",
     "GET /api/rooms/saved-gifs/{saved_id}/file": "a signed Rooms media link (reviewed 2026-11)",
+    "GET /api/rooms/spaces/{space_id}/picture/{picture}": "a group's picture: a signed link, given only to its members, checked before anything is read (rooms/groups.py)",
     "POST /api/rooms/voice/refresh": "a voice-channel session's own secret, from the app's service",
     "POST /api/rooms/voice/session/leave": "a voice-channel session's own secret, from the app's service",
     "POST /api/rooms/voice/session/speaking": "a voice-channel session's own secret, from the app's service",

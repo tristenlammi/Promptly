@@ -156,7 +156,7 @@ async def test_hello_then_a_write_elsewhere_says_pull(client, db, fake_redis):  
     # Never content: only these three keys went to Redis.
     ours = _ours(fake_redis)
     assert ours and all(set(json.loads(d)) == {"t", "vault", "revision"} for _, d in ours)
-    # Rooms says things of its own as an account is made. Nothing there knows of a vault.
+    # The bell has its own channel: a new device tells its owner there. It names no vault.
     assert not [d for ch, d in fake_redis.published if (ch, d) not in ours and v.vault_id in d]
     await ws.close()
 
