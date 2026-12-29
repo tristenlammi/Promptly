@@ -139,9 +139,11 @@ test.describe("app navigation", () => {
     await expect(bar.getByRole("link", { name: "Passwords", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(bar.getByRole("link", { name: "Chats", exact: true })).toHaveAttribute("href", "/chat");
     await expect(bar.getByRole("link", { name: /^You/ })).toHaveAttribute("href", "/settings");
-    // Never covered by the dock: the page ends above it.
-    const sheet = (await page.locator(".fr-page").boundingBox())!;
-    expect(sheet.y + sheet.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+    // Never covered by the dock: the page ends above it, once it has come in.
+    await expect.poll(async () => {
+      const sheet = (await page.locator(".fr-page").boundingBox())!;
+      return sheet.y + sheet.height - (await bar.boundingBox())!.y;
+    }).toBeLessThanOrEqual(0);
 
     // The box is Promptly's own, and opens there.
     await bar.getByRole("link", { name: "Ask or find anything" }).click();

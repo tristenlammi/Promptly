@@ -165,7 +165,12 @@ export function NoteSheet({ note, onClose, onShop, autoFocus, startWith }: { not
   const editable = !trashed;
   useEffect(() => {
     if (!autoFocus || !editable) return;
-    const t = window.setTimeout(() => (autoFocus === "title" ? titleRef.current?.focus() : autoFocus === "list" ? addField.current?.focus() : body.current?.focus("end")), 30);
+    const t = window.setTimeout(() => {
+      // Already writing somewhere in it: the keyboard stays there.
+      const at = document.activeElement;
+      if (at && box.current?.contains(at) && at.matches("input, textarea, [contenteditable='true']")) return;
+      (autoFocus === "title" ? titleRef.current?.focus() : autoFocus === "list" ? addField.current?.focus() : body.current?.focus("end"));
+    }, 30);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
