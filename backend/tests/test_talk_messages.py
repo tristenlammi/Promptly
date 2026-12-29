@@ -78,6 +78,19 @@ async def test_a_message_is_read_back_and_sent_on_a_yes(db, phone_user, sam, sid
     await finish(c)
 
 
+@pytest.mark.parametrize("tool, who", [("post_to_room", "to"), ("tell_person", "who")])
+async def test_the_screen_gets_who_it_is_for_and_every_word(db, phone_user, sam, sidecars, talk_app, monkeypatch, tool, who):
+    long = "I'll be late because " + "the road is closed and " * 25 + "that's all."
+    use_model(monkeypatch, Model([{"tool": tool, "args": {who: sam.username, "message": long}}, "Unused."]))
+    c = await open_talk(talk_app, phone_user)
+    live = await sidecars.live()
+    await live.say(1, "Tell Sam " + long)
+    ask = await c.expect("ask", timeout=10)
+    # Said short, shown whole.
+    assert len(ask["question"]) < len(long) and ask["card"] == {"to": "Sam", "text": long, "short": "Send Sam this?"}
+    await finish(c)
+
+
 async def test_a_no_sends_nothing(db, phone_user, sam, sidecars, talk_app, monkeypatch):
     sam_id = sam.id
     use_model(monkeypatch, Model([{"tool": "post_to_room", "args": {"to": sam.username, "message": "On my way."}}, "Unused."]))

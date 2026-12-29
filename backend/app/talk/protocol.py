@@ -37,13 +37,16 @@ Server -> client, JSON text
     (its words so far, cleaned for speech), ``spoken {chars}`` (how much of
     ``reply.text`` has started playing), ``tool {label, name}`` (a tool is
     running: "Checking your calendar"), ``card {kind, message_id, meta}``
-    (something to look at from a tool: a map, photos, an event link),
+    (something to look at from a tool: a map, photos, an event link, or
+    ``rows [{at, day, title}]`` and ``more`` for what's on),
     ``ask {question, approval_id, message_id?, call_id?, expires_in,
     listen_s}`` (``listen_s``: how long the car's microphone may open again for
     the answer once the question has been said, 6 in the car, else 0) (a
     change or a command waiting for a yes: answer by saying it, or with
     ``confirm``; a held change is also a card in the chat, and tapping that
-    decides it too), ``ask_done {approval_id, outcome:
+    decides it too; ``card {to, text, short}`` comes with it when words will be
+    sent: who to, all of them, and a short question to show above),
+    ``ask_done {approval_id, outcome:
     approved|declined|failed|expired}``, ``action {action: {type, ...}}``
     (for the phone, only kinds its ``hello.caps`` listed: ``set_timer
     {seconds, label?}``, ``set_alarm {hour, minute, label?}``, ``dial

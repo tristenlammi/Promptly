@@ -431,6 +431,7 @@ class VoiceGate:
         # Approve instead of refuse (v0.34.0): a guarded write on a turn that
         # read outside content is asked about like any other change.
         outside = bool(name in GUARDED and turn and turn.get("untrusted"))
+        card: dict[str, str] | None = None
         if self.held:
             return Verdict("fail", ONE_AT_A_TIME)
         if name in DEVICE_HELD:
@@ -454,6 +455,8 @@ class VoiceGate:
                 args, problem = await holds.settle(rdb, me, name, args, None)
                 if not problem:
                     question, problem = await readback.read_back(rdb, me, name, args)
+                if not problem:
+                    card = await readback.card(rdb, me, name, args)
             if problem:
                 return Verdict("fail", f"That can't be done: {problem}")
         self.held += 1
@@ -479,6 +482,10 @@ class VoiceGate:
         if outside or self.read:
             question = self.from_where(question)
             meta["question"] = question
+            if card is not None:
+                card["short"] = self.from_where(card["short"])
+        if card is not None:
+            meta["card"] = card
         return Verdict("hold", question, meta=meta)
 
     def _refuse(self, why: str) -> Verdict:
@@ -531,6 +538,10 @@ def held_note(question: str) -> str:
     return HELD_FOR_MODEL.format(question=question)
 
 
+# How many lines of a day fit on a phone's panel; the rest is counted.
+ROWS_SHOWN = 5
+
+
 def card_of(rec: dict[str, Any]) -> dict[str, Any] | None:
     """Something worth seeing from a finished call, for the Talk screen."""
     meta = rec.get("meta") or {}
@@ -551,6 +562,10 @@ def card_of(rec: dict[str, Any]) -> dict[str, Any] | None:
         shown["photos"] = {"total": photos.get("total"), "set_id": photos.get("set_id")}
     if isinstance(meta.get("result_count"), int):
         shown["count"] = meta["result_count"]
+    rows = meta.get("rows")
+    if isinstance(rows, list) and rows:
+        shown["rows"] = [{k: str(r.get(k) or "")[:120] for k in ("at", "day", "title")} for r in rows[:ROWS_SHOWN]]
+        shown["more"] = max(0, len(rows) - ROWS_SHOWN)
     return {"kind": rec.get("name"), "meta": shown} if shown else None
 
 

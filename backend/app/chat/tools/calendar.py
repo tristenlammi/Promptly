@@ -345,7 +345,19 @@ class CalendarEventsTool(Tool):
         body = "\n".join(_fmt_occ(o, tz_name, users, cal_names, label_names) for o in occ[:150]) or "(nothing)"
         if len(occ) > 150:
             body += f"\n…and {len(occ) - 150} more — narrow the range."
-        return ToolResult(content=f"{head}\n{body}")
+        # The Talk screen shows them while the first one or two are said.
+        talk = (ctx.turn or {}).get("talk") or {}
+        rows = [_talk_row(o, tz, one_day=first == last) for o in occ[:50]] if talk and not talk.get("locked") else []
+        return ToolResult(content=f"{head}\n{body}", meta={"rows": rows} if rows else {})
+
+
+def _talk_row(o: dict, tz: Any, *, one_day: bool) -> dict[str, str]:
+    if o["all_day"]:
+        s, at = date.fromisoformat(o["start"][:10]), "all day"
+    else:
+        s = datetime.fromisoformat(o["start"].replace("Z", "+00:00")).astimezone(tz)
+        at = f"{s:%H:%M}"
+    return {"at": at, "title": o["title"] or "Untitled event", "day": "" if one_day else f"{s:%a} {s.day}"}
 
 
 class CalendarFreeTimesTool(Tool):

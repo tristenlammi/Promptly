@@ -103,9 +103,15 @@ class MyDayTool(Tool):
         notes: list[str] = []
         files: list[str] = []
 
-        def put(d: date, key: str, line: str) -> None:
+        # What a Talk screen shows while the headline is said. Not on a locked phone.
+        talk = (ctx.turn or {}).get("talk") or {}
+        shown: list[tuple[date, str, str]] = []
+
+        def put(d: date, key: str, line: str, show: str | None = None) -> None:
             if d in per_day:
                 per_day[d].append((key, line))
+                if show and talk and not talk.get("locked"):
+                    shown.append((d, key, show))
 
         # ---- calendar
         try:
@@ -123,12 +129,12 @@ class MyDayTool(Tool):
                     s, e = date.fromisoformat(o["start"][:10]), date.fromisoformat(o["end"][:10])
                     d = max(s, first)
                     while d <= min(e, last):
-                        put(d, "00:00", f"(all day) {title}{where} [event]")
+                        put(d, "00:00", f"(all day) {title}{where} [event]", title)
                         d += timedelta(days=1)
                 else:
                     s = datetime.fromisoformat(o["start"].replace("Z", "+00:00")).astimezone(tz)
                     e = datetime.fromisoformat(o["end"].replace("Z", "+00:00")).astimezone(tz)
-                    put(s.date(), s.strftime("%H:%M"), f"{s:%H:%M}–{e:%H:%M} {title}{where} [event]")
+                    put(s.date(), s.strftime("%H:%M"), f"{s:%H:%M}–{e:%H:%M} {title}{where} [event]", title)
         except Exception:  # noqa: BLE001
             logger.exception("my_day: calendar failed")
             notes.append("Calendar couldn't be read just now.")
@@ -153,7 +159,7 @@ class MyDayTool(Tool):
                         put(today, "00:01", f"task OVERDUE (was due {due:%a %d %b}): {t.get('title')}")
                 elif first <= due <= last:
                     at = t.get("time") or ""
-                    put(due, at or "23:58", f"{at + ' ' if at else ''}task: {t.get('title')}" + (" (!)" if t.get("priority", 0) >= 2 else ""))
+                    put(due, at or "23:58", f"{at + ' ' if at else ''}task: {t.get('title')}" + (" (!)" if t.get("priority", 0) >= 2 else ""), t.get("title"))
             if overdue > 8:
                 notes.append(f"{overdue} overdue tasks in all (8 shown).")
 
@@ -236,7 +242,7 @@ class MyDayTool(Tool):
                 for sh in await _my_shifts(ctx.db, ctx.user, days=(last - today).days + 1):
                     d = date.fromisoformat(sh.date)
                     span = f"{sh.start}–{sh.end}" if sh.start and sh.end else "shift"
-                    put(d, sh.start or "00:02", f"{span} shift: {sh.roster_title} ({sh.workspace_title})")
+                    put(d, sh.start or "00:02", f"{span} shift: {sh.roster_title} ({sh.workspace_title})", sh.roster_title)
             except Exception:  # noqa: BLE001
                 logger.exception("my_day: shifts failed")
 
@@ -253,7 +259,7 @@ class MyDayTool(Tool):
                         continue
                     for d in days:
                         if (d.month, d.day) == md:
-                            put(d, "zz0", f"{label}: {display_name(c)}")
+                            put(d, "zz0", f"{label}: {display_name(c)}", f"{display_name(c)}, {label}")
 
         # ---- trips
         found = await _primary(ctx, "trip")
@@ -292,7 +298,20 @@ class MyDayTool(Tool):
             lines.append("")
             lines.extend(notes)
         lines.append("\nApp files (for use_item): " + (", ".join(dict.fromkeys(files)) if files else "none yet"))
-        return ToolResult(content="\n".join(lines))
+        rows = [day_row(d, key, title, days) for d, key, title in sorted(shown)]
+        return ToolResult(content="\n".join(lines), meta={"rows": rows} if rows else {})
+
+
+# Sort keys in ``my_day`` that look like a time and aren't one.
+_NOT_TIMES = ("00:01", "00:02", "23:57", "23:58", "23:59")
+
+
+def day_row(d: date, key: str, title: str, days: list[date]) -> dict[str, str]:
+    """A line for the Talk screen: ``at`` is "09:00", "all day" or "" (the phone
+    shows it its own way), and ``day`` when it's about more than one."""
+    timed = len(key) == 5 and key[2] == ":" and key not in _NOT_TIMES
+    row = {"at": "all day" if key == "00:00" else key if timed else "", "title": title}
+    return {**row, "day": f"{d:%a}"} if len(days) > 1 else row
 
 
 async def _contacts(ctx: ToolContext):  # noqa: ANN202

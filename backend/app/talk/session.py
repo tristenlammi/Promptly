@@ -1292,6 +1292,7 @@ class TalkSession:
                 "question": str(meta.get("question") or ""),
                 "tool": meta.get("tool"),
                 "arguments": meta.get("arguments") if isinstance(meta.get("arguments"), dict) else {},
+                "card": meta.get("card") if isinstance(meta.get("card"), dict) else None,
             }
             return
         action = meta.get("device_action")
@@ -1359,6 +1360,7 @@ class TalkSession:
                 "call_id": ask.call_id,
                 "expires_in": int(confirm.ASK_TTL_S),
                 "listen_s": self._listen_s(),
+                **({"card": held["card"]} if held.get("card") else {}),
             }
         )
         if r.played or r.cancelled:

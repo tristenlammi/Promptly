@@ -498,6 +498,14 @@ async def test_the_phone_uses_your_own_default_model(db, user, provider):
     assert found is not None and found[1] == "test-model" and found[0].id == provider.id
 
 
+def test_a_day_card_shows_a_few_lines_and_counts_the_rest():
+    rows = [{"at": "09:00", "title": f"Thing {n}"} for n in range(8)]
+    card = voice_tools.card_of({"name": "my_day", "ok": True, "meta": {"rows": rows}})
+    assert card["kind"] == "my_day" and card["meta"]["more"] == 3
+    assert card["meta"]["rows"][0] == {"at": "09:00", "day": "", "title": "Thing 0"} and len(card["meta"]["rows"]) == 5
+    assert voice_tools.card_of({"name": "my_day", "ok": True, "meta": {}}) is None
+
+
 def test_a_spoken_summary_for_my_day():
     content = (
         "Today is Thursday 2026-11-19; times in Australia/Brisbane. Thu 19 Nov to Thu 19 Nov:\n"

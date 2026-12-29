@@ -227,11 +227,11 @@ async def event_called(db, user: User, args: dict[str, Any]) -> tuple[str | None
     return ev.title, None
 
 
-async def _message(db, user: User, args: dict[str, Any]) -> tuple[str, str | None]:  # noqa: ANN001
-    """A Rooms message, said back whole: "Message Sam on Promptly: '...' Send it?"."""
+async def _addressee(db, user: User, args: dict[str, Any]) -> tuple[str, bool, str | None]:  # noqa: ANN001
+    """Who a Rooms message really goes to: ``(their name or the room's, whether
+    it's a person, problem)``."""
     from sqlalchemy import func, or_, select
 
-    text = " ".join(str(args.get("message") or "").split())[:400]
     to = str(args.get("to") or "").strip().lstrip("@")
     if to:
         n = to.lower()
@@ -241,14 +241,20 @@ async def _message(db, user: User, args: dict[str, Any]) -> tuple[str, str | Non
             )
         ).scalars().all()
         if len(rows) != 1 or rows[0].id == user.id:
-            return "", f"there's no one called {to[:60]} on this Promptly. Use find_person for their username"
+            return "", True, f"there's no one called {to[:60]} on this Promptly. Use find_person for their username"
         other = rows[0]
-        who = str((other.settings or {}).get("display_name") or other.username).strip()[:60]
-        return f"Message {who} on Promptly: “{text}” Send it?", None
+        return str((other.settings or {}).get("display_name") or other.username).strip()[:60], True, None
     room = " ".join(str(args.get("room") or "").split())[:60]
-    if not room:
-        return "", "say which room, or who to message"
-    return f"Post in {room}: “{text}” Send it?", None
+    return room, False, None if room else "say which room, or who to message"
+
+
+async def _message(db, user: User, args: dict[str, Any]) -> tuple[str, str | None]:  # noqa: ANN001
+    """A Rooms message, said back whole: "Message Sam on Promptly: '...' Send it?"."""
+    text = " ".join(str(args.get("message") or "").split())[:400]
+    called, person, problem = await _addressee(db, user, args)
+    if problem:
+        return "", problem
+    return (f"Message {called} on Promptly" if person else f"Post in {called}") + f": “{text}” Send it?", None
 
 
 def tasks_question(args: dict[str, Any], names: list[str]) -> str:
@@ -343,6 +349,36 @@ async def read_back(db, user: User, name: str, args: dict[str, Any]) -> tuple[st
         called, problem = await event_called(db, user, args)
         return question(name, args, called=called), problem
     return question(name, args), None
+
+
+async def card(db, user: User, name: str, args: dict[str, Any]) -> dict[str, str] | None:  # noqa: ANN001
+    """The same question for the screen, when it's about words that will be sent:
+    who they go to, every word (:func:`read_back` shortens a long one to say
+    it), and a short question to put above them. None: the question will do."""
+    if name == "tell_person":
+        from app.chat.tools import who
+        from app.chat.tools.base import ToolContext, ToolError
+
+        ctx = ToolContext(db=db, user=user, conversation_id=uuid.uuid4(), user_message_id=uuid.uuid4(), turn={})
+        try:
+            person = await who.one(ctx, args.get("who"))
+        except ToolError:
+            return None
+        if person.user is None:
+            return None
+        args, name = {"to": person.user.username, "message": args.get("message")}, "post_to_room"
+    if name == "post_to_room":
+        called, person_, problem = await _addressee(db, user, args)
+        words_, short = str(args.get("message") or ""), f"Send {called} this?" if person_ else f"Post this in {called}?"
+    elif name == "mail_reply":
+        shown, problem = await reply_to_whom(db, user, args)
+        called, words_ = text(shown.get("to")), str(shown.get("text") or "")
+        short = f"Send {called} this reply?"
+    else:
+        return None
+    if problem or not words_.strip():
+        return None
+    return {"to": called, "text": words_.strip()[:4000], "short": short}
 
 
 # What it says once a yes has run it.

@@ -104,6 +104,36 @@ async def test_my_day_across_apps_and_private(client, db, trio, pushes):  # noqa
         await MyDayTool().run(_ctx(db, ann), {"start": "not-a-date"})
 
 
+async def test_a_day_on_the_talk_screen(client, db, trio, pushes):  # noqa: F811
+    from app.chat.tools.calendar import CalendarEventsTool
+    from app.chat.tools.crossapp import MyDayTool
+
+    ann, _bob, _cat = trio
+    today = _today()
+    await _event(client, ann, "Standup", today, 9)
+    await _file(db, ann, "tasks", {"tasks": [
+        {"id": "t1", "title": "Pay rent", "due": today.isoformat()},
+        {"id": "t2", "title": "Ring the plumber", "due": today.isoformat(), "time": "08:30"},
+    ]})
+    ask = {"start": today.isoformat(), "end": today.isoformat()}
+
+    async def rows(tool, talk, args=ask):
+        ctx = _ctx(db, ann)
+        ctx.turn = {"talk": talk} if talk else {}
+        return (await tool.run(ctx, args)).meta.get("rows")
+
+    phone = {"device": "android", "caps": []}
+    assert await rows(MyDayTool(), phone) == [
+        {"at": "08:30", "title": "Ring the plumber"}, {"at": "09:00", "title": "Standup"}, {"at": "", "title": "Pay rent"},
+    ]
+    assert await rows(CalendarEventsTool(), phone) == [{"at": "09:00", "title": "Standup", "day": ""}]
+    two = await rows(MyDayTool(), phone, {**ask, "end": (today + timedelta(days=1)).isoformat()})
+    assert {r["day"] for r in two} == {f"{today:%a}"}
+    # Nothing to look at on a locked phone, or in an ordinary chat.
+    for talk in ({**phone, "locked": True}, None):
+        assert await rows(MyDayTool(), talk) is None and await rows(CalendarEventsTool(), talk) is None
+
+
 # ------------------------------------------------------------------ find_person
 
 
