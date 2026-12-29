@@ -9,6 +9,7 @@ import { usePhotosHeadStore } from "@/components/photos/photosHead";
 import { usePhotosBase, usePhotosPath } from "@/components/photos/photosPath";
 import { RouteBoundary } from "@/components/system/RouteBoundary";
 import { IconButton } from "@/components/shared/IconButton";
+import { useInFrame } from "@/components/frame/dockState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { VoicePill } from "@/rtc/ui/VoicePill";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -47,6 +48,7 @@ export function PhotosShell({ app = false }: { app?: boolean } = {}) {
   const base = usePhotosBase();
   const photosPath = usePhotosPath();
   const isPhone = useIsMobile();
+  const framed = useInFrame();
   const phoneApp = app && isPhone;
   const [params] = useSearchParams();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -88,7 +90,7 @@ export function PhotosShell({ app = false }: { app?: boolean } = {}) {
           upload(files);
         }}
       />
-      {isPhone && <VoicePill />}
+      {isPhone && !framed && <VoicePill />}
       {here && (
         <PageHeader<Part | "">
           title={inMore?.label ?? (here === "search" ? "Search" : "Photos")}

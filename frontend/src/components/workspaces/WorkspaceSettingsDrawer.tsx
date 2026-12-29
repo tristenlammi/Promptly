@@ -964,35 +964,13 @@ function MemoryModeSelector({
   disabled?: boolean;
 }) {
   return (
-    <div
-      role="radiogroup"
-      aria-label="Workspace memory mode"
-      className="inline-flex rounded-input border border-[var(--border)] p-0.5"
-    >
-      {MEMORY_MODE_OPTIONS.map((opt) => {
-        const active = opt.value === value;
-        return (
-          <button
-            key={opt.value}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            disabled={disabled}
-            title={opt.title}
-            onClick={() => onChange(opt.value)}
-            className={cn(
-              "rounded-[1.25rem] px-2.5 py-1 text-xs font-medium transition",
-              "disabled:cursor-not-allowed disabled:opacity-60",
-              active
-                ? "bg-[var(--accent)] text-[var(--on-accent)]"
-                : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
-            )}
-          >
-            {opt.label}
-          </button>
-        );
-      })}
-    </div>
+    <Segmented
+      size="sm"
+      label="Workspace memory mode"
+      value={value}
+      onChange={onChange}
+      options={MEMORY_MODE_OPTIONS.map((o) => ({ value: o.value, label: o.label, disabled }))}
+    />
   );
 }
 

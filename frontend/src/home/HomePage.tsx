@@ -10,8 +10,6 @@ import { IconButton } from "@/components/shared/IconButton";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { prefersReducedMotion } from "@/components/shared/usePresence";
-import { useIsMobile } from "@/hooks/useIsMobile";
-import { VoicePill } from "@/rtc/ui/VoicePill";
 
 import { DoProvider } from "./act";
 import { Board } from "./board/Board";
@@ -156,10 +154,8 @@ function OneHome({ home, homes, onPick, onConnected, stale, onRetry }: { home: H
   const box = home.boxes[0];
   const any = home.entities.length > 0;
   const few = homes.length > 1 && homes.length < 5;
-  const phone = useIsMobile();
   return (
     <DoProvider home={home} open={open} room={go}>
-      {phone && <VoicePill />}
       <PageHeader
         title={home.name}
         onBack={room ? () => go(null) : undefined}

@@ -5,12 +5,10 @@ import { useIsMutating } from "@tanstack/react-query";
 import {
   ArrowUpDown,
   Bookmark,
-  CalendarDays,
   Check,
   Clock,
   Columns3,
   Globe,
-  LayoutGrid,
   Link2,
   ListPlus,
   Loader2,
@@ -23,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 
+import { Segmented } from "@/components/shared/Segmented";
 import {
   boardMutationKey,
   useCreateWorkspaceTask,
@@ -508,54 +507,16 @@ export function WorkspaceBoardPane({
         </div>
         <div className="flex items-center gap-2">
           {/* Board / Calendar view toggle */}
-          <div className="inline-flex overflow-hidden rounded-md border border-[var(--border)]">
-            <button
-              type="button"
-              onClick={() => setView("board")}
-              className={cn(
-                "inline-flex items-center gap-1 px-2 py-1 text-xs transition",
-                view === "board"
-                  ? "bg-[var(--active)] text-[var(--text)]"
-                  : "bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
-              )}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              Board
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("calendar")}
-              className={cn(
-                "inline-flex items-center gap-1 px-2 py-1 text-xs transition",
-                view === "calendar"
-                  ? "bg-[var(--active)] text-[var(--text)]"
-                  : "bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
-              )}
-            >
-              <CalendarDays className="h-3.5 w-3.5" />
-              Calendar
-            </button>
-          </div>
+          <Segmented
+            size="sm"
+            label="View"
+            value={view}
+            onChange={setView}
+            options={[{ value: "board", label: "Board" }, { value: "calendar", label: "Calendar" }]}
+          />
           {/* Card density */}
           {view === "board" && (
-            <div className="inline-flex overflow-hidden rounded-md border border-[var(--border)]">
-              {DENSITIES.map((d) => (
-                <button
-                  key={d.key}
-                  type="button"
-                  onClick={() => changeDensity(d.key)}
-                  title={`${d.label} cards`}
-                  className={cn(
-                    "px-2 py-1 text-xs transition",
-                    density === d.key
-                      ? "bg-[var(--active)] text-[var(--text)]"
-                      : "bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
-                  )}
-                >
-                  {d.label}
-                </button>
-              ))}
-            </div>
+            <Segmented size="sm" label="Cards" value={density} onChange={changeDensity} options={DENSITIES.map((d) => ({ value: d.key, label: d.label }))} />
           )}
           {view === "board" && canEdit && (
             <button

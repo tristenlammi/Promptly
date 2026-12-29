@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClipboardList, Copy, ExternalLink, Loader2, MoreVertical, Plus, Star, Trash2 } from "lucide-react";
+import { ClipboardList, Copy, ExternalLink, Loader2, MoreHorizontal, Plus, Star, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -246,7 +246,7 @@ function FormTile({ form, scope }: { form: FormCard; scope: "mine" | "shared" })
         </div>
       </div>
       <div className="absolute right-1.5 top-1.5 z-10 rounded-md bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] opacity-100 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
-        <Menu label={`More for ${form.title}`} icon={<MoreVertical className="h-4 w-4" />}>
+        <Menu label={`More for ${form.title}`} icon={<MoreHorizontal className="h-4 w-4" />}>
           {(close) => (
             <>
               <MenuItem onClick={() => { close(); navigate(formBuilderPath(form.file_id)); }}>

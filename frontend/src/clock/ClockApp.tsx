@@ -34,8 +34,6 @@ import { Quick, Timers } from "./Timers";
 import { Watch } from "./Watch";
 import { ahead, daysWords, length, read, whichDay, type Typed } from "./words";
 import { World } from "./World";
-import { useIsMobile } from "@/hooks/useIsMobile";
-import { VoicePill } from "@/rtc/ui/VoicePill";
 
 const NO_PHONE = "Alarms ring on your phone. Open the Clock in Promptly on your phone once, then set them here.";
 
@@ -68,10 +66,8 @@ type Part = (typeof PARTS)[number]["value"];
 /** The top of the Clock, with its three parts. The button stays there on a phone too: the box is at the bottom. */
 function Top({ part, action }: { part: Part; action?: { label: string; icon?: typeof Plus; onClick: () => void } }) {
   const navigate = useNavigate();
-  const phone = useIsMobile();
   return (
     <>
-      {phone && <VoicePill />}
       <PageHeader<Part>
         title="Clock"
         sections={[...PARTS]}

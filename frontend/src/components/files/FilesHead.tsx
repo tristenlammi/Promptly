@@ -1,8 +1,6 @@
 import type { ComponentProps } from "react";
 
 import { PageHeader } from "@/components/shared/PageHeader";
-import { useIsMobile } from "@/hooks/useIsMobile";
-import { VoicePill } from "@/rtc/ui/VoicePill";
 
 import { DriveSubNav } from "./DriveSubNav";
 import { FilesTopNavSearch } from "./FilesTopNavSearch";
@@ -16,10 +14,8 @@ export function FilesHead<V extends string = string>({
   /** The page shows its own New, which knows the folder. */
   hideNew?: boolean;
 }) {
-  const phone = useIsMobile();
   return (
     <>
-      {phone && <VoicePill />}
       <PageHeader<V>
         {...head}
         end={
