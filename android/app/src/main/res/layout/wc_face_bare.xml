@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by android/gen_widget_art.py: change it there. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <AnalogClock android:id="@+id/wc_analog" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:dial="@drawable/wc_dial" android:hand_hour="@drawable/wc_hand_hour" android:hand_minute="@drawable/wc_hand_minute" />
+</FrameLayout>

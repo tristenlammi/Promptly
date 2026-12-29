@@ -866,6 +866,101 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_study_info" />
         </receiver>
+        <!-- The phone's own clock, timers and alarms (org.promptly.sync.clock), and Home's weather. -->
+        <receiver
+            android:name=".widgets.ClockWidgetReceiver"
+            android:label="@string/wg_clock_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_clock_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.TimersWidgetReceiver"
+            android:label="@string/wg_timers_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_timers_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.AlarmsWidgetReceiver"
+            android:label="@string/wg_alarms_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_alarms_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.WeatherWidgetReceiver"
+            android:label="@string/wg_weather_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_weather_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.HabitsWidgetReceiver"
+            android:label="@string/wg_habits_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_habits_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.MonthWidgetReceiver"
+            android:label="@string/wg_month_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_month_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.DinnerWidgetReceiver"
+            android:label="@string/wg_dinner_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_dinner_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.BudgetWidgetReceiver"
+            android:label="@string/wg_budget_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_budget_info" />
+        </receiver>
+        <activity
+            android:name=".widgets.ClockConfigActivity"
+            android:label="Clock widget"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity="org.promptly.app.widgets"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".widgets.TimersConfigActivity"
+            android:label="Timers widget"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity="org.promptly.app.widgets"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".widgets.AppsConfigActivity"
             android:label="App panel widget"

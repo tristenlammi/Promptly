@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by android/gen_widget_art.py: change it there. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4.80,13.00a7.20,7.20 0 1,0 14.40,0a7.20,7.20 0 1,0 -14.40,0ZM12,9.2V13L14.6,14.7M3.6,6.6L6.8,3.8M20.4,6.6L17.2,3.8" />
+</vector>

@@ -333,11 +333,19 @@ class WidgetsActivity : ComponentActivity() {
     data class Entry(val name: String, val about: String, val receiver: Class<*>)
 
     private val entries = listOf(
+        Entry("Clock", "A dial, two balls in orbit, big digits, or the time in other places.", ClockWidgetReceiver::class.java),
+        Entry("Weather", "Now, the next hours and the week at your Home.", WeatherWidgetReceiver::class.java),
+        Entry("Timers", "Counting down, with pause, a minute more and stop. One tap starts another.", TimersWidgetReceiver::class.java),
+        Entry("Alarms", "Your next alarm, and the others with their switches.", AlarmsWidgetReceiver::class.java),
         Entry("App panel", "Your Promptly apps in one place, with unread and due counts.", AppsWidgetReceiver::class.java),
         Entry("Talk", "One big microphone: tap to talk to Promptly.", TalkWidgetReceiver::class.java),
         Entry("Quick add", "A note, a task, a photo or a voice note, one tap each.", QuickAddWidgetReceiver::class.java),
         Entry("Today", "Weather, what's next and when to leave, tasks and birthdays. Read me my day.", TodayWidgetReceiver::class.java),
-        Entry("Meals & Macros", "Calories and protein left today, and Log food.", MacrosWidgetReceiver::class.java),
+        Entry("Habits", "Today's habits as circles that fill. A tap ticks one.", HabitsWidgetReceiver::class.java),
+        Entry("Month", "The month with your events' colours, and what's coming up.", MonthWidgetReceiver::class.java),
+        Entry("Dinner", "What's planned tonight and the days after, from P Recipes.", DinnerWidgetReceiver::class.java),
+        Entry("Budget", "What's left this month and the bills on their way.", BudgetWidgetReceiver::class.java),
+        Entry("Macros", "Calories and protein left today, and Log food.", MacrosWidgetReceiver::class.java),
         Entry("Rooms and Porch", "Unread messages and the newest Porch photo.", SocialWidgetReceiver::class.java),
         Entry("Favourite people", "The people you choose, a tap from a message or call.", PeopleWidgetReceiver::class.java),
         Entry("P Maps", "Home and Work in today's traffic, and when to leave.", MapsWidgetReceiver::class.java),
@@ -416,9 +424,10 @@ class LookConfigActivity : ComponentActivity() {
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return finish()
         ready(this, id)
         val name = runCatching { AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.loadLabel(packageManager) }.getOrNull() ?: "Widget"
+        val weather = runCatching { AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?.className }.getOrNull() == WeatherWidgetReceiver::class.java.name
         setContent {
             CaptureTheme {
-                Screen(name, look = id, onSave = { finish() }) {}
+                Screen(name.toString(), look = id, onSave = { finish() }, own = if (weather) "The sky as it is outside" else null) {}
             }
         }
     }

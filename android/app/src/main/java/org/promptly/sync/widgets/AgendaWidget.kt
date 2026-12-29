@@ -19,15 +19,14 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
@@ -37,6 +36,7 @@ import androidx.glance.semantics.semantics
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.Text
+import org.promptly.sync.R
 import java.time.Instant
 
 /**
@@ -50,6 +50,7 @@ import java.time.Instant
 class AgendaWidget : GlanceAppWidget() {
     // Exact: the list shows the rows that fit this widget's real size.
     override val sizeMode = SizeMode.Exact
+    override val previewSizeMode: androidx.glance.appwidget.PreviewSizeMode = SizeMode.Responsive(setOf(TALL))
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -107,7 +108,7 @@ internal sealed class Line(val key: Long) {
     class Empty(val text: String, k: Long) : Line(k)
 }
 
-internal fun lines(days: List<AgendaDay>, small: Boolean): List<Line> {
+internal fun lines(days: List<AgendaDay>, small: Boolean, max: Int = 2): List<Line> {
     var n = 0L
     if (small) {
         val picks = mutableListOf<Line>()
@@ -116,7 +117,7 @@ internal fun lines(days: List<AgendaDay>, small: Boolean): List<Line> {
             d.allDay.forEach { picks += Line.AllDay(it, ++n, pre) }
             d.timed.forEach { picks += Line.Timed(it, ++n, pre) }
         }
-        return picks.take(2).ifEmpty { listOf(Line.Empty("Nothing coming up", 1_000_000)) }
+        return picks.take(max).ifEmpty { listOf(Line.Empty("Nothing coming up", 1_000_000)) }
     }
     val today = days.firstOrNull()
     if (today == null || (days.size == 1 && today.allDay.isEmpty() && today.timed.isEmpty())) {
@@ -138,37 +139,69 @@ fun AgendaContent(state: WidgetState, cfg: AgendaConfig, now: Long, clock: Clock
     val cal = state.snapshot.calendar
     val days = Agenda.days(cal, cfg, now, clock)
     val today = Instant.ofEpochMilli(now).atZone(clock.zone).toLocalDate()
-    val all = lines(days, small)
+    val all = lines(days, small, max = if (size.height.value >= 190f) 8 else 2)
     val stale = if (cal == null && state.snapshot.fetchedAt == 0L) null else staleLabel(state.snapshot.fetchedAt, now, clock)
     val notice = state.notices.lastOrNull { it.area == "tasks" }
+    val s = spaceOf(size)
+    val open = actionStartActivity(Open.page(ctx, Open.CALENDAR, "/calendar"))
+    val add: @Composable () -> Unit = { AddButton("New event", actionStartActivity(Open.page(ctx, Open.CALENDAR, "/calendar?new=1&date=$today"))) }
+    if (cal == null) return Frame {
+        Note(R.drawable.wg_calendar, if (state.snapshot.fetchedAt == 0L) "Getting your calendar…" else "Your calendar isn't here yet", null, open)
+    }
+    if (s.small) return AgendaSmall(s, days, today, clock, open, add)
     Frame {
         Row(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(
-                GlanceModifier.defaultWeight().clickable(actionStartActivity(Open.page(ctx, Open.CALENDAR, "/calendar"))).semantics { contentDescription = "Open P Calendar" },
-            ) {
-                Text(if (small) clock.day(today, today) else "Today", style = WText.style(15.sp, WColors.accent, bold = true), maxLines = 1)
-                Muted(if (small) today.dayOfMonth.toString() + " " + today.month.getDisplayName(java.time.format.TextStyle.SHORT, clock.locale) else clock.longDay(today), size = 12.sp)
+            Column(GlanceModifier.defaultWeight().clickable(open).semantics { contentDescription = "Open P Calendar" }) {
+                Text("Today", style = WText.style(15.sp, WColors.text, bold = true), maxLines = 1)
+                Muted(if (small) today.dayOfMonth.toString() + " " + today.month.getDisplayName(java.time.format.TextStyle.SHORT, clock.locale) else clock.longDay(today), size = 12.sp, max = 1)
             }
-            AddButton("New event", actionStartActivity(Open.page(ctx, Open.CALENDAR, "/calendar?new=1&date=$today")))
+            add()
         }
-        if (cal == null) {
-            Muted(if (state.snapshot.fetchedAt == 0L) "Getting your calendar…" else "Your calendar isn't here yet.")
-        } else {
-            // What fits, whole, then "3 more" (no scrolling: see Fit).
-            val scale = ctx.resources.configuration.fontScale
-            val head = Fit.line(15f, scale) + Fit.line(12f, scale) + 6f
-            val room = size.height.value - Fit.FRAME - Fit.SPARE - head - Fit.footer(notice != null, stale != null, scale)
-            var n = Fit.count(all.map { agendaLineHeight(it, cfg, small, scale) }, room, Fit.more(scale))
-            // A day's name with nothing under it goes too.
-            while (n > 0 && all[n - 1] is Line.Day) n--
-            val hidden = all.drop(n).count { it is Line.AllDay || it is Line.Timed }
-            Column(GlanceModifier.defaultWeight().fillMaxWidth()) {
-                for (line in all.take(n)) AgendaLine(line, cfg, small)
-                if (hidden > 0) MoreLine("$hidden more", actionStartActivity(Open.page(ctx, Open.CALENDAR, "/calendar")))
-            }
+        // What fits, whole, then "3 more" (no scrolling: see Fit).
+        val scale = s.scale
+        val head = maxOf(34f, Fit.line(15f, scale) + Fit.line(12f, scale)) + 6f
+        val room = s.h - Fit.SPARE - head - Fit.footer(notice != null, stale != null, scale)
+        var n = Fit.count(all.map { agendaLineHeight(it, cfg, small, scale) }, room, if (small) 0f else Fit.more(scale))
+        // A day's name with nothing under it goes too.
+        while (n > 0 && all[n - 1] is Line.Day) n--
+        val hidden = all.drop(n).count { it is Line.AllDay || it is Line.Timed }
+        Column(GlanceModifier.defaultWeight().fillMaxWidth()) {
+            Rows(all.take(n)) { AgendaLine(it, cfg, small, scale) }
+            if (hidden > 0 && !small) MoreLine("$hidden more", open)
         }
         Footer(notice, stale)
     }
+}
+
+/** Too small for a list: the date and the next thing on. */
+@Composable
+private fun AgendaSmall(s: Space, days: List<AgendaDay>, today: java.time.LocalDate, clock: Clock, open: androidx.glance.action.Action, add: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val week = today.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, clock.locale)
+    // The next thing with a time, today or later in the week; else today's all-day one.
+    val next = days.firstNotNullOfOrNull { d -> d.timed.firstOrNull()?.let { d to it } }
+    val allDay = days.firstOrNull()?.allDay?.firstOrNull()
+    val day = next?.first?.takeIf { it.date != today }?.label
+    val go = next?.second?.occ?.eventId?.let { actionStartActivity(Open.page(ctx, Open.CALENDAR, "/calendar?event=$it")) } ?: open
+    if (s.tiny) {
+        val any = days.firstOrNull()?.let { it.timed.isNotEmpty() || it.allDay.isNotEmpty() } == true
+        return Frame(action = open) {
+            Column(GlanceModifier.fillMaxSize().semantics { contentDescription = "Open P Calendar" }, verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally) {
+                if (s.h >= 40f) Text(week, style = WText.style(exactly(ctx, 11f), WColors.muted, bold = true), maxLines = 1)
+                Text("${today.dayOfMonth}", style = WText.style(exactly(ctx, 26f), bold = true), maxLines = 1)
+                if (any && s.h >= 52f) Dot(WColors.mark, 5.dp)
+            }
+        }
+    }
+    val title = next?.second?.occ?.title ?: allDay?.title
+    Small(
+        s, R.drawable.wg_calendar,
+        value = next?.second?.label ?: "$week ${today.dayOfMonth}",
+        label = listOfNotNull(day, title ?: "Nothing on").joinToString(" · "),
+        title = next?.let { (_, r) -> "${r.label}  ${r.occ.title}" } ?: title ?: "Nothing on",
+        sub = listOfNotNull(day ?: if (next != null) "Today" else clock.longDay(today), next?.second?.occ?.location?.ifBlank { null }).joinToString(" · "),
+        action = go, end = add,
+    )
 }
 
 /** How tall one line of the agenda is drawn (dp, rounded up): see [AgendaLine]. */
@@ -184,13 +217,13 @@ internal fun agendaLineHeight(line: Line, cfg: AgendaConfig, small: Boolean, sca
 }
 
 @Composable
-private fun AgendaLine(line: Line, cfg: AgendaConfig, small: Boolean) {
+private fun AgendaLine(line: Line, cfg: AgendaConfig, small: Boolean, scale: Float) {
     val ctx = LocalContext.current
     when (line) {
         is Line.Day -> Text(
             line.d.label,
             modifier = GlanceModifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
-            style = WText.style(12.sp, WColors.accent, bold = true),
+            style = WText.style(12.sp, WColors.text, bold = true),
             maxLines = 1,
         )
         is Line.Empty -> Muted(line.text, GlanceModifier.fillMaxWidth().padding(vertical = 4.dp))
@@ -198,7 +231,7 @@ private fun AgendaLine(line: Line, cfg: AgendaConfig, small: Boolean) {
             val e = line.e
             Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp)) {
                 Box(
-                    GlanceModifier.fillMaxWidth().background(WColors.fixed(e.color)).cornerRadius(6.dp).padding(horizontal = 8.dp, vertical = 3.dp)
+                    GlanceModifier.fillMaxWidth().shape(WColors.fixed(e.color), 8.dp).padding(horizontal = 8.dp, vertical = 3.dp)
                         .clickable(actionStartActivity(Open.page(ctx, Open.CALENDAR, "/calendar?event=${e.eventId}"))),
                 ) {
                     Text((line.prefix?.let { "$it · " } ?: "") + e.title, style = WText.style(12.sp, WColors.onColor, bold = true), maxLines = 1)
@@ -214,19 +247,19 @@ private fun AgendaLine(line: Line, cfg: AgendaConfig, small: Boolean) {
                     .semantics { contentDescription = "${r.label}, ${e.title}" + if (e.location.isNotBlank() && !cfg.titlesOnly) ", ${e.location}" else "" },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(GlanceModifier.width(3.dp).height(if (small || cfg.titlesOnly || e.location.isBlank()) 18.dp else 32.dp).background(WColors.fixed(e.color)).cornerRadius(2.dp)) {}
+                Box(GlanceModifier.width(3.dp).height(if (small || cfg.titlesOnly || e.location.isBlank()) 18.dp else 32.dp).shape(WColors.fixed(e.color), 2.dp)) {}
                 Spacer(GlanceModifier.width(8.dp))
                 Column(GlanceModifier.defaultWeight()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (!small) {
-                            Text(r.label, modifier = GlanceModifier.width(64.dp), style = WText.style(12.sp, if (r.happening) WColors.accent else WColors.muted, bold = r.happening), maxLines = 1)
+                            Text(r.label, modifier = GlanceModifier.width((62 * scale.coerceIn(1f, 1.5f)).dp), style = WText.style(12.sp, if (r.happening) WColors.text else WColors.muted, bold = r.happening), maxLines = 1)
                         }
                         Text(e.title, style = WText.style(13.sp, bold = r.happening), maxLines = 1)
                     }
-                    if (small) Muted((line.prefix?.let { "$it · " } ?: "") + r.label, size = 11.sp)
+                    if (small) Muted((line.prefix?.let { "$it · " } ?: "") + r.label, size = 11.sp, max = 1)
                     else if (!cfg.titlesOnly && e.location.isNotBlank()) {
                         Row {
-                            Spacer(GlanceModifier.width(64.dp))
+                            Spacer(GlanceModifier.width((62 * scale.coerceIn(1f, 1.5f)).dp))
                             Muted(e.location, size = 11.sp)
                         }
                     }

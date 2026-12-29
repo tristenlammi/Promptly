@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="wg_ink">#FFF5F5F4</color>
+    <color name="wg_ink_soft">#FFA8A29E</color>
+    <color name="wg_dial">#FF1C1917</color>
+    <color name="wg_glass">#661C1917</color>
+    <color name="wx_sun">#FFF3BD62</color>
+    <color name="wx_moon">#FFD9D3EA</color>
+    <color name="wx_cloud">#FFCFC9C3</color>
+    <color name="wx_rain">#FF7FB6E2</color>
+    <color name="wx_bolt">#FFF3BD62</color>
+    <color name="wg_switch_off">#5E5953</color>
+</resources>

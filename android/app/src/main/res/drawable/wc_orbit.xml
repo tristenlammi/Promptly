@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by android/gen_widget_art.py: change it there. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="420dp" android:height="420dp" android:viewportWidth="200" android:viewportHeight="200">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.2" android:strokeAlpha="0.35" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M44.00,100.00a56.00,56.00 0 1,0 112.00,0a56.00,56.00 0 1,0 -112.00,0Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.6" android:pathData="M97.40,16.00a2.60,2.60 0 1,0 5.20,0a2.60,2.60 0 1,0 -5.20,0ZM140.30,27.25a1.70,1.70 0 1,0 3.40,0a1.70,1.70 0 1,0 -3.40,0ZM171.05,58.00a1.70,1.70 0 1,0 3.40,0a1.70,1.70 0 1,0 -3.40,0ZM181.40,100.00a2.60,2.60 0 1,0 5.20,0a2.60,2.60 0 1,0 -5.20,0ZM171.05,142.00a1.70,1.70 0 1,0 3.40,0a1.70,1.70 0 1,0 -3.40,0ZM140.30,172.75a1.70,1.70 0 1,0 3.40,0a1.70,1.70 0 1,0 -3.40,0ZM97.40,184.00a2.60,2.60 0 1,0 5.20,0a2.60,2.60 0 1,0 -5.20,0ZM56.30,172.75a1.70,1.70 0 1,0 3.40,0a1.70,1.70 0 1,0 -3.40,0ZM25.55,142.00a1.70,1.70 0 1,0 3.40,0a1.70,1.70 0 1,0 -3.40,0ZM13.40,100.00a2.60,2.60 0 1,0 5.20,0a2.60,2.60 0 1,0 -5.20,0ZM25.55,58.00a1.70,1.70 0 1,0 3.40,0a1.70,1.70 0 1,0 -3.40,0ZM56.30,27.25a1.70,1.70 0 1,0 3.40,0a1.70,1.70 0 1,0 -3.40,0Z" />
+</vector>

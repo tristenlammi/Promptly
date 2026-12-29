@@ -1,6 +1,7 @@
 package org.promptly.sync.widgets
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
@@ -25,17 +26,26 @@ import kotlin.math.max
  */
 object Fit {
     /** A line of text, per sp of text size (Roboto is about 1.17; rounded up). */
-    const val LINE = 1.25f
+    const val LINE = 1.37f
     /** An average character's width, per sp (wide enough for most words). */
     const val CHAR = 0.55f
-    /** A home-screen check box with its touch room. */
-    const val CHECK = 40f
+    /** A round tick with its touch room; [CHECK_SMALL] on a note's card. */
+    const val CHECK = 36f
+    const val CHECK_SMALL = 28f
     /** The "4 more" line: 12sp text and its gap above. */
     const val MORE_SP = 12f
-    /** The frame's own padding, top and bottom (see [Frame]). */
-    const val FRAME = 20f
+    /** The frame's own padding, top and bottom together, on a widget with rows (see [Frame]). */
+    const val FRAME = 24f
+    /** … and both sides together. */
+    const val SIDES = 28f
     /** Kept spare at the bottom, for rounding. */
     const val SPARE = 4f
+
+    /** The frame's padding at each side and at the top: less on a very small widget. */
+    fun side(size: DpSize): Float = if (minOf(size.width.value, size.height.value) < TINY) 8f else SIDES / 2
+    fun top(size: DpSize): Float = if (minOf(size.width.value, size.height.value) < TINY) 8f else FRAME / 2
+    /** One home-screen place, more or less: room for an icon or a number, not for rows. */
+    const val TINY = 100f
 
     /** One line of [sp] text, in dp, at the phone's text size [scale]. */
     fun line(sp: Float, scale: Float = 1f): Float = sp * scale * LINE
@@ -59,6 +69,13 @@ object Fit {
         else -> 0f
     }
 
+    /** For a list whose header already says how many there are: as many rows as fit,
+     *  and whether there's still room under them for the "4 more" line. */
+    fun list(heights: List<Float>, room: Float, scale: Float = 1f): Pair<Int, Boolean> {
+        val n = count(heights, room, 0f)
+        return n to (n < heights.size && heights.take(n).sum() + more(scale) <= room)
+    }
+
     /** How many of the rows ([heights] in dp, in order) fit in [room] dp. When they
      *  don't all fit, [more] dp is kept for the "4 more" line. */
     fun count(heights: List<Float>, room: Float, more: Float): Int {
@@ -78,6 +95,6 @@ object Fit {
 @Composable
 fun MoreLine(text: String, action: Action) {
     Row(GlanceModifier.fillMaxWidth().padding(top = 4.dp).clickable(action).semantics { contentDescription = text }) {
-        Text(text, style = WText.style(Fit.MORE_SP.sp, WColors.accent, bold = true), maxLines = 1)
+        Text(text, style = WText.style(Fit.MORE_SP.sp, WColors.muted, bold = true), maxLines = 1)
     }
 }
