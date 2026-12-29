@@ -111,8 +111,8 @@ export function Foods({ item, isPhone, macros }: ItemViewProps<MealsData> & { ma
             ) : view === "mine" && !q ? (
               <EmptyState
                 icon={Apple}
-                title="Your food library"
-                text="Foods you create, scan or find on Open Food Facts land here — with your own serving sizes — so they're one tap away next time."
+                title="Your own foods"
+                text="Foods you make, scan or look up are kept here, with your own serving sizes."
                 action={
                   item.canEdit && (
                     <ItemButton variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setEditor({})}>

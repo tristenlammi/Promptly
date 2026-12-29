@@ -120,6 +120,7 @@
 .mc-line-what b { display: block; color: var(--text); font-size: 15.5px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
 .mc-line-what small { display: block; line-height: 1.4; }
 .mc-line-what .mc-kcal { color: inherit; font-size: inherit; }
+.mc-line-what .mc-kcal small, .mc-hint .mc-kcal small, .mc-own .mc-kcal small, .mc-meal .mc-kcal small { display: inline; }
 .mc-line-what button.mc-line-name { text-align: left; }
 .mc-think { animation: mc-breathe 1.4s ease-in-out infinite alternate; }
 @keyframes mc-breathe { to { opacity: 0.45; } }

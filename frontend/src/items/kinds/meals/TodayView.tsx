@@ -149,6 +149,10 @@ export function TodayView({
   const offered = useSuggestions(item.fileId, item.revision, isToday && item.canEdit && mine && s.suggestions !== false);
   const [gone, setGone] = useState<Set<string>>(new Set());
   const offers = isToday && offered.data?.today === today ? offered.data.suggestions.filter((x) => !gone.has(x.key) && !(d.waved ?? []).includes(x.key)) : [];
+  // The server's newest word on it: something undone is offered again.
+  useEffect(() => {
+    if (!offered.isPlaceholderData) setGone((g) => (g.size ? new Set() : g));
+  }, [offered.data, offered.isPlaceholderData]);
   const hide = (k: string, on: boolean) => setGone((g) => (on ? new Set(g).add(k) : new Set([...g].filter((x) => x !== k))));
 
   // Rows, what's pencilled in, and now: in the order of the day.

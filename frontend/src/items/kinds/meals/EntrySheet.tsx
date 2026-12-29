@@ -82,7 +82,9 @@ function Whole({ item, macros, day, today, row, onClose, onSave, onExact }: { it
       <div className="mc-sheet-top">
         <Plate foods={onPlate(row.entries)} size={104} />
         <div>
-          <h2>{row.name}</h2>
+          <h2 tabIndex={-1} data-autofocus className="outline-none">
+            {row.name}
+          </h2>
           <span className="mc-when">
             {can ? (
               <MenuButton label="Which meal" placement="bottom-start" className="mc-where" items={visibleSlots(s).map((x) => ({ label: x.name, checked: x.id === row.slot, onSelect: () => macros.change(day, row.ids, () => ({ slot: x.id })) }))}>
@@ -93,7 +95,7 @@ function Whole({ item, macros, day, today, row, onClose, onSave, onExact }: { it
             )}
             <span>
               {onDay(day, today)}
-              {row.time && !can && ` at ${clockWords(row.time)}`}
+              {can ? " at" : row.time && ` at ${clockWords(row.time)}`}
             </span>
             {can && (
               <input

@@ -8,7 +8,7 @@ import { cn } from "@/utils/cn";
 import { MICROS, energy, } from "./lib";
 import type { Food, Nutrients, Settings } from "./types";
 
-/* Shared bits for the Meals & Macros views. */
+/* Shared bits for the Macros views. */
 
 type DayTargets = { kcal: number; protein: number; carbs: number; fat: number; fibre: number; sodium: number; sugar: number | null; water_ml: number };
 
@@ -156,14 +156,14 @@ export function NutrientTable({
       {row("Sodium", `${fmtNum(n.sodium)} mg`, tgt ? n.sodium / (tgt.sodium || 2300) : null, { limit: true })}
       {showMicros && partial && micros.length > 0 && (
         <p className="py-2 text-xs text-[var(--text-muted)]" role="note">
-          Vitamins & minerals below are from {coverage.withMicros} of {coverage.of} foods — the rest didn't list them, so the real totals are higher.
+          Vitamins & minerals below are from {coverage.withMicros} of {coverage.of} foods. The rest didn't list them, so the real totals are higher.
         </p>
       )}
       {showMicros &&
         micros.map(([k, m]) => row(m.label, `${fmtNum(n.micros[k], m.unit === "g" ? 1 : 0)} ${m.unit}`, m.dv && tgt ? n.micros[k] / m.dv : null, { limit: m.limit }))}
       {showMicros && micros.length === 0 && (
         <p className="py-2 text-xs text-[var(--text-muted)]">
-          {coverage && coverage.of > 0 ? "None of these foods list vitamins or minerals" : "No micronutrient data yet"} — built-in foods carry the main ones; packaged foods only what their label gives.
+          {coverage && coverage.of > 0 ? "None of these foods list vitamins or minerals" : "No micronutrient data yet"}. Built-in foods have the main ones, packets only what their label says.
         </p>
       )}
     </div>

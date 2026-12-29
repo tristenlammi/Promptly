@@ -266,7 +266,7 @@ export function Trends({ item, isPhone, ask }: ItemViewProps<MealsData>) {
               <EmptyState
                 icon={Scale}
                 title="No weight data yet"
-                text="Weigh in a few times a week (morning, after the bathroom) here or in Body & Health — it powers your expenditure estimate."
+                text="Weigh in a few times a week, in the morning, here or in Body and Health. That's how it works out what you use in a day."
                 className="border-0 py-6"
               />
             )}
@@ -436,7 +436,7 @@ export function WeighInSheet({ open, onClose, item }: { open: boolean; onClose: 
         <Field label="Day">
           <TextInput type="date" value={day} max={todayNow()} onChange={(e) => e.target.value && setDay(e.target.value)} />
         </Field>
-        <p className="text-xs text-[var(--text-muted)]">Use Body & Health for full body tracking — weigh-ins from either feed the trend.</p>
+        <p className="text-xs text-[var(--text-muted)]">Weigh-ins here and in Body and Health make one line.</p>
       </div>
     </Sheet>
   );

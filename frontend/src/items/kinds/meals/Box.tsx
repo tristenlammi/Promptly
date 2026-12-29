@@ -28,7 +28,7 @@ const keyOf = (l: BoxLine, i: number) => `${i}:${l.said ?? l.name}`;
 
 function hintsFor(text: string, all: SavedMeal[]): SavedMeal[] {
   const words = plain(text)
-    .replace(/^(log|add|i had|had|my|the)\s+/g, "")
+    .replace(/^(?:(?:log|add|i had|i ate|had|ate|my|our|the|an?)\s+)+/, "")
     .split(" ")
     .filter((w) => w.length > 1);
   if (!words.length) return [];
@@ -138,10 +138,12 @@ export const Box = forwardRef<
   const where = foods ? { slot: slot ?? foods.slot, date: foods.date, time: foods.time } : null;
   const all = useMemo(() => mealsByUse(item.data), [item.data]);
   const last = tail(words);
-  const hintMeals = useMemo(() => (writing ? hintsFor(words, all) : []).filter((m) => !lines.some((l) => l.log?.meal === m.id)), [writing, words, all, lines]);
+  // Only while it reads as food: not beside a question or a change.
+  const offer = writing && (!answer || answer.kind === "foods" || answer.kind === "none");
+  const hintMeals = useMemo(() => (offer ? hintsFor(words, all) : []).filter((m) => !lines.some((l) => l.log?.meal === m.id)), [offer, words, all, lines]);
   const hintFoods = useMemo(
-    () => (last.length > 2 && !hintMeals.length ? searchFoods(pool, last, new Set(data.favourites), 4).filter((f) => !lines.some((l) => l.log?.food_id === f.id || l.name === f.name)) : []).slice(0, 3),
-    [last, hintMeals.length, pool, data.favourites, lines],
+    () => (offer && last.length > 2 && !hintMeals.length ? searchFoods(pool, last, new Set(data.favourites), 4).filter((f) => !lines.some((l) => l.log?.food_id === f.id || l.name === f.name)) : []).slice(0, 3),
+    [offer, last, hintMeals.length, pool, data.favourites, lines],
   );
 
   const finish = async (a: BoxAnswer, use: BoxLine[]) => {
@@ -295,7 +297,7 @@ export const Box = forwardRef<
             </>
           )}
           {away && !answer && <p className="mc-panel-says">No connection just now. Your own meals still work.</p>}
-          {answer?.kind !== "which" && (hintMeals.length > 0 || hintFoods.length > 0) && (
+          {offer && (hintMeals.length > 0 || hintFoods.length > 0) && (
             <div className="mc-hints">
               {hintMeals.map((m) => (
                 <div key={m.id} className="mc-hint">

@@ -13,6 +13,8 @@ import { ProgressBar, ProgressRing } from "@/components/shared/Progress";
 import { Tile } from "@/components/shared/Tile";
 import { itemsApi } from "@/items/api";
 import { HabitStrip, toGo } from "@/items/kinds/habits/Strip";
+import { Plate } from "@/items/kinds/meals/plate/Plate";
+import { onDay } from "@/items/kinds/meals/rows";
 import { mailApi } from "@/mail/api";
 import { joinVoice } from "@/rtc/ui/uiStore";
 import { namesList } from "@/rtc/ui/words";
@@ -412,13 +414,23 @@ function MacrosTile({ n, room }: { n: Has<"nutrition">; room: Room }) {
   const { busy, run } = useRun();
   const left = n.kcal_target ? n.kcal_target - n.kcal : null;
   const litres = (ml: number) => (ml / 1000).toFixed(2).replace(/0$/, "");
+  const logUsual = async (u: NonNullable<typeof n.usual>) => {
+    let ids: string[] = [];
+    let day = u.day;
+    const ok = await run("usual", async () => {
+      const r = (await itemsApi.action(n.file_id, "log_suggestion", { key: u.key })) as { result: { entry_ids?: string[]; group: string; date: string } };
+      ids = r.result.entry_ids ?? [r.result.group];
+      day = r.result.date;
+    });
+    if (ok) toast.success(`${u.name} is in, ${onDay(day, u.day)}`, { action: { label: "Undo", onClick: () => void run("undo", () => itemsApi.action(n.file_id, "delete_entries", { date: day, entry_ids: ids })) } });
+  };
   // High and narrow: the ring on top, what it is made of below it.
   const stacked = room.w === 1 && !room.phone;
   const ring = (
-    <ProgressRing value={n.kcal_target ? n.kcal / n.kcal_target : 0} size={stacked ? 104 : 88} stroke={8} color={left !== null && left < 0 ? "var(--danger-fill)" : undefined}>
+    <ProgressRing value={n.kcal_target ? n.kcal / n.kcal_target : 0} size={stacked ? 104 : 88} stroke={8}>
       <span className="text-center leading-tight">
         <span className="block text-[17px]">{Math.abs(Math.round(left ?? n.kcal)).toLocaleString()}</span>
-        <span className="block font-normal text-[var(--text-muted)]">{left === null ? "kcal" : left >= 0 ? "left" : "over"}</span>
+        <span className="block font-normal text-[var(--text-muted)]">{left === null ? "calories" : left >= 0 ? "left" : "over"}</span>
       </span>
     </ProgressRing>
   );
@@ -446,7 +458,17 @@ function MacrosTile({ n, room }: { n: Has<"nutrition">; room: Room }) {
           </div>
         )}
       </div>
-      <div className="mt-auto flex items-center gap-2 pt-3">
+      {n.usual && (
+        <div className="mt-auto flex items-center gap-3 pt-3">
+          <Plate foods={n.usual.foods.length ? n.usual.foods.map((name) => ({ name })) : [{ name: n.usual.name }]} size={40} className="opacity-60" />
+          <span className="min-w-0 flex-1">
+            <span className="ui-row-title block truncate">{n.usual.name}</span>
+            <span className="ui-row-second block truncate">{n.usual.why}</span>
+          </span>
+          <IconButton label={`I had it: ${n.usual.name}, today`} icon={busy === "usual" ? Loader2 : Plus} disabled={!!busy} onClick={() => void logUsual(n.usual!)} />
+        </div>
+      )}
+      <div className={n.usual ? "flex items-center gap-2 pt-2" : "mt-auto flex items-center gap-2 pt-3"}>
         <Droplets className="h-[18px] w-[18px] shrink-0 text-[var(--text-muted)]" aria-hidden />
         <span className="min-w-0 flex-1 truncate text-[13.5px] tabular-nums">
           <span className="sr-only">Water: </span>
@@ -959,7 +981,7 @@ export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean): R
     meds: s.health?.doses.length ? { w: 1, h: rows(Math.min(s.health.doses.length, 6) * 48 + (s.health.doses.filter((d) => d.state === "due").length > 1 ? 44 : 0)), full: true, body: (r) => <MedsTile health={s.health!} room={r} /> } : undefined,
     notes: s.notes ? { w: 1, h: listRows(Math.min(5, s.notes.pinned.length + s.notes.transcribing.length), 46), full: s.notes.pinned.length + s.notes.transcribing.length > 1, to: s.notes.url, body: (r) => <NotesTile n={s.notes!} room={r} /> } : undefined,
     habits: circles ? { w: circles > 8 ? 2 : 1, h: (w) => rows(Math.min(circles > 8 ? 2 : 3, Math.ceil(circles / habitsAcross(w))) * 82), full: true, to: s.habits!.url, body: (r) => <HabitsTile habits={s.habits!} room={r} /> } : undefined,
-    nutrition: s.nutrition ? { w: 1, h: (w) => (w > 1 ? 3 : 4), full: true, to: s.nutrition.url, body: (r) => <MacrosTile n={s.nutrition!} room={r} /> } : undefined,
+    nutrition: s.nutrition ? { w: 1, h: (w) => (w > 1 ? 3 : 4) + (s.nutrition!.usual ? 1 : 0), full: true, to: s.nutrition.url, body: (r) => <MacrosTile n={s.nutrition!} room={r} /> } : undefined,
     health: s.health ? { w: 1, h: healthRows(s.health), full: true, to: s.health.url, body: (r) => <HealthTile health={s.health!} today={data.date} hideWater={!!s.nutrition} room={r} /> } : undefined,
     workout: s.workout ? { w: 1, h: rows(s.workout.sessions.length > 2 ? s.workout.sessions.length * 46 : 90), full: s.workout.sessions.length > 1, to: s.workout.url, body: () => <WorkoutTile w={s.workout!} /> } : undefined,
     meals: s.meals ? { w: 1, h: listRows(Math.min(5, s.meals.meals.length), 44), full: s.meals.meals.length > 1, to: s.meals.url, body: (r) => <MealsTile m={s.meals!} room={r} /> } : undefined,

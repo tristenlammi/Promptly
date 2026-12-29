@@ -14,7 +14,7 @@ import { Amount, Kcal, MacroDots, PlusRound, unitWord } from "./bits";
 import { portionOfLine } from "./Lines";
 import { dayOf, errorText, fmtEnergy, fullPortion, meals, portionOf, searchFoods, servingOf, total, visibleSlots } from "./lib";
 import { onPlate, Plate } from "./plate/Plate";
-import { amountWords, foodWords, perServe, portionOfEntry, rowsOf, shortName, stepped, times } from "./rows";
+import { amountWords, listWords, perServe, portionOfEntry, rowsOf, shortName, stepped, times } from "./rows";
 import type { Food, MealsData, Portion, SavedMeal } from "./types";
 import type { Macros } from "./useMacros";
 
@@ -126,17 +126,21 @@ function Editor({ item, macros, today, was, start, onClose }: { item: ItemHandle
 
       {can && (
         <>
-          <Segmented
-            label="Where from"
-            className="mb-2 mt-4 w-full"
-            value={from}
-            onChange={setFrom}
-            options={[
-              { value: "foods", label: "Pick foods" },
-              { value: "today", label: "From today" },
-              { value: "recipe", label: "From a recipe" },
-            ]}
-          />
+          {was ? (
+            <div className="h-4" />
+          ) : (
+            <Segmented
+              label="Where from"
+              className="mb-2 mt-4 w-full"
+              value={from}
+              onChange={setFrom}
+              options={[
+                { value: "foods", label: "Pick foods" },
+                { value: "today", label: "From today" },
+                { value: "recipe", label: "From a recipe" },
+              ]}
+            />
+          )}
           <Finder key={from} item={item} from={from} today={today} have={items} onAdd={add} onName={(n) => !name.trim() && setName(n)} />
         </>
       )}
@@ -261,7 +265,7 @@ function Finder({ item, from, today, have, onAdd, onName }: { item: ItemHandle<M
             <Plate foods={onPlate(r.entries)} size={40} />
             <span>
               <b>{r.name}</b>
-              <small>{r.entries.length > 1 ? r.entries.map((e) => foodWords(e)).join(", ") : amountWords(r.entries[0])}</small>
+              <small>{r.entries.length > 1 ? listWords(r.entries) : amountWords(r.entries[0])}</small>
             </span>
             <Kcal kcal={r.n.kcal} guess={r.guess} s={s} />
             <PlusRound label={`Use ${r.name}`} onClick={() => onAdd(r.mealId ? perServe(r) : r.entries.map(portionOfEntry))} />

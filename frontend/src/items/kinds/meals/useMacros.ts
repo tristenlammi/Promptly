@@ -101,6 +101,7 @@ export function useMacros(item: ItemHandle<MealsData>, day: string, today: strin
         accept(r.data, r.revision);
         setSaid(r.says);
         if (r.logged) setJust(r.logged);
+        setFresh((f) => f && { ...f, at: Date.now() });
         const undo = r.undo;
         toast.success(r.says, undo ? { action: { label: "Undo", onClick: () => void macrosApi.undo(undo).then(refresh, (e) => toast.error(errorText(e))) } } : undefined);
         return true;
@@ -112,7 +113,7 @@ export function useMacros(item: ItemHandle<MealsData>, day: string, today: strin
     [accept, day, fileId, just, refresh],
   );
 
-  const change = useCallback(
+  const put = useCallback(
     (on: string, ids: string[], fn: (e: Entry) => Partial<Entry>) =>
       update((d) => {
         for (const e of ensureDay(d, on).entries) if (ids.includes(e.id)) Object.assign(e, fn(e));
@@ -124,12 +125,21 @@ export function useMacros(item: ItemHandle<MealsData>, day: string, today: strin
   const resize = useCallback(
     (on: string, base: Entry[], was: number, to: number) => {
       const by = new Map(base.map((e) => [e.id, times(e, to / was)]));
-      change(on, base.map((e) => e.id), (e) => {
+      put(on, base.map((e) => e.id), (e) => {
         const x = by.get(e.id)!;
         return { amount: x.amount, grams: x.grams, n: x.n, ...(e.meal_id || e.meal_name ? { meal_scale: to } : {}) };
       });
     },
-    [change],
+    [put],
+  );
+
+  /** Changed in another way: the sizes under a fresh line start from here. */
+  const change = useCallback(
+    (on: string, ids: string[], fn: (e: Entry) => Partial<Entry>) => {
+      put(on, ids, fn);
+      setFresh((f) => f && { ...f, at: Date.now() });
+    },
+    [put],
   );
 
   const drop = useCallback(

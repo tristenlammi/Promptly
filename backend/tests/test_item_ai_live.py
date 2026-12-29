@@ -1,6 +1,6 @@
 """The item assistant never leaves a turn hanging, and never does it twice.
 
-Owner report 2026-11-12: Meals & Macros sat on "Thinking…" after "I had 2
+Owner report 2026-11-12: Macros sat on "Thinking…" after "I had 2
 lolly snakes, and another scotch finger", and an earlier reply said a lunch
 he'd asked for once was "already in today's diary". A turn now runs on its
 own (a dropped connection doesn't lose it), one at a time; a model that dies

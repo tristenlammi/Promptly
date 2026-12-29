@@ -103,7 +103,7 @@ export function MacrosPage(props: ItemViewProps<MealsData>) {
   const openDay = dayOf(item.data, day);
   const menu: MenuItem[] = [
     item.canEdit && { label: "Add from the food list", icon: ListPlus, onSelect: () => setAdding({ tab: "search" }) },
-    item.canEdit && { label: "Same as the day before", icon: CopyPlus, onSelect: () => setSheet("copy") },
+    item.canEdit && { label: day === today ? "Same as yesterday" : "Same as another day", icon: CopyPlus, onSelect: () => setSheet("copy") },
     item.canEdit && { label: openDay.note || openDay.complete ? "About this day" : "A note, or the day is done", icon: CalendarCheck2, onSelect: () => setSheet("day") },
     { type: "divider" },
     { label: "Your foods", icon: Apple, onSelect: () => setBehind("foods") },

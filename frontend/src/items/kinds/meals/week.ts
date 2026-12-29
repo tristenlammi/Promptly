@@ -53,7 +53,7 @@ export function weekWords(w: Week, file: MealsData): { first: string; rest: stri
     ["Protein", w.avg.protein, w.of.protein],
     ["Fibre", w.avg.fibre, w.of.fibre],
   ].find(([, have, want]) => (want as number) > 0 && (have as number) < (want as number) * 0.85);
-  const watch = short ? ` ${short[0]} is the one to watch: ${fmtNum(short[1] as number)} g of ${fmtNum(short[2] as number)}.` : " Protein is where you want it.";
+  const watch = short ? ` ${short[0]} is the one to watch: ${fmtNum(short[1] as number)}\u00a0g of ${fmtNum(short[2] as number)}.` : " Protein is where you want it.";
   const low = w.avg.kcal < lowestFor(data.profile);
   return {
     first: `About ${e(w.avg.kcal)} ${word} a day,`,

@@ -181,7 +181,7 @@ export function AddFood({
     const query = q.trim();
     if (query.length < 2) return;
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      toast.error("You're offline — Open Food Facts needs a connection. Your foods and the built-in list still work.");
+      toast.error("You're offline, and looking up packets needs a connection. Your foods and the built-in list still work.");
       return;
     }
     setOnlineBusy(true);
@@ -203,7 +203,7 @@ export function AddFood({
     }
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       setNotFound(code);
-      toast.error("You're offline — this barcode isn't in your foods yet.");
+      toast.error("You're offline, and this barcode isn't in your foods yet.");
       return;
     }
     setScanBusy(true);
