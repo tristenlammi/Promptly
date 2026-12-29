@@ -3,13 +3,19 @@
 // again.
 import { useEffect, useRef } from "react";
 
-type Layer = { back: () => boolean | void };
+type Layer = { back: () => boolean | void; /** It has its entry in the history. */ entered?: boolean };
 const layers: Layer[] = [];
 /** Steps back this file asked for, whose events aren't the person's. */
 let ours = 0;
 let waiting: (() => void)[] = [];
 
-const push = () => history.pushState({ pw: layers.length }, "");
+/** Not while a step back is on its way: that would take the new entry along. */
+const enter = (layer: Layer) =>
+  whenSettled(() => {
+    if (layer.entered || !layers.includes(layer)) return;
+    history.pushState({ pw: layers.length }, "");
+    layer.entered = true;
+  });
 
 function onPop(e: PopStateEvent) {
   if (ours) {
@@ -26,21 +32,22 @@ function onPop(e: PopStateEvent) {
   if (!top) return;
   e.stopImmediatePropagation();
   // "No": it has something to ask first, and stays open.
-  if (top.back() === false) push();
-  else layers.pop();
+  top.entered = false;
+  if (top.back() === false) enter(top);
+  else if (layers.includes(top)) layers.splice(layers.indexOf(top), 1);
 }
 
 if (typeof window !== "undefined") window.addEventListener("popstate", onPop, true);
 
 function open(back: Layer["back"]): () => void {
-  const layer = { back };
+  const layer: Layer = { back };
   layers.push(layer);
-  push();
+  enter(layer);
   return () => {
     const at = layers.indexOf(layer);
     if (at < 0) return; // Back did it.
-    const n = layers.length - at;
-    layers.length = at;
+    const n = layers.splice(at).filter((l) => l.entered).length;
+    if (!n) return;
     ours++;
     history.go(-n);
   };

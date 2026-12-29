@@ -91,12 +91,15 @@ export function Notices({ offline, rollback, backIn, helpAsked, draft, onDraft, 
   if (help && at !== "family") return <Notice kind="warn" id="help-notice" action={{ label: "Look", run: () => go("family") }}>{help.owner} asked you to help them back into their vault.</Notice>;
   if (requests.length && at !== "settings/devices") return <Notice kind="warn" id="request-notice" action={{ label: "Look", run: () => go("devices") }}>A new device, {requests[0]}, wants to join your vault.</Notice>;
   if (changed.length && at !== "family") return <Notice kind="warn" action={{ label: "Look", run: () => go("family") }}>{changed[0].username || "Someone"}'s keys changed, so what they shared with you won't open.</Notice>;
+  if (offline && at !== "vault") return <Notice id="offline" action={{ label: "Try again", run: onRetry }}>Your server can't be reached. Everything here still works, and changes go along later.</Notice>;
+  // The rest can wait until they're back at the list.
+  if (at !== "vault") return null;
   if (draft) return <Notice id="draft-notice" action={{ label: "Carry on", run: () => onDraft(true) }} onLater={() => onDraft(false)} later="Throw away">You weren't done {draft.id ? "changing" : "adding"} {draft.body.title || "something"} when the vault locked.</Notice>;
-  if (invited && at !== "family") return <Notice id="invite-notice" action={{ label: "Look", run: () => go("family") }}>{people.invited.length > 1 ? `${people.invited.length} people` : "Someone"} would like to share with you.</Notice>;
+  if (invited) return <Notice id="invite-notice" action={{ label: "Look", run: () => go("family") }}>{people.invited.length > 1 ? `${people.invited.length} people` : people.all.find((p) => p.id === people.invited[0].grantedBy)?.username ?? "Someone"} would like to share with you.</Notice>;
   if (offline) return <Notice id="offline" action={{ label: "Try again", run: onRetry }}>Your server can't be reached. Everything here still works, and changes go along later.</Notice>;
-  if (weak && at !== "settings/password") return <Notice kind="warn" id="weak-notice" action={{ label: "Change it", run: () => go("settings/password") }} onLater={() => { setWeak(false); void vault.store.setMeta("weak_later", true); }}>Your vault password is easy to guess, and it guards everything here.</Notice>;
-  if (!told && at !== "settings/devices") return <Notice id="join-notice" action={{ label: "See the setting", run: () => { heard(); go("devices"); } }} onLater={heard} later="Fine">A new phone or computer now needs only your vault password.</Notice>;
-  if (wanted && at !== "settings/devices") return <Notice id="join-wanted" action={{ label: "Type it", run: () => go("devices") }} onLater={() => { setWanted(false); void vault.store.setMeta("join_later", true); }}>A new device can't be added with only your vault password yet. Type it once to allow that.</Notice>;
-  if (due && at !== "settings/backin") return <Notice action={{ label: "Check", run: () => go("settings/backin") }}>Do you still have your recovery sheet?</Notice>;
+  if (weak) return <Notice kind="warn" id="weak-notice" action={{ label: "Change it", run: () => go("settings/password") }} onLater={() => { setWeak(false); void vault.store.setMeta("weak_later", true); }}>Your vault password is easy to guess, and it guards everything here.</Notice>;
+  if (!told) return <Notice id="join-notice" action={{ label: "See the setting", run: () => { heard(); go("devices"); } }} onLater={heard} later="Fine">A new phone or computer now needs only your vault password.</Notice>;
+  if (wanted) return <Notice id="join-wanted" action={{ label: "Type it", run: () => go("devices") }} onLater={() => { setWanted(false); void vault.store.setMeta("join_later", true); }}>A new device can't be added with only your vault password yet. Type it once to allow that.</Notice>;
+  if (due) return <Notice action={{ label: "Check", run: () => go("settings/backin") }}>Do you still have your recovery sheet?</Notice>;
   return null;
 }

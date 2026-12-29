@@ -423,6 +423,10 @@ export function OpenVault({ platform, vault, preview, typed, start, answers, onL
   };
   const target = sheet && "id" in sheet ? vault.get(sheet.id) : undefined;
 
+  // The wallet draws its own top, so what needs saying goes under that.
+  const inWallet = wallet && where.place === "vault";
+  const notices = <Notices offline={offline} rollback={rollback} backIn={backIn} helpAsked={helpAsked} draft={kept && !sheet ? kept : null} onDraft={(c) => void onDraft(c)} onNeedKit={needKit} onRetry={() => void tickNow.current()} at={at} />;
+
   return (
     <VaultContext.Provider value={ctx}>
       <div className="pw" data-layout={look.layout}>
@@ -436,12 +440,12 @@ export function OpenVault({ platform, vault, preview, typed, start, answers, onL
           </header>
         )}
         {!wide && framed && !wallet && <div className="pw-under" {...off(deep)}>{tabs("w-full")}</div>}
-        <Notices offline={offline} rollback={rollback} backIn={backIn} helpAsked={helpAsked} draft={kept && !sheet ? kept : null} onDraft={(c) => void onDraft(c)} onNeedKit={needKit} onRetry={() => void tickNow.current()} at={at} />
+        {!inWallet && notices}
         <main className="pw-main">
           <Suspense fallback={<div className="grid h-full place-items-center"><Spinner label="Loading…" /></div>}>
             {where.place === "vault" ? (
               wallet ? (
-                <Wallet filter={filter} openId={openId} onOpen={(id) => go(`item/${id}`)} onClose={() => up(listRoute)} focusSearch={focusSearch} />
+                <Wallet filter={filter} openId={openId} onOpen={(id) => go(`item/${id}`)} onClose={() => up(listRoute)} focusSearch={focusSearch} notices={notices} />
               ) : (
                 <QuickList filter={filter} openId={openId} onOpen={openItem} onClose={() => up(listRoute)} fresh={fresh} focusSearch={focusSearch} />
               )

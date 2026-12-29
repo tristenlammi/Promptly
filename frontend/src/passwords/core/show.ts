@@ -1,5 +1,6 @@
 // What one entry has to show and to copy, in one place: the list, the opened entry, the wallet
 // and the keyboard all go by this.
+import { daysBetween, expiryOf, localToday } from "./alerts";
 import { hostOf } from "./match";
 import type { Item, ItemBody } from "./model";
 import { worthOf, type Uses } from "./uses";
@@ -113,10 +114,27 @@ export const letterOf = (name: string): string => [...name.trim()][0] ?? "?";
 
 export const last4 = (n: string | undefined): string => (n ?? "").replace(/\s/g, "").slice(-4);
 
+const fullDate = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+
+/** "Runs out in 7 weeks", when that's soon. */
+export function runsOut(b: ItemBody): string | null {
+  const on = expiryOf(b);
+  if (!on) return null;
+  const days = daysBetween(localToday(), on);
+  if (days > 62) return null;
+  if (days < 0) return `Ran out ${days === -1 ? "yesterday" : `on ${fullDate(on)}`}`;
+  if (days === 0) return "Runs out today";
+  if (days < 14) return `Runs out in ${days} ${days === 1 ? "day" : "days"}`;
+  return `Runs out in ${Math.round(days / 7)} weeks`;
+}
+
 /** The quiet second line. */
 export function secondLine(item: Item, kind: string): string {
   const b = item.body;
+  const soon = runsOut(b);
+  if (soon) return soon;
   if (b.kind === "card" && b.cardNumber) return `Ends in ${last4(b.cardNumber)}`;
+  if (b.kind === "document" && b.expiresOn) return `Until ${fullDate(b.expiresOn)}`;
   if (b.kind === "document") return b.documentType && b.documentType !== b.title ? b.documentType : kind;
   if (b.username) return b.username;
   if (b.kind === "wifi" && b.ssid) return b.ssid;

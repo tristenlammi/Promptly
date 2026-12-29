@@ -139,8 +139,8 @@ export const useModals = (): boolean =>
 
 /** One task over the page: in the middle on a computer, from the bottom on a phone, where Back
  *  closes it too. */
-export function Modal({ title, description, onClose, children, wide, small, foot, onBack, bar }: { title: string; description?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; small?: boolean; foot?: ReactNode; onBack?: () => boolean | void; /** In place of the title, which stays its name. */ bar?: ReactNode }) {
-  useBackLayer(true, onBack ?? onClose);
+export function Modal({ title, description, onClose, children, wide, small, foot, onBack, bar, routed }: { title: string; description?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; small?: boolean; foot?: ReactNode; onBack?: () => boolean | void; /** In place of the title, which stays its name. */ bar?: ReactNode; /** It has an address of its own, so Back leaves it by itself. */ routed?: boolean }) {
+  useBackLayer(!routed, onBack ?? onClose);
   useEffect(() => {
     counted(1);
     return () => counted(-1);

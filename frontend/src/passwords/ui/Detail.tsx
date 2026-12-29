@@ -4,12 +4,11 @@ import { useEffect, useState } from "react";
 
 import { confirm } from "../../components/shared/ConfirmDialog";
 import { type MenuItem, MenuButton } from "../../components/shared/Menu";
-import { expiryOf, daysBetween, localToday } from "../core/alerts";
 import { downloadAttachment, streamAttachment, uploadAttachment } from "../core/attachments";
 import { b64u, randomBytes, randomUuid } from "../core/bytes";
 import { reasonText } from "../core/checkup";
 import type { AttachmentRef, Item, ItemBody } from "../core/model";
-import { andList, linesOf, siteOf } from "../core/show";
+import { andList, linesOf, siteOf, runsOut } from "../core/show";
 import { toOtpauth } from "../core/totp";
 import { ClockWarning, FromFiles } from "./Connections";
 import { ReminderPanel } from "./ExpiryAlerts";
@@ -276,18 +275,6 @@ export function useEntry(item: Item) {
   return { canEdit, canShare, fillOnly, keep, menu, sheets, remove, save };
 }
 
-/** "Runs out in 7 weeks", when that's soon. */
-export function runsOut(b: ItemBody): string | null {
-  const on = expiryOf(b);
-  if (!on) return null;
-  const days = daysBetween(localToday(), on);
-  if (days > 62) return null;
-  if (days < 0) return `Ran out ${days === -1 ? "yesterday" : `on ${dayText(`${on}T12:00`)}`}`;
-  if (days === 0) return "Runs out today";
-  if (days < 14) return `Runs out in ${days} ${days === 1 ? "day" : "days"}`;
-  return `Runs out in ${Math.round(days / 7)} weeks`;
-}
-
 /** Everything that goes with it besides its lines: places, passkeys, notes, files, its setup key. */
 export function Extras({ item, canEdit, fillOnly }: { item: Item; canEdit: boolean; fillOnly: boolean }) {
   const b = item.body;
@@ -303,9 +290,9 @@ export function Extras({ item, canEdit, fillOnly }: { item: Item; canEdit: boole
             </div>
           ))}
           {b.notes && b.kind !== "note" && (
-            <div className="pw-line">
-              <StickyNote className="mr-3 h-5 w-5 shrink-0 self-start text-[var(--text-muted)]" />
-              <span className="pw-line-words whitespace-pre-wrap">{b.notes}</span>
+            <div className="pw-line" data-low="">
+              <StickyNote className="mr-3 mt-0.5 h-5 w-5 shrink-0 self-start text-[var(--text-muted)]" />
+              <span className="pw-line-words self-start whitespace-pre-wrap">{b.notes}</span>
             </div>
           )}
           {urls.length > 1 && urls.map((u, i) => <SiteLine key={i} url={u.url} />)}
@@ -414,11 +401,13 @@ export function Detail({ item, onBack }: { item: Item; onBack?: () => void }) {
           {b.totp?.secret && <ClockWarning />}
           {lines.length > 0 && <section aria-label="What's saved" className="pw-lines">{lines.map((l) => <CopyLine key={l.id} item={item} line={l} />)}</section>}
           <ReminderPanel item={item} canEdit={canEdit} />
-          <button type="button" className="pw-lines pw-line" data-low="" data-testid="who" disabled={!canShare && !named} onClick={() => (canShare ? open({ t: "share", id: item.id }) : go(`family/vault/${item.vaultId}`))}>
-            {who.length ? <Faces people={who} /> : <Users className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />}
-            <span className="pw-line-words pl-3">{named ? `Everyone in ${people.nameOf(item.vaultId)} can use this` : whoText(who, people.nameOf(item.vaultId))}</span>
-            {canShare && <span className="px-2 text-[var(--text-muted)]">{who.length ? "Change" : "Share"}</span>}
-          </button>
+          <div className="pw-lines">
+            <button type="button" className="pw-line" data-low="" data-testid="who" disabled={!canShare && !named} onClick={() => (canShare ? open({ t: "share", id: item.id }) : go(`family/vault/${item.vaultId}`))}>
+              {who.length ? <Faces people={who} /> : <Users className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />}
+              <span className="pw-line-words pl-3">{named ? `Everyone in ${people.nameOf(item.vaultId)} can use this` : whoText(who, people.nameOf(item.vaultId))}</span>
+              {canShare && <span className="px-2 text-[var(--text-muted)]">{who.length ? "Change" : "Share"}</span>}
+            </button>
+          </div>
           <Extras item={item} canEdit={canEdit} fillOnly={fillOnly} />
           <p className="ui-small px-1">{b.kind === "login" && b.passwordChangedAt ? `Password changed ${dayText(b.passwordChangedAt)}` : `Changed ${dayText(b.updatedAt)}`}</p>
         </article>

@@ -264,7 +264,7 @@ export function FolderTools({ folderId }: { folderId: string }) {
 
 /** Everything that happens with the sheet: picked up after a reload, printed again, and after a
  *  new Secret Key. Save it, then prove it by typing its last group. */
-export function KitGate({ onDone, fresh, again }: { onDone: () => void; fresh?: boolean; /** They asked for it: it can be put away. */ again?: boolean }) {
+export function KitGate({ onDone, fresh, again }: { /** Also for later: it comes back the next time the vault opens, until it has been saved. */ onDone: () => void; fresh?: boolean; again?: boolean }) {
   const { vault, platform } = useVault();
   const [encoded, setEncoded] = useState("");
   const [username, setUsername] = useState("");
@@ -281,7 +281,7 @@ export function KitGate({ onDone, fresh, again }: { onDone: () => void; fresh?: 
     if (vault.userId) void vault.api.userKeys(vault.userId).then((k) => setUsername(k.username)).catch(() => undefined);
   }, [vault]);
   return (
-    <Modal title={fresh ? "Your new recovery sheet" : "Your recovery sheet"} onClose={again ? onDone : () => undefined}>
+    <Modal title={fresh ? "Your new recovery sheet" : "Your recovery sheet"} onClose={onDone}>
       <div data-testid="kit-gate" className="grid gap-4">
         {fresh ? <Callout kind="warn">Your old sheet doesn't work any more. Keep this one instead.</Callout> : !again && <p>You haven't saved it yet. A new device may ask for the key on it when your vault password alone isn't enough.</p>}
         <SheetSteps

@@ -75,7 +75,7 @@ export function SheetSteps({ encoded, serverUrl, username, onProven, busyLabel }
         <Button onClick={() => { window.print(); setSaved(true); }}><Printer className="h-4 w-4" /> Print this page</Button>
       </div>
       <p className="ui-small">There's a line on it for your vault password. Write it there by hand if you're afraid of forgetting it, and lock the page away.</p>
-      <Button kind="primary" block disabled={!saved} onClick={() => setStep("prove")}>It's somewhere safe</Button>
+      <Button kind={saved ? "primary" : "plain"} block disabled={!saved} onClick={() => setStep("prove")}>It's somewhere safe</Button>
     </div>
   );
 }

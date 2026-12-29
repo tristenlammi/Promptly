@@ -1,0 +1,4 @@
+/* What the vault's own web page wears: Promptly's stylesheet with the vault's shapes in the same
+   layer, so a class given to an element still wins from them. */
+@import "../../index.css";
+@import "./vault.css";

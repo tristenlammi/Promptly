@@ -60,10 +60,20 @@ export function Pill({ say, clip, offer, onClear, onDone, above }: { say: Say | 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   const shown = text ? { icon, text, button } : last;
+  // Once it's been read only the ring stays: it mustn't lie over what they're doing for a minute.
+  const [small, setSmall] = useState(false);
+  useEffect(() => {
+    setSmall(false);
+    if (!key.startsWith("c")) return;
+    const t = setTimeout(() => setSmall(true), 7000);
+    return () => clearTimeout(t);
+  }, [key]);
   return createPortal(
     <div className="pw-pillbox" data-top={(covered && phone) || undefined} data-above={above || undefined}>
       <div role="status" aria-live="polite" className="flex min-w-0 max-w-full justify-center">
-        {shown && (
+        {shown && small && text ? (
+          <button type="button" className="pw-pill" data-small="" data-testid="pill" aria-label={shown.text} onClick={() => setSmall(false)}>{shown.icon}</button>
+        ) : shown && (
           <div className="pw-pill" data-out={(!text && leaving) || undefined} data-alone={!shown.button || undefined} data-testid="pill">
             {shown.icon}
             <span className="pw-pill-words"><span key={key}>{shown.text}</span></span>

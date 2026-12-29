@@ -3,8 +3,7 @@
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 
-import "../../index.css";
-import "./vault.css";
+import "./page.css";
 
 import { showsPromptlyNav } from "../../lib/appLaunch";
 import { webPlatform } from "./platform";

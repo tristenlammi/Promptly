@@ -190,12 +190,15 @@ function LayoutCard({ on, title, detail, drawing, onPick }: { on: boolean; title
   );
 }
 
+// Whole names: Tailwind drops a class it can't read in the source.
+const HUES = ["pw-dh1", "pw-dh2", "pw-dh3", "pw-dh1"];
+
 const ListDrawing = () => (
   <svg viewBox="0 0 120 76">
     <rect x="10" y="8" width="42" height="8" rx="4" className="pw-d1" />
     {[24, 38, 52].map((y, i) => (
       <g key={y}>
-        <rect x="10" y={y} width="9" height="9" rx="3" className={`pw-dh${i + 1}`} />
+        <rect x="10" y={y} width="9" height="9" rx="3" className={HUES[i]} />
         <rect x="23" y={y + 1} width={26 - i * 4} height="3" rx="1.5" className="pw-d2" />
         <rect x="23" y={y + 6} width={18 - i * 2} height="2.5" rx="1.2" className="pw-d1" />
       </g>
@@ -207,7 +210,7 @@ const ListDrawing = () => (
 );
 const WalletDrawing = () => (
   <svg viewBox="0 0 120 76">
-    {[0, 1, 2, 3, 4, 5].map((i) => <rect key={i} x={10 + (i % 3) * 20} y={10 + Math.floor(i / 3) * 21} width="14" height="14" rx="4.5" className={`pw-dh${(i % 3) + 1}`} />)}
+    {[0, 1, 2, 3, 4, 5].map((i) => <rect key={i} x={10 + (i % 3) * 20} y={10 + Math.floor(i / 3) * 21} width="14" height="14" rx="4.5" className={HUES[i % 3]} />)}
     {[0, 1].map((i) => <rect key={i} x={10 + i * 29} y="55" width="25" height="3" rx="1.5" className="pw-d2" />)}
     {[0, 1].map((i) => <rect key={i} x={10 + i * 29} y="63" width="25" height="3" rx="1.5" className="pw-d1" />)}
     <rect x="76" y="10" width="34" height="22" rx="5" className="pw-d2" />
@@ -316,6 +319,7 @@ function FillingPage() {
   const { platform } = useVault();
   return (
     <Page title="Filling and this browser" parent="settings">
+      {!platform.fillControls && !platform.browserSyncControls && <Callout>Promptly for Windows and Android fill your passwords in for you. Those settings are there.</Callout>}
       {platform.fillControls && <Group title="Filling">{platform.fillControls}</Group>}
       {platform.browserSyncControls && <Group title="This browser">{platform.browserSyncControls}</Group>}
     </Page>

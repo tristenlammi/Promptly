@@ -469,7 +469,7 @@ export function KeysPage() {
 
 /** Travel mode: chosen vaults come off this device until you're back. */
 export function TravelPage() {
-  const { vault, version, bump, toast } = useVault();
+  const { vault, version, bump, toast, people } = useVault();
   const [vaults, setVaults] = useState<Awaited<ReturnType<typeof vault.vaults>>>([]);
   const [chosen, setChosen] = useState<string[]>([]);
   const [asking, setAsking] = useState(false);
@@ -502,8 +502,8 @@ export function TravelPage() {
       ) : (
         <>
           <div className="ui-list">
-            {vaults.map((v) => (
-              <ToggleRow key={v.id} title={v.kind === "personal" ? "What's only yours" : v.displayName} checked={chosen.includes(v.id)} onChange={(on) => setChosen(on ? [...chosen, v.id] : chosen.filter((x) => x !== v.id))} />
+            {vaults.filter((v) => v.accepted || v.kind === "personal").map((v) => (
+              <ToggleRow key={v.id} title={v.kind === "personal" ? "What's only yours" : vault.isDirect(v.id) ? `Shared with ${people.nameOf(v.id)}` : v.displayName} checked={chosen.includes(v.id)} onChange={(on) => setChosen(on ? [...chosen, v.id] : chosen.filter((x) => x !== v.id))} />
             ))}
           </div>
           <Button kind="primary" block disabled={!chosen.length} onClick={() => void start()}>Take them off this device</Button>

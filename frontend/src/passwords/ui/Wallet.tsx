@@ -1,16 +1,16 @@
 // Look B: what's used every day as tiles, cards in a stack, and one thing opened at a time. The
 // same parts and sheets as the quick list, laid out for people who like to look rather than type.
 import { Check, ChevronRight, ExternalLink, Filter as FilterIcon, Link2, Lock, Pencil, Plus, Repeat2, Search, Settings, ShieldCheck, Star, X } from "lucide-react";
-import { type KeyboardEvent, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, memo, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { MenuButton } from "../../components/shared/Menu";
 import { type Finding, reasonText } from "../core/checkup";
 import type { Item } from "../core/model";
-import { andList, inFours, last4, type Line, linesOf, mainLine, ranked, secondLine, siteOf } from "../core/show";
+import { andList, inFours, last4, type Line, linesOf, mainLine, ranked, runsOut, secondLine, siteOf } from "../core/show";
 import { oftenUsed, worthOf } from "../core/uses";
 import { useBackLayer } from "./backstack";
 import { FolderTools } from "./Connections";
-import { Closed, ConflictPicker, Extras, runsOut, useEntry, whoText } from "./Detail";
+import { Closed, ConflictPicker, Extras, useEntry, whoText } from "./Detail";
 import { ReminderPanel } from "./ExpiryAlerts";
 import { KIND_LABEL } from "./fields";
 import { Button, Callout, Eyelet, IconButton, Modal, safeHref, Spinner, useReveal, useVault } from "./kit";
@@ -25,9 +25,9 @@ import { findTools } from "./tools";
 const PLASTIC = new Set(["card", "document"]);
 const STEP = 80;
 
-type Props = { filter: Filter; openId: string | null; onOpen: (id: string) => void; onClose: () => void; /** Goes up when Ctrl+K is pressed. */ focusSearch: number };
+type Props = { filter: Filter; openId: string | null; onOpen: (id: string) => void; onClose: () => void; /** Goes up when Ctrl+K is pressed. */ focusSearch: number; notices: ReactNode };
 
-export function Wallet({ filter, openId, onOpen, onClose, focusSearch }: Props) {
+export function Wallet({ filter, openId, onOpen, onClose, focusSearch, notices }: Props) {
   const { vault, version, uses, wide, open, go, lock, check, people, copyLine } = useVault();
   const framed = !!useContext(PromptlyNavContext);
   const [finding, setFinding] = useState(false);
@@ -46,7 +46,7 @@ export function Wallet({ filter, openId, onOpen, onClose, focusSearch }: Props) 
     const often = oftenUsed(here.filter((i) => !PLASTIC.has(i.body.kind)), uses, most).slice(0, wide ? 12 : 8);
     // Not used much yet: filled up with logins, so the row isn't three tiles and a gap.
     const rest = often.length < most ? here.filter((i) => i.body.kind === "login" && !often.includes(i)).sort((a, b) => worthOf(uses, b.id) - worthOf(uses, a.id)).slice(0, most - often.length) : [];
-    return { everyDay: [...often, ...rest], cards: here.filter((i) => PLASTIC.has(i.body.kind)), all: here.filter((i) => !PLASTIC.has(i.body.kind)) };
+    return { everyDay: [...often, ...rest], cards: here.filter((i) => PLASTIC.has(i.body.kind)).sort((a, b) => Number(a.body.kind !== "card") - Number(b.body.kind !== "card")), all: here.filter((i) => !PLASTIC.has(i.body.kind)) };
     // Not on every count: a tile mustn't jump away under the finger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vault, version, filter, wide, picked]);
@@ -122,6 +122,7 @@ export function Wallet({ filter, openId, onOpen, onClose, focusSearch }: Props) 
           <IconButton label="Settings" onClick={() => go("settings")}><Settings className="h-5 w-5" /></IconButton>
           <IconButton label="Lock" onClick={() => void lock()}><Lock className="h-5 w-5" /></IconButton>
         </header>
+        {notices}
         {empty ? (
           <FirstDay />
         ) : picked ? (
@@ -184,7 +185,7 @@ function Plastic({ item, hue, onOpen }: { item: Item; hue: number; onOpen: (el: 
   const number = lines.find((l) => l.id === "cardNumber" || l.id === "documentNumber");
   const soon = runsOut(item.body);
   return (
-    <button type="button" className="pw-plastic" data-hue={hue} data-row={item.id} aria-label={`${item.body.title}, ${soon ?? secondLine(item, KIND_LABEL[item.body.kind] ?? "Card")}`} onClick={(e) => onOpen(e.currentTarget)}>
+    <button type="button" className="pw-plastic" data-hue={hue} data-row={item.id} aria-label={`${item.body.title}, ${secondLine(item, KIND_LABEL[item.body.kind] ?? "Card")}`} onClick={(e) => onOpen(e.currentTarget)}>
       <span className="pw-plastic-top"><span className="truncate">{item.body.title}</span><span className="shrink-0 text-[13.5px] font-normal">{soon ?? (number?.id === "cardNumber" ? hidden(number) : "")}</span></span>
       <span className="grid gap-3"><span className="pw-plastic-num">{hidden(number)}</span><span className="pw-plastic-foot"><span className="truncate">{nameOn(item)}</span><span>{dated(lines.find((l) => l.id === "expires"))}</span></span></span>
     </button>
@@ -261,6 +262,7 @@ function Opened({ item, from, onClose }: { item: Item; from: { current: DOMRect 
     <Modal
       title={b.title}
       onClose={onClose}
+      routed
       bar={
         <span className="-my-1 flex items-center justify-end gap-0.5">
           {!closed && canEdit && <IconButton label={b.favorite ? "Don't keep it in Every day" : "Keep it in Every day"} pressed={!!b.favorite} onClick={() => void keep()}><Star className={`h-[19px] w-[19px] ${b.favorite ? "fill-current" : ""}`} /></IconButton>}
