@@ -683,6 +683,16 @@ def _why_not_sent(e: Exception) -> str:
     return ""
 
 
+def _for_good(e: Exception) -> bool:
+    """A server's plain no (5xx) to who it's for or what's in it: asking again gets
+    the same answer, so the person hears it now. A wrong password isn't one: that's
+    put right in the meantime."""
+    if type(e).__name__ == "SMTPRecipientsRefused":
+        codes = [getattr(r, "code", 0) for r in getattr(e, "recipients", [])]
+        return bool(codes) and all(500 <= c < 600 for c in codes)
+    return getattr(e, "code", None) in (550, 551, 552, 553, 554)
+
+
 _UNREACHED = "Couldn't reach your mail server to send it."
 MAY_HAVE_GONE = "The connection dropped while this was being handed over, so it may or may not have gone. Look in Sent, or ask, before you send it again."
 
@@ -738,7 +748,7 @@ async def _send_due(client, account: MailAccount, allow_private: bool) -> bool:
                 item.attempts += 1
                 why = _why_not_sent(e)
                 most = MAX_UNREACHED_ATTEMPTS if why == _UNREACHED else MAX_SEND_ATTEMPTS
-                over = item.attempts >= most
+                over = item.attempts >= most or _for_good(e)
                 item.error = f"Couldn't send this message. {why}".strip() if over else (f"{why} It'll be tried again." if why else "Couldn't send this. It'll be tried again.")
                 item.status = "failed" if over else "waiting"
                 item.send_at = datetime.now(timezone.utc) + timedelta(seconds=RETRY_AFTER_S[min(item.attempts, len(RETRY_AFTER_S)) - 1])

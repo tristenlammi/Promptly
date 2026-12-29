@@ -162,13 +162,19 @@ test("in the full list an email opens over the list, and closing it leaves the l
   const at = await scroller(page).evaluate((el) => el.scrollTop);
   expect(at).toBe(900);
   const where = () => scroller(page).evaluate((el) => el.scrollTop);
-  const row = page.locator('[data-mail-row$="/k28"]').locator(".em-rb");
+  // Whichever email that brings into the middle of the screen.
+  const n = await scroller(page).evaluate((el) => {
+    const { top, height } = el.getBoundingClientRect();
+    const mid = [...el.querySelectorAll("[data-mail-row]")].find((r) => r.getBoundingClientRect().bottom > top + height / 2)!;
+    return mid.getAttribute("data-mail-row")!.split("/k")[1];
+  });
+  const row = page.locator(`[data-mail-row$="/k${n}"]`).locator(".em-rb");
   await expect(row).toBeInViewport();
 
   // The arrow on the email.
   await row.click();
-  await expect(panel(page).getByRole("heading", { name: "Email number 28" })).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/mail\\?open=${ACCOUNT}/k28$`));
+  await expect(panel(page).getByRole("heading", { name: `Email number ${n}`, exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/mail\\?open=${ACCOUNT}/k${n}$`));
   // It covers the list exactly: nothing of the list or its search bar shows beside it, and the folders stay.
   // (Once it has finished sliding in.)
   const box = async (of: ReturnType<typeof panel>) => { const b = (await of.boundingBox())!; return [b.x, b.y, b.width, b.height]; };
@@ -205,21 +211,21 @@ test("in the full list an email opens over the list, and closing it leaves the l
   expect(await where()).toBe(at);
   // And forward opens it again.
   await page.goForward();
-  await expect(panel(page).getByRole("heading", { name: "Email number 28" })).toBeVisible();
+  await expect(panel(page).getByRole("heading", { name: `Email number ${n}`, exact: true })).toBeVisible();
 
   // On to the next one and back, with the buttons and with j and k. Not new steps for Back.
   await panel(page).getByRole("button", { name: "The next one" }).click();
-  await expect(panel(page).getByRole("heading", { name: "Email number 29" })).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`open=${ACCOUNT}/k29$`));
+  await expect(panel(page).getByRole("heading", { name: `Email number ${Number(n) + 1}`, exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`open=${ACCOUNT}/k${Number(n) + 1}$`));
   await page.keyboard.press("k");
-  await expect(panel(page).getByRole("heading", { name: "Email number 28" })).toBeVisible();
+  await expect(panel(page).getByRole("heading", { name: `Email number ${n}`, exact: true })).toBeVisible();
   await page.keyboard.press("j");
   await page.keyboard.press("j");
-  await expect(panel(page).getByRole("heading", { name: "Email number 30" })).toBeVisible();
+  await expect(panel(page).getByRole("heading", { name: `Email number ${Number(n) + 2}`, exact: true })).toBeVisible();
 
   // A reload, or a link, opens the same email over the list.
   await page.reload();
-  await expect(panel(page).getByRole("heading", { name: "Email number 30" })).toBeVisible();
+  await expect(panel(page).getByRole("heading", { name: `Email number ${Number(n) + 2}`, exact: true })).toBeVisible();
   await expect(list(page)).toHaveAttribute("data-mail-layout", "full");
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);

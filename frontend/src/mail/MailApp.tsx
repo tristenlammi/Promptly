@@ -703,7 +703,7 @@ export function MailApp() {
         <div ref={scroller} className="em-scroll promptly-scroll">
           {!looking && (
             <div className="em-notes">
-              <ListNotes accounts={accounts} failed={overview?.failed ?? []} askSorting={!!settings && !settings.asked && !!model && !syncing} onFix={(account) => setSheet({ kind: "box", account })} onOpenDraft={(id) => void mailApi.getDraft(id).then((d) => write(fromServer(d))).catch((e) => toast.error(apiErrorMessage(e, "Couldn't open that.")))} onSorting={() => setSheet({ kind: "sorting" })} />
+              <ListNotes accounts={accounts} failed={overview?.failed ?? []} late={(overview?.outgoing ?? []).filter((o) => !o.later && o.error)} onStop={(id) => void writing.takeBack(id)} askSorting={!!settings && !settings.asked && !!model && !syncing} onFix={(account) => setSheet({ kind: "box", account })} onOpenDraft={(id) => void mailApi.getDraft(id).then((d) => write(fromServer(d))).catch((e) => toast.error(apiErrorMessage(e, "Couldn't open that.")))} onSorting={() => setSheet({ kind: "sorting" })} />
             </div>
           )}
           <div className="em-rows">{body}</div>

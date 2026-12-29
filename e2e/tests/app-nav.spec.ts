@@ -227,8 +227,8 @@ test.describe("app navigation", () => {
     }
     // Mail has one bar, its own, and the way back to the board is at the top.
     await phone.page.goto("/mail");
-    await expect(phone.page.locator("#root")).not.toBeEmpty({ timeout: 30_000 });
-    await expectNoDock(phone.page);
+    await expect(phone.page.getByRole("button", { name: "Back to the board" }).first()).toBeVisible({ timeout: 30_000 });
+    await expect(dock(phone.page)).toHaveCount(0);
     await phone.page.getByRole("button", { name: "Back to the board" }).first().click();
     await expect(phone.page).toHaveURL(/\/today$/);
     await expectDock(phone.page);

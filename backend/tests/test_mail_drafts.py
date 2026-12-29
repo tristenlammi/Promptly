@@ -295,9 +295,9 @@ async def test_a_refusal_is_told_and_the_draft_is_still_there(client, db, server
     did = uuid.uuid4()
     await save(client, u, did, account, to="nobody@mailtest.example")
     r = await client.post("/api/mail/send", json={"account_id": str(account.id), "to": ["nobody@mailtest.example"], "subject": "Tent", "text": "x", "draft_id": str(did)}, headers=H(u))
-    for _ in range(worker.MAX_SEND_ATTEMPTS):
-        await due(db, r.json()["id"])
-        assert await worker._send_due(None, account, True) is False
+    # The server's plain no: told at once, not after half an hour of asking again.
+    await due(db, r.json()["id"])
+    assert await worker._send_due(None, account, True) is False
     row, = (await client.get("/api/mail/drafts", headers=H(u))).json()["drafts"]
     assert row["going"]["status"] == "failed" and row["going"]["error"]
     assert [t["title"] for t in told] == ["An email didn't go"]

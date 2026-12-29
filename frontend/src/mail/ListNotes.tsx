@@ -14,13 +14,16 @@ function Note({ bad = false, children, buttons }: { bad?: boolean; children: Rea
 }
 
 /** What needs you before your mail does: a mailbox that stopped, an email that didn't go. */
-export function ListNotes({ accounts, failed, askSorting, onFix, onOpenDraft, onSorting }: {
+export function ListNotes({ accounts, failed, late = [], askSorting, onFix, onOpenDraft, onStop, onSorting }: {
   accounts: MailAccount[];
   failed: FailedSend[];
+  /** Didn't go the first time; being tried again. */
+  late?: OutgoingSend[];
   /** They haven't said yet whether AI may sort. */
   askSorting: boolean;
   onFix: (a: MailAccount) => void;
   onOpenDraft: (id: string) => void;
+  onStop?: (id: string) => void;
   onSorting: () => void;
 }) {
   const qc = useQueryClient();
@@ -51,6 +54,11 @@ export function ListNotes({ accounts, failed, askSorting, onFix, onOpenDraft, on
               : <button type="button" className="em-pill" disabled={deal.isPending} onClick={() => deal.mutate({ id: f.id, again: false })}>Dismiss</button>}
           </>
         )}><b>{f.subject || "An email"}</b> wasn't sent. {f.error}</Note>
+      ))}
+      {late.map((o) => (
+        <Note key={o.id} buttons={o.can_undo && onStop ? <button type="button" className="em-pill" onClick={() => onStop(o.id)}>Stop it</button> : undefined}>
+          <b>{o.subject || "An email"}</b> hasn't gone yet. {o.error}
+        </Note>
       ))}
       {askSorting && (
         <div className="em-note">
