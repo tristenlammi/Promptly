@@ -131,7 +131,7 @@ class AppsWidget : HubWidget() {
         val rowHeight = grid.rowHeight.dp
         val edit = openIntent(
             Intent(ctx, AppsConfigActivity::class.java)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetIdOf(ctx))
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, LocalWidgetId.current)
                 .setData(Uri.parse("promptly-widget://apps-config")),
         )
         Frame {
@@ -171,7 +171,7 @@ class AppsWidget : HubWidget() {
             val tile = grid.tile
             Box(GlanceModifier.size((tile + 8).dp).padding(4.dp), contentAlignment = Alignment.Center) {
                 Box(GlanceModifier.fillMaxSize().background(WColors.surface).cornerRadius((tile * 0.32f).dp), contentAlignment = Alignment.Center) {
-                    Text("+$more", style = WText.style(if (tile < 40) 13.sp else 16.sp, WColors.accent, bold = true), maxLines = 1)
+                    Text("+$more", style = WText.style(if (tile < 40) 13.sp else 16.sp, WColors.text, bold = true), maxLines = 1)
                 }
             }
             if (grid.labels) {
@@ -225,13 +225,6 @@ class AppsWidget : HubWidget() {
     }
 }
 
-/** The widget's own id, for its pencil (Glance knows it as a GlanceId only). */
-@Composable
-private fun appWidgetIdOf(ctx: Context): Int {
-    val id = androidx.glance.LocalGlanceId.current
-    return runCatching { androidx.glance.appwidget.GlanceAppWidgetManager(ctx).getAppWidgetId(id) }.getOrDefault(AppWidgetManager.INVALID_APPWIDGET_ID)
-}
-
 class AppsWidgetReceiver : HubReceiver() {
     override val glanceAppWidget: GlanceAppWidget = AppsWidget()
 }
@@ -251,13 +244,13 @@ class PeopleWidget : HubWidget() {
         val cols = ((size.width.value - 16) / 76).toInt().coerceIn(2, 5)
         val edit = openIntent(
             Intent(ctx, PeopleConfigActivity::class.java)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetIdOf(ctx))
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, LocalWidgetId.current)
                 .setData(Uri.parse("promptly-widget://people-config")),
         )
         Frame {
-            Title("Favourite people", null) { EditButton(edit) }
+            Title("Favourite people")
             if (people.isEmpty()) {
-                Column(GlanceModifier.defaultWeight().fillMaxWidth().clickable(edit)) { Muted("Tap the pencil to choose who's here.") }
+                Column(GlanceModifier.defaultWeight().fillMaxWidth().clickable(edit)) { Muted("Tap to choose who's here.") }
             } else {
                 Column(GlanceModifier.defaultWeight().fillMaxWidth()) {
                     for (row in people.chunked(cols)) {
@@ -311,14 +304,14 @@ class CountdownWidget : HubWidget() {
         val cfg = configOf(prefs)
         val edit = openIntent(
             Intent(ctx, CountdownConfigActivity::class.java)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetIdOf(ctx))
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, LocalWidgetId.current)
                 .setData(Uri.parse("promptly-widget://countdown-config")),
         )
         Frame {
             Box(GlanceModifier.fillMaxSize().clickable(edit), contentAlignment = Alignment.Center) {
                 if (cfg == null) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Words("Countdown", bold = true, color = WColors.accent)
+                        Words("Countdown", bold = true, color = WColors.text)
                         Muted("Tap to choose a day")
                     }
                 } else {
@@ -327,7 +320,7 @@ class CountdownWidget : HubWidget() {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             if (n == 0L) "Today!" else kotlin.math.abs(n).toString(),
-                            style = WText.style(if (n == 0L) 26.sp else 38.sp, WColors.accent, bold = true).copy(textAlign = TextAlign.Center),
+                            style = WText.style(if (n == 0L) 26.sp else 38.sp, WColors.text, bold = true).copy(textAlign = TextAlign.Center),
                             maxLines = 1,
                         )
                         Text(

@@ -647,7 +647,7 @@ private fun PhotoMessage(title: String, hint: String, action: Action?) {
             GlanceModifier.fillMaxSize().then(if (action != null) GlanceModifier.clickable(action) else GlanceModifier),
             verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Image(ImageProvider(R.drawable.wg_photo), contentDescription = null, modifier = GlanceModifier.size(26.dp), colorFilter = ColorFilter.tint(WColors.accent))
+            Image(ImageProvider(R.drawable.wg_photo), contentDescription = null, modifier = GlanceModifier.size(26.dp), colorFilter = ColorFilter.tint(WColors.mark))
             Spacer(GlanceModifier.height(6.dp))
             Text(title, style = WText.style(14.sp, bold = true).copy(textAlign = TextAlign.Center), maxLines = 2)
             Spacer(GlanceModifier.height(2.dp))

@@ -60,6 +60,47 @@ object Samples {
         return WidgetState(snapshot = Snapshot(now(), zone.id, cal, tasks, null), loaded = true)
     }
 
+    /** Made-up timers and alarms for the Clock widgets' previews. */
+    fun clock(now: Long): org.promptly.sync.clock.ClockState {
+        val week = java.time.DayOfWeek.entries.toSet() - setOf(java.time.DayOfWeek.SATURDAY, java.time.DayOfWeek.SUNDAY)
+        return org.promptly.sync.clock.ClockState(
+            timers = listOf(
+                org.promptly.sync.clock.ClockTimer("t1", "Pasta", 9 * 60_000L, now + 6 * 60_000 + 41_000),
+                org.promptly.sync.clock.ClockTimer("t2", "Laundry", 45 * 60_000L, now + 31 * 60_000 + 8_000),
+            ),
+            alarms = listOf(
+                org.promptly.sync.clock.ClockAlarm("a1", "", 6, 30, week),
+                org.promptly.sync.clock.ClockAlarm("a2", "Swimming", 7, 15, setOf(java.time.DayOfWeek.SATURDAY)),
+                org.promptly.sync.clock.ClockAlarm("a3", "Bins out", 19, 0, setOf(java.time.DayOfWeek.TUESDAY), on = false),
+            ),
+        )
+    }
+
+    /** A made-up week of weather, from today: a warm day, a storm in the afternoon, then showers and sun. */
+    fun weather(zone: ZoneId = ZoneId.systemDefault(), fetchedAt: Long = now()): org.json.JSONObject {
+        val today = LocalDate.now(zone)
+        val skies = listOf(1, 95, 61, 80, 3, 0, 2)
+        val highs = listOf(29, 31, 24, 23, 25, 28, 30)
+        val lows = listOf(19, 21, 18, 16, 15, 17, 19)
+        val temp = org.json.JSONArray()
+        val code = org.json.JSONArray()
+        val rain = org.json.JSONArray()
+        for (d in 0 until 7) for (h in 0 until 24) {
+            val warm = kotlin.math.sin((h - 8) / 24.0 * 2 * Math.PI) / 2 + 0.5
+            temp.put(lows[d] + (highs[d] - lows[d]) * warm)
+            val wet = skies[d] >= 51 && h in 13..18
+            code.put(if (wet) skies[d] else if (h in 9..12) 2 else if (skies[d] == 3) 3 else if (h % 5 == 0) 2 else skies[d].takeIf { it < 3 } ?: 1)
+            rain.put(if (wet) 70 else 5)
+        }
+        val days = org.json.JSONArray()
+        for (d in 0 until 7) days.put(
+            org.json.JSONObject().put("date", today.plusDays(d.toLong()).toString()).put("code", skies[d]).put("high", highs[d]).put("low", lows[d]).put("rain", if (skies[d] >= 51) 70 else 5)
+                .put("rise", "${today.plusDays(d.toLong())}T05:12").put("set", "${today.plusDays(d.toLong())}T18:44"),
+        )
+        return org.json.JSONObject().put("state", "ok").put("at", java.time.Instant.ofEpochMilli(fetchedAt).atZone(zone).toOffsetDateTime().toString()).put("offset", zone.rules.getOffset(java.time.Instant.now()).totalSeconds)
+            .put("hours", org.json.JSONObject().put("from", "${today}T00:00").put("temp", temp).put("code", code).put("rain", rain)).put("days", days)
+    }
+
     /** Made-up numbers for the at-a-glance widgets' previews. */
     fun hub(): HubState {
         val eta = java.time.OffsetDateTime.now().plusMinutes(14).toString()
@@ -81,6 +122,7 @@ object Samples {
                        "streak": 4, "today": false, "url": "/study"}}
             """.trimIndent(),
         )
+        j.put("weather", weather())
         return HubState(j, now(), null, 1)
     }
 }

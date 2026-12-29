@@ -2,7 +2,7 @@
 
 One call for every widget that isn't Agenda, Tasks, Notes or Photo: the app
 panel's counts, Today, Meals & Macros, Rooms and Porch, P Maps, who's on
-their way, Health, Mail and Study. Built from what the Today page and the sidebar's
+their way, Health, Mail, Study and the weather at Home. Built from what the Today page and the sidebar's
 count badges already work out, so the numbers match what Promptly shows.
 
 Only the caller's own things, as everywhere: no other person's data beyond
@@ -24,7 +24,7 @@ from app.auth.models import User
 
 logger = logging.getLogger("promptly.widgets")
 
-SECTIONS = ("counts", "today", "macros", "social", "maps", "trips", "health", "mail", "study")
+SECTIONS = ("counts", "today", "macros", "social", "maps", "trips", "health", "mail", "study", "weather")
 #: Sections that come from the Today page's own sections.
 _FROM_TODAY = {"counts", "today", "macros", "social", "maps", "health", "mail"}
 HOME_WORK_CACHE_S = 600
@@ -335,8 +335,22 @@ async def study(db: AsyncSession, user: User) -> dict[str, Any] | None:
     }
 
 
+async def weather(db: AsyncSession, user: User, now: datetime) -> dict[str, Any] | None:
+    """The week's weather at the caller's own Home, or why there's none.
+    ``None`` when the provider doesn't answer: the phone keeps what it has."""
+    from app.today import weather as forecasts
+
+    if not await forecasts.enabled(db):
+        return {"state": "off"}
+    if await forecasts.home(db, user) is None:
+        return {"state": "no_home"}
+    data = await forecasts.forecast(db, user)
+    return forecasts.week(data, now) if data else None
+
+
 async def build(db: AsyncSession, user: User, want: list[str], now: datetime | None = None) -> dict[str, Any]:
-    from app.today import core, weather
+    from app.today import core
+    from app.today import weather as forecasts
 
     tz = core.zone_of(user)
     now = (now or datetime.now(timezone.utc)).astimezone(tz)
@@ -360,7 +374,7 @@ async def build(db: AsyncSession, user: User, want: list[str], now: datetime | N
 
     async def _today() -> dict[str, Any]:
         try:
-            line = await weather.line(db, user, now)
+            line = await forecasts.line(db, user, now)
         except Exception:  # noqa: BLE001
             line = None
         return today(sec, day, now, tz, line)
@@ -380,6 +394,7 @@ async def build(db: AsyncSession, user: User, want: list[str], now: datetime | N
     await part("health", lambda: health(db, user, sec, now.date()))
     await part("mail", lambda: mail(db, user, sec))
     await part("study", lambda: study(db, user))
+    await part("weather", lambda: weather(db, user, now))
     return out
 
 

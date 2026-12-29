@@ -160,7 +160,7 @@ private fun BarButton(icon: Int, label: String, action: Action, modifier: Glance
         modifier.size(36.dp).background(WColors.surface).cornerRadius(18.dp).clickable(action).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Image(ImageProvider(icon), contentDescription = null, modifier = GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(WColors.accent))
+        Image(ImageProvider(icon), contentDescription = null, modifier = GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(WColors.mark))
     }
 }
 
@@ -346,7 +346,7 @@ private fun NoteItemLine(note: NoteCard, it: NoteItemRow, fg: GlanceColor, muted
         CheckBox(
             checked = it.checked,
             onCheckedChange = tick,
-            colors = CheckboxDefaults.colors(checkedColor = WColors.accent, uncheckedColor = muted),
+            colors = CheckboxDefaults.colors(checkedColor = WColors.mark, uncheckedColor = muted),
             modifier = GlanceModifier.semantics { contentDescription = (if (it.checked) "Untick " else "Tick ") + it.text },
         )
         Text(
@@ -449,7 +449,7 @@ private fun Centered(title: String, hint: String, action: Action?) {
             GlanceModifier.fillMaxSize().then(if (action != null) GlanceModifier.clickable(action) else GlanceModifier),
             verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Image(ImageProvider(R.drawable.wg_list), contentDescription = null, modifier = GlanceModifier.size(26.dp), colorFilter = ColorFilter.tint(WColors.accent))
+            Image(ImageProvider(R.drawable.wg_list), contentDescription = null, modifier = GlanceModifier.size(26.dp), colorFilter = ColorFilter.tint(WColors.mark))
             Spacer(GlanceModifier.height(6.dp))
             Text(title, style = WText.style(14.sp, bold = true).copy(textAlign = TextAlign.Center), maxLines = 2)
             Spacer(GlanceModifier.height(2.dp))

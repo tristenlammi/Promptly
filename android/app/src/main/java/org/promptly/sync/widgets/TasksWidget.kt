@@ -124,7 +124,7 @@ fun TasksContent(state: WidgetState, cfg: TasksConfig, now: Long, clock: Clock, 
             ) {
                 Text(
                     (view.listName ?: "Today") + if (count > 0) " · $count" else "",
-                    style = WText.style(15.sp, WColors.accent, bold = true),
+                    style = WText.style(15.sp, WColors.text, bold = true),
                     maxLines = 1,
                 )
                 if (!small && view.overdue > 0) Text("${view.overdue} overdue", style = WText.style(12.sp, WColors.late), maxLines = 1)
@@ -194,7 +194,7 @@ private fun TaskLine(row: TaskRow, small: Boolean) {
                         TickTask.TITLE to row.title, TickTask.LIST to row.listId, TickTask.TIME to (row.time ?: ""),
                     ),
                 ),
-                colors = CheckboxDefaults.colors(checkedColor = WColors.accent, uncheckedColor = if (row.overdue) WColors.late else WColors.muted),
+                colors = CheckboxDefaults.colors(checkedColor = WColors.mark, uncheckedColor = if (row.overdue) WColors.late else WColors.muted),
                 modifier = GlanceModifier.semantics { contentDescription = (if (row.struck) "Undo: " else "Tick off ") + row.title },
             )
         }

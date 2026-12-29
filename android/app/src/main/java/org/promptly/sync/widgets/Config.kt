@@ -88,37 +88,37 @@ internal suspend fun save(ctx: Context, id: Int, change: (androidx.datastore.pre
 }
 
 @Composable
-internal fun Screen(title: String, onSave: () -> Unit, look: Int? = null, content: @Composable () -> Unit) {
+internal fun Screen(title: String, onSave: () -> Unit, look: Int? = null, own: String? = null, content: @Composable () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp)) {
             Text(title, style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(12.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 content()
-                if (look != null) BackgroundChoice(look)
+                if (look != null) BackgroundChoice(look, own)
             }
             Button(onClick = onSave, modifier = Modifier.fillMaxWidth()) { Text("Done") }
         }
     }
 }
 
-/** "Background: Solid / See-through" for widget [id], saved and shown as soon as it's picked. */
+/** "Background: Solid / See-through" for widget [id], saved and shown as soon as it's picked.
+ *  [own]: a background only this widget has (Weather's sky), its first choice until another is picked. */
 @Composable
-internal fun BackgroundChoice(id: Int) {
+internal fun BackgroundChoice(id: Int, own: String? = null) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    var glass by remember { mutableStateOf(false) }
-    LaunchedEffect(id) { glass = prefsOf(ctx, id)?.get(BACKGROUND) == "glass" }
-    fun pick(g: Boolean) {
-        glass = g
-        scope.launch {
-            save(ctx, id, { p -> p[BACKGROUND] = if (g) "glass" else "solid" }) { Widgets.redrawId(ctx, id) }
-        }
+    val first = if (own != null) "fill" else "solid"
+    var chosen by remember { mutableStateOf(first) }
+    LaunchedEffect(id) { chosen = prefsOf(ctx, id)?.get(BACKGROUND) ?: first }
+    fun pick(b: String) {
+        chosen = b
+        scope.launch { save(ctx, id, { p -> p[BACKGROUND] = b }) { Widgets.redrawId(ctx, id) } }
     }
-    Spacer(Modifier.height(8.dp))
-    Text("Background", style = MaterialTheme.typography.titleSmall)
-    Choice("Solid", !glass, { pick(false) })
-    Choice("See-through: your wallpaper shows behind it", glass, { pick(true) })
+    Section("Background")
+    if (own != null) Choice(own, chosen == "fill", { pick("fill") })
+    Choice("Solid", chosen == "solid" || (own == null && chosen != "glass"), { pick("solid") })
+    Choice("See-through: your wallpaper shows behind it", chosen == "glass", { pick("glass") })
 }
 
 @Composable

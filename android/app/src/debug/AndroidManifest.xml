@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug builds only. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <application>
         <!-- DM calls on the emulator: stands in for Chrome handing a call push's
              notification to Delegation (adb only: the DUMP permission). -->
@@ -16,5 +17,17 @@
             android:permission="android.permission.DUMP"
             android:taskAffinity="org.promptly.app.assistant.preview"
             android:theme="@style/Theme.Promptly.AssistantSheet" />
+        <!-- The home-screen widgets at any size with made-up data, to look at (adb only). -->
+        <activity
+            android:name=".widgets.WidgetGallery"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:permission="android.permission.DUMP"
+            android:taskAffinity="org.promptly.app.widgets.gallery"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <receiver
+            android:name=".widgets.WidgetSeed"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>

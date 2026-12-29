@@ -136,7 +136,7 @@ class TodayWidget : HubWidget() {
                     if (next != null) {
                         Spacer(GlanceModifier.height(4.dp))
                         Words("${next.text("time") ?: ""}  ${next.text("title") ?: "Event"}".trim(), bold = true)
-                        next.text("leave_by")?.let { Words("Leave by $it" + (next.num("minutes")?.let { m -> " · ${m.toInt()} min drive" } ?: ""), size = 12.sp, color = WColors.accent) }
+                        next.text("leave_by")?.let { Words("Leave by $it" + (next.num("minutes")?.let { m -> " · ${m.toInt()} min drive" } ?: ""), size = 12.sp, color = WColors.text) }
                     } else {
                         Words("Nothing else on today", size = 12.sp, color = WColors.muted)
                     }
@@ -312,7 +312,7 @@ class MapsWidget : HubWidget() {
                             .semantics { contentDescription = "Drive to ${p.text("name")}" },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Image(ImageProvider(R.drawable.wg_car), contentDescription = null, modifier = GlanceModifier.size(18.dp), colorFilter = androidx.glance.ColorFilter.tint(WColors.accent))
+                        Image(ImageProvider(R.drawable.wg_car), contentDescription = null, modifier = GlanceModifier.size(18.dp), colorFilter = androidx.glance.ColorFilter.tint(WColors.mark))
                         Spacer(GlanceModifier.width(8.dp))
                         Words(p.text("name") ?: "", bold = true, modifier = GlanceModifier.defaultWeight())
                         val mins = p.num("minutes")
@@ -332,7 +332,7 @@ class MapsWidget : HubWidget() {
                         Words(n.text("title") ?: "Next event", size = 12.sp, bold = true)
                         Words(
                             "Leave by ${n.text("leave_by_label") ?: "—"}" + (n.num("minutes")?.let { " · ${minutesLabel(it.toLong())}" } ?: ""),
-                            size = 12.sp, color = if (n.optBoolean("soon")) WColors.late else WColors.accent,
+                            size = 12.sp, color = if (n.optBoolean("soon")) WColors.late else WColors.text,
                         )
                     }
                 }
@@ -378,7 +378,7 @@ class OnTheWayWidget : HubWidget() {
                                     left <= 1 -> "Arriving now"
                                     else -> "${minutesLabel(left)} away · arrives ${runCatching { clock.time(java.time.OffsetDateTime.parse(t.text("eta")).toInstant().toEpochMilli()) }.getOrDefault("")}"
                                 },
-                                size = 12.sp, color = WColors.accent,
+                                size = 12.sp, color = WColors.text,
                             )
                         }
                     }
@@ -432,7 +432,7 @@ class HealthWidget : HubWidget() {
                         Spacer(GlanceModifier.height(4.dp))
                         Words(
                             "Next: ${w.text("name") ?: "Workout"}" + listOfNotNull(dayWord(w.text("date"), now), w.text("time")).joinToString(" ", prefix = " · "),
-                            size = 12.sp, color = WColors.accent,
+                            size = 12.sp, color = WColors.text,
                             modifier = GlanceModifier.clickable(openPage(ctx, Open.WORKOUT, w.text("url") ?: "/apps")),
                         )
                     }

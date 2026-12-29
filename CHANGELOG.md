@@ -22,6 +22,10 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- Android widget: Clock, with four faces: a dial with a second hand, Orbit (the hour and minute as two balls going round), big digits, and the time in up to six other places.
+- Android widget: Timers count down live, with pause, a minute more and stop. With none running, one tap starts a timer; you pick which lengths it offers.
+- Android widget: Alarms shows your next alarm large, with a switch, and the others under it.
+- Android widget: Weather at your Home, on the sky as it is outside: now, the next hours, when the rain comes, and the week. It works without signal and says when a forecast is old.
 - Talk: timers, alarms and the weather are answered at once, without the AI model. "Set a pasta timer for nine minutes", "wake me up at half past six", "will it rain tomorrow", "what's the weather this week". An alarm at a clear time is set straight away and said back with its day; one that could be morning or evening is still asked about. The weather is for your Home place in P Maps, with the hours or days on the phone's screen. Asked to check or cancel a timer, it says it can't, instead of making something up.
 - Android: the assistant has a new look, and there are two to pick from in Phone assistant (the cog on it opens that). The bar, which everyone starts with, is a small panel that floats over what you're doing and is only as tall as the answer; its line moves with your voice. The light goes dark all over, with words large enough to read from across the room and a warm light that rises as you talk.
 - Android: the assistant shows the real thing beside its answer: your day as a list, a timer counting down, and a message whole, with who it's for, above Send and Don't send.

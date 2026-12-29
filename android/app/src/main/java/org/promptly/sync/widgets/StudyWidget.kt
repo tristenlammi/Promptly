@@ -78,7 +78,7 @@ class StudyWidget : HubWidget() {
                         Spacer(GlanceModifier.height(4.dp))
                         Column(GlanceModifier.fillMaxWidth().clickable(openPage(ctx, Open.STUDY, s.text("next_url") ?: "/study"))) {
                             Words(subject, size = 12.sp, color = WColors.muted)
-                            s.text("next")?.let { Words("Next: $it", size = 12.sp, color = WColors.accent, max = if (tall) 2 else 1) }
+                            s.text("next")?.let { Words("Next: $it", size = 12.sp, color = WColors.text, max = if (tall) 2 else 1) }
                         }
                     }
                     if (tall) StudyWords.streak(s.intOr("streak"), s.optBoolean("today"))?.let {

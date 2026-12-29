@@ -146,7 +146,7 @@ fun AgendaContent(state: WidgetState, cfg: AgendaConfig, now: Long, clock: Clock
             Column(
                 GlanceModifier.defaultWeight().clickable(actionStartActivity(Open.page(ctx, Open.CALENDAR, "/calendar"))).semantics { contentDescription = "Open P Calendar" },
             ) {
-                Text(if (small) clock.day(today, today) else "Today", style = WText.style(15.sp, WColors.accent, bold = true), maxLines = 1)
+                Text(if (small) clock.day(today, today) else "Today", style = WText.style(15.sp, WColors.text, bold = true), maxLines = 1)
                 Muted(if (small) today.dayOfMonth.toString() + " " + today.month.getDisplayName(java.time.format.TextStyle.SHORT, clock.locale) else clock.longDay(today), size = 12.sp)
             }
             AddButton("New event", actionStartActivity(Open.page(ctx, Open.CALENDAR, "/calendar?new=1&date=$today")))
@@ -190,7 +190,7 @@ private fun AgendaLine(line: Line, cfg: AgendaConfig, small: Boolean) {
         is Line.Day -> Text(
             line.d.label,
             modifier = GlanceModifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
-            style = WText.style(12.sp, WColors.accent, bold = true),
+            style = WText.style(12.sp, WColors.text, bold = true),
             maxLines = 1,
         )
         is Line.Empty -> Muted(line.text, GlanceModifier.fillMaxWidth().padding(vertical = 4.dp))
@@ -219,7 +219,7 @@ private fun AgendaLine(line: Line, cfg: AgendaConfig, small: Boolean) {
                 Column(GlanceModifier.defaultWeight()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (!small) {
-                            Text(r.label, modifier = GlanceModifier.width(64.dp), style = WText.style(12.sp, if (r.happening) WColors.accent else WColors.muted, bold = r.happening), maxLines = 1)
+                            Text(r.label, modifier = GlanceModifier.width(64.dp), style = WText.style(12.sp, if (r.happening) WColors.text else WColors.muted, bold = r.happening), maxLines = 1)
                         }
                         Text(e.title, style = WText.style(13.sp, bold = r.happening), maxLines = 1)
                     }

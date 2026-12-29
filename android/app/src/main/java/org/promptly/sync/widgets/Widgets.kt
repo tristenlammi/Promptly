@@ -54,6 +54,11 @@ object Widgets {
         Kind(MailWidgetReceiver::class.java, { MailWidget() }, emptyList(), listOf("mail")),
         // Study: what's due today and the next lesson.
         Kind(StudyWidgetReceiver::class.java, { StudyWidget() }, emptyList(), listOf("study")),
+        // The phone's own timers and alarms (`sync.clock.Clock`): nothing from the server.
+        Kind(ClockWidgetReceiver::class.java, { ClockWidget() }, emptyList()),
+        Kind(TimersWidgetReceiver::class.java, { TimersWidget() }, emptyList()),
+        Kind(AlarmsWidgetReceiver::class.java, { AlarmsWidget() }, emptyList()),
+        Kind(WeatherWidgetReceiver::class.java, { WeatherWidget() }, emptyList(), listOf("weather")),
     )
 
     /** For work that outlives a widget action (the redraw after a tick's moment). */
@@ -87,6 +92,9 @@ object Widgets {
         runCatching { k.widget().update(ctx, gid) }
     }
 
+    /** Is this kind on the home screen? */
+    fun has(ctx: Context, receiver: Class<out GlanceAppWidgetReceiver>): Boolean = ALL.any { it.receiver == receiver && ids(ctx, it).isNotEmpty() }
+
     fun placed(ctx: Context): Boolean = ALL.any { ids(ctx, it).isNotEmpty() }
 
     /** The snapshot sections the widgets on the home screen need. */
@@ -116,10 +124,14 @@ object Widgets {
         if (prefs.getInt("previews_for", 0) == version) return
         scope.launch {
             val mgr = GlanceAppWidgetManager(app)
-            val ok = ALL.all { k ->
+            // Each kind by itself: one the phone refuses for now doesn't keep the others waiting.
+            val had = prefs.getStringSet("previews_done_$version", emptySet()).orEmpty()
+            val done = had + ALL.filter { it.receiver.name !in had }.filter { k ->
                 runCatching { mgr.setWidgetPreviews(k.receiver.kotlin) == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS }.getOrDefault(false)
-            }
-            if (ok) prefs.edit().putInt("previews_for", version).apply()
+            }.map { it.receiver.name }
+            prefs.edit().apply {
+                if (done.size >= ALL.size) putInt("previews_for", version).remove("previews_done_$version") else putStringSet("previews_done_$version", done)
+            }.apply()
         }
     }
 
@@ -194,6 +206,7 @@ object Widgets {
      *  keeps it anyway; this covers a cleared app). */
     fun upgrade(ctx: Context) {
         publishPreviews(ctx)
+        ClockWidgets.follow(ctx)
         if (placed(ctx)) {
             WidgetSync.periodic(ctx)
             val app = ctx.applicationContext
@@ -235,6 +248,10 @@ object Boundaries {
         return maxOf(best, now + MIN_GAP)
     }
 
+    /** The next full hour (everywhere's are on the quarter hour at least). */
+    fun nextHour(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
+        Instant.ofEpochMilli(now).atZone(zone).truncatedTo(java.time.temporal.ChronoUnit.HOURS).plusHours(1).toInstant().toEpochMilli()
+
     private fun intent(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
         ctx, 7301,
         Intent(ctx, WidgetEvents::class.java).setAction(WidgetEvents.ACTION_TICK),
@@ -248,6 +265,10 @@ object Boundaries {
         // … and when a Photo widget's next photo is due.
         val photo = PhotoWidget.nextAt(ctx)
         if (photo > 0) at = minOf(at, maxOf(photo, now + MIN_GAP))
+        // … an alarm's moment or a timer running out, and the hour turning on the Weather widget.
+        for (t in ClockWidgets.moments(ctx, now) + listOfNotNull(if (Widgets.has(ctx, WeatherWidgetReceiver::class.java)) nextHour(now) else null)) {
+            if (t > now) at = minOf(at, maxOf(t, now + MIN_GAP))
+        }
         // A plain set() may be put off by 20 minutes or more; a 10-minute window (the
         // shortest Android allows without the exact-alarm permission) keeps it close.
         ctx.getSystemService(AlarmManager::class.java)?.setWindow(AlarmManager.RTC, at, WINDOW, intent(ctx))

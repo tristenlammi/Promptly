@@ -37,4 +37,12 @@
     <string name="wg_study_description">What\'s due for review today, and your next lesson.</string>
     <string name="wg_mail_name">Mail</string>
     <string name="wg_mail_description">Unread mail and who it\'s from.</string>
+    <string name="wg_clock_name">Clock</string>
+    <string name="wg_clock_description">The time your way: a dial, two balls in orbit, big digits, or the time in other places.</string>
+    <string name="wg_timers_name">Timers</string>
+    <string name="wg_timers_description">Your timers counting down. Pause, add a minute or stop; one tap starts another.</string>
+    <string name="wg_alarms_name">Alarms</string>
+    <string name="wg_alarms_description">Your next alarm, and the others with their switches.</string>
+    <string name="wg_weather_name">Weather</string>
+    <string name="wg_weather_description">Now, the next hours and the week at your Home. Works with no signal.</string>
 </resources>
