@@ -26,6 +26,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Android widget: Timers count down live, with pause, a minute more and stop. With none running, one tap starts a timer; you pick which lengths it offers.
 - Android widget: Alarms shows your next alarm large, with a switch, and the others under it.
 - Android widget: Weather at your Home, on the sky as it is outside: now, the next hours, when the rain comes, and the week. It works without signal and says when a forecast is old.
+- Android: the phone's widget picker shows a picture of every Promptly widget, light and dark. Before, phones older than Android 15 only saw the logo.
 - Android widget: Habits shows today's as circles in their own colours. A tap ticks one, or adds one glass of water, also without signal; a second tap takes it back.
 - Android widget: Month shows the month with a dot in your events' colours, and what's coming up when there's room.
 - Android widget: Dinner says what's planned tonight and the days after, from P Recipes, with your grocery list one tap away.

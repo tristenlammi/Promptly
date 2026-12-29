@@ -42,9 +42,16 @@ class WidgetGallery : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setDecorFitsSystemWindows(false)
+        // --es pin Month: ask the launcher to put that one on the home screen, with its own dialog.
+        intent.getStringExtra("pin")?.let { kind ->
+            android.appwidget.AppWidgetManager.getInstance(this).requestPinAppWidget(android.content.ComponentName(this, "org.promptly.sync.widgets.${kind}WidgetReceiver"), null, null)
+            return finish()
+        }
         val d = resources.displayMetrics.density
         val root = FrameLayout(this)
         root.background = BitmapDrawable(resources, wallpaper(540, 1200, (resources.configuration.uiMode and 0x30) == 0x20))
+        // --es flat white|black: on one colour, for the pictures in the widget picker (widget_previews.py).
+        intent.getStringExtra("flat")?.let { root.setBackgroundColor(if (it == "white") android.graphics.Color.WHITE else android.graphics.Color.BLACK) }
         setContentView(root)
         window.insetsController?.hide(android.view.WindowInsets.Type.systemBars())
         val pad = 14f
@@ -118,6 +125,19 @@ class WidgetGallery : Activity() {
             "tasks" -> TasksContent(notesOr(state) { Samples.calendarAndTasks() }, TasksWidget.configOf(prefs), now, clock, w < TasksWidget.WIDE.width.value, size)
             "notes" -> NotesContent(notesOr(state) { Samples.notes() }, NotesWidget.configOf(prefs), now, clock, size)
             "note" -> OneNoteContent(notesOr(state) { Samples.notes() }, if (state == "empty") null else o["id"] ?: Samples.LIST_ID, "Shopping", now, clock, 0, size)
+            "photo" -> {
+                val d = resources.displayMetrics.density
+                val (pw, ph) = (w * d).roundToInt() to (h * d).roundToInt()
+                PhotoContent(
+                    when (state) {
+                        "empty" -> PhotoView.Pick
+                        "loading" -> PhotoView.Waiting("Summer")
+                        "gone" -> PhotoView.Gone("Summer")
+                        else -> PhotoView.Showing(PhotoRender.cut(PhotoRender.sample(pw, ph), PhotoShape.of(o["shape"]), pw, ph), "Biscuit", "", tapNext = false)
+                    },
+                    0,
+                )
+            }
             else -> Widgets.ALL.map { it.widget() }.filterIsInstance<HubWidget>().first { it::class.java.simpleName.removeSuffix("Widget").equals(kind, true) }.Body(hub, prefs, now)
         }
     }

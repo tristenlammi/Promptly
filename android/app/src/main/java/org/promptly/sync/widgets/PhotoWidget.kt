@@ -641,20 +641,7 @@ fun albumPath(id: String?): String =
     if (id.isNullOrBlank() || id.any { !(it.isLetterOrDigit() || it == '-') }) "/photos/albums" else "/photos/albums/$id"
 
 @Composable
-private fun PhotoMessage(title: String, hint: String, action: Action?) {
-    Frame {
-        Column(
-            GlanceModifier.fillMaxSize().then(if (action != null) GlanceModifier.clickable(action) else GlanceModifier),
-            verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Image(ImageProvider(R.drawable.wg_photo), contentDescription = null, modifier = GlanceModifier.size(26.dp), colorFilter = ColorFilter.tint(WColors.mark))
-            Spacer(GlanceModifier.height(6.dp))
-            Text(title, style = WText.style(14.sp, bold = true).copy(textAlign = TextAlign.Center), maxLines = 2)
-            Spacer(GlanceModifier.height(2.dp))
-            Text(hint, style = WText.style(12.sp, WColors.muted).copy(textAlign = TextAlign.Center), maxLines = 3)
-        }
-    }
-}
+private fun PhotoMessage(title: String, hint: String, action: Action?) = Frame { Note(R.drawable.wg_photo, title, hint, action) }
 
 @Composable
 fun PhotoContent(view: PhotoView, widgetId: Int) {

@@ -274,14 +274,18 @@ class MacrosWidget : HubWidget() {
         Frame {
             if (wide) {
                 Title("Macros", open, add)
-                val d = min(s.under, s.w * 0.42f).coerceAtMost(150f)
+                // The rings give way to the words beside them, down to a size that still reads.
+                val words = maxOf(kcalSaid.length, proteinSaid.length) * 14f * 0.53f * s.scale + 30f
+                val d = min(min(s.under, s.w * 0.42f), maxOf(s.w - words, 72f)).coerceAtMost(150f)
+                val room = s.w - d - 30f
+                fun short(of: String?) = of?.let { if (it.length * 12f * 0.52f * s.scale <= room) it else it.removeSuffix(" eaten").removeSuffix(" g") }
                 Row(GlanceModifier.defaultWeight().fillMaxWidth().clickable(open), verticalAlignment = Alignment.CenterVertically) {
                     rings(d)
                     Spacer(GlanceModifier.width(16.dp))
                     Column(GlanceModifier.defaultWeight()) {
-                        Stat(kcalSaid, of(kcal, kcalTarget, "eaten"), WColors.mark, s.under >= stat * 2 + 8f)
+                        Stat(kcalSaid, short(of(kcal, kcalTarget, "eaten")), WColors.mark, s.under >= stat * 2 + 8f)
                         Spacer(GlanceModifier.height(if (s.under >= stat * 2 + 30f) 12.dp else 4.dp))
-                        Stat(proteinSaid, of(protein, proteinTarget, "g eaten"), Draw.SECOND, s.under >= stat * 2 + 8f)
+                        Stat(proteinSaid, short(of(protein, proteinTarget, "g eaten")), Draw.SECOND, s.under >= stat * 2 + 8f)
                     }
                 }
             } else if (s.w < 100f) {

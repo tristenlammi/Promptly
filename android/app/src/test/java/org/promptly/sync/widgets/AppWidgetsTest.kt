@@ -63,6 +63,17 @@ class AppWidgetsTest {
     }
 
     @Test
+    fun one_ticked_just_now_stays_where_it_is() = runBlocking {
+        val sec = section()
+        WidgetStore.tapHabit(ctx, "f", "read", "2026-12-29", true, "Read", now)
+        assertEquals(listOf("read", "water"), HabitsLogic.first(HabitsLogic.rows(sec, WidgetStore.state.value.ops), sec, 2).map { it.id })
+        // Once it's saved, what's left to do has the room.
+        HabitsLogic.patch(sec, JSONObject("""{"id": "read", "day": "2026-12-29", "value": 1, "done": true}"""))
+        assertEquals(listOf("water", "run"), HabitsLogic.first(HabitsLogic.rows(sec, emptyList()), sec, 2).map { it.id })
+        assertEquals("all fit: your own order", listOf("read", "water", "run"), HabitsLogic.first(HabitsLogic.rows(sec, emptyList()), sec, 3).map { it.id })
+    }
+
+    @Test
     fun a_tap_for_another_day_changes_nothing_here() = runBlocking {
         WidgetStore.tapHabit(ctx, "f", "read", "2026-12-28", true, "Read", now)
         assertFalse(HabitsLogic.rows(section(), WidgetStore.state.value.ops).first { it.id == "read" }.done)

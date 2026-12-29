@@ -66,6 +66,9 @@ class ClockWidgetsTest {
             ClockTimer("rings", "", 60_000, now, ringing = true),
         )
         assertEquals(listOf("rings", "soon", "late", "paused"), ClockWords.order(t).map { it.id })
+        // Only the ones there's room for, and those stay in the order they were started.
+        val kept = ClockWords.steady(t, 2).map { it.id }
+        assertEquals(t.map { it.id }.filter { it == "rings" || it == "soon" }, kept)
         assertEquals(listOf(now + 90_000, now + 30_000), ClockWords.moments(ClockState(timers = t), now))
     }
 

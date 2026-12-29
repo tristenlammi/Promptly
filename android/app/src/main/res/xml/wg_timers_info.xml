@@ -12,5 +12,6 @@
     android:widgetCategory="home_screen"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewImage="@drawable/wg_preview_timers"
     android:configure="org.promptly.sync.widgets.TimersConfigActivity"
     android:widgetFeatures="reconfigurable|configuration_optional" />

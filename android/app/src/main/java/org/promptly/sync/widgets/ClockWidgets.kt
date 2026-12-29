@@ -371,9 +371,9 @@ class TimersWidget : ClockBase() {
                 val startMore = h >= row * timers.size + strip + 8f
                 val n = Fit.count(List(timers.size) { row }, h - if (startMore) strip + 8f else 0f, Fit.more(scale)).coerceAtLeast(1)
                 val room = h - (if (startMore) strip + 8f else 0f) - (if (timers.size > n) Fit.more(scale) else 0f)
-                val tall = (room / n).coerceIn(row, row * 1.35f)
+                val tall = (room / n).coerceIn(row, row * 1.6f)
                 Column(GlanceModifier.defaultWeight().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    for (t in timers.take(n)) TimerRow(t, w, tall, now, open)
+                    for (t in ClockWords.steady(state.timers, n)) TimerRow(t, w, tall, now, open)
                     if (timers.size > n) MoreLine("${timers.size - n} more", open)
                 }
                 if (startMore) Presets(presets, w, strip)
@@ -609,8 +609,8 @@ class AlarmsWidget : ClockBase() {
             val (time, half) = ClockWords.split(next?.let { (a, at) -> if (a.ringing) clock.time(java.time.LocalTime.of(a.hour, a.minute)) else clock.time(at) } ?: "No alarm set")
             // As tall as the hours can be, and still leave the list a row where there's room for one.
             val more = if (rest.size > 1) Fit.more(scale) else 0f
-            val list = rest.isNotEmpty() && h >= 20f * LINE + about + 4f + rowH + more && w >= 130f
-            val heroRoom = if (list) (h - rowH - more - 4f).coerceAtMost(h * 0.42f + about) else h
+            val list = rest.isNotEmpty() && h >= 20f * LINE + about + 9f + rowH + more && w >= 130f
+            val heroRoom = if (list) (h - rowH - more - 9f).coerceAtMost(h * 0.42f + about) else h
             val icon = !list && h >= 104f
             // The hours at 0.56 em a letter, "am" at half that size.
             val ems = time.length * 0.56f + if (half.isEmpty()) 0f else 0.15f + half.length * 0.33f
@@ -634,11 +634,11 @@ class AlarmsWidget : ClockBase() {
                 if (!icon) Spacer(GlanceModifier.defaultWeight())
                 return@Frame
             }
-            Spacer(GlanceModifier.height(4.dp))
-            val room = h - heroH - 4f
+            Spacer(GlanceModifier.height(9.dp))
+            val room = h - heroH - 9f
             val n = Fit.count(rest.map { rowH }, room, Fit.more(scale)).coerceAtLeast(1)
             // What's left over goes between the rows.
-            val tall = ((room - if (rest.size > n) Fit.more(scale) else 0f) / n).coerceIn(rowH, rowH * 1.25f)
+            val tall = ((room - if (rest.size > n) Fit.more(scale) else 0f) / n).coerceIn(rowH, rowH * 1.5f)
             for (r in rest.take(n)) {
                 Column(GlanceModifier.fillMaxWidth().height(tall.dp)) {
                     Divider()

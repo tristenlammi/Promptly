@@ -12,5 +12,6 @@
     android:widgetCategory="home_screen"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewImage="@drawable/wg_preview_clock"
     android:configure="org.promptly.sync.widgets.ClockConfigActivity"
     android:widgetFeatures="reconfigurable|configuration_optional" />

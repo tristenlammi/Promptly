@@ -51,4 +51,17 @@ class WidgetIdentityTest {
         val missing = infos.filter { !it.readText().contains("android:configure=") }.map { it.name }
         assertEquals(emptyList<String>(), missing)
     }
+
+    @Test
+    fun `every widget has a still picture for the picker, light and dark`() {
+        // Phones before Android 15 show these, and later ones until their own previews are drawn.
+        val res = moduleFile("src/main/res")
+        for (info in res.resolve("xml").listFiles()!!.filter { it.name.startsWith("wg_") && it.name.endsWith("_info.xml") }) {
+            val name = Regex("previewImage=\"@drawable/(\\w+)\"").find(info.readText())?.groupValues?.get(1)
+            for (folder in listOf("drawable-nodpi", "drawable-night-nodpi")) {
+                val file = res.resolve("$folder/$name.webp")
+                assertTrue("${info.name}: $folder (widget_previews.py makes them)", file.isFile && file.length() > 1_000)
+            }
+        }
+    }
 }

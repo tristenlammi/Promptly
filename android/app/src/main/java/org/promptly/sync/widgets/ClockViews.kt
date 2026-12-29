@@ -58,6 +58,10 @@ object ClockWords {
     fun order(timers: List<ClockTimer>): List<ClockTimer> =
         timers.sortedWith(compareBy({ if (it.ringing) 0 else if (it.paused) 2 else 1 }, { it.leftMs ?: it.endsAt }))
 
+    /** The [n] that matter most, in the order they were started: pausing one doesn't move
+     *  the buttons from under your finger. */
+    fun steady(timers: List<ClockTimer>, n: Int): List<ClockTimer> = order(timers).take(n).toSet().let { keep -> timers.filter { it in keep } }
+
     /** What a timer is called: its name, else how long it was for. */
     fun name(t: ClockTimer): String = t.label.ifBlank {
         val m = t.totalMs / 60_000

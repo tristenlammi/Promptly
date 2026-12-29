@@ -12,5 +12,6 @@
     android:widgetCategory="home_screen"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewImage="@drawable/wg_preview_social"
     android:configure="org.promptly.sync.widgets.LookConfigActivity"
     android:widgetFeatures="reconfigurable|configuration_optional" />

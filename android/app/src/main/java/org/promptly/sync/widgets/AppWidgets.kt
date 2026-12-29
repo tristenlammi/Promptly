@@ -92,6 +92,14 @@ object HabitsLogic {
         }
     }
 
+    /** The [n] there's room for: yours in your own order, what's still to do first when not all
+     *  fit. One ticked just now stays put, so the next tap hits what you aimed at. */
+    fun first(all: List<HabitRow>, section: JSONObject, n: Int): List<HabitRow> {
+        if (all.size <= n) return all
+        val before = rows(section, emptyList()).filter { it.done }.map { it.id }.toSet()
+        return all.sortedBy { it.id in before }.take(n)
+    }
+
     /** Is the section's day over? Then its ticks are yesterday's, and today's aren't here yet. */
     fun over(section: JSONObject, now: Long): Boolean =
         section.text("until")?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() <= now }.getOrNull() } ?: false
@@ -127,8 +135,6 @@ class HabitsWidget : HubWidget() {
         val all = HabitsLogic.rows(sec, state.ops)
         if (all.isEmpty()) return Frame { Note(R.drawable.wg_habit, "Nothing today", "No habits are due.", open) }
         val done = all.count { it.done }
-        // What's still to do comes first; the order is otherwise yours.
-        val rows = all.sortedBy { it.done }
         val left = all.size - done
         val ring: @Composable (Float) -> Unit = { d ->
             Image(ImageProvider(Draw.ring(done / all.size.toDouble(), (d * 3).toInt().coerceIn(72, 240))), contentDescription = null, modifier = GlanceModifier.size(d.dp))
@@ -138,10 +144,10 @@ class HabitsWidget : HubWidget() {
         if (s.strip) {
             // One row: as many circles as there's room for.
             val d = min(s.h, 46f)
-            val n = min(rows.size, (s.w / (d + 12f)).toInt().coerceIn(1, 9))
+            val n = min(all.size, (s.w / (d + 12f)).toInt().coerceIn(1, 9))
             return Frame {
                 Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    for (r in rows.take(n)) Box(GlanceModifier.defaultWeight(), contentAlignment = Alignment.Center) { HabitCircle(r, d, file, day, open) }
+                    for (r in HabitsLogic.first(all, sec, n)) Box(GlanceModifier.defaultWeight(), contentAlignment = Alignment.Center) { HabitCircle(r, d, file, day, open) }
                 }
             }
         }
@@ -149,12 +155,12 @@ class HabitsWidget : HubWidget() {
         val label = s.line(11f) + 4f
         val room = s.under - footerRoom(hub, now, s)
         // Everyone's circles as large as they go, names under them when there's room.
-        val (cols, lines, d, named) = PeopleWidget.grid(rows.size, s.w, room, label)
+        val (cols, lines, d, named) = PeopleWidget.grid(all.size, s.w, room, label)
         val notice = state.notices.lastOrNull { it.area == "habits" }
         Frame {
             Title("Habits", open) { Muted(if (s.w < 100f) "$done/${all.size}" else if (left == 0) "All done" else "$done of ${all.size}", size = 13.sp, max = 1) }
             Column(GlanceModifier.defaultWeight().fillMaxWidth()) {
-                for (row in rows.take(cols * lines).chunked(cols)) {
+                for (row in HabitsLogic.first(all, sec, cols * lines).chunked(cols)) {
                     Row(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
                         for (r in row) Column(GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                             HabitCircle(r, d, file, day, open)
@@ -268,7 +274,7 @@ class MonthWidget : HubWidget() {
             }
         }
         // The list beside the month, when the month keeps room to breathe.
-        val beside = s.w >= 330f && next.isNotEmpty()
+        val beside = s.w >= 330f && s.w > s.h * 1.3f && next.isNotEmpty()
         val gridW = if (beside) min(s.w * 0.56f, s.h * 1.25f).coerceAtLeast(196f) else s.w
         val head = s.title + s.line(11f)
         val cell = ((s.h - head) / weeks.size)
