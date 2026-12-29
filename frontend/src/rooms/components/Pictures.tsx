@@ -78,7 +78,7 @@ function Grid({ tiles, onOpen, busy }: { tiles: Tile[]; onOpen?: (key: string) =
           </>
         );
         return onOpen ? (
-          <button key={t.key} type="button" onClick={() => onOpen(t.key)} aria-label={t.label}>
+          <button key={t.key} type="button" data-photo={t.key} onClick={() => onOpen(t.key)} aria-label={t.label}>
             {inner}
           </button>
         ) : (

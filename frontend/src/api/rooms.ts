@@ -424,6 +424,13 @@ export interface LiveWhere {
   to_go_m?: number;
 }
 
+export interface MyLive {
+  message_id: string;
+  room_id: string;
+  until: string;
+  to: string | null;
+}
+
 /** A photo, video or file of a chat, with the message it came in. */
 export interface MediaItem extends Attachment {
   message_id: string;
@@ -698,6 +705,11 @@ export const roomsApi = {
     const { data } = await apiClient.get<LiveWhere>(`/rooms/messages/${messageId}/live`);
     return data;
   },
+  /** Where you're sharing where you are, right now. */
+  async myLive(): Promise<MyLive[]> {
+    const { data } = await apiClient.get<MyLive[]>("/rooms/live");
+    return data;
+  },
   async stopLive(messageId: string): Promise<Message> {
     const { data } = await apiClient.post<Message>(`/rooms/messages/${messageId}/live/stop`);
     return data;
@@ -829,6 +841,11 @@ export const roomsApi = {
   },
   async unsaveGif(id: string): Promise<void> {
     await apiClient.delete(`/rooms/saved-gifs/${id}`);
+  },
+  /** A copy of one of your own Photos, as it looks there, ready to send. */
+  async attachPhoto(roomId: string, fileId: string): Promise<Attachment> {
+    const { data } = await apiClient.post<Attachment>(`/rooms/rooms/${roomId}/attachments/photo/${fileId}`);
+    return data;
   },
   /** One of your saved GIFs as an attachment in this room, ready to send. */
   async attachSaved(roomId: string, savedId: string): Promise<Attachment> {
