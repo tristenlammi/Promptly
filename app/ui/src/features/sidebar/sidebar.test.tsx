@@ -1,3 +1,4 @@
+import { useAddingStore } from "./adding";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +23,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   closeNewThread();
+  useAddingStore.setState({ open: false });
   env.stop();
   delete (window as unknown as { __PP_SHELL__?: unknown }).__PP_SHELL__;
   window.location.hash = "";

@@ -45,12 +45,10 @@ export function Select<V extends string = string>({
         id={id}
         aria-label={aria["aria-label"]}
         className={cn(
-          "inline-flex min-w-0 items-center justify-between gap-1.5 rounded-md text-left focus-ring",
+          "inline-flex min-w-0 items-center justify-between gap-1.5 text-left transition-colors focus-ring",
           "disabled:opacity-50 data-[placeholder]:text-fg-subtle",
-          size === "sm" ? "h-6 px-2 text-xs" : "h-7 px-2 text-sm",
-          variant === "field"
-            ? "border border-border bg-surface text-fg shadow-xs hover:border-border-strong"
-            : "text-fg-muted hover:bg-hover hover:text-fg",
+          size === "sm" ? "h-small rounded-row px-2.5 text-xs" : "h-control rounded-btn px-3 text-base",
+          variant === "field" ? "bg-well text-fg hover:bg-active data-[state=open]:bg-active" : "text-fg-muted hover:bg-hover hover:text-fg",
           className,
         )}
       >
@@ -67,7 +65,7 @@ export function Select<V extends string = string>({
           sideOffset={4}
           className={cn(
             "z-50 max-h-[var(--radix-select-content-available-height)] min-w-[var(--radix-select-trigger-width)]",
-            "overflow-hidden rounded-lg border border-border bg-overlay p-1 shadow-lg animate-pop-in",
+            "ui-pop overflow-hidden p-1 animate-pop-in",
           )}
         >
           <RS.Viewport>
@@ -77,15 +75,15 @@ export function Select<V extends string = string>({
                 value={o.value}
                 disabled={o.disabled}
                 className={cn(
-                  "relative flex cursor-default select-none flex-col rounded-sm py-1 pl-6 pr-2 text-sm text-fg outline-none",
+                  "relative flex cursor-default select-none flex-col rounded-btn py-1.5 pl-8 pr-3 text-base leading-5 text-fg outline-none",
                   "data-[highlighted]:bg-hover data-[disabled]:opacity-50",
                 )}
               >
-                <RS.ItemIndicator className="absolute left-1.5 top-1.5 text-accent-text">
-                  <Check className="size-3.5" />
+                <RS.ItemIndicator className="absolute left-2.5 top-2 text-accent-text">
+                  <Check className="size-4" />
                 </RS.ItemIndicator>
                 <RS.ItemText>{o.label}</RS.ItemText>
-                {o.description ? <span className="text-xs text-fg-subtle">{o.description}</span> : null}
+                {o.description ? <span className="text-xs text-fg-muted">{o.description}</span> : null}
               </RS.Item>
             ))}
           </RS.Viewport>

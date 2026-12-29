@@ -7,7 +7,7 @@ import { OPEN_FILE_COMMAND, Palette } from "./Palette";
 import { closePalette, focusReturnTarget, openPalette, togglePalette, usePaletteState } from "./openState";
 
 /*
- * The command palette: always mounted, opens on the registry's `palette.open` action (so on
+ * The box to find or ask in, and to run a command from: always mounted, opens on the registry's `palette.open` action (so on
  * whatever chord the person has given it). See ./Palette.tsx for the list and ./build.ts for
  * what it shows and in what order.
  */
@@ -39,6 +39,7 @@ export function CommandPalette() {
   const open = usePaletteState((s) => s.open);
   const initial = usePaletteState((s) => s.initial);
   const nonce = usePaletteState((s) => s.nonce);
+  const from = usePaletteState((s) => s.from);
   useShortcut(APP_ACTIONS.palette, () => togglePalette());
   useRegisterCommands(OWN_COMMANDS, []);
   const commands = useCommands();
@@ -50,23 +51,25 @@ export function CommandPalette() {
   return (
     <RD.Root open={open} onOpenChange={(o) => (o ? openPalette() : closePalette())}>
       <RD.Portal>
-        <RD.Overlay className="fixed inset-0 z-40 bg-backdrop animate-fade-in" />
+        <RD.Overlay data-veil="" className="fixed inset-0 z-40 animate-fade-in" />
         <RD.Content
           aria-label="Command palette"
           data-command-palette=""
+          data-from={from}
           onCloseAutoFocus={(e) => {
             // Give focus back to where it was, unless what was chosen moved it somewhere.
             e.preventDefault();
             const now = document.activeElement;
             if (!now || now === document.body) focusReturnTarget()?.focus();
           }}
-          className="fixed left-1/2 top-[14vh] z-50 w-[min(640px,calc(100vw-32px))] -translate-x-1/2 overflow-hidden rounded-xl border border-border bg-overlay shadow-lg animate-pop-in"
+          className="rise"
         >
           <RD.Title className="sr-only">Command palette</RD.Title>
           <RD.Description className="sr-only">
             Type to search. Start with greater-than for commands, at for threads, hash for projects, slash for files, question mark for keyboard shortcuts.
           </RD.Description>
-          {open ? <Palette key={nonce} initial={initial} /> : null}
+          {/* There until it has gone down again; each time it opens it starts clean. */}
+          <Palette key={nonce} initial={initial} />
         </RD.Content>
       </RD.Portal>
     </RD.Root>

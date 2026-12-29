@@ -184,7 +184,7 @@ export function McpSection() {
           description="Add one to give the agent a new set of tools."
         />
       ) : servers ? (
-        <ul className="divide-y divide-border-subtle rounded-lg border border-border" aria-label="MCP servers">
+        <ul className="divide-y divide-border-subtle rounded-card border border-border bg-surface" aria-label="MCP servers">
           {servers.map((s) => {
             const st = STATUS[s.status];
             const note = ORIGIN_NOTE[s.origin];
@@ -193,7 +193,7 @@ export function McpSection() {
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="truncate text-sm font-medium text-fg">{s.name}</span>
-                    {s.transport ? <span className="shrink-0 text-2xs uppercase tracking-wide text-fg-subtle">{s.transport}</span> : null}
+                    {s.transport ? <span className="shrink-0 text-2xs text-fg-muted">{s.transport}</span> : null}
                     {note ? <span className="shrink-0 text-xs text-fg-subtle">{note}</span> : null}
                   </div>
                   {s.target ? (
@@ -292,7 +292,7 @@ function AddServer({
   };
 
   return (
-    <form onSubmit={submit} aria-label="Add a server" className="mb-4 rounded-lg border border-border bg-surface p-3">
+    <form onSubmit={submit} aria-label="Add a server" className="mb-4 rounded-card border border-border bg-surface p-4">
       <h2 className="mb-2 text-sm font-medium text-fg">Add a server to {providerName}</h2>
       <div className="flex flex-wrap gap-3">
         <label className="block min-w-40 flex-1 text-xs text-fg-muted">

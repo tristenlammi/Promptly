@@ -1,4 +1,4 @@
-import { ArrowLeft, CalendarClock, FileDiff, FolderTree, GitBranch, Globe, Inbox, LayoutList, MessagesSquare, Monitor, PanelLeft, PanelRight, Search, SquareTerminal, Users } from "lucide-react";
+import { ArrowLeft, CalendarClock, FileDiff, FolderTree, GitBranch, Globe, Inbox, LayoutList, MessagesSquare, Minimize2, Monitor, PanelLeft, PanelRight, Search, SquareTerminal, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { IconButton, Kbd } from "@/components/ui";
 import { APP_ACTIONS, runAction, useChord } from "@/lib/keys";
@@ -16,7 +16,7 @@ import { UsageChip } from "@/features/usage";
 import { useWantsYou } from "@/features/overview/OverviewPanel";
 import { useCurrentProjectId, useCurrentThreadId, useCurrentWorkspace } from "./context";
 import { PHONE_WIDTH, showRightTab, toggleSidebar, toggleTerminal, useLayout, useWindowWidth, type RightTab } from "./layout";
-import { href } from "./router";
+import { href, navigate } from "./router";
 
 const TABS: { tab: RightTab; label: string; icon: ReactNode; action: string }[] = [
   { tab: "overview", label: "Overview", icon: <LayoutList />, action: APP_ACTIONS.showOverview },
@@ -39,7 +39,7 @@ function openPalette() {
  * The thin bar over the thread: where you are, the branch, and the panel toggles. The desktop shell
  * uses the system's own title bar, so nothing here is set aside for window buttons.
  */
-export function TopBar() {
+export function TopBar({ framed = false }: { /** On a sheet, with the start page behind it. */ framed?: boolean }) {
   const layout = useLayout();
   const threadId = useCurrentThreadId();
   const projectId = useCurrentProjectId();
@@ -69,12 +69,17 @@ export function TopBar() {
 
   return (
     <header
-      className="@container flex h-[var(--topbar-height)] shrink-0 items-center gap-1 border-b border-border bg-canvas pl-2 pr-2"
+      className="@container flex h-[var(--topbar-height)] shrink-0 items-center gap-1 border-b border-border-subtle bg-canvas px-2"
     >
       {/* The sidebar has its own button to hide it. */}
       {phone && isBare() ? (
         <IconButton className="no-drag" label="Back to your projects" icon={<ArrowLeft />} onClick={() => tell({ pp: "back" })} />
-      ) : layout.sidebarOpen && !phone ? null : <IconButton className="no-drag" label="Show sidebar" shortcut={APP_ACTIONS.toggleSidebar} icon={<PanelLeft />} onClick={toggleSidebar} />}
+      ) : layout.sidebarOpen && !phone ? null : (
+        <>
+          {framed ? <IconButton className="no-drag" label="Back to Start" icon={<Minimize2 />} onClick={() => navigate({ name: "home" })} /> : null}
+          <IconButton className="no-drag" label="Show sidebar" shortcut={APP_ACTIONS.toggleSidebar} icon={<PanelLeft />} onClick={toggleSidebar} />
+        </>
+      )}
       <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 px-1 text-base">
         {project ? <ProjectTile project={project} size="sm" /> : null}
         {project && phone && on ? (
@@ -113,7 +118,7 @@ export function TopBar() {
           </span>
         ) : null}
         {on && !phone ? (
-          <span title={`This project is on ${on}, and is worked on there`} className="no-drag flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-2.5 text-xs font-medium text-accent-text">
+          <span title={`This project is on ${on}, and is worked on there`} className="no-drag flex h-6 shrink-0 items-center gap-1.5 rounded-row bg-accent-soft px-2.5 text-xs font-medium text-accent-text">
             <Monitor aria-hidden className="size-3.5" />
             <span className="hidden max-w-40 truncate @2xl:inline">{on}</span>
           </span>
@@ -124,14 +129,14 @@ export function TopBar() {
         type="button"
         onClick={openPalette}
         className={cn(
-          "no-drag hidden h-7 w-52 items-center gap-2 rounded-lg border border-border bg-hover px-2.5 text-xs text-fg-subtle",
-          "hover:border-border-strong hover:text-fg-muted focus-ring",
+          "no-drag hidden h-small w-48 items-center gap-2 rounded-btn bg-well px-2.5 text-sm text-fg-muted",
+          "transition-colors hover:bg-active hover:text-fg focus-ring",
           // The computer's name takes its room while there is little.
           on ? "@4xl:flex" : "@3xl:flex",
         )}
       >
         <Search className="size-3.5" />
-        <span className="flex-1 truncate whitespace-nowrap text-left">Search or run a command</span>
+        <span className="flex-1 truncate whitespace-nowrap text-left">Find or ask</span>
         {paletteChord ? <Kbd chord={paletteChord} /> : null}
       </button>
       <div className="no-drag ml-1 flex items-center gap-0.5">
@@ -155,7 +160,7 @@ export function TopBar() {
               <span
                 aria-hidden
                 {...(t.tab === "issues" ? { "data-fixes-ready": true } : t.tab === "jobs" ? { "data-jobs-ready": true } : { "data-wants-you": true })}
-                className="pointer-events-none absolute -right-0.5 -top-0.5 flex h-3 min-w-3 items-center justify-center rounded-full bg-accent px-0.5 text-[9px] font-semibold leading-none tabular-nums text-on-accent"
+                className="ui-count pointer-events-none absolute -right-0.5 -top-0.5 h-4! min-w-4! px-1! text-[10px]! leading-4!"
               >
                 {count > 9 ? "9+" : count}
               </span>

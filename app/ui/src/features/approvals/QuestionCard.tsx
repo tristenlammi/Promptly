@@ -153,7 +153,7 @@ function OpenQuestion({ item }: { item: Item }) {
               onFocusCapture={() => setCurrent(qi)}
               onClick={() => setCurrent(qi)}
             >
-              {q.header ? <div className="text-2xs font-medium uppercase tracking-wide text-fg-subtle">{q.header}</div> : null}
+              {q.header ? <div className="text-2xs font-semibold text-fg-muted">{q.header}</div> : null}
               <legend className="p-0 text-sm font-medium [overflow-wrap:anywhere]">{q.text}</legend>
               {q.options.length === 0 ? (
                 <Input

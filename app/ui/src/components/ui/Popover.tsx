@@ -37,8 +37,8 @@ export function Popover({
           collisionPadding={8}
           onOpenAutoFocus={noAutoFocus ? (e) => e.preventDefault() : undefined}
           className={cn(
-            "z-50 max-h-[var(--radix-popover-content-available-height)] overflow-auto rounded-lg border border-border",
-            "bg-overlay p-2 text-sm text-fg shadow-lg animate-pop-in focus-visible:outline-none",
+            "z-50 max-h-[var(--radix-popover-content-available-height)] overflow-auto",
+            "ui-pop p-2 text-sm animate-pop-in",
             className,
           )}
         >

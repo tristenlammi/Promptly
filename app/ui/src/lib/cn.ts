@@ -5,6 +5,7 @@ import { extendTailwindMerge } from "tailwind-merge";
 // the same group (both start with `text-`).
 const twMerge = extendTailwindMerge({
   extend: {
+    theme: { spacing: ["control", "small", "row", "row2", "head"], radius: ["row", "btn", "box", "card", "dlg", "tile"] },
     classGroups: {
       "font-size": [{ text: ["2xs", "xs", "sm", "base", "md", "lg", "xl", "2xl"] }],
     },

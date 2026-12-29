@@ -21,7 +21,7 @@ export function ProjectTile({ project, size = "md", there = null }: { project: P
   const icon = useProjectIcon(project, there);
   // A file that is no picture the page can draw.
   const [broken, setBroken] = useState<string | null>(null);
-  const shape = size === "md" ? "size-8 rounded-lg text-md" : "size-5 rounded-md text-xs";
+  const shape = size === "md" ? "size-8 rounded-[9px] text-md" : "size-5 rounded-[6px] text-xs";
   if (icon && icon !== broken)
     return (
       // On a light plate in either theme: icons are drawn for a page or a home screen.

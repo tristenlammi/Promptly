@@ -24,7 +24,7 @@ export interface TabsProps<V extends string = string> {
   "aria-label"?: string;
 }
 
-/** A row of tabs with an underline, and their panels. Arrow keys move between tabs. */
+/** A row of tabs, the open one grey, and their panels. Arrow keys move between tabs. */
 export function Tabs<V extends string = string>({
   value,
   onChange,
@@ -42,7 +42,7 @@ export function Tabs<V extends string = string>({
   }, [value]);
   return (
     <RT.Root value={value} onValueChange={(v) => onChange(v as V)} className={cn("flex min-h-0 flex-col", className)}>
-      <div className={cn("flex h-9 shrink-0 items-center gap-1 border-b border-border px-2", listClassName)}>
+      <div className={cn("flex h-11 shrink-0 items-center gap-1 px-2", listClassName)}>
         <RT.List ref={list} aria-label={aria["aria-label"]} className="flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
           {tabs.map((t) => (
             <RT.Trigger
@@ -50,11 +50,9 @@ export function Tabs<V extends string = string>({
               value={t.value}
               disabled={t.disabled}
               className={cn(
-                "relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm text-fg-muted",
+                "relative inline-flex h-small shrink-0 items-center gap-1.5 rounded-row px-2.5 text-sm font-medium text-fg-muted",
                 "transition-colors hover:bg-hover hover:text-fg focus-ring disabled:opacity-40",
-                "data-[state=active]:text-fg",
-                "after:absolute after:inset-x-2 after:-bottom-[3px] after:h-0.5 after:rounded-full after:bg-transparent",
-                "data-[state=active]:after:bg-accent [&_svg]:size-3.5",
+                "data-[state=active]:bg-active data-[state=active]:text-fg [&_svg]:size-4",
               )}
             >
               {t.icon}

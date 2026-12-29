@@ -26,10 +26,10 @@ screen), `?mock` (use the mock even in `npm run dev`). In mock mode settings per
 | `src/lib/commands/` | Command registry the palette reads. | foundation |
 | `src/lib/format.ts`, `cn.ts`, `openExternal.ts`, `mergePatch.ts` | Small helpers. | foundation |
 | `src/stores/` | zustand stores for engine state, and their hooks. | foundation |
-| `src/styles/` | Tokens (`tokens.css`) and their Tailwind mapping (`index.css`). | foundation |
+| `src/styles/` | Tokens (`tokens.css`, written by `design/generate.mjs`), their Tailwind mapping (`index.css`), the shared parts (`parts.css`) and the frame (`frame.css`). | foundation |
 | `src/components/ui/` | Shared components. Import from `@/components/ui`. | foundation |
 | `src/components/providers/` | Agent (provider) pieces several places show: setup help, "Check again", the "no agent is ready" callout. Import from `@/components/providers`. | shared |
-| `src/app/` | The frame: routing, layout, top bar, banner, theme, built-in commands. | foundation |
+| `src/app/` | The frame: routing, the page as a sheet and the dock under it (`Frame`, `Dock`, `dockPrefs`, `grow`), layout, top bar, banner, theme, built-in commands. | foundation |
 | `src/features/<name>/` | One feature each. **Yours only.** | feature agent |
 
 A component the foundation lacks: build it inside your feature folder; if others would need it,
@@ -43,7 +43,8 @@ files as you like); keep the export and its props exactly.
 
 | Folder | Export | Props | Mounted |
 |---|---|---|---|
-| `sidebar` | `Sidebar` | none | left panel |
+| `start` | `StartPage` | none | centre on `#/` when there is a project, at the computer |
+| `sidebar` | `Sidebar` | `framed` | the list inside the page of a project or chat |
 | `timeline` | `Timeline` | `threadId: string` | centre, above the composer |
 | `composer` | `Composer` | `threadId: string` | centre, bottom |
 | `approvals` | `ApprovalCard`, `QuestionCard`, `PlanCard` | `item: Item` | by the timeline, for items of kind `approval`, `question`, `plan` |
@@ -106,10 +107,13 @@ added. Timeline events are applied in batches once per animation frame. Pure mer
 
 ## Design system
 
-Tokens are CSS variables in `src/styles/tokens.css` (light and dark), exposed as Tailwind
+Tokens are CSS variables in `src/styles/tokens.css` (light and dark; from `design/tokens.json`), exposed as Tailwind
 utilities. Tailwind's own palette is switched off: only tokens exist. The look follows Promptly,
-the web app: warm paper and brown surfaces, terracotta, pill buttons, DM Sans.
+the web app: warm paper and brown surfaces, terracotta only for fills and small marks, buttons with soft corners, grey outlines, DM Sans.
+A `@property` counts for the whole window: never give it a token's name.
 
+- The ground behind the page and its dock: `bg-ground`; plain buttons and fields: `bg-well`. Measures by name:
+  `rounded-row|btn|box|card|dlg|tile`, `h-control|small|row|row2|head`.
 - Surfaces: `bg-canvas` (thread), `bg-sidebar` (side areas), `bg-surface` (cards), `bg-subtle`
   (insets, code), `bg-muted`, `bg-overlay` (menus, dialogs), `bg-hover`, `bg-active`, `bg-backdrop`.
 - Text: `text-fg`, `text-fg-muted`, `text-fg-subtle`, `text-fg-disabled`.

@@ -1,4 +1,4 @@
-import { CornerDownLeft, File, Folder, Keyboard, MessageSquare, Plus, Zap } from "lucide-react";
+import { CornerDownLeft, Sparkles, File, Folder, Keyboard, MessageSquare, Plus, Zap } from "lucide-react";
 import type { ReactNode } from "react";
 import { Kbd, StatusDot, type Tone } from "@/components/ui";
 import { shortAgo } from "@/lib/format";
@@ -32,13 +32,15 @@ export function rowLabel(row: Row): string {
       return row.title;
     case "answer":
       return row.text;
+    case "ask":
+      return `Ask “${row.text}” in a new thread`;
   }
 }
 
 function Line({ icon, title, hint, end }: { icon: ReactNode; title: ReactNode; hint?: ReactNode; end?: ReactNode }) {
   return (
     <>
-      <span className="flex size-4 shrink-0 items-center justify-center text-fg-subtle [&_svg]:size-4">{icon}</span>
+      <span className="flex size-5 shrink-0 items-center justify-center text-fg-muted [&_svg]:size-[17px]">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{title}</span>
       {hint ? <span className="max-w-[40%] shrink-0 truncate text-xs text-fg-subtle">{hint}</span> : null}
       {end}
@@ -97,6 +99,8 @@ export function RowContent({ row, heading }: { row: Row; heading: string }) {
       );
     case "link":
       return <Line icon={<Keyboard />} title={row.title} />;
+    case "ask":
+      return <Line icon={<Sparkles />} title={`Ask “${row.text}”`} hint="In a new thread" />;
     case "answer":
       return <Line icon={<CornerDownLeft />} title={row.text} hint="Enter to run" />;
   }

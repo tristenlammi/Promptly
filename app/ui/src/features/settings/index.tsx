@@ -121,10 +121,10 @@ export function SettingsPage({ section }: { section: string }) {
   const current = sections.find((s) => s.id === id) ?? sections[0]!;
   return (
     <div className="flex h-full min-h-0">
-      <nav aria-label="Settings sections" className="w-56 shrink-0 overflow-y-auto border-r border-border bg-sidebar p-3">
+      <nav aria-label="Settings sections" className="w-60 shrink-0 overflow-y-auto py-5 pl-4 pr-2">
         {groups.map((g, i) => (
           <section key={g.name} aria-label={g.name}>
-            <h2 className={cn("flex items-center gap-2 px-2 pb-1.5 pt-1 text-sm font-semibold text-fg", i > 0 && "mt-5")}>
+            <h2 className={cn("flex items-center gap-2 px-2.5 pb-1.5 pt-1 text-sm font-semibold text-fg", i > 0 && "mt-5")}>
               {g.icon}
               {g.name}
             </h2>
@@ -135,8 +135,8 @@ export function SettingsPage({ section }: { section: string }) {
                     href={href({ name: "settings", section: s.id })}
                     aria-current={s.id === current.id ? "page" : undefined}
                     className={cn(
-                      "flex h-8 items-center gap-2 rounded-md px-2 text-sm text-fg-muted transition-colors hover:bg-hover hover:text-fg focus-ring [&_svg]:size-4",
-                      s.id === current.id && "bg-active text-fg",
+                      "flex h-control items-center gap-2.5 rounded-btn px-2.5 text-sm text-fg-muted transition-colors hover:bg-hover hover:text-fg focus-ring [&_svg]:size-4",
+                      s.id === current.id && "bg-active font-medium text-fg",
                     )}
                   >
                     {s.icon}
@@ -149,7 +149,7 @@ export function SettingsPage({ section }: { section: string }) {
         ))}
       </nav>
       <div className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-2xl px-6 py-6">{current.render()}</div>
+        <div className="mx-auto max-w-2xl px-6 py-7">{current.render()}</div>
       </div>
     </div>
   );

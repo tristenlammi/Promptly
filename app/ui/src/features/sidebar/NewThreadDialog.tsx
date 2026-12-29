@@ -21,21 +21,23 @@ interface NewThreadStore {
   projectId: string | null;
   /** The project the person already said "Create anyway" for, though it has a Main chat. */
   confirmedFor: string | null;
+  /** The message it begins with. */
+  text: string;
 }
-const useNewThreadStore = create<NewThreadStore>(() => ({ open: false, projectId: null, confirmedFor: null }));
+const useNewThreadStore = create<NewThreadStore>(() => ({ open: false, projectId: null, confirmedFor: null, text: "" }));
 
 /**
  * Opens the New thread dialog, on `projectId` or else the project in view. A project that
  * already has a Main chat asks first whether a second chat is really wanted.
  */
-export function openNewThread(projectId?: string | null): void {
+export function openNewThread(projectId?: string | null, text = ""): void {
   const target = projectId ?? currentProjectForNewThread();
   if (!target || secondChatNeedsNoAsking(target)) {
-    useNewThreadStore.setState({ open: true, projectId: target, confirmedFor: null });
+    useNewThreadStore.setState({ open: true, projectId: target, confirmedFor: null, text });
     return;
   }
   void confirmSecondChat(target).then((answer) => {
-    if (answer === "create") useNewThreadStore.setState({ open: true, projectId: target, confirmedFor: target });
+    if (answer === "create") useNewThreadStore.setState({ open: true, projectId: target, confirmedFor: target, text });
   });
 }
 
@@ -59,9 +61,9 @@ registerCommand({
 });
 
 export function NewThreadDialog() {
-  const { open, projectId } = useNewThreadStore();
+  const { open, projectId, text } = useNewThreadStore();
   if (!open) return null;
-  return <NewThreadForm initialProjectId={projectId} />;
+  return <NewThreadForm initialProjectId={projectId} initialText={text} />;
 }
 
 const EFFORT_LABELS: Record<Effort, string> = {
@@ -99,7 +101,7 @@ function titleFrom(message: string): string | null {
   return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line;
 }
 
-function NewThreadForm({ initialProjectId }: { initialProjectId: string | null }) {
+function NewThreadForm({ initialProjectId, initialText }: { initialProjectId: string | null; initialText: string }) {
   const { projects: every } = useProjects();
   const { archived } = useOrganising();
   const providers = useProviders();
@@ -176,7 +178,7 @@ function NewThreadForm({ initialProjectId }: { initialProjectId: string | null }
     localBranches[0]?.name ??
     "";
 
-  const message = picked.message ?? "";
+  const message = picked.message ?? initialText;
   const pick = (p: Partial<Choices>) => setPicked((cur) => ({ ...cur, ...p }));
 
   const providerOptions: SelectOption[] = providers.map((p) => {

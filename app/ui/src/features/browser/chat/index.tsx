@@ -81,11 +81,11 @@ export function ChatPanel({ state }: { state: PpWebState }) {
   const step = (by: number) => setLook({ chatWidth: Math.min(Math.max(width + by, NARROW), WIDE) });
 
   return (
-    <aside aria-label="Chat" className="chat" style={{ width: dragged ?? width }}>
+    <aside aria-label="Ask" className="chat" style={{ width: dragged ?? width }}>
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label="Width of the chat"
+        aria-label="Width of Ask"
         aria-valuenow={dragged ?? width}
         aria-valuemin={NARROW}
         aria-valuemax={WIDE}
@@ -116,8 +116,8 @@ export function ChatPanel({ state }: { state: PpWebState }) {
       ) : (
         <EmptyState
           icon={<Plug />}
-          title="Connect Claude Code to chat here"
-          description="The chat runs on your own Claude subscription, through Claude Code: on this computer, or on another one of yours that is on and connected to your Promptly account."
+          title="Connect Claude Code to ask here"
+          description="Ask runs on your own Claude subscription, through Claude Code: on this computer, or on another one of yours that is on and connected to your Promptly account."
           action={
             <Button
               variant="primary"
@@ -156,11 +156,11 @@ function Writing({ threadId, state, tied }: { threadId: string; state: PpWebStat
         row: pages.length ? (
           <>
             {pages.map((t) => (
-              <span key={t.id} role="listitem" className="page" title={t.private ? `${t.title}\nThe chat can't see this page` : `${t.title}\nSent along with your message`}>
+              <span key={t.id} role="listitem" className="page" title={t.private ? `${t.title}\nAsk can't see this page` : `${t.title}\nSent along with your message`}>
                 <Fav url={t.url} app={t.app} size={14} />
                 <span className="n">{t.title || t.url}</span>
                 {t.private ? (
-                  <EyeOff className="mr-1 size-3 shrink-0" aria-label="The chat can't see this page" />
+                  <EyeOff className="mr-1 size-3 shrink-0" aria-label="Ask can't see this page" />
                 ) : (
                   <button type="button" aria-label={`Leave ${t.title || "this page"} out`} title="Leave this page out" onClick={() => useChatStore.setState((s) => ({ off: { ...s.off, [t.url]: true } }))}>
                     <X className="size-3" />
@@ -203,7 +203,7 @@ function Head({ state, thread }: { state: PpWebState; thread: Thread | undefined
     : ties.length
       ? ties
       : [{ label: "You have no projects yet", disabled: true }];
-  const name = thread && thread.title !== "New thread" ? thread.title : "New chat";
+  const name = thread && thread.title !== "New thread" ? thread.title : "Ask";
   return (
     <header className="chathead" data-handle {...handle}>
       {project ? <ProjectTile project={project} size="sm" /> : null}
@@ -225,7 +225,7 @@ function Head({ state, thread }: { state: PpWebState; thread: Thread | undefined
           items={items}
         />
       ) : null}
-      <IconButton size="sm" label="Close the chat" icon={<X />} onClick={() => setLook({ chat: false })} />
+      <IconButton size="sm" label="Close Ask" icon={<X />} onClick={() => setLook({ chat: false })} />
     </header>
   );
 }

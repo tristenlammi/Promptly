@@ -35,7 +35,7 @@ export function Tooltip({ content, shortcut, side = "bottom", align = "center", 
           sideOffset={6}
           collisionPadding={8}
           className={cn(
-            "z-50 flex max-w-xs items-center gap-2 rounded-md border border-border bg-overlay px-2 py-1",
+            "z-50 flex max-w-xs items-center gap-2 rounded-row border border-border bg-overlay px-2.5 py-1.5",
             "text-xs text-fg shadow-md animate-fade-in",
           )}
         >

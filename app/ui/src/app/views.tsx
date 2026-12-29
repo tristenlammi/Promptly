@@ -13,6 +13,8 @@ import { computerName, isAway, theComputer } from "@/lib/away";
 import { call } from "@/lib/engine";
 import { errorMessage } from "@/lib/engine/types";
 import { getLastUsedProject, loadThreadDetail, upsertThread, useProject, useProjects, useSettingsStore, useThread, useThreadDetail } from "@/stores";
+import { StartPage } from "@/features/start/StartPage";
+import { hasDock } from "./dockPrefs";
 import { HereOnly } from "./HereOnly";
 import { navigate } from "./router";
 
@@ -123,18 +125,18 @@ function OpenMain({ projectId }: { projectId: string }) {
   );
 }
 
-/** Home: the welcome when there is no project yet, else a nudge to pick or start one. */
+/** Home: the welcome when there is no project yet, else the start page. On another device, the project used last. */
 export function HomeView() {
   const { projects, status } = useProjects();
   // Which ones are archived is in the settings: wait for them, or for word that they won't come.
   const settled = useSettingsStore((s) => s.settings !== null || s.status === "error");
+  const page = hasDock();
   useEffect(() => {
-    // With projects, home goes to the one used last.
-    if (status === "ready" && settled && projects.length) {
+    if (!page && status === "ready" && settled && projects.length) {
       const last = getLastUsedProject()!;
       navigate({ name: "project", projectId: last.id }, { replace: true });
     }
-  }, [status, settled, projects]);
+  }, [page, status, settled, projects]);
   // None here, but on another computer: the one that is there.
   const elsewhere = useListed().find((c) => c.standing === "on" && c.projects.length > 0)?.id;
   const none = status === "ready" && projects.length === 0;
@@ -144,5 +146,6 @@ export function HomeView() {
   if (none && elsewhere) return null;
   if (none) return isAway() ? <HereOnly what={`There is no project yet. Add one in the Promptly app on ${theComputer()}.`} /> : <Welcome />;
   if (status === "error") return <ErrorState title="Couldn't load your projects" />;
+  if (page && status === "ready" && settled) return <StartPage />;
   return <EmptyState icon={<FolderOpen />} title="Loading your projects…" />;
 }

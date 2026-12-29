@@ -394,7 +394,7 @@ function EditorRow({ settings: s }: { settings: Settings }) {
         </div>
       </Row>
       {custom ? (
-        <div className="border-b border-border-subtle pb-3">
+        <div className="set-row">
           <Field
             label="Command"
             htmlFor="set-editor-cmd"

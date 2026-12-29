@@ -4,6 +4,7 @@ import { defaultProjectSetup } from "../projectSetup";
 import { defaultSettings } from "../settings";
 import type { MockState, ThreadRecord } from "../state";
 import { Workspace } from "../workspace";
+import { BROWSER_CHAT_ID, seedBrowserChat, shelled } from "./browserChat";
 import { acmeFiles, billingFiles, notesFiles } from "./files";
 import { seedIssues } from "./issues";
 import { buildLongTimeline, LONG_THREAD_ID } from "./long";
@@ -146,7 +147,8 @@ export function createState(seed: boolean): MockState {
   const t = now();
   const state: MockState = {
     settings: { ...defaultSettings(), default_provider: "claude" },
-    providers: seedProviders(),
+    // With the browser beside it, an agent that can use its tabs.
+    providers: seedProviders().map((p) => (shelled() ? { ...p, capabilities: { ...p.capabilities, agent_preview: p.id === "claude" || p.id === "fake" } } : p)),
     projects: [],
     projectWorkspaces: new Map(),
     threads: new Map(),
@@ -230,6 +232,10 @@ export function createState(seed: boolean): MockState {
   seedTeam(state, PROJECT_IDS.notes, t);
   // The same project collects its faults: a fix ready, one being made, and reports waiting.
   seedIssues(state, PROJECT_IDS.notes, t);
+  if (acmeWs && shelled()) {
+    const { thread, timeline } = seedBrowserChat(t, acmeWs.root);
+    state.threads.set(BROWSER_CHAT_ID, record(thread, timeline, acmeWs));
+  }
   // A very long thread, for performance work.
   if (acmeWs) {
     const tl = buildLongTimeline(t - 4 * DAY);

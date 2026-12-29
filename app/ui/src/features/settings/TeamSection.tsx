@@ -70,7 +70,7 @@ export function TeamSection() {
         }
       />
 
-      <div className="mb-4 flex items-start justify-between gap-4 rounded-md border border-border px-3 py-2.5">
+      <div className="mb-4 flex items-start justify-between gap-4 rounded-card border border-border bg-surface px-4 py-3">
         <div className="min-w-0">
           <div className="text-sm text-fg">The agent you talk to only coordinates</div>
           <p className="mt-0.5 text-xs text-fg-subtle">
@@ -82,7 +82,7 @@ export function TeamSection() {
       </div>
 
       {orchestrate ? (
-        <div className="mb-4 flex items-start justify-between gap-4 rounded-md border border-border px-3 py-2.5">
+        <div className="mb-4 flex items-start justify-between gap-4 rounded-card border border-border bg-surface px-4 py-3">
           <div className="min-w-0">
             <div className="text-sm text-fg">It may do quick things itself</div>
             <p className="mt-0.5 text-xs text-fg-subtle">
@@ -144,7 +144,7 @@ export function TeamSection() {
           description="Add one, then ask a thread's agent to hand it a task: “have the reader helper find every place this function is called”."
         />
       ) : (
-        <ul className="divide-y divide-border-subtle rounded-lg border border-border" aria-label="Helpers">
+        <ul className="divide-y divide-border-subtle rounded-card border border-border bg-surface" aria-label="Helpers">
           {team.map((h, i) => (
             <HelperRow key={h.name} helper={h} providers={providers} onEdit={() => setEditing(i)} onRemove={() => setRemoving(i)} />
           ))}
@@ -251,7 +251,7 @@ function HelperForm({
 
   const title = was ? `Change ${was.name}` : "Add a helper";
   return (
-    <form onSubmit={submit} aria-label={title} className="mb-4 rounded-lg border border-border bg-surface p-3">
+    <form onSubmit={submit} aria-label={title} className="mb-4 rounded-card border border-border bg-surface p-4">
       <h2 className="mb-2 text-sm font-medium text-fg">{title}</h2>
       <div className="flex flex-wrap gap-3">
         <label className="block min-w-40 flex-1 text-xs text-fg-muted">

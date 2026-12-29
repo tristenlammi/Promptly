@@ -169,7 +169,7 @@ export function ThreadRow({ thread }: { thread: Thread }) {
                   }
                 }}
                 className={cn(
-                  "flex h-full items-center gap-1.5 rounded-md px-2 text-sm text-fg-muted",
+                  "flex h-full items-center gap-1.5 rounded-row px-2 text-sm text-fg-muted",
                   focusRing,
                   current ? "bg-active font-medium text-fg" : "hover:bg-hover hover:text-fg",
                   thread.archived && "opacity-70",
@@ -216,7 +216,7 @@ export function HelperRow({ thread, depth = 1 }: { thread: Thread; depth?: 1 | 2
             navigate(to);
           }}
           className={cn(
-            "flex h-full items-center gap-1.5 rounded-md px-2 text-sm text-fg-muted",
+            "flex h-full items-center gap-1.5 rounded-row px-2 text-sm text-fg-muted",
             focusRing,
             current ? "bg-active font-medium text-fg" : "hover:bg-hover hover:text-fg",
             thread.archived && "opacity-70",
@@ -244,7 +244,7 @@ export function EarlierRow({ count, expanded, onToggle, depth = 1 }: { count: nu
           aria-expanded={expanded}
           title={expanded ? "Hide the finished helpers" : "Show the finished helpers"}
           onClick={onToggle}
-          className={cn("flex h-full w-full items-center gap-1.5 rounded-md px-2 text-left text-sm text-fg-subtle hover:bg-hover hover:text-fg", focusRing)}
+          className={cn("flex h-full w-full items-center gap-1.5 rounded-row px-2 text-left text-sm text-fg-subtle hover:bg-hover hover:text-fg", focusRing)}
         >
           <Archive aria-hidden className="size-3 shrink-0" />
           <span className="min-w-0 flex-1 truncate">{count} finished</span>
@@ -290,7 +290,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
   const tile = (
     <span className={cn("relative shrink-0", archived && "opacity-50")}>
       <ProjectTile project={project} there={a.there} />
-      {tone.dot ? <span aria-hidden data-standing={line.tone} className={cn("absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-sidebar", tone.dot)} /> : null}
+      {tone.dot ? <span aria-hidden data-standing={line.tone} className={cn("absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-canvas", tone.dot)} /> : null}
     </span>
   );
   if (renaming)
@@ -309,7 +309,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
   return (
     <RowMenu items={items}>
       <div className="group/row relative h-full px-2 py-px" data-project-id={project.id}>
-        <div className={cn("relative flex h-full items-center gap-2 rounded-lg px-2", active ? "bg-active" : "hover:bg-hover")}>
+        <div className={cn("relative flex h-full items-center gap-2 rounded-btn px-2", active ? "bg-active" : "hover:bg-hover")}>
           {/* The link is the whole row (its ::after covers it); the buttons sit above it. */}
           <a
             data-primary
@@ -327,7 +327,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
                 a.setRenamingId(project.id);
               }
             }}
-            className="flex min-w-0 flex-1 items-center gap-2.5 outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-ring"
+            className="flex min-w-0 flex-1 items-center gap-2.5 outline-none after:absolute after:inset-0 after:rounded-btn focus-visible:after:outline-2 focus-visible:after:outline-ring"
           >
             {tile}
             <span className="min-w-0 flex-1">
@@ -354,7 +354,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
                       navigate(route);
                       showRightTab("issues", { toggle: false });
                     }}
-                    className={cn("relative rounded-full px-1.5 text-2xs font-medium tabular-nums text-accent-text hover:bg-accent-soft", focusRing)}
+                    className={cn("relative rounded-sm px-1.5 text-2xs font-medium tabular-nums text-accent-text hover:bg-accent-soft", focusRing)}
                   >
                     {plural(fixes, "fix", "fixes")}
                   </button>
@@ -367,7 +367,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
                       navigate(route);
                       showRightTab("jobs", { toggle: false });
                     }}
-                    className={cn("relative rounded-full px-1.5 text-2xs font-medium tabular-nums text-accent-text hover:bg-accent-soft", focusRing)}
+                    className={cn("relative rounded-sm px-1.5 text-2xs font-medium tabular-nums text-accent-text hover:bg-accent-soft", focusRing)}
                   >
                     {plural(jobs, "job")}
                   </button>
@@ -378,7 +378,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
                     aria-label={`${plural(waiting.length, "chat needs", "chats need")} you in ${project.name}`}
                     title={`Open “${waiting[0].title}”`}
                     onClick={() => navigate(placed(a.there, { name: "thread", threadId: waiting[0]!.id }))}
-                    className={cn("relative inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-2xs font-semibold tabular-nums text-on-accent hover:bg-accent-hover", focusRing)}
+                    className={cn("ui-count relative hover:bg-accent-hover", focusRing)}
                   >
                     {waiting.length > 9 ? "9+" : waiting.length}
                   </button>
@@ -420,7 +420,7 @@ export function ArchivedProjectsRow({ count, expanded, onToggle }: { count: numb
         aria-expanded={expanded}
         aria-label={`Archived projects, ${count}`}
         onClick={onToggle}
-        className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs text-fg-subtle hover:bg-hover hover:text-fg", focusRing)}
+        className={cn("flex h-7 w-full items-center gap-2 rounded-row px-2 text-left text-xs text-fg-subtle hover:bg-hover hover:text-fg", focusRing)}
       >
         <Archive aria-hidden className="size-3.5 shrink-0" />
         <span className="flex-1">Archived</span>
@@ -448,14 +448,14 @@ export function ComputerRow({ name, here, computer, folded, waiting, onToggle }:
         data-computer={computer?.id ?? "here"}
         aria-expanded={standing === "new" ? undefined : !folded}
         onClick={onToggle}
-        className={cn("flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-semibold text-fg-muted hover:bg-hover hover:text-fg", asleep && "opacity-70", focusRing)}
+        className={cn("flex h-8 w-full items-center gap-2 rounded-row px-2 text-left text-sm font-semibold text-fg-muted hover:bg-hover hover:text-fg", asleep && "opacity-70", focusRing)}
       >
         <Monitor aria-hidden className="size-4 shrink-0" />
         <span className="min-w-0 truncate">{name}</span>
         {standing === "new" ? null : <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 text-fg-subtle motion-safe:transition-transform motion-safe:duration-200", !folded && "rotate-90")} />}
         <span className="flex-1" />
         {folded && waiting > 0 && !asleep ? (
-          <span className="shrink-0 rounded-full bg-warning-soft px-1.5 text-2xs font-medium text-warning-text">{plural(waiting, "needs you", "need you")}</span>
+          <span className="shrink-0 rounded-sm bg-warning-soft px-1.5 text-2xs font-medium text-warning-text">{plural(waiting, "needs you", "need you")}</span>
         ) : standing === "new" ? (
           <span className={cn("shrink-0 text-xs", asking ? "font-normal text-fg-subtle" : "font-medium text-accent-text")}>{asking ? "Waiting for a yes" : "Open"}</span>
         ) : says ? (

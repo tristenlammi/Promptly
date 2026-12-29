@@ -173,7 +173,7 @@ function RuleList({
   };
 
   return (
-    <div className="rounded-lg border border-border p-3" role="group" aria-label={title}>
+    <div className="rounded-card border border-border bg-surface p-4" role="group" aria-label={title}>
       <h2 className="flex items-center gap-1.5 text-sm font-medium text-fg">
         {icon}
         {title}

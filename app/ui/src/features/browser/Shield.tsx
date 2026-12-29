@@ -86,7 +86,7 @@ function Panel({ tab, state, close }: { tab: PpWebTab; state: PpShield; close: (
                 <SegmentedControl
                   aria-label="How much is blocked"
                   className="mt-3"
-                  tone="accent"
+                  wide
                   value={String(state.level)}
                   onChange={(v) => void run({ do: "site", site, level: Number(v), reload: true })}
                   segments={LEVELS.map((l) => ({ value: String(l.level), label: l.label, disabled: busy }))}
