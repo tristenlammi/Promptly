@@ -17,7 +17,7 @@ beforeEach(async () => {
 afterEach(() => env.stop());
 
 describe("the overview panel", () => {
-  it("lists the project's threads under what each needs, a helper's unmerged work as ready", async () => {
+  it("lists the project's chats under what each needs, a helper's unmerged work as ready", async () => {
     const lead = env.engine.data.threads.get("t-readme")!.thread;
     const run = (id: string, patch: Partial<Thread>): Thread => ({
       ...structuredClone(lead),

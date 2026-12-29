@@ -44,8 +44,8 @@ describe("a sent message, back in the box", () => {
   });
 });
 
-describe("forking a thread", () => {
-  it("makes a copy up to the last finished turn and opens it; the thread is as it was", async () => {
+describe("forking a chat", () => {
+  it("makes a copy up to the last finished turn and opens it; the chat is as it was", async () => {
     render(<Toaster />);
     const before = structuredClone(env.engine.data.threads.get(THREAD)!.items.map((i) => i.id));
     const id = await forkThread(THREAD);
@@ -114,6 +114,6 @@ describe("edit and resend", () => {
 
   it("says the agent starts afresh when it can't be taken back part of the way", async () => {
     const { dialog } = await open(false);
-    expect(within(dialog).getByText(/starts afresh and remembers none of the thread/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/starts afresh and remembers none of the chat/)).toBeInTheDocument();
   });
 });

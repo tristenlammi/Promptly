@@ -220,6 +220,22 @@ test("in Promptly's frame it has the way back to the board; as an app of its own
   expect(host.querySelector(".fr-over")).toBeNull();
 });
 
+test("as a phone app of its own it has Promptly's bar, with the search in it, and none once a chat is open", async () => {
+  app.own = true;
+  opened("c1");
+  open();
+  await says("c1", [project("p1", "Garden planner"), project("p2", "Tax forms")], [thread("p1-main", "p1")]);
+  const bar = host.querySelector(".dock");
+  expect(button("Projects")?.getAttribute("aria-current")).toBe("page");
+  expect(bar?.querySelector("input")?.getAttribute("aria-label")).toBe("Search projects");
+  expect(host.querySelectorAll("input")).toHaveLength(1);
+  await press("You");
+  expect(text() + document.body.textContent).toContain("Log out");
+  await press(/Garden planner/);
+  // The page there has its message box in the bar's place, and lies over the list.
+  expect(bar?.closest("[inert]")).not.toBeNull();
+});
+
 test("back on the board it is hidden, and stays as it was", () => {
   open();
   press("Back to the board");

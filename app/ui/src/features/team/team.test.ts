@@ -14,7 +14,7 @@ describe("a message for a helper", () => {
     expect(handover("  @quick-1 count\nthe lines \n", team)).toEqual({ helper: "quick-1", task: "count\nthe lines" });
   });
 
-  it("is for the thread's own agent otherwise", () => {
+  it("is for the chat's own agent otherwise", () => {
     // A file is mentioned the same way.
     expect(handover("@src/cart.js what is this", team)).toBeNull();
     expect(handover("@nobody do it", team)).toBeNull();
@@ -25,13 +25,13 @@ describe("a message for a helper", () => {
   });
 });
 
-describe("a thread's team", () => {
+describe("a chat's team", () => {
   it("is the helpers for every project and the project's own; the project's wins a shared name", () => {
     const mine = helper("gem", "codex");
     expect(mergeTeam([helper("gem"), helper("quick")], [mine])).toEqual([helper("quick"), mine]);
   });
 
-  it("lists the helpers working for a thread now, oldest first", () => {
+  it("lists the helpers working for a chat now, oldest first", () => {
     const run = (id: string, of: string, status: string, created_at: number) => ({ id, status, created_at, helper: { of, name: id, task: "t" } }) as unknown as Thread;
     const byId = { a: run("a", "lead", "idle", 1), b: run("b", "lead", "needs_you", 3), c: run("c", "lead", "running", 2), d: run("d", "other", "running", 1) };
     expect(workingRuns(byId, "lead").map((t) => t.id)).toEqual(["c", "b"]);

@@ -118,7 +118,7 @@ describe("ApprovalCard: what is asked", () => {
     await show("t-showcase", "req-open-plan");
     expect(screen.getByRole("button", { name: /Start building/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Keep planning" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Approve for this thread/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Approve for this chat/ })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "Start building from this plan?" })).toBeInTheDocument();
   });
 
@@ -153,18 +153,18 @@ describe("ApprovalCard: buttons", () => {
     await screen.findByText(/^Approved$/);
   });
 
-  it("Approve for this thread explains itself and sends approve_for_thread", async () => {
+  it("Approve for this chat explains itself and sends approve_for_thread", async () => {
     const spy = vi.spyOn(env.engine, "call");
     await show("t-showcase", "req-open-cmd");
-    expect(screen.getByText(/Later commands like this run without asking again in this thread/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Approve for this thread/ }));
+    expect(screen.getByText(/Later commands like this run without asking again in this chat/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Approve for this chat/ }));
     await waitFor(() => expect(spy.mock.calls.some((c) => c[0] === "turns.approve" && JSON.stringify(c[1]).includes("approve_for_thread"))).toBe(true));
-    await screen.findByText("Approved for this thread");
+    await screen.findByText("Approved for this chat");
   });
 
   it("on a file change, says that later changes inside the project go ahead and outside it are still asked", async () => {
     await show("t-showcase", "req-open-fc");
-    expect(screen.getByText(/Later file changes inside this project are made without asking again in this thread\. Outside it, you are still asked\./)).toBeInTheDocument();
+    expect(screen.getByText(/Later file changes inside this project are made without asking again in this chat\. Outside it, you are still asked\./)).toBeInTheDocument();
   });
 
   it("Deny sends deny without a note and collapses to a line", async () => {
@@ -360,13 +360,13 @@ describe("PlanCard", () => {
 });
 
 describe("shortcuts", () => {
-  it("approve, approve for thread and deny act on the one open request", async () => {
+  it("approve, approve for chat and deny act on the one open request", async () => {
     await show("t-dark-mode", "req-dark-cmd");
     await userEvent.keyboard("{Alt>}y{/Alt}");
     await screen.findByText("Approved");
   });
 
-  it("deny key denies, and shift+y approves for the thread", async () => {
+  it("deny key denies, and shift+y approves for the chat", async () => {
     await show("t-dark-mode", "req-dark-cmd");
     await userEvent.keyboard("{Alt>}n{/Alt}");
     await screen.findByText("Denied");

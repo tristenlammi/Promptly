@@ -57,7 +57,7 @@ export const chatHere = (s: PpWebState | null): string | null => s?.tabs.find((t
 export const everyPlace = (s: PpWebState | null): string[] => s?.placed ?? s?.tabs.map((t) => t.place).filter((p): p is string => !!p) ?? [];
 export const groupHere = (s: PpWebState | null) => s?.groups.find((g) => g.id === s.tabs.find((t) => t.id === s.active)?.group);
 
-const unused = (t: Thread) => isBrowserChat(t) && !t.preview && t.status === "idle" && t.title === "New thread" && !t.archived;
+const unused = (t: Thread) => isBrowserChat(t) && !t.preview && t.status === "idle" && t.title === "New chat" && !t.archived;
 
 /** Has a chat ready to write in. Nothing is started for every tab that is looked at. */
 export async function readySpare(want?: Choice): Promise<string | null> {

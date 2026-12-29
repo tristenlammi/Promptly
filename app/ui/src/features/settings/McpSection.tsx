@@ -117,7 +117,7 @@ export function McpSection() {
         intro={
           <>
             Tools that other programs give your agents: a database, a browser, your issue tracker. {provider?.name} keeps these itself, so a server added
-            here also works in its terminal. New threads use it; a thread already open picks it up when its agent next starts. To give one to every agent,
+            here also works in its terminal. New chats use it; a chat already open picks it up when its agent next starts. To give one to every agent,
             use{" "}
             <a href={href({ name: "plugins" })} className="text-fg underline underline-offset-2 focus-ring">
               Plugins

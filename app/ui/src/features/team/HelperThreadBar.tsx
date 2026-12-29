@@ -29,7 +29,7 @@ export function HelperThreadBar({ threadId }: { threadId: string | null | undefi
   const parentTitle = parent?.title ?? "Main";
   const branch = thread.workspace.kind === "worktree" ? thread.workspace.branch : null;
   return (
-    <div role="note" aria-label="Helper thread" className="flex shrink-0 items-center gap-2 border-b border-border bg-sidebar px-4 py-1.5 text-sm text-fg-muted">
+    <div role="note" aria-label="Helper chat" className="flex shrink-0 items-center gap-2 border-b border-border bg-sidebar px-4 py-1.5 text-sm text-fg-muted">
       <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", dotClass(thread))} />
       <p className="min-w-0 truncate">
         Helper <span className="font-medium text-fg">{thread.helper.name}</span> · {helperTask(thread)} · working for {parentTitle}

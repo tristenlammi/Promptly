@@ -76,12 +76,12 @@ async function main() {
       await page.waitFor("the project's page", () => location.hash.startsWith("#/p/"));
     });
 
-    await step("new thread from the dialog (message box focused), Create and send", async () => {
-      await page.click("button", "New thread");
+    await step("new chat from the dialog (message box focused), Create and send", async () => {
+      await page.click("button", "New chat");
       await page.waitFor("the message box focused", () => document.activeElement?.id === "nt-message");
       await page.type("write notes.txt");
       await page.click("button", "Create and send");
-      await page.waitFor("the thread", () => location.hash.startsWith("#/t/"));
+      await page.waitFor("the chat", () => location.hash.startsWith("#/t/"));
     });
 
     await step("the write turn asks first; Alt+Y approves", async () => {

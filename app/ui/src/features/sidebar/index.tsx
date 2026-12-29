@@ -288,10 +288,10 @@ export function Sidebar({ framed = false }: { /** With the dock below it, which 
 
   useRegisterCommands(
     [
-      { id: "sidebar.search", title: "Search threads", group: "Thread", shortcut: SIDEBAR_ACTIONS.search, run: focusSearch },
-      { id: "sidebar.nextThread", title: "Next thread", group: "Thread", shortcut: SIDEBAR_ACTIONS.nextThread, run: () => step(1) },
-      { id: "sidebar.prevThread", title: "Previous thread", group: "Thread", shortcut: SIDEBAR_ACTIONS.prevThread, run: () => step(-1) },
-      { id: "sidebar.nextNeedsYou", title: "Next thread that needs you", group: "Thread", shortcut: SIDEBAR_ACTIONS.nextNeedsYou, run: nextNeedsYou },
+      { id: "sidebar.search", title: "Search chats", group: "Chat", shortcut: SIDEBAR_ACTIONS.search, run: focusSearch },
+      { id: "sidebar.nextThread", title: "Next chat", group: "Chat", shortcut: SIDEBAR_ACTIONS.nextThread, run: () => step(1) },
+      { id: "sidebar.prevThread", title: "Previous chat", group: "Chat", shortcut: SIDEBAR_ACTIONS.prevThread, run: () => step(-1) },
+      { id: "sidebar.nextNeedsYou", title: "Next chat that needs you", group: "Chat", shortcut: SIDEBAR_ACTIONS.nextNeedsYou, run: nextNeedsYou },
       { id: "sidebar.newTab", title: "New project tab…", group: "Projects", keywords: ["group", "work", "personal"], run: () => setTabAsk({ tab: null, projectId: null }) },
       ...(organising.tabs.length > 0 ? [{ id: "sidebar.tab.all", title: "Show all projects", group: "Projects", run: () => void showTab(null) }] : []),
       ...computers.flatMap((c) => c.projects.map((p) => ({ id: `there.${c.id}.${p.id}`, title: `${p.name} on ${c.name}`, group: "Projects", keywords: ["open", "computer"], run: () => navigate({ name: "there", computer: c.id, at: { project: p.id } }) }))),
@@ -310,7 +310,7 @@ export function Sidebar({ framed = false }: { /** With the dock below it, which 
 
   return (
     <SidebarContext.Provider value={actions}>
-      <nav aria-label="Projects and threads" className={cn("flex h-full min-w-0 flex-col", framed ? "bg-canvas" : "bg-sidebar")}>
+      <nav aria-label="Projects and chats" className={cn("flex h-full min-w-0 flex-col", framed ? "bg-canvas" : "bg-sidebar")}>
         <div className="flex h-[var(--topbar-height)] shrink-0 items-center gap-1 pl-3 pr-2">
           {framed ? <IconButton label="Back to Start" icon={<Minimize2 />} onClick={() => navigate({ name: "home" })} className="-ml-1" /> : <Logo className="mr-1.5 size-6" />}
           <h2 className="min-w-0 truncate text-lg font-semibold tracking-tight text-fg">Projects</h2>
@@ -326,7 +326,7 @@ export function Sidebar({ framed = false }: { /** With the dock below it, which 
             </button>
           ) : null}
           <span className="flex-1" />
-          <IconButton label="New thread" shortcut={APP_ACTIONS.newThread} icon={<SquarePen />} onClick={() => openNewThread()} />
+          <IconButton label="New chat" shortcut={APP_ACTIONS.newThread} icon={<SquarePen />} onClick={() => openNewThread()} />
           <IconButton label="Hide sidebar" shortcut={APP_ACTIONS.toggleSidebar} icon={<PanelLeft />} onClick={toggleSidebar} />
         </div>
         <div className="flex shrink-0 items-center gap-1 px-3 pb-2 pt-1">
@@ -334,7 +334,7 @@ export function Sidebar({ framed = false }: { /** With the dock below it, which 
             ref={searchRef}
             size="md"
             className="min-w-0 flex-1"
-            aria-label="Search projects and threads"
+            aria-label="Search projects and chats"
             placeholder="Search"
             leading={<Search />}
             trailing={
@@ -355,13 +355,13 @@ export function Sidebar({ framed = false }: { /** With the dock below it, which 
               }
             }}
           />
-          <IconButton label="Filter threads" icon={<ListFilter />} aria-expanded={chips} data-on={chips ? "" : undefined} onClick={() => (chips ? (setFiltersShown(false), setFilters((f) => ({ ...NO_FILTERS, query: f.query }))) : setFiltersShown(true))} />
+          <IconButton label="Filter chats" icon={<ListFilter />} aria-expanded={chips} data-on={chips ? "" : undefined} onClick={() => (chips ? (setFiltersShown(false), setFilters((f) => ({ ...NO_FILTERS, query: f.query }))) : setFiltersShown(true))} />
         </div>
         {projects.length > 0 ? (
           <ProjectTabs tabs={organising.tabs} current={tabId} waiting={waitingIn} onNew={() => setTabAsk({ tab: null, projectId: null })} onEdit={(t) => setTabAsk({ tab: t, projectId: null })} />
         ) : null}
         {chips ? (
-          <div className="flex shrink-0 items-center gap-1 px-3 pb-1.5 pt-0.5" role="group" aria-label="Filter threads">
+          <div className="flex shrink-0 items-center gap-1 px-3 pb-1.5 pt-0.5" role="group" aria-label="Filter chats">
             <Chip pressed={filters.running} onClick={() => toggleFilter("running")} label="Running" count={counts.running} />
             <Chip pressed={filters.unread} onClick={() => toggleFilter("unread")} label="Unread" count={counts.unread} />
             <Chip pressed={filters.archived} onClick={() => toggleFilter("archived")} label="Archived" count={counts.archived} />
@@ -453,7 +453,7 @@ function Chip({ pressed, onClick, label, count }: { pressed: boolean; onClick: (
       type="button"
       aria-pressed={pressed}
       onClick={onClick}
-      title={label === "Archived" ? "Show only archived threads" : `Show only ${label.toLowerCase()} threads`}
+      title={label === "Archived" ? "Show only archived chats" : `Show only ${label.toLowerCase()} chats`}
       className={cn(
         "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-row px-2.5 text-xs font-medium transition-colors focus-ring",
         pressed ? "bg-active text-fg" : "bg-well text-fg-muted hover:bg-active hover:text-fg",

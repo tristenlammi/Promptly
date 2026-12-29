@@ -18,9 +18,9 @@ import { useFileSearch } from "./useFileSearch";
 export const OPEN_FILE_COMMAND = "files.openFile";
 
 const PLACEHOLDER: Record<Mode, string> = {
-  all: "Find or ask",
+  all: "Ask or find",
   commands: "Run a command…",
-  threads: "Go to a thread…",
+  threads: "Go to a chat…",
   projects: "Go to a project…",
   files: "Open a file of this workspace…",
   shortcuts: "Find a keyboard shortcut…",
@@ -147,19 +147,19 @@ export function Palette({ initial }: { initial: string }) {
   function emptyMessage(): string {
     if (asking?.argument?.kind === "text") return asking.argument.prompt;
     if (mode === "files") {
-      if (!workspace) return "Open a project or a thread to find its files.";
+      if (!workspace) return "Open a project or a chat to find its files.";
       if (files.error) return files.error;
       if (files.loading) return "Looking for files…";
       return text ? `No file matches “${text}”.` : "No files to show yet.";
     }
-    if (mode === "threads" && threadStatus === "loading" && threads.length === 0) return "Loading threads…";
+    if (mode === "threads" && threadStatus === "loading" && threads.length === 0) return "Loading chats…";
     if (text) return `Nothing matches “${text}”.`;
     return "Nothing here yet.";
   }
 
   const hints: { mode: Exclude<Mode, "all">; text: string }[] = [
     { mode: "commands", text: "commands" },
-    { mode: "threads", text: "threads" },
+    { mode: "threads", text: "chats" },
     { mode: "projects", text: "projects" },
     ...(filesAvailable ? [{ mode: "files" as const, text: "files" }] : []),
     { mode: "shortcuts", text: "shortcuts" },
@@ -210,7 +210,7 @@ export function Palette({ initial }: { initial: string }) {
         {rowCount === 0 ? "" : `${rowCount} results`}
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 px-5 pt-1.5 text-xs text-fg-muted">
+      <div className="flex shrink-0 items-center gap-2 px-5 pt-1.5 text-xs text-fg-muted max-[720px]:gap-1.5 max-[720px]:px-3.5">
         {asking ? (
           <>
             <span className="rounded-sm bg-subtle px-1.5 py-0.5 text-fg-muted">{asking.title}</span>
@@ -218,12 +218,12 @@ export function Palette({ initial }: { initial: string }) {
           </>
         ) : mode === "all" && text === "" ? (
           <>
-            <span>Start with</span>
+            <span className="max-[720px]:hidden">Start with</span>
             {hints.map((h) => (
               <button
                 key={h.mode}
                 type="button"
-                className="focus-ring inline-flex items-center gap-1 rounded-sm px-1 py-0.5 hover:bg-hover hover:text-fg"
+                className="focus-ring inline-flex items-center gap-1 rounded-sm px-1 py-0.5 hover:bg-hover hover:text-fg max-[720px]:h-small max-[720px]:rounded-btn max-[720px]:bg-well max-[720px]:px-2.5 max-[720px]:[&>:first-child]:hidden"
                 onClick={() => {
                   setQuery(MODE_PREFIX[h.mode]);
                   inputRef.current?.focus();
@@ -248,7 +248,7 @@ export function Palette({ initial }: { initial: string }) {
             ) : null}
           </>
         )}
-        <span className="ml-auto">Esc to close</span>
+        <span className="ml-auto max-[720px]:hidden">Esc to close</span>
       </div>
 
       <div className="bx-in">

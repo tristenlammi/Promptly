@@ -37,7 +37,7 @@ export function splitTools(text: string): string[] {
 }
 
 function modelLabel(model: string | null | undefined): string {
-  if (!model) return "Same model as the thread";
+  if (!model) return "Same model as the chat";
   return SHORT_MODELS.find((m) => m.value === model)?.label.replace(/ \(.*/, "") ?? model;
 }
 
@@ -114,8 +114,8 @@ export function HelpersSection() {
         title="Helper agents"
         intro={
           <>
-            {intro} {provider?.name} keeps these as files, so one made here also works in its terminal. Threads see a new or changed helper from their
-            next message after the agent restarts; new threads see it at once.
+            {intro} {provider?.name} keeps these as files, so one made here also works in its terminal. Chats see a new or changed helper from their
+            next message after the agent restarts; new chats see it at once.
           </>
         }
         action={
@@ -203,7 +203,7 @@ export function HelpersSection() {
 
       {entries?.length ? (
         <p className="mt-2 text-xs text-fg-subtle">
-          To use one, ask for it by name in a thread ("use the {entries[0]!.agent.name} helper to…"), or let the agent pick it from its description.
+          To use one, ask for it by name in a chat ("use the {entries[0]!.agent.name} helper to…"), or let the agent pick it from its description.
         </p>
       ) : null}
 
@@ -250,7 +250,7 @@ function HelperForm({
   const [error, setError] = useState<string | null>(null);
 
   const models = useMemo(() => {
-    const out = [{ value: SAME_MODEL, label: "Same model as the thread" }, ...SHORT_MODELS];
+    const out = [{ value: SAME_MODEL, label: "Same model as the chat" }, ...SHORT_MODELS];
     // "default" is the agent's own pick, which is what "same as the thread" already gives.
     for (const m of provider.models) if (m.id !== "default" && !out.some((o) => o.value === m.id)) out.push({ value: m.id, label: `${m.name} (exactly this one)` });
     if (!out.some((o) => o.value === model)) out.push({ value: model, label: model });
@@ -350,7 +350,7 @@ function HelperForm({
           autoComplete="off"
           spellCheck={false}
         />
-        <span className="mt-1 block text-fg-subtle">Separated by commas. Empty: every tool the thread has. Your permission rules and approvals apply to a helper too.</span>
+        <span className="mt-1 block text-fg-subtle">Separated by commas. Empty: every tool the chat has. Your permission rules and approvals apply to a helper too.</span>
       </label>
 
       {!was ? (

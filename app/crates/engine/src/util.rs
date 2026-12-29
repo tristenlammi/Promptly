@@ -24,8 +24,7 @@ pub fn random_token() -> String {
     )
 }
 
-/// What a new thread is called until its first message names it.
-pub const DEFAULT_TITLE: &str = "New thread";
+pub use pp_store::DEFAULT_TITLE;
 
 /// The text parts of a message, joined.
 pub fn text_of(parts: &[InputPart]) -> String {

@@ -58,9 +58,9 @@ export function TeamSection() {
         title="Team"
         intro={
           <>
-            Helpers that a thread's agent can hand work to, each run by the agent and model you choose: {leaders[0] ?? "Claude Code"} leading, with Gemini,
+            Helpers that a chat's agent can hand work to, each run by the agent and model you choose: {leaders[0] ?? "Claude Code"} leading, with Gemini,
             Codex or another model doing the reading, the tests or a second opinion. Each helper uses that agent's own sign-in and plan. You see everything a
-            helper does in the thread, and it asks before acting as that agent would in a thread of its own.
+            helper does in the chat, and it asks before acting as that agent would in a chat of its own.
           </>
         }
         action={
@@ -74,7 +74,7 @@ export function TeamSection() {
         <div className="min-w-0">
           <div className="text-sm text-fg">The agent you talk to only coordinates</div>
           <p className="mt-0.5 text-xs text-fg-subtle">
-            In a thread with a team, the agent plans, hands the work to helpers and checks what comes back, so it is free to answer you while they work, and it is
+            In a chat with a team, the agent plans, hands the work to helpers and checks what comes back, so it is free to answer you while they work, and it is
             told the moment one finishes. Off: the agent does the work itself and may hand some of it over.
           </p>
         </div>
@@ -141,7 +141,7 @@ export function TeamSection() {
           compact
           icon={<Users />}
           title={project ? `No helpers for ${project.name} yet` : "No helpers yet"}
-          description="Add one, then ask a thread's agent to hand it a task: “have the reader helper find every place this function is called”."
+          description="Add one, then ask a chat's agent to hand it a task: “have the reader helper find every place this function is called”."
         />
       ) : (
         <ul className="divide-y divide-border-subtle rounded-card border border-border bg-surface" aria-label="Helpers">
@@ -156,7 +156,7 @@ export function TeamSection() {
 
       {team.length || everywhere.length ? (
         <p className="mt-2 text-xs text-fg-subtle">
-          A thread's agent learns of the team when it next starts: new threads at once, an open thread after it has been idle or the app restarts. Then ask
+          A chat's agent learns of the team when it next starts: new chats at once, an open chat after it has been idle or the app restarts. Then ask
           it to hand work over, or let it decide from each helper's description.
         </p>
       ) : null}
@@ -165,7 +165,7 @@ export function TeamSection() {
         open={removing !== null}
         onOpenChange={(open) => !open && setRemoving(null)}
         title={`Remove ${removing !== null ? (team[removing]?.name ?? "this helper") : "this helper"} from the team?`}
-        description="Threads can no longer hand it work. What it did in earlier threads stays there."
+        description="Chats can no longer hand it work. What it did in earlier chats stays there."
         confirmLabel="Remove"
         destructive
         onConfirm={async () => {
@@ -351,7 +351,7 @@ function HelperForm({
           <div className="text-sm text-fg">Works in its own copy of the project</div>
           <div className="mt-0.5 text-fg-subtle">
             For helpers that change files. Each task gets a git worktree on a branch of its own, made from the last commit, so several helpers can edit at
-            once without colliding. The helper commits there and the leading agent merges the branch. Off: it works in the thread's own folder. Needs the
+            once without colliding. The helper commits there and the leading agent merges the branch. Off: it works in the chat's own folder. Needs the
             project to be a git repository.
           </div>
         </div>

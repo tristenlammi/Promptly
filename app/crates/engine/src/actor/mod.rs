@@ -533,7 +533,7 @@ impl Actor {
             Cmd::Reset { reply } => {
                 let r = if self.turn.is_some() {
                     Err(ApiError::conflict(
-                        "A turn is running in this thread. Stop it first.",
+                        "A turn is running in this chat. Stop it first.",
                     ))
                 } else {
                     self.close_session().await;

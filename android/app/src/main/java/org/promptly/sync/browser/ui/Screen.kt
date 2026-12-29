@@ -56,7 +56,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -90,8 +92,6 @@ interface Hands : BarHands, MenuHands, GridHands {
     fun setUpVault()
 }
 
-val BAR = 56.dp
-
 @Composable
 fun BrowserScreen(ui: Ui, hands: Hands, wide: Boolean) {
     val l = look
@@ -105,7 +105,7 @@ fun BrowserScreen(ui: Ui, hands: Hands, wide: Boolean) {
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val barTop = wide || s.barAtTop
     val top = status + if (barTop) BAR + 1.dp else 0.dp
-    val bottom = nav + if (barTop) 0.dp else BAR + 1.dp
+    val bottom = nav + if (barTop) 0.dp else DOCK_ROOM
     LaunchedEffect(top, bottom, density) {
         with(density) {
             // The status bar's height stays covered: a page never runs under the clock.
@@ -138,30 +138,28 @@ fun BrowserScreen(ui: Ui, hands: Hands, wide: Boolean) {
         ) {
             Spacer(Modifier.fillMaxWidth().height(status).background(l.bg))
             if (barTop) {
-                AddressBar(page, wide, hands)
+                AddressBar(page, true, wide, hands)
                 HorizontalDivider(color = l.line)
             }
         }
         // The clock stays readable over whatever the page is.
         Spacer(Modifier.fillMaxWidth().height(status).background(l.bg).align(Alignment.TopCenter))
         Column(
-            quiet.fillMaxWidth().align(Alignment.BottomCenter).graphicsLayer { translationY = (bottom - nav).toPx() * if (start) 0f else ui.away }.background(l.surface),
+            quiet.fillMaxWidth().align(Alignment.BottomCenter).graphicsLayer { translationY = (bottom - nav).toPx() * if (start) 0f else ui.away },
         ) {
-            if (!barTop) {
-                HorizontalDivider(color = l.line)
-                AddressBar(page, false, hands)
-            }
+            // It floats over the page, which fades into the paper under it.
+            if (!barTop) AddressBar(page, false, false, hands, Modifier.background(Brush.verticalGradient(listOf(l.bg.copy(alpha = 0f), l.bg))))
             Spacer(Modifier.height(nav))
         }
         // And the strip the phone's own bar lies on: the address bar goes away behind it.
-        Spacer(Modifier.fillMaxWidth().height(nav).background(l.surface).align(Alignment.BottomCenter))
+        Spacer(Modifier.fillMaxWidth().height(nav).background(l.bg).align(Alignment.BottomCenter))
         Pull(ui, top)
         if (ui.finding && page != null) FindBar(page, Modifier.align(Alignment.BottomCenter)) { ui.finding = false }
 
-        AnimatedVisibility(ui.over == Over.GRID, enter = fadeIn(tween(120)) + scaleIn(tween(180), 0.94f), exit = fadeOut(tween(120)) + scaleOut(tween(160), 0.96f)) {
+        AnimatedVisibility(ui.over == Over.GRID, enter = fadeIn(tween(200)) + scaleIn(tween(SLOW, easing = EaseOut), 0.94f, TransformOrigin(0.5f, if (barTop) 0f else 1f)), exit = fadeOut(tween(120)) + scaleOut(tween(160), 0.96f)) {
             BrowserTheme(l.dark, ui.gridPrivate) { TabGrid(ui.gridPrivate, ui.locked, barTop, hands) }
         }
-        AnimatedVisibility(ui.over == Over.TYPE, enter = fadeIn(tween(90)), exit = fadeOut(tween(90))) {
+        AnimatedVisibility(ui.over == Over.TYPE, enter = fadeIn(tween(120)) + slideInVertically(tween(SLOW, easing = EaseOut)) { if (barTop) -it / 24 else it / 24 }, exit = fadeOut(tween(120))) {
             val first = ui.typed ?: Address.searched(tab?.url) ?: tab?.url ?: ""
             TypePanel(first, tab?.private == true, barTop, hands::go, hands::pick) { ui.over = null }
         }
@@ -311,20 +309,17 @@ private fun FindBar(page: Page, modifier: Modifier, onClose: () -> Unit) {
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(text) { find() }
     androidx.compose.runtime.DisposableEffect(page) { onDispose { page.session?.finder?.clear() } }
-    Row(
-        modifier.fillMaxWidth().background(l.surface).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).height(56.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Press(Icons.Close, "Stop searching", onClick = onClose)
-        Row(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(l.raised).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Dock(false, modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
+        Face(Icons.Close, "Stop searching", onClick = onClose)
+        Row(Modifier.weight(1f).boxed().padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 if (text.isEmpty()) Words("Find in page", color = l.muted, lines = 1)
                 BasicTextField(text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus), textStyle = Type.body.copy(color = l.text), singleLine = true, cursorBrush = SolidColor(l.accent))
             }
             at?.let { (n, all) -> Words(if (all == 0) "None" else "$n of $all", Type.tiny, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, if (all == 0) l.danger else l.muted) }
         }
-        Press(Icons.ChevronUp, "The one before", enabled = (at?.second ?: 0) > 1) { find(true) }
-        Press(Icons.ChevronDown, "The next one", enabled = (at?.second ?: 0) > 1) { find() }
+        Face(Icons.ChevronUp, "The one before", enabled = (at?.second ?: 0) > 1) { find(true) }
+        Face(Icons.ChevronDown, "The next one", enabled = (at?.second ?: 0) > 1) { find() }
     }
 }
 

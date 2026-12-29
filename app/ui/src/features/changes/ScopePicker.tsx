@@ -42,7 +42,7 @@ export function ScopePicker({
   const notRepo = isRepo === false ? "This folder is not a git repository." : undefined;
 
   const options: (Option | { heading: string })[] = [
-    { scope: { kind: "thread" }, icon: <MessageSquare />, title: "This thread", detail: "Everything since the first turn", disabledReason: noTurns ? noCheckpoints : undefined },
+    { scope: { kind: "thread" }, icon: <MessageSquare />, title: "This chat", detail: "Everything since the first turn", disabledReason: noTurns ? noCheckpoints : undefined },
     { scope: { kind: "last" }, icon: <History />, title: "Last turn", disabledReason: noTurns ? noCheckpoints : undefined },
   ];
   if (reviewable.length) {

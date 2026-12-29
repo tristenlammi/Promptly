@@ -8,7 +8,7 @@ function thread(patch: Partial<Thread>): Thread {
   return {
     id: `t${n}`,
     project_id: "p1",
-    title: `Thread ${n}`,
+    title: `Chat ${n}`,
     status: "idle",
     provider_id: "fake",
     model: null,
@@ -50,7 +50,7 @@ describe("the project overview", () => {
     expect(groupOf(helper({ workspace: copy, preview: "x", status: "needs_you" }), main)).toBe("needs_you");
   });
 
-  it("lists one project's threads, newest first, without archived ones or answered side questions", () => {
+  it("lists one project's chats, newest first, without archived ones or answered side questions", () => {
     const main = thread({ id: "m", title: "Main", updated_at: 10 });
     const older = thread({ title: "Older", updated_at: 5 });
     const other = thread({ project_id: "p2" });

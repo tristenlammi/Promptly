@@ -68,7 +68,7 @@ async function openWork(user: ReturnType<typeof userEvent.setup>) {
   for (const line of screen.getAllByTitle("Show every step")) await user.click(line);
 }
 
-describe("Timeline against the showcase thread", () => {
+describe("Timeline against the showcase chat", () => {
   it("renders every item kind", async () => {
     const user = userEvent.setup();
     const { container } = show();
@@ -247,9 +247,9 @@ describe("Rewind, when the engine says more", () => {
     );
   });
 
-  it("shows the engine's refusal inside the dialog when a turn is running in another thread of the folder", async () => {
+  it("shows the engine's refusal inside the dialog when a turn is running in another chat of the folder", async () => {
     finishShowcase();
-    const sentence = "A turn is running in this folder (in this thread or another thread of the project). Stop it before going back to a saved point.";
+    const sentence = "A turn is running in this folder (in this chat or another chat of the project). Stop it before going back to a saved point.";
     const original = env.engine.call.bind(env.engine);
     vi.spyOn(env.engine, "call").mockImplementation(((method: string, params: unknown) => {
       if (method === "checkpoints.restore") return Promise.reject(new EngineError({ code: "conflict", message: sentence }));
@@ -289,10 +289,10 @@ describe("Rewind over work that was committed since", () => {
 });
 
 describe("States", () => {
-  it("shows a skeleton while loading and an empty state for a new thread", async () => {
+  it("shows a skeleton while loading and an empty state for a new chat", async () => {
     const thread = await env.engine.call("threads.create", { project_id: "p-acme-web", provider_id: null, model: null, effort: null, mode: null, access: null, workspace: null, title: null });
     show(thread.id);
-    expect(screen.getByRole("status", { name: "Loading the thread" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading the chat" })).toBeInTheDocument();
     expect(await screen.findByText("What should we work on?")).toBeInTheDocument();
   });
 });

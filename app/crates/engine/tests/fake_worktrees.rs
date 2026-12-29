@@ -155,7 +155,7 @@ async fn a_folder_that_is_not_a_repository_refuses_a_worktree_thread() {
         e.message
     );
     let list = c.ok("threads.list", json!({"project_id": pid})).await;
-    assert_eq!(list["threads"], json!([]), "no thread was made");
+    assert_eq!(list["threads"], json!([]), "no chat was made");
     running.stop().await;
 }
 
