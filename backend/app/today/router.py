@@ -39,6 +39,7 @@ async def today(db: AsyncSession = Depends(get_db), user: User = Depends(get_cur
 
     out = await core.build(db, user)
     await hub.extend(db, user, out)
+    await _really_due(db, user, out)
     out["brief"] = None
     if "brief" not in ((user.settings or {}).get("today_hidden") or []):
         try:
@@ -58,6 +59,36 @@ async def today(db: AsyncSession = Depends(get_db), user: User = Depends(get_cur
     out["brief_settings"] = day.settings_of(user)
     out["morning"] = await push.prefs(db, user)
     return out
+
+
+async def _really_due(db: AsyncSession, user: User, out: dict[str, Any]) -> None:
+    """Only on the page: someone you called, wrote to or saw isn't "due a
+    catch-up", whatever the Contacts file alone says. The day of your last
+    Rooms message counts too, which is why it's here and not in ``hub``: what
+    ``hub`` makes also goes to the briefing."""
+    from . import core
+
+    people = out["sections"].get("people")
+    if not people or not people["catchup"]:
+        return
+    try:
+        from app.items import service
+        from app.people.rooms_day import touched
+
+        from .hub import people_section
+
+        found = await service.primary_file(db, user, "contacts")
+        if found is None:
+            return
+        data = found[1].data or {}
+        days = {k: t.day for k, t in (await touched(db, user, [c for c in data.get("contacts", []) if c.get("cadence_days")])).items()}
+        fresh = people_section(found[0].id, data, datetime.fromisoformat(out["now"]).date(), days)
+        if fresh:
+            out["sections"]["people"] = fresh
+        else:
+            del out["sections"]["people"]
+    except Exception:  # noqa: BLE001 — the card can do without
+        await core.trouble(db, user, out, "people")
 
 
 @router.get("/briefing")
@@ -152,7 +183,7 @@ def search_contacts(file_id, data: dict, q: str, limit: int) -> list[dict]:  # n
     out = []
     for c in data.get("contacts", []):
         name = display_name(c)
-        hay = [name, c.get("nickname", ""), c.get("company", ""), c.get("title", ""), *c.get("tags", [])]
+        hay = [name, c.get("nickname", ""), c.get("relation", ""), c.get("company", ""), c.get("title", ""), *c.get("tags", [])]
         hay += [x.get("value", "") for x in c.get("emails", [])]
         phones = [x.get("value", "") for x in c.get("phones", [])]
         digits = re.sub(r"\D", "", q)
@@ -196,8 +227,12 @@ async def search(
         if not e.get("busy_only")
     ][:limit]
     contacts: list[dict] = []
-    for row, doc in await service.list_items(db, user, "contacts", limit=5, archives=False):
-        contacts += search_contacts(row.id, doc.data or {}, term.lstrip("#"), limit)
+    from app.people.house import cards, joined
+
+    house = await cards(db)
+    for i, (row, doc) in enumerate(await service.list_items(db, user, "contacts", limit=5, archives=False)):
+        known = joined((doc.data or {}).get("contacts", []), house, add=i == 0)
+        contacts += search_contacts(row.id, {"contacts": known}, term.lstrip("#"), limit)
     tasks: list[dict] = []
     for row, doc in await service.list_items(db, user, "tasks", limit=5, archives=False):
         tasks += search_tasks(row.id, doc.data or {}, term.lstrip("#"), limit)

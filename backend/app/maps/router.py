@@ -148,17 +148,16 @@ def _contact_addresses(contact: dict[str, Any]) -> list[tuple[str | None, str]]:
 
 async def _contacts(db: AsyncSession, user: User, query: str) -> list[dict[str, Any]]:
     """Your contacts whose name matches, placed through their saved address."""
-    from app.items import service as items
     from app.items.kinds.contacts.logic import display_name
+    from app.people.house import contacts_of
 
     found: list[tuple[str, str | None, str]] = []
-    for _row, doc in await items.list_items(db, user, "contacts", limit=5, archives=False):
-        for c in (doc.data or {}).get("contacts", []) or []:
-            name = display_name(c)
-            if not name or not _matches(query, name):
-                continue
-            for addr_label, line in _contact_addresses(c):
-                found.append((name, addr_label, line))
+    for _file, c in await contacts_of(db, user):
+        name = display_name(c)
+        if not name or not (_matches(query, name) or (c.get("relation") and _matches(query, c["relation"]))):
+            continue
+        for addr_label, line in _contact_addresses(c):
+            found.append((name, addr_label, line))
     out: list[dict[str, Any]] = []
     for name, addr_label, line in found[:4]:
         try:

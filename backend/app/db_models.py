@@ -60,6 +60,7 @@ from app.mfa.models import (  # noqa: F401
 from app.models_config.models import ModelProvider  # noqa: F401
 from app.notifications.models import PushHeld, PushPreferences, PushSubscription  # noqa: F401
 from app.people.blocks import UserBlock  # noqa: F401
+from app.people.house import HouseContact  # noqa: F401
 from app.porch.models import (  # noqa: F401
     PorchGroup,
     PorchGroupMember,

@@ -24,7 +24,7 @@ from app.auth.deps import get_current_user
 from app.auth.models import User
 from app.database import get_db
 
-from .directory import Person, complete, directory, photo_people
+from .directory import Person, ask_about, complete, directory, photo_people
 
 router = APIRouter()
 
@@ -67,11 +67,12 @@ async def _by_user(db: AsyncSession, viewer: User, user_id: uuid.UUID) -> Person
 async def _by_contact(db: AsyncSession, viewer: User, file_id: uuid.UUID, contact_id: str) -> Person:
     from app.items import service as items
 
+    from .house import find
+
     try:
-        _row, doc, _access = await items.load(db, viewer, file_id)
+        c = await find(db, viewer, file_id, contact_id)
     except items.ItemNotFound:
         raise _not_found()
-    c = next((c for c in (doc.data or {}).get("contacts", []) if c.get("id") == contact_id), None) if doc.kind == "contacts" else None
     if c is None:
         raise _not_found()
     return await complete(db, viewer, Person(file_id=file_id, contact=c))
@@ -80,6 +81,8 @@ async def _by_contact(db: AsyncSession, viewer: User, file_id: uuid.UUID, contac
 async def _by_photo_person(db: AsyncSession, viewer: User, person_id: uuid.UUID) -> Person:
     from app.items import service as items
 
+    from .house import find
+
     rows = await photo_people(db, viewer, "p.id = :pid", pid=person_id)
     if not rows:
         raise _not_found()
@@ -87,8 +90,7 @@ async def _by_photo_person(db: AsyncSession, viewer: User, person_id: uuid.UUID)
     p = Person(person_id=r.id, person_name=r.name, cover=r.cover, label=r.label or None)
     if r.contact_file_id and r.contact_id:
         try:
-            _row, doc, _access = await items.load(db, viewer, r.contact_file_id)
-            p.contact = next((c for c in (doc.data or {}).get("contacts", []) if c.get("id") == r.contact_id), None)
+            p.contact = await find(db, viewer, r.contact_file_id, r.contact_id)
             p.file_id = r.contact_file_id if p.contact else None
         except items.ItemNotFound:
             pass
@@ -108,6 +110,7 @@ def _contact_out(db_file_id: uuid.UUID, c: dict, can_edit: bool) -> dict:
         "contact_id": c.get("id"),
         "name": None,
         "nickname": c.get("nickname") or "",
+        "house_id": c.get("house_id") or None,
         "company": c.get("company") or "",
         "title": c.get("title") or "",
         "phones": [{"label": x.get("label") or "", "value": x.get("value") or ""} for x in c.get("phones", []) if x.get("value")],
@@ -233,6 +236,7 @@ async def _page(db: AsyncSession, viewer: User, p: Person) -> dict[str, Any]:
     from app.items import service as items
 
     is_me = p.user is not None and p.user.id == viewer.id
+    maybe = await ask_about(db, viewer, p)
     contact = None
     if p.contact is not None and p.file_id is not None:
         try:
@@ -247,6 +251,8 @@ async def _page(db: AsyncSession, viewer: User, p: Person) -> dict[str, Any]:
         "label": p.label,
         "match": p.match,
         "user": _user_out(p.user) if p.user else None,
+        # "Is this the same Chris?": asked once on the page, never assumed.
+        "maybe": _user_out(maybe) if maybe else None,
         "face": _crop(p.cover, viewer),
         "contact": contact,
         "photo_person_id": str(p.person_id) if p.person_id else None,

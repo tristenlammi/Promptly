@@ -250,7 +250,8 @@ async def test_people_suggestions_from_contacts_and_photos(client, db, people, p
     cfile, _ = await items.create_item(db, ann, "contacts", installed_check=False, data={
         "contacts": [
             {"id": "w", "first": "Bea", "emails": [{"label": "home", "value": bob.email.upper()}]},
-            {"id": "x", "first": cat.username},
+            {"id": "x", "first": "Cat", "promptly_user_id": str(cat.id)},
+            {"id": "z", "first": ann.username},
             {"id": "y", "first": "Stranger"},
         ],
     })
@@ -262,4 +263,4 @@ async def test_people_suggestions_from_contacts_and_photos(client, db, people, p
     assert r.status_code == 200, r.text
     got = [(p["user"]["id"], p["contact_name"], p["label"]) for p in r.json()["people"]]
     assert got[0] == (str(bob.id), "Bea", "Wife")
-    assert (str(cat.id), cat.username, None) in got and len(got) == 2
+    assert (str(cat.id), "Cat", None) in got and len(got) == 2

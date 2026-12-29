@@ -168,8 +168,15 @@ async def test_who_is_meant(db, family):
         await who.account(ctx, "mum")
 
 
-async def test_a_contact_with_the_accounts_own_name_is_that_person(db, family):
+async def test_a_contact_with_an_accounts_name_is_asked_about_until_you_say_so(db, family):
+    from app.items import service as items
+
     family.chris.settings = {**family.chris.settings, "display_name": "Chris"}
+    await db.commit()
+    with pytest.raises(ToolError, match="2 people.*Ask the user which one"):
+        await who.one(_ctx(db, family.alex), "Chris")
+    row, doc = await items.primary_file(db, family.alex, "contacts")
+    doc.data = {**doc.data, "contacts": [{**c, "promptly_user_id": str(family.chris.id)} if c["first"] == "Chris" else c for c in doc.data["contacts"]]}
     await db.commit()
     assert (await who.one(_ctx(db, family.alex), "Chris")).user.id == family.chris.id
 
