@@ -59,6 +59,11 @@ object Widgets {
         Kind(TimersWidgetReceiver::class.java, { TimersWidget() }, emptyList()),
         Kind(AlarmsWidgetReceiver::class.java, { AlarmsWidget() }, emptyList()),
         Kind(WeatherWidgetReceiver::class.java, { WeatherWidget() }, emptyList(), listOf("weather")),
+        // Four apps where a glance is most of the use (AppWidgets.kt).
+        Kind(HabitsWidgetReceiver::class.java, { HabitsWidget() }, emptyList(), listOf("habits")),
+        Kind(MonthWidgetReceiver::class.java, { MonthWidget() }, emptyList(), listOf("month")),
+        Kind(DinnerWidgetReceiver::class.java, { DinnerWidget() }, emptyList(), listOf("meals")),
+        Kind(BudgetWidgetReceiver::class.java, { BudgetWidget() }, emptyList(), listOf("budget")),
     )
 
     /** For work that outlives a widget action (the redraw after a tick's moment). */

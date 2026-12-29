@@ -315,7 +315,7 @@ class PeopleWidget : HubWidget() {
 
         fun grid(n: Int, w: Float, h: Float, name: Float): Faces {
             var best = Faces(1, 1, 0f, false)
-            for (cols in 1..MAX) for (rows in 1..4) {
+            for (cols in 1..MAX) for (rows in 1..8) {
                 if (cols * (rows - 1) >= n || cols > n) continue
                 val named = h / rows >= 36f + name + 6f && w / cols >= 48f
                 val face = minOf(w / cols - 8f, h / rows - 6f - if (named) name else 0f, 80f)

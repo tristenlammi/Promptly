@@ -290,6 +290,7 @@ def icons() -> None:
     lined("habit", circle(12, 12, 8.2) + "M8.4,12.3L10.9,14.8L15.6,9.6")
     lined("food", "M7.2,3.8v5M4.8,3.8v3.6a2.4,2.4 0 0,0 4.8,0V3.8M7.2,9.8v10.4M17,20.2v-6.6M17,13.6h-2.6c0,-4.6 0.6,-8.4 2.6,-9.8z")
     lined("day", circle(12, 12, 4) + "M12,3.4v1.8M12,18.8v1.8M3.4,12h1.8M18.8,12h1.8M5.9,5.9l1.3,1.3M16.8,16.8l1.3,1.3M18.1,5.9l-1.3,1.3M7.2,16.8l-1.3,1.3")
+    save("wg_cart", 24, 24, stroke("M3.5,4.5H5.6L7.8,15.2H17.6L19.9,7.6H6.3", WHITE, 1.9), fill(circle(9, 19, 1.5), WHITE), fill(circle(16.6, 19, 1.5), WHITE))
     save("wg_circle", 24, 24, stroke(circle(12, 12, 9), WHITE, 1.7))
     save("wg_circle_done", 24, 24, fill(circle(12, 12, 9.85), TERRACOTTA), stroke("M7.8,12.4L10.7,15.3L16.2,9.3", WHITE, 2))
     save("wg_check", 24, 24, stroke("M6.4,12.6L10.4,16.6L17.8,8.4", WHITE, 2.6))

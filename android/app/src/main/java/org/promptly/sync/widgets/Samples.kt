@@ -102,6 +102,31 @@ object Samples {
     }
 
     /** Made-up numbers for the at-a-glance widgets' previews. */
+    /** Habits, the month, meals and a budget, on days around today. */
+    private fun apps(j: org.json.JSONObject) {
+        val t = LocalDate.now()
+        fun habit(id: String, name: String, emoji: String, color: String, done: Boolean, streak: Int, type: String = "yes_no", target: Int = 1, value: Int = if (done) 1 else 0) =
+            """{"id": "$id", "name": "$name", "emoji": "$emoji", "color": "$color", "type": "$type", "target": $target, "value": $value, "done": $done, "streak": $streak, "streak_unit": "day"}"""
+        j.put("habits", org.json.JSONObject("""{"state": "ok", "file_id": "f", "day": "$t", "url": "/apps/habits/f", "left": 3, "habits": [
+            ${habit("a", "Read", "📖", "#4F7FE0", true, 12)}, ${habit("b", "Water", "💧", "#3AA6B9", false, 4, "count", 8, 5)}, ${habit("c", "Walk", "🚶", "#3E9E6A", false, 6)},
+            ${habit("d", "Stretch", "🧘", "#9B6BD3", false, 0)}, ${habit("e", "Piano", "🎹", "#D97757", true, 3)}]}"""))
+        val days = org.json.JSONObject()
+        val colors = listOf("#4F7FE0", "#23A85A", "#D97757", "#9B6BD3")
+        for (i in -25..30) if (i % 3 == 0 || i % 7 == 2) days.put(t.plusDays(i.toLong()).toString(), org.json.JSONArray(colors.shuffled(java.util.Random(i.toLong())).take(1 + Math.floorMod(i, 3))))
+        j.put("month", org.json.JSONObject().put("today", "$t").put("days", days).put("next", org.json.JSONArray("""[
+            {"day": "$t", "time": "3:15 pm", "title": "School pick-up", "color": "#4F7FE0", "url": "/calendar"}, {"day": "$t", "time": "5:00 pm", "title": "Swimming", "color": "#23A85A", "url": "/calendar"},
+            {"day": "${t.plusDays(1)}", "time": null, "title": "Mum's birthday", "color": "#D97757", "url": "/calendar"}, {"day": "${t.plusDays(3)}", "time": "9:00 am", "title": "Car service", "color": "#9B6BD3", "url": "/calendar"}]""")))
+        val dishes = listOf("Chicken tacos", "Lentil soup", "Pasta al limone", null, "Homemade pizza", "Salmon and greens", "Roast")
+        val week = dishes.mapIndexed { i, d ->
+            val meals = org.json.JSONArray()
+            if (d != null) meals.put(org.json.JSONObject().put("slot", "dinner").put("title", d))
+            org.json.JSONObject().put("day", t.plusDays(i.toLong()).toString()).put("meals", meals)
+        }
+        j.put("meals", org.json.JSONObject().put("state", "ok").put("url", "/apps/mealplan/f?tab=plan").put("days", org.json.JSONArray(week)))
+        j.put("budget", org.json.JSONObject("""{"state": "ok", "url": "/apps/budget/f", "label": "${t.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())}", "spent": "${'$'}1,358.20", "budgeted": "${'$'}2,200.00",
+            "left": "${'$'}841.80", "over": false, "pct": 62, "days_left": 12, "bills": [{"name": "Internet", "date": "${t.plusDays(1)}", "amount": "${'$'}79.00"}, {"name": "Car insurance", "date": "${t.plusDays(4)}", "amount": "${'$'}112.40"}, {"name": "Music", "date": "${t.plusDays(6)}", "amount": "${'$'}12.99"}]}"""))
+    }
+
     fun hub(): HubState {
         val eta = java.time.OffsetDateTime.now().plusMinutes(14).toString()
         val eta2 = java.time.OffsetDateTime.now().plusMinutes(31).toString()
@@ -124,6 +149,7 @@ object Samples {
             """.trimIndent(),
         )
         j.put("weather", weather())
+        apps(j)
         return HubState(j, now(), null, 1)
     }
 }

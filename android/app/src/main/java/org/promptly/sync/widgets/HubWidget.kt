@@ -52,6 +52,9 @@ import org.promptly.sync.R
  *  Favourite people and Countdown had no preview). */
 val LocalWidgetId = androidx.compose.runtime.compositionLocalOf { android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID }
 
+/** What was tapped on this phone and hasn't been sent yet (Habits draws it); empty in previews. */
+val LocalWidgetState = androidx.compose.runtime.compositionLocalOf { WidgetState() }
+
 /**
  * An at-a-glance widget: draws from [HubStore] (the last `/api/widgets/glance`
  * answer) and its own settings, never from the network. [needsAccount]: a
@@ -63,15 +66,17 @@ abstract class HubWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         HubStore.load(context)
+        WidgetStore.load(context) // Habits also draws what was ticked here and not sent yet
         val widgetId = runCatching { androidx.glance.appwidget.GlanceAppWidgetManager(context).getAppWidgetId(id) }.getOrDefault(android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID)
         provideContent {
             // Read before any branch, so every new answer (and bump) redraws.
             val hub = HubStore.state.collectAsState().value
+            val mine = WidgetStore.state.collectAsState().value
             val prefs = currentState<Preferences>()
             val ctx = LocalContext.current
             val link = Widgets.link(ctx)
             if (needsAccount && link != Link.LINKED) LinkMessage(ctx, link)
-            else androidx.compose.runtime.CompositionLocalProvider(LocalWidgetId provides widgetId) { Body(hub, prefs, System.currentTimeMillis()) }
+            else androidx.compose.runtime.CompositionLocalProvider(LocalWidgetId provides widgetId, LocalWidgetState provides mine) { Body(hub, prefs, System.currentTimeMillis()) }
         }
     }
 

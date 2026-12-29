@@ -83,11 +83,13 @@ fun Small(
                 if (number) Text(value!!, style = WText.style(exactly(ctx, min(20f, s.w / (value.length * 0.58f)).coerceAtLeast(10f)), ink, bold = true), maxLines = 1)
             }
             else -> Column(said) {
-                if (picture != null) picture(min(s.h * 0.46f, 40f)) else Icon(icon, 22.dp)
-                Spacer(GlanceModifier.defaultWeight())
                 val em = min(28f, s.w / ((value?.length ?: 1) * 0.56f)).coerceAtLeast(13f)
+                // The picture gives way to the words under it.
+                val d = if (picture == null) 22f else min(s.h - (if (value != null) em * 1.4f else 0f) - s.line(12f) - 2f, 44f).coerceAtLeast(24f)
+                if (picture != null) picture(d) else Icon(icon, d.dp)
+                Spacer(GlanceModifier.defaultWeight())
                 if (value != null) Text(value, style = WText.style(exactly(ctx, em), ink, bold = true), maxLines = 1)
-                val left = s.h - (if (picture != null) min(s.h * 0.46f, 40f) else 22f) - (if (value != null) em * 1.34f else 0f)
+                val left = s.h - d - (if (value != null) em * 1.34f else 0f)
                 val lines = (left / s.line(12f)).toInt().coerceAtMost(if (value == null) 3 else 2)
                 if (lines > 0) Text(label, style = WText.style(12.sp, if (value == null) ink else soft), maxLines = lines)
             }

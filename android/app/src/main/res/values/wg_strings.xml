@@ -43,6 +43,14 @@
     <string name="wg_timers_description">Your timers counting down. Pause, add a minute or stop; one tap starts another.</string>
     <string name="wg_alarms_name">Alarms</string>
     <string name="wg_alarms_description">Your next alarm, and the others with their switches.</string>
+    <string name="wg_habits_name">Habits</string>
+    <string name="wg_habits_description">Today\'s habits as circles that fill. Tap one to tick it off.</string>
+    <string name="wg_month_name">Month</string>
+    <string name="wg_month_description">The month, with a dot in your events\' colours, and what\'s coming up.</string>
+    <string name="wg_dinner_name">Dinner</string>
+    <string name="wg_dinner_description">What\'s planned tonight and the days after, from P Recipes.</string>
+    <string name="wg_budget_name">Budget</string>
+    <string name="wg_budget_description">What\'s left this month and the bills on their way.</string>
     <string name="wg_weather_name">Weather</string>
     <string name="wg_weather_description">Now, the next hours and the week at your Home. Works with no signal.</string>
 </resources>
