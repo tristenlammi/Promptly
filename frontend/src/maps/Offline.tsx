@@ -368,7 +368,7 @@ export function OfflinePanel({ view, moves, onClose, onSquares, onShowArea }: {
         <p className="px-4 pt-4 text-xs text-[var(--text-muted)]">
           {android
             ? "Saving here opens the Promptly app to download it (offline areas need the latest Promptly app). Areas update themselves on Wi-Fi after the monthly map update."
-            : "Areas download to your Android phones on Wi-Fi once they have the latest Promptly app, and update themselves after the monthly map update. Get the app from Apps → Install apps."}
+            : "Areas download to your Android phones on Wi-Fi once they have the latest Promptly app, and update themselves after the monthly map update. Get the app from Apps, Install apps."}
           {" "}{data.attribution}
         </p>
       )}

@@ -57,7 +57,7 @@ export function SavedPage() {
   }
   return (
     <Column>
-      <PageHeader title="Saved" back />
+      <PageHeader title="Saved" />
       {body}
     </Column>
   );

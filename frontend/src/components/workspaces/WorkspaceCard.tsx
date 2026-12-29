@@ -82,7 +82,7 @@ function buildStats(ws: WorkspaceSummary) {
     { key: "note", one: "page", many: "pages" },
     { key: "board", one: "board", many: "boards" },
     { key: "sheet", one: "sheet", many: "sheets" },
-    { key: "canvas", one: "canvas", many: "canvases" },
+    { key: "canvas", one: "whiteboard", many: "whiteboards" },
     { key: "task", one: "automation", many: "automations" },
   ] as const;
   const stats: { label: string; count: number }[] = [];

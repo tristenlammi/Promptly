@@ -78,9 +78,7 @@ export function GranteesPill({
       }
       className={cn(
         "inline-flex max-w-full items-center gap-1 truncate rounded-full px-2 py-0.5 text-xs",
-        "border border-[var(--highlight)]",
-        "bg-[var(--active)] text-[var(--text)]",
-        "",
+        "bg-[var(--well)] text-[var(--text-muted)]",
         interactive && "cursor-pointer transition hover:bg-[var(--hover)]",
         className
       )}

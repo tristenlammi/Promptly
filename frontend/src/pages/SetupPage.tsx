@@ -779,7 +779,7 @@ const SETUP_PROVIDERS: {
     name: "Anthropic",
     title: "Anthropic",
     subtitle: "Claude models, direct from Anthropic.",
-    bullet: "console.anthropic.com → API keys",
+    bullet: "console.anthropic.com, API keys",
     keyHint: "sk-ant-...",
   },
   {
@@ -787,7 +787,7 @@ const SETUP_PROVIDERS: {
     name: "OpenAI",
     title: "OpenAI",
     subtitle: "GPT models, direct from OpenAI.",
-    bullet: "platform.openai.com → API keys",
+    bullet: "platform.openai.com, API keys",
     keyHint: "sk-...",
   },
   {

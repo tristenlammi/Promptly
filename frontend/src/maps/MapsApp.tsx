@@ -525,7 +525,7 @@ export function MapsApp({ embedded = false }: { embedded?: boolean }) {
     }
     window.location.href = link;
     window.setTimeout(() => {
-      if (document.visibilityState === "visible") toast.info("Didn't open? The driving map needs the latest Promptly app, from Apps → Install apps.");
+      if (document.visibilityState === "visible") toast.info("Didn't open? The driving map needs the latest Promptly app, from Apps, Install apps.");
     }, 2500);
   };
 
@@ -556,7 +556,7 @@ export function MapsApp({ embedded = false }: { embedded?: boolean }) {
       window.location.href = `promptlymaps://navigate?${params.toString()}`;
       // Still here shortly after: nothing took the link.
       window.setTimeout(() => {
-        if (document.visibilityState === "visible") toast.info("Didn't open? Turn-by-turn needs the latest Promptly app, from Apps → Install apps.");
+        if (document.visibilityState === "visible") toast.info("Didn't open? Turn-by-turn needs the latest Promptly app, from Apps, Install apps.");
       }, 2500);
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't start navigation."));

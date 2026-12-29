@@ -13,7 +13,7 @@ interface Props {
  *  Sharing a workspace is a *much bigger grant* than sharing a single
  *  conversation — the invitee gets access to every chat under the
  *  workspace (including the owner's) plus its pinned files, notes,
- *  canvases, and system prompt. The modal description calls this out so
+ *  whiteboards, and system prompt. The modal description calls this out so
  *  nobody clicks through without understanding what they're opening up.
  *
  *  The invite/manage UI itself lives in :func:`WorkspaceMembersPanel`,
@@ -29,7 +29,7 @@ export function ShareWorkspaceDialog({
       open={open}
       onClose={onClose}
       title={`Share "${workspaceTitle}"`}
-      description="Inviting a teammate shares the workspace's notes, boards, sheets, canvases, files and instructions. Chats stay private to whoever started them until they share them with the workspace. Whoever sends a message pays for that turn."
+      description="Inviting a teammate shares the workspace's notes, boards, sheets, whiteboards, files and instructions. Chats stay private to whoever started them until they share them with the workspace. Whoever sends a message pays for that turn."
       widthClass="max-w-xl"
     >
       <WorkspaceMembersPanel

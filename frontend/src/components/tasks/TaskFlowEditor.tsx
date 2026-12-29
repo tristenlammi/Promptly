@@ -482,7 +482,7 @@ const BEFORE_OPTIONS: { value: number; label: string }[] = [
 ];
 const ITEM_KINDS = ["note", "canvas", "board", "sheet", "chat"];
 /** What each kind is called (the workspace "note" is a Page in the UI; N1.7). */
-const ITEM_KIND_LABEL: Record<string, string> = { note: "Page", canvas: "Canvas", board: "Board", sheet: "Sheet", chat: "Chat" };
+const ITEM_KIND_LABEL: Record<string, string> = { note: "Page", canvas: "Whiteboard", board: "Board", sheet: "Sheet", chat: "Chat" };
 // AU-only for now (matches the Simple form), plus whatever the task already has.
 const TIMEZONES = [
   "Australia/Sydney",

@@ -96,10 +96,10 @@ export function SubscribeSheet({ open, onClose, b }: { open: boolean; onClose: (
 
         <div className="flex flex-col gap-2 rounded-xl bg-[var(--surface-2)] p-3 text-xs text-[var(--text-muted)]">
           <p>
-            <span className="font-semibold text-[var(--text)]">Google Calendar:</span> on a computer, Other calendars → + → From URL, and paste the link.
+            <span className="font-semibold text-[var(--text)]">Google Calendar:</span> on a computer, Other calendars, +, From URL, and paste the link.
           </p>
           <p>
-            <span className="font-semibold text-[var(--text)]">iPhone:</span> Settings → Calendar → Accounts → Add Account → Other → Add Subscribed Calendar, and paste the link (or tap “Open in
+            <span className="font-semibold text-[var(--text)]">iPhone:</span> Settings, Calendar, Accounts, Add Account, Other, Add Subscribed Calendar, and paste the link (or tap “Open in
             calendar app”).
           </p>
           <p>Changes can take a while to show up — the apps decide how often to check.</p>

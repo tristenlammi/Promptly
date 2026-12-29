@@ -290,10 +290,10 @@ test("on a phone: the composer is full screen and passes an accessibility scan; 
   found.push(...(await scan(alice, "phone feed chips")));
 
   // ＋ offers a post or a story (WP-P2.2).
-  await alice.getByRole("navigation", { name: "Porch" }).getByRole("button", { name: "New post or story" }).click();
+  await alice.getByRole("button", { name: "New post or story" }).click();
   await alice.getByRole("dialog", { name: "New" }).getByRole("button", { name: /^Post/ }).click();
   await expect(alice).toHaveURL(/\/porch\/new$/);
-  await expect(alice.getByRole("navigation", { name: "Porch" })).toHaveCount(0);
+  await expect(alice.getByRole("tablist", { name: "Porch: parts" })).toHaveCount(0);
   await expect(alice.getByRole("heading", { name: "New post" })).toBeVisible();
   await alice.getByRole("button", { name: "Add photos or videos" }).click();
   await expect(alice.getByRole("heading", { name: "Pick photos" })).toBeVisible();

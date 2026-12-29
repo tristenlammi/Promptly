@@ -366,10 +366,9 @@ function Snippet({
       {breadcrumb && (
         <span className="text-[var(--text-muted)]">{breadcrumb}</span>
       )}
-      {safe && breadcrumb && ", "}
       {safe && (
         <span
-          className="italic text-[var(--text-muted)]"
+          className="block text-[var(--text-muted)]"
           dangerouslySetInnerHTML={{ __html: safe }}
         />
       )}

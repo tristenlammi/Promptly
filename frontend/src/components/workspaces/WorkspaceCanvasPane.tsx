@@ -667,7 +667,7 @@ export function WorkspaceCanvasPane({
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-[color-mix(in_srgb,var(--bg)_60%,transparent)] text-sm text-[var(--text-muted)]">
           <span className="inline-flex items-center gap-2">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Connecting canvas…
+            Opening the whiteboard…
           </span>
         </div>
       )}

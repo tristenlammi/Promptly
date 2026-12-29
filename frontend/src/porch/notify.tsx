@@ -28,14 +28,14 @@ export function useAskForPush() {
     // iPhone in Safari: no push until Porch is on the Home Screen. Say so
     // instead of saying nothing.
     if (install.ios && !install.standalone && push.serverConfigured !== false) {
-      toast.info("To get these on your iPhone, add Porch to your Home Screen: Share → Add to Home Screen. Porch → Settings shows how.", { duration: 10_000 });
+      toast.info("To get these on your iPhone, add Porch to your Home Screen: Share, Add to Home Screen. Porch, Settings shows how.", { duration: 10_000 });
       return;
     }
     if (push.loading || !push.supported || push.serverConfigured !== true || push.subscribed || push.permission === "denied") return;
     const result = await push.subscribe();
     if (result === "on") toast.success(why);
     else if (result === "off") toast.info(DEVICE_OFF_HINT, { duration: 10_000 });
-    else toast.error("Couldn't turn on notifications on this device. You can try again in Porch → Settings.");
+    else toast.error("Couldn't turn on notifications on this device. You can try again in Porch, Settings.");
   };
 }
 

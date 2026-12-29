@@ -26,7 +26,7 @@ const KIND_ICONS: Partial<Record<WorkspaceItemKind, typeof FileText>> = {
 };
 const KIND_LABELS: Partial<Record<WorkspaceItemKind, string>> = {
   note: "Page",
-  canvas: "Canvas",
+  canvas: "Whiteboard",
   board: "Board",
   sheet: "Sheet",
   chat: "Chat",

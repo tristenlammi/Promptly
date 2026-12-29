@@ -1,10 +1,12 @@
-import { ArrowLeft, Globe2, Lock } from "lucide-react";
+import { Globe2, Lock } from "lucide-react";
 import { useContext, useState, type ComponentType, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 
 import type { GroupLabel, PorchGroup, PorchUser } from "@/api/porch";
 import { Callout } from "@/components/shared/Callout";
 import { Menu, type MenuItem } from "@/components/shared/Menu";
+import { PageHeader as PageTop } from "@/components/shared/PageHeader";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { defaultColorForUserId } from "@/components/shared/UserAvatar";
 import { ItemButton, Sheet } from "@/items/ui";
@@ -131,35 +133,20 @@ export function dayWords(day: string, withYear = true): string {
   return date.toLocaleDateString(undefined, withYear ? { day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: "long" });
 }
 
-/** The top bar of a page: back (phone, or when asked), the title, actions. */
-export function PageHeader({
-  title,
-  back,
-  actions,
-  className,
-}: {
-  title: ReactNode;
-  /** Where back goes; ``true`` = history back. */
-  back?: string | true;
-  actions?: ReactNode;
-  className?: string;
-}) {
+/** The top of a page you came to from another: its name and the way back.
+ *  Drawn above the part that scrolls. The four main pages share PorchApp's. */
+export function PageHeader({ title, back = true, actions, menu }: { title: ReactNode; /** Where back goes; ``true`` = history back. */ back?: string | true; actions?: ReactNode; menu?: MenuAction[] }) {
   const navigate = useNavigate();
-  return (
-    <header className={cn("flex h-14 shrink-0 items-center gap-1 px-2 md:px-0", className)}>
-      {back && (
-        <button
-          type="button"
-          aria-label="Back"
-          onClick={() => (back === true ? (window.history.length > 1 ? navigate(-1) : navigate("/porch/")) : navigate(back))}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-      )}
-      <h1 className={cn("min-w-0 flex-1 truncate text-lg font-bold text-[var(--text)]", !back && "px-2 md:px-0")}>{title}</h1>
-      {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
-    </header>
+  const { top } = useContext(PorchContext);
+  if (!top) return null;
+  return createPortal(
+    <PageTop
+      title={title}
+      onBack={() => (back === true ? (window.history.length > 1 ? navigate(-1) : navigate("/porch/")) : navigate(back))}
+      end={actions}
+      more={menu?.map((a) => ({ label: a.label, icon: a.icon, danger: a.danger, onSelect: a.onClick }))}
+    />,
+    top,
   );
 }
 

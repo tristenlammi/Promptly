@@ -69,7 +69,7 @@ export function PostPage({ postId }: { postId: string }) {
 
   return (
     <Column wide={twoUp}>
-      <PageHeader title="Post" back />
+      <PageHeader title="Post" />
       {body}
     </Column>
   );

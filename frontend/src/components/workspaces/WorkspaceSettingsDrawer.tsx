@@ -5,7 +5,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   ArchiveRestore,
-  BarChart3,
   Check,
   ChevronDown,
   ChevronRight,
@@ -15,18 +14,16 @@ import {
   Gauge,
   Lightbulb,
   Loader2,
-  Plug,
   RefreshCw,
   Save,
-  Settings2,
   Sparkles,
   Trash2,
-  Users,
   X,
   Zap,
 } from "lucide-react";
 
 import { Button } from "@/components/shared/Button";
+import { Segmented } from "@/components/shared/Segmented";
 import { WorkspaceModelField } from "@/components/workspaces/WorkspaceModelField";
 import { WorkspaceMembersPanel } from "@/components/workspaces/WorkspaceMembersPanel";
 import { WorkspaceConnectorsTab } from "@/components/workspaces/WorkspaceConnectorsTab";
@@ -164,36 +161,19 @@ export function WorkspaceSettingsContent({
   const [tab, setTab] = useState<Tab>("settings");
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-[var(--border)]">
-        <div className="mx-auto flex w-full max-w-2xl items-center gap-1 px-3">
-          <DrawerTab
-            active={tab === "settings"}
-            onClick={() => setTab("settings")}
-            icon={<Settings2 className="h-3.5 w-3.5" />}
-            label="General"
-          />
-          {/* "Pinned files" tab retired — the Workspace Drive (navigator
-              rail) is the single file surface now. */}
-          <DrawerTab
-            active={tab === "members"}
-            onClick={() => setTab("members")}
-            icon={<Users className="h-3.5 w-3.5" />}
-            label="Members"
-            count={(workspace.collaborators?.length ?? 0) + 1}
-          />
-          <DrawerTab
-            active={tab === "connectors"}
-            onClick={() => setTab("connectors")}
-            icon={<Plug className="h-3.5 w-3.5" />}
-            label="Connectors"
-          />
-          <DrawerTab
-            active={tab === "usage"}
-            onClick={() => setTab("usage")}
-            icon={<BarChart3 className="h-3.5 w-3.5" />}
-            label="Usage"
-          />
-        </div>
+      <div className="mx-auto w-full max-w-2xl px-4 pb-1 pt-2">
+        <Segmented<Tab>
+          tabs
+          label="Workspace settings"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "settings", label: "General" },
+            { value: "members", label: "People" },
+            { value: "connectors", label: "Connectors" },
+            { value: "usage", label: "Usage" },
+          ]}
+        />
       </div>
 
       <div className="flex-1 overflow-y-auto px-5 py-5">
@@ -228,47 +208,6 @@ export function WorkspaceSettingsContent({
         </div>
       </div>
     </div>
-  );
-}
-
-function DrawerTab({
-  active,
-  onClick,
-  icon,
-  label,
-  count,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: React.ReactNode;
-  label: string;
-  count?: number;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "relative -mb-px inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition",
-        active
-          ? "border-b-2 border-[var(--accent)] text-[var(--text)]"
-          : "border-b-2 border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
-      )}
-    >
-      {icon}
-      {label}
-      {typeof count === "number" && (
-        <span
-          className={cn(
-            "rounded-full px-1.5 text-xs",
-            active
-              ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--text)]"
-              : "bg-[color-mix(in_srgb,var(--border)_40%,transparent)] text-[var(--text-muted)]"
-          )}
-        >
-          {count}
-        </span>
-      )}
-    </button>
   );
 }
 
@@ -469,7 +408,7 @@ export function ContextBudgetBar({ workspace }: { workspace: WorkspaceDetail }) 
             {" — "}pinned files are injected in full on every turn. To enable
             retrieval-based context, ask your admin to set up an embedding
             provider in{" "}
-            <span className="font-medium">Settings → Models → Defaults</span>.
+            <span className="font-medium">Settings, Models, Defaults</span>.
           </span>
         </div>
       )}

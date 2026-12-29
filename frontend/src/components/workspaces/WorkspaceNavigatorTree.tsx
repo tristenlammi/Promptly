@@ -929,7 +929,7 @@ function PinDropZone({ active }: { active: boolean }) {
     >
       <Pin className={cn("h-3.5 w-3.5", active && "fill-current")} />
       {/* Standing copy teaches the gesture; the active copy confirms it. */}
-      {active ? "Drop here to pin" : "Drag items here to pin"}
+      {active ? "Drop here to pin" : "Drag here to pin"}
     </div>
   );
 }
@@ -1948,7 +1948,7 @@ function NodeActions({
                   {(
                     [
                       { kind: "note", label: "New page here", icon: FileText },
-                      { kind: "canvas", label: "New canvas here", icon: Shapes },
+                      { kind: "canvas", label: "New whiteboard here", icon: Shapes },
                       { kind: "board", label: "New board here", icon: Columns3 },
                       { kind: "sheet", label: "New sheet here", icon: Table2 },
                     ] as const
@@ -2271,7 +2271,7 @@ function NewMenu({
             />
             <MenuItem
               icon={<PenTool className="h-3.5 w-3.5" />}
-              label="New canvas"
+              label="New whiteboard"
               onClick={() => {
                 setOpen(false);
                 onNewCanvas();

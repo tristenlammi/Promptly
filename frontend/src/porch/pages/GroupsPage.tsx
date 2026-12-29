@@ -9,7 +9,7 @@ import { cn } from "@/utils/cn";
 
 import { useGroupActions } from "../actions";
 import { discoverKey } from "../cache";
-import { Column, GroupTile, LoadError, PageHeader, VisibilityTag, peopleCount } from "../components/ui";
+import { Column, GroupTile, LoadError, VisibilityTag, peopleCount } from "../components/ui";
 import { usePorch } from "../context";
 import { GroupBell } from "../notify";
 import { usePorchStore } from "../store";
@@ -111,14 +111,6 @@ export function GroupsPage() {
 
   return (
     <Column>
-      <PageHeader
-        title="Groups"
-        actions={
-          <ItemButton variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setNewGroup(true)}>
-            New group
-          </ItemButton>
-        }
-      />
       <div className="flex flex-col gap-6 px-4 pt-2 md:px-0">
         {b.invites.length > 0 && (
           <Section title="Invites" hint="Nobody is added to a group without saying yes.">
@@ -155,7 +147,7 @@ export function GroupsPage() {
                     aria-hidden
                     className={cn(
                       "flex h-6 w-6 items-center justify-center rounded-md border",
-                      g.in_feed ? "border-[var(--item-accent)] bg-[var(--item-accent-fill)] text-white" : "border-[var(--border)] bg-[var(--surface)]",
+                      g.in_feed ? "border-transparent bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border)] bg-[var(--surface)]",
                     )}
                   >
                     {g.in_feed && <Check className="h-4 w-4" />}

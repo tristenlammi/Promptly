@@ -50,10 +50,10 @@ const SOURCES: Record<ImportSource, SourceText> = {
   },
   folder: {
     title: "A folder of photos",
-    card: "A zip of any folder — an old drive, a camera's card, another service's download.",
+    card: "A zip of any folder: an old drive, a camera's card, another service's download.",
     add: "Add the folder as a zip",
     how:
-      "Zip the folder (Windows: right-click → Send to → Compressed folder; Mac: right-click → Compress) and add the " +
+      "Zip the folder (Windows: right-click, Send to, Compressed folder; Mac: right-click, Compress) and add the " +
       "zip — or several, for a big one. Photos and videos go by the date inside them; every other file keeps its folders.",
     wrongFile: "zip the folder first, then add the .zip.",
     details: "come with an XMP sidecar (date taken, place, description)",
@@ -79,7 +79,7 @@ const SOURCES: Record<ImportSource, SourceText> = {
     card: "An iCloud Photos download or a Photos app export.",
     add: "Add your Apple export",
     how:
-      "From Photos on a Mac: select the photos, File → Export → Export Unmodified Original with “Export IPTC as XMP” " +
+      "From Photos on a Mac: select the photos, File, Export, Export Unmodified Original with “Export IPTC as XMP” " +
       "ticked, then zip that folder and add it. From iCloud: at privacy.apple.com request a copy of your iCloud Photos " +
       "and add every .zip part Apple sends.",
     wrongFile: "add the .zip files (zip a Photos export folder first).",

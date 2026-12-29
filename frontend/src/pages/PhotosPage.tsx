@@ -334,7 +334,7 @@ export function PhotosPage() {
   const choosing = selected.size > 0;
   usePhotosHead(
     {
-      action: choosing || view !== "all" ? null : undefined,
+      action: choosing ? null : undefined,
       more: view === "family" ? [{ label: "Family settings", icon: UsersRound, onSelect: () => setFamilyOpen(true) }] : undefined,
     },
     [choosing, view],

@@ -1157,9 +1157,8 @@ function MessageBubbleImpl({
                 cn(
                   "w-fit max-w-full whitespace-pre-wrap",
                   "rounded-2xl rounded-tr-md",
-                  "border border-[var(--highlight)]",
                   "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] dark:bg-[color-mix(in_srgb,var(--text)_9%,transparent)]",
-                  "px-4 py-2.5 shadow-sm"
+                  "px-4 py-2.5"
                 )
             )}
           >
@@ -1459,7 +1458,6 @@ function UserMessageEditor({
             )
           : cn(
               "rounded-2xl rounded-tr-md",
-              "border border-[var(--highlight)]",
               "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] dark:bg-[color-mix(in_srgb,var(--text)_9%,transparent)]",
               "shadow-sm"
             )

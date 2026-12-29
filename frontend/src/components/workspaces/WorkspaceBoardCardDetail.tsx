@@ -821,7 +821,7 @@ function kindMeta(kind: string): { Icon: typeof FileText; label: string } {
     case "note":
       return { Icon: FileText, label: "Page" };
     case "canvas":
-      return { Icon: Layers, label: "Canvas" };
+      return { Icon: Layers, label: "Whiteboard" };
     case "chat":
       return { Icon: MessageSquare, label: "Chat" };
     case "board":

@@ -302,7 +302,7 @@ function GoogleImport({ onDone }: { onDone: () => void }) {
         {progress ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
         {progress ?? "Import from Google Timeline"}
       </button>
-      {!progress && <p className="mt-0.5 text-xs text-[var(--text-muted)]">Export Timeline.json on your phone (Google Maps → Your Timeline → Export) or Records.json from Takeout. It's read here, then only the locations are saved to this server.</p>}
+      {!progress && <p className="mt-0.5 text-xs text-[var(--text-muted)]">Export Timeline.json on your phone (Google Maps, Your Timeline, Export) or Records.json from Takeout. It's read here, then only the locations are saved to this server.</p>}
     </div>
   );
 }

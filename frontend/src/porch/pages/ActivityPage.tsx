@@ -11,7 +11,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
 import { ACTIVITY_KEY, BOOTSTRAP_KEY, refreshPost, updateBootstrap } from "../cache";
-import { Column, LoadError, PageHeader, PorchAvatar, fullTime, shortAgo } from "../components/ui";
+import { Column, LoadError, PorchAvatar, fullTime, shortAgo } from "../components/ui";
 import { InviteRow } from "./GroupsPage";
 
 const ICONS: Record<ActivityItem["kind"], ComponentType<{ className?: string }>> = {
@@ -158,7 +158,7 @@ function TalkRow({ it, post }: { it: ActivityItem; post: NonNullable<ActivityIte
     >
       <span className="relative shrink-0">
         <PorchAvatar user={it.actors[0]} size={40} />
-        <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--item-accent-fill)] text-white ring-2 ring-[var(--surface)]" aria-hidden>
+        <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] ring-2 ring-[var(--surface)]" aria-hidden>
           <Icon className="h-3 w-3" />
         </span>
       </span>
@@ -302,7 +302,6 @@ export function ActivityPage() {
 
   return (
     <Column>
-      <PageHeader title="Activity" />
       {body}
     </Column>
   );

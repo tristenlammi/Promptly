@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { Archive, Bell, Bookmark, Cake, ContactRound, MessageCircle, MoreHorizontal, Pencil, Search, Settings, Sparkles, UserX } from "lucide-react";
+import { Archive, Bell, Bookmark, Cake, ContactRound, MessageCircle, Pencil, Sparkles, UserX } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -14,9 +14,8 @@ import { cn } from "@/utils/cn";
 import { useBlock } from "../actions";
 import { BOOTSTRAP_KEY, listPosts, profileKey, userPostsKey, userStoriesKey } from "../cache";
 import { LIFE_EVENTS, PostCard, PostList } from "../components/PostCard";
-import { ActionSheet, Column, LoadError, PageHeader, PorchAvatar, PostSkeleton, dayWords, type MenuAction } from "../components/ui";
+import { Column, LoadError, PageHeader, PorchAvatar, PostSkeleton, dayWords, type MenuAction } from "../components/ui";
 import { usePorch } from "../context";
-import { usePorchStore } from "../store";
 import { AlertButton } from "../notify";
 import { useSentinel } from "../scroll";
 import { HighlightsRow } from "../components/stories/HighlightsRow";
@@ -46,7 +45,7 @@ function AvatarRing({ userId, me, children }: { userId: string; me: boolean; chi
       aria-label={me ? "Your story" : `${q.data?.user.name ?? "Their"} story${fresh ? " (new)" : ""}`}
       className={cn(
         "shrink-0 rounded-full p-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2",
-        fresh ? "bg-[var(--item-accent-fill)]" : "bg-[var(--border)]",
+        fresh ? "bg-[var(--accent)]" : "bg-[var(--border)]",
       )}
     >
       <span className="block rounded-full bg-[var(--bg)] p-[2px]">{children}</span>
@@ -60,7 +59,6 @@ export function ProfilePage({ userId }: { userId: string }) {
   const navigate = useNavigate();
   const block = useBlock();
   const [tab, setTab] = useState<Exclude<ProfileTab, "all">>("photos");
-  const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
   const [messaging, setMessaging] = useState(false);
   const q = useQuery({
@@ -73,7 +71,7 @@ export function ProfilePage({ userId }: { userId: string }) {
   if (q.isPending) {
     return (
       <Column>
-        <PageHeader title="Profile" back />
+        <PageHeader title="Profile" />
         <PostSkeleton />
       </Column>
     );
@@ -81,7 +79,7 @@ export function ProfilePage({ userId }: { userId: string }) {
   if (q.isError || !p) {
     return (
       <Column>
-        <PageHeader title="Profile" back />
+        <PageHeader title="Profile" />
         {isAxiosError(q.error) && q.error.response?.status === 404 ? (
           <Unavailable title="This profile isn't available" text="They may not use Porch, or one of you has blocked the other." />
         ) : (
@@ -113,45 +111,7 @@ export function ProfilePage({ userId }: { userId: string }) {
 
   return (
     <Column>
-      <PageHeader
-        title={me ? "Your profile" : p.user.name}
-        back={me ? undefined : true}
-        actions={
-          !me ? (
-            <button
-              type="button"
-              aria-label={`More for ${p.user.name}`}
-              aria-haspopup="dialog"
-              onClick={() => setMenu(true)}
-              className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-            >
-              <MoreHorizontal className="h-5 w-5" />
-            </button>
-          ) : (
-            // Your own page: the places the bottom bar has no room for.
-            <>
-              {(
-                [
-                  ["Search Porch", Search, () => usePorchStore.getState().setSearchOpen(true)],
-                  ["Saved posts", Bookmark, () => navigate("/porch/saved")],
-                  ["Porch settings", Settings, () => navigate("/porch/settings")],
-                ] as const
-              ).map(([label, Icon, go]) => (
-                <button
-                  key={label}
-                  type="button"
-                  aria-label={label}
-                  title={label}
-                  onClick={go}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] md:hidden"
-                >
-                  <Icon className="h-5 w-5" aria-hidden />
-                </button>
-              ))}
-            </>
-          )
-        }
-      />
+      {!me && <PageHeader title={p.user.name} menu={actions} />}
       <div className="flex flex-col gap-3 px-4 pt-2 md:px-0">
         <div className="flex items-center gap-4">
           <AvatarRing userId={p.user.id} me={me}>
@@ -237,7 +197,6 @@ export function ProfilePage({ userId }: { userId: string }) {
           </List>
         </div>
       )}
-      <ActionSheet open={menu} onClose={() => setMenu(false)} title={p.user.name} actions={actions} />
       {me && <EditProfileSheet open={editing} onClose={() => setEditing(false)} profile={p} welcomedName={b.me.name} />}
     </Column>
   );

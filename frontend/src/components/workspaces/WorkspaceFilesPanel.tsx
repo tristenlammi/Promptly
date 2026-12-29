@@ -134,7 +134,7 @@ export function WorkspaceFilesPanel({
             Drop photos or documents here, or click to upload
           </span>
           <span className="text-xs text-[var(--text-muted)]">
-            Added files are indexed so chats in this workspace can use them.
+            Chats in this workspace can use them.
           </span>
           <input
             ref={inputRef}

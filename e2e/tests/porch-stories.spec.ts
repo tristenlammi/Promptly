@@ -150,7 +150,7 @@ test("a text story reaches only its group, and its poster sees who watched", asy
   await bob.keyboard.press(" ");
   await shot(bob, "story-viewer-phone");
   await bob.keyboard.press("Escape");
-  await bob.getByRole("navigation", { name: "Porch" }).getByRole("button", { name: "New post or story" }).click();
+  await bob.getByRole("button", { name: "New post or story" }).click();
   await bob.getByRole("dialog", { name: "New" }).getByRole("button", { name: /^Story/ }).click();
   await expect(bob.getByRole("dialog", { name: "New story" }).getByRole("button", { name: "Camera" })).toBeVisible();
   await shot(bob, "story-composer-phone");

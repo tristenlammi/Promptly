@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { Bell, Bookmark, Check, CircleDashed, Image as ImageIcon, Loader2, Newspaper, PenSquare, Plus, Search, Settings, UserRound, Users } from "lucide-react";
+import { Bell, Bookmark, Check, CircleDashed, Image as ImageIcon, Loader2, Newspaper, PenSquare, Plus, Search, Settings, Users, ImagePlus, Archive } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 
@@ -9,6 +9,9 @@ import { NetworkStatusToast } from "@/components/layout/NetworkStatusToast";
 import { BoardButton } from "@/components/frame/BoardButton";
 import { useInFrame } from "@/components/frame/dockState";
 import { InstallFromLink } from "@/components/pwa/InstallFromLink";
+import { Count } from "@/components/shared/Count";
+import { IconButton } from "@/components/shared/IconButton";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { ItemButton, List } from "@/items/ui";
 import "@/items/ui/items.css";
@@ -23,7 +26,7 @@ import { StoryComposer } from "./components/stories/StoryComposer";
 import { StoryViewer } from "./components/stories/StoryViewer";
 import { PostingChip } from "./components/PostingChip";
 import { ActionSheet, GroupTile, PorchAvatar } from "./components/ui";
-import { PorchContext } from "./context";
+import { PorchContext, usePorch } from "./context";
 import { usePorchEvents } from "./live";
 import { ActivityPage } from "./pages/ActivityPage";
 import { ArchivePage } from "./pages/ArchivePage";
@@ -115,6 +118,7 @@ export function PorchApp({ embedded = false }: { embedded?: boolean } = {}) {
 
   // The Activity badge: new comments, reactions and mentions since you last
   // looked, plus invites and tag requests waiting for an answer.
+  const [top, setTop] = useState<HTMLElement | null>(null);
   const unseen = b?.activity_unseen ?? 0;
   useEffect(() => {
     const before = document.title;
@@ -170,9 +174,7 @@ export function PorchApp({ embedded = false }: { embedded?: boolean } = {}) {
           <Loader2 className="h-6 w-6 animate-spin" aria-label="Loading Porch" />
         ) : off ? (
           <>
-            <span className="text-4xl" aria-hidden>
-              🏡
-            </span>
+            <Newspaper className="h-7 w-7" aria-hidden />
             <p className="max-w-sm text-base text-[var(--text)]">Porch isn't turned on for you. Ask the person who runs this Promptly.</p>
             <BoardButton className="absolute left-3 top-3" />
           </>
@@ -227,16 +229,19 @@ export function PorchApp({ embedded = false }: { embedded?: boolean } = {}) {
       break;
   }
 
+  const mine = route.page === "user" && route.id === b.me.id;
+  const main = route.page === "feed" || overFeed ? "feed" : route.page === "groups" ? "groups" : route.page === "activity" ? "activity" : mine ? "you" : null;
   // The composer is full screen on a phone.
   const bar = route.page !== "new" && route.page !== "edit";
   // Inside Promptly's frame there's a <main> already.
   const Main = embedded ? "div" : "main";
   return (
-    <PorchContext.Provider value={{ isPhone, embedded, b }}>
+    <PorchContext.Provider value={{ isPhone, embedded, top, b }}>
       {frame(
         isPhone ? (
           <>
-            {bar && inFrame && <PhoneBar b={b} route={route} top />}
+            {main && <Top part={main} b={b} here={inFrame} />}
+            <div ref={setTop} className="shrink-0" />
             <Main id={SCROLLER_ID} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               {page}
             </Main>
@@ -244,16 +249,20 @@ export function PorchApp({ embedded = false }: { embedded?: boolean } = {}) {
             {bar && !inFrame && <PhoneBar b={b} route={route} />}
           </>
         ) : (
+          <>
+          {main && <Top part={main} b={b} here />}
+          <div ref={setTop} className="shrink-0" />
           <div className="flex min-h-0 flex-1">
             <SideNav b={b} route={route} />
             <div data-toast-anchor className="relative flex min-w-0 flex-1 flex-col">
               <Main id={SCROLLER_ID} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-                <div className="px-2 pt-2 lg:px-6">{page}</div>
+                <div className="px-2 lg:px-6">{page}</div>
               </Main>
               <PostingChip floating />
             </div>
             <RightPanel b={b} />
           </div>
+          </>
         ),
       )}
       {route.page === "stories" && <StoryViewer key={route.id} userId={route.id} />}
@@ -276,136 +285,114 @@ function GlobalSheets() {
   );
 }
 
-function Badge({ n, className }: { n: number; className?: string }) {
-  if (!n) return null;
+type Main = "feed" | "groups" | "activity" | "you";
+
+/** The top of Porch's four main pages. ``here``: with its parts and its button
+ *  (in the installed app on a phone those are at the bottom). */
+function Top({ part, b, here }: { part: Main; b: Bootstrap; here: boolean }) {
+  const navigate = useNavigate();
+  const { isPhone } = usePorch();
+  const [making, setMaking] = useState(false);
+  const { setSearchOpen, setNewGroupOpen, photosOnly, setPhotosOnly } = usePorchStore();
+  const to: Record<Main, string> = { feed: "/porch/", groups: "/porch/groups", activity: "/porch/activity", you: `/porch/u/${b.me.id}` };
   return (
-    <span className={cn("inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-strong)] px-1.5 text-xs font-semibold tabular-nums leading-none text-white", className)}>
-      {n > 99 ? "99+" : n}
-      <span className="sr-only"> new</span>
-    </span>
+    <>
+      <PageHeader<Main>
+        title="Porch"
+        sections={
+          here
+            ? [
+                { value: "feed", label: "Feed" },
+                { value: "groups", label: "Groups" },
+                { value: "activity", label: "Activity", count: b.activity_unseen },
+                { value: "you", label: "You" },
+              ]
+            : undefined
+        }
+        section={part}
+        onSection={(v) => navigate(to[v])}
+        end={<IconButton label="Search posts" icon={Search} onClick={() => setSearchOpen(true)} />}
+        more={[
+          part === "feed" && { label: "Photos only", icon: ImageIcon, checked: photosOnly, onSelect: () => setPhotosOnly(!photosOnly) },
+          part === "feed" && { type: "divider" as const },
+          { label: "New photo post", icon: ImagePlus, onSelect: () => navigate("/porch/new?photos=1") },
+          { label: "New story", icon: CircleDashed, onSelect: () => navigate("/porch/story/new") },
+          { label: "New group", icon: Users, onSelect: () => setNewGroupOpen(true) },
+          { type: "divider" },
+          { label: "Saved", icon: Bookmark, onSelect: () => navigate("/porch/saved") },
+          { label: "Story archive", icon: Archive, onSelect: () => navigate("/porch/archive") },
+          { label: "Settings", icon: Settings, onSelect: () => navigate("/porch/settings") },
+        ]}
+        action={!here ? undefined : isPhone ? { label: "New post or story", onClick: () => setMaking(true) } : { label: "New post", onClick: () => navigate("/porch/new") }}
+      />
+      <NewSheet open={making} onClose={() => setMaking(false)} />
+    </>
   );
 }
 
-/** Phone: Feed, Groups, new, Activity, Profile. At the bottom in Porch's own
- *  window; inside Promptly, whose own bar is there, at the top. */
-function PhoneBar({ b, route, top }: { b: Bootstrap; route: Route; top?: boolean }) {
+function NewSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
+  return (
+    <ActionSheet
+      open={open}
+      onClose={onClose}
+      title="New"
+      actions={[
+        { label: "Post", icon: PenSquare, hint: "Words, a poll or news, with photos if you like", onClick: () => navigate("/porch/new") },
+        { label: "Photo post", icon: ImageIcon, hint: "Straight to picking photos and videos", onClick: () => navigate("/porch/new?photos=1") },
+        { label: "Story", icon: CircleDashed, hint: "A photo, video or a few words, for a day", onClick: () => navigate("/porch/story/new") },
+      ]}
+    />
+  );
+}
+
+/** The installed Porch app on a phone: Feed, Groups, new, Activity, You at the
+ *  bottom. Inside Promptly, whose own dock is there, they are in the top. */
+function PhoneBar({ b, route }: { b: Bootstrap; route: Route }) {
   const [making, setMaking] = useState(false);
-  const tab = "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]";
+  const tab = "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]";
   const is = (on: boolean) => (on ? "text-[var(--text)]" : "text-[var(--text-muted)]");
-  const me = route.page === "user" && route.id === b.me.id;
-  // The tab you're on: a short bar above it, as well as the colour.
-  const mark = (on: boolean) => on && <span aria-hidden className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-b-full bg-[var(--item-accent-fill)]" />;
+  const me = (route.page === "user" && route.id === b.me.id) || route.page === "saved" || route.page === "settings" || route.page === "archive";
+  // The one you're on lies on grey, as in the dock.
+  const pill = (on: boolean) => cn("relative flex h-7 w-12 items-center justify-center rounded-full transition-colors", on && "bg-[var(--active)]");
   const inGroups = route.page === "groups" || route.page === "group";
   return (
-    <nav aria-label="Porch" className={cn("flex shrink-0 items-stretch border-[var(--border)]", top ? "items-center border-b px-1" : "border-t bg-[var(--surface)] pb-safe")}>
-      {top && <BoardButton />}
+    <nav aria-label="Porch" className="flex shrink-0 items-stretch border-t border-[var(--line)] bg-[var(--bg)] pb-safe">
       <Link to="/porch/" aria-current={route.page === "feed" ? "page" : undefined} className={cn(tab, is(route.page === "feed"))}>
-        {mark(route.page === "feed")}
-        <Newspaper className="h-5 w-5" aria-hidden />
+        <span className={pill(route.page === "feed")}><Newspaper className="h-5 w-5" aria-hidden /></span>
         Feed
       </Link>
       <Link to="/porch/groups" aria-current={route.page === "groups" ? "page" : undefined} className={cn(tab, is(inGroups))}>
-        {mark(inGroups)}
-        <Users className="h-5 w-5" aria-hidden />
+        <span className={pill(inGroups)}><Users className="h-5 w-5" aria-hidden /></span>
         Groups
       </Link>
-      <button type="button" onClick={() => setMaking(true)} aria-label="New post or story" aria-haspopup="dialog" className={cn(tab, "text-[var(--text-muted)]")}>
-        <span className="flex h-10 w-12 items-center justify-center rounded-xl bg-[var(--item-accent-fill)] text-white">
+      <button type="button" onClick={() => setMaking(true)} aria-label="New post or story" aria-haspopup="dialog" className={tab}>
+        <span className="flex h-10 w-12 items-center justify-center rounded-[var(--r-btn)] bg-[var(--accent)] text-[var(--on-accent)]">
           <Plus className="h-5 w-5" aria-hidden />
         </span>
       </button>
       <Link to="/porch/activity" aria-current={route.page === "activity" ? "page" : undefined} className={cn(tab, is(route.page === "activity"))}>
-        {mark(route.page === "activity")}
-        <span className="relative">
+        <span className={pill(route.page === "activity")}>
           <Bell className="h-5 w-5" aria-hidden />
-          <Badge n={b.activity_unseen} className="absolute -right-3 -top-1.5" />
+          <Count n={b.activity_unseen} className="absolute -top-1 right-0.5" />
         </span>
         Activity
       </Link>
-      <Link to={`/porch/u/${b.me.id}`} aria-current={me ? "page" : undefined} className={cn(tab, is(me || route.page === "saved" || route.page === "settings" || route.page === "archive"))}>
-        {mark(me || route.page === "saved" || route.page === "settings" || route.page === "archive")}
-        <PorchAvatar user={b.me} size={22} className={cn(me && "ring-2 ring-[var(--highlight)]")} />
-        Profile
+      <Link to={`/porch/u/${b.me.id}`} aria-current={me ? "page" : undefined} className={cn(tab, is(me))}>
+        <span className={pill(me)}><PorchAvatar user={b.me} size={22} /></span>
+        You
       </Link>
-      <ActionSheet
-        open={making}
-        onClose={() => setMaking(false)}
-        title="New"
-        actions={[
-          { label: "Post", icon: PenSquare, hint: "Words, a poll or news (photos too), kept on Porch", onClick: () => navigate("/porch/new") },
-          { label: "Photo post", icon: ImageIcon, hint: "Straight to picking photos and videos", onClick: () => navigate("/porch/new?photos=1") },
-          { label: "Story", icon: CircleDashed, hint: "A photo, video or a few words, for a day", onClick: () => navigate("/porch/story/new") },
-        ]}
-      />
+      <NewSheet open={making} onClose={() => setMaking(false)} />
     </nav>
   );
 }
 
-/** Desktop: Porch's own column — pages, your groups with their ticks, Find groups. */
+/** Computer: your groups with their ticks, and Find groups. */
 function SideNav({ b, route }: { b: Bootstrap; route: Route }) {
-  const navigate = useNavigate();
   const { setTicks } = useGroupActions();
-  const item = (on: boolean) =>
-    cn(
-      "flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-      on ? "bg-[var(--hover-strong)] text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
-    );
-  const me = route.page === "user" && route.id === b.me.id;
   return (
-    <nav aria-label="Porch" className="flex w-60 shrink-0 flex-col gap-1 overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)] p-3">
-      <div className="flex items-center gap-2 px-1 pb-3 pt-1">
-        <BoardButton />
-        <img src="/item-icons/porch-192.png" alt="" className="h-8 w-8 rounded-lg" />
-        <span className="text-lg font-bold text-[var(--text)]">Porch</span>
-      </div>
-      {/* One button, two ways in: the words (most of it), or straight to photos. */}
-      <div role="group" aria-label="New post" className="flex">
-        <ItemButton
-          variant="primary"
-          icon={<PenSquare className="h-4 w-4" />}
-          onClick={() => navigate("/porch/new")}
-          className="flex-1 rounded-r-none"
-        >
-          New post
-        </ItemButton>
-        <ItemButton
-          variant="primary"
-          aria-label="New photo post"
-          title="New photo post"
-          onClick={() => navigate("/porch/new?photos=1")}
-          className="rounded-l-none border-l border-white/30 px-3"
-        >
-          <ImageIcon className="h-4 w-4" aria-hidden />
-        </ItemButton>
-      </div>
-      <ItemButton variant="secondary" icon={<CircleDashed className="h-4 w-4" />} onClick={() => navigate("/porch/story/new")} className="mb-2">
-        New story
-      </ItemButton>
-      <Link to="/porch/" aria-current={route.page === "feed" ? "page" : undefined} className={item(route.page === "feed")}>
-        <Newspaper className="h-[18px] w-[18px]" aria-hidden /> Feed
-      </Link>
-      <Link to="/porch/groups" aria-current={route.page === "groups" ? "page" : undefined} className={item(route.page === "groups")}>
-        <Users className="h-[18px] w-[18px]" aria-hidden /> Groups
-      </Link>
-      <Link to="/porch/activity" aria-current={route.page === "activity" ? "page" : undefined} className={item(route.page === "activity")}>
-        <Bell className="h-[18px] w-[18px]" aria-hidden /> Activity
-        <Badge n={b.activity_unseen} className="ml-auto" />
-      </Link>
-      <Link to="/porch/saved" aria-current={route.page === "saved" ? "page" : undefined} className={item(route.page === "saved")}>
-        <Bookmark className="h-[18px] w-[18px]" aria-hidden /> Saved
-      </Link>
-      <button type="button" onClick={() => usePorchStore.getState().setSearchOpen(true)} className={item(false)}>
-        <Search className="h-[18px] w-[18px]" aria-hidden /> Search
-      </button>
-      <Link to={`/porch/u/${b.me.id}`} aria-current={me ? "page" : undefined} className={item(me)}>
-        <UserRound className="h-[18px] w-[18px]" aria-hidden /> Profile
-      </Link>
-      <Link to="/porch/settings" aria-current={route.page === "settings" ? "page" : undefined} className={item(route.page === "settings")}>
-        <Settings className="h-[18px] w-[18px]" aria-hidden /> Settings
-      </Link>
-
-      <div className="mt-4 flex items-center justify-between px-3 pb-1">
+    <nav aria-label="Your groups" className="flex w-60 shrink-0 flex-col gap-1 overflow-y-auto p-3 pt-1">
+      <div className="flex items-center justify-between px-3 pb-1">
         <h2 id="porch-feed-groups" className="text-xs font-semibold text-[var(--text-muted)]">
           <span className="hidden lg:inline">In your feed</span>
           <span className="lg:hidden">Your groups</span>
@@ -418,7 +405,7 @@ function SideNav({ b, route }: { b: Bootstrap; route: Route }) {
         {b.groups.map((g) => {
           const here = route.page === "group" && route.id === g.id;
           return (
-            <li key={g.id} className={cn("flex items-center rounded-xl", here && "bg-[var(--hover-strong)]")}>
+            <li key={g.id} className={cn("flex items-center rounded-xl", here && "bg-[var(--active)]")}>
               <button
                 type="button"
                 role="checkbox"
@@ -431,7 +418,7 @@ function SideNav({ b, route }: { b: Bootstrap; route: Route }) {
                   aria-hidden
                   className={cn(
                     "flex h-[18px] w-[18px] items-center justify-center rounded border",
-                    g.in_feed ? "border-[var(--item-accent)] bg-[var(--item-accent-fill)] text-white" : "border-[var(--border)] bg-[var(--surface)]",
+                    g.in_feed ? "border-transparent bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border)] bg-[var(--surface)]",
                   )}
                 >
                   {g.in_feed && <Check className="h-3.5 w-3.5" />}
@@ -450,7 +437,7 @@ function SideNav({ b, route }: { b: Bootstrap; route: Route }) {
         })}
       </ul>
       </div>
-      <Link to="/porch/groups#find" className={item(false)}>
+      <Link to="/porch/groups#find" className="flex h-10 items-center gap-2 rounded-[var(--r-row)] px-3 text-sm text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]">
         <Search className="h-[18px] w-[18px]" aria-hidden /> Find groups
       </Link>
     </nav>
@@ -465,7 +452,7 @@ function RightPanel({ b }: { b: Bootstrap }) {
   // Nothing waiting and nothing to join: no column, and the feed sits in the middle.
   if (!b.invites.length && !toJoin.length) return null;
   return (
-    <aside aria-label="This week" className="hidden w-72 shrink-0 flex-col gap-5 overflow-y-auto border-l border-[var(--border)] p-4 xl:flex">
+    <aside aria-label="This week" className="hidden w-72 shrink-0 flex-col gap-5 overflow-y-auto p-4 pt-1 xl:flex">
       {b.invites.length > 0 && (
         <section className="flex flex-col gap-2">
           <h2 className="text-sm font-semibold text-[var(--text)]">Invites</h2>
@@ -486,7 +473,7 @@ function RightPanel({ b }: { b: Bootstrap }) {
           </List>
         </section>
       )}
-      <section className="flex flex-col gap-2 rounded-2xl border border-dashed border-[var(--border)] p-4">
+      <section className="flex flex-col gap-2 ui-card p-4">
         <h2 className="text-sm font-semibold text-[var(--text)]">Start a group</h2>
         <p className="text-xs text-[var(--text-muted)]">Family, your mates, a hobby. Only the people in it see its posts.</p>
         <ItemButton variant="secondary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setNewGroup(true)} className="w-fit">

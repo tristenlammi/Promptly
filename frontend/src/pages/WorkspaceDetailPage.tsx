@@ -1034,7 +1034,7 @@ const KIND_META: Partial<
   // Icons must match the navigator rail's NodeIcon / notebookPageIcon so an
   // item shows the same symbol in its title as in the nav.
   note: { icon: FileText, label: "Page" },
-  canvas: { icon: Shapes, label: "Canvas" },
+  canvas: { icon: Shapes, label: "Whiteboard" },
   board: { icon: Columns3, label: "Board" },
   sheet: { icon: Table2, label: "Sheet" },
   chat: { icon: MessageSquare, label: "Chat" },
@@ -1947,7 +1947,7 @@ type NotebookPageKind =
 const NOTEBOOK_ADD_KINDS: { kind: NotebookPageKind; label: string }[] = [
   { kind: "note", label: "Page" },
   { kind: "sheet", label: "Sheet" },
-  { kind: "canvas", label: "Canvas" },
+  { kind: "canvas", label: "Whiteboard" },
   { kind: "board", label: "Board" },
   { kind: "roster", label: "Roster" },
   { kind: "chat", label: "Chat" },
@@ -2652,7 +2652,7 @@ function WorkspaceCanvasPaneFrame({
   onOpenItem?: (node: WorkspaceItemNode) => void;
 }) {
   if (!node.ref_id) {
-    return <ErrorState>This canvas has no underlying board.</ErrorState>;
+    return <ErrorState>This whiteboard is empty and can't be opened.</ErrorState>;
   }
   return (
     // ``min-h-0`` lets this flex child shrink so the absolutely-positioned

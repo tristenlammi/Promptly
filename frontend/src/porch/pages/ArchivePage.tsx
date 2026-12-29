@@ -105,7 +105,7 @@ export function ArchivePage() {
 
   return (
     <Column wide>
-      <PageHeader title="Story archive" back />
+      <PageHeader title="Story archive" />
       {body}
       {menu && <ActionSheet open onClose={() => setMenu(null)} title={when(menu)} actions={actions(menu)} />}
       <AddToHighlightSheet story={adding} open={!!adding} onClose={() => setAdding(null)} />

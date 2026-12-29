@@ -23,10 +23,12 @@ export function SharedLinksPage() {
   });
   const links = data?.links ?? [];
 
+  const navigate = useNavigate();
+
   const revoke = async (l: OwnedShareLink) => {
     const ok = await confirm({
       title: "Turn off this link?",
-      message: `Anyone using it loses access to “${l.resource_name ?? "this item"}”. You can make a new link later.`,
+      message: `Anyone using it loses access to “${l.resource_name ?? "it"}”. You can make a new link later.`,
       confirmLabel: "Turn off",
       danger: true,
     });
@@ -44,7 +46,16 @@ export function SharedLinksPage() {
 
   return (
     <>
-      <FilesHead title="Shared links" />
+      <FilesHead<"with_me" | "by_me" | "links">
+        title="Shared"
+        sections={[
+          { value: "with_me", label: "With me" },
+          { value: "by_me", label: "By me" },
+          { value: "links", label: "Links" },
+        ]}
+        section="links"
+        onSection={(v) => navigate(v === "by_me" ? "/files/shared?view=by_me" : "/files/shared")}
+      />
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
           {isLoading && <DriveListSkeleton rows={4} card />}
@@ -52,7 +63,7 @@ export function SharedLinksPage() {
             <DriveEmptyState
               icon={<Globe className="h-5 w-5" />}
               title="No shared links"
-              description="Make one from Share → Anyone with the link on any file or folder."
+              description="Open any file or folder, choose Share, then Anyone with the link."
             />
           )}
           {links.length > 0 && (

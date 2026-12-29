@@ -70,7 +70,7 @@ export function PhotosShell({ app = false }: { app?: boolean } = {}) {
   };
   const pickFiles = () => uploadInput.current?.click();
   const uploadAction = { label: "Upload", icon: Upload, onClick: pickFiles };
-  const action = head.action === null ? undefined : head.action ?? uploadAction;
+  const action = head.action === null ? undefined : head.action ?? (here === "all" ? uploadAction : undefined);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -108,7 +108,7 @@ export function PhotosShell({ app = false }: { app?: boolean } = {}) {
             !!head.more?.length && { type: "divider" as const },
             ...MORE.map((m) => m.key !== here && { label: m.label, icon: m.icon, onSelect: () => navigate(photosPath(m.sub)) }),
             { type: "divider" },
-            head.action !== undefined && { label: "Upload", icon: Upload, onSelect: pickFiles },
+            (here !== "all" || head.action !== undefined) && { label: "Upload", icon: Upload, onSelect: pickFiles },
             { label: "Settings", icon: Settings2, onSelect: () => setSettingsOpen(true) },
           ]}
           // In the app on a phone the parts are at the bottom, where it would float.

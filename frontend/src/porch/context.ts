@@ -8,13 +8,13 @@ export interface PorchCtx {
   isPhone: boolean;
   /** Inside Promptly's own layout (a big screen): its sidebar is right there. */
   embedded: boolean;
-  /** Full screen inside Promptly on a phone (not the installed Porch app):
-   *  the page headers carry Promptly's menu button. */
+  /** Where a page puts its top: above the part that scrolls. */
+  top: HTMLElement | null;
   /** Bootstrap: you, your groups and invites (always loaded once a page draws). */
   b: Bootstrap;
 }
 
-export const PorchContext = createContext<PorchCtx>({ isPhone: false, embedded: false, b: null as unknown as Bootstrap });
+export const PorchContext = createContext<PorchCtx>({ isPhone: false, embedded: false, top: null, b: null as unknown as Bootstrap });
 
 export function usePorch(): PorchCtx {
   return useContext(PorchContext);
