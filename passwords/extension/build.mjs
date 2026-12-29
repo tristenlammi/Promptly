@@ -94,7 +94,7 @@ function css(out) {
   fs.writeFileSync(
     config,
     `const base = require(${JSON.stringify(path.join(frontend, "tailwind.config.ts"))});
-module.exports = { ...(base.default ?? base), content: [${JSON.stringify(path.join(here, "src/**/*.{ts,tsx,html}").replace(/\\/g, "/"))}, ${JSON.stringify(path.join(frontend, "src/passwords/ui/**/*.tsx").replace(/\\/g, "/"))}] };`,
+module.exports = { ...(base.default ?? base), content: [${JSON.stringify(path.join(here, "src/**/*.{ts,tsx,html}").replace(/\\/g, "/"))}, ${JSON.stringify(path.join(frontend, "src/passwords/ui/**/*.tsx").replace(/\\/g, "/"))}, ${JSON.stringify(path.join(frontend, "src/components/shared/**/*.tsx").replace(/\\/g, "/"))}] };`,
   );
   const bin = path.join(frontend, "node_modules", "tailwindcss", "lib", "cli.js");
   execFileSync(process.execPath, [bin, "-c", config, "-i", path.join(here, "src/styles.css"), "-o", out, "--minify"], { cwd: frontend, stdio: ["ignore", "ignore", "pipe"] });
@@ -145,6 +145,8 @@ async function buildEngine(engine) {
   fs.mkdirSync(path.join(dist, "rules"));
   for (const f of ["pack.json", "pack.sig"]) fs.copyFileSync(path.join(here, "rules", f), path.join(dist, "rules", f));
   css(path.join(dist, "ui.css"));
+  fs.mkdirSync(path.join(dist, "fonts"));
+  for (const w of [400, 500, 600]) fs.copyFileSync(path.join(frontend, `node_modules/@fontsource/dm-sans/files/dm-sans-latin-${w}-normal.woff2`), path.join(dist, "fonts", `dm-sans-${w}.woff2`));
   // The shared vault page shows this, from the root of whatever's serving it.
   fs.mkdirSync(path.join(dist, "item-icons"), { recursive: true });
   fs.copyFileSync(path.join(frontend, "public/item-icons/passwords-192.png"), path.join(dist, "item-icons/passwords-192.png"));

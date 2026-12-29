@@ -103,12 +103,7 @@ export function nextLine(item: Item, after: string, fillOnly = false): Line | nu
   return null;
 }
 
-/** A hue (0 to 5) that stays the same for the same name. */
-export function hueOf(name: string): number {
-  let h = 2166136261;
-  for (const c of name.toLowerCase()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-  return (h >>> 7) % 6;
-}
+export { hueOf } from "./hue";
 
 export const letterOf = (name: string): string => [...name.trim()][0] ?? "?";
 

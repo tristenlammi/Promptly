@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { normaliseExclude } from "../../../frontend/src/passwords/core/browsersync";
+import { ToggleRow } from "../../../frontend/src/components/shared/Toggle";
 import { Button, Callout, inputClass } from "../../../frontend/src/passwords/ui/kit";
 import type { SyncSettings, SyncStateOut } from "./browsersync";
 import { ext } from "./rpc";
@@ -17,12 +18,9 @@ type Perm = "tabs" | "history" | "notifications" | "readingList";
 
 function Check({ testId, checked, onChange, label, children }: { testId: string; checked: boolean; onChange: (on: boolean) => void; label: string; children?: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-1">
-      <label className="flex items-center gap-2 text-sm font-medium text-[var(--text)]">
-        <input type="checkbox" data-testid={testId} checked={checked} onChange={(e) => onChange(e.target.checked)} />
-        {label}
-      </label>
-      {children && <p className="pl-6 text-xs text-[var(--text-muted)]">{children}</p>}
+    <div className="grid gap-1.5" data-testid={testId}>
+      <div className="ui-list"><ToggleRow title={label} checked={checked} onChange={onChange} /></div>
+      {children && <p className="ui-small px-1">{children}</p>}
     </div>
   );
 }
@@ -81,8 +79,8 @@ export function BrowserSyncSettings() {
   const errors = Object.entries(s.status).filter(([, v]) => v.error);
   return (
     <div data-testid="browser-sync-settings" className="flex flex-col gap-4">
-      <p className="text-xs text-[var(--text-muted)]">
-        Each of these is for this browser only, and works between Chrome, Firefox and the others, end-to-end encrypted: your server sees how big each piece is and when it changes, never what's in it. They run while the vault's unlocked. Bookmarks are on the Bookmarks screen.
+      <p className="ui-small px-1">
+        Each of these is for this browser only. It's locked before it leaves this computer: your server sees how big each piece is and when it changes, never what's in it. They run while the vault is open. Bookmarks have their own page.
       </p>
       <Check testId="bs-tabs" checked={s.settings.tabs && s.granted.tabs} onChange={(on) => void toggle("tabs", on, "tabs")} label="Share this browser's open tabs">
         Your other devices can see the tabs open here, and open them. Private windows and the browser's own pages are never shared. It updates a few seconds after a change.
@@ -95,7 +93,7 @@ export function BrowserSyncSettings() {
       </Check>
       {s.settings.history && (
         <div className="flex flex-col gap-2 pl-6">
-          <label className="flex flex-col gap-1 text-xs text-[var(--text-muted)]">
+          <label className="flex flex-col gap-1 ui-small px-1">
             Never sync history from these sites (one per line, includes their subdomains)
             <textarea data-testid="bs-excludes" className={`${inputClass} min-h-[4rem] font-mono text-xs`} value={excludes} onChange={(e) => setExcludes(e.target.value)} placeholder={"bank.example.com\nhealth.example.org"} />
           </label>
@@ -106,7 +104,7 @@ export function BrowserSyncSettings() {
         </div>
       )}
       {firefox ? (
-        <p className="text-xs text-[var(--text-muted)]">
+        <p className="ui-small px-1">
           <span className="font-medium text-[var(--text)]">Reading list.</span> Save for later from the panel or by right-clicking a page or link. Firefox has no reading list extensions can use, so this one is the list here, and it syncs with your other browsers.
         </p>
       ) : (
@@ -114,7 +112,7 @@ export function BrowserSyncSettings() {
           Save for later, from the panel or by right-clicking a page or link, always syncs. With this on, the browser's own reading list (in its side panel) matches it, both ways. The first time only adds.
         </Check>
       )}
-      {note && <p role="status" className="text-xs text-[var(--text-muted)]">{note}</p>}
+      {note && <p role="status" className="ui-small px-1">{note}</p>}
       {problem && <Callout kind="danger">{problem}</Callout>}
       {errors.length > 0 && (
         <Callout kind="warn">

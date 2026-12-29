@@ -1,12 +1,15 @@
-// The toolbar popup: this site's logins first, then search, 2FA codes, a generator.
+// The toolbar popup: this site's logins first, then search, one-time codes, a generator.
 // This is the safest way to fill: a page can't touch or cover it. It has to open fast,
 // so anything heavy (the generator's word list and site rules, site matching) stays in
 // the background and is asked for.
+import "./theme";
+
 import { LockSetting } from "./lockchoice";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { deliberateGate } from "../../../frontend/src/passwords/core/autofill/deliberate";
+import { hueOf } from "../../../frontend/src/passwords/core/hue";
 import { HelloOffer, helloState, helloUnlock } from "./helloui";
 import { nativeHello, nativeHelloStatus, toB64u } from "./native";
 import { BrowseTab } from "./popup-sync";
@@ -69,7 +72,7 @@ function Icon({ name, size = 16 }: { name: keyof typeof PATHS; size?: number }) 
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" dangerouslySetInnerHTML={{ __html: PATHS[name] }} />;
 }
 
-const Mark = () => <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--accent)] text-[#fff]"><Icon name="key" size={14} /></span>;
+const Mark = () => <span aria-hidden="true" className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[8px] bg-[var(--accent)] text-[var(--on-accent)]"><Icon name="key" size={15} /></span>;
 
 const openPage = (route = "") => ext.tabs.create({ url: ext.runtime.getURL(`vault.html${route ? `#/${route}` : ""}`) });
 
@@ -84,9 +87,43 @@ const OPEN_DEVICES = () => ext.tabs.create({ url: ext.runtime.getURL("vault.html
 
 /** Written here while the click still counts. The background clears it when it's due,
  *  with this popup long closed. */
-async function copySecret(text: string) {
+async function copySecret(text: string): Promise<number> {
   await navigator.clipboard.writeText(text);
-  await call({ t: "clipWatch", text });
+  return (await call<{ seconds?: number }>({ t: "clipWatch", text })).seconds ?? 30;
+}
+
+/** What to say, and for something copied: in how many seconds it's cleared (0: it stays). */
+type Said = { text: string; clears?: number };
+type Say = (text: string, clears?: number) => void;
+
+/** "Password copied", over the bar, with the time it stays on the clipboard running round. */
+function Copied({ said, onGone }: { said: Said; onGone: () => void }) {
+  const secs = said.clears ?? 0;
+  const [small, setSmall] = useState(false);
+  useEffect(() => {
+    setSmall(false);
+    const a = setTimeout(() => setSmall(true), 4000);
+    const b = setTimeout(onGone, Math.max(secs, 3) * 1000);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
+    // Each thing copied is a new `said`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [said]);
+  return (
+    <div className="pop-said">
+      <p role="status" aria-label={said.text}>
+        {secs > 0 && (
+          <svg className="pop-ring" viewBox="0 0 22 22" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <circle cx="11" cy="11" r="8" style={{ animationDuration: `${secs}s` }} />
+          </svg>
+        )}
+        {!(small && secs > 0) && said.text}
+      </p>
+    </div>
+  );
 }
 
 /** The page in front. In the desktop app every tab is a window of its own to the extension, so
@@ -104,13 +141,13 @@ function Popup() {
   useEffect(() => {
     reload();
   }, [reload]);
-  if (!state) return <p className="p-3 text-sm">Loading…</p>;
+  if (!state) return <p className="p-3">Loading…</p>;
   openedLocked = state.unlocked ? false : (openedLocked ?? true);
   // Typing a vault password is deliberate enough, and these screens fill nothing.
   if (!state.connected || !state.hasKit || !state.unlocked) carefulness = carefulness === "unknown" ? "open" : carefulness;
   if (APP_BUILD && (!state.connected || !state.hasKit)) return <AppSetup connected={state.connected} />;
   if (!state.connected || !state.hasKit) return <SetupView connected={state.connected} />;
-  if (!state.unlocked) return <UnlockView onDone={reload} preview={state.preview} />;
+  if (!state.unlocked) return <UnlockView onDone={reload} />;
   return <Open state={state} onLock={reload} />;
 }
 
@@ -128,14 +165,14 @@ function SetupView({ connected }: { connected: boolean }) {
       })
       .catch(() => undefined);
   }, []);
-  const steps = connected ? ["Enter your Secret Key and vault password, or approve this browser from another device."] : ["Connect to your server. The browser asks to allow it.", "Approve this browser in a Promptly tab.", "Enter your Secret Key and vault password."];
+  const steps = connected ? ["Type your vault password."] : ["Say where your Promptly is. The browser asks if that's all right.", "Say yes in the Promptly tab that opens.", "Type your vault password."];
   return (
-    <div className="flex w-[360px] flex-col gap-3 p-4 text-sm">
+    <div className="flex w-[360px] flex-col gap-3 p-4">
       <div className="flex items-center gap-2">
         <Mark />
         <h1 className="text-base font-semibold">{connected ? "Finish setting up" : "Set up Promptly Passwords"}</h1>
       </div>
-      <p className="text-[var(--text-muted)]">{connected ? "This browser is connected. One step left." : "Signing in on the website doesn't connect the extension. It takes about a minute, once for each browser."}</p>
+      <p className="text-[var(--text-muted)]">{connected ? "This browser is connected. One step left." : "It takes about a minute, once for each browser."}</p>
       <ol className="flex flex-col gap-2">
         {steps.map((step, i) => (
           <li key={step} className="flex gap-2">
@@ -144,7 +181,7 @@ function SetupView({ connected }: { connected: boolean }) {
           </li>
         ))}
       </ol>
-      {server && !connected && <p data-testid="setup-server" className="rounded-lg bg-[var(--surface-1)] p-2 text-xs">Your server looks like <span className="font-medium">{server}</span>. You can check that on the next screen.</p>}
+      {server && !connected && <p data-testid="setup-server" className="pop-box text-[13px]">Your server looks like <span className="font-medium">{server}</span>. You can check that on the next screen.</p>}
       <button className="btn-primary" onClick={() => ext.tabs.create({ url: ext.runtime.getURL(`vault.html${server && !connected ? `?server=${encodeURIComponent(server)}` : ""}`) })}>Set up</button>
     </div>
   );
@@ -169,18 +206,18 @@ function useOwnHeight(key: unknown) {
 function AppSetup({ connected }: { connected: boolean }) {
   useOwnHeight(connected);
   return (
-    <div className="flex flex-col gap-3 p-4 text-sm">
+    <div className="flex flex-col gap-3 p-4">
       <div className="flex items-center gap-2">
         <Mark />
         <h1 className="text-base font-semibold">{connected ? "One step left" : "Your passwords, in this browser"}</h1>
       </div>
-      <p className="text-[var(--text-muted)]">{connected ? "Open your vault here with its Secret Key and vault password, or approve this browser from another device." : "Fills your logins, 2FA codes and passkeys, and saves new ones to your vault."}</p>
+      <p className="text-[var(--text-muted)]">{connected ? "Type your vault password once, and it fills in your logins here." : "Fills in your logins, codes and passkeys, and saves new ones to your vault."}</p>
       <button className="btn-primary" onClick={() => void openPage()}>{connected ? "Finish setting up" : "Set up"}</button>
     </div>
   );
 }
 
-function UnlockView({ onDone, preview }: { onDone: () => void; preview: boolean }) {
+function UnlockView({ onDone }: { onDone: () => void }) {
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -198,11 +235,10 @@ function UnlockView({ onDone, preview }: { onDone: () => void; preview: boolean 
     }
   };
   return (
-    <form onSubmit={submit} className={`flex ${APP_BUILD ? "" : "w-[360px] "}flex-col gap-3 p-4 text-sm`}>
+    <form onSubmit={submit} className={`flex ${APP_BUILD ? "" : "w-[360px] "}flex-col gap-3 p-4`}>
       <div className="flex items-center gap-2">
         <Mark />
-        <p className="text-base font-semibold">Unlock your vault</p>
-        {preview && <span className="badge">Preview</span>}
+        <p className="text-base font-semibold">Your vault is locked</p>
       </div>
       <input className="input" type="password" aria-label="Vault password" placeholder="Vault password" autoFocus autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
       {error && <p role="alert" className="err">{error}</p>}
@@ -295,7 +331,7 @@ function PinLine({ onDone, onError }: { onDone: () => void; onError: (e: string)
 }
 
 /** Less common things, out of the way of the list. */
-function PageTools({ tab, matches, setMessage }: { tab: chrome.tabs.Tab | null; matches: Candidate[]; setMessage: (m: string) => void }) {
+function PageTools({ tab, matches, setMessage }: { tab: chrome.tabs.Tab | null; matches: Candidate[]; setMessage: Say }) {
   const [report, setReport] = useState("");
   const [uri, setUri] = useState<string | null>(null);
   const [replacing, setReplacing] = useState(false);
@@ -312,7 +348,7 @@ function PageTools({ tab, matches, setMessage }: { tab: chrome.tabs.Tab | null; 
           const r = await call<{ uri: string | null }>({ t: "scanTabQr", windowId: tab.windowId });
           if (r.uri) setUri(r.uri);
           else setMessage("No QR code showing on this page.");
-        }}>Scan a 2FA QR code on this page</button>
+        }}>Scan a QR code on this page</button>
         {uri && (
           <>
             {matches[0] && <button className="btn-primary" onClick={async () => {
@@ -320,22 +356,22 @@ function PageTools({ tab, matches, setMessage }: { tab: chrome.tabs.Tab | null; 
                 const r = await call<{ ok: boolean; replaces?: string }>({ t: "addTotp", itemId: matches[0].id, uri, title: matches[0].title, url: tab.url ?? "", replace: replacing });
                 if (r.replaces) {
                   setReplacing(true);
-                  setMessage(`${r.replaces} already has a 2FA code. Click again only if you meant to replace it. The old secret is kept in that item's custom fields.`);
+                  setMessage(`${r.replaces} already has a code. Click again only if you mean to replace it. The old setup key is kept in that item's custom fields.`);
                   return;
                 }
-                setMessage(`Added 2FA to ${matches[0].title}.`);
+                setMessage(`Added the code to ${matches[0].title}.`);
                 setUri(null);
                 setReplacing(false);
               } catch (e) { setMessage(e instanceof Error ? e.message : "Couldn't add it"); }
             }}>{replacing ? "Replace the code on" : "Add to"} {matches[0].title}</button>}
             <button className="btn" onClick={async () => {
               try {
-                const title = pageHost(tab.url ?? "")?.replace(/^www\./, "") ?? "2FA code";
+                const title = pageHost(tab.url ?? "")?.replace(/^www\./, "") ?? "Code";
                 await call({ t: "addTotp", itemId: null, uri, title, url: tab.url ?? "" });
-                setMessage("Saved as a new 2FA code.");
+                setMessage("Saved as a new code.");
                 setUri(null);
               } catch (e) { setMessage(e instanceof Error ? e.message : "Couldn't add it"); }
-            }}>Save as a new 2FA code</button>
+            }}>Save as a new code</button>
           </>
         )}
         <button className="btn" onClick={async () => {
@@ -381,7 +417,8 @@ function Open({ state, onLock }: { state: StateOut; onLock: () => void }) {
   const [site, setSite] = useState("");
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
-  const [message, setMessage] = useState("");
+  const [said, setSaid] = useState<Said | null>(null);
+  const setMessage: Say = useCallback((text, clears) => setSaid(text ? { text, clears } : null), []);
   const [confirm, setConfirm] = useState<{ itemId: string; outcome: FillOutcome; prior: object } | null>(null);
   const [tab, setTab] = useState<Tab>("vault");
   const [adding, setAdding] = useState(false);
@@ -465,19 +502,18 @@ function Open({ state, onLock }: { state: StateOut; onLock: () => void }) {
   const rowProps = { onReprompt: (pass: () => void) => setReprompt({ pass }), setMessage };
   const searching = !!q && tab !== "bookmarks";
   return (
-    <div className={`flex flex-col text-sm ${APP_BUILD ? "h-screen w-full" : "h-[580px] w-[360px]"}`}>
-      <header className="flex items-center gap-1 border-b border-[var(--border)] px-3 py-2">
+    <div className={`relative flex flex-col ${APP_BUILD ? "h-screen w-full" : "h-[580px] w-[360px]"}`}>
+      <header className="flex items-center gap-0.5 px-3 pb-1 pt-2.5">
         <Mark />
-        <span className="ml-1 min-w-0 flex-1 truncate font-semibold">Passwords</span>
-        {state.preview && <span className="badge" title="Try it on low-value accounts first.">Preview</span>}
+        <span className="ml-2 min-w-0 flex-1 truncate text-[15px] font-semibold">Passwords</span>
         <button className="icon-btn" aria-label="Add a login" title="Add a login" onClick={() => setAdding(!adding)}><Icon name="plus" /></button>
         <button className="icon-btn" aria-label="Open vault" title="Open the full vault" onClick={() => openPage()}><Icon name="external" /></button>
         <button className="icon-btn" aria-label="Lock" title="Lock" onClick={async () => { await call({ t: "lock" }); onLock(); }}><Icon name="lock" /></button>
       </header>
-      <div className="relative px-3 pt-2">
-        <span className="pointer-events-none absolute left-5 top-[15px] text-[var(--text-muted)]"><Icon name="search" size={14} /></span>
+      <div className="relative px-3 pt-1">
+        <span className="pointer-events-none absolute left-[23px] top-[14px] text-[var(--text-muted)]"><Icon name="search" size={14} /></span>
         <input
-          className="input !pl-7"
+          className="input !border-transparent !bg-[var(--well)] !pl-8"
           aria-label={tab === "bookmarks" ? "Search bookmarks" : "Search your vault"}
           placeholder={tab === "bookmarks" ? "Search bookmarks, tabs and history" : "Search your vault"}
           autoFocus
@@ -490,10 +526,10 @@ function Open({ state, onLock }: { state: StateOut; onLock: () => void }) {
         />
       </div>
 
-      <main className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-2">
+      <main className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 py-2">
         {state.deviceRequests > 0 && (
           <button data-testid="device-request" className="btn-primary" onClick={OPEN_DEVICES}>
-            A new device is asking to join your vault. Check it
+            A new device wants into your vault. Look
           </button>
         )}
         {lookalike && (
@@ -502,12 +538,12 @@ function Open({ state, onLock }: { state: StateOut; onLock: () => void }) {
           </p>
         )}
         {picked && tab === "vault" && !searching && !adding && (
-          <div data-testid="handoff" className="flex flex-col rounded border p-2">
+          <div data-testid="handoff" className="pop-box">
             <p className="text-xs font-medium">You picked this in the menu on the page.</p>
             <ItemRow row={picked} here onFill={() => doFill(picked.id)} {...rowProps} />
           </div>
         )}
-        {message && <p role="status" className="text-xs font-medium">{message}</p>}
+        {said && said.clears === undefined && <p role="status" className="pop-box !py-2.5 text-[13px]">{said.text}</p>}
         {confirm && <ConfirmBox outcome={confirm.outcome} onYes={answer} onNo={() => setConfirm(null)} />}
         {reprompt && (
           <RepromptBox
@@ -535,16 +571,17 @@ function Open({ state, onLock }: { state: StateOut; onLock: () => void }) {
         {tab === "codes" && <CodesTab query={q} {...rowProps} />}
         {tab === "generator" && <Generator host={pageHost(tabInfo?.url ?? "") ?? undefined} tabId={tabInfo?.id} />}
         {tab === "bookmarks" && <BrowseTab query={q} tab={tabInfo} bookmarks={<BookmarksTab query={q} />} />}
-        {tab === "more" && <MoreTab preview={state.preview} setMessage={setMessage} onBrowse={() => setTab("bookmarks")} tools={<PageTools tab={tabInfo} matches={matches.filter((m) => !m.other)} setMessage={setMessage} />} />}
+        {tab === "more" && <MoreTab setMessage={setMessage} onBrowse={() => setTab("bookmarks")} tools={<PageTools tab={tabInfo} matches={matches.filter((m) => !m.other)} setMessage={setMessage} />} />}
       </main>
 
-      <nav aria-label="Sections" className="grid grid-cols-4 border-t border-[var(--border)]">
+      {said && said.clears !== undefined && <Copied said={said} onGone={() => setSaid(null)} />}
+
+      <nav aria-label="Sections" className="pop-bar">
         {TABS.map((t) => (
           <button
             key={t.id}
             aria-label={t.label}
             aria-current={tab === t.id || (t.id === "more" && tab === "bookmarks") ? "page" : undefined}
-            className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${tab === t.id || (t.id === "more" && tab === "bookmarks") ? "text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
             onClick={() => {
               setTab(t.id);
               setAdding(false);
@@ -562,12 +599,12 @@ function Open({ state, onLock }: { state: StateOut; onLock: () => void }) {
 const CATEGORIES: { id: string; label: string; icon: keyof typeof PATHS; count: keyof Counts }[] = [
   { id: "login", label: "Logins", icon: "key", count: "login" },
   { id: "card", label: "Cards", icon: "card", count: "card" },
-  { id: "identity", label: "Identities", icon: "user", count: "identity" },
-  { id: "note", label: "Secure notes", icon: "note", count: "note" },
+  { id: "identity", label: "People and addresses", icon: "user", count: "identity" },
+  { id: "note", label: "Notes", icon: "note", count: "note" },
   { id: "other", label: "Keys and documents", icon: "folder", count: "other" },
 ];
 
-type RowProps = { onReprompt: (pass: () => void) => void; setMessage: (m: string) => void };
+type RowProps = { onReprompt: (pass: () => void) => void; setMessage: Say };
 
 function VaultHome({ tab, matches, site, pickedId, doFill, rowProps }: { tab: chrome.tabs.Tab | null; matches: Candidate[]; site: string; pickedId?: string; doFill: (id: string) => void; rowProps: RowProps }) {
   const [counts, setCounts] = useState<Counts | null>(null);
@@ -622,14 +659,14 @@ function VaultHome({ tab, matches, site, pickedId, doFill, rowProps }: { tab: ch
         <button className="row" aria-expanded={all} onClick={() => setAll(!all)}>
           <span className="text-[var(--text-muted)]"><Icon name="folder" /></span>
           <span className="min-w-0 flex-1 truncate text-left">Everything in your vault</span>
-          <span className="text-xs text-[var(--text-muted)]">{counts ? CATEGORIES.reduce((n, c) => n + (counts[c.count] ?? 0), 0) : ""}</span>
+          <span className="text-[12.5px] text-[var(--text-muted)]">{counts ? CATEGORIES.reduce((n, c) => n + (counts[c.count] ?? 0), 0) : ""}</span>
           <span className={`text-[var(--text-muted)] ${all ? "rotate-90" : ""}`}><Icon name="chevron" size={14} /></span>
         </button>
         {all && CATEGORIES.map((c) => (
           <button key={c.id} className="row" onClick={() => setCategory(c)} aria-label={`Show ${c.label}`}>
             <span className="text-[var(--text-muted)]"><Icon name={c.icon} /></span>
             <span className="min-w-0 flex-1 truncate text-left">{c.label}</span>
-            <span className="text-xs text-[var(--text-muted)]">{counts ? counts[c.count] : ""}</span>
+            <span className="text-[12.5px] text-[var(--text-muted)]">{counts ? counts[c.count] : ""}</span>
             <span className="text-[var(--text-muted)]"><Icon name="chevron" size={14} /></span>
           </button>
         ))}
@@ -638,7 +675,7 @@ function VaultHome({ tab, matches, site, pickedId, doFill, rowProps }: { tab: ch
   );
 }
 
-/** A 2FA code that keeps itself up to date. Gated the same way as showing the item. */
+/** A one-time code that keeps itself up to date. Gated the same way as showing the item. */
 function useCode(row: { id: string; hasTotp: boolean; reprompt: boolean }) {
   const [code, setCode] = useState<string | null>(null);
   const [left, setLeft] = useState(0);
@@ -676,7 +713,7 @@ function CodesTab({ query, onReprompt, setMessage }: { query: string } & RowProp
   return (
     <div className="flex flex-col gap-1">
       {shown.map((r) => <CodeRow key={r.id} row={r} onReprompt={onReprompt} setMessage={setMessage} />)}
-      {rows.length === 0 && <p className="muted">{query ? "No 2FA codes match that." : "No 2FA codes yet. Add one to a login in the vault."}</p>}
+      {rows.length === 0 && <p className="muted">{query ? "No codes match that." : "No codes yet. Add one to a login in your vault."}</p>}
       {rows.length > shown.length && <p className="muted">Search to find the rest.</p>}
     </div>
   );
@@ -690,18 +727,17 @@ function CodeRow({ row, onReprompt, setMessage }: { row: Row } & RowProps) {
       <Avatar title={row.title} />
       <div className="min-w-0 flex-1">
         <span className="block truncate font-medium">{row.title}</span>
-        {row.username && <span className="block truncate text-xs text-[var(--text-muted)]">{row.username}</span>}
+        {row.username && <span className="block truncate text-[12.5px] text-[var(--text-muted)]">{row.username}</span>}
       </div>
-      {gated && <button className="btn" aria-label={`Show 2FA code for ${row.title}`} onClick={() => onReprompt(pass)}>Show</button>}
+      {gated && <button className="btn" aria-label={`Show the code for ${row.title}`} onClick={() => onReprompt(pass)}>Show</button>}
       {code && (
         <button
           className="flex items-center gap-2 rounded-md px-1 py-0.5 font-mono text-sm font-semibold hover:bg-[var(--surface-2)]"
-          aria-label={`Copy 2FA code for ${row.title}`}
+          aria-label={`Copy the code for ${row.title}`}
           title="Copy"
           onClick={async () => {
             try {
-              await copySecret(code);
-              setMessage("2FA code copied.");
+              setMessage("Code copied.", await copySecret(code));
             } catch {
               setMessage("Couldn't copy that.");
             }
@@ -710,7 +746,7 @@ function CodeRow({ row, onReprompt, setMessage }: { row: Row } & RowProps) {
           {pretty}
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 36 36" className="shrink-0 -rotate-90">
             <circle cx="18" cy="18" r="15" fill="none" stroke="var(--surface-2)" strokeWidth="5" />
-            <circle cx="18" cy="18" r="15" fill="none" stroke={left <= 5 ? "var(--danger)" : "var(--accent)"} strokeWidth="5" strokeDasharray={`${(left / period) * 94.2} 94.2`} />
+            <circle cx="18" cy="18" r="15" fill="none" stroke={left <= 5 ? "var(--danger)" : "currentColor"} strokeWidth="5" strokeDasharray={`${(left / period) * 94.2} 94.2`} />
           </svg>
           <span className="sr-only">{left} seconds left</span>
         </button>
@@ -755,7 +791,7 @@ function BookmarksTab({ query }: { query: string }) {
       <span className="text-[var(--text-muted)]"><Icon name="globe" /></span>
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate">{b.title || b.url}</span>
-        <span className="block truncate text-xs text-[var(--text-muted)]">{hostName(b.url)}</span>
+        <span className="block truncate text-[12.5px] text-[var(--text-muted)]">{hostName(b.url)}</span>
       </span>
     </button>
   );
@@ -763,19 +799,19 @@ function BookmarksTab({ query }: { query: string }) {
     <button key={id} className="row" aria-label={`Open folder ${title}`} onClick={() => setPath([...path, { id, title }])}>
       <span className="text-[var(--text-muted)]"><Icon name="folder" /></span>
       <span className="min-w-0 flex-1 truncate text-left">{title}</span>
-      <span className="text-xs text-[var(--text-muted)]">{rows.filter((r) => r.parent === id).length}</span>
+      <span className="text-[12.5px] text-[var(--text-muted)]">{rows.filter((r) => r.parent === id).length}</span>
       <span className="text-[var(--text-muted)]"><Icon name="chevron" size={14} /></span>
     </button>
   );
   const notice = !state.on ? (
-    <div data-testid="bookmarks-off" className="flex flex-col gap-2 rounded-lg bg-[var(--surface-1)] p-3 text-xs">
+    <div data-testid="bookmarks-off" className="pop-box text-[13px]">
       <p>{rows.length ? "This browser isn't syncing bookmarks yet." : "Keep the same bookmarks in every browser, encrypted so your server can't read them."}</p>
       <button className="btn-primary" onClick={() => openPage("bookmarks")}>Turn on bookmark sync</button>
     </div>
   ) : state.held ? (
     <button data-testid="bookmarks-held" className="btn-primary" onClick={() => openPage("bookmarks")}>Bookmark sync has stopped to check with you</button>
   ) : (
-    <div data-testid="bookmarks-status" className="flex flex-col gap-2 rounded-lg bg-[var(--surface-1)] p-3 text-xs">
+    <div data-testid="bookmarks-status" className="pop-box text-[13px]">
       <p>
         {state.error ? <span className="err">Bookmarks didn't sync: {state.error}</span> : state.away && !syncing ? <span className="err" data-testid="bookmarks-away">Your server couldn't be reached, so your other browsers don't have the latest bookmarks yet. It'll keep trying.</span> : syncing ? "Syncing your bookmarks…" : state.at ? `Sync is on. Last synced ${new Date(state.at).toLocaleTimeString()}.` : "Sync is on, and waiting for its first run."}
         {state.inBrowser !== undefined && ` This browser has ${state.inBrowser} ${state.inBrowser === 1 ? "bookmark" : "bookmarks"}.`}
@@ -830,17 +866,16 @@ const hostName = (url?: string) => {
 };
 
 const MORE_LINKS: { route: string; label: string; icon: keyof typeof PATHS }[] = [
-  { route: "security", label: "Security check", icon: "shield" },
-  { route: "stray", label: "Find stray passwords", icon: "shield" },
-  { route: "shared", label: "Shared vaults", icon: "user" },
-  { route: "sends", label: "Secure Send", icon: "external" },
+  { route: "check-up", label: "Check-up", icon: "shield" },
+  { route: "family", label: "Family", icon: "user" },
+  { route: "sends", label: "Send once", icon: "external" },
   { route: "devices", label: "Devices", icon: "globe" },
-  { route: "transfer", label: "Import and export", icon: "folder" },
-  { route: "trash", label: "Trash", icon: "note" },
+  { route: "transfer", label: "Bring in passwords", icon: "folder" },
+  { route: "trash", label: "Recently deleted", icon: "note" },
   { route: "settings", label: "Settings", icon: "menu" },
 ];
 
-function MoreTab({ preview, setMessage, onBrowse, tools }: { preview: boolean; setMessage: (m: string) => void; onBrowse: () => void; tools: React.ReactNode }) {
+function MoreTab({ setMessage, onBrowse, tools }: { setMessage: Say; onBrowse: () => void; tools: React.ReactNode }) {
   const [syncing, setSyncing] = useState(false);
   return (
     <div className="flex flex-col">
@@ -863,8 +898,7 @@ function MoreTab({ preview, setMessage, onBrowse, tools }: { preview: boolean; s
       </button>
       <button className="row" aria-label="Browse" onClick={onBrowse}>
         <span className="text-[var(--text-muted)]"><Icon name="bookmark" /></span>
-        <span className="flex-1 text-left">Browse</span>
-        <span className="text-xs text-[var(--text-muted)]">Bookmarks, tabs and history</span>
+        <span className="flex-1 text-left">Bookmarks, tabs and history</span>
       </button>
       {MORE_LINKS.map((l) => (
         <button key={l.route} className="row" onClick={() => openPage(l.route)}>
@@ -873,28 +907,21 @@ function MoreTab({ preview, setMessage, onBrowse, tools }: { preview: boolean; s
           <span className="text-[var(--text-muted)]"><Icon name="external" size={13} /></span>
         </button>
       ))}
-      <div className="mt-2 border-t border-[var(--border)] px-1.5 pt-3">
+      <div className="mt-2 border-t border-[var(--line)] px-1.5 pt-3">
         <LockSetting />
       </div>
-      <div className="mt-2 border-t border-[var(--border)] px-1.5 pt-2">{tools}</div>
-      {preview && <p className="muted mt-2"><span className="badge">Preview</span> Try it on low-value accounts first.</p>}
+      <div className="mt-3 border-t border-[var(--line)] px-2 pt-3">{tools}</div>
     </div>
   );
 }
 
-const AVATAR_TINTS = ["#D97757", "#3B82A0", "#6B8E4E", "#9B6BB3", "#B7791F", "#4F7D7A"];
-
-function Avatar({ title }: { title: string }) {
-  let n = 0;
-  for (const ch of title) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
-  return <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-xs font-semibold text-[#fff]" style={{ background: AVATAR_TINTS[n % AVATAR_TINTS.length] }}>{(title.trim()[0] ?? "?").toUpperCase()}</span>;
-}
+const Avatar = ({ title }: { title: string }) => <span aria-hidden="true" className="pw-tile" data-hue={hueOf(title)} data-size={34}>{[...title.trim()][0] ?? "?"}</span>;
 
 type OfferRow = { key: string; credentialId: string; title: string; userName: string; rpId: string; origin: string };
 
 /** Passkeys a page is asking for right now, and if it isn't, a word on why nothing's happening.
  *  A page can start asking while this is open. */
-function PasskeyRows({ tabId, setMessage }: { tabId: number; setMessage: (m: string) => void }) {
+function PasskeyRows({ tabId, setMessage }: { tabId: number; setMessage: Say }) {
   const [offers, setOffers] = useState<OfferRow[]>([]);
   const [saved, setSaved] = useState<string | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
@@ -934,10 +961,10 @@ function PasskeyRows({ tabId, setMessage }: { tabId: number; setMessage: (m: str
         </button>
       ))}
       {!offers.length && asked && saved && (
-        <p data-testid="passkey-no-match" className="rounded-lg bg-[var(--surface-1)] p-2 text-xs">This page asked for a passkey for {asked}, but it listed only certain passkeys and yours for {saved} isn't one of them. That usually means the site doesn't have it on your account. Check the account's security settings there, or use another way to sign in.</p>
+        <p data-testid="passkey-no-match" className="pop-box text-[13px]">This page asked for a passkey for {asked}, but it listed only certain passkeys and yours for {saved} isn't one of them. That usually means the site doesn't have it on your account. Check the account's security settings there, or use another way to sign in.</p>
       )}
       {!offers.length && !asked && saved && (
-        <p data-testid="passkey-saved" className="rounded-lg bg-[var(--surface-1)] p-2 text-xs">Passkey saved for {saved}. The site asks for it when you press its own button, such as Continue or "Use a passkey".</p>
+        <p data-testid="passkey-saved" className="pop-box text-[13px]">Passkey saved for {saved}. The site asks for it when you press its own button, such as Continue or "Use a passkey".</p>
       )}
     </>
   );
@@ -948,7 +975,7 @@ type MailRow = { id: string; domain: string; ago: string; code: string | null; l
 /** Codes and sign-in links from Promptly Mail. What's in an email is untrusted, so it's text here
  *  and nothing's filled or opened until it's clicked. Only mail from this page's own site gets a
  *  row. The setting is off by default, and then the background returns nothing. */
-function MailRows({ tabId, setMessage }: { tabId: number; setMessage: (m: string) => void }) {
+function MailRows({ tabId, setMessage }: { tabId: number; setMessage: Say }) {
   const [rows, setRows] = useState<MailRow[]>([]);
   const [others, setOthers] = useState<string[]>([]);
   const [asking, setAsking] = useState<MailRow | null>(null);
@@ -1008,7 +1035,7 @@ function SaveOffer({ tabId }: { tabId: number }) {
     setOffer(null);
   };
   return (
-    <div data-testid="save-offer" className="flex flex-col gap-1 rounded border p-2 text-xs">
+    <div data-testid="save-offer" className="pop-box text-[13px]">
       <p className="font-medium">{offer.kind === "update" ? `Update your password for ${offer.host}?` : `Save this login for ${offer.host}?`}</p>
       {offer.username && <p>{offer.username}</p>}
       <div className="flex gap-2">
@@ -1028,9 +1055,9 @@ function ItemRow({ row, onFill, onReprompt, setMessage, here = false }: { row: R
       if (r.reason === "reprompt") return onReprompt(() => void copyField(field, true));
       if (r.reason === "fill-only") return setMessage("You can fill this one, but its password stays hidden.");
       if (!r.value) return setMessage(`This item has no ${field}.`);
-      if (field === "password") await copySecret(r.value);
-      else await navigator.clipboard.writeText(r.value);
-      setMessage(`${field === "password" ? "Password" : "Username"} copied.`);
+      if (field === "password") return setMessage("Password copied.", await copySecret(r.value));
+      await navigator.clipboard.writeText(r.value);
+      setMessage("Username copied.", 0);
     } catch {
       setMessage("Couldn't copy that.");
     }
@@ -1041,22 +1068,21 @@ function ItemRow({ row, onFill, onReprompt, setMessage, here = false }: { row: R
       <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={onFill} aria-label={`Fill ${row.title}`} title="Fill on this page">
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{row.title}</span>
-          <span className="block truncate text-xs text-[var(--text-muted)]">{row.username || row.kind}</span>
+          <span className="block truncate text-[12.5px] text-[var(--text-muted)]">{row.username || row.kind}</span>
         </span>
-        {here && <span aria-hidden="true" className="shrink-0 rounded-md bg-[var(--accent)] px-2 py-0.5 text-xs font-medium text-[#fff] group-hover:hidden group-focus-within:hidden">Fill</span>}
+        {here && <span aria-hidden="true" className="shrink-0 rounded-[9px] bg-[var(--accent)] px-3 py-1 text-[12.5px] font-medium text-[var(--on-accent)] group-hover:hidden group-focus-within:hidden">Fill</span>}
       </button>
       {row.hasTotp && gated && (
-        <button className="text-xs" aria-label={`Show 2FA code for ${row.title}`} onClick={() => onReprompt(pass)}>Show 2FA</button>
+        <button className="text-xs" aria-label={`Show the code for ${row.title}`} onClick={() => onReprompt(pass)}>Show code</button>
       )}
       {code && (
         <button
           className="font-mono text-xs"
-          aria-label={`Copy 2FA code for ${row.title}`}
+          aria-label={`Copy the code for ${row.title}`}
           title={`${left}s left`}
           onClick={async () => {
             try {
-              await copySecret(code);
-              setMessage("2FA code copied.");
+              setMessage("Code copied.", await copySecret(code));
             } catch {
               setMessage("Couldn't copy that.");
             }
@@ -1097,7 +1123,7 @@ function ConfirmBox({ outcome, onYes, onNo }: { outcome: FillOutcome; onYes: () 
     }
   }, [o]);
   return (
-    <div role="alertdialog" className="flex flex-col gap-2 rounded border p-2">
+    <div role="alertdialog" className="pop-box">
       <p className="err">{text}</p>
       {!!o.fills?.length && <p data-testid="will-fill" className="text-xs">It will fill: {o.fills.join(", ")}.</p>}
       <div className="flex gap-2">
@@ -1113,7 +1139,7 @@ function RepromptBox({ onPass, onCancel }: { onPass: () => void; onCancel: () =>
   const [error, setError] = useState("");
   return (
     <form
-      className="flex flex-col gap-2 rounded border p-2"
+      className="pop-box"
       onSubmit={async (e) => {
         e.preventDefault();
         if (await call<boolean>({ t: "check", password: pw })) onPass();
@@ -1142,21 +1168,21 @@ function Generator({ host, tabId }: { host?: string; tabId?: number }) {
   useEffect(again, [again]);
   return (
     <div className="flex flex-col gap-2">
-      <div role="group" aria-label="What to make" className="grid grid-cols-4 gap-1 rounded-lg bg-[var(--surface-1)] p-1 text-xs">
+      <div role="group" aria-label="What to make" className="pop-seg">
         {(["password", "passphrase", "pin", "username"] as const).map((m) => (
-          <button key={m} aria-pressed={mode === m} className={`rounded-md py-1 font-medium capitalize ${mode === m ? "bg-[var(--surface)] shadow-sm" : "text-[var(--text-muted)]"}`} onClick={() => setMode(m)}>{m === "pin" ? "PIN" : m}</button>
+          <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{m === "pin" ? "PIN" : m === "passphrase" ? "Words" : m === "password" ? "Password" : "Name"}</button>
         ))}
       </div>
-      <code data-testid="generated" className="min-h-[56px] break-all rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 font-mono text-sm">{value}</code>
-      {host && mode === "password" && <p className="text-xs text-[var(--text-muted)]">Follows {host}'s password rules if we know them.</p>}
+      <code data-testid="generated" className="min-h-[64px] break-all rounded-[14px] bg-[var(--well)] p-3 font-mono text-[15px]">{value}</code>
+      {host && mode === "password" && <p className="text-[12.5px] text-[var(--text-muted)]">Follows {host}'s password rules if we know them.</p>}
       <div className="grid grid-cols-2 gap-2">
         <button className="btn" onClick={again}>Again</button>
         <button
           className="btn-primary"
           onClick={async () => {
             try {
-              await copySecret(value);
-              setNote("Copied.");
+              const secs = await copySecret(value);
+              setNote(`Copied. Cleared in ${secs} seconds.`);
             } catch {
               setNote("Couldn't copy that.");
             }
@@ -1191,7 +1217,7 @@ function NewAlias({ tabId }: { tabId: number }) {
   if (!domains?.length) return null;
   const domain = domains.find((d) => d.id === chosen) ?? domains[0];
   return (
-    <div className="flex flex-col gap-1 border-t pt-2 text-xs">
+    <div className="flex flex-col gap-1 border-t border-[var(--line)] px-1 pt-3 text-[13px]">
       <span className="font-medium">An alias for this sign-up</span>
       <div className="flex gap-1">
         {domains.length > 1 && (
@@ -1246,7 +1272,7 @@ function PlusAddress({ host }: { host?: string }) {
     call<{ address: string | null }>({ t: "plusAddress", email, host }).then((r) => setAddress(r.address));
   }, [email, host]);
   return (
-    <div className="flex flex-col gap-1 border-t pt-2 text-xs">
+    <div className="flex flex-col gap-1 border-t border-[var(--line)] px-1 pt-3 text-[13px]">
       <label htmlFor="plus-email" className="font-medium">An email address for this site</label>
       <input id="plus-email" className="input" type="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
       {address && <code data-testid="plus-address" className="break-all font-mono">{address}</code>}
@@ -1270,7 +1296,7 @@ function AddLogin({ tab, onDone }: { tab: chrome.tabs.Tab | null; onDone: () => 
     onDone();
   };
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2 rounded border p-2">
+    <form onSubmit={submit} className="pop-box">
       <input className="input" aria-label="Name" value={title} onChange={(e) => setTitle(e.target.value)} />
       <input className="input" aria-label="Username" placeholder="Username or email" value={username} onChange={(e) => setUsername(e.target.value)} />
       <input className="input font-mono" aria-label="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -1280,6 +1306,7 @@ function AddLogin({ tab, onDone }: { tab: chrome.tabs.Tab | null; onDone: () => 
 }
 
 // The app gives it a frame of its own size.
+document.body.classList.add("small");
 if (APP_BUILD) document.body.classList.remove("w-[360px]");
 createRoot(document.getElementById("root")!).render(
   <Fragment>

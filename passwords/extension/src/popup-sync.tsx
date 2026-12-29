@@ -50,7 +50,7 @@ function LinkRow({ url, title, sub, onOpen, children }: { url: string; title: st
       <button className="row min-w-0 flex-1" title={url} aria-label={`Open ${title || url}`} onClick={onOpen}>
         <span className="min-w-0 flex-1 text-left">
           <span className="block truncate">{title || url}</span>
-          <span className="block truncate text-xs text-[var(--text-muted)]">{sub ?? host(url)}</span>
+          <span className="block truncate text-[12.5px] text-[var(--text-muted)]">{sub ?? host(url)}</span>
         </span>
       </button>
       {children}
@@ -78,7 +78,7 @@ function ThisTab({ tab }: { tab: chrome.tabs.Tab | null }) {
     }
   };
   return (
-    <div data-testid="this-tab" className="flex flex-col gap-2 rounded-lg bg-[var(--surface-1)] p-2 text-xs">
+    <div data-testid="this-tab" className="pop-box text-[13px]">
       <div className="flex gap-2">
         <button className="btn flex-1" data-testid="send-tab" onClick={() => (targets ? setTargets(null) : call<Target[]>({ t: "bs:targets" }).then(setTargets, (e) => setMessage(String(e.message ?? e))))}>Send this tab</button>
         <button className="btn flex-1" data-testid="save-for-later" onClick={() => void act(() => call({ t: "bs:save", url, title }), "Saved for later.")}>Save for later</button>
@@ -116,7 +116,7 @@ function OtherTabs({ query }: { query: string }) {
     const found = devices.flatMap((d) => d.windows.flatMap((w) => w.tabs.filter((t) => hits(query, t.title, t.url)).map((t) => ({ d, t }))));
     return (
       <div className="flex flex-col">
-        {found.slice(0, 100).map(({ d, t }, i) => <LinkRow key={i} url={t.url} title={t.title} sub={`${d.label} · ${host(t.url)}`} onOpen={() => void open(t.url)} />)}
+        {found.slice(0, 100).map(({ d, t }, i) => <LinkRow key={i} url={t.url} title={t.title} sub={`${d.label}, ${host(t.url)}`} onOpen={() => void open(t.url)} />)}
         {found.length === 0 && <p className="muted">No open tabs match that.</p>}
       </div>
     );
@@ -131,10 +131,10 @@ function OtherTabs({ query }: { query: string }) {
           <div key={d.device} data-testid="device-tabs">
             <p className="section flex justify-between gap-2">
               <span className="truncate">{d.label}</span>
-              <span className={f.stale ? "err" : "text-[var(--text-muted)]"} title={new Date(d.at).toLocaleString()}>{n} · {f.text}</span>
+              <span className={f.stale ? "err" : "text-[var(--text-muted)]"} title={new Date(d.at).toLocaleString()}>{n}, {f.text}</span>
             </p>
             {d.windows.map((w, wi) => (
-              <div key={wi} className={wi ? "mt-1 border-t border-[var(--border)] pt-1" : ""}>
+              <div key={wi} className={wi ? "mt-1 border-t border-[var(--line)] pt-1" : ""}>
                 {w.tabs.map((t, ti) => <LinkRow key={ti} url={t.url} title={t.title} onOpen={() => void open(t.url)} />)}
               </div>
             ))}
@@ -193,7 +193,7 @@ function History({ query }: { query: string }) {
           History sync is off in this browser. <button className="underline" onClick={openSettings}>Settings</button> explains it and turns it on.
         </p>
       )}
-      {rows.map((r, i) => <LinkRow key={i} url={r.url} title={r.title} sub={`${new Date(r.at).toLocaleString([], { dateStyle: "short", timeStyle: "short" })} · ${r.deviceName}`} onOpen={() => void open(r.url)} />)}
+      {rows.map((r, i) => <LinkRow key={i} url={r.url} title={r.title} sub={`${new Date(r.at).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}, ${r.deviceName}`} onOpen={() => void open(r.url)} />)}
       {rows.length === 0 && <p className="muted">{query ? "No synced history matches that." : "No synced history in the last week."}</p>}
       {!all && <button className="btn" onClick={() => setAll(true)}>Search every day kept</button>}
     </div>
@@ -205,9 +205,9 @@ export function BrowseTab({ query, tab, bookmarks }: { query: string; tab: chrom
   return (
     <div className="flex flex-col gap-2">
       <ThisTab tab={tab} />
-      <div role="tablist" aria-label="Browse" className="grid grid-cols-4 gap-1 rounded-lg bg-[var(--surface-1)] p-0.5 text-xs">
+      <div role="tablist" aria-label="Browse" className="pop-seg">
         {SUBS.map((s) => (
-          <button key={s.id} role="tab" aria-selected={sub === s.id} data-testid={`browse-${s.id}`} className={`rounded-md py-1 font-medium ${sub === s.id ? "bg-[var(--surface)] text-[var(--text)] shadow-sm" : "text-[var(--text-muted)]"}`} onClick={() => setSub(s.id)}>
+          <button key={s.id} role="tab" aria-selected={sub === s.id} data-testid={`browse-${s.id}`} onClick={() => setSub(s.id)}>
             {s.label}
           </button>
         ))}

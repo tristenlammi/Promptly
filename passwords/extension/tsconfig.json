@@ -19,8 +19,10 @@
     "paths": {
       "react": ["../../frontend/node_modules/@types/react"],
       "react/jsx-runtime": ["../../frontend/node_modules/@types/react/jsx-runtime"],
+      "react-dom": ["../../frontend/node_modules/@types/react-dom"],
       "react-dom/client": ["../../frontend/node_modules/@types/react-dom/client"],
       "qrcode": ["../../frontend/node_modules/@types/qrcode"],
+      "@/*": ["../../frontend/src/*"],
       "*": ["../../frontend/node_modules/*"]
     }
   },

@@ -1,59 +1,65 @@
+/* The vault's page and the small list in the extension and the Windows app. The same colours,
+   buttons, rows and motion as everywhere in Promptly. */
+@import "../../../frontend/src/styles/tokens.css";
+@import "../../../frontend/src/styles/motion.css";
+@import "../../../frontend/src/components/shared/shared.css";
+@import "../../../frontend/src/passwords/ui/vault.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --bg: #FAF9F7;
-  --surface: #FFFFFF;
-  --border: rgba(122, 105, 95, 0.16);
-  --text: #1A1A19;
-  --text-muted: #5F6672;
-  --accent: #D97757;
-  --accent-text: #A84B2A;
-  --accent-hover: #C2613E;
-  --accent-strong: var(--accent);
-  --accent-strong-hover: var(--accent-hover);
-  --danger-fill: #B42318;
-  --surface-1: #F2F0EC;
-  --surface-2: #EBE8E3;
-  --danger: #B42318;
-  --warning: #B7791F;
-  --success: #1F7A4D;
-  --shadow-md: 0 4px 16px -2px rgba(0, 0, 0, 0.12);
-  color-scheme: light dark;
+
+/* build.mjs puts these beside this stylesheet. */
+@font-face { font-family: "DM Sans"; font-weight: 400; font-display: swap; src: url("fonts/dm-sans-400.woff2") format("woff2"); }
+@font-face { font-family: "DM Sans"; font-weight: 500; font-display: swap; src: url("fonts/dm-sans-500.woff2") format("woff2"); }
+@font-face { font-family: "DM Sans"; font-weight: 600 700; font-display: swap; src: url("fonts/dm-sans-600.woff2") format("woff2"); }
+
+html, body { background: var(--sheet); color: var(--text); }
+/* Until theme.ts has run (a moment): not a white flash in the dark. */
+@media (prefers-color-scheme: dark) { html:not([data-themed]), html:not([data-themed]) body { background: #1C1917; } }
+/* The engine makes an extension page's text a quarter smaller. */
+body { margin: 0; font-family: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: var(--t-body); -webkit-font-smoothing: antialiased; }
+:where(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* The small list is narrow, and still used with a mouse: a computer's measures. */
+body.small { --h-control: 34px; --h-small: 28px; --t-small: 12.5px; --t-body: 14px; --t-title: 18px; font-size: 14px; }
+body.small .input { font-size: 14px; }
+
+@layer components {
+  .input { width: 100%; height: var(--h-control); border: 1px solid var(--line); border-radius: var(--r-btn); background: var(--card); color: var(--text); padding: 0 11px; font-size: var(--t-body); outline: none; }
+  textarea.input { height: auto; padding: 8px 11px; }
+  .input::placeholder { color: var(--text-subtle); opacity: 1; }
+  .input:focus { border-color: var(--highlight); box-shadow: 0 0 0 0.5px var(--highlight); }
+  .btn, .btn-primary { min-height: var(--h-control); border-radius: var(--r-btn); padding: 5px 13px; background: var(--well); color: var(--text); font-size: var(--t-body); font-weight: 500; transition: background-color var(--motion-fast), transform var(--motion-fast); }
+  .btn:hover { background: var(--active); }
+  .btn:active, .btn-primary:active { transform: scale(0.97); }
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn:disabled, .btn-primary:disabled { opacity: 0.5; }
+  .badge { background: var(--warning-soft); border-radius: 6px; padding: 1px 6px; font-size: 11px; font-weight: 500; }
+  .err { color: var(--danger); font-size: var(--t-small); }
+  .muted { color: var(--text-muted); font-size: var(--t-small); padding: 4px 8px; }
+  .section { color: var(--text-muted); font-size: 12.5px; font-weight: 500; padding: 4px 8px 4px; }
+  .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; color: var(--text-muted); transition: background-color var(--motion-fast); }
+  .icon-btn:hover { background: var(--hover); color: var(--text); }
+  .row { display: flex; width: 100%; min-height: 40px; align-items: center; gap: 10px; border-radius: 12px; padding: 6px 8px; transition: background-color var(--motion-fast); }
+  .row:hover { background: var(--hover); }
+  .pop-box { display: flex; flex-direction: column; gap: 8px; border-radius: 14px; background: var(--well); padding: 12px; animation: motion-rise-in var(--motion-base) var(--ease-out); }
+  .pop-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; border-radius: 11px; background: var(--well); padding: 3px; font-size: 12.5px; }
+  .pop-seg > button { height: 28px; border-radius: 8px; color: var(--text-muted); font-weight: 500; }
+  .pop-seg > button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--card); color: var(--text); box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.08)); }
+  .pop-bar { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 5px 8px; border-top: 1px solid var(--line); }
+  .pop-bar > button { display: grid; justify-items: center; align-content: center; gap: 2px; height: 46px; border-radius: 12px; color: var(--text-muted); font-size: 12px; font-weight: 500; transition: background-color var(--motion-fast); }
+  .pop-bar > button:hover { color: var(--text); }
+  .pop-bar > button[aria-current] { background: var(--active); color: var(--text); }
+  /* What just happened, over the bar. The ring is how long a secret stays on the clipboard. */
+  .pop-said { position: absolute; z-index: 5; left: 12px; right: 12px; bottom: 66px; display: flex; justify-content: center; pointer-events: none; }
+  .pop-said > p { display: flex; align-items: center; gap: 10px; border-radius: 20px; background: var(--toast); color: var(--on-toast); padding: 9px 16px; font-size: 13.5px; font-weight: 500; line-height: 1.35; box-shadow: var(--shadow-lg); animation: motion-toast-in var(--motion-base) var(--ease-out); pointer-events: auto; }
+  .pop-ring { flex: none; width: 18px; height: 18px; transform: rotate(-90deg); }
+  .pop-ring circle { fill: none; stroke: currentColor; stroke-width: 2.6; }
+  .pop-ring circle:first-child { opacity: 0.2; }
+  .pop-ring circle:last-child { stroke-dasharray: 50.3; stroke-linecap: round; animation: pop-ring linear forwards; }
 }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1C1917;
-    --surface: #27231E;
-    --border: rgba(255, 255, 255, 0.12);
-    --text: #F2F0EC;
-    --text-muted: #B8B2A8;
-    --accent-text: #E9A58A;
-    --surface-1: #322D27;
-    --surface-2: #3A352D;
-    --danger: #F87171;
-    --warning: #FBBF24;
-    --success: #34D399;
-  }
-}
-
-html, body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-
-.input { width: 100%; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); padding: 6px 8px; font-size: 13px; outline: none; }
-.input:focus { border-color: var(--accent); }
-.btn { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; background: var(--surface); color: var(--text); font-size: 13px; }
-.btn:hover { background: var(--surface-1); }
-.btn-primary { border: 1px solid var(--accent); border-radius: 8px; padding: 6px 10px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 500; }
-.btn-primary:hover { background: var(--accent-hover); }
-.btn-primary:disabled { opacity: 0.5; }
-.link { color: var(--accent-text); font-size: 12px; text-decoration: underline; }
-.badge { background: rgba(183, 121, 31, 0.2); border-radius: 4px; padding: 1px 5px; font-size: 10px; font-weight: 500; }
-.err { color: var(--danger); font-size: 12px; }
-.muted { color: var(--text-muted); font-size: 12px; padding: 4px; }
-.section { color: var(--text-muted); font-size: 11px; font-weight: 600; padding: 2px 4px; }
-.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; color: var(--text-muted); }
-.icon-btn:hover { background: var(--surface-2); color: var(--text); }
-.row { display: flex; width: 100%; align-items: center; gap: 8px; border-radius: 8px; padding: 6px; }
-.row:hover { background: var(--surface-1); }
+@keyframes pop-ring { to { stroke-dashoffset: 50.3; } }
+@media (prefers-reduced-motion: reduce) { .pop-ring circle:last-child { animation: none !important; } }

@@ -1,6 +1,7 @@
 // How long this browser stays unlocked. Used by the toolbar panel and the vault page's Settings.
 import { useEffect, useState } from "react";
 
+import { ToggleRow } from "../../../frontend/src/components/shared/Toggle";
 import { APP_BUILD, ext, type LockChoice, type LockWhen } from "./rpc";
 
 const MINUTES: [number, string][] = [
@@ -42,34 +43,39 @@ export function LockSetting() {
   const custom = typeof choice.when === "number" && !MINUTES.some(([m]) => m === choice.when);
 
   return (
-    <div data-testid="lock-choice" className="flex flex-col gap-2 text-sm text-[var(--text)]">
-      <label className="flex flex-col gap-1">
-        <span>{APP_BUILD ? "Lock the vault" : "Lock this browser's vault"}</span>
-        <select
-          className="input"
-          value={String(choice.when)}
-          onChange={(e) => {
-            const v = e.target.value;
-            if (v === "never") return setAskingNever(true);
-            setAskingNever(false);
-            void save(v === "browser" ? "browser" : Number(v), choice.onSleep);
-          }}
-        >
-          {custom && <option value={String(choice.when)}>After {String(choice.when)} minutes</option>}
-          {MINUTES.map(([m, label]) => (
-            <option key={m} value={String(m)}>{label}</option>
-          ))}
-          <option value="browser">{APP_BUILD ? "Not while Promptly is running" : "When the browser closes"}</option>
-          <option value="never">Never</option>
-        </select>
-      </label>
+    <div data-testid="lock-choice" className="grid gap-2">
+      <div className="ui-list">
+        <label className="ui-row flex-wrap">
+          <span className="ui-row-title min-w-[7rem] flex-1">{APP_BUILD ? "Lock the vault" : "Lock this browser's vault"}</span>
+          <select
+            className="ui-field w-auto"
+            value={String(choice.when)}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v === "never") return setAskingNever(true);
+              setAskingNever(false);
+              void save(v === "browser" ? "browser" : Number(v), choice.onSleep);
+            }}
+          >
+            {custom && <option value={String(choice.when)}>After {String(choice.when)} minutes</option>}
+            {MINUTES.map(([m, label]) => (
+              <option key={m} value={String(m)}>{label}</option>
+            ))}
+            <option value="browser">{APP_BUILD ? "Not while Promptly is running" : "When the browser closes"}</option>
+            <option value="never">Never</option>
+          </select>
+        </label>
+        {choice.when !== "never" && (
+          <ToggleRow title={APP_BUILD ? "Lock with the computer, and when it sleeps" : "Lock when the computer sleeps"} checked={choice.onSleep} onChange={(on) => void save(choice.when, on)} />
+        )}
+      </div>
       {askingNever && (
-        <div role="alert" className="flex flex-col gap-2 rounded-lg border border-[var(--border)] p-2">
+        <div role="alert" className="pop-box">
           <p>With Never, the key to your vault stays on this computer. Anyone who can open this browser gets your passwords and can sign in with your passkeys, with no password. So can anything that gets at this computer's files.</p>
           <div className="flex gap-2">
             <button
               type="button"
-              className="btn-primary"
+              className="btn"
               onClick={() => {
                 setAskingNever(false);
                 void save("never", choice.onSleep);
@@ -77,19 +83,12 @@ export function LockSetting() {
             >
               Never lock
             </button>
-            <button type="button" className="btn" onClick={() => setAskingNever(false)}>Cancel</button>
+            <button type="button" className="btn-primary" onClick={() => setAskingNever(false)}>Cancel</button>
           </div>
         </div>
       )}
-      {choice.when === "never" ? (
-        <p className="text-xs text-[var(--text-muted)]">Stays unlocked until you lock it yourself, even after a restart.</p>
-      ) : (
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={choice.onSleep} onChange={(e) => void save(choice.when, e.target.checked)} />
-          {APP_BUILD ? "Lock with the computer, and when it sleeps" : "Also lock when the computer sleeps"}
-        </label>
-      )}
-      {error && <p role="alert" className="text-xs text-[var(--danger)]">{error}</p>}
+      {choice.when === "never" && <p className="ui-small px-1">Stays open until you lock it yourself, even after a restart.</p>}
+      {error && <p role="alert" className="err px-1">{error}</p>}
     </div>
   );
 }

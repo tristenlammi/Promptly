@@ -829,8 +829,8 @@ const ROLE_NAMES: Record<string, string> = {
   "current-password": "password",
   "new-password": "new password",
   "confirm-password": "new password",
-  otp: "2FA code",
-  "otp-digit": "2FA code",
+  otp: "code",
+  "otp-digit": "code",
   "card-number": "card number",
   "card-name": "name on card",
   "card-exp": "card expiry",
@@ -1004,7 +1004,7 @@ async function runCodeStep(tabId: number) {
   if (!(await writeClipboard(code))) return;
   const { clipboardSeconds } = await vaultSettings();
   await watchClipboard(code, clipboardSeconds);
-  const text = `2FA code copied. Clears in ${clipboardSeconds} seconds.`;
+  const text = `Code copied. Clears in ${clipboardSeconds} seconds.`;
   if (__TEST_BUILD__) testLog.notices.push(text);
   await send(tabId, 0, { t: "notice", text });
 }
@@ -1736,14 +1736,14 @@ async function handlePage(m: PageRequest): Promise<unknown> {
     }
     case "addTotp": {
       const totp = parseOtpauth(m.uri);
-      if (!totp) throw new Error("That QR code isn't a 2FA setup code.");
+      if (!totp) throw new Error("That QR code isn't for one-time codes.");
       if (m.itemId) {
         const item = c.get(m.itemId);
         if (!item) throw new Error("Unknown item");
         const before = item.body.totp;
         // A QR on a page shouldn't quietly take the place of the code someone relies on.
         if (before?.secret && before.secret !== totp.secret && !m.replace) return { ok: false, replaces: item.body.title };
-        const kept = before?.secret && before.secret !== totp.secret ? [{ name: `Earlier 2FA secret (replaced ${new Date().toISOString().slice(0, 10)})`, value: before.secret, type: "hidden" as const }] : [];
+        const kept = before?.secret && before.secret !== totp.secret ? [{ name: `Earlier setup key (replaced ${new Date().toISOString().slice(0, 10)})`, value: before.secret, type: "hidden" as const }] : [];
         await c.update(m.itemId, { ...item.body, totp, fields: [...(item.body.fields ?? []), ...kept] });
       } else {
         await c.saveNew(await saveTo(c), newBody("totp", m.title, { totp, urls: m.url ? [{ url: m.url }] : [] }));
@@ -1796,9 +1796,11 @@ async function handlePage(m: PageRequest): Promise<unknown> {
         return { address: null };
       }
     }
-    case "clipWatch":
-      await watchClipboard(m.text, (await vaultSettings()).clipboardSeconds);
-      return { ok: true };
+    case "clipWatch": {
+      const seconds = (await vaultSettings()).clipboardSeconds;
+      await watchClipboard(m.text, seconds);
+      return { ok: true, seconds };
+    }
     case "clipClear":
       await clearClipboardIfOurs();
       return { ok: true };

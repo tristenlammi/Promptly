@@ -1,10 +1,13 @@
 // The full vault inside the extension (tab and side panel), and the first-run connect
-// flow: enter a server, grant that one host, approve in a signed-in tab, then get the
-// Secret Key onto this browser as any new device does.
+// flow: enter a server, grant that one host, approve in a signed-in tab, then open it with the
+// vault password as any new device does.
+import "./theme";
+
 import { LockSetting } from "./lockchoice";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 
+import { ToggleRow } from "../../../frontend/src/components/shared/Toggle";
 import { VaultApi } from "../../../frontend/src/passwords/core/api";
 import { b64u, fromB64u } from "../../../frontend/src/passwords/core/bytes";
 import { IdbStore } from "../../../frontend/src/passwords/core/store";
@@ -12,7 +15,8 @@ import { VaultClient } from "../../../frontend/src/passwords/core/vault";
 import { Button, Callout, errorText, inputClass, Label, Spinner } from "../../../frontend/src/passwords/ui/kit";
 import type { Platform } from "../../../frontend/src/passwords/ui/platform";
 import { Onboarding } from "../../../frontend/src/passwords/ui/Onboarding";
-import { JoinDevice } from "../../../frontend/src/passwords/ui/Unlock";
+import { EndRow } from "../../../frontend/src/passwords/ui/Page";
+import { JoinDevice, LockScreen } from "../../../frontend/src/passwords/ui/Unlock";
 import { VaultApp } from "../../../frontend/src/passwords/ui/VaultApp";
 import { HelloOffer } from "./helloui";
 import { nativeHello } from "./native";
@@ -55,6 +59,19 @@ function normaliseServer(input: string): string | null {
     return null;
   }
 }
+
+/** One thing at a time, before there's a vault to show. */
+function Step({ title, children, testId }: { title: string; children?: ReactNode; testId?: string }) {
+  return (
+    <div data-testid={testId}>
+      <LockScreen title={title}>
+        <div className="grid gap-3">{children}</div>
+      </LockScreen>
+    </div>
+  );
+}
+
+const Waiting = ({ label }: { label: string }) => <main className="pw-lock"><Spinner label={label} /></main>;
 
 function Connect({ onDone }: { onDone: () => void }) {
   // Only ever a suggestion, from the page in front when Set up was clicked. It's on screen to check.
@@ -142,41 +159,39 @@ function Connect({ onDone }: { onDone: () => void }) {
   };
 
   if (known === undefined) return null;
-  if (known && alone) return <main className="flex min-h-[100dvh] items-center justify-center"><Spinner label="Opening your vault…" /></main>;
+  if (known && alone) return <Waiting label="Opening your vault…" />;
   if (known && !waiting) {
     return (
-      <main className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">
-        <h1 className="text-xl font-semibold">Your vault couldn't be reached</h1>
-        <form onSubmit={start} className="flex flex-col gap-3">
+      <Step title="Your vault couldn't be reached">
+        <p className="text-[var(--text-muted)]">It's on <span className="font-medium text-[var(--text)]">{new URL(known).host}</span>.</p>
+        <form onSubmit={start} className="grid gap-3">
           {error && <Callout kind="danger">{error}</Callout>}
           <Button kind="primary" onClick={() => void connect(known)}>Try again</Button>
-          <Button type="submit">Approve it in a tab instead</Button>
-          <p className="text-[var(--text-muted)]">Your vault is on <span className="font-medium text-[var(--text)]">{new URL(known).host}</span>.</p>
+          <Button type="submit">Say yes in a tab instead</Button>
         </form>
-      </main>
+      </Step>
+    );
+  }
+  if (waiting) {
+    return (
+      <Step title="Say yes in the other tab">
+        <p>Promptly opened in a tab. Sign in if it asks. If it shows <code data-testid="connect-code" className="font-mono font-semibold">{code}</code>, say yes there.</p>
+        <Spinner label="Waiting for you…" />
+      </Step>
     );
   }
   return (
-    <main className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">
-      <h1 className="text-xl font-semibold">Connect to your Promptly</h1>
-      {!waiting && (
-        <form onSubmit={start} className="flex flex-col gap-3">
-          <Label text="Your server's address" hint="The address you use for Promptly, for example https://home.example.org">
-            <input className={inputClass} autoFocus value={server} onChange={(e) => setServer(e.target.value)} />
-          </Label>
-          {suggested && <p className="text-[var(--text-muted)]">This came from the page you were on. Make sure it's your own Promptly: this is where your encrypted vault will sync.</p>}
-          <p className="text-[var(--text-muted)]">The browser will ask to let this extension talk to that one server. Then you'll approve this browser in a Promptly tab.</p>
-          {error && <Callout kind="danger">{error}</Callout>}
-          <Button kind="primary" type="submit">Connect</Button>
-        </form>
-      )}
-      {waiting && (
-        <>
-          <p>A Promptly tab opened. Sign in if you need to, check it shows the code <code data-testid="connect-code" className="font-mono">{code}</code>, and approve it.</p>
-          <Spinner label="Waiting for your approval…" />
-        </>
-      )}
-    </main>
+    <Step title="Where is your Promptly?">
+      <form onSubmit={start} className="grid gap-3">
+        <Label text="Your server's address" hint="The address you use for Promptly, for example https://home.example.org">
+          <input className={inputClass} autoFocus value={server} onChange={(e) => setServer(e.target.value)} />
+        </Label>
+        {suggested && <p className="ui-small">This came from the page you were on. Make sure it's your own Promptly: your encrypted vault is kept there.</p>}
+        {error && <Callout kind="danger">{error}</Callout>}
+        <Button kind="primary" type="submit">Connect</Button>
+        <p className="ui-small">The browser asks if this may talk to that one server. Then you say yes in a Promptly tab.</p>
+      </form>
+    </Step>
   );
 }
 
@@ -200,13 +215,12 @@ function Access({ onDone }: { onDone: () => void }) {
   }, []);
   if (APP_BUILD) return null;
   return (
-    <main className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">
-      <h1 className="text-xl font-semibold">How should filling work?</h1>
-      <p>To offer your logins on sign-in pages, the extension needs to read those pages for their forms. It reads the structure only, sends nothing anywhere, and your server never learns which sites you visit.</p>
-      <Button kind="primary" disabled={state === "busy"} onClick={all}>On all sites (best filling)</Button>
-      <Button disabled={state === "busy"} onClick={onClick}>Only when I click the toolbar button</Button>
-      <p className="text-[var(--text-muted)]">"Only when I click" is the safest: pages can't trick you into a click they can't see. Filling takes one more click. You can change this in Settings.</p>
-    </main>
+    <Step title="Where may it fill in passwords?">
+      <p>To see where a password goes, it has to look at the page. It looks only at the boxes, sends nothing anywhere, and your server never learns which sites you visit.</p>
+      <Button kind="primary" disabled={state === "busy"} onClick={all}>On every site</Button>
+      <Button disabled={state === "busy"} onClick={onClick}>Only when I click its button</Button>
+      <p className="ui-small">"Only when I click" is the safest, because a page can't trick you into a click you don't see. It takes one more click. You can change it in Settings.</p>
+    </Step>
   );
 }
 
@@ -260,16 +274,13 @@ function BookmarkSettings() {
   };
   return (
     <div data-testid="bookmark-settings" className="flex flex-col gap-2">
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={s.on} disabled={busy} onChange={(e) => void toggle(e.target.checked)} />
-        Keep my bookmarks the same in every browser
-      </label>
-      <p className="text-xs text-[var(--text-muted)]">
-        Bookmarks are encrypted in your vault, so your server can't read them. Turn this on in each browser you use. They sync about once a minute while the vault's unlocked, and catch up when you next unlock. The first sync only adds: nothing in this browser is removed apart from bookmarks you deleted in another browser, and exact duplicates in a folder become one. If you also use a browser's own bookmark sync, turn that off to avoid surprises.
-      </p>
+      <div className="ui-list">
+        <ToggleRow title="Keep my bookmarks the same everywhere" detail="Locked in your vault, so your server can't read them" checked={s.on} disabled={busy} onChange={(on) => void toggle(on)} />
+      </div>
+      <p className="ui-small px-1">Turn it on in each browser you use. They keep up about once a minute while the vault is open. The first time only adds: nothing here is removed, apart from bookmarks you deleted in another browser, and exact doubles in a folder become one. If the browser has its own way to keep bookmarks the same, turn that off.</p>
       {problem && <Callout kind="danger">{problem}</Callout>}
       {s.on && !s.held && (
-        <p role="status" data-testid="bookmark-status" className="text-xs text-[var(--text-muted)]">
+        <p role="status" data-testid="bookmark-status" className="ui-small px-1">
           {s.at ? `${s.total ?? 0} bookmarks and folders, last synced ${new Date(s.at).toLocaleTimeString()}.` : "Waiting for the first sync."}
           {s.inBrowser !== undefined ? ` This browser has ${s.inBrowser}.` : ""}
           {s.unsynced ? ` ${s.unsynced} stay in this browser only, because they aren't web addresses.` : ""}
@@ -318,63 +329,38 @@ function ExtFilling() {
     await call({ t: "setFillOnOpen", on, home });
     await load();
   };
+  const clickOnly = (on: boolean) => {
+    setError("");
+    // Turning this off needs every site, and the browser only asks inside the click.
+    const asked = on ? Promise.resolve(true) : ext.permissions.request({ origins: ["https://*/*", "http://*/*"] });
+    void asked.then(async (granted) => {
+      if (granted) await call({ t: "setAccess", onClickOnly: on });
+      else setError("The browser didn't let it look at every site, so it still waits for your click.");
+      await load();
+    });
+  };
   return (
-    <div className="flex flex-col gap-3 text-sm text-[var(--text)]">
-      <div className="flex flex-col gap-1">
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={s.fillOnOpen} disabled={s.onClickOnly} onChange={(e) => void setOnOpen(e.target.checked, s.fillOnOpenHome)} />
-          Fill sign-in pages when they open
-        </label>
-        <p className="text-xs text-[var(--text-muted)]">
-          {s.onClickOnly
-            ? "Not while filling waits for a click on the toolbar button."
-            : "Only on the exact site a login was saved for, and you still press Sign in yourself. With several logins for a site, it's the one you last used there, and you can pick another from the icon in the box. A login that asks for your vault password again always waits for you."}
-        </p>
+    <div className="grid gap-3">
+      <div className="ui-list">
+        <ToggleRow
+          title="Fill sign-in pages when they open"
+          detail={s.onClickOnly ? "Not while it waits for a click on its button" : "Only on the exact site it was saved for. You still press Sign in yourself"}
+          checked={s.fillOnOpen}
+          disabled={s.onClickOnly}
+          onChange={(on) => void setOnOpen(on, s.fillOnOpenHome)}
+        />
         {s.fillOnOpen && !s.onClickOnly && (
-          <div className="mt-1 flex flex-col gap-1 pl-6">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={s.fillOnOpenHome} onChange={(e) => void setOnOpen(true, e.target.checked)} />
-              Also on my home network, on pages without https
-            </label>
-            <p className="text-xs text-[var(--text-muted)]">For addresses like 192.168.1.10, not names like nas.local. On somebody else's network, a computer with the same address could get that password.</p>
-          </div>
+          <ToggleRow title="Also on my home network, on pages without https" detail="For addresses like 192.168.1.10. On somebody else's network, a computer with the same address could get that password" checked={s.fillOnOpenHome} onChange={(on) => void setOnOpen(true, on)} />
         )}
+        <ToggleRow
+          title="Offer codes and sign-in links from Promptly Mail"
+          detail="Which ones belong to the page is worked out here. The page's address isn't sent"
+          checked={s.mailCodes}
+          onChange={(on) => void call({ t: "setMailCodes", on }).then(load)}
+        />
+        <ToggleRow title="Only fill when I click its button" detail="Sites that ask for a passkey then get the browser's own, not the ones in your vault" checked={s.onClickOnly} onChange={clickOnly} />
       </div>
-      <div className="flex flex-col gap-1">
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={s.mailCodes}
-            onChange={async (e) => {
-              await call({ t: "setMailCodes", on: e.target.checked });
-              await load();
-            }}
-          />
-          Offer codes and sign-in links from Promptly Mail on sign-in pages
-        </label>
-        <p className="text-xs text-[var(--text-muted)]">Which ones match the page is worked out here. The page's address isn't sent.</p>
-      </div>
-      <div className="flex flex-col gap-1">
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={s.onClickOnly}
-            onChange={(e) => {
-              setError("");
-              const onClickOnly = e.target.checked;
-              // Turning this off needs every site, and the browser only asks inside the click.
-              const asked = onClickOnly ? Promise.resolve(true) : ext.permissions.request({ origins: ["https://*/*", "http://*/*"] });
-              void asked.then(async (granted) => {
-                if (granted) await call({ t: "setAccess", onClickOnly });
-                else setError("The browser didn't give the extension access to all sites, so filling stays on click.");
-                await load();
-              });
-            }}
-          />
-          Only fill when I click the toolbar button
-        </label>
-        <p className="text-xs text-[var(--text-muted)]">Sites' passkey requests then go to your browser's own passkeys, not your vault.</p>
-      </div>
+      {s.fillOnOpen && !s.onClickOnly && <p className="ui-small px-1">With several logins for a site it's the one you used last there, and the small icon in the box has the others. A login that asks for your vault password again always waits for you.</p>}
       {error && <Callout kind="danger">{error}</Callout>}
     </div>
   );
@@ -384,20 +370,16 @@ function ExtClipboard() {
   const { s, load } = useExtSettings();
   if (!s) return null;
   return (
-    <div className="flex flex-col gap-1 text-sm text-[var(--text)]">
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={s.clipCheck}
-          onChange={(e) => {
-            const on = e.target.checked;
-            const asked = on ? ext.permissions.request({ permissions: ["clipboardRead"] }) : ext.permissions.remove({ permissions: ["clipboardRead"] });
-            void asked.catch(() => false).then(load);
-          }}
-        />
-        Don't clear the clipboard if I've copied something else since
-      </label>
-      <p className="text-xs text-[var(--text-muted)]">The browser has to let the extension read your clipboard for this.</p>
+    <div className="ui-list">
+      <ToggleRow
+        title="Leave it when I've copied something else since"
+        detail="For this the browser has to let it read what you copied"
+        checked={s.clipCheck}
+        onChange={(on) => {
+          const asked = on ? ext.permissions.request({ permissions: ["clipboardRead"] }) : ext.permissions.remove({ permissions: ["clipboardRead"] });
+          void asked.catch(() => false).then(load);
+        }}
+      />
     </div>
   );
 }
@@ -408,42 +390,45 @@ function ExtPin() {
   const [error, setError] = useState("");
   if (!s) return null;
   return (
-    <div className="flex flex-col gap-2 text-sm text-[var(--text)]">
-      {s.pin && s.pinShort && <Callout kind="warn">This PIN has fewer than 6 digits, which is easy to guess. Remove it and set one of 6 or more.</Callout>}
-      {s.pin ? (
-        <Button
-          small
-          className="w-fit"
-          onClick={async () => {
-            await call({ t: "setPin", pin: null });
-            await load();
-          }}
-        >
-          Remove my PIN
-        </Button>
-      ) : (
-        <div className="flex flex-wrap items-end gap-2">
-          <Label text="A PIN for this browser, 6 to 12 digits" hint="Works until the browser closes, or 8 hours after the vault locks. Five wrong tries here remove it, but someone who can open the browser's developer tools while the vault's unlocked can copy it and guess without that limit. Weaker than your vault password.">
-            <input className={inputClass} inputMode="numeric" type="password" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value)} />
-          </Label>
-          <Button
-            small
-            disabled={!pin}
-            onClick={async () => {
-              setError("");
-              try {
-                await call({ t: "setPin", pin });
-                setPin("");
+    <div className="grid gap-2">
+      {s.pin && s.pinShort && <Callout kind="warn">This PIN has fewer than 6 digits, which is easy to guess. Remove it and choose one of 6 or more.</Callout>}
+      <div className="ui-list">
+        {s.pin ? (
+          <EndRow title="A PIN for this browser" detail="It's on">
+            <Button
+              small
+              onClick={async () => {
+                await call({ t: "setPin", pin: null });
                 await load();
-              } catch (err) {
-                setError(errorText(err));
-              }
-            }}
-          >
-            Set PIN
-          </Button>
-        </div>
-      )}
+              }}
+            >
+              Remove my PIN
+            </Button>
+          </EndRow>
+        ) : (
+          <div className="grid gap-3 p-4">
+            <Label text="A PIN for this browser, 6 to 12 digits" hint="Works until the browser closes, or 8 hours after the vault locks. Five wrong tries here remove it. Someone who can open the browser's developer tools while your vault is open can copy it and guess without that limit, so it's weaker than your vault password.">
+              <input className={inputClass} inputMode="numeric" type="password" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value)} />
+            </Label>
+            <Button
+              className="justify-self-start"
+              disabled={!pin}
+              onClick={async () => {
+                setError("");
+                try {
+                  await call({ t: "setPin", pin });
+                  setPin("");
+                  await load();
+                } catch (err) {
+                  setError(errorText(err));
+                }
+              }}
+            >
+              Set PIN
+            </Button>
+          </div>
+        )}
+      </div>
       {error && <Callout kind="danger">{error}</Callout>}
     </div>
   );
@@ -598,26 +583,24 @@ function Root() {
     };
   }, [connected]);
 
-  if (step === "load" || !state) return <main className="flex min-h-[100dvh] items-center justify-center"><Spinner label="Loading…" /></main>;
+  if (step === "load" || !state) return <Waiting label="Loading…" />;
   if (step === "connect") return <Connect onDone={reload} />;
   if (step === "other") {
     return (
-      <main data-testid="other-person" className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">
-        <h1 className="text-xl font-semibold">This vault is another account's</h1>
+      <Step title="This vault is another account's" testId="other-person">
         <p>This app has the vault of a different Promptly account than the one signed in now. To see that one, sign in to Promptly with it again.</p>
         <Button kind="primary" onClick={() => void call({ t: "forget" }).then(reload)}>Use the vault of the account signed in now</Button>
-        <p className="text-[var(--text-muted)]">The other vault stays on its server. Only this computer's copy is removed, with anything saved here while offline.</p>
-      </main>
+        <p className="ui-small">The other vault stays on its server. Only this computer's copy is removed, with anything saved here while offline.</p>
+      </Step>
     );
   }
   if (step === "removed") {
     return (
-      <main data-testid="removed" className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">
-        <h1 className="text-xl font-semibold">This computer was removed</h1>
+      <Step title="This computer was removed" testId="removed">
         <p>It's no longer on your list of devices, so your server doesn't let it into your vault. If that was you, you can connect it again.</p>
         <Button kind="primary" onClick={() => void call({ t: "forget" }).then(reload)}>Connect again</Button>
-        <p className="text-[var(--text-muted)]">Your vault stays on your server. Only this computer's copy is replaced, and anything saved here while offline is lost.</p>
-      </main>
+        <p className="ui-small">Your vault stays on your server. Only this computer's copy is replaced, and anything saved here while offline is lost.</p>
+      </Step>
     );
   }
   if (step === "noaccount" && connected && APP_BUILD) {
@@ -630,17 +613,16 @@ function Root() {
   }
   if (step === "noaccount" && connected) {
     return (
-      <main className="mx-auto flex min-h-[100dvh] max-w-md flex-col justify-center gap-4 p-4 text-sm text-[var(--text)]">
-        <h1 className="text-xl font-semibold">Set up your vault first</h1>
-        <p>Your Promptly account has no vault yet. Make one on your server, then come back here.</p>
+      <Step title="Set up your vault first">
+        <p>You have no vault yet. Make one in Promptly, then come back here.</p>
         <Button kind="primary" onClick={() => ext.tabs.create({ url: `${connected.server}/passwords` })}>Open Promptly</Button>
         <Button onClick={reload}>I've done that</Button>
-      </main>
+      </Step>
     );
   }
   if (step === "join" && connected) {
     const client = new VaultClient(new VaultApi(connected.server, () => connected.token), store, engine);
-    return <JoinDevice vault={client} deviceName={deviceName()} onReady={async (password) => {
+    return <JoinDevice vault={client} deviceName={deviceName()} kind={engine} baseUrl={connected.server} onReady={async (password) => {
       await client.lock();
       // They've just typed it: the background opens with it too, rather than asking again.
       await call({ t: "unlock", password }).catch(() => undefined);
@@ -661,7 +643,7 @@ function Root() {
   return (
     <>
       <VaultApp platform={platform} onOpen={() => setOpened((n) => n + 1)} />
-      {APP_BUILD && opened > 0 && <HelloOffer key={opened} className="fixed bottom-4 right-4 z-40 w-80 shadow-lg" />}
+      {APP_BUILD && opened > 0 && <HelloOffer key={opened} className="fixed bottom-4 right-4 z-40 w-80 shadow-[var(--shadow-lg)]" />}
     </>
   );
 }
