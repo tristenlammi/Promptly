@@ -125,7 +125,8 @@ _SMALL_TALK = re.compile(r"^(?:hi|hello|hey|thanks?|thank you|thx|ta|cheers|ok(?
 # Plainly a question about the world or a piece of writing, not about the person's things.
 _GENERAL = re.compile(
     r"\b(?:write|rewrite|proofread|translate|explain|define|summari[sz]e|poem|story|essay|joke|code|python|javascript|sql|function|regex|"
-    r"html|css|react|bug|error|equation|solve|calculate|what does|what is a|what's a|who was|why (?:is|are|do|does|did)|how (?:do|does) (?:a|the|you)|capital of|history of)\b"
+    r"html|css|react|bug|error|equation|solve|calculate|what does|what is a|what's a|who was|why (?:is|are|do|does|did)|how (?:do|does) (?:a|the|you)|capital of|history of|"
+    r"weather|forecast|news|exchange rate|who won|how (?:far|old|tall|big|many people))\b"
 )
 
 

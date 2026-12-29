@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from app.chat import context_fit
 from app.chat.tools import select as S
+from app.chat.tools.prompt import build_tools_system_prompt
 from app.chat.tools.registry import REGISTRY, get_tool, tools_in
 from evals.everyday.family import build
 from evals.everyday.pretend import MODEL, Pretend
@@ -75,6 +76,22 @@ def test_every_tool_can_be_reached():
 def test_small_talk_and_general_questions_bring_only_the_core():
     for text in ("thanks!", "hi there", "explain how a heat pump works", "translate this into French: the cat sleeps", "write a poem about rain"):
         assert _pick(text) == [*CORE, S.MORE], text
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Move my dentist appointment to Thursday and tell Sam", "what's on tomorrow?", "remind me to ring the plumber tomorrow at 9",
+        "add milk and eggs to the shopping list", "what did the school say about the excursion?", "turn off the lounge lights",
+        "show me photos of Max at the beach", "what's the weather like this weekend?", "explain how a heat pump works",
+        "kannst du dich bitte darum kümmern",
+    ],
+)
+def test_a_typical_message_is_light_even_with_everything_switched_on(message):
+    """All of it, with its guidance, was about 12,300 tokens."""
+    offer = S.choose(_offer(), message=message, own_words={"calendar_change_event": ["dentist"], "home_control": ["lounge"]})
+    cost = S.tokens(offer.schemas()) + S.tokens(build_tools_system_prompt(EVERYTHING, chosen=offer.chosen()))
+    assert cost < 3_000, (cost, offer.names)
 
 
 def test_when_unsure_the_everyday_tools_come_too():

@@ -197,9 +197,12 @@ async def _run(args: argparse.Namespace, requests: list[Any], source: str, provi
         await conn.close()
         from app.background import _background_tasks
 
+        from app.redis_client import close_redis
+
         for t in list(_background_tasks):
             t.cancel()
         await asyncio.gather(*_background_tasks, return_exceptions=True)
+        await close_redis()
         await engine.dispose()
 
 
@@ -217,8 +220,11 @@ async def _database(source: str, name: str, *, make: bool) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    import warnings
+
     from evals.everyday.requests import REQUESTS
 
+    warnings.filterwarnings("ignore", module="pydantic")
     args = _args(argv)
     wanted = [w.strip() for w in args.only.split(",") if w.strip()]
     requests = [r for r in REQUESTS if not wanted or any(w in r.name for w in wanted)]

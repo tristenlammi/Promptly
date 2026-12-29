@@ -426,8 +426,9 @@ class CalendarAddEventTool(Tool):
     everyday = True
     brings = ("calendar_events",)
     words = (
-        "{verb}|we're having|i'm having|i have|we have|i've got|we've got|there's a|new|invit*|block + {day}|{time}|calendar|diary",
-        "invite*|appointment*|appt*|meeting|event|dentist*|reservation + {verb}|book|new|make",
+        # Not every {verb}: moving or cancelling is calendar_change_event's.
+        "add|put|book|booked|schedul*|plan|organi*|arrange|set up|make|create|block out|pencil in|anade|agrega|ajoute|trag|eintragen|aggiungi|adiciona|marca|we're having|i'm having|i have|we have|i've got|we've got|there's a|new|invit*|block + {day}|{time}|calendar|diary",
+        "invite*|appointment*|appt*|meeting|event|dentist*|reservation + add|put|book|booked|schedul*|plan|organi*|arrange|set up|make|create|block out|pencil in|anade|agrega|ajoute|trag|eintragen|aggiungi|adiciona|marca|new",
         "calendario|kalender|termin|rendez-vous|cita|evento + {verb}|{day}|{time}",
     )
     parameters: dict[str, Any] = {
@@ -660,7 +661,7 @@ class CalendarChangeEventTool(Tool):
                 title = ev.title
                 await service.delete_event(ctx.db, ctx.user, eid, scope=scope, occurrence=occurrence)
                 await ctx.db.commit()
-                return ToolResult(content=f"Deleted {title}" + ("" if scope == "all" else f" ({scope})") + ".")
+                return ToolResult(content=f"Deleted {title}" + ("" if scope == "all" else f" ({scope})") + ".", meta={"summary": f"Deleted {title}"})
             if action != "update":
                 raise ToolError("action must be update, delete or answer.")
             has_label = isinstance(args.get("label"), str) and args["label"].strip() != ""
@@ -700,7 +701,7 @@ class CalendarChangeEventTool(Tool):
             raise ToolError(str(e.detail)) from e
         return ToolResult(
             content=f"Updated “{ev.title}” — {_when(ev, core.user_tz(ctx.user))}. (event_id {ev.id})",
-            meta={"url": f"/calendar?event={ev.id}", "summary": f"Updated {ev.title}"},
+            meta={"url": f"/calendar?event={ev.id}", "summary": f"{'Moved' if args.get('start') else 'Updated'} {ev.title}"},
         )
 
 
