@@ -20,7 +20,7 @@ from .spec import ActionError, ItemContext
 # Not plans (a trip, a workout next week), corrections of an entry, or what a
 # document says (a blood test, a receipt: those are dated by the paper).
 LOGS: dict[str, dict[str, tuple[str, ...]]] = {
-    "meals": {"log_foods": ("date",), "log_saved_meal": ("date",), "copy_day": ("to_date",), "log_water": ("date",), "set_day": ("date",), "log_weight": ("date",),
+    "meals": {"log_foods": ("date",), "log_saved_meal": ("date",), "copy_day": ("to_date",), "log_usual": ("date",), "log_water": ("date",), "set_day": ("date",), "log_weight": ("date",),
               "edit_entry": ("move_to_date",), "change_logged": ("move_to_date",)},
     "health": {"log_metrics": ("at",), "log_symptom": ("at",), "log_dose": ("day", "at"), "log_period": ("start",)},
     "habits": {"log_habit": ("day",), "log_habits": ("day",)},

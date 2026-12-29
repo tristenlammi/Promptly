@@ -100,6 +100,14 @@ async def undo(user: User, held: dict[str, Any]) -> str:
                 await take_back(db, me, info)
                 await db.commit()
                 return "Taken back."
+            if me is not None and info.get("kind") == "item":
+                from app.chat import undo as chat_undo
+
+                try:
+                    await chat_undo.take_back(db, me, info)
+                except chat_undo.CantUndo as e:
+                    return str(e)
+                return f"Taken back: {held['what']}." if held.get("what") else "Taken back."
             if me is None or not items:
                 return "There's nothing to undo."
             if info.get("note"):

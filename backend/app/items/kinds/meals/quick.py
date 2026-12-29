@@ -277,13 +277,13 @@ def read(text: str, data: dict, ctx: ItemContext, *, loose: bool = False, just: 
         return None
     if (verb or loose) and (got := _water(s, w)) is not None:
         return got
-    if not data["meals"]:
-        return None
     history = match.times_logged(data)
     now_slot = w.slot or A._guess_slot(data, ctx)
     bound = bool(verb or polite or loose)
     one = _part(s, data, history, now_slot, bound)
     parts = [one] if one else []
+    if not one and (usual := _usual_of(s, data, ctx, w)) is not None:
+        return usual
     if not one:
         bits = [b for b in re.split(r",? (?:and|plus|&|\+|with) |, ", s) if b]
         if len(bits) < 2 or len(bits) > 6:
@@ -307,6 +307,20 @@ def read(text: str, data: dict, ctx: ItemContext, *, loose: bool = False, just: 
             return Read(choices=found.choices, then=args)
         out.acts.append(Act("log_saved_meal", {"meal": found.meal["id"], **args}))
     return out
+
+
+def _usual_of(s: str, data: dict, ctx: ItemContext, w: _When) -> Read | None:
+    """"My usual lunch" when they never saved one: the lunch they nearly always have."""
+    from . import suggest
+
+    k, rest, _ = amount(s)
+    m = re.fullmatch(rf"(?:(?:my|the|our) )?(?:usual|regular|normal)(?: ({_SLOT}))?", rest) or re.fullmatch(rf"(?:(?:my|the|our) )?(?:usual|regular|normal)(?: ({_SLOT}))?", s)
+    if not m or not 0 < k <= 5:
+        return None
+    slot = match.SLOT_WORDS[re.sub(r"^a ", "", m[1])] if m[1] else w.slot or A._guess_slot(data, ctx)
+    if all(x["id"] != slot for x in A._slots(data)) or suggest.habit(data, slot, ctx.today) is None:
+        return None
+    return Read([Act("log_usual", {"slot": slot, **({"date": w.day.isoformat()} if w.day else {}), **({"servings": k} if k != 1 else {})})])
 
 
 def _fix(s: str, data: dict, just: str) -> Read | None:
@@ -434,6 +448,21 @@ def left_today(data: dict, ctx: ItemContext) -> str:
     return f"{A.energy(data, rem['kcal'])} left today."
 
 
+async def means_food(db: Any, user: Any, text: str, *, just: str | None = None, pending: dict | None = None) -> bool:
+    """Would :func:`do` do (or ask) something? Touches nothing: a locked phone
+    is asked to unlock first."""
+    from app.items import service
+    from app.items.registry import get_spec
+
+    if not text or len(text) > 240 or (found := await service.primary_file(db, user, "meals")) is None:
+        return False
+    data = hydrate(found[1].data)
+    ids = [c.get("id") for c in (pending or {}).get("choices") or []]
+    if ids and pick(text, [m for m in data["meals"] if m["id"] in ids]) is not None:
+        return True
+    return read(text, data, service.make_context(db, user, found[0].id, get_spec("meals")), just=just) is not None
+
+
 async def do(
     db: Any, user: Any, text: str, *, loose: bool = False, just: str | None = None, pending: dict | None = None, file_id: Any = None
 ) -> Said | None:
@@ -472,4 +501,4 @@ async def do(
     return await run(db, user, row, doc, got)
 
 
-__all__ = ["Read", "Said", "amount", "ask_which", "do", "left_today", "pick", "read", "run", "tidy"]
+__all__ = ["Read", "Said", "amount", "ask_which", "do", "left_today", "means_food", "pick", "read", "run", "tidy"]

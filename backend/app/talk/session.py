@@ -284,6 +284,9 @@ class TalkSession:
         self.asking: Ask | None = None
         # The last list add that ran without a yes, for "undo" (WP-T10).
         self.undoable: dict[str, Any] | None = None
+        # What Macros just logged, or asked ("Which one?"), by rule: for the
+        # very next words (_food).
+        self.food: dict[str, Any] | None = None
         # Things this conversation found that could go to your phone, newest
         # first, and how many have gone (WP-T11, ``followup.py``).
         self.links: list[dict[str, str]] = []
@@ -789,6 +792,8 @@ class TalkSession:
                 hit = None
             if (hit is None or hit.suggestion) and await self._instant(turn):
                 return
+            if (hit is None or hit.suggestion) and await self._food(turn):
+                return
             if hit is not None and self.locked and hit.suggestion:
                 hit = None  # a guess would say the name of one of their commands
             if hit is not None and self.locked:
@@ -831,6 +836,49 @@ class TalkSession:
         if self.hello.device == "android":
             for card in got.cards:
                 await self.send({"type": "card", "message_id": None if self.conv.ephemeral or message_id is None else str(message_id), **card})
+        return True
+
+    async def _food(self, turn: UserTurn) -> bool:
+        """ "Log my usual breakfast": straight into Macros when it's plainly
+        one of their own meals, no model (``items/kinds/meals/quick.py``)."""
+        from app.chat.instant import call_of
+        from app.database import SessionLocal
+        from app.items.kinds.meals import quick
+
+        held, self.food = self.food, None
+        if held and time.monotonic() - held["at"] > lists.UNDO_S:
+            held = None
+        just, asked = (held or {}).get("logged"), (held or {}).get("asked")
+        try:
+            async with SessionLocal() as db:
+                me = await db.get(User, self.user.id)
+                if me is None or not await quick.means_food(db, me, turn.text, just=just, pending=asked):
+                    return False
+                if self.locked:
+                    self.food = held
+                    await self._need_unlock(turn)
+                    return True
+                said = await quick.do(db, me, turn.text, just=just, pending=asked)
+        except Exception:  # noqa: BLE001 - fail open: the model still answers
+            logger.exception("talk: logging food by rule failed")
+            return False
+        if said is None:
+            return False
+        await self._set_state("thinking")
+        now = time.monotonic()
+        self.food = {"logged": said.logged, "asked": said.pending(), "at": now}
+        if said.undo:
+            what = said.says.removeprefix("Logged ").rstrip(".") if len(said.actions) == 1 and said.says.startswith("Logged ") else ""
+            self.undoable = {"undo": said.undo, "what": what, "at": now}
+        call = call_of(said, turn.text)
+        call["meta"]["spoken"] = True
+        words = " ".join(x for x in (said.says, said.left) if x)
+        message_id = None
+        if turn.message_id is not None:
+            message_id = await chat.add_reply(
+                self.conv, self.user, turn.message_id, words, tool_calls=[call], voice={"spoken": True, "interrupted": False, "fast_path": True}
+            )
+        await self._speak(words, turn, message_id=message_id)
         return True
 
     async def _home_phrase(self, turn: UserTurn) -> bool:

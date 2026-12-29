@@ -982,39 +982,49 @@ def meal_slot(data: dict, ctx: ItemContext, m: dict) -> str:
     return m["slot"] if m.get("slot") in {s["id"] for s in _slots(data)} else _guess_slot(data, ctx)
 
 
+def put(ctx: ItemContext, data: dict, d: str, slot: str, items: list[dict], *, source: str, times: float = 1, time: str | None = None, **more: Any) -> list[dict]:
+    """Log a set of foods as one line: a saved meal, or their usual lunch."""
+    day = _day(data, d)
+    if len(day["entries"]) + len(items) > 80:
+        raise ActionError("That day is full.")
+    taken = _all_entry_ids(data)
+    groups = {e.get("group") for x in data["days"].values() for e in x["entries"]} - {None}
+    group = _mkid("g", groups, d, more.get("meal_id") or slot, ctx.now.isoformat()) if more or len(items) > 1 else None
+    now_hm = time if time and TIME_RE.match(time) else ctx.now.strftime("%H:%M") if d == ctx.today.isoformat() else None
+    made = []
+    for i, it in enumerate(items):
+        e = json.loads(json.dumps(it))
+        if times != 1:
+            e["n"] = science.scale_totals(e["n"], times)
+            e["amount"] = _neat(e.get("amount", 1) * times)
+            if e.get("grams"):
+                e["grams"] = round(e["grams"] * times, 1)
+        e.update(id=_mkid("e", taken, d, more.get("meal_id") or slot, i, ctx.now.isoformat()), slot=slot, source=source, time=now_hm, note="", group=group, **more)
+        day["entries"].append(e)
+        made.append(e)
+    return made
+
+
+def logged_out(ctx: ItemContext, data: dict, d: str, made: list[dict], *, much: str = "") -> ActionOutcome:
+    kcal = sum(e["n"]["kcal"] for e in made)
+    name = logged_name(made)
+    return ActionOutcome(
+        summary=f"Logged {name}{f' ({much})' if much else ''} to {_slot_name(data, made[0]['slot'])}{_on(ctx, d)}: {energy(data, kcal, any(e.get('estimate') for e in made))}",
+        result={
+            "date": d, "day": _on(ctx, d).strip(), "group": made[0].get("group") or made[0]["id"], "name": name, "kcal": round(kcal),
+            "day_total": _brief_n(_day_totals(data, d)), "remaining": _remaining(data, d),
+        },
+    )
+
+
 def log_saved_meal(ctx: ItemContext, data: dict, p: LogSavedMeal) -> ActionOutcome:
     m = _find_meal(data, p.meal)
     d = _day_str(ctx, p.date)
     slot = _slot(data, ctx, p.slot) if p.slot else meal_slot(data, ctx, m)
-    day = _day(data, d)
-    if len(day["entries"]) + len(m["items"]) > 80:
-        raise ActionError("That day is full.")
-    taken = _all_entry_ids(data)
-    now_hm = p.time if p.time and TIME_RE.match(p.time) else ctx.now.strftime("%H:%M") if d == ctx.today.isoformat() else None
-    group = _mkid("g", {e.get("group") for x in data["days"].values() for e in x["entries"]} - {None}, d, m["id"], ctx.now.isoformat())
-    made = []
-    for i, it in enumerate(m["items"]):
-        e = json.loads(json.dumps(it))
-        if p.servings != 1:
-            e["n"] = science.scale_totals(e["n"], p.servings)
-            e["amount"] = _neat(e["amount"] * p.servings)
-            if e.get("grams"):
-                e["grams"] = round(e["grams"] * p.servings, 1)
-        e.update(
-            id=_mkid("e", taken, d, m["id"], i, ctx.now.isoformat()), slot=slot, source="meal", time=now_hm, note="",
-            group=group, meal_id=m["id"], meal_name=m["name"], meal_scale=p.servings,
-        )
-        day["entries"].append(e)
-        made.append(e)
-    kcal = sum(e["n"]["kcal"] for e in made)
-    much = times_words(p.servings)
-    return ActionOutcome(
-        summary=f"Logged {m['name']}{f' ({much})' if much else ''} to {_slot_name(data, slot)}{_on(ctx, d)}: {energy(data, kcal, any(e.get('estimate') for e in made))}",
-        result={
-            "date": d, "day": _on(ctx, d).strip(), "group": group, "meal_id": m["id"], "name": m["name"], "servings": p.servings, "kcal": round(kcal),
-            "day_total": _brief_n(_day_totals(data, d)), "remaining": _remaining(data, d),
-        },
-    )
+    made = put(ctx, data, d, slot, m["items"], source="meal", times=p.servings, time=p.time, meal_id=m["id"], meal_name=m["name"], meal_scale=p.servings)
+    out = logged_out(ctx, data, d, made, much=times_words(p.servings))
+    out.result.update(meal_id=m["id"], servings=p.servings)
+    return out
 
 
 class MealRef(BaseModel):
@@ -1025,6 +1035,59 @@ def delete_saved_meal(ctx: ItemContext, data: dict, p: MealRef) -> ActionOutcome
     m = _find_meal(data, p.meal)
     data["meals"].remove(m)
     return ActionOutcome(summary=f"Deleted the meal “{m['name']}”. Days you already logged keep it")
+
+
+# ------------------------------------------------------------- suggestions
+
+
+class LogUsual(BaseModel):
+    slot: str = Field(description="Breakfast, lunch, dinner or snacks")
+    date: str | None = Field(default=None, description="Leave out for today")
+    servings: float = Field(default=1, gt=0, le=20)
+
+
+def log_usual(ctx: ItemContext, data: dict, p: LogUsual) -> ActionOutcome:
+    from . import suggest
+
+    d = _day_str(ctx, p.date)
+    slot = _slot(data, ctx, p.slot)
+    es = suggest.habit(data, slot, ctx.today)
+    if es is None:
+        raise ActionError(f"There's no {_slot_name(data, slot).lower()} they have so often that it's plainly the usual one. Ask what it was.")
+    items = [{k: e[k] for k in KEEP if e.get(k) is not None} for e in es]
+    more = {"meal_id": es[0]["meal_id"], "meal_name": es[0].get("meal_name", ""), "meal_scale": p.servings} if es[0].get("meal_id") else {}
+    return logged_out(ctx, data, d, put(ctx, data, d, slot, items, source="copy", times=p.servings, **more), much=times_words(p.servings))
+
+
+class Suggested(BaseModel):
+    key: str = Field(max_length=120)
+    servings: float = Field(default=1, gt=0, le=20)
+
+
+async def log_suggestion(ctx: ItemContext, data: dict, p: Suggested) -> ActionOutcome:
+    """The pencilled-in thing somebody tapped, as it is offered now."""
+    from . import suggest
+
+    s = next((x for x in await suggest.of(ctx, data) if x["key"] == p.key), None)
+    if s is None:
+        raise ActionError("That one isn't there any more.")
+    d = ctx.today.isoformat()
+    more = {}
+    if s.get("meal"):
+        more = {"meal_id": s["meal"], "meal_name": s["name"], "meal_scale": p.servings}
+    made = put(ctx, data, d, s["slot"], s["items"], source={"recipe": "mealplan", "habit": "copy"}.get(s["source"], "meal"), times=p.servings, **more)
+    return logged_out(ctx, data, d, made, much=times_words(p.servings))
+
+
+class Wave(BaseModel):
+    key: str = Field(max_length=120)
+    back: bool = False
+
+
+def wave_away(ctx: ItemContext, data: dict, p: Wave) -> ActionOutcome:
+    day = _day(data, ctx.today.isoformat())
+    day["waved"] = [k for k in day.get("waved") or [] if k != p.key][-19:] + ([] if p.back else [p.key])
+    return ActionOutcome(summary="Back again" if p.back else "Not today, then")
 
 
 # ----------------------------------------------------------------- targets
@@ -1641,6 +1704,9 @@ ACTIONS = [
     ItemAction("log_saved_meal", "Log one of the person's saved meals ('my usual breakfast', 'half a chicken bowl'), by its id or name, whole or part of it.", LogSavedMeal, log_saved_meal),
     ItemAction("edit_saved_meal", "Change a saved meal: its name, nicknames, usual time, or what's in it. Days already logged don't change.", EditSavedMeal, edit_saved_meal),
     ItemAction("change_logged", "Change something logged as one (a saved meal, or several foods together): how much of it, which meal of the day, or which day.", ChangeLogged, change_logged),
+    ItemAction("log_usual", "Log what they usually have at a meal, learned from the diary: for 'my usual lunch' when no saved meal fits.", LogUsual, log_usual),
+    ItemAction("log_suggestion", "The suggestion on the page that was tapped.", Suggested, log_suggestion, chat=False),
+    ItemAction("wave_away", "Take a suggestion off today's page (back=true puts it back).", Wave, wave_away, chat=False),
     ItemAction("delete_saved_meal", "Delete a saved meal.", MealRef, delete_saved_meal),
     ItemAction("compute_targets", "Work out calorie and macro targets from the profile (Mifflin-St Jeor × activity, goal rate, diet style) — or from the adaptive TDEE with use_adaptive. Updates the profile with any fields given. apply=false previews.", ComputeTargets, compute_targets),
     ItemAction("set_targets", "Set custom targets (kcal, macros, fibre, sodium/sugar limits, water) and per-weekday overrides.", SetTargets, set_targets),
