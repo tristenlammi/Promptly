@@ -1188,7 +1188,7 @@ function AttachmentsSection({
                       {a.filename || "File"}
                     </span>
                     {a.is_cover && (
-                      <span className="shrink-0 rounded bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1 text-xs font-medium text-[var(--accent-text)]">
+                      <span className="shrink-0 rounded bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1 text-xs font-medium text-[var(--text)]">
                         Cover
                       </span>
                     )}
@@ -1212,7 +1212,7 @@ function AttachmentsSection({
                     className={cn(
                       "shrink-0 rounded p-1 transition",
                       a.is_cover
-                        ? "text-[var(--accent-text)]"
+                        ? "text-[var(--text)]"
                         : "text-[var(--text-muted)] opacity-0 hover:text-[var(--text)] group-hover:opacity-100"
                     )}
                   >

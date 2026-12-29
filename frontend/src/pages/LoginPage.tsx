@@ -190,7 +190,7 @@ export function LoginPage() {
             Sign in
           </Button>
           <p className="text-right text-xs">
-            <Link to="/forgot-password" className="text-[var(--accent-text)] underline-offset-2 hover:underline">
+            <Link to="/forgot-password" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2 underline-offset-2">
               Forgot password?
             </Link>
           </p>

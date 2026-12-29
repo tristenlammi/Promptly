@@ -79,7 +79,7 @@ export function Summarise({ fileId, questionId, answered, onAnswer }: { fileId: 
                       className="text-left text-xs text-[var(--text)] hover:underline"
                       title={`Open answer #${q.number}`}
                     >
-                      “{q.text}” <span className="text-[var(--accent-text)]">#{q.number}</span>
+                      “{q.text}” <span className="text-[var(--text)]">#{q.number}</span>
                     </button>
                   </li>
                 ))}

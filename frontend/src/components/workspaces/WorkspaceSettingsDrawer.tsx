@@ -261,7 +261,7 @@ function DrawerTab({
           className={cn(
             "rounded-full px-1.5 text-xs",
             active
-              ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
+              ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--text)]"
               : "bg-[color-mix(in_srgb,var(--border)_40%,transparent)] text-[var(--text-muted)]"
           )}
         >
@@ -482,7 +482,7 @@ export function ContextBudgetBar({ workspace }: { workspace: WorkspaceDetail }) 
           </span>
         </span>
         {retrieval_active ? (
-          <span className="inline-flex items-center gap-1 text-[var(--accent-text)]">
+          <span className="inline-flex items-center gap-1 text-[var(--text)]">
             <Zap className="h-3.5 w-3.5" />
             Retrieval on — only the most relevant chunks are sent each turn
           </span>
@@ -876,7 +876,7 @@ function SettingsTab({
             </p>
             <ul className="space-y-1.5">
               <li className="flex gap-2">
-                <span className="font-semibold text-[var(--accent-text)]">
+                <span className="font-semibold text-[var(--text)]">
                   Cost-effective
                 </span>
                 <span>
@@ -1354,7 +1354,7 @@ function WorkspaceInstructionsEditor({
           onClick={handleEnhance}
           disabled={disabled || enhancing || !value.trim()}
           title="Rewrite these instructions to be clearer and fit how workspaces work"
-          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--accent-text)] transition hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--text)] transition hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {enhancing ? (
             <Loader2 className="h-3 w-3 animate-spin" />

@@ -968,7 +968,7 @@ export function WorkspaceRosterPane({
                 type="button"
                 disabled={!canEdit}
                 onClick={() => setManageTemplatesOpen(true)}
-                className="inline-flex items-center gap-1 rounded-full border border-dashed border-[var(--highlight)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-text)] transition hover:bg-[var(--highlight-soft)] disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-[var(--highlight)] px-2.5 py-1 text-xs font-semibold text-[var(--text)] transition hover:bg-[var(--highlight-soft)] disabled:opacity-50"
               >
                 <Plus className="h-3 w-3" /> New template
               </button>
@@ -1441,7 +1441,7 @@ function ShiftEditor({
                     : { timed: true }
                 )
               }
-              className="text-xs font-semibold text-[var(--accent-text)] hover:underline disabled:opacity-50"
+              className="text-xs font-semibold font-medium underline decoration-[var(--border-strong)] underline-offset-2 disabled:opacity-50"
             >
               {shift.timed ? "Use hours" : "Set times"}
             </button>
@@ -1760,7 +1760,7 @@ function TemplateManagerPopover({
             note: "",
           })
         }
-        className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--highlight)] py-2 text-xs font-semibold text-[var(--accent-text)] transition hover:bg-[var(--highlight-soft)]"
+        className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--highlight)] py-2 text-xs font-semibold text-[var(--text)] transition hover:bg-[var(--highlight-soft)]"
       >
         <Plus className="h-3.5 w-3.5" /> Add template
       </button>

@@ -122,7 +122,7 @@ export class ErrorBoundary extends Component<
     return (
       <div className="flex min-h-screen w-screen items-center justify-center bg-[var(--bg)] px-4 py-8 text-[var(--text)]">
         <div className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-lg">
-          <div className="mb-1 text-xs font-semibold text-[var(--accent-text)]">
+          <div className="mb-1 text-xs font-semibold text-[var(--text)]">
             Promptly
           </div>
           <h1 className="mb-2 text-lg font-semibold">Something went wrong</h1>

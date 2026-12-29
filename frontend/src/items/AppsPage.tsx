@@ -453,7 +453,7 @@ export function AppOpen() {
     return (
       <div className="flex h-[100dvh] flex-col items-center justify-center gap-3 bg-[var(--bg)] px-6 text-center">
         <p className="text-sm text-[var(--text)]">{failed}</p>
-        <a href="/apps" className="text-sm font-medium text-[var(--accent-text)] hover:underline">
+        <a href="/apps" className="text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2">
           Open your apps in Promptly
         </a>
       </div>

@@ -80,7 +80,7 @@ export function GroupBell({ group, size = "md", className }: { group: Pick<Porch
       className={cn(
         "flex shrink-0 items-center justify-center rounded-xl transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60",
         size === "sm" ? "h-9 w-9" : "h-10 w-10",
-        on ? "text-[var(--accent-text)] hover:bg-[var(--hover)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
+        on ? "text-[var(--text)] hover:bg-[var(--hover)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
         className,
       )}
     >

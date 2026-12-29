@@ -290,7 +290,7 @@ function Header({ fileId, summary, newOnOpen, canEdit }: { fileId: string; summa
           {total === 1 ? "1 answer" : `${total.toLocaleString()} answers`}
         </h2>
         {newOnOpen !== null && newOnOpen > 0 && (
-          <p className="text-xs font-medium text-[var(--accent-text)]">{newOnOpen === 1 ? "1 new since you last looked" : `${newOnOpen} new since you last looked`}</p>
+          <p className="text-xs font-medium text-[var(--text)]">{newOnOpen === 1 ? "1 new since you last looked" : `${newOnOpen} new since you last looked`}</p>
         )}
       </div>
       <NotifyButton fileId={fileId} settings={summary.notify} />
@@ -596,7 +596,7 @@ function PlacesSummary({ fileId, q, onQuestion, onAnswer }: { fileId: string; q:
         {list.map((p) => (
           <li key={p.number} className="flex items-center gap-2 py-1.5 text-sm">
             {p.lat !== undefined ? (
-              <MapPin className="h-4 w-4 shrink-0 text-[var(--accent-text)]" aria-label="On the map" />
+              <MapPin className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-label="On the map" />
             ) : (
               <span className="h-4 w-4 shrink-0" aria-hidden="true" />
             )}
@@ -604,7 +604,7 @@ function PlacesSummary({ fileId, q, onQuestion, onAnswer }: { fileId: string; q:
               {p.text}
             </button>
             {maps && p.lat !== undefined && p.lon !== undefined && (
-              <Link to={mapsPinLink(p.lat, p.lon, p.text.slice(0, 80))} className="shrink-0 text-xs font-medium text-[var(--accent-text)] hover:underline">
+              <Link to={mapsPinLink(p.lat, p.lon, p.text.slice(0, 80))} className="shrink-0 text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2">
                 Open in P Maps
               </Link>
             )}
@@ -613,7 +613,7 @@ function PlacesSummary({ fileId, q, onQuestion, onAnswer }: { fileId: string; q:
       </ul>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         {q.answered > list.length && (
-          <button type="button" onClick={() => onQuestion(q.id)} className="text-sm font-medium text-[var(--accent-text)] hover:underline">
+          <button type="button" onClick={() => onQuestion(q.id)} className="text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             Show all {q.answered.toLocaleString()}
           </button>
         )}
@@ -622,7 +622,7 @@ function PlacesSummary({ fileId, q, onQuestion, onAnswer }: { fileId: string; q:
             type="button"
             onClick={() => void showMap()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--accent-text)] hover:underline disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2 disabled:opacity-60"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <MapIcon className="h-4 w-4" aria-hidden="true" />} Show on a map
           </button>
@@ -657,7 +657,7 @@ function QuestionSummary({ fileId, q, narrow, onQuestion, onAnswer }: { fileId: 
         <SrTable caption={`${q.title}: answers per option`} rows={rows.map((r) => [r.note ? `${r.label} (${r.note})` : r.label, `${r.count}, ${pct(r.count, q.answered)}`])} />
         {q.kind === "checkboxes" && <p className="mt-1 text-xs text-[var(--text-muted)]">People could tick more than one, so this adds up to more than 100%.</p>}
         {!!q.other && (
-          <button type="button" onClick={() => onQuestion(q.id)} className="mt-2 text-sm font-medium text-[var(--accent-text)] hover:underline">
+          <button type="button" onClick={() => onQuestion(q.id)} className="mt-2 text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             See what “Other” says
           </button>
         )}
@@ -694,7 +694,7 @@ function QuestionSummary({ fileId, q, narrow, onQuestion, onAnswer }: { fileId: 
           ))}
         </ul>
         {!!q.more_groups && (
-          <button type="button" onClick={() => onQuestion(q.id)} className="mt-2 text-sm font-medium text-[var(--accent-text)] hover:underline">
+          <button type="button" onClick={() => onQuestion(q.id)} className="mt-2 text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             And {q.more_groups} more: see every answer
           </button>
         )}
@@ -722,7 +722,7 @@ function QuestionSummary({ fileId, q, narrow, onQuestion, onAnswer }: { fileId: 
           ))}
         </ul>
         {q.answered > q.latest.length && (
-          <button type="button" onClick={() => onQuestion(q.id)} className="mt-2 text-sm font-medium text-[var(--accent-text)] hover:underline">
+          <button type="button" onClick={() => onQuestion(q.id)} className="mt-2 text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             Show all {q.answered.toLocaleString()}
           </button>
         )}
@@ -839,7 +839,7 @@ function QuestionView({
                 <p className="whitespace-pre-wrap break-words text-sm text-[var(--text)]">{i.text || <span className="text-[var(--text-muted)]">No answer</span>}</p>
               )}
               <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-[var(--text-muted)]">
-                <button type="button" onClick={() => onAnswer(i.number)} className="font-medium text-[var(--accent-text)] hover:underline">
+                <button type="button" onClick={() => onAnswer(i.number)} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
                   #{i.number}
                 </button>
                 <WhoLine who={i.who} />

@@ -72,7 +72,7 @@ function InstantResults({
             className={cn(
               "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 transition",
               inFolder
-                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                 : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
             )}
           >
@@ -136,7 +136,7 @@ function InstantResults({
         type="button"
         onMouseDown={(e) => e.preventDefault()}
         onClick={onSeeAll}
-        className="flex w-full items-center gap-2 border-t border-[var(--border)] px-3 py-2 text-left text-xs font-medium text-[var(--accent-text)] hover:bg-[var(--hover)]"
+        className="flex w-full items-center gap-2 border-t border-[var(--border)] px-3 py-2 text-left text-xs font-medium text-[var(--text)] hover:bg-[var(--hover)]"
       >
         <Search className="h-3.5 w-3.5" />
         See all results for “{debounced}”{within ? " in this folder" : ""}
@@ -183,11 +183,7 @@ export function FilesTopNavSearch() {
           onClick={() => setSheetOpen(true)}
           title="Search Files"
           aria-label="Search Files"
-          className={cn(
-            "inline-flex h-9 w-9 items-center justify-center rounded-md",
-            "border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] transition",
-            "hover:text-[var(--text)]"
-          )}
+          className="ui-ib"
         >
           <Search className="h-4 w-4" />
         </button>
@@ -211,13 +207,7 @@ export function FilesTopNavSearch() {
         e.preventDefault();
         submit(value);
       }}
-      className={cn(
-        "relative inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5",
-        "bg-[var(--surface)] transition",
-        focused
-          ? "border-[var(--highlight)]"
-          : "border-[var(--border)] hover:border-[color-mix(in_srgb,var(--text-muted)_50%,transparent)]"
-      )}
+      className="ui-field ui-fieldbox relative !w-auto"
     >
       <Search className="h-3.5 w-3.5 text-[var(--text-muted)]" />
       <input
@@ -244,7 +234,7 @@ export function FilesTopNavSearch() {
             navigate(to);
           }}
           onSeeAll={() => submit(value)}
-          className="absolute left-0 right-0 top-full z-40 mt-1 max-h-96 overflow-y-auto rounded-card border border-[var(--border)] bg-[var(--surface)] py-1 shadow-lg"
+          className="absolute left-0 right-0 top-full z-40 mt-1 max-h-96 overflow-y-auto ui-pop py-1"
         />
       )}
     </form>
@@ -325,7 +315,7 @@ function SearchSheet({
           type="button"
           onClick={onClose}
           aria-label="Close search"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-black/[0.04] hover:text-[var(--text)] dark:hover:bg-white/[0.06]"
+          className="ui-ib"
         >
           <X className="h-4 w-4" />
         </button>
@@ -338,17 +328,14 @@ function SearchSheet({
         className="border-b border-[var(--border)]"
       />
       <div className="flex-1 overflow-y-auto px-4 py-6 text-sm text-[var(--text-muted)]">
-        <p>Search by name or content — files shared with you included.</p>
+        <p>By name, or by what's in them. Files shared with you too.</p>
         <button
           type="button"
           onClick={() => onSubmit(value)}
           disabled={!value.trim()}
-          className={cn(
-            "mt-6 inline-flex w-full items-center justify-center gap-2 rounded-input px-4 py-3 text-base font-medium transition",
-            value.trim()
-              ? "bg-[var(--accent-strong)] text-white hover:opacity-90"
-              : "cursor-not-allowed bg-[var(--surface)] text-[var(--text-muted)]"
-          )}
+          data-variant="primary"
+          data-block
+          className="ui-btn mt-6"
         >
           <Search className="h-4 w-4" />
           Search

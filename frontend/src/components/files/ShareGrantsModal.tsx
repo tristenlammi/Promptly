@@ -269,7 +269,7 @@ export function ShareGrantsModal({
         <header className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="flex items-center gap-2 text-lg font-semibold text-[var(--text)]">
-              <Users className="h-5 w-5 text-[var(--accent-text)]" />
+              <Users className="h-5 w-5 text-[var(--text-muted)]" />
               <span>Share {resource.type === "folder" ? "folder" : "file"}</span>
             </h2>
             <p className="mt-0.5 truncate text-sm text-[var(--text-muted)]">
@@ -281,7 +281,7 @@ export function ShareGrantsModal({
               "shrink-0 rounded-full px-2 py-1 text-xs font-medium",
               atCap
                 ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                : "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
+                : "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)]"
             )}
           >
             {grants.length}/{MAX_GRANTS_PER_RESOURCE}
@@ -605,7 +605,7 @@ function RolePicker({
               padY,
               idx > 0 && "border-l border-[var(--border)]",
               selected
-                ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
+                ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--text)]"
                 : "text-[var(--text-muted)] hover:bg-[var(--hover)]",
               disabled && "cursor-not-allowed"
             )}

@@ -88,9 +88,9 @@ export function PullIndicator({ pull, refreshing }: { pull: number; refreshing: 
       {(refreshing || pull > 8) && (
         <span className="flex h-12 items-center gap-2">
           {refreshing ? (
-            <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-text)] motion-reduce:animate-none" aria-hidden />
+            <Loader2 className="h-4 w-4 animate-spin text-[var(--text-muted)] motion-reduce:animate-none" aria-hidden />
           ) : (
-            <ArrowDown className={cn("h-4 w-4 transition-transform duration-150 motion-reduce:transition-none", ready && "rotate-180 text-[var(--accent-text)]")} aria-hidden />
+            <ArrowDown className={cn("h-4 w-4 transition-transform duration-150 motion-reduce:transition-none", ready && "rotate-180 text-[var(--text)]")} aria-hidden />
           )}
           {refreshing ? "Refreshing…" : ready ? "Let go to refresh" : "Pull to refresh"}
         </span>

@@ -362,7 +362,7 @@ function VariableField({
           e.preventDefault();
           openPicker();
         }}
-        className="mt-1 inline-flex items-center gap-1 text-xs text-[var(--text-muted)] transition hover:text-[var(--accent-text)]"
+        className="mt-1 inline-flex items-center gap-1 text-xs text-[var(--text-muted)] transition hover:text-[var(--text)]"
         title="Insert a variable (or just type {)"
       >
         <Braces className="h-3 w-3" /> Insert variable
@@ -379,7 +379,7 @@ function VariableField({
                 }}
                 className="flex w-full flex-col items-start px-2.5 py-1 text-left transition hover:bg-[var(--hover)]"
               >
-                <code className="text-xs text-[var(--accent-text)]">{`{{${v.token}}}`}</code>
+                <code className="text-xs text-[var(--text)]">{`{{${v.token}}}`}</code>
                 <span className="text-xs text-[var(--text-muted)]">
                   {v.label}
                 </span>
@@ -1388,7 +1388,7 @@ function JsonTree({
   const [open, setOpen] = useState(depth < 2);
   const isObj = value !== null && typeof value === "object";
   const label = keyName !== undefined && (
-    <span className="text-[var(--accent-text)]">{keyName}: </span>
+    <span className="text-[var(--text)]">{keyName}: </span>
   );
 
   if (!isObj) {
@@ -1632,7 +1632,7 @@ function HttpRequestConfig({
             onClick={() =>
               onPatch({ headers: [...headers, { name: "", value: "" }] })
             }
-            className="inline-flex items-center gap-1 text-xs text-[var(--accent-text)] hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2"
           >
             <Plus className="h-3 w-3" /> Add
           </button>
@@ -3173,7 +3173,7 @@ export function TaskFlowEditor({
             className={cn(
               "inline-flex items-center gap-1 rounded-full border px-2 py-1 text-xs font-medium",
               graph.mode === "advanced"
-                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                 : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]"
             )}
           >
@@ -3207,7 +3207,7 @@ export function TaskFlowEditor({
               setCopilotOpen(true);
             }}
             title="Describe an automation and let AI draft the flow"
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--highlight)] bg-[var(--highlight-soft)] px-2 py-1 text-xs font-medium text-[var(--accent-text)] transition hover:bg-[var(--highlight-soft)]"
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--highlight)] bg-[var(--highlight-soft)] px-2 py-1 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--highlight-soft)]"
           >
             <Sparkles className="h-3.5 w-3.5" />
             Draft with AI
@@ -3264,7 +3264,7 @@ export function TaskFlowEditor({
             className={cn(
               "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition",
               detailed
-                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                 : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)]"
             )}
           >
@@ -3290,7 +3290,7 @@ export function TaskFlowEditor({
           </button>
 
           {runActive && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--highlight)] bg-[var(--highlight-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-text)]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--highlight)] bg-[var(--highlight-soft)] px-2.5 py-1 text-xs font-medium text-[var(--text)]">
               <Loader2 className="h-3 w-3 animate-spin" /> Running…
             </span>
           )}
@@ -3415,7 +3415,7 @@ export function TaskFlowEditor({
           <div className="absolute right-3 top-12 z-10 max-w-sm rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 shadow-lg">
             <div className="mb-1 flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text)]">
-                <HelpCircle className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+                <HelpCircle className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                 What this flow does
               </span>
               <button
@@ -3437,7 +3437,7 @@ export function TaskFlowEditor({
           <div className="absolute right-3 top-12 z-10 flex max-h-[70vh] w-80 flex-col rounded-lg border border-[var(--border)] bg-[var(--bg)] shadow-lg">
             <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text)]">
-                <History className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+                <History className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                 Version history
               </span>
               <button
@@ -3854,7 +3854,7 @@ function NodeInspector({
                 className={cn(
                   "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition disabled:opacity-40",
                   pinned
-                    ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                    ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                     : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]"
                 )}
               >
@@ -5226,7 +5226,7 @@ function NodeInspector({
                       <button
                         type="button"
                         onClick={onRotateWebhook}
-                        className="mt-1.5 text-xs font-medium text-[var(--accent-text)] hover:underline"
+                        className="mt-1.5 text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2"
                       >
                         Regenerate URL
                       </button>
@@ -5368,7 +5368,7 @@ function NodeInspector({
                           }}
                           className={`rounded-md border px-2 py-1 text-xs font-medium transition ${
                             on
-                              ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                              ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                               : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
                           }`}
                         >

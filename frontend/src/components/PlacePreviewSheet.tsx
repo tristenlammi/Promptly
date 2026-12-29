@@ -41,7 +41,7 @@ export function PlacePreviewSheet({ address, onClose }: { address: string | null
     <Modal open={open} onClose={onClose} title="Place" widthClass="max-w-md">
       <div className="flex flex-col gap-3">
         <p className="flex items-start gap-2 text-sm text-[var(--text)]">
-          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
           <span className="min-w-0 break-words">
             {query}
             {hit?.address && hit.address.toLowerCase() !== query.toLowerCase() && <span className="block text-xs text-[var(--text-muted)]">{hit.address}</span>}

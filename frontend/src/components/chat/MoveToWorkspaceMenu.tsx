@@ -114,7 +114,7 @@ export function MoveToWorkspaceMenu({
                   disabled={busy}
                   className={cn(
                     "ui-menu-row",
-                    active && "text-[var(--accent-text)]"
+                    active && "text-[var(--text)]"
                   )}
                 >
                   <LayoutGrid className="h-3.5 w-3.5" />

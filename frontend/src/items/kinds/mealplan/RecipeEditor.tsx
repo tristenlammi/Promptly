@@ -175,7 +175,7 @@ export function RecipeEditor({
             <TextInput value={r.cuisine} onChange={(e) => set("cuisine", e.target.value.slice(0, 60))} placeholder="Italian" />
           </Field>
         </div>
-        <button type="button" onClick={() => setMore((m) => !m)} className="flex items-center gap-1.5 self-start text-sm font-medium text-[var(--accent-text)]" aria-expanded={more}>
+        <button type="button" onClick={() => setMore((m) => !m)} className="flex items-center gap-1.5 self-start text-sm font-medium text-[var(--text)]" aria-expanded={more}>
           <ChevronDown className={`h-4 w-4 transition ${more ? "rotate-180" : ""}`} /> Notes, prep-ahead, nutrition & links
         </button>
         {more && (

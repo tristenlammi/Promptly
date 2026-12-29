@@ -373,7 +373,7 @@ export function TaskFormModal({
                   />
                   <span className="text-[var(--text)]">{c.name}</span>
                   {c.kind !== "mcp" && (
-                    <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-xs font-medium text-[var(--accent-text)]">
+                    <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-muted)]">
                       {c.kind}
                     </span>
                   )}
@@ -472,7 +472,7 @@ export function TaskFormModal({
                         className={cn(
                           "rounded-md border px-2.5 py-1.5 text-xs font-medium transition",
                           on
-                            ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                            ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                             : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
                         )}
                       >

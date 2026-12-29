@@ -608,7 +608,7 @@ function ThreadView({
                   type="button"
                   onClick={() => void loadOlder()}
                   disabled={loadingOlder}
-                  className="text-xs font-medium text-[var(--accent-text)] disabled:opacity-50"
+                  className="text-xs font-medium text-[var(--text)] disabled:opacity-50"
                 >
                   {loadingOlder ? "Loading…" : "Load earlier messages"}
                 </button>
@@ -731,7 +731,7 @@ function MessageRow({
               className="w-full resize-y rounded-input border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             />
             <div className="flex gap-2 text-xs">
-              <button type="button" onClick={save} className="font-medium text-[var(--accent-text)]">
+              <button type="button" onClick={save} className="font-medium text-[var(--text)]">
                 Save
               </button>
               <button

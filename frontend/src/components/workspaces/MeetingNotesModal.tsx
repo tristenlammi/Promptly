@@ -177,7 +177,7 @@ export function MeetingNotesModal({
               ) : job.status === "failed" ? (
                 <XCircle className="h-4 w-4 shrink-0 text-[var(--danger)]" />
               ) : (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--accent-text)]" />
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--text-muted)]" />
               )}
               <span className="min-w-0 flex-1 truncate font-medium">
                 {job.title || "Meeting recording"}
@@ -318,7 +318,7 @@ export function MeetingNotesModal({
             >
               {file ? (
                 <>
-                  <FileAudio className="h-6 w-6 text-[var(--accent-text)]" />
+                  <FileAudio className="h-6 w-6 text-[var(--text-muted)]" />
                   <span className="max-w-full truncate text-sm font-medium text-[var(--text)]">
                     {file.name}
                   </span>

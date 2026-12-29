@@ -183,7 +183,7 @@ export function MediaDetails({ fileId }: { fileId: string }) {
               href={mapsPinLink(info.location.lat, info.location.lon, info.place?.label ?? "Photo")}
               target="_blank"
               rel="noreferrer noopener"
-              className={info.place ? "text-xs text-[var(--accent-text)] hover:underline" : "text-[var(--accent-text)] hover:underline"}
+              className={info.place ? "text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2" : "font-medium underline decoration-[var(--border-strong)] underline-offset-2"}
             >
               {info.location.lat.toFixed(5)}, {info.location.lon.toFixed(5)}
             </a>

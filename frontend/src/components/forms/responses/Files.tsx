@@ -72,7 +72,7 @@ export function FileStrip({
         ))}
       </ul>
       {answered > 0 && (
-        <button type="button" onClick={onQuestion} className="mt-2 text-sm font-medium text-[var(--accent-text)] hover:underline">
+        <button type="button" onClick={onQuestion} className="mt-2 text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2">
           See every answer with files ({answered.toLocaleString()})
         </button>
       )}

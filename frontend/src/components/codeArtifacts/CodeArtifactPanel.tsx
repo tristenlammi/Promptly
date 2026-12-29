@@ -334,7 +334,7 @@ function ArtifactEditBar({
   return (
     <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2">
       <div className="flex items-center gap-2">
-        <Wand2 className="h-4 w-4 shrink-0 text-[var(--accent-text)]" aria-hidden />
+        <Wand2 className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
         <input
           type="text"
           value={instruction}

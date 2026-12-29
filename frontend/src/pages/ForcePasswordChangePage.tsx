@@ -12,7 +12,7 @@ export function ForcePasswordChangePage() {
     <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-4 py-8 text-[var(--text)]">
       <div className="w-full max-w-md rounded-card border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm">
         <div className="mb-4 flex items-center gap-2">
-          <KeyRound className="h-5 w-5 text-[var(--accent-text)]" aria-hidden />
+          <KeyRound className="h-5 w-5 text-[var(--text-muted)]" aria-hidden />
           <h1 className="text-lg font-semibold">Choose your own password</h1>
         </div>
         {user?.admin_notice_kind === "password_reset" && user.admin_notice_at ? (

@@ -77,7 +77,7 @@ export function SyncLandingPage() {
         </ol>
 
         {openApp && isAndroid && (
-          <a href={openApp} className="mt-4 block text-sm text-[var(--accent-text)] hover:underline">
+          <a href={openApp} className="mt-4 block text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             Already installed? Set up backup
           </a>
         )}

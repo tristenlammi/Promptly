@@ -175,7 +175,7 @@ function Lines({
       </DndContext>
       <button
         type="button"
-        className="inline-flex min-h-[40px] items-center gap-1.5 self-start rounded-md px-2 text-sm font-medium text-[var(--accent-text)] hover:bg-[var(--hover)] disabled:opacity-40"
+        className="inline-flex min-h-[40px] items-center gap-1.5 self-start rounded-md px-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)] disabled:opacity-40"
         disabled={lines.length >= max}
         onClick={() => addAfter(lines.length - 1)}
       >

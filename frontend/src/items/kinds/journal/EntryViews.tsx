@@ -251,7 +251,7 @@ export function EntryReader({
           <ol className="flex flex-col gap-1.5">
             {entry.gratitude.map((g, i) => (
               <li key={i} className="flex gap-2 text-[15px] text-[var(--text)]">
-                <span className="w-4 shrink-0 font-semibold tabular-nums text-[var(--accent-text)]">{i + 1}</span>
+                <span className="w-4 shrink-0 font-semibold tabular-nums text-[var(--text)]">{i + 1}</span>
                 {g}
               </li>
             ))}

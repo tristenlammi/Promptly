@@ -90,7 +90,7 @@ export function FormBuilderPage() {
         <TopNav title="Not available" />
         <div className="mx-auto w-full max-w-xl px-4 py-10">
           <ErrorState>
-            This form isn&apos;t available. It may have been deleted, moved to the trash, or it&apos;s no longer shared with
+            This form isn&apos;t available. It may have been deleted, moved to the Trash, or it&apos;s no longer shared with
             you.{" "}
             <Link to="/forms" className="font-medium underline">
               Back to Forms
@@ -341,7 +341,7 @@ type Tab = "questions" | "responses" | "settings";
 function QuizBadge({ def }: { def: FormDefinition }) {
   const total = def.items.filter((i) => !i.deleted && keySet(i)).reduce((n, i) => n + itemPoints(i), 0);
   return (
-    <span className="hidden shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2.5 py-1 text-xs font-medium text-[var(--accent-text)] sm:inline-flex" data-testid="quiz-badge">
+    <span className="hidden shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2.5 py-1 text-xs font-medium text-[var(--text)] sm:inline-flex" data-testid="quiz-badge">
       <Award className="h-3.5 w-3.5" aria-hidden="true" /> Quiz, {total} {total === 1 ? "point" : "points"}
     </span>
   );
@@ -374,15 +374,15 @@ function SaveBanner({ status, onRetry }: { status: SaveStatus; onRetry: () => vo
         {status.kind === "offline"
           ? "Not saved: you're offline. Your changes are kept on this device and save when you're back."
           : status.kind === "gone"
-            ? "This form was moved to the trash or is no longer shared with you, so changes can't be saved."
+            ? "This form was moved to the Trash or is no longer shared with you, so changes can't be saved."
             : `Not saved: ${status.message} Your changes are kept on this device.`}
       </span>
       {status.kind !== "gone" ? (
-        <button type="button" onClick={onRetry} className="shrink-0 rounded-md px-2 py-1 font-medium text-[var(--accent-text)] hover:bg-[var(--hover)]">
+        <button type="button" onClick={onRetry} className="shrink-0 rounded-md px-2 py-1 font-medium text-[var(--text)] hover:bg-[var(--hover)]">
           Try again
         </button>
       ) : (
-        <Link to="/forms" className="shrink-0 rounded-md px-2 py-1 font-medium text-[var(--accent-text)] hover:bg-[var(--hover)]">
+        <Link to="/forms" className="shrink-0 rounded-md px-2 py-1 font-medium text-[var(--text)] hover:bg-[var(--hover)]">
           Back to Forms
         </Link>
       )}
@@ -515,7 +515,7 @@ function BuilderActions({
     try {
       await doc.saveNow();
       await filesApi.trashFile(fileId);
-      toast.info("Form moved to the trash. It stopped taking answers.", {
+      toast.info("Form moved to the Trash. It stopped taking answers.", {
         action: {
           label: "Undo",
           onClick: () =>
@@ -544,7 +544,7 @@ function BuilderActions({
       )}
       <button
         type="button"
-        className={cn(iconBtnCls, previewOpen && !isPhone && "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]")}
+        className={cn(iconBtnCls, previewOpen && !isPhone && "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)]")}
         aria-pressed={isPhone ? undefined : previewOpen}
         onClick={onPreview}
         title="Preview"
@@ -613,7 +613,7 @@ function BuilderActions({
             </MenuItem>
             {isOwner && (
               <MenuItem danger onClick={() => { void trash(); close(); }}>
-                <Trash2 className="h-4 w-4" /> Move to trash
+                <Trash2 className="h-4 w-4" /> Move to Trash
               </MenuItem>
             )}
           </>

@@ -25,7 +25,7 @@ export function DriveSubNav({
   return (
       <div
         className={cn(
-          "flex items-center gap-2 border-b border-[var(--border)] px-3 py-1.5 md:px-6 lg:hidden",
+          "flex items-center gap-2 px-4 pb-2 md:px-6 lg:hidden",
           className
         )}
       >

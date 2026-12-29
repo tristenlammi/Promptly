@@ -156,7 +156,7 @@ export function ShareLinkLandingPage() {
     return (
       <Chrome>
         <div className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-6 text-center shadow-sm">
-          <LogIn className="mx-auto mb-3 h-6 w-6 text-[var(--accent-text)]" />
+          <LogIn className="mx-auto mb-3 h-6 w-6 text-[var(--text-muted)]" />
           <h1 className="text-base font-semibold">Sign in to continue</h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
             This link requires a Promptly account. Sign in to access it.
@@ -244,7 +244,7 @@ function PasswordForm({
       onSubmit={submit}
       className="w-full max-w-sm rounded-card border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm"
     >
-      <Lock className="mx-auto mb-3 h-6 w-6 text-[var(--accent-text)]" />
+      <Lock className="mx-auto mb-3 h-6 w-6 text-[var(--text-muted)]" />
       <h1 className="text-center text-base font-semibold">Password required</h1>
       <p className="mt-1 text-center text-sm text-[var(--text-muted)]">
         This {meta.resource_type} is protected by a password.
@@ -727,7 +727,7 @@ function FolderViewer({
   return (
     <div className="w-full max-w-5xl">
       <div className="mb-3 flex items-center gap-2">
-        <FolderIcon className="h-5 w-5 text-[var(--accent-text)]" />
+        <FolderIcon className="h-5 w-5 text-[var(--text-muted)]" />
         <h1 className="truncate text-base font-semibold">{meta.filename}</h1>
       </div>
 
@@ -839,7 +839,7 @@ function SharedFolderRow({
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-center gap-3 text-left"
       >
-        <FolderIcon className="h-5 w-5 shrink-0 text-[var(--accent-text)]" />
+        <FolderIcon className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />
         <span className="truncate text-sm font-medium">{folder.name}</span>
       </button>
     </li>

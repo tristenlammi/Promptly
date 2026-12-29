@@ -949,7 +949,7 @@ ${text}
               <p className="px-1 text-xs font-semibold text-[var(--text-muted)]">Grateful for</p>
               {grat.map((g, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <span className="w-5 shrink-0 text-center text-sm font-semibold tabular-nums text-[var(--accent-text)]">{i + 1}</span>
+                  <span className="w-5 shrink-0 text-center text-sm font-semibold tabular-nums text-[var(--text)]">{i + 1}</span>
                   <input
                     value={g}
                     onChange={(e) => {
@@ -992,7 +992,7 @@ ${text}
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => setPickTemplate(true)}
-                className="inline-flex h-9 shrink-0 items-center rounded-full px-2 text-xs font-medium text-[var(--accent-text)]"
+                className="inline-flex h-9 shrink-0 items-center rounded-full px-2 text-xs font-medium text-[var(--text)]"
               >
                 More…
               </button>

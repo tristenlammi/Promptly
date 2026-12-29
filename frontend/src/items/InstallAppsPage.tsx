@@ -129,7 +129,7 @@ function AndroidAppCard({ kinds, bare }: { kinds: string[]; bare?: boolean }) {
         {!bare && <img src="/pwa-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />}
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
-            <Smartphone className="h-4 w-4 text-[var(--accent-text)]" /> Promptly for Android
+            <Smartphone className="h-4 w-4 text-[var(--text-muted)]" /> Promptly for Android
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
             Promptly on your phone, plus the apps you choose as their own icons — P Rooms, P Workout… — full screen,
@@ -171,7 +171,7 @@ function AndroidAutoCard() {
         <img src="/item-icons/maps-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />
         <div className="min-w-0 flex-1">
           <h2 id="android-auto-title" className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
-            <Car className="h-4 w-4 text-[var(--accent-text)]" /> P Maps in your car (Android Auto)
+            <Car className="h-4 w-4 text-[var(--text-muted)]" /> P Maps in your car (Android Auto)
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
             Turn-by-turn on the car&apos;s screen, with your places, traffic and the car&apos;s microphone. Cars only show apps
@@ -234,7 +234,7 @@ function WindowsPasswordsCard() {
         <img src="/item-icons/passwords-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
-            <Monitor className="h-4 w-4 text-[var(--accent-text)]" /> Promptly Passwords for Windows
+            <Monitor className="h-4 w-4 text-[var(--text-muted)]" /> Promptly Passwords for Windows
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
             Your vault in its own window, with Windows Hello, quick search on Ctrl+Shift+Space, and typing logins into other
@@ -275,7 +275,7 @@ function BrowserExtensionCard() {
         <img src="/item-icons/passwords-192.png" alt="" className="h-12 w-12 shrink-0 rounded-2xl" />
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
-            <KeyRound className="h-4 w-4 text-[var(--accent-text)]" /> Promptly Passwords browser extension
+            <KeyRound className="h-4 w-4 text-[var(--text-muted)]" /> Promptly Passwords browser extension
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
             Fills your logins, 2FA codes and passkeys on websites. On Chrome, Edge and Brave it comes from the Chrome Web Store and
@@ -508,7 +508,7 @@ export function InstallAppsPage() {
                 ) : appRows.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-[var(--border)] px-4 py-6 text-center text-sm text-[var(--text-muted)]">
                     Apps you add show up here too.{" "}
-                    <button type="button" onClick={() => navigate("/apps/store")} className="font-medium text-[var(--accent-text)]">
+                    <button type="button" onClick={() => navigate("/apps/store")} className="font-medium text-[var(--text)]">
                       Get apps
                     </button>
                   </div>

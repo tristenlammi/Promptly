@@ -46,7 +46,7 @@ const components: Components = {
   a: ({ children, href }) =>
     // A mention (``@[Title](/link/…)``) or another in-app path opens here.
     href?.startsWith("/") && !href.startsWith("//") ? (
-      <Link to={href} className="font-medium text-[var(--accent-text)] underline underline-offset-2">
+      <Link to={href} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
         {children}
       </Link>
     ) : (

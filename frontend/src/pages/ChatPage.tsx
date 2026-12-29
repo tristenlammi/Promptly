@@ -1845,7 +1845,7 @@ function WorkspaceBreadcrumb({
         Back to workspace
       </button>
       <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
-        <LayoutGrid className="h-3 w-3 text-[var(--accent-text)]" />
+        <LayoutGrid className="h-3 w-3 text-[var(--text-muted)]" />
         <span className="truncate font-medium text-[var(--text)]">
           {workspace?.title ?? "Workspace"}
         </span>

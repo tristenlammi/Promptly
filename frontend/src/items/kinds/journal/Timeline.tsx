@@ -181,7 +181,7 @@ export function TimelineView({ item, isPhone, ask }: ItemViewProps<JournalData>)
           <span className="tabular-nums">
             {shown.length.toLocaleString()} of {data.entries.length.toLocaleString()} entries
           </span>
-          <button type="button" onClick={() => setF(NO_FILTERS)} className="font-medium text-[var(--accent-text)]">
+          <button type="button" onClick={() => setF(NO_FILTERS)} className="font-medium text-[var(--text)]">
             Clear all
           </button>
         </div>

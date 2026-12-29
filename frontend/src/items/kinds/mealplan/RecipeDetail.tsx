@@ -125,7 +125,7 @@ export function RecipeDetail({
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          {recipe.cuisine && <p className="text-xs font-semibold text-[var(--accent-text)]">{recipe.cuisine}</p>}
+          {recipe.cuisine && <p className="text-xs font-semibold text-[var(--text)]">{recipe.cuisine}</p>}
           <h2 className="text-2xl font-semibold leading-tight text-[var(--text)]">{recipe.title}</h2>
           {from && (
             <a href={link} target="_blank" rel="noopener noreferrer nofollow" className="mt-1 inline-flex min-h-[28px] max-w-full items-center gap-1 text-sm text-[var(--text-muted)] underline-offset-2 hover:text-[var(--text)] hover:underline">

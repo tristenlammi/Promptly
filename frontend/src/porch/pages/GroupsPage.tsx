@@ -169,7 +169,7 @@ export function GroupsPage() {
           {b.groups.length === 1 && (
             <p className="px-1 text-sm text-[var(--text-muted)]">
               Only Everyone so far.{" "}
-              <button type="button" onClick={() => setNewGroup(true)} className="font-medium text-[var(--accent-text)] hover:underline">
+              <button type="button" onClick={() => setNewGroup(true)} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
                 Make a group
               </button>{" "}
               for your family or friends.

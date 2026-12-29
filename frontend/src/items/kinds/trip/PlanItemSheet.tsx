@@ -180,7 +180,7 @@ export function PlanItemSheet({
               </Field>
             </FieldRow>
             {d.time && (
-              <button type="button" className="-mt-2 self-start text-xs font-medium text-[var(--accent-text)]" onClick={() => set("time", null)}>
+              <button type="button" className="-mt-2 self-start text-xs font-medium text-[var(--text)]" onClick={() => set("time", null)}>
                 Make it “anytime”
               </button>
             )}
@@ -271,12 +271,12 @@ export function PlanItemSheet({
             </FieldRow>
           </>
         ) : (
-          <button type="button" className="self-start text-sm font-medium text-[var(--accent-text)]" onClick={() => setMore(true)}>
+          <button type="button" className="self-start text-sm font-medium text-[var(--text)]" onClick={() => setMore(true)}>
             Address, link & map position…
           </button>
         )}
         {maps && (
-          <a href={maps} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 self-start text-sm font-medium text-[var(--accent-text)]">
+          <a href={maps} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 self-start text-sm font-medium text-[var(--text)]">
             <ExternalLink className="h-4 w-4" /> Open in Maps
           </a>
         )}

@@ -1750,7 +1750,7 @@ function TreeRow({
 // both grounds. (Reinstated after the P1 monochrome pass; the tinted tiles
 // tested better in the marketing mock and the user asked to try them live.)
 const KIND_TILE: Record<string, { tile: string; ink: string }> = {
-  folder: { tile: "bg-[var(--accent-soft)]", ink: "text-[var(--accent-text)]" },
+  folder: { tile: "bg-[var(--well)]", ink: "text-[var(--text-muted)]" },
   chat: { tile: "bg-[rgba(217,119,87,0.16)]", ink: "text-[#D97757]" },
   note: { tile: "bg-[rgba(245,158,11,0.16)]", ink: "text-[#F59E0B]" },
   canvas: { tile: "bg-[rgba(59,130,246,0.16)]", ink: "text-[#3B82F6]" },
@@ -1899,7 +1899,7 @@ function NodeActions({
           className={cn(
             "inline-flex items-center p-1",
             contextState === "on"
-              ? "text-[var(--accent-text)] opacity-0 group-hover:opacity-100"
+              ? "text-[var(--text)] opacity-0 group-hover:opacity-100"
               : "text-[var(--text-muted)]"
           )}
         >

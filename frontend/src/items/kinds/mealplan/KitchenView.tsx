@@ -314,7 +314,7 @@ function AisleOrder({ item }: { item: ItemHandle<MealPlanData> }) {
         {!open ? (
           <button type="button" onClick={() => setOpen(true)} className="flex min-h-[52px] w-full items-center px-4 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)]">
             <span className="min-w-0 flex-1 truncate text-[var(--text-muted)]">{order.slice(0, 6).map((a) => AISLES[a]).join(" → ")}…</span>
-            <span className="ml-2 font-medium text-[var(--accent-text)]">Reorder</span>
+            <span className="ml-2 font-medium text-[var(--text)]">Reorder</span>
           </button>
         ) : (
           <ol className="divide-y divide-[var(--border)]">

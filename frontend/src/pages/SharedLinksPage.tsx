@@ -5,10 +5,8 @@ import { useState } from "react";
 import { filesApi, type OwnedShareLink } from "@/api/files";
 import { DriveEmptyState } from "@/components/files/DriveSimpleList";
 import { DriveListSkeleton } from "@/components/files/DriveListSkeleton";
-import { DriveSubNav } from "@/components/files/DriveSubNav";
-import { FilesTopNavSearch } from "@/components/files/FilesTopNavSearch";
+import { FilesHead } from "@/components/files/FilesHead";
 import { extractError, formatRelativeTime } from "@/components/files/helpers";
-import { TopNav } from "@/components/layout/TopNav";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { toast } from "@/store/toastStore";
 
@@ -46,11 +44,7 @@ export function SharedLinksPage() {
 
   return (
     <>
-      <TopNav
-        title="Shared links"
-        actions={<FilesTopNavSearch />}
-      />
-      <DriveSubNav />
+      <FilesHead title="Shared links" />
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
           {isLoading && <DriveListSkeleton rows={4} card />}

@@ -259,7 +259,7 @@ export function CookMode({
           ) : (
             <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-5 px-5 py-6 md:gap-6 md:px-10 md:py-12">
               <div aria-live="polite" aria-atomic="true" className="flex flex-col gap-3">
-                <h2 className="text-base font-semibold text-[var(--accent-text)]">
+                <h2 className="text-base font-semibold text-[var(--text)]">
                   Step {step + 1}
                   {section && <span className="text-[var(--text-muted)]">, {say(section)}</span>}
                 </h2>

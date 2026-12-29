@@ -209,7 +209,7 @@ export function DriveDetailsPanel({
           {canMutate && (
             <PanelAction
               icon={<Trash2 className="h-4 w-4" />}
-              label="Move to trash"
+              label="Move to Trash"
               onClick={onTrash}
               destructive
             />

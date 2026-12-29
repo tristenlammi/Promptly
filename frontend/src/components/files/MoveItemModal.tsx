@@ -288,7 +288,7 @@ function TreeRow({
               : "hover:bg-[var(--hover)]"
           )}
         >
-          <FolderIcon className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+          <FolderIcon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
           <span className="truncate">{node.folder.name}</span>
           {isCurrent && (
             <span className="ml-auto text-xs text-[var(--text-muted)]">

@@ -842,7 +842,7 @@ function ToolArgs({
             <span className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
               <code className="font-mono text-[var(--text)]">{name}</code>
               {required.has(name) && (
-                <span className="text-[var(--accent-text)]">required</span>
+                <span className="text-[var(--text)]">required</span>
               )}
               {filledBySlot && (
                 <span className="rounded-full bg-[var(--surface-2)] px-1.5 text-xs">

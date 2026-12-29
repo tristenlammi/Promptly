@@ -89,7 +89,7 @@ export function WindowsAppCard({ app }: { app: WindowsApp }) {
 
 function Part({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <li className="flex gap-2.5 [&>svg]:mt-0.5 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 [&>svg]:text-[var(--accent-text)]">
+    <li className="flex gap-2.5 [&>svg]:mt-0.5 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 [&>svg]:text-[var(--text-muted)]">
       {icon}
       <span>{children}</span>
     </li>

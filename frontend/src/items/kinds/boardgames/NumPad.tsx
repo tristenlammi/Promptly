@@ -127,7 +127,7 @@ export function NumPad({
           </div>
           {mode === "add" && typed !== null && Number.isFinite(typed) && (
             <div className="text-right text-sm text-[var(--text-muted)]">
-              = <span className="text-xl font-semibold tabular-nums text-[var(--accent-text)]">{fmtScore(result)}</span>
+              = <span className="text-xl font-semibold tabular-nums text-[var(--text)]">{fmtScore(result)}</span>
             </div>
           )}
           <button

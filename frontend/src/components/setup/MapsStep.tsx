@@ -66,7 +66,7 @@ export function MapsStep({ onDone, doneLabel = "Continue" }: { onDone: () => voi
   return (
     <div className="space-y-3" data-testid="maps-step">
       <div className="flex items-start gap-2.5 rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs leading-relaxed text-[var(--text-muted)]">
-        <MapIcon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" aria-hidden />
+        <MapIcon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
         <div>
           Maps keeps the whole map on this server, so searches and directions stay private. Choose the country you live in,
           and any others you want. Nothing is downloaded until you say so, and you can add or remove countries later in

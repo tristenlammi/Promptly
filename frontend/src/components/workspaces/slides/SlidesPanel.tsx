@@ -242,7 +242,7 @@ export function SlidesPanel({
         {!readOnly && fileId && (
           <button type="button" onClick={() => setGenerating(true)}
             className="mx-2 mt-2 flex items-center justify-center gap-1 rounded-md border border-[var(--border)] py-1 text-xs text-[var(--text)] hover:bg-[var(--hover)]">
-            <Sparkles className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Generate slides from files
+            <Sparkles className="h-3.5 w-3.5 text-[var(--text-muted)]" /> Generate slides from files
           </button>
         )}
         <ol aria-label="Slide order" className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">

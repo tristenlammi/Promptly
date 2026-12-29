@@ -178,7 +178,7 @@ export function SlashCommandAutocomplete({
                   type="button"
                   onMouseDown={keepFocus}
                   onClick={() => navigate("/tasks")}
-                  className="font-medium text-[var(--accent-text)] underline-offset-2 hover:underline"
+                  className="font-medium underline decoration-[var(--border-strong)] underline-offset-2 underline-offset-2"
                 >
                   AI tasks
                 </button>
@@ -213,9 +213,9 @@ export function SlashCommandAutocomplete({
                     className={cn(
                       "mt-0.5 h-3.5 w-3.5 shrink-0",
                       doesSomething
-                        ? "text-[var(--accent-text)]"
+                        ? "text-[var(--text)]"
                         : active
-                          ? "text-[var(--accent-text)]"
+                          ? "text-[var(--text)]"
                           : "text-[var(--text-muted)]"
                     )}
                   />
@@ -228,7 +228,7 @@ export function SlashCommandAutocomplete({
                         // Says what picking this will DO, before it's
                         // picked. The whole risk of one menu holding both
                         // is someone expecting text and getting an action.
-                        <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-0.5 text-xs font-medium first-letter:uppercase text-[var(--accent-text)]">
+                        <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-0.5 text-xs font-medium first-letter:uppercase text-[var(--text-muted)]">
                           Runs
                         </span>
                       )}

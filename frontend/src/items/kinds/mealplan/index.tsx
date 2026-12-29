@@ -96,7 +96,7 @@ function Onboarding({ item, ask }: ItemViewProps<MealPlanData>) {
           Skip for now
         </ItemButton>
       </div>
-      <button type="button" onClick={() => ask("Help me set up Recipes: ask me a few quick questions about my household, diet and schedule, then set my preferences.")} className="inline-flex items-center gap-1.5 self-center text-sm font-medium text-[var(--accent-text)]">
+      <button type="button" onClick={() => ask("Help me set up Recipes: ask me a few quick questions about my household, diet and schedule, then set my preferences.")} className="inline-flex items-center gap-1.5 self-center text-sm font-medium text-[var(--text)]">
         <Sparkles className="h-4 w-4" /> Or say how you eat, and Ask sets it up
       </button>
     </Page>

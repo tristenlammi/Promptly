@@ -120,7 +120,7 @@ export function CalendarView({ item, isPhone, ask }: ItemViewProps<JournalData>)
       </div>
       {!isPhone && <p className="text-center text-xs text-[var(--text-muted)]">← → ↑ ↓ to move, Enter to open</p>}
       {ym !== today.slice(0, 7) && (
-        <button type="button" onClick={() => { setYm(today.slice(0, 7)); setDay(today); }} className="self-center text-xs font-medium text-[var(--accent-text)]">
+        <button type="button" onClick={() => { setYm(today.slice(0, 7)); setDay(today); }} className="self-center text-xs font-medium text-[var(--text)]">
           Back to today
         </button>
       )}

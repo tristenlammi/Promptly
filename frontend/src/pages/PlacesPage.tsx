@@ -194,7 +194,7 @@ function PlaceRow({ place: p, open, onToggle, mapsReady }: { place: Place; open:
   return (
     <li>
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-[var(--hover)]">
-        <MapPin className={cn("h-4 w-4 shrink-0", p.lat != null ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]")} />
+        <MapPin className={cn("h-4 w-4 shrink-0", p.lat != null ? "text-[var(--text-muted)]" : "text-[var(--text-muted)]")} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-[var(--text)]">{p.name}</span>
           {p.sub && <span className="block truncate text-xs text-[var(--text-muted)]">{p.sub}</span>}
@@ -213,7 +213,7 @@ function PlaceRow({ place: p, open, onToggle, mapsReady }: { place: Place; open:
           {mapsReady && p.lat != null && p.lon != null && (
             <li>
               <Link to={mapsPinLink(p.lat, p.lon, p.name)} className="flex min-h-10 items-center gap-2.5 px-3 py-1.5 pl-10 hover:bg-[var(--hover)] md:min-h-0">
-                <Navigation className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+                <Navigation className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                 <span className="min-w-0 flex-1 truncate text-sm">Open in Maps</span>
                 <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
               </Link>
@@ -222,7 +222,7 @@ function PlaceRow({ place: p, open, onToggle, mapsReady }: { place: Place; open:
           {p.photos && (
             <li>
               <Link to={p.photos.url} className="flex items-center gap-2.5 px-3 py-1.5 pl-10 hover:bg-[var(--hover)]">
-                <Images className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+                <Images className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                 <span className="min-w-0 flex-1 truncate text-sm">
                   {p.photos.count} {p.photos.count === 1 ? "photo" : "photos"}
                 </span>
@@ -235,7 +235,7 @@ function PlaceRow({ place: p, open, onToggle, mapsReady }: { place: Place; open:
             return (
               <li key={`${m.url}-${i}`}>
                 <Link to={m.url} className="flex items-center gap-2.5 px-3 py-1.5 pl-10 hover:bg-[var(--hover)]">
-                  <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+                  <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm">{m.title}</span>
                     <span className="block truncate text-xs text-[var(--text-muted)]">

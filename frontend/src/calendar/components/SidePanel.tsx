@@ -137,7 +137,7 @@ function CalendarRow({ cal, onSettings }: { cal: Calendar; onSettings: () => voi
               ))}
             </div>
             {cal.color.toLowerCase() !== cal.base_color.toLowerCase() && (
-              <button type="button" onClick={() => void me({ reset_color: true })} className="self-start text-xs text-[var(--accent-text)] hover:underline">
+              <button type="button" onClick={() => void me({ reset_color: true })} className="self-start text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2">
                 Use the calendar's colour
               </button>
             )}

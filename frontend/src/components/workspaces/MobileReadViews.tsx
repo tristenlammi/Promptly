@@ -125,7 +125,7 @@ export function MobileBoardView({
         <button
           type="button"
           onClick={() => setShowDone((v) => !v)}
-          className="w-full px-4 py-3 text-left text-xs font-medium text-[var(--accent-text)]"
+          className="w-full px-4 py-3 text-left text-xs font-medium text-[var(--text)]"
         >
           {showDone ? "Hide done" : "Show done"}
         </button>
@@ -178,7 +178,7 @@ export function MobileRosterView({
                 month: "short",
               })}
               {day === today && (
-                <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 text-xs text-[var(--accent-text)]">
+                <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 text-xs text-[var(--text-muted)]">
                   Today
                 </span>
               )}
@@ -201,7 +201,7 @@ export function MobileRosterView({
       <button
         type="button"
         onClick={() => setShowPast((v) => !v)}
-        className="w-full px-4 py-3 text-left text-xs font-medium text-[var(--accent-text)]"
+        className="w-full px-4 py-3 text-left text-xs font-medium text-[var(--text)]"
       >
         {showPast ? "Hide past shifts" : "Show past shifts"}
       </button>
@@ -257,7 +257,7 @@ export function MobileSheetView({
               className={cn(
                 "shrink-0 rounded-full px-2.5 py-1 text-xs",
                 i === tab
-                  ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
+                  ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--text)]"
                   : "text-[var(--text-muted)]"
               )}
             >

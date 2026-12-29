@@ -145,7 +145,7 @@ export function EventCard({ post, className }: { post: PorchPost; className?: st
       {ev.organiser && !ev.past && <p className="text-xs text-[var(--text-muted)]">You're organising this. People answer here or in their calendar.</p>}
       <Link
         to={`/calendar/?event=${ev.event_id}`}
-        className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-[var(--accent-text)] hover:underline"
+        className="inline-flex w-fit items-center gap-1.5 text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2"
       >
         <CalendarDays className="h-4 w-4" aria-hidden /> Open in Calendar
       </Link>

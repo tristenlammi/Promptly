@@ -48,9 +48,8 @@ import { DriveDetailsPanel } from "@/components/files/DriveDetailsPanel";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { Sheet } from "@/items/ui";
 import { useFilesShellStore } from "@/store/filesShellStore";
-import { DriveSubNav } from "@/components/files/DriveSubNav";
+import { FilesHead } from "@/components/files/FilesHead";
 import { FilePreviewModal } from "@/components/files/FilePreviewModal";
-import { FilesTopNavSearch } from "@/components/files/FilesTopNavSearch";
 import { MoveItemModal } from "@/components/files/MoveItemModal";
 import { ShareGrantsModal } from "@/components/files/ShareGrantsModal";
 import { SendToSheet } from "@/components/share/SendToSheet";
@@ -87,7 +86,6 @@ import {
   type DriveListController,
   type DropOutcome,
 } from "@/components/files/DriveItemRow";
-import { TopNav } from "@/components/layout/TopNav";
 import { Button } from "@/components/shared/Button";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Modal } from "@/components/shared/Modal";
@@ -537,7 +535,7 @@ export function FilesPage({
       // The folder tree in the rail lists folders too.
       if (res.folders > 0) bumpTree();
       if (moved > 0) {
-        undoToast(`Moved ${moved} item${moved === 1 ? "" : "s"} to trash`, async () => {
+        undoToast(`Moved ${moved} item${moved === 1 ? "" : "s"} to Trash`, async () => {
           await filesApi.bulkRestore(ids);
           refreshAll();
         });
@@ -820,45 +818,22 @@ export function FilesPage({
 
   return (
     <>
-      <TopNav
+      <FilesHead<"with_me" | "by_me" | "links">
         title={title}
-        subtitle={subtitle}
-        actions={<FilesTopNavSearch />}
+        aside={subtitle}
+        hideNew={writable}
+        sections={
+          scope === "shared" && !folderId
+            ? [
+                { value: "with_me", label: "With me" },
+                { value: "by_me", label: "By me" },
+                { value: "links", label: "Links" },
+              ]
+            : undefined
+        }
+        section={sharedView}
+        onSection={(v) => (v === "links" ? navigate("/files/links") : setSearchParams(v === "with_me" ? {} : { view: v }))}
       />
-      <DriveSubNav hideNew={writable} />
-      {scope === "shared" && !folderId && (
-        <div role="tablist" aria-label="Shared" className="flex items-center gap-1.5 border-b border-[var(--border)] px-4 py-2 md:px-6">
-          {(
-            [
-              ["with_me", "With me"],
-              ["by_me", "By me"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={sharedView === key}
-              onClick={() => setSearchParams(key === "with_me" ? {} : { view: key })}
-              className={cn(
-                "rounded-full border px-3 py-1 text-xs font-medium transition",
-                sharedView === key
-                  ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
-                  : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]"
-              )}
-            >
-              {label}
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => navigate("/files/links")}
-            className="rounded-full border border-[var(--border)] px-3 py-1 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--hover)]"
-          >
-            Links
-          </button>
-        </div>
-      )}
 
       <div className="flex min-h-0 flex-1">
         <div
@@ -870,9 +845,9 @@ export function FilesPage({
           onContextMenu={handleContentContextMenu}
         >
         {externalDragOver && (
-          <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-[color-mix(in_srgb,var(--text)_7%,transparent)] backdrop-blur-[1px]">
-            <div className="flex flex-col items-center gap-2 rounded-card border-2 border-dashed border-[var(--highlight)] bg-[var(--surface)] px-8 py-6 shadow-lg">
-              <Upload className="h-7 w-7 text-[var(--accent-text)]" />
+          <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-[color-mix(in_srgb,var(--text)_7%,transparent)]">
+            <div className="flex flex-col items-center gap-2 rounded-card bg-[var(--over)] px-8 py-6 shadow-[var(--shadow-over,var(--shadow-lg))]">
+              <Upload className="h-7 w-7 text-[var(--text-muted)]" />
               <span className="text-sm font-medium text-[var(--text)]">
                 Drop files to upload
               </span>
@@ -982,7 +957,7 @@ export function FilesPage({
               <button
                 type="button"
                 onClick={() => navigate(`/workspaces/${data.workspace_id}`)}
-                className="font-medium text-[var(--accent-text)] hover:underline"
+                className="font-medium underline decoration-[var(--border-strong)] underline-offset-2"
               >
                 Open workspace
               </button>
@@ -1005,8 +980,8 @@ export function FilesPage({
               <span className="text-[var(--text-muted)]">
                 {humanSize(quota.used_bytes)} of {humanSize(quota.cap_bytes)} used
                 {quotaPct >= 0.95
-                  ? " — uploads may be refused. Free up space in Trash."
-                  : " — consider clearing space soon."}
+                  ? ". New files may not fit. Empty the Trash to make room."
+                  : ". Time to clear something out."}
               </span>
             </div>
           )}
@@ -1781,7 +1756,7 @@ function ContentGrid({
           <ChevronRight
             className={cn("h-3 w-3 shrink-0 text-[var(--text-muted)] transition-transform", systemOpen && "rotate-90")}
           />
-          <span className="text-xs font-medium text-[var(--text-muted)]">System</span>
+          <span className="text-xs font-medium text-[var(--text-muted)]">Promptly's own</span>
           <span className="text-xs tabular-nums text-[var(--text-muted)]">{systemFolders.length}</span>
           {layout === "grid" && <span className="flex-1 border-t border-[var(--border)]" />}
         </button>
@@ -2016,7 +1991,7 @@ function SortControl({
         aria-haspopup="menu"
         aria-expanded={open}
         title="Sort"
-        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs text-[var(--text-muted)] transition hover:text-[var(--text)]"
+        className="ui-btn" data-size="sm"
       >
         <ArrowDownUp className="h-3.5 w-3.5" />
         <span className="hidden sm:inline">{SORT_LABELS[sort.key]}</span>
@@ -2043,7 +2018,7 @@ function SortControl({
                 }
                 className={cn(
                   "ui-menu-row justify-between",
-                  active && "text-[var(--accent-text)]"
+                  active && "text-[var(--text)]"
                 )}
               >
                 <span>{SORT_LABELS[key]}</span>
@@ -2073,7 +2048,7 @@ function GridSizeSlider({
 }) {
   return (
     <label
-      className="hidden items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 sm:inline-flex"
+      className="hidden items-center gap-1.5 px-2 sm:inline-flex"
       title="Icon size"
     >
       <LayoutGrid className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />

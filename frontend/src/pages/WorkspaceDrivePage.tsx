@@ -123,7 +123,7 @@ export function WorkspaceDrivesIndexPage() {
               to={`/files/workspaces/${w.id}`}
               className="flex items-center gap-3 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-3 hover:bg-[var(--hover)]"
             >
-              <span className="grid h-9 w-9 place-items-center rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]">
+              <span className="grid h-9 w-9 place-items-center rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text-muted)]">
                 <LayoutGrid className="h-4 w-4" />
               </span>
               <span className="truncate text-sm font-medium">{w.title || "Untitled workspace"}</span>

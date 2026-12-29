@@ -48,7 +48,7 @@ export function ForgotPasswordPage() {
         </form>
       )}
       <p className="mt-4 text-center text-xs">
-        <Link to="/login" className="text-[var(--accent-text)] underline-offset-2 hover:underline">
+        <Link to="/login" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2 underline-offset-2">
           Back to sign in
         </Link>
       </p>

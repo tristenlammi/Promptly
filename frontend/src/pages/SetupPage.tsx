@@ -482,7 +482,7 @@ function AccountStep({
     <>
       <div className="mb-4 flex items-start gap-2.5 rounded-card border border-[var(--highlight)] bg-[var(--highlight-soft)] px-3 py-2.5 text-xs text-[var(--text)]">
         <ShieldCheck
-          className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]"
+          className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text)]"
           aria-hidden
         />
         <div className="leading-relaxed">
@@ -1194,7 +1194,7 @@ function EmailStep({ onDone }: { onDone: () => void }) {
   return (
     <div className="space-y-3">
       <div className="flex items-start gap-2.5 rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--text-muted)]">
-        <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" aria-hidden />
+        <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
         <div className="leading-relaxed">
           Connect an email account so Promptly can send things like sign-in
           codes, <span className="text-[var(--text)]">notifications</span>,{" "}
@@ -1228,7 +1228,7 @@ function EmailStep({ onDone }: { onDone: () => void }) {
             href="https://myaccount.google.com/apppasswords"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[var(--accent-text)] underline"
+            className="font-medium underline decoration-[var(--border-strong)] underline-offset-2"
           >
             App Password
           </a>{" "}
@@ -1414,7 +1414,7 @@ function MfaStep({ email, onFinish }: { email: string; onFinish: () => void }) {
   return (
     <div className="space-y-4">
       <div className="flex items-start gap-3 rounded-card border border-[var(--border)] bg-[var(--bg)] p-4">
-        <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent-text)]" />
+        <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--text-muted)]" />
         <div>
           <p className="text-sm font-medium">Two-step verification</p>
           <p className="mt-1 text-xs text-[var(--text-muted)]">

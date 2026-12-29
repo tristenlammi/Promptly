@@ -112,9 +112,9 @@ export function UploadProgressPanel() {
         )}
       >
         {active.length > 0 ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-text)]" />
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--text-muted)]" />
         ) : (
-          <Upload className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+          <Upload className="h-3.5 w-3.5 text-[var(--text-muted)]" />
         )}
         {active.length > 0
           ? `Uploading ${active.length}, ${Math.round(aggregate * 100)}%`
@@ -161,7 +161,7 @@ export function UploadProgressPanel() {
         )}
         aria-expanded={!collapsed}
       >
-        <div className="relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]">
+        <div className="relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text-muted)]">
           {active.length > 0 ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
@@ -278,7 +278,7 @@ export function UploadProgressPanel() {
                 <button
                   type="button"
                   onClick={retryAllFailed}
-                  className="text-xs font-medium text-[var(--accent-text)] hover:underline"
+                  className="text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2"
                 >
                   Retry all failed
                 </button>
@@ -377,7 +377,7 @@ function UploadRow({
                 onClick={onRetry}
                 title="Retry"
                 aria-label="Retry upload"
-                className="inline-flex h-6 items-center justify-center rounded px-1.5 text-xs font-medium text-[var(--accent-text)] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                className="inline-flex h-6 items-center justify-center rounded px-1.5 text-xs font-medium text-[var(--text)] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
               >
                 Retry
               </button>

@@ -212,7 +212,7 @@ export function VersionHistoryPanel({
                             : ""}
                         </span>
                       </span>
-                      {v.keep_forever && <BookmarkCheck aria-label="Kept forever" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />}
+                      {v.keep_forever && <BookmarkCheck aria-label="Kept forever" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />}
                     </button>
                     {open && (
                       <div className="space-y-2 px-3 pb-3">

@@ -335,7 +335,7 @@ export function useTrashFile() {
       filesApi.trashFile(args.id),
     onSuccess: (_data, vars) => {
       invalidate(vars.scope);
-      undoToast("Moved to trash", async () => {
+      undoToast("Moved to Trash", async () => {
         await filesApi.restoreFile(vars.id);
         invalidate(vars.scope);
       });
@@ -361,7 +361,7 @@ export function useTrashFolder() {
       invalidate(vars.scope);
       // The rail's folder tree keeps its own list.
       useFilesShellStore.getState().bumpTree();
-      undoToast("Folder moved to trash", async () => {
+      undoToast("Folder moved to Trash", async () => {
         await filesApi.restoreFolder(vars.id);
         invalidate(vars.scope);
         useFilesShellStore.getState().bumpTree();

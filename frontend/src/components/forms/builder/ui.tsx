@@ -178,7 +178,7 @@ export function MenuItem({
       )}
     >
       {checked !== undefined && (
-        <span aria-hidden="true" className="w-4 text-[var(--accent-text)]">
+        <span aria-hidden="true" className="w-4 text-[var(--text)]">
           {checked ? "✓" : ""}
         </span>
       )}

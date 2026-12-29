@@ -112,7 +112,7 @@ export function TripAlbumStrip({ item }: { item: ItemHandle<Trip> }) {
         ) : (
           <Card className="text-sm text-[var(--text-muted)]">
             No photos from these dates yet — the album fills itself as your photos arrive.{" "}
-            <button type="button" onClick={() => navigate(album.href)} className="font-medium text-[var(--accent-text)] underline">
+            <button type="button" onClick={() => navigate(album.href)} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
               Open album
             </button>
           </Card>

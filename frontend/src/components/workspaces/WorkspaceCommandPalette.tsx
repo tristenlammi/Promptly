@@ -90,7 +90,7 @@ export function AskAnswer({
                   className={cn(
                     "mx-0.5 inline-flex -translate-y-[1px] items-center rounded-full border border-[var(--border)] px-1.5 text-xs font-medium no-underline",
                     c?.item_id
-                      ? "text-[var(--accent-text)] hover:bg-[var(--hover)]"
+                      ? "text-[var(--text)] hover:bg-[var(--hover)]"
                       : "cursor-default text-[var(--text-muted)]"
                   )}
                 >
@@ -454,7 +454,7 @@ export function WorkspaceCommandPalette({
                     cursor === 0 ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)]" : "hover:bg-[var(--hover)]"
                   )}
                 >
-                  <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+                  <Sparkles className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
                   <span className="flex-1 truncate text-[var(--text)]">
                     Ask this workspace:{" "}
                     <span className="text-[var(--text-muted)]">“{query.trim()}”</span>

@@ -237,7 +237,7 @@ function FormTile({ form, scope }: { form: FormCard; scope: "mine" | "shared" })
       await filesApi.trashFile(form.file_id);
       qc.invalidateQueries({ queryKey: ["forms-home"] });
       invalidateFileQueries(qc);
-      toast.info(`“${form.title}” moved to the trash`, {
+      toast.info(`“${form.title}” moved to the Trash`, {
         action: {
           label: "Undo",
           onClick: () =>
@@ -286,7 +286,7 @@ function FormTile({ form, scope }: { form: FormCard; scope: "mine" | "shared" })
               </MenuItem>
               {scope === "mine" && (
                 <MenuItem danger onClick={() => { close(); void trash(); }}>
-                  <Trash2 className="h-4 w-4" /> Move to trash
+                  <Trash2 className="h-4 w-4" /> Move to Trash
                 </MenuItem>
               )}
             </>

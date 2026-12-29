@@ -247,7 +247,7 @@ export function ItemCommentsPanel({
 
         {canEdit && quote && (
           <div className="mt-2 flex items-start gap-2 rounded-md border-l-2 border-[var(--border-strong)] bg-[color-mix(in_srgb,var(--text)_4%,transparent)] px-2.5 py-1.5">
-            <Quote className="mt-0.5 h-3 w-3 shrink-0 text-[var(--accent-text)]" />
+            <Quote className="mt-0.5 h-3 w-3 shrink-0 text-[var(--text-muted)]" />
             <span className="min-w-0 flex-1 text-xs italic text-[var(--text-muted)] line-clamp-2">
               {quote}
             </span>
@@ -383,7 +383,7 @@ function CommentRow({
             <div className="flex gap-2 text-xs">
               <button
                 type="button"
-                className="font-medium text-[var(--accent-text)]"
+                className="font-medium text-[var(--text)]"
                 onClick={() => {
                   if (text.trim() && text.trim() !== c.body) onEdit?.(text.trim());
                   setEditing(false);

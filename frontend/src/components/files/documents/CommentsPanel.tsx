@@ -40,7 +40,7 @@ function Body({ text }: { text: string }) {
     <p className="whitespace-pre-wrap break-words text-sm text-[var(--text)]">
       {parts.map((p, i) =>
         p.startsWith("@") ? (
-          <span key={i} className="rounded bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-0.5 font-medium text-[var(--accent-text)]">
+          <span key={i} className="rounded bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-0.5 font-medium text-[var(--text)]">
             {p}
           </span>
         ) : (

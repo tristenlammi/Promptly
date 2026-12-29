@@ -2303,7 +2303,7 @@ function SortableTab({
           className={cn(
             "transition",
             contextOn
-              ? "text-[var(--accent-text)]"
+              ? "text-[var(--text)]"
               : "text-[var(--text-muted)] opacity-0 group-hover:opacity-100"
           )}
           aria-label={

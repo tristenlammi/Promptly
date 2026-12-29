@@ -103,7 +103,7 @@ export function DriveSelectionBar({
   if (onRestore) actions.push({ key: "restore", label: "Restore", short: "Restore", icon: <RotateCcw className={icon} />, onClick: onRestore });
   if (onMove) actions.push({ key: "move", label: "Move", short: "Move", icon: <FolderInput className={icon} />, onClick: onMove });
   if (onDownload) actions.push({ key: "download", label: "Download", short: "Download", icon: <Download className={icon} />, onClick: onDownload });
-  if (onTrash) actions.push({ key: "trash", label: "Move to trash", short: "Trash", icon: <Trash2 className={icon} />, onClick: onTrash, danger: true });
+  if (onTrash) actions.push({ key: "trash", label: "Move to Trash", short: "Trash", icon: <Trash2 className={icon} />, onClick: onTrash, danger: true });
   if (onDeleteForever) actions.push({ key: "delete", label: "Delete forever", short: "Delete", icon: <Trash2 className={icon} />, onClick: onDeleteForever, danger: true });
   if (onStar) actions.push({ key: "star", label: "Star", short: "Star", icon: <Star className={icon} />, onClick: onStar });
   if (onUnstar) actions.push({ key: "unstar", label: "Unstar", short: "Unstar", icon: <StarOff className={icon} />, onClick: onUnstar });
@@ -132,7 +132,7 @@ export function DriveSelectionBar({
         role="toolbar"
         aria-label="Selected items"
         className={cn(
-          "pointer-events-auto flex max-w-full items-center gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-xl",
+          "pointer-events-auto flex max-w-full items-center gap-1 rounded-2xl bg-[var(--over)] p-1.5 shadow-[var(--shadow-lg)]",
           "transition duration-200 ease-out",
           settled ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0",
           isPhone && "w-full"
@@ -157,7 +157,7 @@ export function DriveSelectionBar({
             type="button"
             disabled={busy}
             onClick={onSelectAll}
-            className="rounded-lg px-2 py-2 text-xs font-medium text-[var(--accent-text)] transition hover:bg-[var(--hover)] disabled:opacity-50"
+            className="rounded-lg px-2 py-2 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-50"
           >
             Select all
           </button>

@@ -35,7 +35,7 @@ export function NewAutomationChooser({
           onClick={() => onChoose("simple")}
           className="flex flex-col gap-2 rounded-card border border-[var(--border)] bg-[var(--surface)] p-4 text-left transition hover:border-[var(--highlight)] hover:bg-[var(--surface-hover)]"
         >
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[var(--surface-2)] text-[var(--accent-text)]">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[var(--surface-2)] text-[var(--text)]">
             <Sparkles className="h-4 w-4" />
           </span>
           <span className="text-sm font-semibold text-[var(--text)]">Simple</span>
@@ -55,7 +55,7 @@ export function NewAutomationChooser({
           onClick={() => onChoose("advanced")}
           className="flex flex-col gap-2 rounded-card border border-[var(--border)] bg-[var(--surface)] p-4 text-left transition hover:border-[var(--highlight)] hover:bg-[var(--surface-hover)]"
         >
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[var(--surface-2)] text-[var(--accent-text)]">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[var(--surface-2)] text-[var(--text)]">
             <Workflow className="h-4 w-4" />
           </span>
           <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">

@@ -185,7 +185,7 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
             {weekLabel}, {filled}/{wanted} planned
           </p>
         ) : (
-          <button type="button" onClick={() => setStart(startOfWeek(today, prefs.week_start))} className="text-xs font-medium text-[var(--accent-text)] hover:underline">
+          <button type="button" onClick={() => setStart(startOfWeek(today, prefs.week_start))} className="text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             {weekLabel}, back to this week
           </button>
         )}

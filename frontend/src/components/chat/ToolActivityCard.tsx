@@ -766,14 +766,14 @@ function AgentRow({ agent }: { agent: AgentProgress }) {
   return (
     <div className="rounded-md border border-[var(--border)] border-l-2 border-l-[var(--border-strong)] bg-[var(--bg)] px-3 py-2">
       <div className="flex items-center gap-2">
-        <span className="shrink-0 text-xs font-medium text-[var(--accent-text)]">
+        <span className="shrink-0 text-xs font-medium text-[var(--text)]">
           {agent.label}
         </span>
         <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--text)]">
           {agent.task}
         </span>
         {running ? (
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-text)]" />
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--text-muted)]" />
         ) : failed ? (
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--warning)]" />
         ) : (
@@ -808,7 +808,7 @@ function AgentFanout({ agents }: { agents: AgentProgress[] }) {
   return (
     <div className="mt-2 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
       <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2.5">
-        <span className="shrink-0 rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2 py-0.5 font-mono text-xs text-[var(--accent-text)]">
+        <span className="shrink-0 rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2 py-0.5 font-mono text-xs text-[var(--text-muted)]">
           run_agents
         </span>
         <span className="text-[13px] text-[var(--text-muted)]">
@@ -916,7 +916,7 @@ export function ToolActivityCard({
       <>
       <div className="mt-2 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
         <div className="flex items-center gap-2 px-3 py-2 text-[13px] text-[var(--text-muted)]">
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-text)]" />
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--text-muted)]" />
           <span className="truncate">
             {info ? (
               <>
@@ -1134,7 +1134,7 @@ function ItemPillRow({
             title={`Open "${item.title}"`}
             className={cn(
               "inline-flex max-w-[16rem] items-center gap-1.5 rounded-full border px-2.5 py-1",
-              "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[12px] font-medium text-[var(--accent-text)]",
+              "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[12px] font-medium text-[var(--text)]",
               "transition hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)]",
             )}
           >

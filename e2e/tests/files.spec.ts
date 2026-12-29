@@ -183,9 +183,9 @@ test.describe("files", () => {
     await page.goBack();
 
     // A kind chip narrows it.
-    await page.getByRole("radio", { name: "PDFs" }).click();
+    await page.getByRole("button", { name: "PDFs" }).click();
     await expect(page.getByText("No results")).toBeVisible();
-    await page.getByRole("radio", { name: "All" }).click();
+    await page.getByRole("button", { name: "All", exact: true }).click();
     await expect(results.getByText(`outside-${stamp}`, { exact: true })).toBeVisible();
 
     // From inside the folder, the box searches that folder.

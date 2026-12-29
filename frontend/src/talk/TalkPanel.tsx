@@ -646,20 +646,20 @@ function Cards({ cards }: { cards: TalkCard[] }) {
             className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--text)]"
           >
             {m.photos ? (
-              <ImageIcon className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+              <ImageIcon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
             ) : (
-              <Wrench className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+              <Wrench className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
             )}
             <span className="min-w-0 flex-1 truncate">{text}</span>
             {m.url && m.url.startsWith("/") ? (
-              <a href={m.url} className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)] hover:underline">
+              <a href={m.url} className="inline-flex items-center gap-1 text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2">
                 Open <ExternalLink className="h-3 w-3" />
               </a>
             ) : c.messageId ? (
               <button
                 type="button"
                 onClick={() => showInChat(c.messageId)}
-                className="text-xs font-medium text-[var(--accent-text)] hover:underline"
+                className="text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2"
               >
                 Show in chat
               </button>
@@ -727,7 +727,7 @@ function BarButton({
       className={cn(
         "inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition disabled:opacity-50",
         pressed
-          ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+          ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
           : "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]"
       )}
     >
@@ -931,7 +931,7 @@ function VoiceSheet({ onClose }: { onClose: () => void }) {
                     className={cn(
                       "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition",
                       voice === v.id
-                        ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                        ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                         : "border-[var(--border)] text-[var(--text)] hover:border-[var(--highlight)]"
                     )}
                   >

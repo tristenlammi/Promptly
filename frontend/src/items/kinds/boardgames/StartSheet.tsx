@@ -216,7 +216,7 @@ export function StartSheet({
           <span className="block truncate text-sm font-semibold text-[var(--text)]">{game.name}</span>
           <span className="block truncate text-xs text-[var(--text-muted)]">{gameMeta(game)}</span>
         </span>
-        <span className="text-xs font-medium text-[var(--accent-text)]">Change</span>
+        <span className="text-xs font-medium text-[var(--text)]">Change</span>
       </button>
 
       <Field label="Who's playing? Tap in seat order">

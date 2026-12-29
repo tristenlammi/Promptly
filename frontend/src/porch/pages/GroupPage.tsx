@@ -360,7 +360,7 @@ function Pinned({ g }: { g: PorchGroup }) {
                   </span>
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1 text-xs font-medium text-[var(--accent-text)]">
+                  <span className="flex items-center gap-1 text-xs font-medium text-[var(--text)]">
                     <PinIcon className="h-3 w-3" aria-hidden /> Pinned
                   </span>
                   <span className="block truncate text-sm font-medium text-[var(--text)]">{words}</span>

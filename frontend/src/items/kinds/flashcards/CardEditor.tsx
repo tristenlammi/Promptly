@@ -325,7 +325,7 @@ export function CardForm({
         </Field>
       ) : (
         !ro && (
-          <button type="button" className="-mt-1 self-start text-sm font-medium text-[var(--accent-text)]" onClick={() => setShowNote(true)}>
+          <button type="button" className="-mt-1 self-start text-sm font-medium text-[var(--text)]" onClick={() => setShowNote(true)}>
             + Add a note
           </button>
         )

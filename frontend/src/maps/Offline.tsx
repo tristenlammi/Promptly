@@ -323,7 +323,7 @@ export function OfflinePanel({ view, moves, onClose, onSquares, onShowArea }: {
           <div className="flex items-center justify-between px-4 pb-1">
             <h2 className="text-xs font-medium text-[var(--text-muted)]">Your areas{data.areas.length ? `, ${data.areas.length} of ${data.max_areas}` : ""}</h2>
             {android && (
-              <button type="button" onClick={() => void openOnPhone().catch((e) => toast.error(apiErrorMessage(e, "Couldn't open the Promptly app.")))} className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)]">
+              <button type="button" onClick={() => void openOnPhone().catch((e) => toast.error(apiErrorMessage(e, "Couldn't open the Promptly app.")))} className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text)]">
                 <Smartphone className="h-3.5 w-3.5" />Open on this phone
               </button>
             )}
@@ -357,7 +357,7 @@ export function OfflinePanel({ view, moves, onClose, onSquares, onShowArea }: {
             </ul>
           )}
           {focused && (
-            <button type="button" onClick={() => setFocus(null)} className="mx-4 mt-1 text-xs font-medium text-[var(--accent-text)]">
+            <button type="button" onClick={() => setFocus(null)} className="mx-4 mt-1 text-xs font-medium text-[var(--text)]">
               Back to this view&apos;s squares
             </button>
           )}

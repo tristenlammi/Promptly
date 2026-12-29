@@ -47,7 +47,7 @@ export function RunModal({
               <button
                 type="button"
                 onClick={onOpenRuns}
-                className="text-xs font-medium text-[var(--accent-text)] hover:underline"
+                className="text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2"
               >
                 Open in Runs →
               </button>

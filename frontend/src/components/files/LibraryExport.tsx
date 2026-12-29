@@ -98,7 +98,7 @@ export function LibraryExport() {
                 <a
                   href={p.url}
                   download={p.name}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--accent-text)] hover:bg-[var(--hover)]"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--text)] hover:bg-[var(--hover)]"
                 >
                   <Download className="h-3.5 w-3.5" /> Download
                 </a>

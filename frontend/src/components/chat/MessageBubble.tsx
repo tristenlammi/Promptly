@@ -1203,7 +1203,7 @@ function MessageBubbleImpl({
                 onClick={() => void onContinue()}
                 className={cn(
                   "inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-medium transition",
-                  "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)] hover:bg-[color-mix(in_srgb,var(--text)_13%,transparent)]"
+                  "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--text)] hover:bg-[color-mix(in_srgb,var(--text)_13%,transparent)]"
                 )}
               >
                 <ArrowDownToLine className="h-3.5 w-3.5" />
@@ -1301,7 +1301,7 @@ function MessageBubbleImpl({
                 onClick={handleReadAloud}
                 className={cn(
                   "inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs",
-                  "text-[var(--accent-text)] transition",
+                  "text-[var(--text)] transition",
                   "hover:bg-black/[0.04]",
                   "dark:hover:bg-white/[0.06]"
                 )}
@@ -1863,7 +1863,7 @@ function SourcesFooter({
                 <div className="min-w-0 flex-1">
                   <Link
                     to={s.url}
-                    className="inline-flex max-w-full items-center gap-1 font-medium text-[var(--accent-text)] hover:underline"
+                    className="inline-flex max-w-full items-center gap-1 font-medium underline decoration-[var(--border-strong)] underline-offset-2"
                   >
                     <FileText className="h-3 w-3 shrink-0" />
                     <span className="truncate">{s.title || "Untitled"}</span>
@@ -1896,7 +1896,7 @@ function SourcesFooter({
                   href={s.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-medium text-[var(--accent-text)] hover:underline"
+                  className="font-medium underline decoration-[var(--border-strong)] underline-offset-2"
                 >
                   {s.title || host}
                 </a>

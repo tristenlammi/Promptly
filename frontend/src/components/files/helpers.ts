@@ -38,6 +38,7 @@ export function kindLabel(file: FileItem): string {
   if (file.source_kind === "sheet") return "Sheet";
   if (file.source_kind === "whiteboard") return "Whiteboard";
   if (file.source_kind === "form") return "Form";
+  if (file.source_kind === "item") return "App";
   if (mime.startsWith("image/")) return "Image";
   if (mime === "application/pdf" || ext === "pdf") return "PDF";
   if (mime.startsWith("video/")) return "Video";

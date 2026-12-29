@@ -55,7 +55,7 @@ export function ChatConnectorsSection({ conversationId }: { conversationId: stri
           <span
             className={cn(
               "inline-flex h-4 w-4 shrink-0 items-center justify-center",
-              c.on ? "text-[var(--accent-text)]" : "text-transparent"
+              c.on ? "text-[var(--text)]" : "text-transparent"
             )}
             aria-hidden
           >

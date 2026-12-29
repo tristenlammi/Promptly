@@ -308,7 +308,7 @@ function QuickAction({ title, onClick, children }: { title: string; onClick: (e:
       title={title}
       aria-label={title}
       onClick={onClick}
-      className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-white/15 text-white backdrop-blur-sm transition hover:bg-white/30"
+      className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-white/15 text-white transition hover:bg-white/30"
     >
       {children}
     </button>
@@ -327,7 +327,7 @@ function MenuButton({ onOpen, className }: { onOpen: (x: number, y: number) => v
       aria-label="More actions"
       title="More"
       className={cn(
-        "rounded-md p-1.5 text-[var(--text-muted)] transition hover:bg-black/[0.04] hover:text-[var(--text)] dark:hover:bg-white/[0.06]",
+        "rounded-md p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]",
         className
       )}
     >
@@ -490,7 +490,7 @@ export const DriveItemRow = memo(function DriveItemRow({
         {...rowHandlers}
         className={cn(
           "group relative flex h-full flex-col rounded-card border bg-[var(--surface)] p-3 transition",
-          "hover:border-[var(--highlight)] hover:shadow-sm",
+          "hover:bg-[var(--hover)]",
           selected ? "border-[var(--highlight)] ring-1 ring-inset ring-[var(--highlight)]" : "border-[var(--border)]",
           draggable && "cursor-grab",
           over && "border-[var(--highlight)] bg-[var(--highlight-soft)] ring-1 ring-inset ring-[var(--highlight)]"
@@ -573,7 +573,7 @@ export const DriveItemRow = memo(function DriveItemRow({
         </button>
         <div className="mt-1.5 flex min-h-[18px] items-center justify-center gap-1">
           {starred && <StarMark />}
-          {systemKind && <Badge>system</Badge>}
+          {systemKind && <Badge>Promptly</Badge>}
           {isFolder && c.currentFolderId && c.currentFolderId === entry.folder.id && <Badge>current</Badge>}
           {pill}
         </div>
@@ -624,7 +624,7 @@ export const DriveItemRow = memo(function DriveItemRow({
             <span className={cn("flex min-w-0 items-center gap-1.5 text-sm", isFolder && "font-medium")}>
               <span className="truncate">{nameNode}</span>
               {starred && <StarMark small={!isFolder} />}
-              {systemKind && <Badge>system</Badge>}
+              {systemKind && <Badge>Promptly</Badge>}
               {isFolder && c.currentFolderId && c.currentFolderId === entry.folder.id && <Badge>current</Badge>}
             </span>
             {extra && <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)]">{extra}</span>}

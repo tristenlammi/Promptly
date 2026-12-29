@@ -563,7 +563,7 @@ function PinDetails({ pin }: { pin: WorkspaceDriveFile }) {
       <span>added {formatRelativeTime(pin.pinned_at)}</span>
       <IndexBadge status={pin.indexing_status} error={pin.indexing_error} isImage={pin.mime_type.startsWith("image/")} />
       {contextOn ? (
-        <span className="inline-flex items-center gap-0.5 text-[var(--accent-text)]" title="This workspace's chats can draw on it">
+        <span className="inline-flex items-center gap-0.5 text-[var(--text)]" title="This workspace's chats can draw on it">
           <Zap className="h-3 w-3 fill-current" /> in context
         </span>
       ) : (
@@ -588,7 +588,7 @@ function IndexBadge({ status, error, isImage }: { status: string; error: string 
     );
   }
   if (status === "ready") {
-    return <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-xs text-[var(--accent-text)]">searchable</span>;
+    return <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-xs text-[var(--text)]">searchable</span>;
   }
   if (status === "failed") {
     return (
@@ -708,7 +708,7 @@ function MoveDialog({
             style={{ paddingLeft: 8 + depthOf(f) * 16 }}
             className="flex w-full items-center gap-2 rounded-md py-1.5 pr-2 text-left text-sm text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-50"
           >
-            <Folder className="h-4 w-4 text-[var(--accent-text)]" />
+            <Folder className="h-4 w-4 text-[var(--text-muted)]" />
             {f.name}
           </button>
         ))}

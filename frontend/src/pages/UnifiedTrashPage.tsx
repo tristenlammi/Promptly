@@ -205,14 +205,14 @@ export function UnifiedTrashPage() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search the trash…"
-                aria-label="Search the trash"
+                aria-label="Search the Trash"
                 className="flex-1 bg-transparent text-sm placeholder:text-[var(--text-muted)] focus:outline-none"
               />
             </div>
           )}
 
           {isLoading && <SkeletonRows count={3} label="Loading" />}
-          {isError && <div className="text-sm text-[var(--danger)]">Couldn't load the trash.</div>}
+          {isError && <div className="text-sm text-[var(--danger)]">Couldn't load the Trash.</div>}
 
           {!isLoading && !isError && items.length === 0 && (
             <EmptyState
@@ -226,7 +226,7 @@ export function UnifiedTrashPage() {
             <EmptyState
               icon={<Search className="h-5 w-5" />}
               title="No matches"
-              description={`Nothing in the trash matches “${query.trim()}”.`}
+              description={`Nothing in the Trash matches “${query.trim()}”.`}
             />
           )}
 
@@ -239,7 +239,7 @@ export function UnifiedTrashPage() {
                   {g.label}
                   <span className="font-normal normal-case tracking-normal">{g.items.length}</span>
                   {g.key === "drive" && (
-                    <Link to="/files/trash" className="ml-auto font-normal normal-case tracking-normal text-[var(--accent-text)] hover:underline">
+                    <Link to="/files/trash" className="ml-auto font-normal normal-case tracking-normal font-medium underline decoration-[var(--border-strong)] underline-offset-2">
                       Open in Files
                     </Link>
                   )}
@@ -279,7 +279,7 @@ function TrashRow({
   const left = daysLeft(it.expires_at);
   return (
     <li className={cn("flex items-center gap-3 px-3 py-2.5 transition", busy ? "opacity-60" : "hover:bg-[var(--hover)]")}>
-      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]">
+      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text-muted)]">
         <Icon className="h-3.5 w-3.5" />
       </span>
       <span className="min-w-0 flex-1">

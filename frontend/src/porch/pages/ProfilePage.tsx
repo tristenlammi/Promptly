@@ -169,7 +169,7 @@ export function ProfilePage({ userId }: { userId: string }) {
         </div>
         {p.bio && <p className="whitespace-pre-wrap text-sm text-[var(--text)]">{p.bio}</p>}
         {rel && (
-          <Link to={`/people/u/${p.user.id}`} className="w-fit text-sm font-medium text-[var(--accent-text)] hover:underline">
+          <Link to={`/people/u/${p.user.id}`} className="w-fit text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             {rel}
           </Link>
         )}
@@ -334,7 +334,7 @@ function EditProfileSheet({ open, onClose, profile, welcomedName }: { open: bool
       <div className="flex flex-col gap-4">
         <p className="text-sm text-[var(--text-muted)]">
           Your picture and name ({welcomedName}) come from your Promptly account; change them in{" "}
-          <Link to="/settings/you" className="font-medium text-[var(--accent-text)] hover:underline">
+          <Link to="/settings/you" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             Settings, You
           </Link>
           .

@@ -624,7 +624,7 @@ export function MoneyTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
           ))
         )}
         {item.canEdit && (
-          <button type="button" className="mt-1 self-start text-xs font-medium text-[var(--accent-text)]" onClick={() => ask("Look up today's exchange rates for this trip's currencies (cite the source and date) and set them.")}>
+          <button type="button" className="mt-1 self-start text-xs font-medium text-[var(--text)]" onClick={() => ask("Look up today's exchange rates for this trip's currencies (cite the source and date) and set them.")}>
             Look up today's rates
           </button>
         )}

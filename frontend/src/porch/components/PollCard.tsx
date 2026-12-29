@@ -78,7 +78,7 @@ export function PollCard({ post }: { post: PorchPost }) {
                   />
                 )}
                 <span className="relative flex min-w-0 flex-1 items-center gap-2 font-medium text-[var(--text)]">
-                  {mine && <Check className="h-4 w-4 shrink-0 text-[var(--accent-text)]" aria-hidden />}
+                  {mine && <Check className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />}
                   <span className="break-words">{o.label}</span>
                 </span>
                 {poll.show_results && (
@@ -119,7 +119,7 @@ export function PollCard({ post }: { post: PorchPost }) {
           can && <span>Vote to see the results</span>
         )}
         {poll.my_vote && can && (
-          <button type="button" disabled={busy} onClick={() => void go(null)} className="font-medium text-[var(--accent-text)] hover:underline">
+          <button type="button" disabled={busy} onClick={() => void go(null)} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             Take my vote back
           </button>
         )}

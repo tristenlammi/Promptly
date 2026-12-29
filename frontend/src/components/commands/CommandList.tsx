@@ -91,7 +91,7 @@ export function CommandList({
                   {isSideEffecting(command.action_type) && (
                     <span
                       title="Does something — runs when picked"
-                      className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-0.5 text-xs font-medium text-[var(--accent-text)]"
+                      className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-muted)]"
                     >
                       <Zap className="h-2.5 w-2.5" />
                       {command.action_type === "automation" ? "Automation" : "Tool"}

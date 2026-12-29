@@ -298,7 +298,7 @@ function ProposalCard({
         <Sparkles
           className={cn(
             "h-4 w-4 shrink-0",
-            applied ? "text-[var(--success)]" : "text-[var(--accent-text)]"
+            applied ? "text-[var(--success)]" : "text-[var(--text)]"
           )}
         />
         <span className="min-w-0 flex-1 truncate text-sm text-[var(--text)]">
@@ -411,7 +411,7 @@ function ProposalCard({
             </div>
           ) : isUpdate ? (
             <>
-              <div className="mb-2 inline-flex items-center gap-1.5 rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2 py-1 text-xs font-medium text-[var(--accent-text)]">
+              <div className="mb-2 inline-flex items-center gap-1.5 rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2 py-1 text-xs font-medium text-[var(--text-muted)]">
                 <SquareKanban className="h-3.5 w-3.5" />
                 {changeSummary ?? "update cards"}
               </div>
@@ -485,7 +485,7 @@ function FileChangeList({ steps }: { steps: FileChangeStep[] }) {
         if (s.op === "create_folder") {
           return (
             <li key={i} className="flex items-center gap-2 text-[var(--text)]">
-              <FolderPlus className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+              <FolderPlus className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
               <span className="min-w-0 truncate">
                 New folder <span className="font-medium">{s.path}</span>
                 {s.exists && <span className="text-[var(--text-muted)]"> (already there)</span>}
@@ -513,7 +513,7 @@ function FileChangeList({ steps }: { steps: FileChangeStep[] }) {
             <ArrowRight className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
             <span className="min-w-0 truncate">
               {where(s.to)}
-              {s.to_new && <span className="text-xs text-[var(--accent-text)]"> (new)</span>}
+              {s.to_new && <span className="text-xs text-[var(--text)]"> (new)</span>}
             </span>
           </li>
         );

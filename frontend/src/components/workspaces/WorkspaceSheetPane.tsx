@@ -913,7 +913,7 @@ function SheetHistory({
                   <button
                     type="button"
                     onClick={() => onRestore(v)}
-                    className="shrink-0 text-xs font-medium text-[var(--accent-text)]"
+                    className="shrink-0 text-xs font-medium text-[var(--text)]"
                   >
                     Restore
                   </button>

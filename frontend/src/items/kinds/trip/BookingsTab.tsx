@@ -54,8 +54,8 @@ function FlightFace({ b }: { b: Booking }) {
         <p className="text-2xl font-semibold tracking-tight tabular-nums text-[var(--text)]">{b.to_code || "—"}</p>
         <p className="text-sm font-semibold tabular-nums text-[var(--text)]">
           {fmtHM(timeOf(b.end))} <span className="text-xs font-medium text-[var(--text-muted)]">{zoneAbbr(b.end, b.end_tz)}</span>
-          {plus > 0 && <sup className="ml-0.5 text-xs font-bold text-[var(--accent-text)]">+{plus}</sup>}
-          {plus < 0 && <sup className="ml-0.5 text-xs font-bold text-[var(--accent-text)]">{plus}</sup>}
+          {plus > 0 && <sup className="ml-0.5 text-xs font-bold text-[var(--text)]">+{plus}</sup>}
+          {plus < 0 && <sup className="ml-0.5 text-xs font-bold text-[var(--text)]">{plus}</sup>}
         </p>
         <p className="truncate text-xs text-[var(--text-muted)]">{b.to_place || zoneCity(b.end_tz)}</p>
       </div>
@@ -148,7 +148,7 @@ function BookingDetail({ trip, b, canEdit, onEdit, ask }: { trip: Trip; b: Booki
         <Card className="flex items-center justify-between gap-3">
           <p className="min-w-0 text-sm text-[var(--text)]">{b.address}</p>
           {maps && (
-            <a href={maps} target="_blank" rel="noreferrer" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[var(--accent-text)] hover:bg-[var(--hover)]">
+            <a href={maps} target="_blank" rel="noreferrer" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)]">
               <ExternalLink className="h-4 w-4" /> Map
             </a>
           )}

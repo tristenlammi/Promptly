@@ -8,10 +8,8 @@ import { FilePreviewModal } from "@/components/files/FilePreviewModal";
 import { DriveEmptyState, DriveSimpleList } from "@/components/files/DriveSimpleList";
 import { DriveSelectionBar } from "@/components/files/DriveSelectionBar";
 import { DriveListSkeleton } from "@/components/files/DriveListSkeleton";
-import { DriveSubNav } from "@/components/files/DriveSubNav";
-import { FilesTopNavSearch } from "@/components/files/FilesTopNavSearch";
+import { FilesHead } from "@/components/files/FilesHead";
 import { ShareGrantsModal } from "@/components/files/ShareGrantsModal";
-import { TopNav } from "@/components/layout/TopNav";
 import {
   useBulkStar,
   useBulkTrash,
@@ -97,11 +95,7 @@ export function StarredFilesPage() {
 
   return (
     <>
-      <TopNav
-        title="Starred"
-        actions={<FilesTopNavSearch />}
-      />
-      <DriveSubNav />
+      <FilesHead title="Starred" />
 
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="w-full px-6 py-6">
@@ -133,7 +127,7 @@ export function StarredFilesPage() {
               const n = sel.count;
               void runBulk(async () => {
                 await bulkTrash.mutateAsync(ids);
-                undoToast(`Moved ${n} item${n === 1 ? "" : "s"} to trash`, async () => {
+                undoToast(`Moved ${n} item${n === 1 ? "" : "s"} to Trash`, async () => {
                   await filesApi.bulkRestore(ids);
                   void invalidateFileQueries(qc);
                 });

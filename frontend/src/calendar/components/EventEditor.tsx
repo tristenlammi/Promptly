@@ -620,7 +620,7 @@ function PoolPicker({ pool, selected, onChange }: { pool: { people: CalUser[]; n
           <button
             type="button"
             onClick={() => onChange(all ? [] : [...pool.people])}
-            className="self-start rounded-lg px-2 py-1 text-xs font-semibold text-[var(--accent-text)] hover:bg-[var(--hover)]"
+            className="self-start rounded-lg px-2 py-1 text-xs font-semibold text-[var(--text)] hover:bg-[var(--hover)]"
           >
             {all ? "Untick everyone" : "Tick everyone"}
           </button>

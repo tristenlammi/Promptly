@@ -278,7 +278,7 @@ export function SheetAiPanel({
       }}
       className={cn(
         "rounded-md px-2 py-1 text-xs",
-        mode === m ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] font-medium text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"
+        mode === m ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"
       )}
     >
       {label}
@@ -294,7 +294,7 @@ export function SheetAiPanel({
       className="absolute right-2 top-2 z-30 flex max-h-[calc(100%-1rem)] w-[min(24rem,calc(100%-1rem))] flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl"
     >
       <div className="flex items-center gap-1.5 border-b border-[var(--border)] px-3 py-2">
-        <Sparkles className="h-4 w-4 text-[var(--accent-text)]" />
+        <Sparkles className="h-4 w-4 text-[var(--text-muted)]" />
         <span className="text-sm font-medium">Sheet AI</span>
         <button type="button" onClick={onClose} aria-label="Close Sheet AI" className="ml-auto rounded p-1 text-[var(--text-muted)] hover:bg-[var(--hover)]">
           <X className="h-4 w-4" />
@@ -520,7 +520,7 @@ function Preview({
             {data.table.slice(0, 30).map((row, i) => (
               <tr key={i}>
                 {row.map((v, j) => (
-                  <td key={j} className={cn(td, String(v).startsWith("=") && "font-mono text-[var(--accent-text)]")}>
+                  <td key={j} className={cn(td, String(v).startsWith("=") && "font-mono text-[var(--text)]")}>
                     {String(v)}
                   </td>
                 ))}

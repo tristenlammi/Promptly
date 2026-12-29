@@ -266,7 +266,7 @@ export const ItemCard = forwardRef<HTMLDivElement, ItemCardProps>(function ItemC
                   aria-expanded={keyOpen}
                   className={cn(
                     "mr-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-md px-2 text-sm font-medium hover:bg-[var(--hover)]",
-                    item.quiz?.suggested ? "text-amber-700 dark:text-amber-400" : "text-[var(--accent-text)]"
+                    item.quiz?.suggested ? "text-amber-700 dark:text-amber-400" : "text-[var(--text)]"
                   )}
                 >
                   <KeyRound className="h-4 w-4" aria-hidden="true" /> Answer key
@@ -406,7 +406,7 @@ function KeyLine({ item }: { item: FormItem }) {
     <span
       className={cn(
         "mt-1 inline-flex items-center gap-1 text-xs",
-        item.quiz?.suggested ? "font-medium text-amber-700 dark:text-amber-400" : set ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]"
+        item.quiz?.suggested ? "font-medium text-amber-700 dark:text-amber-400" : set ? "text-[var(--text)]" : "text-[var(--text-muted)]"
       )}
     >
       {item.quiz?.suggested ? <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> : <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -926,7 +926,7 @@ function SuggestOptions({
     <>
       <button
         type="button"
-        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md px-2 font-medium text-[var(--accent-text)] hover:bg-[var(--hover)] disabled:opacity-40"
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md px-2 font-medium text-[var(--text)] hover:bg-[var(--hover)] disabled:opacity-40"
         disabled={busy || room <= 0}
         onClick={() => void run()}
       >
@@ -1124,7 +1124,7 @@ function ChoiceEditor(p: KindEditorProps) {
       <div className="flex flex-wrap items-center gap-x-1 text-sm">
         <button
           type="button"
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md px-2 font-medium text-[var(--accent-text)] hover:bg-[var(--hover)] disabled:opacity-40"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md px-2 font-medium text-[var(--text)] hover:bg-[var(--hover)] disabled:opacity-40"
           disabled={c.options.length >= 100}
           onClick={() => addAfter(c.options.length - 1)}
         >
@@ -1148,7 +1148,7 @@ function ChoiceEditor(p: KindEditorProps) {
             <span className="text-[var(--text-muted)]">or</span>
             <button
               type="button"
-              className="min-h-[40px] rounded-md px-2 font-medium text-[var(--accent-text)] hover:bg-[var(--hover)]"
+              className="min-h-[40px] rounded-md px-2 font-medium text-[var(--text)] hover:bg-[var(--hover)]"
               onClick={() => setConfig((x: MultipleChoiceConfig) => ({ ...x, other: true }))}
             >
               add “Other”

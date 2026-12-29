@@ -248,7 +248,7 @@ function Join({
               <button
                 type="button"
                 onClick={() => setNaming(true)}
-                className="font-medium text-[var(--accent-text)] hover:underline"
+                className="font-medium underline decoration-[var(--border-strong)] underline-offset-2"
               >
                 Change
               </button>

@@ -110,7 +110,7 @@ export function MenuItem({
       style={style}
       className={cn(
         "ui-menu-row",
-        active ? "text-[var(--accent-text)]" : "text-[var(--text)]"
+        active ? "text-[var(--text)]" : "text-[var(--text)]"
       )}
     >
       {children}

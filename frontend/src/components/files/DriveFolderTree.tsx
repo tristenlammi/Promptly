@@ -233,7 +233,7 @@ export function DriveFolderTree({
         <button
           type="button"
           onClick={onNewFolder}
-          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--accent-text)]"
+          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
           title="New folder here"
         >
           <FolderPlus className="h-4 w-4 shrink-0" />

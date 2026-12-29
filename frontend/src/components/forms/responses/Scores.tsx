@@ -66,14 +66,14 @@ export function ScoresStrip({
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1">
           <h3 id="quiz-scores-title" className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
-            <Award className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" /> Scores
+            <Award className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" /> Scores
           </h3>
           <p className="mt-0.5 text-xs text-[var(--text-muted)]">
             Out of {pts(stats.max)}, {stats.marked === 1 ? "1 answer" : `${stats.marked} answers`}
             {stats.release === "later" && `, ${stats.released} released`}
           </p>
         </div>
-        <button type="button" onClick={onScores} className="text-sm font-medium text-[var(--accent-text)] hover:underline">
+        <button type="button" onClick={onScores} className="text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2">
           See every score
         </button>
       </div>
@@ -269,7 +269,7 @@ export function QuestionMark({
           </span>
         )}
         {canMark && !waiting && !editing && (
-          <button type="button" onClick={() => setEditing(true)} className="font-medium text-[var(--accent-text)] hover:underline">
+          <button type="button" onClick={() => setEditing(true)} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             Change mark
           </button>
         )}

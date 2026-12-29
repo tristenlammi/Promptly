@@ -251,7 +251,7 @@ function FileRow({
             className={
               "shrink-0 rounded p-1 transition hover:bg-[var(--hover)] " +
               (contextOn
-                ? "text-[var(--accent-text)]"
+                ? "text-[var(--text)]"
                 : "text-[var(--text-muted)]")
             }
           >
@@ -294,7 +294,7 @@ function FileStatus({
   }
   if (status === "ready") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-xs text-[var(--accent-text)]">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-xs text-[var(--text-muted)]">
         <Zap className="h-2.5 w-2.5" />
         searchable
       </span>

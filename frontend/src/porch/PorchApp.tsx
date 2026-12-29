@@ -292,7 +292,7 @@ function PhoneBar({ b, route, top }: { b: Bootstrap; route: Route; top?: boolean
   const navigate = useNavigate();
   const [making, setMaking] = useState(false);
   const tab = "relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]";
-  const is = (on: boolean) => (on ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]");
+  const is = (on: boolean) => (on ? "text-[var(--text)]" : "text-[var(--text-muted)]");
   const me = route.page === "user" && route.id === b.me.id;
   // The tab you're on: a short bar above it, as well as the colour.
   const mark = (on: boolean) => on && <span aria-hidden className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-b-full bg-[var(--item-accent-fill)]" />;

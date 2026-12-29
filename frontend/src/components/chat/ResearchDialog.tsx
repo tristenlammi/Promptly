@@ -116,7 +116,7 @@ export function ResearchDialog({
               "Writes a structured report with inline citations",
             ].map((step, i) => (
               <li key={i} className="flex items-start gap-2">
-                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[11px] font-semibold text-[var(--accent-text)]">
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[11px] font-semibold text-[var(--text-muted)]">
                   {i + 1}
                 </span>
                 {step}

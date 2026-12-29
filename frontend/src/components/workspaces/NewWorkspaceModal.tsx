@@ -223,7 +223,7 @@ export function NewWorkspaceModal({
                     className={cn(
                       "mt-0.5 h-4 w-4 shrink-0",
                       selected
-                        ? "text-[var(--accent-text)]"
+                        ? "text-[var(--text)]"
                         : "text-[var(--text-muted)]"
                     )}
                   />

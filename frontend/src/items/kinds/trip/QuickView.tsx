@@ -75,7 +75,7 @@ export function BookingQuickView({ trip, booking, onClose, onOpenFull }: { trip:
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
               <span className="min-w-0 flex-1">{b.address}</span>
               {maps && !offline && (
-                <a href={maps} target="_blank" rel="noreferrer" className="shrink-0 text-sm font-medium text-[var(--accent-text)]">
+                <a href={maps} target="_blank" rel="noreferrer" className="shrink-0 text-sm font-medium text-[var(--text)]">
                   Map
                 </a>
               )}

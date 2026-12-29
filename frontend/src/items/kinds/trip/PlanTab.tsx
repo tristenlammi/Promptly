@@ -192,7 +192,7 @@ export function IssuesSheet({ open, onClose, issues, onDay, ask }: { open: boole
               {i.dates && onDay && (
                 <button
                   type="button"
-                  className="mt-0.5 text-xs font-medium text-[var(--accent-text)]"
+                  className="mt-0.5 text-xs font-medium text-[var(--text)]"
                   onClick={() => {
                     onDay(i.dates![0]);
                     onClose();
@@ -222,7 +222,7 @@ function NextUpCard({ trip, now, onOpen, onShow }: { trip: Trip; now: number; on
   return (
     <Card className="flex flex-col gap-3 border-[var(--highlight)]">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-[var(--accent-text)]">Next up</span>
+        <span className="text-xs font-semibold text-[var(--text)]">Next up</span>
         <span className="text-xs font-semibold tabular-nums text-[var(--text)]" aria-live="polite">
           {fmtCountdown(first.at - now)}
         </span>

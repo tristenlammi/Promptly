@@ -1630,7 +1630,7 @@ function BoardCard({
                     openTaskLink(l as TaskLink, onOpenItem);
                   }}
                   title={isUrl ? l.url ?? l.title : `Open ${l.title}`}
-                  className="inline-flex items-center gap-1.5 text-left text-xs text-[var(--text-muted)] transition hover:text-[var(--accent-text)]"
+                  className="inline-flex items-center gap-1.5 text-left text-xs text-[var(--text-muted)] transition hover:text-[var(--text)]"
                 >
                   <LinkIcon className="h-3 w-3 shrink-0" />
                   <span className="min-w-0 truncate underline-offset-2 hover:underline">
@@ -1656,7 +1656,7 @@ function BoardCard({
                   );
                 }}
                 title={`Download ${a.filename || "file"}`}
-                className="inline-flex items-center gap-1.5 text-left text-xs text-[var(--text-muted)] transition hover:text-[var(--accent-text)]"
+                className="inline-flex items-center gap-1.5 text-left text-xs text-[var(--text-muted)] transition hover:text-[var(--text)]"
               >
                 <Paperclip className="h-3 w-3 shrink-0" />
                 <span className="min-w-0 truncate underline-offset-2 hover:underline">

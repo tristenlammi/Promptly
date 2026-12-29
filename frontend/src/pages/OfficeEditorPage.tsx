@@ -131,7 +131,7 @@ export function OfficeEditorPage() {
         <TopNav title="Not available" />
         <div className="mx-auto w-full max-w-xl px-4 py-10">
           <ErrorState>
-            This file isn’t available — it may have been deleted, moved to the trash, or is no longer shared
+            This file isn’t available — it may have been deleted, moved to the Trash, or is no longer shared
             with you.{" "}
             <Link to="/files" className="font-medium underline">
               Back to Files

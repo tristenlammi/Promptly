@@ -206,7 +206,7 @@ export function FeedPage() {
                 <div role="separator" aria-label="You're all caught up" className="flex items-center gap-3 px-4 py-4 text-sm text-[var(--text-muted)] md:px-0">
                   <span className="h-px flex-1 bg-[var(--border)]" />
                   <span className="flex items-center gap-1.5 font-medium">
-                    <CheckCircle2 className="h-4 w-4 text-[var(--accent-text)]" aria-hidden /> You're all caught up
+                    <CheckCircle2 className="h-4 w-4 text-[var(--text-muted)]" aria-hidden /> You're all caught up
                   </span>
                   <span className="h-px flex-1 bg-[var(--border)]" />
                 </div>

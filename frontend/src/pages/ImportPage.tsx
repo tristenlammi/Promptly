@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, CheckCircle2, FileArchive, FolderArchive, Images, Loader2, StickyNote, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileArchive, FolderArchive, Images, Loader2, StickyNote, Trash2, Upload, X } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { importsApi, type ImportJob, type ImportReport, type ImportSource, type NotesReport } from "@/api/imports";
 import { humanSize } from "@/components/files/helpers";
 import { LibraryExport } from "@/components/files/LibraryExport";
-import { TopNav } from "@/components/layout/TopNav";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { tusUpload } from "@/lib/tusUpload";
@@ -92,7 +92,7 @@ const SOURCES: Record<ImportSource, SourceText> = {
 
 const STATE_LABEL: Record<ImportJob["state"], string> = {
   collecting: "Adding parts",
-  indexing: "Reading the archives…",
+  indexing: "Reading…",
   ready: "Ready to import",
   importing: "Importing…",
   done: "Imported",
@@ -127,12 +127,11 @@ export function ImportsPage() {
   }, [wanted]);
   return (
     <>
-    <TopNav title="Import and export" />
+    <PageHeader title="Import and export" />
     <div className="promptly-scroll min-h-0 flex-1 overflow-y-auto">
     <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
       <p className="text-sm text-[var(--text-muted)]">
-        Bring your photos, videos, files and notes across from another service. They land in your Files, Photos and
-        Notes with their dates, places, albums and labels — and importing the same thing twice doesn't make copies.
+        Bring your photos, files and notes over from somewhere else, with their dates, places, albums and labels. Doing it twice makes no copies.
       </p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         {ORDER.map((source) => {
@@ -142,9 +141,9 @@ export function ImportsPage() {
               key={source}
               type="button"
               onClick={() => void start(source)}
-              className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-4 text-left transition hover:border-[var(--highlight)]"
+              className="ui-card p-4 transition-colors hover:bg-[var(--hover)] text-left"
             >
-              <Icon className="h-6 w-6 text-[var(--accent-text)]" />
+              <Icon className="h-6 w-6 text-[var(--text-muted)]" />
               <p className="mt-2 text-sm font-medium text-[var(--text)]">{SOURCES[source].title}</p>
               <p className="mt-1 text-xs text-[var(--text-muted)]">{SOURCES[source].card}</p>
             </button>
@@ -244,16 +243,9 @@ export function ImportJobPage() {
 
   return (
     <>
-    <TopNav title={text.title} />
+    <PageHeader title={text.title} onBack={() => navigate("/files/import")} backLabel="Imports" end={<span role="status" className="ui-small">{STATE_LABEL[job.state]}</span>} />
     <div className="promptly-scroll min-h-0 flex-1 overflow-y-auto">
     <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
-      <Link to="/files/import" className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)]">
-        <ArrowLeft className="h-3.5 w-3.5" /> Imports
-      </Link>
-      <div className="mt-2 flex items-center justify-end gap-2">
-        <span role="status" className="text-xs text-[var(--text-muted)]">{STATE_LABEL[job.state]}</span>
-      </div>
-
       {canAdd && (
         <section aria-label="Parts" className="mt-4 rounded-card border border-[var(--border)] bg-[var(--surface)] p-4">
           <p className="text-sm text-[var(--text)]">1. {text.add}</p>
@@ -279,7 +271,7 @@ export function ImportJobPage() {
             <ul className="mt-3 space-y-1.5 text-xs" aria-label="Uploaded parts">
               {job.parts.map((p) => (
                 <li key={p.n} className="flex items-center gap-2">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[var(--success-ink,var(--text-muted))]" />
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
                   <span className="text-[var(--text-muted)]">{humanSize(p.size)}</span>
                   <button
@@ -308,13 +300,13 @@ export function ImportJobPage() {
           )}
           {job.parts.length > 0 && sending.length === 0 && job.state !== "ready" && (
             <div className="mt-4">
-              <p className="mb-2 text-sm text-[var(--text)]">2. Each upload is checked when it finishes — or check them again now</p>
+              <p className="mb-2 text-sm text-[var(--text)]">2. Each part is checked when it's in. Check them again now?</p>
               <Button
                 size="sm"
                 variant="primary"
                 onClick={() => void importsApi.check(job.id).then(refresh).catch((e) => toast.error(apiErrorMessage(e, "Couldn't read them.")))}
               >
-                Check the archives
+                Check again
               </Button>
             </div>
           )}
@@ -394,7 +386,7 @@ function Progress({ job }: { job: ImportJob }) {
     <section aria-label="Import progress" className="mt-4 rounded-card border border-[var(--border)] bg-[var(--surface)] p-4">
       {done ? (
         <p className="flex items-center gap-2 text-sm font-medium text-[var(--text)]">
-          <CheckCircle2 className="h-4 w-4 text-emerald-500" /> It's in.
+          <CheckCircle2 className="h-4 w-4 text-[var(--success-ink,var(--text-muted))]" /> It's in.
         </p>
       ) : (
         <>
@@ -416,18 +408,18 @@ function Progress({ job }: { job: ImportJob }) {
       {done && (
         <p className="mt-3 flex flex-wrap gap-3 text-sm">
           {(p.notes ?? 0) > 0 && (
-            <Link to="/notes" className="text-[var(--accent-text)] hover:underline">
+            <Link to="/notes" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
               Open Notes
             </Link>
           )}
           {job.source !== "keep" && (
-            <Link to="/files/photos" className="text-[var(--accent-text)] hover:underline">
+            <Link to="/files/photos" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
               Open Photos
             </Link>
           )}
-          {(job.source === "takeout" || (p.albums ?? 0) > 0) && <Link to="/files/photos/albums" className="text-[var(--accent-text)] hover:underline">Albums</Link>}
+          {(job.source === "takeout" || (p.albums ?? 0) > 0) && <Link to="/files/photos/albums" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">Albums</Link>}
           {(p.drive ?? 0) > 0 && (
-            <Link to="/files" className="text-[var(--accent-text)] hover:underline">
+            <Link to="/files" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
               Your {SOURCES[job.source].files} are in “{job.report?.files_root ?? "Google Drive"}”
             </Link>
           )}

@@ -139,7 +139,7 @@ export function AnswerKey({
       </div>
       <div className="flex justify-end gap-2">
         {q.suggested && (
-          <button type="button" className="min-h-[40px] rounded-md px-3 text-sm font-medium text-[var(--accent-text)] hover:bg-[var(--hover)]" onClick={() => set({})}>
+          <button type="button" className="min-h-[40px] rounded-md px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)]" onClick={() => set({})}>
             <CheckCircle2 className="mr-1 inline h-4 w-4" aria-hidden="true" /> Looks right
           </button>
         )}
@@ -176,7 +176,7 @@ function OptionsKey({ item, picked, onPick }: { item: FormItem; picked: string[]
               onChange={() => onPick(on ? picked.filter((x) => x !== o.id) : [...picked, o.id])}
             />
             <span className="min-w-0 flex-1 truncate">{o.label || `Option ${i + 1}`}</span>
-            {on && <span className="shrink-0 text-xs text-[var(--accent-text)]">Right</span>}
+            {on && <span className="shrink-0 text-xs text-[var(--text)]">Right</span>}
           </label>
         );
       })}

@@ -1245,7 +1245,7 @@ export function DocumentEditorModal({
             "inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-black/5 dark:hover:bg-white/10",
             noteWidth === "default"
               ? "text-[var(--muted)] hover:text-[var(--text)]"
-              : "text-[var(--accent-text)]"
+              : "text-[var(--text)]"
           )}
         >
           <MoveHorizontal className="h-5 w-5" />

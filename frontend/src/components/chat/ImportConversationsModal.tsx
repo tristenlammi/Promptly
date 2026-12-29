@@ -252,7 +252,7 @@ function ImportSummary({ result }: { result: ImportConversationsResponse }) {
               >
                 <a
                   href={`/chat/${c.id}`}
-                  className="truncate font-medium text-[var(--accent-text)] hover:underline"
+                  className="truncate font-medium underline decoration-[var(--border-strong)] underline-offset-2"
                 >
                   {c.title}
                 </a>

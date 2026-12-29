@@ -780,7 +780,7 @@ export function MapsApp({ embedded = false }: { embedded?: boolean }) {
         <BoardButton className="absolute left-3 top-3 z-10" />
         <div className="flex h-full items-center justify-center p-6 text-center">
           <div className="max-w-sm">
-            <Navigation className="mx-auto mb-3 h-8 w-8 text-[var(--accent-text)]" />
+            <Navigation className="mx-auto mb-3 h-8 w-8 text-[var(--text-muted)]" />
             {config.unchosen ? (
               <MapNotChosen isAdmin={isAdmin} />
             ) : config.building ? (
@@ -1177,7 +1177,7 @@ export function MapsApp({ embedded = false }: { embedded?: boolean }) {
                     setPickingVia(false);
                     setPickingStop(false);
                   }}
-                  className="inline-flex min-h-10 shrink-0 items-center px-2 text-[var(--accent-text)] underline"
+                  className="inline-flex min-h-10 shrink-0 items-center px-2 font-medium underline decoration-[var(--border-strong)] underline-offset-2"
                 >
                   Cancel
                 </button>
@@ -1477,7 +1477,7 @@ function HomePanel(p: {
 function Shortcut({ icon: Icon, label, detail, onClick }: { icon: typeof Car; label: string; detail: string; onClick?: () => void }) {
   return (
     <button type="button" onClick={onClick} disabled={!onClick} className="rounded-xl border border-[var(--border)] p-3 text-left transition enabled:hover:bg-[var(--hover)]">
-      <span className="flex items-center gap-2 text-sm font-medium text-[var(--text)]"><Icon className="h-4 w-4 text-[var(--accent-text)]" />{label}</span>
+      <span className="flex items-center gap-2 text-sm font-medium text-[var(--text)]"><Icon className="h-4 w-4 text-[var(--text-muted)]" />{label}</span>
       <span className="mt-0.5 block truncate text-xs text-[var(--text-muted)]">{detail}</span>
     </button>
   );
@@ -1579,7 +1579,7 @@ function PlacePanel({ place, isHome, isWork, already, you, onRemove, onEdited, o
           type="button"
           onClick={() => setMore((v) => !v)}
           aria-expanded={more}
-          className={`ml-auto inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs hover:bg-[var(--hover)] md:h-8 ${more ? "border-[var(--highlight)] text-[var(--accent-text)]" : "border-[var(--border)] text-[var(--text)]"}`}
+          className={`ml-auto inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs hover:bg-[var(--hover)] md:h-8 ${more ? "border-[var(--highlight)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text)]"}`}
         >
           <MoreHorizontal className="h-3.5 w-3.5" />More
         </button>
@@ -1640,7 +1640,7 @@ function MoreDetails({ place }: { place: SearchResult }) {
   if (!more) {
     return (
       <div className="px-4 pt-3">
-        <button type="button" onClick={() => void ask()} disabled={state === "loading"} className="text-xs text-[var(--accent-text)] hover:underline disabled:opacity-60">
+        <button type="button" onClick={() => void ask()} disabled={state === "loading"} className="text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2 disabled:opacity-60">
           {state === "loading" ? "Looking it up…" : state === "failed" ? "Couldn't get details. Try again" : "More details"}
         </button>
         <span className="block text-xs text-[var(--text-muted)]">Hours, phone and website. Asks TomTom about this place.</span>
@@ -1659,13 +1659,13 @@ function MoreDetails({ place }: { place: SearchResult }) {
       {more.phone && (
         <div className="flex justify-between gap-3">
           <dt className="text-[var(--text-muted)]">Phone</dt>
-          <dd><a href={`tel:${more.phone.replace(/[^\d+]/g, "")}`} className="text-[var(--accent-text)] hover:underline">{more.phone}</a></dd>
+          <dd><a href={`tel:${more.phone.replace(/[^\d+]/g, "")}`} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">{more.phone}</a></dd>
         </div>
       )}
       {more.url && (
         <div className="flex justify-between gap-3">
           <dt className="text-[var(--text-muted)]">Website</dt>
-          <dd className="min-w-0 truncate"><a href={more.url} target="_blank" rel="noreferrer noopener" className="text-[var(--accent-text)] hover:underline">{more.url.replace(/^https?:\/\//, "")}</a></dd>
+          <dd className="min-w-0 truncate"><a href={more.url} target="_blank" rel="noreferrer noopener" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">{more.url.replace(/^https?:\/\//, "")}</a></dd>
         </div>
       )}
     </dl>
@@ -1766,7 +1766,7 @@ function SavePicker({ place, already, withList, onDone, onRemove, onEdited, onSa
  *  saved place can still be opened to rename or remove (the small "Edit"). */
 function SavedMark({ icon: Icon, children, onEdit, label }: { icon: typeof Car; children: React.ReactNode; onEdit?: () => void; label?: string }) {
   return (
-    <span className="inline-flex h-10 min-w-0 items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] pl-3 pr-1 text-xs font-medium text-[var(--accent-text)] md:h-8">
+    <span className="inline-flex h-10 min-w-0 items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] pl-3 pr-1 text-xs font-medium text-[var(--text)] md:h-8">
       <Icon className="h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 truncate pr-2">{children}</span>
       {onEdit && (
@@ -1792,7 +1792,7 @@ function SaveButton({ icon: Icon, on, children, onClick }: { icon: typeof Car; o
       type="button"
       onClick={onClick}
       aria-pressed={on === undefined ? undefined : on}
-      className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-xs hover:bg-[var(--hover)] md:h-8 ${on ? "border-[var(--highlight)] font-medium text-[var(--accent-text)]" : "border-[var(--border)] text-[var(--text)]"}`}
+      className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-xs hover:bg-[var(--hover)] md:h-8 ${on ? "border-[var(--highlight)] font-medium text-[var(--text)]" : "border-[var(--border)] text-[var(--text)]"}`}
     >
       <Icon className="h-3.5 w-3.5" />{children}
     </button>
@@ -2035,7 +2035,7 @@ function RoutePanel(p: {
           </div>
         </div>
         <button type="button" onClick={() => p.onPickStop(true)} className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)]">
-          <MapPin className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+          <MapPin className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
           <span className="min-w-0 flex-1">Choose on the map</span>
         </button>
         {p.query.trim().length > 1 ? (
@@ -2068,7 +2068,7 @@ function RoutePanel(p: {
 
       <div className="px-4 pt-2">
         {p.pickingStop && (
-          <div role="status" className="mb-1 flex items-center gap-2 rounded-lg bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-3 py-2 text-sm text-[var(--accent-text)]">
+          <div role="status" className="mb-1 flex items-center gap-2 rounded-lg bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-3 py-2 text-sm text-[var(--text)]">
             <MapPin className="h-4 w-4 shrink-0" />
             <span className="min-w-0 flex-1">{p.stops.length === 1 ? (p.addingEnd ? "Tap the map where you're going." : "Tap the map where you're starting from.") : "Tap the map to add a stop."}</span>
             <button type="button" onClick={() => p.onPickStop(false)} className="inline-flex min-h-10 items-center px-1 text-xs underline md:min-h-0">Cancel</button>
@@ -2078,9 +2078,9 @@ function RoutePanel(p: {
           <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 text-sm text-[var(--text-muted)]">
             <span className="min-w-0 flex-1 basis-40">{p.locationProblem ?? "Finding your location…"}</span>
             {p.locationProblem && (
-              <button type="button" onClick={p.onRetryLocation} className="inline-flex min-h-10 items-center text-xs font-medium text-[var(--accent-text)] md:min-h-0">Try again</button>
+              <button type="button" onClick={p.onRetryLocation} className="inline-flex min-h-10 items-center text-xs font-medium text-[var(--text)] md:min-h-0">Try again</button>
             )}
-            <button type="button" onClick={p.onChooseStart} className="inline-flex min-h-10 items-center text-xs font-medium text-[var(--accent-text)] md:min-h-0">Start somewhere else</button>
+            <button type="button" onClick={p.onChooseStart} className="inline-flex min-h-10 items-center text-xs font-medium text-[var(--text)] md:min-h-0">Start somewhere else</button>
           </div>
         )}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={drop}>
@@ -2122,7 +2122,7 @@ function RoutePanel(p: {
           {p.stops.length === 2 && (
             <div className="flex flex-wrap items-center gap-2">
               {p.pickingVia ? (
-                <div className="flex items-center gap-2 text-xs text-[var(--accent-text)]">
+                <div className="flex items-center gap-2 text-xs text-[var(--text)]">
                   <span>Tap the road you want to go along.</span>
                   <button type="button" onClick={() => p.onPickVia(false)} className="inline-flex min-h-10 items-center px-1 underline md:min-h-0">Cancel</button>
                 </div>
@@ -2150,10 +2150,10 @@ function RoutePanel(p: {
                 <span className="min-w-0">
                   <span className="text-[15px] font-semibold text-[var(--text)]">{formatDuration(routeSeconds(r))}</span>
                   <span className="ml-2 text-sm text-[var(--text-muted)]">{formatKm(r.km)}, Arrive {arriving(r)}</span>
-                  {i === fastest && <span className="ml-2 inline-block rounded-full border border-[var(--highlight)] px-1.5 align-middle text-xs font-medium text-[var(--accent-text)]">Fastest</span>}
+                  {i === fastest && <span className="ml-2 inline-block rounded-full border border-[var(--highlight)] px-1.5 align-middle text-xs font-medium text-[var(--text)]">Fastest</span>}
                   {r.avoids?.length ? <span className="block text-xs font-medium text-[#2F9E6E]">Goes around a closed road: {r.avoids.join(", ")}</span> : null}
                   {r.incidents?.some((i) => i.closed) && <span className="block text-xs font-medium text-[#C62828]">Road closed on this way</span>}
-                  {r.preferred && <span className="block text-xs font-medium text-[var(--accent-text)]">Your usual way{(r.slower_seconds ?? 0) >= 60 ? `, ${formatDuration(r.slower_seconds ?? 0)} slower today` : ""}</span>}
+                  {r.preferred && <span className="block text-xs font-medium text-[var(--text)]">Your usual way{(r.slower_seconds ?? 0) >= 60 ? `, ${formatDuration(r.slower_seconds ?? 0)} slower today` : ""}</span>}
                   <span className="block truncate text-xs text-[var(--text-muted)]">
                     {[r.via_name && `via ${r.via_name}`, r.toll && "Tolls", r.ferry && "Ferry"].filter(Boolean).join(", ")}
                     {trafficLine(r) && (

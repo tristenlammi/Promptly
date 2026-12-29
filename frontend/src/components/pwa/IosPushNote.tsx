@@ -54,13 +54,13 @@ export function IosPushNote({
         </button>
       )}
       <p className="flex items-start gap-2">
-        <BellRing className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" aria-hidden />
+        <BellRing className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
         <span>
           Add {appName} to your Home Screen to get {what} on this {/ipad/i.test(navigator.userAgent) ? "iPad" : "iPhone"}.
         </span>
       </p>
       <details className="mt-1.5">
-        <summary className="cursor-pointer text-xs font-medium text-[var(--accent-text)]">Show me how</summary>
+        <summary className="cursor-pointer text-xs font-medium text-[var(--text)]">Show me how</summary>
         <div className="mt-2">
           <IosHomeScreenSteps />
           <p className="mt-2 text-xs text-[var(--text-muted)]">Then open it from the Home Screen and turn on notifications.</p>

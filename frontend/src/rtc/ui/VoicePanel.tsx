@@ -327,7 +327,7 @@ export function VoicePanel({ variant }: { variant: "rooms" | "sidebar" | "collap
             </button>
             {live && s.status === "connected" && s.joinedAt !== null && <Elapsed since={s.joinedAt} />}
             {s.status === "lost" && (
-              <button type="button" onClick={() => void voice.rejoin()} className="rounded-md px-2 py-1 text-xs font-semibold text-[var(--accent-text)] hover:bg-[var(--hover)] [@media(pointer:coarse)]:min-h-10">
+              <button type="button" onClick={() => void voice.rejoin()} className="rounded-md px-2 py-1 text-xs font-semibold text-[var(--text)] hover:bg-[var(--hover)] [@media(pointer:coarse)]:min-h-10">
                 Rejoin
               </button>
             )}
