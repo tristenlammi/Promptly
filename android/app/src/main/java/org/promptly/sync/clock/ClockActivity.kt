@@ -252,13 +252,13 @@ private fun Main(s: ClockState, now: Now, room: Room, onRoom: (Room) -> Unit, pa
         val lists: @Composable () -> Unit = {
             asking.Line()
             Head("Timers", top(1))
-            Timers(now, timers, colours)
+            Timers(now, timers, colours) { ShareWith(it) }
             if (timers.isNotEmpty()) Spacer(Modifier.height(4.dp))
         }
         val alarms: @Composable () -> Unit = {
             Head("Alarms", top(2).padding(top = 14.dp))
             if (s.alarms.isEmpty()) Words("None yet. Type a time below, or press the plus.", Type.body, Modifier.padding(bottom = 12.dp), look.muted)
-            Alarms(now, s.alarms, open, onOpen)
+            Alarms(now, s.alarms, open, onOpen) { a, change -> Elsewhere(a, change) }
         }
         val header: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {

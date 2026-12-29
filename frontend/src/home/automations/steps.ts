@@ -301,7 +301,7 @@ export function isCheck(type: string | undefined): boolean {
 /** How a run went, in a few words, for the list. */
 export function runWords(run: AutomationRun | null): { words: string; tone: "ok" | "warn" | "bad" | "quiet" } {
   if (!run) return { words: "Hasn't run yet", tone: "quiet" };
-  const how: Record<string, string> = { manual: "run by hand", phrase: "asked for", schedule: "on time", device: "started by a device" };
+  const how: Record<string, string> = { manual: "run by hand", phrase: "asked for", schedule: "on time", device: "started by a device", alarm: "started by an alarm" };
   const when = run.started_at ? agoWords(new Date(run.started_at)) : "";
   const tail = [when, how[run.trigger]].filter(Boolean).join(", ");
   if (run.status === "success") return { words: `Worked ${tail}`.trim(), tone: "ok" };

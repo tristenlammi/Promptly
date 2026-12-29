@@ -39,6 +39,8 @@ data class ClockTimer(
     /** When it was last changed by hand (this phone's time), and whether the server has that. */
     val changed: Long = 0,
     val sent: Boolean = false,
+    /** The server's number for the version this phone last had from it. */
+    val rev: Int = 0,
 ) {
     val paused: Boolean get() = leftMs != null
     val mine: Boolean get() = owner.isEmpty()
@@ -72,6 +74,7 @@ data class ClockAlarm(
     val deviceName: String = "",
     val changed: Long = 0,
     val sent: Boolean = false,
+    val rev: Int = 0,
 ) {
     val ringsHere: Boolean get() = device.isEmpty()
 
@@ -109,7 +112,7 @@ data class City(val zone: String, val name: String, val who: String = "")
 data class QuickTimer(val name: String, val ms: Long)
 
 /** Something taken away that the server hasn't been told about yet. */
-data class Gone(val id: String, val alarm: Boolean, val changed: Long)
+data class Gone(val id: String, val alarm: Boolean, val changed: Long, val rev: Int = 0)
 
 data class ClockState(
     val timers: List<ClockTimer> = emptyList(),
@@ -121,6 +124,7 @@ data class ClockState(
     val recent: List<QuickTimer> = emptyList(),
     val citiesChanged: Long = 0,
     val citiesSent: Boolean = true,
+    val citiesRev: Int = 0,
     val gone: List<Gone> = emptyList(),
 ) {
     /** Something the server hasn't heard about. */
@@ -169,6 +173,9 @@ object Clock {
     /** Told when somebody's shared timer is done. */
     @Volatile var ended: ((Context, List<ClockTimer>) -> Unit)? = null
 
+    /** Told which alarms began to ring that start something at home (not again after a snooze). */
+    @Volatile var rang: ((Context, List<ClockAlarm>) -> Unit)? = null
+
     /** Told what was missed while the phone was off: "Alarm for 6:30 am", … */
     @Volatile var missed: ((Context, List<ClockAlarm>, List<ClockTimer>) -> Unit)? = null
 
@@ -192,6 +199,7 @@ object Clock {
         val lateAlarms = mutableListOf<ClockAlarm>()
         val lateTimers = mutableListOf<ClockTimer>()
         val done = mutableListOf<ClockTimer>()
+        var began = emptyList<ClockAlarm>()
         val state = synchronized(lock) {
             val was = load(ctx)
             val due = lapsed(was, settle(was, now, lateAlarms, lateTimers, done))
@@ -200,11 +208,14 @@ object Clock {
             if (made == was) return@synchronized was
             val next = made.copy(version = was.version + 1)
             write(ctx, next)
+            val before = was.alarms.associateBy { it.id }
+            began = next.alarms.filter { it.ringing && it.routine.isNotEmpty() && before[it.id]?.let { b -> !b.ringing && b.snoozedTo == null } == true }
             next
         }
         ringer?.invoke(ctx.applicationContext, state)
         if (lateAlarms.isNotEmpty() || lateTimers.isNotEmpty()) missed?.invoke(ctx.applicationContext, lateAlarms, lateTimers)
         if (done.isNotEmpty()) ended?.invoke(ctx.applicationContext, done)
+        if (began.isNotEmpty()) rang?.invoke(ctx.applicationContext, began)
         if (state.unsent && !fromServer) tell?.invoke(ctx.applicationContext)
         return state
     }
@@ -226,13 +237,13 @@ object Clock {
     internal fun mark(was: ClockState, s: ClockState, now: Long): ClockState {
         val timers = was.timers.associateBy { it.id }
         val alarms = was.alarms.associateBy { it.id }
-        fun plain(t: ClockTimer) = t.copy(ringing = false, told = false, hidden = false, changed = 0, sent = false)
-        fun plain(a: ClockAlarm) = a.copy(ringing = false, at = null, snoozedTo = null, changed = 0, sent = false)
+        fun plain(t: ClockTimer) = t.copy(ringing = false, told = false, hidden = false, changed = 0, sent = false, rev = 0)
+        fun plain(a: ClockAlarm) = a.copy(ringing = false, at = null, snoozedTo = null, changed = 0, sent = false, rev = 0)
         val kept = (s.timers.map { it.id } + s.alarms.map { it.id }).toSet()
         return s.copy(
             timers = s.timers.map { t -> if (!t.mine || timers[t.id]?.let(::plain) == plain(t)) t else t.copy(changed = now, sent = false) },
             alarms = s.alarms.map { a -> if (alarms[a.id]?.let(::plain) == plain(a)) a else a.copy(changed = now, sent = false) },
-            gone = (s.gone + was.timers.filter { it.mine && it.id !in kept }.map { Gone(it.id, false, now) } + was.alarms.filter { it.id !in kept }.map { Gone(it.id, true, now) })
+            gone = (s.gone + was.timers.filter { it.mine && it.id !in kept }.map { Gone(it.id, false, now, it.rev) } + was.alarms.filter { it.id !in kept }.map { Gone(it.id, true, now, it.rev) })
                 .distinctBy { it.id }.filter { now - it.changed < KEEP_GONE_MS }.takeLast(200),
             citiesChanged = if (s.cities == was.cities) s.citiesChanged else now,
             citiesSent = if (s.cities == was.cities) s.citiesSent else false,
@@ -246,7 +257,7 @@ object Clock {
         val on = was.alarms.associate { it.id to it.on }
         return due.copy(
             alarms = due.alarms.map { a -> if (on[a.id] == a.on) a else a.copy(changed = a.changed + 1, sent = false) },
-            gone = due.gone + was.timers.filter { it.ringsHere && it.id !in kept }.map { Gone(it.id, false, it.changed + 1) },
+            gone = due.gone + was.timers.filter { it.ringsHere && it.id !in kept }.map { Gone(it.id, false, it.changed + 1, it.rev) },
         )
     }
 
@@ -380,19 +391,19 @@ object Clock {
         .put("timers", JSONArray(s.timers.map {
             JSONObject().put("id", it.id).put("label", it.label).put("total", it.totalMs).put("ends", it.endsAt).put("left", it.leftMs ?: JSONObject.NULL).put("ringing", it.ringing)
                 .put("device", it.device).put("device_name", it.deviceName).put("owner", it.owner).put("group", it.group).put("group_name", it.groupName)
-                .put("told", it.told).put("hidden", it.hidden).put("changed", it.changed).put("sent", it.sent)
+                .put("told", it.told).put("hidden", it.hidden).put("changed", it.changed).put("sent", it.sent).put("rev", it.rev)
         }))
         .put("alarms", JSONArray(s.alarms.map {
             JSONObject().put("id", it.id).put("label", it.label).put("hour", it.hour).put("minute", it.minute).put("days", JSONArray(it.days.map(DayOfWeek::getValue).sorted()))
                 .put("on", it.on).put("skip", it.skip?.toString() ?: JSONObject.NULL).put("snoozed", it.snoozedTo ?: JSONObject.NULL).put("ringing", it.ringing)
                 .put("at", it.at ?: JSONObject.NULL).put("sound", it.sound).put("routine", it.routine).put("routine_name", it.routineName)
-                .put("device", it.device).put("device_name", it.deviceName).put("changed", it.changed).put("sent", it.sent)
+                .put("device", it.device).put("device_name", it.deviceName).put("changed", it.changed).put("sent", it.sent).put("rev", it.rev)
         }))
         .put("watch", JSONObject().put("ran", s.watch.ranMs).put("since", s.watch.since ?: JSONObject.NULL).put("laps", JSONArray(s.watch.laps)))
         .put("cities", JSONArray(s.cities.map { JSONObject().put("zone", it.zone).put("name", it.name).put("who", it.who) }))
         .put("recent", JSONArray(s.recent.map { JSONObject().put("name", it.name).put("ms", it.ms) }))
-        .put("cities_changed", s.citiesChanged).put("cities_sent", s.citiesSent)
-        .put("gone", JSONArray(s.gone.map { JSONObject().put("id", it.id).put("alarm", it.alarm).put("changed", it.changed) }))
+        .put("cities_changed", s.citiesChanged).put("cities_sent", s.citiesSent).put("cities_rev", s.citiesRev)
+        .put("gone", JSONArray(s.gone.map { JSONObject().put("id", it.id).put("alarm", it.alarm).put("changed", it.changed).put("rev", it.rev) }))
 
     fun parse(j: JSONObject): ClockState {
         fun JSONArray?.each(): List<JSONObject> = this?.let { a -> (0 until a.length()).mapNotNull(a::optJSONObject) }.orEmpty()
@@ -400,7 +411,7 @@ object Clock {
             timers = j.optJSONArray("timers").each().map {
                 ClockTimer(it.getString("id"), it.optString("label"), it.getLong("total"), it.getLong("ends"), if (it.isNull("left")) null else it.getLong("left"), it.optBoolean("ringing"),
                     it.optString("device"), it.optString("device_name"), it.optString("owner"), it.optString("group"), it.optString("group_name"),
-                    it.optBoolean("told"), it.optBoolean("hidden"), it.optLong("changed"), it.optBoolean("sent"))
+                    it.optBoolean("told"), it.optBoolean("hidden"), it.optLong("changed"), it.optBoolean("sent"), it.optInt("rev"))
             },
             alarms = j.optJSONArray("alarms").each().map { a ->
                 val days = a.optJSONArray("days")
@@ -411,7 +422,7 @@ object Clock {
                     if (a.isNull("snoozed")) null else a.getLong("snoozed"), a.optBoolean("ringing"),
                     if (a.isNull("at")) null else a.getLong("at"),
                     a.optString("sound"), a.optString("routine"), a.optString("routine_name"), a.optString("device"), a.optString("device_name"),
-                    a.optLong("changed"), a.optBoolean("sent"),
+                    a.optLong("changed"), a.optBoolean("sent"), a.optInt("rev"),
                 )
             },
             version = j.optInt("version"),
@@ -423,7 +434,8 @@ object Clock {
             recent = j.optJSONArray("recent").each().map { QuickTimer(it.getString("name"), it.getLong("ms")) },
             citiesChanged = j.optLong("cities_changed"),
             citiesSent = j.optBoolean("cities_sent", true),
-            gone = j.optJSONArray("gone").each().map { Gone(it.getString("id"), it.optBoolean("alarm"), it.optLong("changed")) },
+            citiesRev = j.optInt("cities_rev"),
+            gone = j.optJSONArray("gone").each().map { Gone(it.getString("id"), it.optBoolean("alarm"), it.optLong("changed"), it.optInt("rev")) },
         )
     }
 }

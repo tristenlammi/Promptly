@@ -122,7 +122,7 @@ internal fun Timers(now: Now, timers: List<ClockTimer>, colours: Map<String, Col
             !t.mine -> "From ${t.owner}"
             t.device == Clock.WEB -> "From a browser"
             t.device.isNotEmpty() -> "On ${t.deviceName.ifEmpty { "another device" }}"
-            t.group.isNotEmpty() -> "Shared with ${t.groupName}"
+            t.group.isNotEmpty() -> "With ${t.groupName}"
             else -> null
         }
         Column {

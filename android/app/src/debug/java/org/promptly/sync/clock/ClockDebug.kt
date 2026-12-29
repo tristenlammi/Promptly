@@ -10,12 +10,16 @@ import org.promptly.sync.Store
  * the Clock asks a server for (your day, other devices' timers).
  *
  * adb shell am broadcast -n org.promptly.app/org.promptly.sync.clock.ClockDebug --ei port 8791 --es device "Test phone"
+ *
+ * With `--ez push true` instead: what the silent push does ("ask again").
  */
 class ClockDebug : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.getBooleanExtra("push", false)) return ClockSync.soon(context)
         val port = intent.getIntExtra("port", 0)
         val store = Store(context)
         store.account = if (port == 0) null else Store.Account("http://10.0.2.2:$port", "pretend", "pretend", intent.getStringExtra("device") ?: "Test phone")
         store.unlinked = false
+        ClockSync.soon(context)
     }
 }

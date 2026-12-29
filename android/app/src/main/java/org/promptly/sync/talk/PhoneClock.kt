@@ -22,7 +22,7 @@ object PhoneClock {
     }
 
     fun json(s: ClockState, now: Long, zone: ZoneId = ZoneId.systemDefault()): JSONObject = JSONObject()
-        .put("timers", JSONArray(s.timers.map {
+        .put("timers", JSONArray(s.timers.filter { it.mine }.map {
             JSONObject().put("id", it.id).put("label", it.label).put("left_s", it.left(now) / 1000.0).put("paused", it.paused).put("ringing", it.ringing)
         }))
         .put("alarms", JSONArray(s.alarms.map { a ->

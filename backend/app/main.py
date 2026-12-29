@@ -972,3 +972,8 @@ app.include_router(join_router, prefix="/api/join", tags=["invites"])
 from app.together.router import router as together_router  # noqa: E402
 
 app.include_router(together_router, prefix="/api/together", tags=["together"])
+
+# --- The Clock: your timers and alarms on all of your devices (app/clock) ---
+from app.clock.router import router as clock_router  # noqa: E402
+
+app.include_router(clock_router, prefix="/api/clock", tags=["clock"])
