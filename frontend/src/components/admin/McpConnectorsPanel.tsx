@@ -9,6 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { confirm } from "@/components/shared/ConfirmDialog";
 import {
   mcpApi,
   type ConnectorAvailability,
@@ -102,7 +103,7 @@ export function McpConnectorsPanel() {
   const onToggle = (c: McpConnector) =>
     act(c, () => mcpApi.update(c.id, { enabled: !c.enabled }));
   const onDelete = async (c: McpConnector) => {
-    if (!window.confirm(`Delete connector "${c.name}"?`)) return;
+    if (!(await confirm({ title: `Delete the connector "${c.name}"?`, message: "Chats can't use its tools any more.", confirmLabel: "Delete", danger: true }))) return;
     await act(c, () => mcpApi.remove(c.id));
   };
 

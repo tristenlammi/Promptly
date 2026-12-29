@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageSquare, Trash2 } from "lucide-react";
 
+import { confirm } from "@/components/shared/ConfirmDialog";
 import { feedbackApi, type FeedbackItem, type FeedbackList } from "@/api/feedback";
 import { Button } from "@/components/shared/Button";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -99,10 +100,8 @@ export function FeedbackPanel() {
                 size="sm"
                 variant="ghost"
                 disabled={busy}
-                onClick={() => {
-                  if (window.confirm("Delete this message? This can't be undone.")) {
-                    remove.mutate(item.id);
-                  }
+                onClick={async () => {
+                  if (await confirm({ title: "Delete this message?", message: "This can't be undone.", confirmLabel: "Delete", danger: true })) remove.mutate(item.id);
                 }}
               >
                 <Trash2 className="h-3.5 w-3.5" />

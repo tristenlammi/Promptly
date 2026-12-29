@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { confirm } from "@/components/shared/ConfirmDialog";
 import {
   searchApi,
   type SearchProviderRow,
@@ -138,7 +139,7 @@ export function SearchProvidersPanel() {
   };
 
   const onDelete = async (p: SearchProviderRow) => {
-    if (!window.confirm(`Delete search provider "${p.name}"?`)) return;
+    if (!(await confirm({ title: `Delete "${p.name}"?`, message: "Promptly no longer searches the web with it.", confirmLabel: "Delete", danger: true }))) return;
     setBusyId(p.id);
     try {
       await searchApi.remove(p.id);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Pencil, Plus, Sparkles, Trash2, Users2 } from "lucide-react";
 
+import { confirm } from "@/components/shared/ConfirmDialog";
 import { groupsApi, type UserGroup } from "@/api/groups";
 import { adminApi } from "@/api/admin";
 import type { AdminModelOption, AdminUser } from "@/api/types";
@@ -57,8 +58,7 @@ export function GroupsPanel() {
   };
 
   const remove = async (g: UserGroup) => {
-    if (!window.confirm(`Delete group "${g.name}"? Members are not deleted.`))
-      return;
+    if (!(await confirm({ title: `Delete the group "${g.name}"?`, message: "The people in it stay.", confirmLabel: "Delete group", danger: true }))) return;
     setBusyId(g.id);
     try {
       await groupsApi.remove(g.id);

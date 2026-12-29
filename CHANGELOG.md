@@ -173,6 +173,20 @@ The in-app version tag (in the You menu) reads the injected
 - Budget: pays every week, fortnight or month, on the last working day, or more than one at once. One that's late or a different amount is taken as it comes.
 
 ### Changed
+- Calendar, Chats, Clock, Files, Flashcards, Forms, Home, Journal, Maps, Photos, Places, Porch, Recipes, Tasks & Reminders, Trash, Trips, Workspaces and the store have the same calm top as the other apps: the name, its parts in one grey switch, one orange button for the main thing, and the rest under More.
+- What you chose, or are on, is grey everywhere. Orange is for the one main button and small marks.
+- Menus, dialogs, search boxes, buttons and empty pages look and move the same in every app, and grow from where you tapped.
+- What you delete goes to "the Trash" in every app, and "Restore" brings it back. Before, some said "Recently deleted" or "Undelete".
+- Deleting or archiving asks less and offers Undo instead, where it can be taken back.
+- Files: Export, Star, Make a copy and Open in workspace are under More at the top of a document or a sheet, so the page itself has the room.
+- Forms: Star, Share, Make a copy and Download are under More while you build one. The ready-made forms are in "New form".
+- Recipes: sharing your groceries is the Share button of the page, no longer a second line in the menu.
+- Clock: say the alarm or the timer you want with the microphone in the box, also in the browser.
+- The list of AI models looks and works like every other menu.
+- Signing in, choosing a new password, the second step and setting up a server have the look of the rest of Promptly, with larger fields on a phone.
+- Tiles on the board ask only for the height they need.
+- Plainer words and shorter sentences all through the app.
+- Promptly for Android: its own screens (photo backup, the camera, offline maps, widgets) are in Promptly's colour, with darker small words that read better.
 - Study: a wrong answer gets a nudge and another go, and the way is shown if you ask or miss twice. Nothing turns red and no score falls.
 - Study: sums are worked out by Promptly itself, not by the AI. 0.5, 0,5, 1/2 and 2/4 are the same answer.
 - Study: a whole small lesson is written at once, so the next step is there right away. If the AI can't be reached you still get something sensible to do.
@@ -258,6 +272,9 @@ The in-app version tag (in the You menu) reads the injected
 - Today: the Budget tile and the brief say the same number. The brief speaks of money only on payday or when you're over.
 
 ### Fixed
+- The last four questions that still came up as a browser's own pop-up (deleting feedback, a group, a connector or a search provider) are asked in Promptly's own window.
+- Maps: a place without a date no longer says "Invalid Date".
+- On a phone, the bar of a running voice conversation shows once, on every page but Rooms, which has its own.
 - Macros: food always lands on today in your own time zone, unless you clearly name another day. The answer always says which day it used, and a wrong date from the assistant is put right.
 - Macros: "same as yesterday" copies yesterday's food onto today.
 - Macros: undoing a message takes back only what that message logged, and leaves the rest of the day alone.
