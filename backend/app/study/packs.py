@@ -44,7 +44,7 @@ def kinds_for(nature: str, *, child: bool, recent: list[str] | tuple[str, ...] =
     kinds = list(KINDS_FOR.get(nature, KINDS_FOR["principle"]))
     if child:
         kinds = [k for k in kinds if k not in rules.WRITING]
-    if nature == "skill" and not any(w in title.lower() for w in ("fraction", "half", "halves", "quarter", "third", "eighth", "equal part")):
+    if nature == "skill" and not any(w in title.lower() for w in ("fraction", "half", "halves", "quarter", "third", "eighth", "equal part", "same size")):
         kinds.remove("bars")
     last = list(recent)[-rules.RECENT :]
     kinds.sort(key=lambda k: last.count(k) > 1)

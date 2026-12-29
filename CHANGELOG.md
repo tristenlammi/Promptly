@@ -22,6 +22,16 @@ The in-app version tag (in the You menu) reads the injected
 ## [Unreleased]
 
 ### Added
+- Study is new: one thing at a time. Pick 5, 10 or 20 minutes and press Start. Each step fills the screen, and the teacher waits behind one button.
+- Study: start a new subject in seconds. Type what you want to learn, answer two quick questions, and your first lesson is ready while the rest of the plan is made. What you already know is asked, not tested.
+- Study: more to do, less to read. Type a number, cut and shade fraction bars, find a place on a number line, build a sentence, tap notes, or play along on your own instrument (the microphone listens only when you ask it to, and nothing is recorded or sent).
+- Study: homework from a photo. It finds the questions and does them with you one at a time, or checks what you've already written. The answer comes only after two real tries, and then there's one like it to do alone.
+- Study: add a file, a photo, a note or a link to a course at any time. All of it is read, a lesson says which page it's from, and what can't be read is said.
+- Study: say "too easy", "slow down" or "another way" and the lesson changes on the spot. On the course page, type what you want more or less of, see the plan change, and undo it if you like.
+- Study: "That doesn't look right" under an answer has the teacher look again. If the teacher was wrong, it never counts against you.
+- Study: ask in Chats or by voice: "teach me this", "quiz me on Spanish", "what am I forgetting?". A finished lesson can be kept as a page in Notes.
+- Study: let somebody at home see how it goes, if you want to. They get one line a week with what you learned and what's tricky, never your answers. You see the same line, and can stop it at any time.
+- Admin → Models: Study can use two models, one that writes the lessons and one that marks. Leave the second empty to use one for everything.
 - Windows app, Projects: a start page. What needs you, what's being worked on, what's new, what to go on with, all your projects (also those on your other computers) and how much of your subscriptions is used.
 - Windows app, Projects: the box (Ctrl+K) comes up from the dock, and its last line starts a new chat with what you typed.
 - Ask is one conversation beside every page. Ask about a note, go to Calendar, carry on: it comes along. Open it from the dock, with Ctrl+J or with an app's Ask button; on a phone it comes up from the bottom. The page makes room, and you can drag how wide it is.
@@ -113,6 +123,10 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: ask "what should I know before I see Sam?" and it looks at your calendar, your email and what you wrote about them.
 
 ### Changed
+- Study: a wrong answer gets a nudge and another go, and the way is shown if you ask or miss twice. Nothing turns red and no score falls.
+- Study: sums are worked out by Promptly itself, not by the AI. 0.5, 0,5, 1/2 and 2/4 are the same answer.
+- Study: a whole small lesson is written at once, so the next step is there right away. If the AI can't be reached you still get something sensible to do.
+- Study: reviews are the first minute of a lesson, not a separate pile. The entry quiz and the course map are gone; the course page shows the plan as a simple list. Your courses and everything you've learned are kept.
 - Windows app: Promptly, Projects and Browser look like one thing. The strip at the top is the same above all three and stays where it is when you switch, and the mark of the side you're on glides over.
 - Windows app, Projects: the page lies on the same ground as Promptly's, with a dock under it: Start, your projects with how many chats wait for you, New, the box to find or ask, Plugins and You. In a chat the dock steps aside and leaves the room to your work; the small grey handle at the bottom brings it back, and "Keep the dock while working" keeps it there. The list of projects and chats is where it was.
 - Windows app, Projects: the app opens on the start page, no longer in the last project. "Go on with" there leads back to it.

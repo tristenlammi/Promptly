@@ -21,6 +21,25 @@ const LEAVE = new Set(["code", "pre", "a", "svg"]);
 const el = (tagName: string, properties: Record<string, unknown>, children: Node[]): Node => ({ type: "element", tagName, properties, children });
 const text = (value: string): Node => ({ type: "text", value });
 
+// $\frac{1}{2} + \frac{1}{4}$: a sum with nothing in it that needs real maths setting.
+const SUM = /^(?:\\[dt]?frac\s?\{\d{1,3}\}\{\d{1,3}\}|\\(?:times|div|cdot)\b|[\d\s+=<>?-])+$/;
+
+/** Plain sums out of $…$, so fractions look the same wherever they stand. */
+export function plainSums(md: string): string {
+  if (!md.includes("frac")) return md;
+  return md.replace(/\$([^$\n]{1,120})\$/g, (all, sum: string) =>
+    SUM.test(sum) && sum.includes("frac")
+      ? sum
+          .replace(/(\d)\s*(?=\\[dt]?frac)/g, "$1 ")
+          .replace(/\\[dt]?frac\s?\{(\d+)\}\{(\d+)\}/g, "$1/$2")
+          .replace(/\\times\b|\\cdot\b/g, "×")
+          .replace(/\\div\b/g, "÷")
+          .replace(/-/g, "−")
+          .trim()
+      : all,
+  );
+}
+
 export function splitFractions(value: string): Node[] {
   const out: Node[] = [];
   let at = 0;

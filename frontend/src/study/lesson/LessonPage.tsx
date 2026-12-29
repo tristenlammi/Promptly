@@ -464,7 +464,7 @@ export function LessonPage() {
                   </Button>
                 )}
                 {canObject && (
-                  <Button variant="ghost" onClick={() => void object()} loading={looking} className="!px-2.5">
+                  <Button variant="ghost" onClick={() => void object()} loading={looking} className="-ml-2.5 !px-2.5">
                     {looking ? "Looking again" : "That doesn't look right"}
                   </Button>
                 )}

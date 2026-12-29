@@ -21,7 +21,7 @@ function filled(answer: string): NumberDraft {
 }
 
 function YouSaid({ children }: { children: ReactNode }) {
-  return <p className="flex flex-wrap items-center justify-center gap-x-1.5 pb-1 text-[15px] text-[var(--text-muted)]">You said {children}</p>;
+  return <p className="flex flex-wrap items-center justify-center gap-x-1.5 pb-1 pt-4 text-[15px] text-[var(--text-muted)]">You said {children}</p>;
 }
 
 // ----------------------------------------------------------------- a number

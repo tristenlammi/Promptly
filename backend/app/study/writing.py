@@ -143,7 +143,7 @@ async def write_lesson(concept_id: uuid.UUID, user_id: uuid.UUID) -> None:
         child = subject.level == "child"
         tool, lang = c.tool or "", subject.code_lang or ""
         figure, more = _figure(tool, lang)
-        kinds = packs.kinds_for(c.nature, child=child, recent=await _recent_kinds(db, subject.id), title=f"{c.title} {c.summary}")
+        kinds = packs.kinds_for(c.nature, child=child, recent=await _recent_kinds(db, subject.id), title=f"{subject.title} {c.title} {c.summary}")
         was = ""
         if c.pack is not None and not c.pack.get("plain") and not c.pack.get("checks_only"):
             was = "They learned this once and it has slipped. Come at it freshly, not from the beginning."
@@ -240,7 +240,7 @@ async def write_spares(concept_id: uuid.UUID, user_id: uuid.UUID) -> None:
         if not seen:  # from before lessons were kept: what was asked is on the steps
             q = select(StudyStep.payload).where(StudyStep.concept_id == c.id, StudyStep.kind != "explain").order_by(StudyStep.created_at.desc()).limit(6)
             seen = [g for g in (packs.gist(p)[:160] for p in (await db.execute(q)).scalars()) if g]
-        kinds = packs.kinds_for(c.nature, child=child, recent=await _recent_kinds(db, subject.id), title=f"{c.title} {c.summary}")
+        kinds = packs.kinds_for(c.nature, child=child, recent=await _recent_kinds(db, subject.id), title=f"{subject.title} {c.title} {c.summary}")
         prompt = P.spares_prompt(subject, title=c.title, idea=c.summary, asked=seen or ["(nothing yet)"], pages=pages.text, kinds=kinds)
         system = P.system_for(subject.level)
         try:

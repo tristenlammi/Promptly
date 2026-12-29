@@ -152,7 +152,7 @@
   animation: sl-rise 0.36s cubic-bezier(0.2, 0.9, 0.2, 1);
 }
 @keyframes sl-rise { from { transform: translateY(60px); opacity: 0; } }
-.sl-says { max-height: min(44dvh, 420px); overflow-y: auto; overscroll-behavior: contain; }
+.sl-says { padding-bottom: 6px; max-height: min(44dvh, 420px); overflow-y: auto; overscroll-behavior: contain; }
 .sl-says h3 { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; margin: 4px 0; }
 .sl-says h3 svg { color: var(--success); }
 .sl-tip { display: flex; gap: 10px; margin-top: 18px; color: var(--text); line-height: 1.5; animation: study-in 0.3s var(--st-glide) both; }
@@ -238,7 +238,7 @@
 .sf-fr > b:first-child { border-bottom: 2px solid currentColor; padding-bottom: 2px; }
 .sf-fr > b:last-child { padding-top: 2px; }
 /* In the middle of a sentence. */
-.sf-in { display: inline-block; vertical-align: middle; margin: -0.3em 0.12em; position: relative; top: -0.06em; }
+.sf-in { display: inline-block; vertical-align: middle; margin: -0.3em 0.06em; position: relative; top: -0.14em; }
 .sf-in .sf-fr { font-size: 0.8em; }
 .sf-in .sf-fr > b { font-weight: inherit; padding: 0 3px; }
 .sf-in .sf-fr > b:first-child { border-bottom-width: 1.5px; padding-bottom: 1px; }

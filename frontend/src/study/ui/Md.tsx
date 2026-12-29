@@ -7,7 +7,7 @@ import remarkMath from "remark-math";
 import { safeHref } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
-import { rehypeFractions } from "./fractions";
+import { plainSums, rehypeFractions } from "./fractions";
 
 /* The teacher's text: Markdown with $…$ maths. No raw HTML is rendered
    (react-markdown drops it), and links open in a new tab. */
@@ -48,7 +48,7 @@ export const Md = memo(function Md({ text, compact, line, className }: { text: s
   return (
     <div className={cn("study-md", (compact || line) && "compact", className)}>
       <ReactMarkdown remarkPlugins={REMARK} rehypePlugins={REHYPE} components={components}>
-        {line ? asLine(text) : text}
+        {plainSums(line ? asLine(text) : text)}
       </ReactMarkdown>
     </div>
   );
