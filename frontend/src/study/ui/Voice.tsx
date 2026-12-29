@@ -57,7 +57,6 @@ export function ReadAloud({ text, speakKey, auto, label }: { text: string; speak
     if (auto && say) void t.speak(say);
     return () => latest.current.tts.stop();
     // Only when the step (or the setting) changes, not on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [speakKey, auto]);
   if (!tts.supported || !text) return null;
   const on = tts.speaking || tts.loading;
