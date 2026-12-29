@@ -45,7 +45,7 @@ import { hasAndroidCallsOut } from "../../voice/androidApp";
 import { calls } from "../actions";
 import { loweredWords, reconnectWords } from "../link";
 import { useCallStore, type CallPeer, type CallStoreState } from "../store";
-import { clock, endedWords } from "../words";
+import { callName, clock, endedWords } from "../words";
 import {
   CALL_ACCENT_STYLE,
   CallVideo,
@@ -86,14 +86,14 @@ function useCallView() {
   const otherUser = personOf(users, otherId, other?.name);
   // Their connection dropped: the server holds their place while they
   // get back (a moment's allowance for someone who's only just answering).
-  const waitingFor = !group && !!answeredAt && peers.length === 0 && elapsed >= 3 && !!otherId && !!s.call?.in_call.includes(otherId) ? otherUser.username || "them" : null;
+  const waitingFor = !group && !!answeredAt && peers.length === 0 && elapsed >= 3 && !!otherId && !!s.call?.in_call.includes(otherId) ? callName(otherUser, true) : null;
   const status = statusWords(s, elapsed, group, peers.length, !group && !!peers[0]?.held, waitingFor);
   return { s, users, b, meUser, peers, title, ringing, group, status, other, otherUser };
 }
 
 function statusWords(s: CallStoreState, elapsed: number, group: boolean, people: number, onHold = false, waitingFor: string | null = null): string {
   if (s.offline && s.status !== "ended") return "You're offline…";
-  if (onHold && s.status === "connected") return `On hold · ${clock(elapsed)}`;
+  if (onHold && s.status === "connected") return `On hold, ${clock(elapsed)}`;
   switch (s.status) {
     case "connecting":
       return "Connecting…";
@@ -104,7 +104,7 @@ function statusWords(s: CallStoreState, elapsed: number, group: boolean, people:
     case "ended":
       return endedWords(s.ended?.kind ?? "ended", s.ended?.seconds ?? 0);
     default:
-      if (group) return people === 0 ? `Waiting for others · ${clock(elapsed)}` : `${people + 1} people · ${clock(elapsed)}`;
+      if (group) return people === 0 ? `Waiting for others, ${clock(elapsed)}` : `${people + 1} people, ${clock(elapsed)}`;
       if (waitingFor) return `Waiting for ${waitingFor} to reconnect…`;
       return clock(elapsed);
   }
@@ -273,8 +273,8 @@ function OneToOneStage({
   if (other?.camera) {
     return (
       <div className="absolute inset-0" data-testid={`call-tile-${otherUser.username}`} data-speaking={other.speaking ? "true" : "false"}>
-        <CallVideo ref={mainVideo} track={other.camera} fit="cover" label={`${otherUser.username}'s camera`} testId={`call-video-${otherUser.username}`} className="h-full w-full" />
-        {other.micMuted && <MutedBadge name={otherUser.username} className="absolute left-4 top-4" />}
+        <CallVideo ref={mainVideo} track={other.camera} fit="cover" label={`${callName(otherUser, true)}'s camera`} testId={`call-video-${otherUser.username}`} className="h-full w-full" />
+        {other.micMuted && <MutedBadge name={callName(otherUser, true)} className="absolute left-4 top-4" />}
       </div>
     );
   }
@@ -282,7 +282,7 @@ function OneToOneStage({
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 px-6" data-testid={`call-tile-${otherUser.username}`} data-speaking={other?.speaking ? "true" : "false"}>
       <TalkingAvatar user={otherUser} size={136} speaking={!!other?.speaking} />
       <div className="flex items-center gap-2 text-white/80">
-        {other?.micMuted && <MutedBadge name={otherUser.username} />}
+        {other?.micMuted && <MutedBadge name={callName(otherUser, true)} />}
         {s.status === "connected" && other && !other.camera && <span className="text-sm">Camera off</span>}
       </div>
     </div>
@@ -330,7 +330,7 @@ function GridStage({
         return (
           <div key={id} className="relative flex min-h-0 flex-col items-center justify-center gap-3 rounded-2xl bg-white/[0.04] opacity-70" data-testid={`call-ringing-${u.username}`}>
             <TalkingAvatar user={u} size={isPhone ? 56 : 72} speaking={false} />
-            <span className="text-sm text-white/80">{u.username}</span>
+            <span className="text-sm text-white/80">{callName(u, true)}</span>
             <span className="text-xs text-white/60">Ringing…</span>
           </div>
         );
@@ -348,13 +348,13 @@ function PeerTile({ peer, user, small }: { peer: CallPeer; user: RoomUser; small
     <button
       type="button"
       onClick={() => calls.pin(useCallStore.getState().pinned === peer.userId ? null : peer.userId)}
-      aria-label={`${user.username}${peer.micMuted ? ", muted" : ""}. Show bigger`}
+      aria-label={`${callName(user, true)}${peer.micMuted ? ", muted" : ""}. Show bigger`}
       className={cn(tileFrame(peer.speaking), "focus-visible:outline-none focus-visible:ring-white/70", small ? "h-full w-40 shrink-0" : "h-full w-full")}
-      data-testid={`call-tile-${user.username}`}
+      data-testid={`call-tile-${callName(user, true)}`}
       data-speaking={peer.speaking ? "true" : "false"}
     >
       {peer.camera ? (
-        <CallVideo track={peer.camera} label={`${user.username}'s camera`} testId={`call-video-${user.username}`} className="absolute inset-0 h-full w-full" />
+        <CallVideo track={peer.camera} label={`${callName(user, true)}'s camera`} testId={`call-video-${callName(user, true)}`} className="absolute inset-0 h-full w-full" />
       ) : (
         <span className="absolute inset-0 flex items-center justify-center">
           <TalkingAvatar user={user} size={small ? 44 : 72} speaking={peer.speaking} />
@@ -362,7 +362,7 @@ function PeerTile({ peer, user, small }: { peer: CallPeer; user: RoomUser; small
       )}
       <span className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full bg-black/55 px-2 py-0.5 text-xs font-medium text-white">
         {peer.held ? <Pause className="h-3.5 w-3.5 shrink-0" aria-label="On hold" /> : peer.micMuted && <MicOff className="h-3.5 w-3.5 shrink-0" aria-label="Muted" />}
-        <span className="truncate">{user.username}</span>
+        <span className="truncate">{callName(user, true)}</span>
       </span>
     </button>
   );
@@ -406,16 +406,16 @@ function FocusStage({
     <div className="flex h-full flex-col gap-2 p-2 md:gap-3 md:p-4">
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-black">
         {sharer?.screen ? (
-          <CallVideo ref={mainVideo} track={sharer.screen} fit="contain" label={`${focusUser.username}'s screen`} testId={`call-screen-${focusUser.username}`} className="h-full w-full" />
+          <CallVideo ref={mainVideo} track={sharer.screen} fit="contain" label={`${callName(focusUser, true)}'s screen`} testId={`call-screen-${focusUser.username}`} className="h-full w-full" />
         ) : focus?.camera ? (
-          <CallVideo ref={mainVideo} track={focus.camera} fit="contain" label={`${focusUser.username}'s camera`} testId={`call-video-${focusUser.username}`} className="h-full w-full" />
+          <CallVideo ref={mainVideo} track={focus.camera} fit="contain" label={`${callName(focusUser, true)}'s camera`} testId={`call-video-${focusUser.username}`} className="h-full w-full" />
         ) : (
           <span className="absolute inset-0 flex items-center justify-center">
             <TalkingAvatar user={focusUser} size={120} speaking={!!focus?.speaking} />
           </span>
         )}
         <span className="absolute left-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium">
-          {sharer ? `${focusUser.username} is sharing their screen` : focusUser.username}
+          {sharer ? `${callName(focusUser, true)} is sharing their screen` : callName(focusUser, true)}
         </span>
         {pinned && (
           <button type="button" onClick={() => calls.pin(null)} className="absolute right-3 top-3 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold hover:bg-black/75">
@@ -760,7 +760,7 @@ function MiniCall() {
       }}
     >
       {track ? (
-        <CallVideo ref={mainVideo} track={track} fit={sharer ? "contain" : "cover"} label={`${showUser.username}'s video`} className="absolute inset-0 h-full w-full" />
+        <CallVideo ref={mainVideo} track={track} fit={sharer ? "contain" : "cover"} label={`${callName(showUser, true)}'s video`} className="absolute inset-0 h-full w-full" />
       ) : (
         <span className="absolute inset-0 flex items-center justify-center pb-10">
           <TalkingAvatar user={showUser} size={isPhone ? 64 : 56} speaking={!!showPeer?.speaking} />

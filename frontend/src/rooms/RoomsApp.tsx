@@ -206,6 +206,13 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
     openChat(room);
   };
 
+  // "New message" from Promptly's search box.
+  useEffect(() => {
+    if (location.pathname !== "/rooms/new") return;
+    navigate("/rooms/", { replace: true });
+    setNewChat({});
+  }, [location.pathname, navigate]);
+
   const callsOn = b?.voice_available === true;
   if (["/rooms", "/rooms/dm", "/rooms/dm/"].includes(location.pathname)) return <Navigate replace to={{ pathname: "/rooms/", search: location.search, hash: location.hash }} />;
   // Calls are off for you.

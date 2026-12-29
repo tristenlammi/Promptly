@@ -9,6 +9,7 @@ import { Phone, PhoneOff, Video } from "lucide-react";
 import { forwardRef, useEffect, useRef, type ReactNode } from "react";
 
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { chatOf } from "@/rooms/chats";
 import { cn } from "@/utils/cn";
 
 import { currentVoiceSettings } from "../../voice/prefs";
@@ -16,6 +17,7 @@ import { useVoiceStore } from "../../voice/store";
 import { calls } from "../actions";
 import { playTone } from "../ringtone";
 import { inCallHere, useCallStore, type IncomingCall as Ring } from "../store";
+import { callName } from "../words";
 import { CALL_ACCENT_STYLE, CALL_GREEN, personOf, RoundButton, TalkingAvatar, useCallPeople } from "./bits";
 
 export function IncomingCall() {
@@ -28,16 +30,17 @@ export function IncomingCall() {
 
 function RingCard({ ring, more }: { ring: Ring; more: number }) {
   const isPhone = useIsMobile();
-  const { users } = useCallPeople(true);
+  const { users, b } = useCallPeople(true);
   const answerRef = useRef<HTMLButtonElement>(null);
   const callHere = useCallStore((s) => inCallHere(s));
   const voiceHere = useVoiceStore((s) => s.status !== "idle");
   const busy = ring.busy || callHere || voiceHere;
   const caller = personOf(users, ring.caller?.id, ring.caller?.username);
   const video = ring.media === "video";
-  const who = ring.group ? ring.conversation || "Group call" : caller.username;
+  const name = callName(caller, !!ring.group);
+  const who = ring.group ? (b && chatOf(b, ring.room_id)?.title) || ring.conversation || "Group call" : name;
   const what = ring.group
-    ? `${caller.username} is starting a ${video ? "video call" : "call"}`
+    ? `${name} is starting a ${video ? "video call" : "call"}`
     : video
       ? "Incoming video call"
       : "Incoming call";
@@ -53,14 +56,14 @@ function RingCard({ ring, more }: { ring: Ring; more: number }) {
         return;
       }
       flip = !flip;
-      document.title = flip ? `${caller.username} is calling…` : title;
+      document.title = flip ? `${name} is calling…` : title;
     }, 1200);
     return () => {
       stop();
       window.clearInterval(t);
       document.title = title;
     };
-  }, [ring.call_id, caller.username]);
+  }, [ring.call_id, name]);
 
   useEffect(() => {
     const t = window.setTimeout(() => answerRef.current?.focus(), 30);
@@ -70,7 +73,7 @@ function RingCard({ ring, more }: { ring: Ring; more: number }) {
   const answer = (withVideo: boolean) => void calls.answer(ring.call_id, { video: withVideo, roomId: ring.room_id, media: ring.media });
   const decline = () => void calls.decline(ring.call_id);
 
-  const busyWords = callHere ? "You're on a call. Answering ends it." : voiceHere ? "You're in a voice channel. Answering leaves it." : "You're on a call on another device. Answering ends it.";
+  const busyWords = callHere ? "You're on a call. Answering ends it." : voiceHere ? "You're in another call. Answering leaves it." : "You're on a call on another device. Answering ends it.";
 
   return (
     <div

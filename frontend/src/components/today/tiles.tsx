@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Cake, CalendarClock, CalendarDays, Check, ClipboardList, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Hash, Link2, ListChecks, ListTodo, Loader2, Mail, MessageCircle, Moon, Navigation, Pill, Plane, Plus, Receipt, Snowflake, Sparkles, StickyNote, Stethoscope, Sun, Volume2, Wallet, Workflow, X, type LucideIcon } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Cake, CalendarClock, CalendarDays, Check, ClipboardList, Clock, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Link2, ListChecks, ListTodo, Loader2, Mail, MessageCircle, Moon, Navigation, Phone, Pill, Plane, Plus, Receipt, Snowflake, Sparkles, StickyNote, Stethoscope, Sun, Users, Wallet, Workflow, X, type LucideIcon } from "lucide-react";
 
 import type { TodayBooking, TodayComing, TodayData, TodayDose, TodayScheduleItem, TodayTask, TodayWeather } from "@/api/today";
 import type { BellLine } from "@/api/bell";
@@ -21,7 +21,7 @@ import { HabitTile, toGo } from "@/items/kinds/habits/Strip";
 import { Plate } from "@/items/kinds/meals/plate/Plate";
 import { onDay } from "@/items/kinds/meals/rows";
 import { mailApi } from "@/mail/api";
-import { joinVoice } from "@/rtc/ui/uiStore";
+import { calls } from "@/rtc/call/actions";
 import { namesList } from "@/rtc/ui/words";
 import { toast } from "@/store/toastStore";
 import { useUIStore } from "@/store/uiStore";
@@ -633,7 +633,7 @@ function RoomsTile({ rooms: r, room }: { rooms: Has<"rooms">; room: Room }) {
     <Tile mark={<AppMark app="rooms" />} title="Rooms" to={r.url}>
       <Lines two={room.w > 1}>
         {shown.map((x) => (
-          <Line key={x.id} to={x.url} icon={x.dm ? MessageCircle : Hash} title={x.name} second={x.dm ? undefined : x.where || undefined} count={x.unread} />
+          <Line key={x.id} to={x.url} icon={x.dm ? MessageCircle : Users} title={x.name} second={x.dm ? undefined : x.where || undefined} count={x.unread} />
         ))}
       </Lines>
       <More n={more} to={r.url} />
@@ -642,13 +642,12 @@ function RoomsTile({ rooms: r, room }: { rooms: Has<"rooms">; room: Room }) {
 }
 
 function VoiceTile({ v }: { v: Has<"voice"> }) {
-  const navigate = useNavigate();
   return (
-    <Tile mark={<Mark icon={Volume2} colour="#5B62E0" size={22} />} title="Talking now" to="/rooms/">
+    <Tile mark={<Mark icon={Phone} colour="#5B62E0" size={22} />} title="On a call now" to="/rooms/">
       {v.channels.slice(0, 5).map((c) => (
         <div key={c.room_id} className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
-            <Line to={c.url} title={c.name} strong second={`${namesList(c.people, 2)}, ${c.space}`} />
+            <Line to={c.url} title={c.name} strong second={namesList(c.people, 2)} />
           </div>
           {c.here || v.in_voice === c.room_id ? (
             <span className="tl-end">You're here</span>
@@ -658,8 +657,7 @@ function VoiceTile({ v }: { v: Has<"voice"> }) {
               variant="primary"
               aria-label={`Join ${c.name}`}
               onClick={() => {
-                navigate(c.url);
-                void joinVoice(c.room_id);
+                void calls.answer(c.call_id, { video: false, roomId: c.room_id });
               }}
             >
               Join
@@ -991,7 +989,7 @@ export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean, at
     glance: glance.length ? { w: glance.length > 5 ? 2 : 1, h: listRows(glance.length), full: true, body: (r) => <GlanceTile numbers={glance} room={r} /> } : undefined,
     weather: data.weather ? { w: 1, h: 2, body: () => <WeatherTile w={data.weather!} /> } : undefined,
     events: calendar ? { w: 2, h: rows(calendarPx), full: true, to: s.events?.url ?? "/calendar", body: (r) => <CalendarTile data={data} withNext={!hidden.has("events")} room={r} /> } : undefined,
-    // Joining a voice channel from a page nobody sees any more would be a surprise.
+    // Joining a call from a page nobody sees any more would be a surprise.
     voice: !start && s.voice?.channels.length ? { w: 1, h: listRows(s.voice.channels.length, 46), full: true, to: "/rooms", body: () => <VoiceTile v={s.voice!} /> } : undefined,
     tasks: s.tasks ? { w: 1, h: due > 2 ? listRows(Math.min(due, 6), 44, 42) : 2, full: due > 3, to: s.tasks.url, body: (r) => <TasksTile tasks={s.tasks!} room={r} /> } : undefined,
     rooms: s.rooms ? { w: 1, h: listRows(Math.min(s.rooms.rooms.length, 6), 44), full: s.rooms.rooms.length > 1, to: s.rooms.rooms.length === 1 ? s.rooms.rooms[0].url : s.rooms.url, body: (r) => <RoomsTile rooms={s.rooms!} room={r} /> } : undefined,

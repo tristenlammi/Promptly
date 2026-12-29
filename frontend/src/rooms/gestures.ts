@@ -1,7 +1,8 @@
 /**
  * The three gestures on a message, for the whole chat at once: swipe to the
  * right to answer, tap twice for a heart, hold to lift it. One tap shows when
- * it was sent. Nothing is drawn again while a finger moves: the message itself
+ * it was sent. With a mouse a click and a double click do the same, and the
+ * right button lifts. Nothing is drawn again while a finger moves: the message itself
  * is moved, sixty times a second also on a cheap phone.
  */
 import { calm, EASE, POP } from "./motion";
@@ -48,6 +49,7 @@ export function watchGestures(root: HTMLElement, act: GestureActions): () => voi
   let lastTap = { id: "", at: 0 };
   let tap = 0;
   let swallow = 0;
+  let mouse = false;
 
   const stop = () => {
     window.clearTimeout(hold);
@@ -73,6 +75,7 @@ export function watchGestures(root: HTMLElement, act: GestureActions): () => voi
   };
 
   const down = (e: PointerEvent) => {
+    mouse = e.pointerType === "mouse";
     if (state !== "idle") return reset();
     if (e.pointerType === "mouse" || !e.isPrimary) return;
     const t = e.target as HTMLElement;
@@ -174,7 +177,20 @@ export function watchGestures(root: HTMLElement, act: GestureActions): () => voi
       const r = btn.closest<HTMLElement>("[data-id]");
       const w = btn.closest<HTMLElement>("[data-w]");
       if (r && w) act.onLift(r.dataset.id!, w);
+      return;
     }
+    if (!mouse || e.button !== 0) return;
+    const t = e.target as HTMLElement;
+    const r = t.closest<HTMLElement>("[data-id]");
+    if (!r || !t.closest("[data-w]") || t.closest(OWN) || t.closest("a,button,video,audio,[role=slider]")) return;
+    window.clearTimeout(tap);
+    if (e.detail === 2) {
+      window.getSelection()?.removeAllRanges();
+      act.onHeart(r.dataset.id!, { x: e.clientX, y: e.clientY });
+      return;
+    }
+    // Words being marked aren't a click.
+    tap = window.setTimeout(() => (window.getSelection()?.toString() ?? "") === "" && act.onTap(r), TAP_AGAIN_MS);
   };
 
   const menu = (e: MouseEvent) => {

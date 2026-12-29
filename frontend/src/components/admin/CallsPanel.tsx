@@ -79,8 +79,8 @@ function VoiceSettings({ data, onChange }: { data: CallsAdminSettings; onChange:
   return (
     <>
       {!data.configured && <Watch title="Calls aren't set up on this server yet">The list below says what to do. Until then they can't be turned on.</Watch>}
-      <Rows hint="Calls and voice rooms go through this server. Nothing said is recorded, and AI never hears it.">
-        <Switch at="calls-on" title="Voice is on" detail="Off, voice rooms and call buttons are hidden everywhere. Nothing is deleted." checked={data.enabled} disabled={!data.configured && !data.enabled} onChange={(enabled) => onChange({ enabled })} />
+      <Rows hint="Calls go through this server. Nothing said is recorded, and AI never hears it.">
+        <Switch at="calls-on" title="People can call each other" detail="Off, the call buttons are gone everywhere. Nothing is deleted." checked={data.enabled} disabled={!data.configured && !data.enabled} onChange={(enabled) => onChange({ enabled })} />
         <WhoMay
           at="calls-who"
           everyone={data.group_ids === null}
@@ -103,8 +103,7 @@ function VoiceSettings({ data, onChange }: { data: CallsAdminSettings; onChange:
           </Pick>
           <Words
             at="calls-people"
-            title="Most people in one voice room"
-            detail="A room can have a lower limit of its own."
+            title="Most people in one call"
             inputMode="numeric"
             value={String(data.max_participants)}
             onSave={(v) => {

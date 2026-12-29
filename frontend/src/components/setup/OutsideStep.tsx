@@ -241,7 +241,7 @@ export function OutsideStep({ onDone, inApp, doneLabel = "Continue" }: { onDone:
             This page shows the result.
           </p>
           {!info.calls.enabled && (
-            <p>Voice channels are off until you turn them on in {page("/settings/server/calls", "Settings, This Promptly, Calls")}.</p>
+            <p>Calls are off until you turn them on in {page("/settings/server/calls", "Settings, This Promptly, Calls")}.</p>
           )}
         </Block>
       )}

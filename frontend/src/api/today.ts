@@ -246,9 +246,9 @@ export interface TodayHub {
     /** Quizzes with answers waiting for a hand mark (WP-F2.4). */
     to_mark?: { title: string; count: number; url: string }[];
   };
-  /** Calls: voice channels of your spaces with people in them now. */
+  /** The calls that are on in your groups now. */
   voice?: {
-    channels: { room_id: string; name: string; space: string; user_ids: string[]; people: string[]; here: boolean; url: string }[];
+    channels: { room_id: string; call_id: string; name: string; space: string; user_ids: string[]; people: string[]; here: boolean; url: string }[];
     in_voice: string | null;
   };
   /** Notes: your pinned notes, and voice notes still being transcribed. */

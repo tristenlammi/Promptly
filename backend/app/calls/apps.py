@@ -32,7 +32,7 @@ async def today_section(db: AsyncSession, user: User, limit: int = 4) -> dict[st
         if room is None:
             continue
         name = (await names.label(db, user, room)).name
-        out.append({"room_id": call["room_id"], "name": name, "space": name, "user_ids": call["in_call"], "here": me in call["in_call"], "url": f"/rooms/r/{room.id}?call={call['id']}"})
+        out.append({"room_id": call["room_id"], "call_id": call["id"], "name": name, "space": name, "user_ids": call["in_call"], "here": me in call["in_call"], "url": f"/rooms/r/{room.id}?call={call['id']}"})
     if not out:
         return None
     out.sort(key=lambda c: (not c["here"], -len(c["user_ids"])))

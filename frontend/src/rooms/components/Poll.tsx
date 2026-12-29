@@ -4,11 +4,12 @@
  * take it back. Once everybody has voted, one button makes the winner a plan.
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarCheck, CalendarPlus, Check, Plus, X } from "lucide-react";
+import { CalendarCheck, CalendarPlus, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { roomsApi, type Message, type PollDraft, type PollMeta, type PollState } from "@/api/rooms";
 import { Button } from "@/components/shared/Button";
+import { Tick } from "@/components/shared/CheckRow";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { Dialog } from "@/components/shared/Dialog";
 import { Field, Select, TextInput } from "@/components/shared/Field";
@@ -141,7 +142,7 @@ export function PollCard({ m, poll, ctx }: { m: Message; poll: PollMeta; ctx: Me
         )}
       </div>
       {(poll.multiple || poll.anonymous) && !closed && <p className="ui-small -mt-1 mb-1.5">{[poll.multiple && "Pick any that fit", poll.anonymous && "Nobody sees who voted"].filter(Boolean).join(". ")}</p>}
-      <ul className="flex flex-col gap-1.5">
+      <ul className="mt-2 flex flex-col gap-1.5">
         {poll.options.map((o) => {
           const n = state.counts[o.id] ?? 0;
           const picked = mine.includes(o.id);
@@ -158,10 +159,8 @@ export function PollCard({ m, poll, ctx }: { m: Message; poll: PollMeta; ctx: Me
                 aria-label={`${o.text}: ${n} vote${n === 1 ? "" : "s"}${picked ? ", your answer" : ""}`}
               >
                 <i aria-hidden style={{ width: `${total > 0 ? Math.round((n / total) * 100) : 0}%` }} />
-                <span className="min-w-0 flex-1">
-                  {picked && <Check className="mr-1.5 inline h-4 w-4 align-[-3px]" aria-hidden strokeWidth={2.6} />}
-                  {o.text}
-                </span>
+                {(!closed || picked) && <Tick done={picked} />}
+                <span className="min-w-0 flex-1">{o.text}</span>
                 {who.length > 0 && (
                   <span className="rm-faces" aria-hidden>
                     {who.slice(0, 4).map((id) => (

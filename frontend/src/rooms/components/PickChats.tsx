@@ -29,6 +29,8 @@ export function PickChats({ b, picked, onPick, without, lead }: { b: Bootstrap; 
     return [...pinned, ...rest].filter((c) => c.id !== without && c.room.can_send !== false);
   }, [b, without]);
   const shown = chats.filter((c) => words.every((w) => `${c.title} ${c.group ? peopleWords(b, c) : ""}`.toLowerCase().includes(w)));
+  // A topic, when it's looked for by its name.
+  const topics = words.length ? chats.flatMap((c) => c.topics.filter((t) => words.every((w) => t.name.toLowerCase().includes(w))).map((t) => ({ c, t }))) : [];
   const have = new Set(chats.filter((c) => !c.group).flatMap((c) => c.room.members ?? []));
   const others = (people.data ?? []).filter((u) => u.id !== b.me.id && !have.has(u.id) && personMatches(u, words));
   const on = (kind: Pick["kind"], id: string) => picked.some((p) => p.kind === kind && p.id === id);
@@ -49,8 +51,13 @@ export function PickChats({ b, picked, onPick, without, lead }: { b: Bootstrap; 
       <SearchField value={q} onChange={setQ} label="Search chats and people" placeholder="Search" />
       <ul aria-label="Chats and people" className="-mx-2 max-h-[46dvh] overflow-y-auto">
         {shown.map(chat)}
+        {topics.map(({ c, t }) => (
+          <li key={t.id}>
+            <ListRow leading={<ChatFace b={b} chat={c} size={40} />} title={t.name} subtitle={`A topic of ${c.title}`} trailing={<Tick done={on("chat", t.id)} />} selected={on("chat", t.id)} onClick={() => onPick({ kind: "chat", id: t.id, title: `${c.title}, ${t.name}` })} />
+          </li>
+        ))}
         {others.map(person)}
-        {!shown.length && !others.length && <li className="ui-small px-3 py-6 text-center">{people.isFetching ? "Looking…" : term.length < 2 && term ? "Two letters find anybody here." : "Nobody by that name."}</li>}
+        {!shown.length && !topics.length && !others.length && <li className="ui-small px-3 py-6 text-center">{people.isFetching ? "Looking…" : term.length < 2 && term ? "Two letters find anybody here." : "Nobody by that name."}</li>}
       </ul>
     </div>
   );

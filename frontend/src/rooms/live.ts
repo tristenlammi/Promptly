@@ -8,12 +8,14 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
-import { groupLineOf, roomsApi, type Bootstrap, type RoomEvent } from "@/api/rooms";
+import { groupLineOf, roomsApi, type Bootstrap, type Message, type RoomEvent } from "@/api/rooms";
 
 import { BOOTSTRAP_KEY, findRoom, patchRoom, refreshTail, removeRoom, updateBootstrap, upsertRoom, withRoom } from "./cache";
 import { previewOf, sendWaiting } from "./actions";
+import { COMING_KEY } from "./chatActions";
 import { useRoomsStore } from "./store";
 import { subscribeRoomsStream } from "./stream";
+import { MY_LIVE_KEY } from "./whereabouts";
 
 /** Which room the person is reading right now (visible + focused + at the
  *  bottom) — those messages don't count as unread. Set by the message list. */
@@ -73,6 +75,24 @@ function refetchBootstrapSoon(qc: QueryClient) {
   }, 300);
 }
 
+/** What hangs on a message elsewhere on the page: the photos and plans behind
+ *  the chat's name, what's coming up in the list, somebody's place. */
+function lookAgain(qc: QueryClient, m: Message, edited = false) {
+  if (m.attachments.length || m.deleted) {
+    void qc.invalidateQueries({ queryKey: ["rooms", "media", m.room_id] });
+    void qc.invalidateQueries({ queryKey: ["rooms", "media-files", m.room_id] });
+  }
+  if (m.meta?.event_id) {
+    void qc.invalidateQueries({ queryKey: COMING_KEY });
+    void qc.invalidateQueries({ queryKey: ["calendar", "room-upcoming", m.room_id] });
+  } else if (m.poll || m.meta?.poll) void qc.invalidateQueries({ queryKey: COMING_KEY });
+  if (m.meta?.live) {
+    if (edited) void qc.invalidateQueries({ queryKey: ["rooms", "live", m.id] });
+    void qc.invalidateQueries({ queryKey: MY_LIVE_KEY });
+  }
+  if (edited) void qc.invalidateQueries({ queryKey: ["rooms", "pins", m.room_id] });
+}
+
 export function applyRoomEvent(qc: QueryClient, ev: RoomEvent) {
   const store = useRoomsStore.getState();
   const b = qc.getQueryData<Bootstrap>(BOOTSTRAP_KEY);
@@ -80,6 +100,7 @@ export function applyRoomEvent(qc: QueryClient, ev: RoomEvent) {
     case "message": {
       const m = ev.message;
       store.upsertMessage(m);
+      lookAgain(qc, m);
       if (m.author_id) store.clearTyping(m.room_id, m.author_id);
       if (m.kind === "promptly") store.setThinking(m.room_id, false);
       const found = findRoom(b, m.room_id);
@@ -134,11 +155,15 @@ export function applyRoomEvent(qc: QueryClient, ev: RoomEvent) {
       const unanswered = store.windows[ev.message.room_id]?.messages.find((x) => x.id === ev.message.id)?.meta?.unanswered;
       const m = { ...ev.message, ...(had ? { poll: { ...ev.message.poll!, mine: had } } : {}), ...(unanswered && !ev.message.deleted ? { meta: { ...ev.message.meta, unanswered } } : {}) };
       store.upsertMessage(m);
+      lookAgain(qc, m, true);
       if (findRoom(b, m.room_id)?.room.last_seq === m.seq) patchRoom(qc, m.room_id, (r) => ({ ...r, preview: previewOf(m) }));
       return;
     }
     case "message_delete":
       store.patchMessage(ev.room_id, ev.id, (m) => ({ ...m, deleted: true, body: "", attachments: [], reactions: [], meta: {} }));
+      void qc.invalidateQueries({ queryKey: ["rooms", "media", ev.room_id] });
+      void qc.invalidateQueries({ queryKey: ["rooms", "pins", ev.room_id] });
+      void qc.invalidateQueries({ queryKey: COMING_KEY });
       updateBootstrap(qc, (cur) => {
         const gone = store.windows[ev.room_id]?.messages.find((x) => x.id === ev.id);
         const room = findRoom(cur, ev.room_id)?.room;
@@ -153,6 +178,7 @@ export function applyRoomEvent(qc: QueryClient, ev: RoomEvent) {
       // The count moved. Your own vote isn't in it (it's sent to the whole
       // room): what this page knows of it stays.
       store.patchMessage(ev.room_id, ev.message_id, (m) => ({ ...m, poll: { ...ev.poll, mine: m.poll?.mine } }));
+      void qc.invalidateQueries({ queryKey: COMING_KEY });
       return;
     case "read":
       // Read on another of your devices (or from a notification's "Mark as
