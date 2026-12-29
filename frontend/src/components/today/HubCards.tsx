@@ -446,12 +446,6 @@ function NowLine({ time }: { time: string }) {
   );
 }
 
-/** What's next: the first thing not done from now (a due dose first). */
-export function nextUp(data: TodayData): TodayScheduleItem | null {
-  const now = data.now.slice(11, 16);
-  return data.schedule.items.find((i) => i.due) ?? data.schedule.items.find((i) => !i.done && i.time >= now) ?? null;
-}
-
 // --------------------------------------------------------------- medication
 
 export function MedsCard({ health }: { health: NonNullable<Sections["health"]> }) {

@@ -192,6 +192,11 @@ class Day:
             if k in seen:
                 continue
             seen.add(k)
+            if e.get("continues") and not e.get("all_day") and not e.get("last_day"):
+                # Since last night: on until it ends, and then no longer news.
+                if e["end"] > self.now:
+                    timed.append(e)
+                continue
             (whole if e.get("all_day") or e.get("continues") else timed).append(e)
         timed.sort(key=lambda e: (e["start"], e["title"]))
         self.whole = whole

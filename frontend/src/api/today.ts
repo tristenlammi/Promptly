@@ -113,6 +113,8 @@ export interface TodayAttention {
   url: string;
   /** A card on this page to scroll to, instead of leaving. */
   anchor?: string;
+  /** The brief at the top already says it. */
+  said?: boolean;
 }
 
 export interface TodayComing {
@@ -148,6 +150,8 @@ export interface Suggestion {
   /** Opens the email, or the contact. */
   url: string;
   from: string;
+  /** The brief at the top already says it. */
+  said?: boolean;
 }
 
 export interface TodaySuggestions {
@@ -316,6 +320,32 @@ export interface MorningSummary {
   /** Where the switch lives: the Tasks app's settings, or the account. */
   source: "tasks" | "account";
   file_id: string | null;
+  /** The whole brief in the notification, also on a locked phone. */
+  full?: boolean;
+}
+
+/** The day in a few sentences (``app/today/day.py``). */
+export interface TodayBrief {
+  /** What each sentence is about, and its words; the ones with an address open it. */
+  lines: { facts: string[]; section: string; parts: [string, string | null][] }[];
+  text: string;
+  /** The one button: opens something, or does it (and can be undone). */
+  action: { key: string; kind: "open" | "move" | "remind"; label: string; url: string | null; fact: string } | null;
+  by: "rules" | "model";
+  model: string | null;
+  /** A model is still wording it; it's there on one of the next looks. */
+  pending: boolean;
+  /** Offered once: the model already at work on their mail or suggestions. */
+  offer: { provider_id: string; model_id: string } | null;
+  /** What couldn't be read just now ("your calendar"). */
+  gaps: string[];
+}
+
+export interface BriefSettings {
+  /** The model that words it. None: Promptly does. */
+  model: { provider_id: string; model_id: string } | null;
+  /** It also hears who is waiting for a reply. */
+  mail: boolean;
 }
 
 export interface TodayData {
@@ -331,6 +361,9 @@ export interface TodayData {
   bookings?: TodayBooking[];
   /** Null when they are off and were already offered (``app/suggestions``). */
   suggestions?: TodaySuggestions | null;
+  /** None: nothing to go by yet, or taken off the page. */
+  brief?: TodayBrief | null;
+  brief_settings?: BriefSettings;
   progress: { done: number; total: number; pct: number } | null;
   discover: { kind: string; name: string; why: string }[];
 }
@@ -359,7 +392,7 @@ export interface JournalDay {
 export interface Briefing {
   script: string;
   greeting: string;
-  sections: { key: "weather" | "events" | "tasks" | "bills" | "birthdays" | "mail"; text: string }[];
+  sections: { key: "weather" | "events" | "tasks" | "bills" | "birthdays" | "mail" | "gaps"; text: string }[];
 }
 
 export interface SuggestionSettings {
@@ -388,13 +421,31 @@ export const suggestionsApi = {
   },
 };
 
+export const briefApi = {
+  async set(to: { provider_id: string; model_id: string; mail: boolean } | null): Promise<BriefSettings> {
+    return (await apiClient.put<BriefSettings>("/today/brief/settings", to ?? {})).data;
+  },
+  async act(key: string): Promise<{ done: string; undo: string }> {
+    return (await apiClient.post<{ done: string; undo: string }>("/today/brief/act", { key })).data;
+  },
+  async undo(key: string): Promise<void> {
+    await apiClient.post("/today/brief/undo", { key });
+  },
+  async notNow(key: string): Promise<void> {
+    await apiClient.post("/today/brief/not-now", { key });
+  },
+  async closeOffer(): Promise<void> {
+    await apiClient.post("/today/brief/offer-closed");
+  },
+};
+
 export const todayApi = {
   async get(): Promise<TodayData> {
     const { data } = await apiClient.get<TodayData>("/today");
     return data;
   },
-  async setMorning(on: boolean, time: string): Promise<MorningSummary> {
-    const { data } = await apiClient.put<MorningSummary>("/today/morning", { on, time });
+  async setMorning(on: boolean, time: string, full?: boolean): Promise<MorningSummary> {
+    const { data } = await apiClient.put<MorningSummary>("/today/morning", { on, time, full });
     return data;
   },
   async briefing(): Promise<Briefing> {

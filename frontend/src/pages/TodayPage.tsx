@@ -6,7 +6,6 @@ import {
   Bell,
   CalendarDays,
   Check,
-  Clock,
   Plus,
   ChevronRight,
   Dumbbell,
@@ -29,6 +28,7 @@ import { Skeleton } from "@/components/shared/Skeleton";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
+import { Brief, BriefSettingsButton } from "@/components/today/Brief";
 import { CardBoard, TakeOff } from "@/components/today/CardBoard";
 import { RecentStrip } from "@/components/today/RecentStrip";
 import { ReadMyDayButton } from "@/components/today/ReadMyDay";
@@ -48,12 +48,9 @@ import {
   NutritionCard,
   PeopleCard,
   PorchCard,
-  Ring,
   ScheduleCard,
   StudyCard,
   TripCard,
-  hhmm,
-  nextUp,
   MapsCard,
 } from "@/components/today/HubCards";
 import { useUIStore } from "@/store/uiStore";
@@ -82,8 +79,9 @@ export function useToday() {
   return useQuery({
     queryKey: QUERY_KEY,
     queryFn: todayApi.get,
-    // Often enough that a dose coming due shows without a reload.
-    refetchInterval: 60_000,
+    // Often enough that a dose coming due shows without a reload. While a model
+    // is still wording the brief, a little sooner.
+    refetchInterval: (q) => (q.state.data?.brief?.pending ? 4_000 : 60_000),
     refetchOnWindowFocus: true,
   });
 }
@@ -121,12 +119,12 @@ export function TodayPage() {
       />
       <div className="flex-1 overflow-y-auto overflow-x-hidden">
         <div className="mx-auto w-full max-w-7xl px-4 py-5 md:py-8">
-          <SetupCard />
-          <InstallNudge />
           {isLoading ? (
             <div aria-busy="true" aria-label="Loading your day">
-              <Skeleton className="h-8 w-64 md:h-9" />
-              <Skeleton className="mt-2 h-4 w-48" />
+              <Skeleton className="h-4 w-48" />
+              <Skeleton className="mt-5 h-7 w-56 md:h-9" />
+              <Skeleton className="mt-2 h-7 w-full max-w-[40rem] md:h-9" />
+              <Skeleton className="mb-8 mt-2 h-7 w-2/3 max-w-[28rem] md:h-9" />
               <div className="mb-4 mt-5 flex gap-2 overflow-hidden lg:gap-3">
                 {Array.from({ length: 4 }).map((_, i) => (
                   <Skeleton key={i} className="h-[4.5rem] w-36 shrink-0 sm:w-auto sm:flex-1" />
@@ -151,7 +149,7 @@ export function TodayPage() {
               editing={editing}
               aside={
                 editing ? null : (
-                  <span className="ml-auto sm:hidden">
+                  <span className="sm:hidden">
                     <EditButton editing={false} onClick={() => setEditing(true)} />
                   </span>
                 )
@@ -187,6 +185,7 @@ export function EditButton({ editing, onClick }: { editing: boolean; onClick: ()
 /** Every card Today can show, in the default order. ``recent`` sits at the
  *  top and ``morning`` at the bottom; the rest are the grid, in your order. */
 const SECTIONS: { key: string; label: string; grid: boolean }[] = [
+  { key: "brief", label: "Your day in words", grid: false },
   { key: "attention", label: "Needs you", grid: false },
   { key: "suggestions", label: "Suggestions", grid: false },
   { key: "glance", label: "At a glance", grid: false },
@@ -253,8 +252,6 @@ function useTodayLayout() {
 /** ``start``: under the search box of a new tab in Promptly for Windows (``StartPage``). */
 export function TodayBody({ data, editing, start = false, aside }: { data: TodayData; editing: boolean; start?: boolean; aside?: ReactNode }) {
   const s = data.sections;
-  const summary = summaryLine(data);
-  const next = nextUp(data);
   const { hidden, order, wide, save } = useTodayLayout();
   const cards: Record<string, ReactNode> = {
     events: (s.events || data.schedule.items.length > 0 || data.schedule.all_day.length > 0) && <ScheduleCard data={data} />,
@@ -358,33 +355,41 @@ export function TodayBody({ data, editing, start = false, aside }: { data: Today
       </Strip>
     );
   const anyData = Object.values(cards).some(Boolean);
+  const p = data.progress;
   return (
     <>
-      <header className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-3 md:mb-5">
-        {data.progress && (
-          <Ring pct={data.progress.pct} size={64} stroke={6}>
-            <span className="text-sm font-semibold tabular-nums text-[var(--text)]">{data.progress.pct}%</span>
-          </Ring>
-        )}
-        <div className="min-w-0 flex-1 basis-64">
-          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text)] md:text-3xl">{data.greeting}</h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">
+      <header className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 md:mb-4">
+        <p className="flex min-w-0 items-center gap-1 text-sm text-[var(--text-muted)]">
+          <span>
             {longDate(data.date)}
-            {summary ? ` · ${summary}` : ""}
-          </p>
-          {next && (
-            <Link to={next.url} className="mt-1 inline-flex max-w-full items-center gap-1.5 text-sm font-medium text-[var(--accent-text)] hover:underline">
-              <Clock className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{next.due ? "Due now" : `Next at ${hhmm(next.time)}`}: {next.title}</span>
-            </Link>
-          )}
-        </div>
-        {start ? null : <QuickAdd />}
-        {aside}
+            {p && p.total > 0 ? ` · ${p.done === p.total ? "all done" : `${p.done} of ${p.total} done`}` : ""}
+          </span>
+          {data.brief && data.brief_settings && <BriefSettingsButton settings={data.brief_settings} />}
+        </p>
+        {start ? null : (
+          <span className="ml-auto">
+            <QuickAdd />
+          </span>
+        )}
+        {start ? <span className="ml-auto">{aside}</span> : aside}
       </header>
+      {hidden.has("brief") ? (
+        <Brief data={{ ...data, brief: null }} />
+      ) : (
+        <Strip label={labelOf("brief")} editing={editing} onRemove={() => hide("brief")}>
+          <Brief data={data} />
+        </Strip>
+      )}
+      {/* One-line cards about today go here: under the brief, above the board. */}
+      {start ? null : (
+        <>
+          <SetupCard />
+          <InstallNudge />
+        </>
+      )}
 
       {editing && <Tray cards={cards} hidden={hidden} start={start} save={save} />}
-      {strip("attention", <AttentionStrip items={data.attention} />)}
+      {strip("attention", <AttentionStrip items={data.attention.filter((a) => !a.said)} />)}
       {strip("suggestions", <SuggestionStrip data={data.suggestions} today={data.date} />)}
       {strip("glance", <GlanceRow data={data} />)}
       {strip("recent", <RecentStrip />)}
@@ -477,20 +482,6 @@ function Tray({ cards, hidden, start, save }: { cards: Record<string, ReactNode>
   );
 }
 
-function summaryLine(data: TodayData): string {
-  const s = data.sections;
-  const bits: string[] = [];
-  const doses = s.health?.doses_due ?? 0;
-  if (doses) bits.push(`${plural(doses, "dose")} due`);
-  const ev = s.events?.events.length ?? 0;
-  if (ev) bits.push(plural(ev, "event"));
-  const due = (s.tasks?.today_count ?? 0) + (s.tasks?.overdue_count ?? 0);
-  if (due) bits.push(`${plural(due, "task")} due`);
-  const w = s.workout?.sessions.find((x) => x.status === "planned");
-  if (w) bits.push(w.name);
-  return bits.join(" · ");
-}
-
 function Card({ icon, title, to, open, children }: { icon: ReactNode; title: string; to: string; open: string; children: ReactNode }) {
   return (
     <section className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-2 pb-3">
@@ -516,10 +507,10 @@ function QuickAdd() {
       type="button"
       onClick={open}
       title="Try: new event lunch fri 1pm, add task buy milk tomorrow, log $40 fuel"
-      className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] transition hover:bg-[var(--hover)]"
+      className="inline-flex h-8 shrink-0 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-sm text-[var(--text)] transition hover:bg-[var(--hover)] sm:h-9 sm:px-3"
     >
       <Plus className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
-      Add anything
+      <span className="max-sm:sr-only">Add anything</span>
       <kbd className="hidden rounded border border-[var(--border)] px-1 text-[10px] text-[var(--text-muted)] md:inline">Ctrl K</kbd>
     </button>
   );
@@ -740,10 +731,10 @@ function MorningCard({ data }: { data: TodayData }) {
   const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
   const m = data.morning;
-  const save = async (on: boolean, time: string) => {
+  const save = async (on: boolean, time: string, full?: boolean) => {
     setSaving(true);
     try {
-      const next = await todayApi.setMorning(on, time);
+      const next = await todayApi.setMorning(on, time, full);
       qc.setQueryData<TodayData>(QUERY_KEY, (old) => (old ? { ...old, morning: next } : old));
     } catch (err) {
       toast.error(apiErrorMessage(err, "Couldn't save that."));
@@ -757,7 +748,7 @@ function MorningCard({ data }: { data: TodayData }) {
       <div className="min-w-0 flex-1">
         <div className="text-sm font-medium text-[var(--text)]">Morning summary</div>
         <div className="text-xs text-[var(--text-muted)]">
-          One push each morning with your day — events, tasks due, your workout.
+          One push each morning: how much is on, and what's first.
           {m.source === "tasks" && m.file_id ? (
             <>
               {" "}Also in{" "}
@@ -768,6 +759,12 @@ function MorningCard({ data }: { data: TodayData }) {
             </>
           ) : null}
         </div>
+        {m.on && (
+          <label className="mt-2 flex w-fit items-center gap-2 text-xs text-[var(--text)]">
+            <input type="checkbox" checked={Boolean(m.full)} disabled={saving} onChange={(e) => void save(true, m.time, e.target.checked)} />
+            Send all of what it says at the top here, also on a locked phone
+          </label>
+        )}
       </div>
       {m.on && (
         <input
