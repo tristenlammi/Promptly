@@ -14,6 +14,18 @@ export function isChunkLoadError(err: unknown): boolean {
   );
 }
 
+/** Whether a reload can bring the page back. Without a connection a part that
+ *  can't be fetched isn't old, and reloading would throw away the page that
+ *  still works, with what was written in it. */
+export async function serverAnswers(): Promise<boolean> {
+  if (!navigator.onLine) return false;
+  try {
+    return (await fetch(`/version.json?t=${Date.now()}`, { cache: "no-store" })).ok;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * ``React.lazy`` that survives stale chunk references after a redeploy.
  *
@@ -39,7 +51,7 @@ export function lazyWithRetry<T extends ComponentType<any>>(
       sessionStorage.removeItem(flag);
       return mod;
     } catch (err) {
-      if (isChunkLoadError(err) && !sessionStorage.getItem(flag)) {
+      if (isChunkLoadError(err) && !sessionStorage.getItem(flag) && (await serverAnswers())) {
         sessionStorage.setItem(flag, "1");
         window.location.reload();
         // Never resolve, so React keeps the Suspense fallback up instead of

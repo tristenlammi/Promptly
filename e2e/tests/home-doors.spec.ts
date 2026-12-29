@@ -47,7 +47,7 @@ test("unlocking takes a held button and the home's PIN, a switch can be a door, 
     // ---- a hold unlocks; a short press doesn't; locking is a tap, from the headline.
     await board.getByRole("button", { name: "Front door, Locked" }).click();
     const unlock = sheet.getByRole("button", { name: "Hold to unlock" });
-    await hold(alice, unlock, 250);
+    await hold(alice, unlock, 500); // (under a quarter of a second is a tap, and a tap asks in words)
     await alice.waitForTimeout(400);
     expect(ha.on("lock.front")).toEqual([]);
     await alice.keyboard.press("Escape");

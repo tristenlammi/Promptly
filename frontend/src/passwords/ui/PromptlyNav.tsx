@@ -14,9 +14,10 @@
 import { House, LayoutGrid, Sparkles } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 
-import { AppFace, dockLabel, PlainFace, shortName } from "../../components/frame/dockParts";
+import { AppFace, dockLabel, isLow, PlainFace, shortName } from "../../components/frame/dockParts";
 import { UserAvatar } from "../../components/shared/UserAvatar";
 import { BUILT_IN_APPS, dockIds, type NavApp, visibleBuiltInApps, visibleCoreApps } from "../../items/builtInApps";
+import { useTyping } from "../../hooks/useTyping";
 import { itemIcon } from "../../items/itemIcons";
 import { coloursOf } from "../../theme/palette";
 import { keep, wear } from "../../theme/wear";
@@ -181,6 +182,7 @@ export function PromptlyFrame({ auth, children }: { auth: Auth; children: ReactN
   const phone = useMedia(PHONE);
   const dock = useDock(auth);
   const [width, setWidth] = useState(window.innerWidth);
+  const [low, setLow] = useState(isLow);
   // The vault's phone header shows the way back when it's on screen; otherwise
   // (unlock, setup) it floats in the corner.
   const [claims, setClaims] = useState(0);
@@ -190,15 +192,20 @@ export function PromptlyFrame({ auth, children }: { auth: Auth; children: ReactN
   }, []);
   const controls = useMemo(() => ({ claim }), [claim]);
   useEffect(() => {
-    const on = () => setWidth(window.innerWidth);
+    const on = () => {
+      setWidth(window.innerWidth);
+      setLow(isLow());
+    };
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
 
-  const named = dock.names && !phone;
-  const room = phone ? 82 : named ? 108 : 92;
+  const named = dock.names && !phone && !low;
+  // The bar makes way for the on-screen keyboard, not for a field that only has the cursor.
+  const typing = useTyping(phone);
+  const room = typing ? 0 : phone ? 82 : named ? 108 : 92;
   useEffect(() => {
-    document.documentElement.style.setProperty("--dock-room", `calc(${room}px + env(safe-area-inset-bottom, 0px))`);
+    document.documentElement.style.setProperty("--dock-room", room ? `calc(${room}px + env(safe-area-inset-bottom, 0px))` : "0px");
   }, [room]);
 
   const slot = named ? 68 : 52;
@@ -219,7 +226,7 @@ export function PromptlyFrame({ auth, children }: { auth: Auth; children: ReactN
           </div>
           <div className="fr-room" aria-hidden />
         </div>
-        <nav aria-label="Dock" className="dock" data-names={named || undefined} data-plain-page>
+        <nav aria-label="Dock" className="dock" data-names={named || undefined} data-off={typing || undefined}>
           {!phone && (
             <a href="/today" className="dk" aria-label="Board" title="Board">
               <PlainFace>

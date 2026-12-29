@@ -235,7 +235,7 @@ test.describe("talk", () => {
     const wav = clip("silence-phone", [40]);
     const { browser, page } = await talker(wav, { width: 390, height: 844 });
     try {
-      await page.goto("/chat");
+      await page.goto("/chat?new=1");
       await expect(page.getByText("Loading Promptly...")).toHaveCount(0, { timeout: 20_000 });
       await page.getByRole("button", { name: "Talk to Promptly" }).first().click();
       const dialog = page.getByRole("dialog", { name: "Talk to Promptly" });

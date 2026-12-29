@@ -33,7 +33,7 @@ test("an overdue task and an unread message count in the dock, then clear", asyn
   const b = await bearer(bob);
   const A = { Authorization: a };
   const me = (await (await alice.request.get("/api/auth/me", { headers: A })).json()) as { settings?: { nav_apps?: string[] } };
-  const pinnedBefore = me.settings?.nav_apps ?? [];
+  const pinnedBefore = me.settings?.nav_apps ?? null;
 
   // Tasks and Rooms in front in alice's dock ("today": this is the whole of it).
   expect((await alice.request.post("/api/items/store/tasks", { headers: A })).ok()).toBe(true);

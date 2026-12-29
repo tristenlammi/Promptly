@@ -65,7 +65,7 @@ test("what it keeps in mind, and a fact's dates, people and history", async ({ b
   await expect.poll(() => state.posted).toContain("POST /profile/rebuild");
 
   await expect(page.getByText("Sam Reyes")).toBeVisible();
-  await expect(page.getByText(/Until /)).toBeVisible();
+  await expect(page.getByText(/^· Until \d/)).toBeVisible();
   await expect(page.getByText("In one workspace")).toBeVisible();
 
   await page.getByRole("button", { name: "What it used to say" }).click();
