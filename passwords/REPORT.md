@@ -1,4 +1,60 @@
-# Promptly Passwords: build report
+# Promptly Passwords: report
+
+Two parts: the rebuild of December 2026 comes first, and below it the report of the first build, November 2026, kept as it was. Where they differ, the first part is the one that's true now.
+
+## The rebuild, December 2026
+
+### What changed
+
+- **A new look, in two layouts.** "Quick list" (the default) and "Wallet", chosen in Settings, Look. The choice is per person, encrypted, and goes along to their other devices. The same on the web, in the Windows app and on Android.
+- **Four places:** Vault, Check-up, Family, Settings. Rare tools are under Settings, More tools.
+- **Share one login** with a person, locked to that person's keys (D192, D193). Taking it back says what it can't do, and offers to change the password.
+- **A trusted person** (D189 to D191), who helps somebody choose a new vault password after three days. It replaces emergency access. They never see the vault.
+- **A new device needs only the vault password, on Android too.** The recovery sheet and approving from another device are under "Other ways".
+- **A new vault password must be good,** not just long, on every platform, judged with the same lists (D188, D204).
+- **The setup key of a one-time code** is only shown on purpose (D199), and the codes of an ask-first login stay hidden until asked.
+- **The check-up shows each login once,** worst first, and can be finished.
+- **What's copied is cleared** as well as the platform allows, and the app says so when it couldn't (D196, D205).
+- **Three faults that could lose data were found and fixed on the way:** an edit made during a sync could be written over (D203), two syncs could run at once, and the page's session could run out and drop what was saved after that (D202).
+
+### Everything that could be done before, and where it is now
+
+| Before | Now |
+|---|---|
+| Logins, cards, bank accounts, IDs, notes, Wi-Fi, SSH keys and the other kinds | The plus button. The short form first, "More choices" for the rest |
+| Folders, tags, favourites, archive ("Put away"), filters | The filter button beside the search box; an entry's own menu |
+| Codes | A code beside its login, and the filter "Codes" |
+| Passkeys, linked files, attachments, reminders, history of passwords and versions | On the entry |
+| Match settings, ask-first, site icon, fill as the page opens | The entry's "More choices" |
+| Shared vaults with roles, safety words, invitations, new key | Family |
+| Emergency access | Replaced by the trusted person. Whoever was a contact stays on as one, and the vault keys that were sealed to them in advance are deleted from the server. Access that had already been opened stays until its owner ends it |
+| Send something once | Settings, More tools, and on an entry |
+| Health check, breach alerts, two-factor and passkey hints, duplicates, stray passwords, accounts not in the vault | Check-up |
+| Generator | On every password box, and Settings, More tools |
+| Import, all formats, codes from Google Authenticator; export with and without encryption | Settings |
+| Email aliases, travel mode, activity log, restore, reset | Settings, More tools and Settings |
+| Bookmarks, tabs, history and reading list of the browser | Open from the browser as before, at the same addresses |
+| Windows Hello, PIN, passkey unlock, passkey PIN | Settings, Opening it |
+| Android: filling, saving, passkeys, fingerprint, codes from messages, Today count | All there, in the new look |
+
+Old addresses (`/passwords#/…`) still lead to the right place.
+
+### What was tested
+
+@@TESTED@@
+
+### What wasn't
+
+- **A real phone.** Everything on Android ran on an emulator: a fingerprint there is a pretend one, and Chrome was never opened. Filling in Chrome and in real apps, passkeys with real sites, the clipboard of a maker's own Android, the exact alarm under battery saving, and how the motion feels need a phone.
+- **A real Windows build.** The vault's pages and the list for filling were tested as the extension in Chromium and Firefox. The Windows app itself wasn't built or started. OWNER_STEPS.md has the steps to try.
+- **Speed on a slow phone.** The times above are from a fast computer.
+- **An outside audit.** Nobody outside has checked the new protocols (CRYPTO_SPEC sections 14 to 16). They use the building blocks that were already here, and the tests try to break them, but whoever wrote them also wrote those tests.
+
+What a hostile server could still do is in [SECURITY.md](SECURITY.md).
+
+---
+
+# The first build, November 2026
 
 This says what was built, what was tested and how, and what wasn't. It's written for the owner, and numbers are given as they came out.
 

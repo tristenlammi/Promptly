@@ -1,6 +1,6 @@
 // The check-up runs by itself: soon after opening, when something changes, and at most once a day
 // for leaks. Everything it finds stays on this device.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { type CheckNote, checkUp, countsOf, EMPTY_CHECK, type Finding, toChange } from "../core/checkup";
 import type { VaultClient } from "../core/vault";
@@ -42,7 +42,16 @@ export function useCheckUp(platform: Platform, vault: VaultClient, version: numb
             failed = true;
             throw e;
           });
-        const next = await checkUp(vault.allItems(), held.current, { range: leaks ? range : undefined, full, onProgress: (done, total) => full && setRunning({ done, total }) });
+        const next = await checkUp(vault.allItems(), held.current, {
+          range: leaks ? range : undefined,
+          full,
+          onProgress: (done, total) => {
+            // Locked: not one more password is looked at.
+            if (!vault.unlocked) throw new Error("locked");
+            if (full) setRunning({ done, total });
+          },
+          keep: (sofar) => void vault.putNote(NOTE, (held.current = sofar)).catch(() => undefined),
+        });
         if (!vault.unlocked) return;
         held.current = next;
         setNote(next);
@@ -83,7 +92,11 @@ export function useCheckUp(platform: Platform, vault: VaultClient, version: numb
     return () => clearTimeout(t);
   }, [vault, version, run]);
 
-  const list = note && vault.unlocked ? toChange(vault.allItems(), note) : null;
+  const open = vault.unlocked;
+  const list = useMemo(() => {
+    void version;
+    return note && open ? toChange(vault.allItems(), note) : null;
+  }, [note, open, vault, version]);
 
   // Counts only, for Today, for whoever turned that on.
   const counts = list && healthOptIn ? JSON.stringify(countsOf(list)) : "";

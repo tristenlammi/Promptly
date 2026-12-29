@@ -246,7 +246,11 @@ internal class Desk(val activity: PasswordsActivity, val client: VaultClient, va
             val done = withContext(Dispatchers.IO) {
                 runCatching {
                     val range: ((String) -> String)? = if (Pw.prefs.leakCheck) { p -> withSession(client) { client.api.breachRange(p) } } else null
-                    CheckUp.run(list, note, range, full) { d, t -> if (full) checking = d to t }.also { client.putNote("check", it.note.toJson()) }
+                    CheckUp.run(list, note, range, full) { d, t ->
+                        // Locked: not one more password is looked at.
+                        check(client.unlocked)
+                        if (full) checking = d to t
+                    }.also { client.putNote("check", it.note.toJson()) }
                 }.getOrNull()
             }
             checking = null

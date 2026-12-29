@@ -980,6 +980,7 @@ class FinishingUiTest {
         other.trustedAccept(asked)
         client.sync()
         assertEquals("Said yes, and no words compared: nothing to help with yet", "accepted", client.trustedList().single().state)
+        waitFor(By.textContains("said yes"), 20_000)
         tap("trusted-words")
         assertEquals(other.myIdentityWords().joinToString(" "), Harness.read("their-words", 20_000))
         tap("words-same")

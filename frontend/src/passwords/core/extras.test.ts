@@ -111,6 +111,22 @@ describe("often used", () => {
 });
 
 describe("the check-up", () => {
+  it("stops the moment the vault locks, and doesn't start over next time", async () => {
+    const all = Array.from({ length: 300 }, (_, i) => login(`Site ${i}`, `Tst-${i}-kettle`));
+    let seen = 0;
+    let kept = EMPTY_CHECK;
+    const stop = (done: number) => {
+      seen = done;
+      if (done === 260) throw new Error("locked");
+    };
+    await expect(checkUp(all, EMPTY_CHECK, { now: NOW, onProgress: stop, keep: (n) => (kept = n) })).rejects.toThrow("locked");
+    expect(seen).toBe(260);
+    expect(Object.keys(kept.known)).toHaveLength(250);
+    expect(kept.at).toBeNull();
+    const done = await checkUp(all, kept, { now: NOW });
+    expect(Object.keys(done.known)).toHaveLength(300);
+  });
+
   const strong = "vR7!pudding-Quay-92";
   it("shows each login once, under its worst reason, worst first", async () => {
     const leaked = login("Origin", "Tr4mline-Kettle", { passwordChangedAt: ago(900) });

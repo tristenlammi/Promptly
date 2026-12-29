@@ -157,8 +157,8 @@ test("Firefox: its open tabs reach the web vault, and its own pages don't", asyn
 
   // The web vault in the same profile is a different device: it shows Firefox's tabs.
   await newTab(`${BASE}/passwords#/browser-sync`);
-  // Either the screen, or the lock screen first (its box is labelled, not aria-labelled).
-  await see(driver, By.xpath('//*[@data-testid="browser-sync-screen"] | //label[contains(normalize-space(.), "Vault password")]//input'), 60000);
+  // Either the screen, or the lock screen first.
+  await see(driver, By.xpath('//*[@data-testid="browser-sync-screen"] | //input[@aria-label="Vault password"] | //label[contains(normalize-space(.), "Vault password")]//input'), 60000);
   if ((await driver.findElements(By.css('[data-testid="browser-sync-screen"]'))).length === 0) {
     await fill(driver, labelled("Vault password"), MASTER);
     await click(driver, button("Open"));

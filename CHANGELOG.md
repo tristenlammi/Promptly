@@ -293,6 +293,7 @@ The in-app version tag (in the You menu) reads the injected
 - Passwords: when what you copied couldn't be cleared, it says so and clears it as soon as it can. Notes and hidden fields are cleared too.
 - Passwords: a login that asks for your vault password first no longer shows its one-time code in the list of codes.
 - Passwords: with the wallet you can start typing to find something, as in the list. Closing the form for a new login only asks "Throw this away?" when you typed something.
+- Passwords: a vault with thousands of logins opens and searches at once. The check-up now works in small steps beside you, stops the moment the vault locks, and goes on where it was.
 - Passwords: when the folder, tag or vault you were looking at is gone, you see everything again and not an empty list. The check-up of an empty vault on Android no longer looks for ever.
 - Passwords: the vault no longer locks in the middle of your work because its sign-in ran out.
 - Passwords: a wrong password for a file you bring in asks for the password again, not for the file.

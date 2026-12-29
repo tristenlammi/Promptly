@@ -34,11 +34,12 @@ export function checkIsDue(note: CheckNote, now = Date.now()): boolean {
 }
 
 /** Look at whatever isn't known yet, and once a day ask again about leaks. `range` left out:
- *  the server's leak check is off or can't be reached. */
+ *  the server's leak check is off or can't be reached. `onProgress` can throw to stop it, and
+ *  `keep` is handed what's known so far now and then, so that stopping doesn't mean starting over. */
 export async function checkUp(
   items: Item[],
   note: CheckNote,
-  opts: { range?: (prefix: string) => Promise<string>; now?: number; full?: boolean; onProgress?: (done: number, total: number) => void } = {},
+  opts: { range?: (prefix: string) => Promise<string>; now?: number; full?: boolean; onProgress?: (done: number, total: number) => void; keep?: (sofar: CheckNote) => void } = {},
 ): Promise<CheckNote> {
   const now = opts.now ?? Date.now();
   const logins = items.filter(watched);
@@ -48,13 +49,17 @@ export async function checkUp(
   let done = 0;
   let asked = false;
   let failed = false;
+  let rested = performance.now();
   for (const i of logins) {
     const pw = i.body.password!;
     const m = mark(i);
     const before = note.known[i.id]?.m === m ? note.known[i.id] : undefined;
     const s = before?.s ?? (await strengthOf(pw, [i.body.username ?? "", i.body.title])).score;
-    // Thousands of logins mustn't hold up somebody typing.
-    if (!before && done % 20 === 19) await new Promise((r) => setTimeout(r));
+    // Thousands of logins mustn't hold up somebody typing: never longer than half a frame at a time.
+    if (!before && performance.now() - rested > 8) {
+      await new Promise((r) => setTimeout(r));
+      rested = performance.now();
+    }
     let l = before?.l;
     if (opts.range && !failed && (again || l === undefined)) {
       try {
@@ -68,6 +73,7 @@ export async function checkUp(
     }
     known[i.id] = l === undefined ? { m, s } : { m, s, l };
     opts.onProgress?.(++done, logins.length);
+    if (done % 250 === 0) opts.keep?.({ v: 1, at: note.at, known: { ...note.known, ...known } });
   }
   const complete = again && !failed && (asked || !opts.range || !logins.length);
   return { v: 1, at: complete ? new Date(now).toISOString() : note.at, known };
