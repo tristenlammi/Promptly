@@ -16,7 +16,7 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
 import { AliasNotes, replyAlias, sendAsNote, useThreadAliases } from "./Aliases";
-import { mailApi, personName, type Conversation, type DraftRow, type Fact, type MailKind, type MailLabel, type Message, type Person, type ThreadAction, type ThreadRef } from "./api";
+import { mailApi, personName, subjectOf, type Conversation, type DraftRow, type Fact, type MailKind, type MailLabel, type Message, type Person, type ThreadAction, type ThreadRef } from "./api";
 import { askMail } from "./ask";
 import { shownName, type People } from "./Face";
 import { LabelPill, type LabelTarget } from "./Labels";
@@ -305,7 +305,7 @@ export function Reader({ open, shape, labels, mine, intent, onIntent, newestLast
   const shown = tucked ? [settled[0], last, ...data.messages.filter((m) => m.outgoing)] : data.messages;
   const earlier = <button key="earlier" type="button" className="em-earlier" onClick={() => setShowAll(true)}><span><ChevronDown size={16} aria-hidden /></span>{middle.length} emails in between</button>;
   const cards = (newestLast ? shown : [...shown].reverse()).flatMap((m) => {
-    const card = <MessageCard key={m.id} message={m} people={people} own={isMine(m.from.addr)} fresh={!first.current?.has(m.id)} startOpen={m === last || !m.seen || !!m.outgoing} onReply={m.outgoing ? undefined : (all) => reply(m, all)} onForward={m.outgoing ? undefined : () => forward(m)} replyAll={whoTo(m).rest.length > 0} />;
+    const card = <MessageCard key={m.id} message={m} people={people} isMine={isMine} fresh={!first.current?.has(m.id)} startOpen={m === last || !m.seen || !!m.outgoing} onReply={m.outgoing ? undefined : (all) => reply(m, all)} onForward={m.outgoing ? undefined : () => forward(m)} replyAll={whoTo(m).rest.length > 0} />;
     if (!tucked || m !== settled[0]) return [card];
     return newestLast ? [card, earlier] : [earlier, card];
   });
@@ -328,6 +328,7 @@ export function Reader({ open, shape, labels, mine, intent, onIntent, newestLast
     <>
       <div className="em-rtop">
         {back}
+        <span className="flex-1" />
         {!phone && (
           <>
             {isSpam ? <button type="button" className="em-ab" onClick={does.inbox}><ShieldCheck size={18} aria-hidden />Not spam</button>
@@ -337,13 +338,12 @@ export function Reader({ open, shape, labels, mine, intent, onIntent, newestLast
             {!inTrash && <button type="button" className="em-ab" title="Delete (#)" onClick={does.remove}><Trash2 size={18} aria-hidden />Delete</button>}
           </>
         )}
-        <span className="flex-1" />
         {shape === "over" && <><IconButton label="The one before" shortcut="k" icon={ChevronUp} disabled={!does.prev} onClick={does.prev} /><IconButton label="The next one" shortcut="j" icon={ChevronDown} disabled={!does.next} onClick={does.next} /></>}
         <MenuButton label="More" items={more} />
       </div>
       <div ref={scroller} className="em-scroll em-rs promptly-scroll">
         <div className="em-col" key={open.key}>
-          <h2>{data.subject || "No subject"}</h2>
+          <h2>{subjectOf(data.subject)}</h2>
           <div className="em-top3">
             {data.summary && <p className="em-line"><Sparkles size={18} aria-hidden /><span>{data.summary}</span></p>}
             {data.snoozed_until && <p className="em-line"><Clock size={18} aria-hidden /><span>Comes back {whenWords(new Date(data.snoozed_until))}</span><button type="button" onClick={does.comeBack}>Bring it back now</button></p>}

@@ -610,6 +610,16 @@ export function personName(p: Person): string {
   return p.name || p.addr.split("@")[0] || "Unknown";
 }
 
+/** The subject without the Re: and Fwd: in front, which the conversation already says. */
+export function subjectOf(subject: string): string {
+  return subject.replace(/^(?:\s*(?:re|fwd?|aw|sv|antw|wg)\s*(?:\[\d+\])?\s*:)+\s*/i, "") || subject.trim() || "No subject";
+}
+
+/** What an email says, past its "Hi Claire,": that's no news in a list. */
+export function pastHello(words: string): string {
+  return words.replace(/^\s*(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))\b[^,.!?:\n]{0,40}[,!]\s+(?=\S)/i, "").replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+}
+
 /** 9:41 am today, Tue this week, 3 Nov this year, otherwise with the year. */
 export function shortWhen(iso: string): string {
   const at = new Date(iso);

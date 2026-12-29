@@ -38,7 +38,7 @@ export function Boxes({ accounts, current, onPick, asLine = false }: { accounts:
       ]}
     >
       {!asLine && <i aria-hidden style={{ background: chosen?.color ?? "var(--highlight)" }} />}
-      <span>{chosen ? boxName(chosen, accounts) : asLine ? all : "All mailboxes"}</span><ChevronDown size={16} aria-hidden />
+      <span>{chosen ? boxName(chosen, accounts) : asLine ? `${all} mailboxes` : "All mailboxes"}</span><ChevronDown size={16} aria-hidden />
     </MenuButton>
   );
 }

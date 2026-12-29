@@ -97,15 +97,19 @@ function NotSent({ outboxId, error }: { outboxId: string; error: string }) {
 }
 
 /** One email in a conversation: a line when it's closed, the whole of it when it's open. */
-export function MessageCard({ message, people, own, startOpen, fresh, onReply, onForward, replyAll }: { message: Message; people: People; own: boolean; startOpen: boolean; fresh: boolean; onReply?: (all: boolean) => void; onForward?: () => void; replyAll?: boolean }) {
+export function MessageCard({ message, people, isMine, startOpen, fresh, onReply, onForward, replyAll }: { message: Message; people: People; isMine: (addr: string) => boolean; startOpen: boolean; fresh: boolean; onReply?: (all: boolean) => void; onForward?: () => void; replyAll?: boolean }) {
   const [open, setOpen] = useState(startOpen);
   const [details, setDetails] = useState(false);
   const [viewing, setViewing] = useState<number | null>(null);
   const files = useSavedAttachments(message.id);
   const outgoing = message.outgoing;
+  const own = isMine(message.from.addr);
   const failed = outgoing?.status === "failed";
   const name = own ? "You" : shownName(message.from, people);
   const fullDate = new Date(message.at).toLocaleString([], { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" });
+  const to = message.to.map((p) => (isMine(p.addr) ? "you" : shownName(p, people))).join(", ") || "you";
+  // Which of your addresses, where there's room to say it.
+  const where = !own && message.to.length === 1 && isMine(message.to[0].addr) ? message.to[0].addr : "";
   const line = (list: { name: string; addr: string }[]) => list.map((p) => (p.name ? `${p.name} <${p.addr}>` : p.addr)).join(", ");
   return (
     <article className="em-msg" data-new={fresh || undefined} data-message={message.id} aria-label={`From ${name}, ${fullDate}`}>
@@ -114,7 +118,7 @@ export function MessageCard({ message, people, own, startOpen, fresh, onReply, o
           <Face person={message.from} people={people} own={own} />
           <span className="em-mw">
             <b>{name}</b>
-            <span>{open ? `to ${message.to.map((p) => shownName(p, people)).join(", ") || "you"}` : message.text.slice(0, 160)}</span>
+            <span>{open ? <>to {to}{where && <i className="em-where"> at {where}</i>}</> : message.text.slice(0, 160)}</span>
           </span>
         </button>
         {outgoing

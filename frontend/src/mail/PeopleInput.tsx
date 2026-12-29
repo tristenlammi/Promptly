@@ -1,12 +1,14 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { mailApi, type Person } from "./api";
+import { addresses } from "./starting";
 
 /** An address box that suggests people you know and people you've emailed. */
-export function PeopleInput({ label, lead, value, onChange, autoFocus, after }: { label: string; lead?: ReactNode; value: string; onChange: (v: string) => void; autoFocus?: boolean; after?: ReactNode }) {
+export function PeopleInput({ label, lead, value, onChange, autoFocus, after, names }: { label: string; lead?: ReactNode; value: string; /** Who's behind an address, when it's known. */ names?: Record<string, string>; onChange: (v: string) => void; autoFocus?: boolean; after?: ReactNode }) {
   const [found, setFound] = useState<Person[]>([]);
   const [at, setAt] = useState(0);
   const [focused, setFocused] = useState(false);
+  const [picked, setPicked] = useState<Record<string, string>>({});
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
   const typing = value.split(/[,;\s]+/).pop() ?? "";
@@ -16,7 +18,11 @@ export function PeopleInput({ label, lead, value, onChange, autoFocus, after }: 
     const t = window.setTimeout(() => void mailApi.people(typing).then((p) => { if (!stale) { setFound(p.filter((x) => !value.toLowerCase().includes(x.addr.toLowerCase()))); setAt(0); } }).catch(() => undefined), 120);
     return () => { stale = true; window.clearTimeout(t); };
   }, [typing, focused]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Left alone, it says who and not where: "Priya Nair".
+  const called = addresses(value).map((a) => picked[a.toLowerCase()] || names?.[a.toLowerCase()] || a);
+  const byName = !focused && called.some((c) => !c.includes("@"));
   const pick = (p: Person) => {
+    if (p.name) setPicked((all) => ({ ...all, [p.addr.toLowerCase()]: p.name }));
     onChange(`${value.slice(0, value.length - typing.length)}${p.addr}, `);
     setFound([]);
     input.current?.focus();
@@ -24,8 +30,11 @@ export function PeopleInput({ label, lead, value, onChange, autoFocus, after }: 
   return (
     <div className="em-wrow relative">
       <span>{lead ?? label}</span>
+      {byName && <span className="em-wnames" aria-hidden>{called.join(", ")}</span>}
       <input
         ref={input}
+        data-named={byName || undefined}
+        title={byName ? value : undefined}
         autoFocus={autoFocus}
         inputMode="email"
         autoCapitalize="none"

@@ -29,7 +29,17 @@ _ATTRS = {
     "a": ["href", "title"],
     "img": ["src", "alt", "title", "data-remote-src"],
 }
-_CSS = CSSSanitizer(allowed_css_properties=[
+# "background: #3f6b45" says a colour in other words. Without it the white words on it
+# are white on white. Only a plain colour: a picture there tells the sender you looked.
+_PLAIN_BACKGROUND = re.compile(r"(?<![\w-])background\s{0,4}:\s{0,4}(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]{5,40}\)|[a-z]{3,20})\s{0,4}(?=;|!|$)", re.IGNORECASE)
+
+
+class _Css(CSSSanitizer):
+    def sanitize_css(self, style: str) -> str:
+        return super().sanitize_css(_PLAIN_BACKGROUND.sub(r"background-color:\1", style))
+
+
+_CSS = _Css(allowed_css_properties=[
     "background-color", "border", "border-bottom", "border-collapse", "border-color", "border-left", "border-radius",
     "border-right", "border-spacing", "border-style", "border-top", "border-width", "color", "direction", "display",
     "font", "font-family", "font-size", "font-style", "font-weight", "height", "letter-spacing", "line-height", "list-style",

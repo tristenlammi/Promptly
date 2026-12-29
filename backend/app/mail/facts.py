@@ -165,7 +165,14 @@ def _day_words(day: date, today: date) -> str:
         return "today"
     if day == today + timedelta(days=1):
         return "tomorrow"
-    return f"{day:%a} {day.day} {day:%b}" + (f" {day.year}" if day.year != today.year else "")
+    # "Sun 10 Jan" said in December is the one coming.
+    return f"{day:%a} {day.day} {day:%b}" + (f" {day.year}" if abs((day - today).days) > 300 else "")
+
+
+def _span_words(start: date, end: date, today: date) -> str:
+    if (start.year, start.month) == (end.year, end.month) and start > today + timedelta(days=1):
+        return f"{start:%a} {start.day} to {_day_words(end, today)}"
+    return f"{_day_words(start, today)} to {_day_words(end, today)}"
 
 
 def _time_words(at: str) -> str:
@@ -213,14 +220,14 @@ async def _look(db: AsyncSession, user: User, account_id: uuid.UUID, key: str, m
             when = when_in(m.body_text, sent, today) if stay is None and m.kind == "person" else None
             if stay:
                 start, end = date.fromisoformat(stay["start"]), date.fromisoformat(stay["end"])
-                add("event", start, stay["title"], f"{stay['title']}, {_day_words(start, today)}" + (f" to {_day_words(end, today)}" if end != start else ""), {"end": stay["end"], "place": stay["location"], "from": sender[:120]})
+                add("event", start, stay["title"], f"{stay['title']}, {_span_words(start, end, today) if end != start else _day_words(start, today)}", {"end": stay["end"], "place": stay["location"], "from": sender[:120]})
             elif when:
                 day, at = when
                 title = _event_title(m.subject, sender)
                 add("event", day, title, f"{title}, {_day_words(day, today)} at {_time_words(at)}", {"end": day.isoformat(), "time": at, "from": sender[:120]})
             elif m.kind == "person" and (span := span_in(m.body_text, sent, today)):
                 title = _event_title(m.subject, sender)
-                add("event", span[0], title, f"{title}, {_day_words(span[0], today)} to {_day_words(span[1], today)}", {"end": span[1].isoformat(), "from": sender[:120]})
+                add("event", span[0], title, f"{title}, {_span_words(*span, today)}", {"end": span[1].isoformat(), "from": sender[:120]})
         if not any(f["kind"] == "task" for f in out):
             bill = bill_in(m.subject, m.body_text, sent, today)
             if bill:

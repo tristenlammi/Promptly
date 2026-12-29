@@ -330,6 +330,7 @@ export function Composer({ start, accounts, shape, onClose, onMinimise, onExpand
     else { void keeper.save().catch(() => undefined); onMinimise(); }
   };
 
+  const names = start.name && start.to ? { [addresses(start.to)[0].toLowerCase()]: start.name } : undefined;
   const title = start.reply_to ? `Reply to ${start.name || addresses(to)[0] || "…"}` : start.forward_of ? "Forward" : "New email";
   const line = subject.trim() || title;
   if (shape === "line") {
@@ -388,7 +389,7 @@ export function Composer({ start, accounts, shape, onClose, onMinimise, onExpand
         {accounts.length > 1 && !start.from_alias && !answering && (
           <label className="em-wrow"><span>From</span><select value={account} aria-label="From" onChange={(e) => setAccount(e.target.value)}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.email}</option>)}</select></label>
         )}
-        <PeopleInput label="To" value={to} onChange={setTo} autoFocus={!start.to} after={(
+        <PeopleInput label="To" value={to} onChange={setTo} names={names} autoFocus={!start.to} after={(
           <>
             {!showCc && <button type="button" onClick={() => setShowCc(true)}>Cc, Bcc</button>}
             {shape === "inline" && onPopOut && <IconButton label="Open in its own window" icon={PictureInPicture2} onClick={onPopOut} />}

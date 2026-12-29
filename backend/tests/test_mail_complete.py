@@ -203,6 +203,11 @@ async def test_a_draft_comes_from_your_conversation_and_treats_it_as_data(client
     assert await db.scalar(select(MailOutbox.id).limit(1)) is None  # A draft is never sent.
     assert (await client.post("/api/mail/draft", json=body, headers=H(other))).status_code == 404
 
+    # Your own words another way: only those are read, not the email you're answering.
+    r = await client.post("/api/mail/draft", json=body | {"instruction": "", "way": "shorter", "words": "I would very much like to come."}, headers=H(u))
+    assert r.status_code == 200 and "I would very much like to come." in seen["prompt"] and "Are you free?" not in seen["prompt"]
+    assert (await client.post("/api/mail/draft", json=body | {"way": "warmer", "words": "  "}, headers=H(u))).status_code == 422
+
 
 # ---- snoozing
 

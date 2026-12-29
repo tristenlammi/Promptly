@@ -67,6 +67,13 @@ def test_a_stretch_of_days_and_what_they_want_by_when():
     assert facts.wanted_in("Please send it by 8 May. Please pay by 9 May.", "Priya", TODAY, TODAY) is None
 
 
+def test_days_as_people_say_them():
+    december = date(2026, 12, 30)
+    assert facts._span_words(date(2027, 1, 10), date(2027, 1, 12), december) == "Sun 10 to Tue 12 Jan"
+    assert facts._span_words(date(2026, 12, 31), date(2027, 1, 2), december) == "tomorrow to Sat 2 Jan"
+    assert facts._day_words(date(2027, 12, 1), december) == "Wed 1 Dec 2027"
+
+
 def test_a_bill_needs_its_day():
     assert facts.bill_in("Your power bill", "Total due $84.20. Due date: 20 May 2026", TODAY, TODAY) == (date(2026, 5, 20), "$84.20")
     assert facts.bill_in("Your power bill", "Total due $84.20, soon please", TODAY, TODAY) is None
@@ -291,7 +298,8 @@ async def test_only_people_make_a_sound(db, monkeypatch):  # noqa: F811
 
 
 def test_a_start_for_an_answer():
-    assert len(sorting.starters("Hi!\nCan you come on Saturday?")) == 3
+    assert len(sorting.starters("Hi!\nCan you come on Saturday?")) == 3 and sorting.starters("Could you send the form back?")[0] == "Yes, I will."
+    assert sorting.starters("Does 12:30 suit you?") == [] and sorting.starters("Is it alright if we come at 3?")[0] == "Yes, that works for me."
     assert sorting.starters("What time suits you?") == [] and sorting.starters("Can you come? And will you bring Tom?") == []
 
 

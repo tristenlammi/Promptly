@@ -383,6 +383,8 @@ _YES_OR_NO = re.compile(r"\b(can|could|would|will|are|do|did|is|shall|should|doe
 
 def starters(body: str) -> list[str]:
     """For a plain yes-or-no question in English. Anything else you'd word yourself."""
-    if len(_YES_OR_NO.findall(_LINK.sub(" ", new_words(body))[:4000])) != 1:
+    found = list(_YES_OR_NO.finditer(_LINK.sub(" ", new_words(body))[:4000]))
+    if len(found) != 1:
         return []
-    return ["Yes, that works for me.", "Sorry, I can't this time.", "Let me check and get back to you."]
+    asked = re.match(r"(can|could|would|will) you\b", found[0].group(0), re.IGNORECASE)
+    return ["Yes, I will." if asked else "Yes, that works for me.", "Sorry, I can't this time.", "I'll get back to you."]

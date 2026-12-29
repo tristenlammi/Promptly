@@ -2,7 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { ChevronDown, Newspaper, ReceiptText } from "lucide-react";
 import { useEffect, useMemo } from "react";
 
-import { mailApi, type FoldedLine, type ThreadRow } from "./api";
+import { mailApi, subjectOf, type FoldedLine, type ThreadRow } from "./api";
 import { shownName, type People } from "./Face";
 import { idOf, type ListPage } from "./sections";
 
@@ -65,7 +65,7 @@ export function Bundle({ line, account, open, onToggle, onRows, leaving, openId,
                   <div className="em-bl" data-on={openId === id || picked.has(id) || undefined} onContextMenu={(e) => does.menu(row, e)}>
                     <button type="button" aria-current={openId === id ? "true" : undefined} onClick={(e) => does.open(row, e)}>
                       <b data-unread={row.unread > 0 || undefined}>{shownName(row.from, people)}</b>
-                      <span>{row.subject || "No subject"}</span>
+                      <span>{subjectOf(row.subject)}</span>
                     </button>
                     {line.kind === "news"
                       ? <button type="button" className="em-pill" onClick={() => onStop(row)}>Stop these</button>

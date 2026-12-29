@@ -4,7 +4,7 @@ import { memo, useEffect, useRef, type MouseEvent as ReactMouseEvent, type Point
 import { IconButton } from "@/components/shared/IconButton";
 import { prefersReducedMotion } from "@/components/shared/usePresence";
 
-import { shortWhen, type ListFile, type MailLabel, type ThreadRow } from "./api";
+import { pastHello, shortWhen, subjectOf, type ListFile, type MailLabel, type ThreadRow } from "./api";
 import { Face, shownName, type People } from "./Face";
 import { FileChips } from "./FileChips";
 import { LabelPill } from "./Labels";
@@ -203,7 +203,7 @@ export const Row = memo(function Row(props: RowProps) {
   const name = toThem && row.to?.length
     ? `To ${shownName(row.to[0], people)}${row.to.length > 1 ? ` and ${row.to.length - 1} more` : ""}`
     : shownName(row.from, people);
-  const words = gist ?? ((typed && row.excerpt) || row.summary || row.snippet);
+  const words = gist ?? ((typed && row.excerpt) || row.summary || pastHello(row.snippet));
   const files = (row.files?.length ?? 0) > 0;
   const clip = row.attachments && !files;
   return (
@@ -221,7 +221,7 @@ export const Row = memo(function Row(props: RowProps) {
           onContextMenu={(e) => does.menu(row, e)}
           onPointerDown={does.drag ? (e) => does.drag!(e, row) : undefined}
         >
-          <button type="button" className="em-pf" aria-pressed={picked} aria-label={`Choose ${name}: ${row.subject || "No subject"}`} tabIndex={-1} onClick={(e) => does.pick(row, e)}>
+          <button type="button" className="em-pf" aria-pressed={picked} aria-label={`Choose ${name}: ${subjectOf(row.subject)}`} tabIndex={-1} onClick={(e) => does.pick(row, e)}>
             {picked ? <span className="em-tick"><Check size={20} /></span> : <Face person={person} people={people} />}
             {colour && !picked && <span aria-hidden className="em-box" style={{ background: colour }} />}
           </button>
@@ -244,7 +244,7 @@ export const Row = memo(function Row(props: RowProps) {
                 </span>
               </span>
               <span className="em-mid">
-                <span className="em-sj"><Marked line={row.subject || "No subject"} typed={typed} /></span>
+                <span className="em-sj"><Marked line={subjectOf(row.subject)} typed={typed} /></span>
                 {words && <span className="em-gs"><Marked line={words} typed={typed} /></span>}
                 {(labels.length > 0 || row.back) && (
                   <span className="em-tags">
