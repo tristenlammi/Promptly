@@ -55,3 +55,32 @@ test("make a meal, log it by its name, undo", async ({ alice: page }) => {
   await ready(page);
   await expect(line(page)).toHaveCount(1);
 });
+
+test("its name is enough in a chat and in Ask too", async ({ alice: page }) => {
+  const reply = page.locator(".promptly-message:not(.flex-row-reverse)");
+  await page.goto("/chat");
+  await ready(page);
+  await page.getByPlaceholder(/^Message Promptly/).fill(`log my ${NAME}`);
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(reply.last()).toContainText(new RegExp(`${NAME}.*today`));
+
+  // Undo under the answer takes back that one only.
+  await page.goto("/apps/meals");
+  await ready(page);
+  await expect(line(page)).toHaveCount(2);
+  await page.goBack();
+  await ready(page);
+  await page.getByRole("button", { name: "Undo", exact: true }).last().click();
+  await expect(page.getByText("Undone")).toBeVisible();
+
+  // Ask, beside the open page: it's there at once.
+  await page.goto("/apps/meals");
+  await ready(page);
+  await expect(line(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Ask about your food" }).click();
+  const ask = page.getByRole("complementary", { name: "Ask" });
+  await ask.getByRole("textbox").fill(`log half my ${NAME}`);
+  await ask.getByRole("textbox").press("Enter");
+  await expect(ask).toContainText(new RegExp(`${NAME}.*today`, "i"));
+  await expect(line(page)).toHaveCount(2);
+});

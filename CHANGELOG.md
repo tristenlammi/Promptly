@@ -213,7 +213,7 @@ The in-app version tag (in the You menu) reads the injected
 - Macros: a meal you made a moment ago is known by its name straight away.
 - Every app that keeps its things in a file: opening, saving and looking for changes from elsewhere take less work, most of all with years in it.
 - Every app that keeps its things in a file: two changes at the same moment, such as one on the page and one from the box, go one after the other. A change whose answer got lost, or that was saved just as you closed the app, is never put in twice or on top of something newer.
-- The dock marks the app you're in, also when you opened it from Files or a search. It used to mark Files. An app you've just added is in the dock's place for open apps at once.
+- The dock marks the app you're in, also when you opened it from Files or a search. It used to mark Files. An app you open for the first time shows there at once.
 - Promptly no longer pauses for half a second now and then while the server tidies its memory.
 - With no reception, a page that is open stays open: Promptly no longer reloads itself when a part of it can't be fetched.
 - **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today." Asked just after midnight, it now reads the whole new day.
