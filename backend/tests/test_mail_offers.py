@@ -63,10 +63,11 @@ MODEL = {"provider_id": "00000000-0000-0000-0000-000000000001", "model_id": "fak
 
 
 async def _bill(db, user):
+    due = datetime.now(timezone.utc) + timedelta(days=20)
     account = await mk_account(db, user, email=f"{uuid.uuid4().hex[:6]}@example.com")
     m = await _msg(
         db, account, uid=1, subject="Invoice 00004195 from AR Built Homes", sender="AR Built Homes", addr="accounts@example.com",
-        body="INV-00004195 for $745.00. Amount due $745.00. Due date 21 November 2026.",
+        body=f"INV-00004195 for $745.00. Amount due $745.00. Due date {due:%d %B %Y}.",
         sent_at=datetime.now(timezone.utc) - timedelta(days=1),
     )
     await db.commit()
@@ -78,7 +79,8 @@ async def test_the_conversation_says_it_looks_like_a_bill(client, db):  # noqa: 
     account, m = await _bill(db, u)
     r = await client.get(f"/api/mail/threads/{account.id}/{m.thread_key}", headers=H(u))
     assert r.status_code == 200, r.text
-    assert r.json()["suggest"] == "bill"
+    (fact,) = r.json()["facts"]
+    assert fact["kind"] == "task" and fact["words"].startswith("Pay AR Built Homes $745.00, by ") and fact["done"] is False
 
 
 async def test_the_reminder_draft_reads_the_bill_and_a_bad_date_is_dropped(client, db, model):  # noqa: F811

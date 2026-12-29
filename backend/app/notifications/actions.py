@@ -64,6 +64,11 @@ LABELS = {
     # Rooms: answer a message, or mark its room read, from the notification.
     "room_reply": "Reply",
     "room_read": "Mark as read",
+    # Mail: put it away, back tomorrow morning, or open it with a reply started. Reply
+    # sends nothing by itself, so it never comes back here.
+    "mail_done": "Done",
+    "mail_later": "Later",
+    "mail_reply": "Reply",
 }
 
 
@@ -187,6 +192,8 @@ async def perform(db: AsyncSession, token: str, text: str | None = None) -> str:
         return await _call_decline(db, user, target)
     if action in ("room_reply", "room_read"):
         return await _room(db, user, action, target, text)
+    if action in ("mail_done", "mail_later"):
+        return await _mail(db, user, action, target)
     if action.startswith("porch_"):
         from app.porch import push as porch_push
 
@@ -445,3 +452,25 @@ async def _call_decline(db: AsyncSession, user: User, target: str) -> str:
     except dm.CallError as exc:
         raise ActionRefused("gone") from exc
     return "Call declined"
+
+
+async def _mail(db: AsyncSession, user: User, action: str, target: str) -> str:
+    """An email's notification: put the conversation away, or have it back tomorrow
+    morning at eight, where you are."""
+    from fastapi import HTTPException
+
+    from app.items.service import zone_for
+    from app.mail import router as mail
+
+    account_s, _, key = target.partition("/")
+    account_id = _uuid(account_s)
+    try:
+        if action == "mail_done":
+            await mail.act(account_id, key, mail.ThreadAction(action="read"), db, user)
+            await mail.act(account_id, key, mail.ThreadAction(action="archive"), db, user)
+            return "Put away"
+        day = datetime.now(zone_for(user)).date() + timedelta(days=1)
+        await mail.snooze(account_id, key, mail.SnoozeBody(until=datetime(day.year, day.month, day.day, 8, tzinfo=zone_for(user))), db, user)
+        return "Back tomorrow at 8 am"
+    except HTTPException as exc:
+        raise ActionRefused("gone") from exc

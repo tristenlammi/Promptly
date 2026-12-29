@@ -50,7 +50,7 @@ def _original_html(m: MailMessage) -> str:
     return _REMOTE.sub("src=", m.body_html) if m.body_html else _escaped(m.body_text)
 
 
-def build(account: MailAccount, draft: Draft, reply_to: MailMessage | None = None, forward: MailMessage | None = None) -> EmailMessage:
+def build(account: MailAccount, draft: Draft, reply_to: MailMessage | None = None, forward: MailMessage | None = None, sign: bool = True) -> EmailMessage:
     message = EmailMessage()
     message["From"] = formataddr((account.display_name, account.email))
     if draft.to:
@@ -74,7 +74,7 @@ def build(account: MailAccount, draft: Draft, reply_to: MailMessage | None = Non
         # No HTML, or too much to clean in time: plain text.
         text = text or parse.html_to_text(draft.html)
         rich = _escaped(text)
-    if account.signature:
+    if account.signature and sign:
         text += f"\n\n-- \n{account.signature}"
         rich += f"<br><br>-- <br>{_escaped(account.signature)}"
     if reply_to is not None:

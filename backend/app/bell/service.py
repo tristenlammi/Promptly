@@ -130,7 +130,8 @@ def _out(all_: list[live.Line]) -> dict[str, Any]:
             if x.get("tag"):
                 first["tags"].append(x["tag"])
             if x.get("all"):
-                first["url"] = x["all"]
+                # Several things now: a button would only be for the newest.
+                first["url"], first["buttons"] = x["all"], []
             continue
         line = {
             "id": x["key"], "keys": [x["key"]], "app": x["app"], "kind": x["kind"], "title": x["title"], "body": x["body"], "url": x["url"], "at": x["at"].isoformat(),

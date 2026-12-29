@@ -1,10 +1,10 @@
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "../fixtures";
+import { fakeMail, rail } from "../lib/mailbox";
 
 /** Labels nest by name, as Gmail keeps them: "Homes/Lot 7534" sits under "Homes". */
 
-const ACCOUNT = "11111111-1111-4111-8111-111111111111";
 const id = (n: number) => `22222222-2222-4222-8222-${String(n).padStart(12, "0")}`;
 const LABELS = [
   { id: id(1), name: "Homes", color: "#4F9DA6", unread: 1, fetching: false },
@@ -17,36 +17,16 @@ const LABELS = [
 async function mailbox(page: Page) {
   const edits: { name?: string }[] = [];
   const added: { name?: string }[] = [];
-  await page.route("**/api/mail/**", async (r) => {
-    const { pathname } = new URL(r.request().url());
-    if (pathname.endsWith("/mail/overview")) {
-      return r.fulfill({
-        json: {
-          accounts: [{ id: ACCOUNT, email: "me@example.com", display_name: "Me", color: "#D97757", provider: "imap", signature: "", notify: false, status: "ok", status_detail: "", last_sync_at: "2026-11-05T01:00:00+00:00", pinned: false }],
-          folders: [],
-          labels: LABELS,
-          sorting: false,
-          needs_reply: 0,
-          failed: [],
-        },
-      });
-    }
-    if (pathname.endsWith("/mail/threads")) return r.fulfill({ json: { threads: [], next: null } });
-    if (pathname.endsWith("/mail/rules")) return r.fulfill({ json: [] });
-    if (r.request().method() === "PATCH") {
-      edits.push(r.request().postDataJSON());
-      return r.fulfill({ json: {} });
-    }
-    if (r.request().method() === "POST" && pathname.endsWith("/mail/labels")) {
-      added.push(r.request().postDataJSON());
-      return r.fulfill({ status: 201, json: { id: id(9), name: "x", color: "#D97757", unread: 0 } });
-    }
-    return r.fulfill({ json: {} });
+  await fakeMail(page, {
+    labels: LABELS,
+    first: async (r, path) => {
+      if (r.request().method() === "PATCH") { edits.push(r.request().postDataJSON()); await r.fulfill({ json: {} }); return true; }
+      if (r.request().method() === "POST" && path === "/labels") { added.push(r.request().postDataJSON()); await r.fulfill({ status: 201, json: { id: id(9), name: "x", color: "#4F9DA6", unread: 0 } }); return true; }
+      return false;
+    },
   });
   return { edits, added };
 }
-
-const rail = (page: Page) => page.getByRole("navigation", { name: "Mail folders" });
 
 test("labels sit under their parent, and a parent folds away", async ({ alice: page }) => {
   // Once only: the reload below is checking that it stays folded.
@@ -58,11 +38,11 @@ test("labels sit under their parent, and a parent folds away", async ({ alice: p
   await mailbox(page);
   await page.goto("/mail");
 
-  const child = rail(page).getByRole("button", { name: "Homes/64 Blackwood Cct" });
+  const child = rail(page).getByRole("button", { name: "Homes/64 Blackwood Cct, 2 unread" });
   await expect(child).toHaveText(/^64 Blackwood Cct\s*2$/);
-  const parentBox = (await rail(page).getByRole("button", { name: "Homes", exact: true }).boundingBox())!;
-  const dotOf = (name: string) => rail(page).getByRole("button", { name, exact: true }).locator("span").first().boundingBox();
-  expect((await dotOf("Homes/64 Blackwood Cct"))!.x).toBeGreaterThan((await dotOf("Homes"))!.x);
+  const parentBox = (await rail(page).getByRole("button", { name: "Homes, 1 unread", exact: true }).boundingBox())!;
+  const dotOf = (name: string) => rail(page).getByRole("button", { name, exact: true }).locator("i").first().boundingBox();
+  expect((await dotOf("Homes/64 Blackwood Cct, 2 unread"))!.x).toBeGreaterThan((await dotOf("Homes, 1 unread"))!.x);
   expect((await child.boundingBox())!.y).toBeGreaterThan(parentBox.y);
   // "Homes Two" is its own label, and comes after everything inside Homes.
   expect((await rail(page).getByRole("button", { name: "Homes Two" }).boundingBox())!.y).toBeGreaterThan((await rail(page).getByRole("button", { name: "Homes/Lot 7534" }).boundingBox())!.y);
@@ -74,7 +54,7 @@ test("labels sit under their parent, and a parent folds away", async ({ alice: p
   // Folded, its unread shows on the parent, and it stays folded.
   await rail(page).getByRole("button", { name: "Hide labels inside Homes" }).click();
   await expect(child).toHaveCount(0);
-  await expect(rail(page).getByRole("button", { name: "Homes", exact: true })).toHaveText(/^Homes\s*3$/);
+  await expect(rail(page).getByRole("button", { name: "Homes, 3 unread", exact: true })).toHaveText(/^Homes\s*3$/);
   await page.waitForTimeout(100);
   await page.reload();
   await expect(rail(page).getByRole("button", { name: "Show labels inside Homes" })).toBeVisible();
@@ -84,7 +64,7 @@ test("a label can be put inside another, or made inside one", async ({ alice: pa
   await page.addInitScript(() => localStorage.removeItem("promptly.mail.foldedLabels"));
   const { edits, added } = await mailbox(page);
   await page.goto("/mail");
-  await rail(page).getByRole("button", { name: "Manage labels and rules" }).click();
+  await rail(page).getByRole("button", { name: "Labels and rules" }).click();
   const sheet = page.getByRole("dialog", { name: "Labels" });
 
   await sheet.getByRole("button", { name: "Edit Homes Two" }).click();

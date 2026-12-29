@@ -127,8 +127,8 @@ class MailSearchTool(Tool):
     async def _rows(self, ctx: ToolContext, args: dict[str, Any], query: str, mine: list[Any]) -> list[Any]:
         """What fits in these mailboxes, best first."""
         from app.mail import ask as finder
+        from app.mail import lists
         from app.mail.models import MailFolder, MailMessage
-        from app.mail.router import _NEEDS_REPLY
 
         base = select(MailMessage).join(MailFolder, MailFolder.id == MailMessage.folder_id).where(MailMessage.account_id.in_(mine), MailFolder.role.not_in(("trash", "spam", "drafts")))
         rows: list[Any] = []
@@ -140,16 +140,12 @@ class MailSearchTool(Tool):
             )
             # Best match first: exact words, their other words, the sender, and
             # by meaning where the admin has that on.
-            ids = (await finder.ranked(ctx.db, mine, query, plan))[:MAX_FOUND]
+            ids = (await finder.ranked(ctx.db, mine, query, plan))[:MAX_FOUND * 3]
             if ids:
                 got = {m.id: m for m in (await ctx.db.execute(base.where(MailMessage.id.in_(ids)))).scalars()}
-                rows = [got[i] for i in ids if i in got]
+                rows = [got[i] for i in ids if i in got][:MAX_FOUND]
         elif args.get("needs_reply"):
-            from sqlalchemy import text as sql
-
-            keys = (await ctx.db.execute(sql(
-                f"SELECT DISTINCT account_id, thread_key FROM mail_messages WHERE account_id = ANY(:accounts) AND {_NEEDS_REPLY}"
-            ), {"accounts": mine})).all()
+            keys = await lists.waiting(ctx.db, mine, await lists.inbox_folders(ctx.db, mine))
             for account_id, key in keys[:MAX_FOUND]:
                 found = await ctx.db.scalar(base.where(MailMessage.account_id == account_id, MailMessage.thread_key == key).order_by(MailMessage.sent_at.desc()).limit(1))
                 if found is not None:
@@ -319,6 +315,6 @@ class MailReplyTool(Tool):
         apps.queue(ctx.db, account, ctx.user, message, [to], datetime.now(timezone.utc) + timedelta(seconds=UNDO_SEND_S))
         rows = (await ctx.db.execute(select(MailMessage).where(MailMessage.account_id == row.account_id, MailMessage.thread_key == row.thread_key))).scalars()
         for m in rows:
-            m.needs_reply = False
+            m.needs_reply = m.waiting = m.owed = False
         await ctx.db.commit()
         return ToolResult(content=f"Reply to {to} is on its way.", meta={"url": f"/mail?open={row.account_id}/{row.thread_key}", "summary": f"Replied to {to}"})

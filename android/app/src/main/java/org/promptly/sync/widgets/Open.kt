@@ -9,6 +9,7 @@ import android.os.Bundle
 import org.promptly.app.SuiteLauncher
 import org.promptly.sync.MainActivity
 import org.promptly.sync.Store
+import org.promptly.sync.push.PushNotes
 
 /**
  * Where a tap on a widget goes. Pages of the web app open in that app's own
@@ -20,6 +21,8 @@ object Open {
     const val EXTRA_LAUNCHER = "launcher"
     const val EXTRA_PATH = "path"
     const val EXTRA_LINK = "link"
+    /** The notification this came from, to take down: a button's tap doesn't do that by itself. */
+    const val EXTRA_TAG = "tag"
 
     const val CALENDAR = "org.promptly.app.CalendarLauncher"
     const val TASKS = "org.promptly.app.TasksLauncher"
@@ -106,6 +109,7 @@ class OpenActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val i = intent
+        i.getStringExtra(Open.EXTRA_TAG)?.let { PushNotes.cancel(this, it) }
         if (i.getBooleanExtra(Open.EXTRA_LINK, false)) {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } else {

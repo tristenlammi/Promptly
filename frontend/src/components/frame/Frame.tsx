@@ -315,8 +315,10 @@ function useKeys(navigate: ReturnType<typeof useNavigate>) {
         window.setTimeout(() => useComposerStore.getState().requestComposerFocus(), 0);
       } else if (!mod && !e.altKey && e.key === "/" && !isField(e.target) && !anyLayer()) {
         e.preventDefault();
-        // Where there is something to write in, there; else the box.
-        if (/^\/chat(\/|$)/.test(window.location.pathname)) useComposerStore.getState().requestComposerFocus();
+        // Where there is something to write or search in, there; else the box.
+        const own = document.querySelector<HTMLElement>("[data-own-find]");
+        if (own) own.focus();
+        else if (/^\/chat(\/|$)/.test(window.location.pathname)) useComposerStore.getState().requestComposerFocus();
         else open();
       }
     },

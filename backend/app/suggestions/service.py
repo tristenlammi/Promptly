@@ -121,7 +121,7 @@ async def section(db: AsyncSession, user: User, today: date, tz: Any) -> dict[st
 
 async def urls(db: AsyncSession, user: User) -> set[str]:
     """The conversations something was suggested for, whatever became of it."""
-    rows = (await db.execute(select(Suggestion.details["url"].astext).where(Suggestion.user_id == user.id))).scalars()
+    rows = (await db.execute(select(Suggestion.details["url"].astext).where(Suggestion.user_id == user.id, Suggestion.kind.in_(("event", "task"))))).scalars()
     return {u for u in rows if u}
 
 
