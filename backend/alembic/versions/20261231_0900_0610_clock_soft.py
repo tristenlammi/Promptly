@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0610_clock_soft"
-down_revision = "0550_habits_together"
+down_revision = "0560_ask_panel"
 branch_labels = None
 depends_on = None
 

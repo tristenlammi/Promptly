@@ -68,7 +68,7 @@ export function KitchenView({ item, isPhone, ask }: ItemViewProps<MealPlanData>)
               <Field label="Diets">
                 <ChipPicker value={p.diets} onChange={(v) => setList("diets", v)} options={DIETS} disabled={!can} placeholder="Another diet…" />
               </Field>
-              <Field label="Allergies & intolerances" hint="Strict: the assistant never plans a recipe containing these, and recipes with them are flagged.">
+              <Field label="Allergies & intolerances" hint="Strict: Ask never plans a recipe containing these, and recipes with them are flagged.">
                 <ChipPicker value={p.allergies} onChange={(v) => setList("allergies", v)} options={ALLERGIES} tone="danger" disabled={!can} placeholder="Another allergy…" />
               </Field>
               <Field label="Dislikes">

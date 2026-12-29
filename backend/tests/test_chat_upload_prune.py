@@ -103,6 +103,39 @@ async def test_card_attachments_are_kept_and_teammates_can_open_them(db, user):
 
 
 @pytest.mark.asyncio
+async def test_ask_reads_a_workspace_file_for_its_members_only(db, user, monkeypatch):
+    from app.chat.tools.base import ToolContext, ToolError
+    from app.chat.tools.files import ReadFileTool
+
+    async def text(_db, _row):
+        return "Bring the big tent"
+
+    monkeypatch.setattr("app.files.drive_index.file_text_for", text)
+    f = await _upload(db, user)
+    ws, board = await _board(db, user)
+    db.add(WorkspaceTask(workspace_id=ws.id, board_item_id=board.id, title="Card",
+                         attachments=[{"file_id": str(f.id), "filename": "a.pdf"}]))
+    people = [User(email=f"{n}-{uuid.uuid4().hex[:6]}@x.com", username=f"{n}{uuid.uuid4().hex[:6]}",
+                   password_hash="x", role=role) for n, role in (("mate", "user"), ("admin", "admin"))]
+    db.add_all(people)
+    await db.flush()
+    db.add(WorkspaceShare(workspace_id=ws.id, inviter_user_id=user.id,
+                          invitee_user_id=people[0].id, status="accepted", role="viewer"))
+    await db.commit()
+
+    def ctx(who):
+        return ToolContext(db=db, user=who, conversation_id=None, user_message_id=None, turn={})
+
+    assert "Bring the big tent" in (await ReadFileTool().run(ctx(people[0]), {"file_id": str(f.id)})).content
+    with pytest.raises(ToolError):
+        await ReadFileTool().run(ctx(people[1]), {"file_id": str(f.id)})
+    f.trashed_at = datetime.now(timezone.utc)
+    await db.commit()
+    with pytest.raises(ToolError):
+        await ReadFileTool().run(ctx(people[0]), {"file_id": str(f.id)})
+
+
+@pytest.mark.asyncio
 async def test_attachments_on_someone_elses_private_board_stay_private(db, user):
     f = await _upload(db, user)
     ws, board = await _board(db, user, visibility="private")

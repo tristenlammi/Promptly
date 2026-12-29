@@ -35,19 +35,8 @@ def _migrate(data: dict, _from: int) -> dict:
 SPEC = ItemSpec(
     kind="trip",
     name="Trip Planner",
-    tagline="All your trips in one place — every booking, day and dollar.",
-    description=(
-        "All your trips in one place: what's happening now, what's coming up (with a countdown) and every trip "
-        "you've taken. For each trip keep flights, stays, trains, car hire and tickets with their real local times "
-        "and durations across time zones, build a day-by-day itinerary from your ideas, pack with smart lists for "
-        "everyone, split costs and settle up, track the budget, and never miss a passport, visa or check-in. The "
-        "assistant reads your booking PDFs, plans realistic days, checks facts on the web, spots conflicts before "
-        "they bite and can start your next trip from a past one. Share the file with your travel companions: "
-        "everyone gets the check-in and departure reminders and picks which traveller they are. Finished trips can "
-        "be archived to their own file. Works offline once opened on a device (attached Drive files need a "
-        "connection). Not yet: live flight status, a map view, or importing bookings by forwarding emails — add "
-        "them yourself or let the assistant read the confirmations in your files."
-    ),
+    tagline="Every trip in one place: bookings, days, packing and money.",
+    description="Keep flights, stays and tickets together, plan each day, pack from a list, and split what it cost. Share a trip with whoever comes along. Once opened, it works offline. Not yet: live flight status and a map.",
     category="Travel",
     icon="plane",
     color="#2C9CC8",
@@ -64,17 +53,14 @@ SPEC = ItemSpec(
     reminders=trip_reminders,
     remind_collaborators=True,
     archive=archive,
-    replaces="Replaces TripIt, Wanderlog and Google Travel",
+    replaces="Instead of TripIt, Wanderlog or Google Travel",
     highlights=[
-        "All your trips in one place — now, upcoming with a countdown, and past — switch between them in a tap",
-        "Flights, stays, trains, car hire, tours and insurance — local times with real time zones, durations across zones",
-        "Day-by-day itinerary that opens on today during the trip, with a live “next up” card and countdown",
-        "Ideas list grouped by area, then drag ideas into days; copy a past trip to plan the next one",
-        "Packing lists per traveller with templates (beach, ski, business, baby…) or made by AI for the weather",
-        "Expenses in any currency (each keeps the rate it was logged at), split equal/exact/shares, settle up in as few "
-        "transfers as possible, budget vs actual",
-        "Documents checklist with the 6-month passport check, visa/ETA to-dos and reminders; conflict check for "
-        "overlaps, impossible connections and nights without a stay",
-        "AI that reads your booking PDFs from Drive, plans realistic days and checks opening hours on the web",
+        "Opens on today, with what's next",
+        "The right local time, wherever you are",
+        "Ideas you can drag onto a day",
+        "A packing list for everyone, for the weather there",
+        "Who paid, and who owes whom, in any currency",
+        "Says so when a passport runs out or two bookings clash",
+        "Ask to read a booking and put it in",
     ],
 )

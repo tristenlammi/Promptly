@@ -145,7 +145,7 @@ class EditEntry(BaseModel):
         default=False,
         description="Required (true) to change or add to the entry's text with `body` or `append`: only when the "
         "person explicitly asked you to rewrite or add to it in this conversation. The entry is then labelled "
-        "as edited by the assistant.",
+        "as edited by Ask.",
     )
     title: str | None = Field(default=None, max_length=200)
     body: str | None = Field(default=None, max_length=MAX_BODY, description="Replaces the whole body — only when asked to rewrite")
@@ -538,7 +538,7 @@ ACTIONS = [
         "edit_entry",
         "Change fields of one entry (title, mood, tags, star, date…). `append` adds a paragraph; `body` replaces the "
         "text — both only when the person explicitly asked (person_asked=true), and the entry is then labelled as "
-        "edited by the assistant. Unset fields stay as they are.",
+        "edited by Ask. Unset fields stay as they are.",
         EditEntry,
         edit_entry,
     ),

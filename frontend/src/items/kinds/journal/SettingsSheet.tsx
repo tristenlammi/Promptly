@@ -113,8 +113,8 @@ export function SettingsSheet({ open, onClose, item, ask }: { open: boolean; onC
               </Row>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">
-              This journal's own assistant reads your entries to help, and sends them to the AI model your server uses — a cloud provider, if that's
-              how it's set up. Your server's admins can technically read stored data. There's no end-to-end encryption or app lock yet.
+              Ask reads your entries only when you ask something with the journal open. They then go to the AI model your server uses — a cloud
+              provider, if that's how it's set up — and its answers stay in that conversation. Start fresh when you're done. Your server's admins can technically read stored data. There's no end-to-end encryption or app lock yet.
             </p>
           </section>
 
@@ -210,7 +210,7 @@ export function SettingsSheet({ open, onClose, item, ask }: { open: boolean; onC
               </div>
             )}
             <ItemButton variant="ghost" size="sm" className="self-start" onClick={() => { onClose(); ask("Suggest five journaling prompts for me, based on what I've been writing about lately, and add the ones I like."); }}>
-              Ask the assistant for prompts
+              Ask for something to write about
             </ItemButton>
           </section>
 

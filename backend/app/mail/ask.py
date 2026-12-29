@@ -186,6 +186,17 @@ def fuse(lists: list[list[uuid.UUID]]) -> list[uuid.UUID]:
     return sorted(score, key=lambda m: -score[m])
 
 
+async def ranked(db: AsyncSession, accounts: list[uuid.UUID], about: str, plan: Plan) -> list[uuid.UUID]:
+    """The emails that fit, best first: each search, the senders, and by
+    meaning when the admin has AI search on."""
+    lists = [await search.nearest(db, accounts, about, limit=20)]
+    for query in plan.searches:
+        lists.append(await _keyword(db, accounts, query, plan))
+    if plan.senders:
+        lists.append(await _senders(db, accounts, plan.senders))
+    return fuse([one for one in lists if one])
+
+
 async def find(
     db: AsyncSession, accounts: list[uuid.UUID], question: str, plan: Plan, history: list[tuple[str, str]],
     *, seeds: list[MailMessage] | None = None,

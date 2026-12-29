@@ -182,7 +182,7 @@ export function TripsHome({ file, isPhone, ask }: { file: ItemHandle<TripFile>; 
         <EmptyState
           icon={Plane}
           title="Where to next?"
-          text="Add a trip to keep its flights, stays, day plans, packing and shared costs together — or let the assistant set it up from your booking emails and PDFs."
+          text="Add a trip to keep its flights, stays, day plans, packing and shared costs together — or let Ask set it up from your booking emails and PDFs."
           action={
             file.canEdit && (
               <div className="flex flex-wrap justify-center gap-2">

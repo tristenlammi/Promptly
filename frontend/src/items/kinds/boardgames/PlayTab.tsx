@@ -175,7 +175,7 @@ export function PlayTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
                     Browse games
                   </ItemButton>
                   <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Help me set up my games library — ask me which games we play, then add them with proper score sheets.")}>
-                    Ask the assistant
+                    Ask
                   </ItemButton>
                 </div>
               }
@@ -386,7 +386,7 @@ function PlaysLog({ data, onOpen, ask }: { data: Data; onOpen: (id: string) => v
         <EmptyState
           icon={Trophy}
           title="No plays yet"
-          text="Start a game on the score pad, or tell the assistant what you played — “We played Catan, I won with 10, Sam 8, Jo 7”."
+          text="Start a game on the score pad, or tell Ask what you played — “We played Catan, I won with 10, Sam 8, Jo 7”."
           action={
             <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("We played ", { send: false })}>
               Log a play with AI

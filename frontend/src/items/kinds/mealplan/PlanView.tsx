@@ -242,7 +242,7 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold text-[var(--text)]">Nothing planned for this week yet</p>
         <p className="text-sm text-[var(--text-muted)]">
-          {isPhone ? "Tap a day to add a meal" : "Drag recipes onto the days, or tap a slot"} — or let the assistant plan a balanced week around your preferences{data.pantry.length ? " and pantry" : ""}.
+          {isPhone ? "Tap a day to add a meal" : "Drag recipes onto the days, or tap a slot"} — or let Ask plan a balanced week around your preferences{data.pantry.length ? " and pantry" : ""}.
         </p>
       </div>
       {item.canEdit && (

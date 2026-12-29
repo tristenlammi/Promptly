@@ -507,7 +507,7 @@ export function InstallAppsPage() {
                   </div>
                 ) : appRows.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-[var(--border)] px-4 py-6 text-center text-sm text-[var(--text-muted)]">
-                    Apps you add from the store show up here too.{" "}
+                    Apps you add show up here too.{" "}
                     <button type="button" onClick={() => navigate("/apps/store")} className="font-medium text-[var(--accent-text)]">
                       Get apps
                     </button>

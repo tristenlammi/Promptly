@@ -170,7 +170,7 @@ export function MedsView({ item, isPhone, ask }: ItemViewProps<HealthData>) {
                   Add a medicine
                 </ItemButton>
                 <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Add my medications — I'll list them: ")}>
-                  Tell the assistant
+                  Tell Ask
                 </ItemButton>
               </div>
             )

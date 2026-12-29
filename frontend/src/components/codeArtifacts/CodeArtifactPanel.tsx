@@ -361,7 +361,7 @@ function ArtifactEditBar({
           type="button"
           onClick={() => void submit()}
           disabled={status === "loading" || instruction.trim().length === 0}
-          title="Ask AI to edit this artifact in place"
+          title="Ask for a change to this, in place"
           className={cn(
             "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition",
             "bg-[var(--accent-strong)] text-white hover:bg-[var(--accent-strong-hover)]",
