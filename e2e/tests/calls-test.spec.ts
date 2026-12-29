@@ -1,4 +1,4 @@
-// Calls WP-V1: an admin turns voice on in Settings, This Promptly, Calls, the checklist
+// Calls WP-V1: an admin turns calls on in Settings, This Promptly, Calls, the checklist
 // reflects reality, and Test calls proves a real connection to the stack's
 // LiveKit from the browser, playing you back through it. Needs the calls
 // service in the stack under test (scripts/stack.sh up <name> --with calls);
@@ -71,7 +71,7 @@ test.describe("calls: admin and test calls", () => {
   const card = (page: import("@playwright/test").Page, title: string) =>
     page.locator("section", { has: page.getByRole("heading", { name: title, exact: true }) });
 
-  test("an admin turns voice on, tests a call, and the checklist shows it", async ({ dana: page }) => {
+  test("an admin turns calls on, tests a call, and the checklist shows it", async ({ dana: page }) => {
     await page.goto("/settings/server/calls");
     await ready(page);
     const settings = page;
@@ -80,14 +80,14 @@ test.describe("calls: admin and test calls", () => {
     await expect(checklist.getByText("The calls service accepts this server's key.")).toBeVisible();
     await expect(checklist.getByText("Not tested from outside yet.")).toBeVisible();
 
-    const on = settings.getByRole("switch", { name: /Voice is on/ });
+    const on = settings.getByRole("switch", { name: /People can call each other/ });
     await expect(on).not.toBeChecked();
     await on.click();
     await expect(on).toBeChecked();
     await page.reload();
     await ready(page);
-    await expect(page.getByRole("switch", { name: /Voice is on/ })).toBeChecked();
-    await expect(card(page, "Right now").getByText("In voice now")).toBeVisible();
+    await expect(page.getByRole("switch", { name: /People can call each other/ })).toBeChecked();
+    await expect(card(page, "Right now").getByText("In a call now")).toBeVisible();
 
     // Test calls, from Settings, Apps, Calls.
     await page.goto("/settings/apps/calls");
@@ -116,7 +116,7 @@ test.describe("calls: admin and test calls", () => {
     await expect(after.getByText(/At home: (direct connection|fallback over TCP)/)).toBeVisible();
   });
 
-  test("with voice off, people can't try one", async ({ bob: page }) => {
+  test("with calls off, people can't try one", async ({ bob: page }) => {
     voice(false);
     await page.goto("/settings/apps/calls");
     await ready(page);

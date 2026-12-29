@@ -208,7 +208,7 @@ test.describe("DM calls", () => {
     const dm = await page.request.post("/api/rooms/dms", { headers, data: { user_ids: [run.users.bob.id] } });
     expect(dm.ok()).toBe(true);
     ids.dm = (await dm.json()).id;
-    const group = await page.request.post("/api/rooms/spaces", { headers, data: { name: `Weekend ${stamp}`, user_ids: [run.users.bob.id, run.users.dana.id] } });
+    const group = await page.request.post("/api/rooms/spaces", { headers, data: { name: `Weekend ${stamp}`, user_ids: [run.users.bob.id, run.users.dana.id], again: true } });
     expect(group.ok()).toBe(true);
     ids.group = (await group.json()).room_id;
     await ctx.close();
