@@ -264,7 +264,7 @@ test("a life event with a new upload (in Photos once), then its photos and place
   expect(out.edited_at).toBeTruthy();
   await expect(alice).toHaveURL(new RegExp(`/porch/p/${post.id}$`));
   await expect(alice.getByText("Council chambers")).toBeVisible();
-  await expect(alice.getByText("· edited")).toBeVisible();
+  await expect(alice.getByText(", edited")).toBeVisible();
   // Taking a photo out of a post leaves it in the library.
   expect((await (await porch(alice, auth).get(`/files/${newId}/signed-urls`)).json()).state).toBe("ready");
 

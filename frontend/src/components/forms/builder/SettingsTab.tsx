@@ -113,7 +113,7 @@ export function SettingsTab({
             checked={s.show_remaining}
             onChange={(v) => void change({ show_remaining: v })}
             label="Show places left on limited options"
-            hint="For example “Salad · 2 left”. Full options disappear either way."
+            hint="For example “Salad, 2 left”. Full options disappear either way."
           />
           {link && (
             <Switch

@@ -66,9 +66,10 @@ test.describe("design system", () => {
 
     await page.goto("/archive");
     await ready(page);
-    const del = page.getByRole("button", { name: "Delete forever" }).first();
+    const del = page.getByRole("button", { name: /^More for / }).first();
     await del.focus();
     await del.press("Enter");
+    await page.getByRole("menuitem", { name: "Delete forever" }).press("Enter");
 
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();

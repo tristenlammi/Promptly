@@ -105,7 +105,7 @@ test("a text story reaches only its group, and its poster sees who watched", asy
   // Hold it still while we look (Space pauses).
   await bob.keyboard.press(" ");
   await shot(bob, "story-viewer");
-  await expect(player.getByText(new RegExp(`^in ${fam} · `))).toBeVisible();
+  await expect(player.getByText(new RegExp(`^in ${fam}, `))).toBeVisible();
   await viewed;
   expect(await scan(bob, "story viewer", "[data-story-player]")).toEqual([]);
 

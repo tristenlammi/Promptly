@@ -138,7 +138,7 @@ export function SettingsSheet({ open, onClose, item, ask }: { open: boolean; onC
                 <div key={t.id} className="flex items-center gap-2 px-3 py-2">
                   <div className="min-w-0 flex-1">
                     <p className={`truncate text-sm font-medium ${t.hidden ? "text-[var(--text-muted)] line-through" : "text-[var(--text)]"}`}>{t.name}</p>
-                    <p className="truncate text-xs text-[var(--text-muted)]">{t.builtin ? "Built in" : "Yours"}{t.description ? ` · ${t.description}` : ""}</p>
+                    <p className="truncate text-xs text-[var(--text-muted)]">{t.builtin ? "Built in" : "Yours"}{t.description ? `, ${t.description}` : ""}</p>
                   </div>
                   {!ro && (
                     <>
@@ -218,7 +218,7 @@ export function SettingsSheet({ open, onClose, item, ask }: { open: boolean; onC
             <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Space</h3>
             <ProgressBar value={used} />
             <p className="text-xs text-[var(--text-muted)]">
-              {data.entries.length.toLocaleString()} entries · {(bytes / 1024 / 1024).toFixed(1)} MB of {MAX_BYTES / 1024 / 1024} MB
+              {data.entries.length.toLocaleString()} entries, {(bytes / 1024 / 1024).toFixed(1)} MB of {MAX_BYTES / 1024 / 1024} MB
               {used > 0.75
                 ? " — this journal is filling up. Use “Archive older data” at the top of the journal to move older entries into an archive file (templates and settings come along)."
                 : " — room for years of writing. When it fills up, older entries can be archived to a separate file."}

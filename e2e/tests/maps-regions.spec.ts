@@ -180,7 +180,7 @@ test("a map too big for the disk can't be started; a stopped build can be tried 
   // Part of it does fit.
   await picker.getByTestId("map-region-us").click();
   await picker.getByTestId("map-region-search").fill("texas");
-  await expect(picker.getByTestId("map-region-us/texas")).toContainText("Texas · United States of America");
+  await expect(picker.getByTestId("map-region-us/texas")).toContainText("Texas, United States of America");
   await picker.getByTestId("map-region-us/texas").click();
   await expect(picker.getByTestId("map-region-too-big")).toHaveCount(0);
   await expect(card.getByTestId("maps-regions-confirm")).toBeEnabled();

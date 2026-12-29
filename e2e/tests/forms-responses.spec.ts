@@ -141,7 +141,7 @@ test("the owner reads, steps through, deletes and downloads answers", async ({ a
 
   // Question: every answer to one question, searchable.
   await alice.getByRole("button", { name: "Question" }).click();
-  await alice.getByLabel("Question").selectOption({ label: "Anything else? · 1 answer" });
+  await alice.getByLabel("Question").selectOption({ label: "Anything else? (1 answer)" });
   await expect(alice.getByTestId("question-answers").getByText(/HYPERLINK/)).toBeVisible();
   await alice.getByLabel("Search these answers").fill("cousin");
   await expect(alice.getByText("Nothing matches “cousin”.")).toBeVisible();

@@ -806,7 +806,7 @@ function QuestionView({
             {summary.questions.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.title}
-                {x.deleted ? " (deleted question)" : ""}, {answeredWords(x.answered)}
+                {x.deleted ? " (deleted question)" : ""} ({answeredWords(x.answered)})
               </option>
             ))}
           </select>

@@ -270,7 +270,7 @@ test("the workspace drive is the Files browser, with the workspace's own details
 
   // Leave it out of the workspace's context from its menu.
   await row.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("button", { name: "Leave out of context" }).click();
+  await page.getByRole("menuitem", { name: "Leave out of context" }).click();
   await expect(row).toContainText("not in context");
 
   // A folder, opened from the list; the breadcrumb leads back.
@@ -288,7 +288,7 @@ test("the workspace drive is the Files browser, with the workspace's own details
 
   // Removing takes it out of the workspace.
   await row.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("button", { name: "Remove from workspace" }).click();
+  await page.getByRole("menuitem", { name: "Remove from workspace" }).click();
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   // (The uploads panel still lists it as uploaded — only the drive rows count.)
   await expect(page.locator("[data-drive-item]").filter({ hasText: name })).toHaveCount(0);

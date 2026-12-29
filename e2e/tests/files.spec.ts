@@ -345,7 +345,7 @@ test.describe("files", () => {
     await editor.click();
     await page.keyboard.press("End");
     await page.keyboard.type("Offline words.");
-    await expect(page.getByText(/Offline · \d+ unsynced change/)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/Offline, \d+ unsynced change/)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
 
     // Back online: the edits reach the server and the chip says so — the
@@ -1024,7 +1024,7 @@ test.describe("organise with AI", () => {
     await page.getByRole("button", { name: "Send message" }).click();
 
     await expect(page.getByText("AI proposes: organise your files")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText("· move 2 items, 1 new folder")).toBeVisible();
+    await expect(page.getByText("move 2 items, 1 new folder")).toBeVisible();
     await page.getByRole("button", { name: "Preview" }).click();
     const list = page.getByRole("list", { name: "Proposed file changes" });
     await expect(list.getByText(`e2e-loose-one-${stamp}.txt`)).toBeVisible();
