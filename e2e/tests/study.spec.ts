@@ -238,6 +238,8 @@ test.describe("study", () => {
       // One go is not two: no way to be shown yet.
       await answer("2/99");
       await expect(page.getByTestId("study-show")).toHaveCount(0);
+      await page.getByTestId("study-look").click();
+      await expect(says(page)).toContainText("I looked again", { timeout: 30_000 });
       await page.getByTestId("study-again").click();
       // Two goes within a moment of each other aren't two real ones.
       await page.waitForTimeout(6500);
