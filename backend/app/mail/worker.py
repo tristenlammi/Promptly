@@ -30,7 +30,7 @@ from app.notifications.actions import buttons
 from app.notifications.dispatch import notify_user
 from app.suggestions import scan as suggestions
 
-from . import aliases, drafts, imap, parse, rules, search, sorting, triage
+from . import aliases, drafts, imap, names, parse, rules, search, sorting, triage
 from .models import MailAccount, MailFolder, MailMessage, MailOp, MailOutbox, MailSnooze, MailThreadLabel
 
 logger = logging.getLogger("promptly.mail.worker")
@@ -229,7 +229,10 @@ async def _announce(account_id: uuid.UUID, messages: list[MailMessage]) -> None:
     now = datetime.now(timezone.utc)
     fresh = [m for m in messages if not m.seen and now - m.sent_at < ANNOUNCE_WITHIN and (m.kind or "person") in wanted]
     if len(fresh) > MAX_ANNOUNCED:
-        await notify_user(user_id=account.user_id, category="mail", title=f"{len(fresh)} new emails", body=account.email, url="/mail", tag=f"mail-{account.id}", inbox=False, extra={"count": len(fresh)})
+        async with SessionLocal() as db:
+            all_ = (await db.execute(select(MailAccount.id, MailAccount.email, MailAccount.name).where(MailAccount.user_id == account.user_id).order_by(MailAccount.position))).all()
+        called = names.short_names(all_).get(account.id, account.email) if len(all_) > 1 or account.name else account.email
+        await notify_user(user_id=account.user_id, category="mail", title=f"{len(fresh)} new emails", body=called, url="/mail", tag=f"mail-{account.id}", inbox=False, extra={"count": len(fresh)})
         return
     for m in fresh:
         target = f"{account.id}/{m.thread_key}"
