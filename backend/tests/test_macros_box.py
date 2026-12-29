@@ -103,7 +103,7 @@ def test_the_page_shows_another_day():
         return quick.on_day(quick.read(text, full(), ctx(), loose=True), quick.page_day(text, yesterday)).acts[0].args
 
     assert water("a glass of water")["date"] == yesterday
-    assert water("a glass of water today")["date"] == TODAY
+    assert "date" not in water("a glass of water today")  # which is today
 
 
 def test_their_own_come_first():
@@ -252,3 +252,32 @@ async def test_without_a_model_it_says_so_and_strangers_get_nothing(client, db, 
     assert (await client.get(f"/api/items/k/meals/today/{uuid.uuid4()}", headers=H(user))).status_code == 404
     got = (await client.get(f"/api/items/k/meals/today/{fid}", headers=H(user))).json()
     assert got["suggestions"] == [] and got["day_ends_at"] == 3
+
+
+def test_filling_in_what_was_left_out_is_what_the_model_would_do():
+    """The quick way over years of days gives exactly the model's own answer."""
+    from app.items.kinds.meals import SPEC
+    from app.items.kinds.meals.models import MealsData, fill_days, hydrate
+
+    d = _fresh() | {"meals": MEALS}
+    d["days"] = {
+        "2026-10-29": {"entries": [
+            {"id": "e1", "slot": "dinner", "name": "Stew", "n": {"kcal": 900, "fibre": 3.26, "micros": {"iron": 1.234}}, "estimate": True, "why": "a big bowl"},
+            {"id": "e2", "slot": "dinner", "name": "Chicken bowl", "amount": 2, "group": "g1", "meal_id": "m3", "meal_name": "Chicken bowl", "meal_scale": 0.5, "n": {"kcal": 250}},
+        ], "water_ml": 500, "waved": ["habit:x"]},
+        "2026-10-28": {"entries": [{"id": "e3", "name": "Toast"}]},
+        "2026-10-27": {"note": "Away"},
+    }
+    kept = SPEC.validate(d)
+    whole = MealsData.model_validate(kept).model_dump(mode="json", context={"full": True})
+    assert hydrate(kept) == whole and list(hydrate(kept)["days"]) == list(whole["days"])
+    first = kept["days"]["2026-10-29"]["entries"][0]
+    fill_days(kept["days"])
+    assert kept["days"] == whole["days"] and kept["days"]["2026-10-29"]["entries"][0] is first
+    odd = {**kept, "days": {"2026-10-29": {"entries": [{"id": "e1", "name": "Stew", "n": None}]}}}
+    try:
+        hydrate(odd)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("what the model refuses isn't let through")

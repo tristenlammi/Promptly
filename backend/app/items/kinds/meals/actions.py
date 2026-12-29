@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from app.items.kinds.meals import match, recipes, science
 from app.items.kinds.meals import search as food_search
 from app.items.kinds.meals.foods_db import builtin_foods
-from app.items.kinds.meals.models import DAY_ENDS_AT, DAY_RE, MACRO_KEYS, MAX_VISIBLE_SLOTS, MICROS, TIME_RE, WEEKDAYS, hydrate
+from app.items.kinds.meals.models import DAY_ENDS_AT, DAY_RE, MACRO_KEYS, MAX_VISIBLE_SLOTS, MICROS, TIME_RE, WEEKDAYS, _odd, fill_days, hydrate
 from app.items.spec import ActionError, ActionOutcome, ItemAction, ItemContext
 
 LB = 0.45359237
@@ -1809,7 +1809,12 @@ def _hydrating(a: ItemAction) -> ItemAction:
     fn = a.run
 
     def run(ctx: ItemContext, data: dict, p: Any) -> Any:
-        _fill(data, hydrate(data))
+        days = data.get("days")
+        if isinstance(days, dict) and not any(map(_odd, days.values())):
+            fill_days(days)
+            _fill(data, {k: v for k, v in hydrate({**data, "days": {}}).items() if k != "days" or not days})
+        else:
+            _fill(data, hydrate(data))
         return fn(ctx, data, p)
 
     a.run = run

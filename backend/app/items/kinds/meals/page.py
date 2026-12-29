@@ -74,24 +74,22 @@ class DoIn(BoxIn):
 
 @router.post("/do/{file_id}")
 async def do_endpoint(file_id: uuid.UUID, body: DoIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    from app.items import service
-
-    _, data, _ = await _open(db, user, file_id, edit=True)
     pending = None
     words = body.text
     if body.pick:
-        got = reading.read(body.text, data, (await _open(db, user, file_id))[2], {}, just=body.just, shown=body.day)
+        _, data, ctx = await _open(db, user, file_id, edit=True)
+        got = reading.read(body.text, data, ctx, {}, just=body.just, shown=body.day)
         meal = next((m for m in data["meals"] if m["id"] == body.pick), None)
         if got.get("kind") != "which" or meal is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That meal isn't there any more.")
         pending, words = {"choices": [{"id": meal["id"], "name": meal["name"]}], "then": got["then"]}, meal["name"]
     said = await quick.do(db, user, words, loose=True, just=body.just, pending=pending, file_id=file_id, shown=body.day)
     if said is None:
+        await _open(db, user, file_id, edit=True)  # not theirs: say that instead
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That changed in the meantime. Try it again.")
     if not said.ok:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=said.says)
-    _, doc, _ = await service.load(db, user, file_id)
-    return {"says": said.says, "undo": said.undo, "logged": said.logged, "data": doc.data, "revision": doc.revision}
+    return {"says": said.says, "undo": said.undo, "logged": said.logged, "data": said.doc.data, "revision": said.doc.revision}
 
 
 class GuessIn(BaseModel):

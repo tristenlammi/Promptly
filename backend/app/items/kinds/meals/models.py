@@ -421,5 +421,47 @@ class MealsData(BaseModel):
 
 def hydrate(data: dict) -> dict:
     """The file with every default filled in (the stored JSON leaves empty
-    fields out) — what actions, ``to_text`` and the trends feed work on."""
-    return MealsData.model_validate(data).model_dump(mode="json", context={"full": True})
+    fields out) — what actions, ``to_text`` and the trends feed work on.
+
+    The diary is nearly all of a file: five years of it is twenty thousand
+    entries, and the model takes a second over those. They were checked when
+    they were saved, so here only what was left out is put back."""
+    days = data.get("days") or {}
+    if any(map(_odd, days.values())):
+        return MealsData.model_validate(data).model_dump(mode="json", context={"full": True})
+    full = MealsData.model_validate({**data, "days": {}}).model_dump(mode="json", context={"full": True})
+    full["days"] = {k: _full_day(days[k]) for k in sorted(days)}
+    return full
+
+
+def _odd(day: Any) -> bool:
+    """Not as this app writes it (a test, a file from elsewhere): the model looks at it."""
+    return not isinstance(day, dict) or not all(isinstance(e, dict) and "id" in e and "name" in e and isinstance(e.get("n", {}), dict) for e in day.get("entries") or [])
+
+
+_PLAIN_N = {k: v for k, v in Nutrients().model_dump(context={"full": True}).items() if k != "micros"}
+_PLAIN_ENTRY = {k: v for k, v in Entry(id="x", name="x").model_dump(context={"full": True}).items() if k not in ("id", "name", "n")}
+_PLAIN_DAY = {k: v for k, v in Day().model_dump(context={"full": True}).items() if k not in ("entries", "waved")}
+
+
+def _full_day(day: dict) -> dict:
+    entries = []
+    for e in day.get("entries") or []:
+        n = e.get("n") or {}
+        entries.append({**_PLAIN_ENTRY, **e, "n": {**_PLAIN_N, **n, "micros": dict(n.get("micros") or {})}})
+    return {**_PLAIN_DAY, **day, "entries": entries, "waved": list(day.get("waved") or [])}
+
+
+def fill_days(days: dict) -> None:
+    """The same, in place: the days, entries and numbers stay the same objects."""
+    for day in days.values():
+        for k, v in _PLAIN_DAY.items():
+            day.setdefault(k, v)
+        day.setdefault("waved", [])
+        for e in day.setdefault("entries", []):
+            for k, v in _PLAIN_ENTRY.items():
+                e.setdefault(k, v)
+            n = e.setdefault("n", {})
+            for k, v in _PLAIN_N.items():
+                n.setdefault(k, v)
+            n.setdefault("micros", {})
