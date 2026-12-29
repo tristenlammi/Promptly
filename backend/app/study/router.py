@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.deps import get_current_user
 from app.auth.models import User
 from app.database import get_db
-from app.study import base, course, family, reminders, rules, service, steps
+from app.study import base, course, family, packs, reminders, rules, service, steps
 from app.study.http import as_http as _http
 from app.study.http import quotas as _quotas
 from app.study.sheets_api import router as sheets_router
@@ -83,7 +83,7 @@ def subject_card(s: StudySubject, concepts: list[StudyConcept]) -> dict[str, Any
         "build": {"stage": s.build_stage, "progress": s.build_progress, "error": s.build_error},
         "progress": progress_of(concepts),
         # ``ready``: its lesson is written, so pressing Start is instant.
-        "next_concept": {"id": nxt.id, "title": by_id[nxt.id].title, "started": by_id[nxt.id].steps_done > 0, "ready": bool(by_id[nxt.id].pack)} if nxt else None,
+        "next_concept": {"id": nxt.id, "title": by_id[nxt.id].title, "started": by_id[nxt.id].steps_done > 0, "ready": bool(by_id[nxt.id].pack), "art": packs.art(by_id[nxt.id].pack)} if nxt else None,
         "next_capstone": None,  # filled by _card (it needs the units)
         "due_count": sum(1 for c in concepts if _is_due(c)) if s.status in ("active", "complete") and not s.archived else 0,
         "back_at": _iso(min(due)) if due else None,
@@ -278,6 +278,8 @@ class SubjectPatch(_In):
     archived: bool | None = None
     # Who it is pitched at; the next step written uses the new level.
     level: Literal["child", "teen", "adult"] | None = None
+    # "How was the pace?" after a lesson: remembered for the next ones.
+    pace: Literal["slower", "right", "faster"] | None = None
 
 
 class ShareIn(_In):
@@ -473,6 +475,8 @@ async def patch_subject(
             for c in await service.concepts_of(db, s.id):
                 if c.steps_done == 0:  # written for somebody else, so to speak
                     c.pack = None
+    if body.pace in ("slower", "faster"):
+        s.pace = max(-1, min(1, (s.pace or 0) + (1 if body.pace == "faster" else -1)))
     await db.commit()
     return await _subject_full(db, s)
 

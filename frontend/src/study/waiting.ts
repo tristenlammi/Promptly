@@ -54,12 +54,23 @@ export async function sendAnswer(stepId: string, answer: Record<string, unknown>
   return awaitMarking(stepId, alive, out);
 }
 
-/** The next step, however long it takes to write. */
-export async function nextStep(sessionId: string, alive: () => boolean): Promise<NextReply> {
+/** The next step, however long it takes to write. ``onWait``: it isn't written yet. */
+export async function nextStep(sessionId: string, alive: () => boolean, onWait?: () => void): Promise<NextReply> {
   let out = await studyApi.next(sessionId);
   while (out.preparing && alive()) {
+    onWait?.();
     await sleep(PAUSE);
     out = await patiently(() => studyApi.next(sessionId), alive);
+  }
+  return out;
+}
+
+/** "That doesn't look right": asked again until it has been looked at. */
+export async function lookAgain(stepId: string, alive: () => boolean): Promise<AnswerReply> {
+  let out = await studyApi.objection(stepId);
+  while (out.step.objection?.state === "looking" && alive()) {
+    await sleep(PAUSE);
+    out = await patiently(() => studyApi.objection(stepId), alive);
   }
   return out;
 }

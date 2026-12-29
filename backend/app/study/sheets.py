@@ -327,7 +327,7 @@ def _number_key(raw: dict[str, Any]) -> dict[str, Any]:
     return {
         "value": str(got.value), "answer": numbers.show(got.value, got.form) + (f" {unit}" if unit else ""), "unit": unit,
         # An answer the question has rounded may be given exactly, too.
-        "within": str(abs(worked - got.value)), "pad": "fraction" if got.form in ("fraction", "mixed") else "number",
+        "within": str(abs(worked - got.value)), "pad": got.form if got.form in ("fraction", "mixed") else "number",
     }
 
 

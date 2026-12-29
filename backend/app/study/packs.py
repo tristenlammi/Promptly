@@ -234,6 +234,15 @@ def asked(pack: dict[str, Any] | None) -> list[str]:
     return [gist(i["payload"])[:160] for i in (pack or {}).get("items") or [] if i["use"] != "explain" and i["use"] != "way" and gist(i["payload"])]
 
 
+#: What the lesson looks like on the first page, by the first kind of step in it.
+_ART = {"tap_notes": "notes", "bars": "bars", "number_line": "line", "number": "number", "build_sentence": "words", "write_code": "code"}
+
+
+def art(pack: dict[str, Any] | None) -> str:
+    """A picture for the first page: only the sort of thing it is, never what's asked."""
+    return next((_ART[i["kind"]] for i in (pack or {}).get("items") or [] if i["kind"] in _ART), "")
+
+
 def again(payload: dict[str, Any], kind: str) -> dict[str, Any]:
     """A question that was seen before, with its choices in another order."""
     import copy
@@ -250,5 +259,5 @@ def again(payload: dict[str, Any], kind: str) -> dict[str, Any]:
 
 
 __all__ = [
-    "LOW", "MOST", "VERSION", "again", "asked", "by_id", "check_pack", "check_spares", "gist", "kinds_for", "mark_used", "plain", "recall", "spares_left", "view", "with_spares", "without",
+    "LOW", "MOST", "VERSION", "again", "art", "asked", "by_id", "check_pack", "check_spares", "gist", "kinds_for", "mark_used", "plain", "recall", "spares_left", "view", "with_spares", "without",
 ]

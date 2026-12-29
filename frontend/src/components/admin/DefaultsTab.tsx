@@ -1320,18 +1320,18 @@ function MemoryModelCard({ settings, onSubmit, busy }: CardProps) {
 
 function StudyModelCard({ settings, onSubmit, busy }: CardProps) {
   const OFF = "";
-
-  const initialKey =
-    settings.study_configured && settings.study_provider_id && settings.study_model_id
-      ? `${settings.study_provider_id}::${settings.study_model_id}`
-      : OFF;
+  const keyOf = (provider: string | null, model: string | null, on: boolean) => (on && provider && model ? `${provider}::${model}` : OFF);
+  const initialKey = keyOf(settings.study_provider_id, settings.study_model_id, settings.study_configured);
+  const initialMark = keyOf(settings.study_mark_provider_id, settings.study_mark_model_id, settings.study_mark_configured);
 
   const [value, setValue] = useState(initialKey);
+  const [mark, setMark] = useState(initialMark);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const { data: models, isLoading: modelsLoading } = useAvailableModels();
 
   useEffect(() => { setValue(initialKey); }, [initialKey]);
+  useEffect(() => { setMark(initialMark); }, [initialMark]);
 
   useEffect(() => {
     if (!savedAt) return;
@@ -1349,22 +1349,21 @@ function StudyModelCard({ settings, onSubmit, busy }: CardProps) {
     return Array.from(byProvider.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [models]);
 
-  const dirty = value !== initialKey;
+  const dirty = value !== initialKey || mark !== initialMark;
 
   const handleSave = async () => {
     setError(null);
     try {
-      if (value === OFF) {
-        await onSubmit({ study_provider_id: null, study_model_id: null });
-      } else {
-        const [provider_id, ...rest] = value.split("::");
-        const model_id = rest.join("::");
-        if (!provider_id || !model_id) {
-          setError("Pick a model from the list, or choose the default.");
-          return;
-        }
-        await onSubmit({ study_provider_id: provider_id, study_model_id: model_id });
-      }
+      const parts = (key: string) => {
+        const [provider, ...rest] = key.split("::");
+        return key === OFF ? [null, null] : [provider, rest.join("::")];
+      };
+      const [study_provider_id, study_model_id] = parts(value);
+      const [study_mark_provider_id, study_mark_model_id] = parts(mark);
+      await onSubmit({
+        ...(value !== initialKey ? { study_provider_id, study_model_id } : {}),
+        ...(mark !== initialMark ? { study_mark_provider_id, study_mark_model_id } : {}),
+      });
       setSavedAt(Date.now());
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -1373,7 +1372,7 @@ function StudyModelCard({ settings, onSubmit, busy }: CardProps) {
 
   return (
     <SettingsCard
-      title="Study model"
+      title="Study models"
       icon={<GraduationCap className="h-4 w-4" />}
       footer={
         <>
@@ -1385,7 +1384,7 @@ function StudyModelCard({ settings, onSubmit, busy }: CardProps) {
             </span>
           )}
           {dirty && (
-            <Button variant="ghost" size="sm" onClick={() => { setValue(initialKey); setError(null); }} disabled={busy}>
+            <Button variant="ghost" size="sm" onClick={() => { setValue(initialKey); setMark(initialMark); setError(null); }} disabled={busy}>
               Discard
             </Button>
           )}
@@ -1396,37 +1395,44 @@ function StudyModelCard({ settings, onSubmit, busy }: CardProps) {
       }
     >
       <p className="mb-3 text-xs text-[var(--text-muted)]">
-        The teacher in the Study app: it plans each course, writes every lesson
-        step and marks written answers. Teaching well is hard, so this is the
-        place for your strongest model. A lesson is about a dozen calls, and
-        building a course is one large one.
+        The teacher in the Study app. One model writes the lessons: teaching
+        well is hard, so this is the place for your strongest. The other reads
+        what people wrote and says what's off; a quick one feels best there.
+        Sums are worked out by Promptly itself.
       </p>
-      <label className="flex flex-col gap-1.5 text-sm">
-        <span className="text-xs font-medium text-[var(--text-muted)]">Study model</span>
-        <select
-          data-testid="study-model-select"
-          value={value}
-          onChange={(e) => { setValue(e.target.value); setError(null); setSavedAt(null); }}
-          disabled={busy || modelsLoading}
-          className={cn(
-            "rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm",
-            "focus:outline-none focus:ring-2 focus:ring-[var(--ring)]",
-            "disabled:cursor-not-allowed disabled:opacity-60",
-          )}
-        >
-          <option value={OFF}>Use the default chat model</option>
-          {grouped.map(([providerName, entries]) => (
-            <optgroup key={providerName} label={providerName}>
-              {entries.map((m) => (
-                <option key={`${m.provider_id}::${m.model_id}`} value={`${m.provider_id}::${m.model_id}`}>
-                  {m.display_name || m.model_id}{m.is_custom ? " (custom)" : ""}
-                </option>
+      <div className="flex flex-col gap-3">
+        {([
+          ["Writes the lessons", value, setValue, "Use the default chat model", "study-model-select"],
+          ["Marks the answers", mark, setMark, "The same one", "study-mark-select"],
+        ] as const).map(([label, picked, pick, none, testid]) => (
+          <label key={testid} className="flex flex-col gap-1.5 text-sm">
+            <span className="text-xs font-medium text-[var(--text-muted)]">{label}</span>
+            <select
+              data-testid={testid}
+              value={picked}
+              onChange={(e) => { pick(e.target.value); setError(null); setSavedAt(null); }}
+              disabled={busy || modelsLoading}
+              className={cn(
+                "rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm",
+                "focus:outline-none focus:ring-2 focus:ring-[var(--ring)]",
+                "disabled:cursor-not-allowed disabled:opacity-60",
+              )}
+            >
+              <option value={OFF}>{none}</option>
+              {grouped.map(([providerName, entries]) => (
+                <optgroup key={providerName} label={providerName}>
+                  {entries.map((m) => (
+                    <option key={`${m.provider_id}::${m.model_id}`} value={`${m.provider_id}::${m.model_id}`}>
+                      {m.display_name || m.model_id}{m.is_custom ? " (custom)" : ""}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
-            </optgroup>
-          ))}
-        </select>
+            </select>
+          </label>
+        ))}
         {modelsLoading && <span className="text-xs text-[var(--text-muted)]">Loading models…</span>}
-      </label>
+      </div>
     </SettingsCard>
   );
 }

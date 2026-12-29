@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/web-manifest.json",
   "name": "Promptly Study",
   "short_name": "Study",
-  "description": "A teacher for anything you want to learn, on your own Promptly: a course built around you, lessons you take part in, and reviews so it sticks.",
+  "description": "A teacher for anything you want to learn, on your own Promptly: short lessons you take part in, and help with homework.",
   "id": "/study/",
   "start_url": "/study/?source=pwa",
   "scope": "/study/",
@@ -36,8 +36,8 @@
   ],
   "shortcuts": [
     {
-      "name": "Review what's due",
-      "short_name": "Review",
+      "name": "Quick questions from before",
+      "short_name": "Questions",
       "url": "/study/review?source=pwa-shortcut",
       "icons": [
         {

@@ -78,16 +78,31 @@ export function speechFor(step: Pick<Step, "kind" | "public">): string {
       // The task, not the code: code read aloud helps nobody.
       parts.push(say((step.public as PublicByKind["write_code"]).prompt_md));
       break;
+    case "number":
+      parts.push(say((step.public as PublicByKind["number"]).question_md));
+      break;
+    case "bars": {
+      const p = step.public as PublicByKind["bars"];
+      parts.push(say(p.question_md));
+      if (p.bars) parts.push(p.bars.map((b) => `One bar is ${b.top} over ${b.bottom}.`).join(" "));
+      break;
+    }
+    case "number_line":
+      parts.push(say((step.public as PublicByKind["number_line"]).question_md));
+      break;
+    case "build_sentence":
+      parts.push(say((step.public as PublicByKind["build_sentence"]).prompt_md));
+      break;
+    case "tap_notes":
+      parts.push(say((step.public as PublicByKind["tap_notes"]).prompt_md));
+      break;
+    case "do_it": {
+      const p = step.public as PublicByKind["do_it"];
+      parts.push(say(p.prompt_md), ...p.how.map((x, i) => `${i + 1}. ${say(x)}`));
+      break;
+    }
   }
   return parts.filter(Boolean).join("\n\n");
-}
-
-/** The words for the feedback once a step is answered. */
-export function feedbackSpeech(step: Pick<Step, "grade">): string {
-  const g = step.grade;
-  if (!g) return "";
-  const head = g.outcome === "correct" ? "That's right." : g.outcome === "partial" ? "Nearly." : "Not quite.";
-  return [head, say(g.feedback_md)].filter(Boolean).join(" ");
 }
 
 /** Put dictated words onto the end of what is already written. */

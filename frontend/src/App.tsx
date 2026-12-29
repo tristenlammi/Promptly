@@ -198,7 +198,7 @@ const FormsHomePage = lazyWithRetry(
   () => import("@/pages/FormsHomePage").then((m) => ({ default: m.FormsHomePage })),
   "FormsHomePage"
 );
-// Study: an AI teacher for any subject (subjects, the map, the lesson player).
+// Study: a teacher for any subject (today's lesson, courses, homework).
 const StudyApp = lazyWithRetry(
   () => import("@/study/StudyApp").then((m) => ({ default: m.StudyApp })),
   "StudyApp"
@@ -395,7 +395,7 @@ function ownAppRoute() {
         <Route
           path="/study/*"
           element={alone(
-            <div className="study-own flex h-[100dvh] min-h-0 flex-col bg-[var(--bg)]">
+            <div className="flex h-[100dvh] min-h-0 flex-col bg-[var(--bg)]">
               <StudyApp />
             </div>,
           )}

@@ -119,7 +119,7 @@ async def test_a_subject_is_built_in_the_background_and_says_how_far(client, db,
     assert c1["prereqs"] == [] and c1["locked"] is False and c1["origin"] == "planned" and c1["state"] == "new"
     assert c2["prereqs"] == [c1["id"]] and c2["locked"] is True
     # Its lesson is there already, so Start is instant.
-    assert s["next_concept"] == {"id": c1["id"], "title": "Concept 1", "started": False, "ready": True} and c1["can"]
+    assert s["next_concept"] == {"id": c1["id"], "title": "Concept 1", "started": False, "ready": True, "art": ""} and c1["can"]
     plan = model.calls[0]
     assert plan["task"] == "plan" and "I sail" in plan["prompt"] and "an adult" in plan["system"]
     cards = (await client.get(f"{API}/subjects", headers=H(u))).json()["subjects"]

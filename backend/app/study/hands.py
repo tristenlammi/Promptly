@@ -150,7 +150,7 @@ def _build_number(raw: dict[str, Any], rng: random.Random) -> tuple[dict[str, An
     if unit in ("$", "£", "€"):
         shown = unit + shown
     bare = numbers.show(got.value, got.form)
-    pub = {"question_md": _need(raw.get("question"), "question"), "unit": unit or label, "pad": "fraction" if got.form in ("fraction", "mixed") else "number"}
+    pub = {"question_md": _need(raw.get("question"), "question"), "unit": unit or label, "pad": got.form if got.form in ("fraction", "mixed") else "number"}
     key = {
         "value": _put(got.value), "answer": shown, "unit": unit, "within": _put(within), "simplest": simplest, "calc": _s(raw.get("calc"), 160),
         "wrong": _wrong(raw, got.value, bare), "explain_md": _s(raw.get("explain"), 2000), "hints": _hints(raw, bare),
