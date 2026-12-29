@@ -279,7 +279,7 @@ export function List({
                 )}
               </div>
             )}
-            {inGroup && isHouse && list.length > 0 && <p className="ct-small pt-2">Everyone at home sees these people. What you write about them stays yours.</p>}
+            {inGroup && isHouse && list.length > 0 && <p className="ct-small pb-2 pt-2">Everyone at home sees these people. What you write about them stays yours.</p>}
           </>
         )}
       </div>
