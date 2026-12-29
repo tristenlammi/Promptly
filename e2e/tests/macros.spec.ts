@@ -5,6 +5,9 @@ import { dock, expect, ready, stamp, test } from "../fixtures";
 /** Macros, the main journey: a meal gets a name, the name puts it in today,
  *  Undo takes it out, and the dock says which app this is. */
 
+// The second one logs the meal the first one makes.
+test.describe.configure({ mode: "serial" });
+
 const NAME = `Porridge ${stamp}`;
 const line = (page: Page) => page.locator(".mc-line-of-day .mc-row:not([data-pencil])").filter({ hasText: NAME });
 
@@ -34,7 +37,7 @@ test("make a meal, log it by its name, undo", async ({ alice: page }) => {
   await box.fill(NAME.toLowerCase());
   await page.getByRole("button", { name: "Put it in", exact: true }).click();
   await expect(line(page)).toHaveCount(1);
-  await expect(page.getByText("In, today")).toBeVisible();
+  await expect(page.getByText("In, today", { exact: true })).toBeVisible();
   await expect(box).toHaveValue("");
 
   // It's in the file, and at a file's address this is still Macros.

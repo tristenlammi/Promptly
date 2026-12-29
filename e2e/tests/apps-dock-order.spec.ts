@@ -54,7 +54,7 @@ test("the dock's apps can be put in order from Edit", async ({ alice: page }) =>
     await expect.poll(() => dockOrder(page)).toEqual(["Maps", "Calendar", "Rooms"]);
 
     // Using the list doesn't close Edit, and the order is saved.
-    await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible();
     await page.waitForTimeout(500);
     await page.reload();
     await expect.poll(() => dockOrder(page)).toEqual(["Maps", "Calendar", "Rooms"]);
