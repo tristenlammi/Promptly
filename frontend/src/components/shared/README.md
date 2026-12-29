@@ -23,7 +23,7 @@ Colours, measures and times come from `design/tokens.json` (`design/README.md`).
 | `Dialog` | One task over the page: in the middle, or from the bottom on a phone |
 | `confirm()`, `promptText()` | Yes or no; one line of text |
 | `ShareDialog` | Sharing, in every app. Hand it people and what each thing does |
-| `MenuButton`, `Menu`, `useContextMenu` | A list of things to do |
+| `MenuButton`, `Menu`, `useContextMenu` | A list of things to do. `lift`: opened by holding a finger on the anchor, which comes forward while the rest steps back |
 | `Popover` | Anything small that hangs from a button and isn't a menu |
 | `toast` (`@/store/toastStore`) | It happened, with Undo where it can be undone. Not for what is already visible |
 | `Tooltip` | On icon buttons it is built in |

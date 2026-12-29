@@ -243,12 +243,15 @@ export function ActionSheet({
   title,
   actions,
   anchor,
+  lift,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   actions: MenuAction[];
   anchor?: HTMLElement | null;
+  /** Held with a finger: it comes forward, with the menu beside it. */
+  lift?: boolean;
 }) {
   const { isPhone } = useContext(PorchContext);
   const row = (a: MenuAction) => {
@@ -280,7 +283,7 @@ export function ActionSheet({
     { id: "none", title: "", rows: actions.filter((a) => !a.group) },
     ...MENU_GROUPS.map((g) => ({ id: g.id as string, title: g.title, rows: actions.filter((a) => a.group === g.id) })),
   ].filter((p) => p.rows.length > 0);
-  if (anchor && !isPhone) {
+  if (anchor && (!isPhone || lift)) {
     const items: MenuItem[] = parts.flatMap((p, i) => [
       i > 0 ? ({ type: "divider" } as const) : null,
       p.title && parts.length > 1 ? ({ type: "label", label: p.title } as const) : null,
@@ -302,7 +305,7 @@ export function ActionSheet({
         }),
       ),
     ]);
-    return <Menu open={open} onClose={onClose} anchor={anchor} items={items} label={title} placement="bottom-end" className="max-w-[320px]" />;
+    return <Menu open={open} onClose={onClose} anchor={anchor} items={items} label={title} placement={lift ? "bottom-start" : "bottom-end"} lift={lift} className="max-w-[320px]" />;
   }
   return (
     <Sheet open={open} onClose={onClose} title={title} size="sm">

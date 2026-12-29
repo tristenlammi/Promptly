@@ -116,7 +116,7 @@ function Group({ name, children }: { name: string; children: ReactNode }) {
 }
 
 function ChatRow({ chat, active, menu }: { chat: ConversationSummary; active: boolean; menu: ReturnType<typeof useChatMenu> }) {
-  const press = useLongPress((at) => menu.open(at, chat));
+  const press = useLongPress((row) => menu.open(row, chat, true));
   const title = chat.title?.trim() || "New chat";
   return (
     <div className="ui-rowbox group" data-selected={active ? "" : undefined} onContextMenu={(e) => menu.open(e, chat)} {...press}>
