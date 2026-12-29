@@ -150,11 +150,12 @@ test.describe("talk admin", () => {
     await dana.setViewportSize({ width: 390, height: 844 });
     await dana.goto("/settings/server/talk");
     await expect(dana.getByRole("heading", { name: "How fast it's been" })).toBeVisible({ timeout: 20_000 });
-    await expect(dana.getByRole("spinbutton", { name: "People talking at once" })).toBeVisible();
+    await dana.getByRole("button", { name: "More", exact: true }).click();
+    await expect(dana.getByRole("textbox", { name: "People talking at once" })).toBeVisible();
     expect(await dana.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     // Limiting to groups shows the groups (or how to make one).
-    await dana.getByRole("radio", { name: "Only people in some groups" }).check();
-    await expect(dana.getByText(/Tick at least one group|There are no groups yet/)).toBeVisible();
+    await dana.getByRole("radio", { name: "Some groups" }).check();
+    await expect(dana.getByText(/Tick a group|There are no groups yet/)).toBeVisible();
     await dana.getByRole("radio", { name: "Everybody" }).check();
     await dana.screenshot({ path: test.info().outputPath("admin-talk-phone.png"), fullPage: true });
 

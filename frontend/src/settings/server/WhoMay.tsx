@@ -67,7 +67,7 @@ export function WhoMay({
             />
           ))
         ))}
-      {!everyone && note && <p className="ui-small px-3 py-2">{note}</p>}
+      {!everyone && !!groups?.length && note && <p className="ui-small px-3 py-2">{note}</p>}
     </>
   );
 }
