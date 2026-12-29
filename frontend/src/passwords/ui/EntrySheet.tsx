@@ -265,7 +265,7 @@ export function EntrySheet({ id, start, vaultId, note, onClose, onSaved }: { id?
               <Label text={!id && body.password && body.password === made.current ? "Password, made for you" : "Password"}>
                 <span className="flex gap-1">
                   <SecretInput label="Password" start={!id} value={body.password ?? ""} onChange={(e) => set("password", e.target.value)} />
-                  <IconButton label={id ? "Make a new password" : "Make another password"} onClick={regenerate}><RefreshCw key={made.current} className="pw-turn h-[18px] w-[18px]" /></IconButton>
+                  <IconButton label={id || !body.password ? "Make a new password" : "Make another password"} onClick={regenerate}><RefreshCw key={made.current} className="pw-turn h-[18px] w-[18px]" /></IconButton>
                 </span>
               </Label>
               {body.password !== made.current && (!!start.prefill || body.password !== initial.password) && <StrengthMeter password={body.password ?? ""} inputs={[body.username ?? "", body.title]} />}

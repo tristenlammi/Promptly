@@ -500,7 +500,8 @@ class FeaturesUiTest {
         device.pressBack()
         assertFalse(client.unlocked)
         fill("master-password", Harness.MASTER)
-        Harness.tapThrough("unlock", By.res("search"))
+        // It opens where it was left, which was Settings.
+        Harness.tapThrough("unlock", By.res("tab-items"))
 
         // Attachments through the system picker: add, read on screen, delete.
         val name = "pwtest-attachment-${System.currentTimeMillis()}.txt"

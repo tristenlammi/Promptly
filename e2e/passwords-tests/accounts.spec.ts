@@ -78,7 +78,8 @@ test("accounts from mail: hides what's in the vault, Add login, Not an account, 
   await expect(dialog.getByLabel("Username or email")).toHaveValue(address);
   await dialog.getByRole("button", { name: "More choices" }).click();
   await expect(dialog.getByLabel("Website 1", { exact: true })).toHaveValue("https://acme.test");
-  await dialog.getByLabel("Password, made for you").fill("New-Passw0rd!acme");
+  // An account they already have: no password is made up for it.
+  await dialog.getByRole("textbox", { name: /^Password\b/ }).fill("New-Passw0rd!acme");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(panel.getByTestId("mail-account-acme.test")).toHaveCount(0);
   await expect(panel.getByRole("list", { name: "2 accounts" })).toBeVisible();

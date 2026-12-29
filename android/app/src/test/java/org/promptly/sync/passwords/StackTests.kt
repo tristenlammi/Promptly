@@ -1315,12 +1315,9 @@ class StackTests {
             // The web client rotates. This device still holds the old key.
             runTs("rot1", file)
             val rotated = fromB64u(readState(file).getValue("rotatedKey").jsonPrimitive.content)
-            val out = assertThrows(WrongPasswordError::class.java) { other.unlock(MASTER) }
-            assertTrue("It should say this was changed elsewhere", out.changedElsewhere)
-            // Offline, the old copy still opens: nothing online to compare with, and it's old data.
-            // Rejoin with the new key.
-            other.keeper.clear()
-            other.unlock(MASTER, rotated)
+            // The vault password is all it takes: this phone comes in again as a new one does (D191).
+            other.unlock(MASTER)
+            assertTrue("It holds the new key now", other.keeper.load()!!.contentEquals(rotated))
             assertEquals("x", other.get(item.id)!!.body.password)
             // A plain wrong password on a device that's up to date doesn't blame another device.
             other.lock()
