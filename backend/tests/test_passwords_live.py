@@ -133,6 +133,10 @@ def entry(**kw):
     return {"id": str(uuid.uuid4()), "base_revision": 0, "blob": b64(os.urandom(64)), **kw}
 
 
+def _ours(fake: FakeRedis) -> list[tuple[str, str]]:
+    return [(ch, d) for ch, d in fake.published if ch.startswith("pw:")]
+
+
 async def test_hello_then_a_write_elsewhere_says_pull(client, db, fake_redis):  # noqa: F811
     u = await make_user(db)
     v = await setup_vault(client, u)
@@ -150,7 +154,10 @@ async def test_hello_then_a_write_elsewhere_says_pull(client, db, fake_redis):  
     assert msg == {"t": "changed", "vault": v.vault_id, "revision": res["revision"]}
     assert res["revision"] > start
     # Never content: only these three keys went to Redis.
-    assert all(set(json.loads(d)) == {"t", "vault", "revision"} for _, d in fake_redis.published)
+    ours = _ours(fake_redis)
+    assert ours and all(set(json.loads(d)) == {"t", "vault", "revision"} for _, d in ours)
+    # Rooms says things of its own as an account is made. Nothing there knows of a vault.
+    assert not [d for ch, d in fake_redis.published if (ch, d) not in ours and v.vault_id in d]
     await ws.close()
 
 
@@ -186,7 +193,7 @@ async def test_other_people_arent_told(client, db, fake_redis):  # noqa: F811
     hello = await ws.recv_json()
     assert va.vault_id not in hello["vaults"]
     await write(client, va, va.vault_id, [entry()])
-    assert [ch for ch, _ in fake_redis.published] == [f"pw:u:{a.id}"]
+    assert [ch for ch, _ in _ours(fake_redis)] == [f"pw:u:{a.id}"]
     with pytest.raises(asyncio.TimeoutError):
         await ws.next(timeout=0.5)
     await ws.close()
