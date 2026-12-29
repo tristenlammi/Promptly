@@ -140,12 +140,19 @@ export default function AskPanel({ open, floats }: { open: boolean; floats: bool
     const insert = editor?.insert;
     if (!insert)
       return pageActs
-        ? (answer: string) =>
-            pageActs(answer).map((a) => (
-              <button key={a.label} type="button" className="ask-put" onClick={a.run}>
-                <a.icon aria-hidden /> {a.label}
-              </button>
-            ))
+        ? (answer: string) => {
+            const acts = pageActs(answer);
+            if (!acts.length) return null;
+            return (
+              <span className="ask-acts">
+                {acts.map((a) => (
+                  <button key={a.label} type="button" onClick={a.run}>
+                    <a.icon aria-hidden /> {a.label}
+                  </button>
+                ))}
+              </span>
+            );
+          }
         : null;
     return (answer: string) => (
       <button type="button" className="ask-put" onClick={() => (insert(answer), toast.success("Added at the cursor"))}>

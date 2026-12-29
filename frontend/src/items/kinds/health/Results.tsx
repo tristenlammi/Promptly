@@ -12,7 +12,7 @@ import { labQuestion } from "./acts";
 import { LabForm } from "./forms";
 import { gauge, historyOf, labWords, outside, rangeWords, reports, sameUnit, shown } from "./labs";
 import { Grow, type Tools } from "./Now";
-import { dayWords } from "./say";
+import { dayWords, midName } from "./say";
 import type { LabResult } from "./types";
 import { todayISO } from "./zone";
 
@@ -89,7 +89,7 @@ export function Results({ item, hit, doctor, tools }: { item: Item; hit: string 
               {item.canEdit && outside(l) && (
                 <Button onClick={() => tools.question(labQuestion(l, today))}>{doctor ? `Question for ${doctor}` : "Question for a doctor"}</Button>
               )}
-              {past.length > 1 && <Button onClick={() => tools.ask(`How has my ${l.test} changed over the years?`)}>Over the years</Button>}
+              {past.length > 1 && <Button onClick={() => tools.ask(`How has my ${midName(l.test)} changed over the years?`)}>Over the years</Button>}
               {item.canEdit && <Button onClick={() => setEditing(l)}>Correct it</Button>}
             </div>
           </div>

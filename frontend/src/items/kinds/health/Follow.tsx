@@ -102,7 +102,7 @@ export function Welcome({ item, go }: { item: Item; go: (tab: string) => void })
         <span className="text-[15px]">You measure in</span>
         <Segmented label="You measure in" value={units} onChange={setUnits} options={[{ value: "kg", label: "kg and cm" }, { value: "lb", label: "lb and inches" }]} />
       </div>
-      <Button variant="primary" size="lg" block className="mt-6" onClick={start}>
+      <Button variant={picked.length ? "primary" : "secondary"} size="lg" block className="mt-6" onClick={start}>
         {picked.length ? "Start" : "Just look around"}
       </Button>
       <p className="mt-5 text-sm text-[var(--text-muted)]">Everything stays on this server, and only you see it unless you share it. Health keeps your records. It isn't a doctor, and for anything urgent call your local emergency number.</p>

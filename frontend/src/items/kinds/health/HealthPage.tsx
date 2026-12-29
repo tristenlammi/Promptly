@@ -1,4 +1,5 @@
 import { BellPlus, ChartLine, Eye, FileText, MessageCircleQuestion, Settings2, Sparkles } from "lucide-react";
+import { midName } from "./say";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
@@ -134,7 +135,7 @@ export function HealthPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Hea
   useAnswerActs((answer) => {
     const s = subjectOf(data, answer);
     if (!s) return [];
-    const what = s.lab ? s.name : s.name.toLowerCase();
+    const what = s.lab ? midName(s.name) : s.name.toLowerCase();
     const today = now.slice(0, 10);
     const q = item.canEdit ? doctorQuestion(data, s, today, lineFor(data, countryFor(data), today)) : null;
     const show = () => {
@@ -163,7 +164,7 @@ export function HealthPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Hea
         onSection={(p) => go(p === "now" ? null : "records")}
         end={shell && <IconButton label="Ask about your health" icon={Sparkles} active={shell.asking} onClick={shell.toggleAsk} />}
         more={menu}
-        action={item.canEdit ? { label: "Log", onClick: () => openLog() } : undefined}
+        action={item.canEdit && !(fresh && part === "now") ? { label: "Log", onClick: () => openLog() } : undefined}
       />
       <div className="min-h-0 flex-1 overflow-y-auto" ref={scroll}>
         <div ref={measure}>

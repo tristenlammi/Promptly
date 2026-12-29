@@ -148,7 +148,7 @@
 .he-hist > div { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 14px; align-items: center; font-size: 14px; }
 .he-hist span, .he-hist em { color: var(--text-muted); font-style: normal; }
 .he-hist .he-gauge { display: block; }
-.he-hist b { min-width: 44px; font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.he-hist > div > b { min-width: 44px; font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
 .he-open { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; border-radius: 12px; color: var(--text-muted); font-size: 15px; font-weight: 500; }
 .he-open svg { flex: none; width: 18px; height: 18px; }
 

@@ -5,7 +5,6 @@ import { Button } from "@/components/shared/Button";
 import { Chip } from "@/components/shared/Chip";
 import { Field, Select, TextInput } from "@/components/shared/Field";
 import { IconButton } from "@/components/shared/IconButton";
-import { Segmented } from "@/components/shared/Segmented";
 import { ToggleRow } from "@/components/shared/Toggle";
 
 import { tell, type Item } from "./edit";
@@ -35,6 +34,13 @@ function tidy(s: Schedule): Schedule {
   return { ...s, times, weekdays: [...new Set(s.weekdays)].sort(), slot_doses: Object.fromEntries(own.map(([t, v]) => [t, { dose: v.dose.trim(), per_dose: v.per_dose }])), anchor: s.anchor ?? null };
 }
 const same = (a: Plan, b: Plan) => JSON.stringify({ ...a, schedule: tidy(a.schedule), dose: a.dose.trim() }) === JSON.stringify({ ...b, schedule: tidy(b.schedule), dose: b.dose.trim() });
+
+const WHEN: [Schedule["type"], string][] = [
+  ["daily", "Every day"],
+  ["days", "Some days"],
+  ["interval", "Every few days"],
+  ["as_needed", "If needed"],
+];
 
 /**
  * Add a medicine in three questions (name, amount, when), or change one. What
@@ -160,18 +166,13 @@ function Med({ open, item, editing, onClose }: { open: boolean; item: Item; edit
 
       <div className="flex flex-col gap-3">
         <span className="ui-small font-medium">When</span>
-        <Segmented
-          label="When"
-          value={sch.type}
-          onChange={(type) => setSch({ type, anchor: type === "interval" ? (sch.anchor ?? m.start ?? today) : sch.anchor })}
-          className="-mt-2 w-full"
-          options={[
-            { value: "daily", label: "Every day" },
-            { value: "days", label: "Some days" },
-            { value: "interval", label: "Now and then" },
-            { value: "as_needed", label: "If needed" },
-          ]}
-        />
+        <div className="-mt-1 flex flex-wrap gap-1.5" role="group" aria-label="When">
+          {WHEN.map(([type, label]) => (
+            <Chip key={type} active={sch.type === type} onClick={() => setSch({ type, anchor: type === "interval" ? (sch.anchor ?? m.start ?? today) : sch.anchor })}>
+              {label}
+            </Chip>
+          ))}
+        </div>
         {sch.type === "days" && (
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Days">
             {WEEKDAYS.map((w, i) => (

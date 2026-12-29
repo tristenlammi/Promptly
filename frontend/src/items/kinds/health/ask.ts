@@ -1,7 +1,7 @@
 import type { AskPage } from "@/components/ask/context";
 
 import { countryFor, lineFor } from "./lines";
-import { rowWords } from "./say";
+import { midName, rowWords } from "./say";
 import type { HealthData } from "./types";
 import { rowsOf } from "./watch";
 import { nowISO } from "./zone";
@@ -31,7 +31,7 @@ export function questions(data: HealthData): string[] {
   // One result that has been outside its range, over the years.
   const outside = [...data.labs].reverse().find((l) => l.value !== null && ((l.ref_low !== null && l.value < l.ref_low) || (l.ref_high !== null && l.value > l.ref_high)));
   const any = outside ?? [...data.labs].reverse().find((l) => data.labs.filter((x) => x.test === l.test).length > 1);
-  if (any) out.push(`How has my ${any.test} changed over the years?`);
+  if (any) out.push(`How has my ${midName(any.test)} changed over the years?`);
   if (data.appointments.some((a) => !a.done && a.at > now)) out.push("What should I ask at my next visit?");
   const line = lineFor(data, countryFor(data), today);
   for (const m of data.settings.today_tiles) {

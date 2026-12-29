@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { doctorQuestion, subjectOf } from "./acts";
 import { countryOf, lineFor } from "./lines";
+import { midName } from "./say";
 import type { HealthData, LabResult, Reading } from "./types";
 
 const lab = (id: string, test: string, day: string): LabResult => ({ id, day, test, value: 24, value_text: "", unit: "µg/L", ref_low: 30, ref_high: 300, flag: "", panel: "", note: "" });
@@ -33,4 +34,16 @@ describe("what an answer is about", () => {
     expect(doctorQuestion(data, { lab: data.labs[1], name: "Ferritin" }, "2026-12-30", line)).toBe("Ferritin was 24 µg/L on 17 December. Should we do anything about it?");
     expect(doctorQuestion(data, { metric: "steps", name: "Steps" }, "2026-12-30", line)).toBeNull();
   });
+});
+
+describe("a test's name in a sentence", () => {
+  it.each([
+    ["Ferritin", "ferritin"],
+    ["Vitamin D", "vitamin D"],
+    ["LDL cholesterol", "LDL cholesterol"],
+    ["HbA1c", "HbA1c"],
+    ["TSH", "TSH"],
+    ["C-reactive protein", "C-reactive protein"],
+    ["Total cholesterol", "total cholesterol"],
+  ])("%s", (name, said) => expect(midName(name)).toBe(said));
 });

@@ -234,8 +234,8 @@ function Vaccinations({ item, today, hit }: { item: Item; today: string; hit: st
             <ListRow
               key={v.id}
               title={[v.name, v.dose_label].filter(Boolean).join(", ")}
-              subtitle={!newest ? "" : v.next_due ? `${v.next_due < today ? "The next one was due" : "The next one"} ${dayWords(v.next_due, today)}` : "No date for the next one"}
-              trailing={dayWords(v.day, today)}
+              subtitle={`Had ${dayWords(v.day, today)}`}
+              trailing={!newest || !v.next_due ? undefined : `${v.next_due < today ? "Was due" : "Next"} ${dayWords(v.next_due, today)}`}
               onClick={item.canEdit ? () => setEditing(v) : undefined}
             />
           ))}

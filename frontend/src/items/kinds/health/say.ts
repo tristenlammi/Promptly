@@ -276,3 +276,6 @@ export function chartOf(data: HealthData, mid: string, days: number, today: stri
   else if (goal?.target != null && mid !== "sleep") out.goal = { y: show(goal.target), says: says(goal.target) };
   return out;
 }
+
+/** A test's name in the middle of a sentence: "ferritin", but "LDL cholesterol" and "HbA1c". */
+export const midName = (name: string) => (/^[A-ZÀ-Þ][a-zß-ÿ]{3,}(\s|$)/.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name);
