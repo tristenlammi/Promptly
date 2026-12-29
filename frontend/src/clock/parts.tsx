@@ -23,7 +23,7 @@ export const Head = ({ children, id }: { children: ReactNode; id?: string }) => 
   </h2>
 );
 
-/** "Sound   Chimes ›": opens a sheet with one thing to choose. */
+/** "Sound   Marimba ›": opens a sheet with one thing to choose. */
 export function Choice<T extends { id: string; name: string }>({ label, value, title, about, all, chosen, onPick, onClose, load }: {
   label: string; value: string; title: string; about: string; all: T[]; chosen: string; onPick: (x: T) => void;
   onClose?: () => void;

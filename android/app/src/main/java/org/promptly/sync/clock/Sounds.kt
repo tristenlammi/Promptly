@@ -32,15 +32,14 @@ import org.promptly.sync.browser.ui.look
 /** What an alarm can sound like: our own, made by `android/gen_clock_sounds.py`. [key] is what's
  *  saved with the alarm and sent to other devices; one this version doesn't know is the first. */
 enum class Sounds(val key: String, val title: String, @param:RawRes val file: Int) {
-    CHIMES("", "Chimes", R.raw.clock_alarm),
-    DAWN("dawn", "Dawn", R.raw.clock_dawn),
-    MARIMBA("marimba", "Marimba", R.raw.clock_marimba),
-    DROPS("drops", "Drops", R.raw.clock_drops),
-    BELLS("bells", "Bells", R.raw.clock_bells),
-    BIRDS("birds", "Birds", R.raw.clock_birds);
+    MARIMBA("", "Marimba", R.raw.clock_marimba),
+    KALIMBA("kalimba", "Kalimba", R.raw.clock_kalimba),
+    HARP("harp", "Harp", R.raw.clock_harp),
+    PIANO("piano", "Piano", R.raw.clock_piano),
+    HANDPAN("handpan", "Handpan", R.raw.clock_handpan);
 
     companion object {
-        fun of(key: String): Sounds = entries.firstOrNull { it.key == key } ?: CHIMES
+        fun of(key: String): Sounds = entries.firstOrNull { it.key == key } ?: MARIMBA
 
         val HOW: AudioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
 

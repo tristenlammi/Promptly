@@ -3,12 +3,11 @@
 
 /** What an alarm can sound like. The key is saved with the alarm. */
 export const SOUNDS: { key: string; name: string; file: string }[] = [
-  { key: "", name: "Chimes", file: "clock_alarm" },
-  { key: "dawn", name: "Dawn", file: "clock_dawn" },
-  { key: "marimba", name: "Marimba", file: "clock_marimba" },
-  { key: "drops", name: "Drops", file: "clock_drops" },
-  { key: "bells", name: "Bells", file: "clock_bells" },
-  { key: "birds", name: "Birds", file: "clock_birds" },
+  { key: "", name: "Marimba", file: "clock_marimba" },
+  { key: "kalimba", name: "Kalimba", file: "clock_kalimba" },
+  { key: "harp", name: "Harp", file: "clock_harp" },
+  { key: "piano", name: "Piano", file: "clock_piano" },
+  { key: "handpan", name: "Handpan", file: "clock_handpan" },
 ];
 export const soundOf = (key: string) => SOUNDS.find((s) => s.key === key) ?? SOUNDS[0];
 

@@ -24,7 +24,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ### Added
 - Android: the Clock app. One living clock face for everything: pull its edge to start a timer, see each running timer as an arc round it, your alarms, a stopwatch with laps, and the time where your people are. Or type "eggs 7 min" or "6:15 weekdays". It has its own icon.
 - Android: slide to stop an alarm, tap to snooze. After a morning alarm your day comes up in a few lines, and it can be read to you. On a locked phone only after you unlock it.
-- Android: seven soft sounds of our own for alarms and timers.
+- Android: soft sounds of our own for alarms (Marimba, Kalimba, Harp, Piano, Handpan) and timers.
 - Android: other apps, and the phone's assistant, can set timers and alarms in Promptly.
 - Clock: your timers and alarms are on all your devices, and stop everywhere when you stop them. You can share one timer with a group; nobody else sees any of it, admins included.
 - Clock: an alarm can start one of your own Home routines when it rings. Never one that touches a lock, a door or the garage.

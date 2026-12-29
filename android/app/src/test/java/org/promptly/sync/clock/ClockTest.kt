@@ -136,8 +136,8 @@ class ClockTest {
 
     @Test
     fun a_sound_this_version_does_not_know_is_the_first_one() {
-        assertEquals(Sounds.BIRDS, Sounds.of("birds"))
-        assertEquals(Sounds.CHIMES, Sounds.of("from the future"))
+        assertEquals(Sounds.HARP, Sounds.of("harp"))
+        assertEquals(Sounds.MARIMBA, Sounds.of("from the future"))
         assertEquals(Sounds.entries.size, Sounds.entries.map { it.file }.distinct().size)
     }
 
