@@ -128,12 +128,12 @@ export function CategoryPicker({
                   onClick={() => onPick(c.id)}
                   className={cn(
                     "flex min-h-[44px] items-center gap-3 rounded-xl px-2 text-left text-sm text-[var(--text)] transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-                    value === c.id && "bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)]",
+                    value === c.id && "bg-[var(--active)]",
                   )}
                 >
                   <CatBadge cat={c} size={32} />
                   <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                  {value === c.id && <Check className="h-4 w-4 text-[var(--item-accent)]" />}
+                  {value === c.id && <Check className="h-4 w-4" />}
                 </button>
               ))}
             </div>
@@ -151,7 +151,7 @@ export function Bar({ value, over, thin }: { value: number; over?: boolean; thin
     <div className={cn(thin ? "h-1" : "h-2", "w-full overflow-hidden rounded-full bg-[var(--surface-2)]")} role="presentation">
       <div
         className="h-full rounded-full transition-[width] duration-500"
-        style={{ width: `${v * 100}%`, background: over ? "var(--danger)" : v > 0.9 && v < 1 ? "var(--warning, #d9902f)" : "var(--item-accent)" }}
+        style={{ width: `${v * 100}%`, background: over ? "var(--text)" : "color-mix(in srgb, var(--text) 45%, transparent)" }}
       />
     </div>
   );

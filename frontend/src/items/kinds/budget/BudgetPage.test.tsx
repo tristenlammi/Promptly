@@ -6,7 +6,8 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { apiClient } from "@/api/client";
-import type { ItemHandle, ItemViewProps } from "@/items/types";
+import type { ItemViewProps } from "@/items/types";
+import type { ItemHandle } from "@/items/useItem";
 import { useToastStore } from "@/store/toastStore";
 
 import { BudgetPage } from "./BudgetPage";

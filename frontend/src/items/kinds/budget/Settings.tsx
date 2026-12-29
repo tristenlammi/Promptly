@@ -235,21 +235,21 @@ function AccountsPanel({ item }: { item: H }) {
   const net = accts.filter((a) => !a.archived).reduce((n, a) => n + a.balance_cents, 0);
   return (
     <div className="flex flex-col gap-5">
-      <UpConnect item={item} />
+      {item.data.up.connected && <UpConnect item={item} />}
       <Section
         title="Accounts"
         hint={`Net worth ${fmt(net)}`}
         action={
           item.canEdit && (
             <ItemButton size="sm" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setEdit("new")}>
-              Manual account
+              Add an account
             </ItemButton>
           )
         }
       >
         {accts.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-[var(--border)] p-6 text-center text-sm text-[var(--text-muted)]">
-            Connect Up above, or add a manual account for cash, another bank, a credit card or a loan.
+            Cash, a bank account, a credit card or a loan. Up Bank is its own line in Settings.
           </p>
         ) : (
           <List>
@@ -266,7 +266,7 @@ function AccountsPanel({ item }: { item: H }) {
                   </span>
                 }
                 subtitle={`${ACCOUNT_LABEL[a.type] ?? a.type}${a.balance_at ? ` · ${fmtAgo(a.balance_at)}` : ""}${a.on_budget ? "" : " · off budget"}`}
-                trailing={<span className={cn("font-semibold tabular-nums", a.balance_cents < 0 ? "text-[var(--danger)]" : "text-[var(--text)]")}>{fmt(a.balance_cents)}</span>}
+                trailing={<span className={cn("font-semibold tabular-nums", "text-[var(--text)]")}>{fmt(a.balance_cents)}</span>}
               />
             ))}
           </List>

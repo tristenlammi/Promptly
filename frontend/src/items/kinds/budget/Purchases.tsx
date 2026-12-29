@@ -283,7 +283,7 @@ export function Purchases({ item, isPhone, ask, start = "all" }: { item: H; isPh
                         {t.pending && <Pill tone="warn">On its way</Pill>}
                         {t.review && <Pill tone="warn">Check</Pill>}
                       </span>
-                      <span className={cn("block truncate text-xs", !c && !t.transfer && !t.splits.length ? "font-medium text-[var(--item-accent)]" : "text-[var(--text-muted)]")}>
+                      <span className={cn("block truncate text-xs", !c && !t.transfer && !t.splits.length ? "font-medium text-[var(--text)]" : "text-[var(--text-muted)]")}>
                         {catLabel}
                         {t.notes ? ` · ${t.notes}` : ""}
                       </span>
@@ -314,7 +314,7 @@ export function Purchases({ item, isPhone, ask, start = "all" }: { item: H; isPh
                   className={cn(
                     "grid min-h-[52px] cursor-pointer items-center gap-3 border-b border-[var(--border)] px-3 text-sm",
                     cols,
-                    selected === t.id ? "bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)]" : "hover:bg-[var(--hover)]",
+                    selected === t.id ? "bg-[var(--active)]" : "hover:bg-[var(--hover)]",
                   )}
                 >
                   <input
@@ -341,7 +341,7 @@ export function Purchases({ item, isPhone, ask, start = "all" }: { item: H; isPh
                     }}
                     className={cn(
                       "flex min-w-0 items-center gap-2 rounded-lg px-1.5 py-1 text-left hover:bg-[var(--surface-2)] disabled:hover:bg-transparent",
-                      !c && !t.transfer && !t.splits.length ? "font-medium text-[var(--item-accent)]" : "text-[var(--text)]",
+                      !c && !t.transfer && !t.splits.length ? "font-medium text-[var(--text)]" : "text-[var(--text-muted)]",
                     )}
                   >
                     <KindIcon cat={c} transfer={t.transfer} className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />

@@ -35,7 +35,7 @@ export function CashFlowBars({
               role="listitem"
               aria-label={`${label}: in ${fmt(m.in, { whole: true })}, out ${fmt(m.out, { whole: true })}, net ${fmt(net, { sign: true, whole: true })}`}
               title={`${label}\nIn ${fmt(m.in, { whole: true })}\nOut ${fmt(m.out, { whole: true })}`}
-              className={cn("flex h-full min-w-0 flex-1 items-end justify-center gap-1 rounded-lg px-1 pt-1", m.month === current && "bg-[color-mix(in_srgb,var(--item-accent)_7%,transparent)]")}
+              className={cn("flex h-full min-w-0 flex-1 items-end justify-center gap-1 rounded-lg px-1 pt-1", m.month === current && "bg-[var(--hover)]")}
             >
               <span className="w-full max-w-[22px] rounded-t-md bg-[color-mix(in_srgb,var(--text-muted)_45%,transparent)]" style={{ height: `${Math.max(2, (m.in / max) * 100)}%` }} />
               <span className="w-full max-w-[22px] rounded-t-md bg-[var(--item-accent-fill)]" style={{ height: `${Math.max(2, (m.out / max) * 100)}%` }} />
@@ -51,7 +51,7 @@ export function CashFlowBars({
               <span className={cn("text-[11px] font-medium", m.month === current ? "text-[var(--text)]" : "text-[var(--text-muted)]")}>
                 {monthLabel(m.month).split(" ")[0].slice(0, 3)}
               </span>
-              <span className={cn("truncate text-[11px] font-semibold tabular-nums", net >= 0 ? "text-[var(--success)]" : "text-[var(--danger)]")}>
+              <span className="truncate text-[11px] font-medium tabular-nums text-[var(--text-muted)]">
                 {fmt(net, { sign: true, whole: true })}
               </span>
             </div>

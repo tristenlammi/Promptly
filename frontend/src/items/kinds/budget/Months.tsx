@@ -62,9 +62,9 @@ export function Months({ item, isPhone, ask }: { item: H; isPhone: boolean; ask:
       )}
       <div className={cn("grid gap-3", envelope && !table.beforeStart ? "grid-cols-2 md:grid-cols-4" : "grid-cols-3")}>
         {envelope && !table.beforeStart && (
-          <Card className={cn("flex flex-col gap-0.5", table.toBeBudgeted < 0 && "border-[var(--danger)]")}>
+          <Card className="flex flex-col gap-0.5">
             <span className="text-xs font-medium text-[var(--text-muted)]">To be budgeted</span>
-            <span className={cn("text-xl font-semibold tabular-nums", table.toBeBudgeted < 0 ? "text-[var(--danger)]" : table.toBeBudgeted > 0 ? "text-[var(--success)]" : "text-[var(--text)]")}>
+            <span className="text-xl font-semibold tabular-nums">
               {fmt(table.toBeBudgeted, { whole: true })}
             </span>
             <span className="text-[11px] text-[var(--text-muted)]">{table.toBeBudgeted > 0 ? "Give these dollars a job" : table.toBeBudgeted < 0 ? "Assigned more than you've earned" : "Every dollar has a job"}</span>
@@ -77,24 +77,24 @@ export function Months({ item, isPhone, ask }: { item: H; isPhone: boolean; ask:
         <Card className="flex flex-col gap-0.5">
           <span className="text-xs font-medium text-[var(--text-muted)]">Spent</span>
           <span className="text-xl font-semibold tabular-nums">{fmt(table.spent, { whole: true })}</span>
-          {table.uncategorisedSpent > 0 && <span className="text-[11px] text-[var(--text-muted)]">{fmt(table.uncategorisedSpent, { whole: true })} uncategorised</span>}
+          {table.uncategorisedSpent > 0 && <span className="text-[11px] text-[var(--text-muted)]">{fmt(table.uncategorisedSpent, { whole: true })} to sort</span>}
         </Card>
         <Card className="flex flex-col gap-0.5">
-          <span className="text-xs font-medium text-[var(--text-muted)]">Left</span>
-          <span className={cn("text-xl font-semibold tabular-nums", left < 0 && "text-[var(--danger)]")}>{fmt(left, { whole: true })}</span>
+          <span className="text-xs font-medium text-[var(--text-muted)]">{left < 0 ? "Over" : "Left"}</span>
+          <span className="whitespace-nowrap text-xl font-semibold tabular-nums">{fmt(Math.abs(left), { whole: true })}</span>
           {left < 0 ? (
-            <span className="text-[11px] font-medium text-[var(--danger)]">Overspent</span>
+            <span className="text-[11px] text-[var(--text-muted)]">more than planned</span>
           ) : null}
         </Card>
       </div>
 
       {table.overspent.length > 0 && (
-        <div className="flex flex-col gap-2 rounded-2xl border border-[color-mix(in_srgb,var(--danger)_40%,transparent)] bg-[color-mix(in_srgb,var(--danger)_8%,transparent)] p-3 text-sm" role="status">
+        <div className="flex flex-col gap-2 rounded-2xl bg-[var(--well)] p-3 text-sm" role="status">
           <p>
-            <span className="font-semibold">{table.overspent.length} overspent</span>
+            <span className="font-semibold">{table.overspent.length} went over</span>
             <span className="text-[var(--text-muted)]">
               {" "}
-              · {item.canEdit ? "tap one to cover it from a category with money left" : `${fmt(table.overspent.reduce((n, r) => n - r.available, 0), { whole: true })} in total`}
+              · {item.canEdit ? "tap one to cover it from another kind" : `${fmt(table.overspent.reduce((n, r) => n - r.available, 0), { whole: true })} in total`}
             </span>
           </p>
           <div className="flex flex-wrap gap-2">
@@ -103,10 +103,10 @@ export function Months({ item, isPhone, ask }: { item: H; isPhone: boolean; ask:
                 key={r.id}
                 type="button"
                 onClick={() => setOpen(r.id)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[color-mix(in_srgb,var(--danger)_35%,transparent)] bg-[var(--surface)] px-3 text-xs font-medium transition hover:border-[var(--danger)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--danger)]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--surface)] px-3 text-xs font-medium transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 {r.name}
-                <span className="font-semibold tabular-nums text-[var(--danger)]">{fmt(r.available, { whole: true })}</span>
+                <span className="tabular-nums text-[var(--text-muted)]">{fmt(-r.available, { whole: true })}</span>
               </button>
             ))}
           </div>
@@ -116,8 +116,8 @@ export function Months({ item, isPhone, ask }: { item: H; isPhone: boolean; ask:
       {!anyBudget && (
         <EmptyState
           icon={PiggyBank}
-          title="No budgets set yet"
-          text="Tap a category to set its monthly amount, or ask for a budget drafted from your last three months of spending."
+          title="No limits set yet"
+          text="Tap a kind to set its monthly amount, or ask for a budget drafted from your last three months of spending."
           action={
             <ItemButton variant="primary" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Build me a monthly budget from my last 3 months of spending, including sinking funds and savings.")}>
               Draft my budget
@@ -175,8 +175,7 @@ function BudgetRowView({ r, cat, fmt, onClick, envelope }: { r: BudgetRow; cat?:
   const pct = budget > 0 ? r.spent / budget : r.spent > 0 ? 1 : 0;
   const over = r.available < 0;
   const has = budget > 0 || r.spent > 0;
-  // The available "pill" (as in YNAB): green with money left, amber when
-  // nearly gone, grey when spent exactly, red when overspent.
+  // The available "pill" (as in YNAB): grey, and dark when it went over.
   const tone = !has ? "none" : over ? "bad" : r.available === 0 ? "done" : pct > 0.9 ? "warn" : budget > 0 ? "good" : "none";
   return (
     <button
@@ -201,10 +200,10 @@ function BudgetRowView({ r, cat, fmt, onClick, envelope }: { r: BudgetRow; cat?:
         <span
           className={cn(
             "shrink-0 rounded-full px-2.5 py-0.5 text-sm font-semibold tabular-nums",
-            tone === "good" && "bg-[color-mix(in_srgb,var(--success)_14%,transparent)] text-[var(--success)]",
-            tone === "warn" && "bg-[color-mix(in_srgb,var(--warning,#d9902f)_16%,transparent)] text-[var(--warning,#b7791f)]",
+            tone === "good" && "bg-[var(--well)]",
+            tone === "warn" && "bg-[var(--well)]",
             tone === "done" && "bg-[var(--surface-2)] text-[var(--text-muted)]",
-            tone === "bad" && "bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] text-[var(--danger)]",
+            tone === "bad" && "bg-[var(--text)] text-[var(--sheet)]",
             tone === "none" && "text-xs font-medium text-[var(--text-muted)]",
           )}
           aria-label={has ? `${fmt(Math.abs(r.available), { whole: true })} ${over ? "overspent" : "available"}` : "No budget set"}
@@ -271,7 +270,7 @@ function CategorySheet({ item, month, catId, onClose }: { item: H; month: string
   };
   const overspent = !!row && row.available < 0;
   const moveBox = (
-    <div className={cn("flex flex-col gap-2 rounded-2xl border p-3", overspent ? "border-[color-mix(in_srgb,var(--danger)_40%,transparent)] bg-[color-mix(in_srgb,var(--danger)_6%,transparent)]" : "border-[var(--border)]")}>
+    <div className={cn("flex flex-col gap-2 rounded-2xl border p-3", overspent ? "border-transparent bg-[var(--well)]" : "border-[var(--border)]")}>
       <p className="text-sm font-medium">{overspent ? `Cover the ${fmt(-row!.available, { whole: true })} overspend` : "Move money in"}</p>
       <Select value={moveFrom} onChange={(e) => setMoveFrom(e.target.value)} aria-label="Move from">
         <option value="">From “to be budgeted”</option>
@@ -301,7 +300,7 @@ function CategorySheet({ item, month, catId, onClose }: { item: H; month: string
             ].map(([l, v]) => (
               <div key={l as string} className="rounded-xl bg-[var(--surface-2)] p-2">
                 <p className="text-[11px] text-[var(--text-muted)]">{l}</p>
-                <p className={cn("text-sm font-semibold tabular-nums", (v as number) < 0 && l === "Available" && "text-[var(--danger)]")}>{fmt(v as number)}</p>
+                <p className="text-sm font-semibold tabular-nums">{fmt(v as number)}</p>
               </div>
             ))}
           </div>

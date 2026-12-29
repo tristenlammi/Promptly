@@ -58,7 +58,7 @@ The in-app version tag (in the You menu) reads the injected
 - Android widget: Habits shows today's as circles in their own colours. A tap ticks one, or adds one glass of water, also without signal; a second tap takes it back.
 - Android widget: Month shows the month with a dot in your events' colours, and what's coming up when there's room.
 - Android widget: Dinner says what's planned tonight and the days after, from P Recipes, with your grocery list one tap away.
-- Android widget: Budget shows what's left this month, how far along you are and the bills on their way.
+- Android widget: Budget shows what's free to spend until payday, what that is a day, and the next bills. The plus opens Budget ready to type what you spent.
 - Talk: timers, alarms and the weather are answered at once, without the AI model. "Set a pasta timer for nine minutes", "wake me up at half past six", "will it rain tomorrow", "what's the weather this week". An alarm at a clear time is set straight away and said back with its day; one that could be morning or evening is still asked about. The weather is for your Home place in P Maps, with the hours or days on the phone's screen. Asked to check or cancel a timer, it says it can't, instead of making something up.
 - Android: the assistant has a new look, and there are two to pick from in Phone assistant (the cog on it opens that). The bar, which everyone starts with, is a small panel that floats over what you're doing and is only as tall as the answer; its line moves with your voice. The light goes dark all over, with words large enough to read from across the room and a warm light that rises as you talk.
 - Android: the assistant shows the real thing beside its answer: your day as a list, a timer counting down, and a message whole, with who it's for, above Send and Don't send.
@@ -92,6 +92,15 @@ The in-app version tag (in the You menu) reads the injected
 - Habits: a reminder has Done and Later on it. For something you count, Done adds one.
 - Tasks: a repeating task has one choice, what happens if you miss it: keep it waiting, or start fresh next time. Starting fresh makes it a habit and brings the days you've ticked along. It goes back the same way.
 - A habit you delete goes to the Trash.
+- Budget starts with one number: what's free to spend until payday. It's your pay, less your bills, what you save and what you've spent. Tap it to see how it was made, line by line.
+- Budget: one box. Type "lunch 14.50", say it, or take a photo of the receipt. It works out the kind, adds it at once, also without a connection, and Undo takes it back.
+- Budget: ask in the same box. "Can we afford tyres at 480?" is answered right there from your own numbers, without AI.
+- Budget: set up in three questions. What you're paid, when the next one comes, and what has to be paid. A bank statement or Up Bank can fill it in, and neither is needed.
+- Budget: one for the house. Ask someone in, and you both open the same budget, see everything in it and who added it. Your own budget waits for you if you leave.
+- Budget: when a pay comes with money left over, it asks once. One tap saves it; otherwise it carries over.
+- Budget: Up Bank's Savers, Covers, Forwards and round-ups count as what they are. Moving your own money is never spending.
+- Budget: ask in a chat or out loud how much is free, or say what you spent. On a locked phone only after you unlock it.
+- Budget: pays every week, fortnight or month, on the last working day, or more than one at once. One that's late or a different amount is taken as it comes.
 
 ### Changed
 - Windows app: Promptly, Projects and Browser look like one thing. The strip at the top is the same above all three and stays where it is when you switch, and the mark of the side you're on glides over.
@@ -141,6 +150,12 @@ The in-app version tag (in the You menu) reads the injected
 - Habits: what counts is how many of the last 30 days you did it. A missed day is one small gap; nothing goes back to zero, and part of the goal shows as part.
 - Habits: a day of something you're giving up counts when you've ticked it. The clean days you had before are ticked for you.
 - Habits: line pictures instead of emoji. Yours were matched where one fits, and kept where none does.
+- Budget: one page instead of four tabs. Bills, Where it went and Savings are one tap away; all purchases, charts, accounts, rules and the budget by month are in the menu. Nothing you had is gone.
+- Budget: ten kinds for a new budget instead of forty. An older one keeps its own, with an offer to tidy them.
+- Budget: a bank statement says what's new in it before anything is added, and only asks about its columns when it can't tell. What it doesn't know it asks one at a time, with four likely answers.
+- Budget: bills are one calm list, by date. A bit goes aside from every pay, so a yearly bill is no surprise.
+- Budget: line pictures instead of emoji, and no red.
+- Today: the Budget tile and the brief say the same number. The brief speaks of money only on payday or when you're over.
 
 ### Fixed
 - **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today."
@@ -149,7 +164,9 @@ The in-app version tag (in the You menu) reads the injected
 - Apps: Undo on one of the assistant's messages takes back only what that message changed. It used to put the whole app back to how it was then, so anything added since went too.
 - Apps: an example in the assistant ("BP 128/82 this morning") goes into the box for you to change. Tapping it used to send it, which could log something that never happened.
 - Today: ticking a counted habit adds one, as it does in Habits, and unticking takes one off. It used to jump to the whole goal, then wipe the day.
-- Budget: the amount a day counts every bill still to come this month, and the Budget tab shows the same number.
+- Budget: the amount a day counts every bill on its way, also after the end of the month, and it's the same number everywhere.
+- Budget: a shop you go to often is no longer taken for a subscription. A charge that looks regular is a question, and counts after your yes.
+- Budget: "27 dec" in what you type is a day, never an amount.
 - Contacts: someone whose first name happens to be a username here is asked about ("Is this @ben on Promptly?") before Contacts says it's them or offers to call them. Importing people you already have fills in what's missing instead of adding them twice.
 - Mail: on a phone, Send no longer runs off the edge of a reply.
 - Rooms: when @promptly can't answer, the room no longer sees a technical error.
@@ -167,6 +184,7 @@ The in-app version tag (in the You menu) reads the injected
 ### Removed
 - The sidebar, its narrow strip of icons, and the menu that slid in on a phone. Everything in them has a new place: see All apps and the menu behind your picture.
 - Habits: the Stats and Review tabs, the scores and runs, and the warning after two missed days. The weekly reviews you wrote are still there to read, under More.
+- Budget: the calendar of the next five weeks of bills. The list has the days, and bills are in Calendar.
 
 ## [0.73.0] - 2026-12-29
 

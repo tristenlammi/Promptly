@@ -444,7 +444,11 @@ class DinnerWidgetReceiver : HubReceiver() {
 
 // ------------------------------------------------------------------ Budget
 
-/** What's left this month, how far along you are, and the bills on their way. */
+/**
+ * The one number: what's free to spend until payday, as the server worked it out
+ * (`items/kinds/budget/money.py`), what that is a day, the bills before then, and a
+ * plus that opens the box to type in. Nothing here is worked out on the phone.
+ */
 class BudgetWidget : HubWidget() {
     override val sizeMode = SizeMode.Exact
     override val previewSizeMode = preview(240, 180)
@@ -459,46 +463,47 @@ class BudgetWidget : HubWidget() {
         val open = openPage(ctx, Open.BUDGET, url ?: "/app/open/budget")
         if (sec == null || sec.text("state") == "none") return Frame {
             if (sec == null) Note(R.drawable.wg_wallet, "Getting your budget…", null, open)
-            else Note(R.drawable.wg_wallet, "No budget yet", "Start one in P Budget to see what's left here.", open)
+            else Note(R.drawable.wg_wallet, "What's free to spend?", "Three questions in P Budget, and it shows here.", open)
         }
+        // "left" is what a server from before the one number sends.
+        val free = (sec.text("free") ?: sec.text("left"))?.trimStart('-', '−')
+        if (free == null) return Frame { Note(R.drawable.wg_wallet, "What's free to spend?", "Tell P Budget when you're paid.", open) }
         val over = sec.optBoolean("over")
-        // "-$20.00" over reads as "$20.00 over".
-        val left = sec.text("left")?.trimStart('-', '−')
-        val spent = sec.text("spent") ?: ""
-        val value = left ?: spent
-        val label = if (left == null) "spent" else if (over) "over budget" else "left"
-        val days = sec.num("days_left")?.toInt()
-        val until = days?.let { if (it <= 0) "Last day" else if (it == 1) "1 day to go" else "$it days to go" }
-        val bills = sec.optJSONArray("bills").objects()
-        // Whole amounts where there's little room.
-        val short = whole(value)
-        if (s.small) return Small(s, R.drawable.wg_wallet, if (s.tile || s.tiny) short else value, label, "$value $label", listOfNotNull(until, bills.firstOrNull()?.let { "${it.text("name")} ${it.text("amount")}" }).joinToString(" · ").ifBlank { null }, open)
-        val pct = sec.num("pct")
-        val big = min(30f, s.w / (short.length * 0.6f)).coerceAtLeast(16f)
-        val row = s.line(13f) + 9f
-        val budgeted = sec.text("budgeted")
-        val room = s.under - footerRoom(hub, now, s)
-        val fixed = big * 1.4f + (if (pct != null) 14f else 0f) + s.line(12f)
-        val n = Fit.count(bills.map { row }, room - fixed - 12f, 0f)
+        val label = if (over) "Over by" else "Free to spend"
         val today = today(now, clock)
+        val payday = day(sec.text("payday"))
+        val late = sec.optBoolean("late")
+        val until = payday?.let { if (late) "Pay was due ${clock.day(it, today)}" else if (it == today) "Payday is today" else "until ${if (it.isAfter(today.plusDays(6))) clock.day(it, today) else clock.day(it, today).lowercase()}" }
+        val aDay = sec.text("a_day")?.takeIf { !over && !late && payday?.isAfter(today) == true }?.let { "$it a day" }
+        val under = listOfNotNull(aDay, until).joinToString(" ").ifBlank { null }
+        val short = whole(free)
+        val add = url?.let { openPage(ctx, Open.BUDGET, "$it?do=add") }
+        if (s.small) return Small(s, R.drawable.wg_wallet, short, label.lowercase(), if (over) "Over by $short" else "$short free to spend", under, open,
+            end = add?.let { a -> { HeadButton(R.drawable.wg_add, "Add spending", a) } })
+        val big = min(40f, s.w / (short.length * 0.6f)).coerceAtLeast(18f)
+        val row = s.line(13f) + 9f
+        val bills = sec.optJSONArray("bills").objects()
+        val gone = sec.num("gone")?.toInt()
+        val length = sec.num("length")?.toInt() ?: 0
+        val dots = gone != null && length in 2..16 && s.w >= length * 11f && !late
+        val room = s.under - footerRoom(hub, now, s)
+        val fixed = big * 1.36f + s.line(13f)
+        val dotted = dots && room >= fixed + 14f
+        val rest = room - fixed - (if (dotted) 14f else 0f) - 8f
+        val n = Fit.count(bills.map { row }, rest, 0f)
         Frame {
-            Title(if (s.w < 100f) "Budget" else sec.text("label") ?: "Budget", open) { if (url != null) HeadButton(R.drawable.wg_add, "Log spending", openPage(ctx, Open.BUDGET, "$url?tab=ask")) }
+            Title(if (s.w < 100f) "Budget" else label, open) { if (add != null) HeadButton(R.drawable.wg_add, "Add spending", add) }
             Column(GlanceModifier.defaultWeight().fillMaxWidth().clickable(open)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(short, style = WText.style(exactly(ctx, big), if (over) WColors.late else WColors.text, bold = true), maxLines = 1)
-                    Spacer(GlanceModifier.width(6.dp))
-                    Muted(label, size = 13.sp, max = 1, modifier = GlanceModifier.padding(bottom = (big * 0.17f).dp))
+                Text(short, style = WText.style(exactly(ctx, big), WColors.text, bold = true), maxLines = 1)
+                if (under != null && room >= fixed) Muted(under, size = 13.sp, max = 1)
+                if (dotted) {
+                    Spacer(GlanceModifier.height(7.dp))
+                    PayDots(gone!!, length)
                 }
-                if (pct != null) {
-                    Spacer(GlanceModifier.height(3.dp))
-                    Bar(if (over) 1.0 else pct / 100, s.w, "${pct.toInt()} percent spent", if (over) WColors.late else WColors.mark)
-                    Spacer(GlanceModifier.height(5.dp))
-                }
-                if (room >= fixed) Muted(listOfNotNull(until, budgeted?.takeIf { s.w >= 220f }?.let { "${whole(spent)} of ${whole(it)} spent" }).joinToString(" · "), max = 1)
                 if (n > 0) {
-                    Spacer(GlanceModifier.height(6.dp))
+                    Spacer(GlanceModifier.height(8.dp))
                     Rows(bills.take(n)) { b ->
-                        Row(GlanceModifier.fillMaxWidth().height(rowHeight(n, row, room - fixed - 12f).dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(GlanceModifier.fillMaxWidth().height(rowHeight(n, row, rest).dp), verticalAlignment = Alignment.CenterVertically) {
                             Words(b.text("name") ?: "Bill", size = 13.sp, modifier = GlanceModifier.defaultWeight())
                             if (s.w >= 170f * s.scale) {
                                 Muted(day(b.text("date"))?.let { clock.day(it, today) } ?: "", max = 1)
@@ -511,6 +516,25 @@ class BudgetWidget : HubWidget() {
             }
             HubFooter(hub, now)
         }
+    }
+}
+
+/** A dot for every day until payday: those gone are faint, payday is the last one.
+ *  One picture: Glance takes no more than ten things in a row. */
+@Composable
+private fun PayDots(gone: Int, length: Int) {
+    val d = LocalContext.current.resources.displayMetrics.density
+    // A shape only: the colour is laid over it, so it follows the phone's light and dark.
+    fun dots(n: Int, r: Float, alpha: (Int) -> Int): Bitmap = Bitmap.createBitmap((n * 11f * d).toInt(), (7 * d).toInt(), Bitmap.Config.ARGB_8888).also { pic ->
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (i in 0 until n) {
+            paint.color = Color.argb(alpha(i), 0, 0, 0)
+            Canvas(pic).drawCircle((i * 11f + 3.5f) * d, 3.5f * d, r * d, paint)
+        }
+    }
+    Row {
+        Image(ImageProvider(dots(length, 2.9f) { if (it < gone) 50 else 255 }), null, GlanceModifier.width((length * 11).dp).height(7.dp), colorFilter = androidx.glance.ColorFilter.tint(WColors.text))
+        Image(ImageProvider(dots(1, 3.5f) { 255 }), null, GlanceModifier.width(11.dp).height(7.dp), colorFilter = androidx.glance.ColorFilter.tint(WColors.mark))
     }
 }
 

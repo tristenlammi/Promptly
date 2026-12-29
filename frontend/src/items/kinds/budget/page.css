@@ -136,6 +136,14 @@
   .bu-places button[aria-pressed="true"]:hover, .bu-days button[aria-pressed="true"]:hover { background: var(--text); }
 }
 
+/* A mouse can't swipe the days, so there they all are. */
+@media (hover: hover) and (min-width: 700px) {
+  .bu-days { display: grid; grid-template-columns: repeat(8, 1fr); margin: 0; padding: 2px 0 8px; overflow: visible; }
+  .bu-days button { width: auto; height: 50px; border-radius: 12px; }
+  .bu-days small { font-size: 11.5px; line-height: 1.2; }
+  .bu-days b { font-size: 15px; line-height: 1.25; }
+}
+
 /* Side by side, where there is room. Each side scrolls by itself, so the
    number stays put. */
 .bu[data-wide] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); width: 100%; max-width: 1180px; margin: 0 auto; }

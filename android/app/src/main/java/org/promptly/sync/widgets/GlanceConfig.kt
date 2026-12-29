@@ -317,7 +317,7 @@ class WidgetsActivity : ComponentActivity() {
         Entry("Habits", "Today's habits as circles that fill. A tap ticks one.", HabitsWidgetReceiver::class.java),
         Entry("Month", "The month with your events' colours, and what's coming up.", MonthWidgetReceiver::class.java),
         Entry("Dinner", "What's planned tonight and the days after, from P Recipes.", DinnerWidgetReceiver::class.java),
-        Entry("Budget", "What's left this month and the bills on their way.", BudgetWidgetReceiver::class.java),
+        Entry("Budget", "What's free to spend until payday, and a plus to add what you spent.", BudgetWidgetReceiver::class.java),
         Entry("Macros", "Calories and protein left today, and Log food.", MacrosWidgetReceiver::class.java),
         Entry("Rooms and Porch", "Unread messages and the newest Porch photo.", SocialWidgetReceiver::class.java),
         Entry("Favourite people", "The people you choose, a tap from a message or call.", PeopleWidgetReceiver::class.java),
