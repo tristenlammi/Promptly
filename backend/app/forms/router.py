@@ -951,7 +951,7 @@ async def set_notify(
     if payload.email_daily and not await smtp_ready(db):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This server can't send email yet. An admin can set it up in Admin → Settings.",
+            detail="This server can't send email yet. An admin can set it up in Settings, This Promptly, Address and email.",
         )
     await notify.set_settings(db, shell, form, user, mode=payload.mode, email_daily=payload.email_daily)
     await db.commit()

@@ -159,8 +159,8 @@ export function SettingsPage() {
                 Turn on
               </ItemButton>
             ) : (
-              <Link to="/account/notifications" className="text-sm font-medium text-[var(--accent-text)] hover:underline">
-                Open Account → Notifications
+              <Link to="/settings/notifications" className="text-sm font-medium text-[var(--accent-text)] hover:underline">
+                Open Settings, Notifications
               </Link>
             )}
           </div>
@@ -226,13 +226,13 @@ export function SettingsPage() {
 
         <Section title="Quiet hours">
           <Link
-            to="/account/notifications"
+            to="/settings/notifications"
             className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             <Moon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
             <span className="min-w-0 flex-1">
               {a.quiet_enabled ? `Quiet hours: ${a.quiet_start}–${a.quiet_end}` : "Quiet hours are off"}
-              <span className="block text-xs text-[var(--text-muted)]">Set in Account → Notifications, for all of Promptly. What arrives then waits until they end.</span>
+              <span className="block text-xs text-[var(--text-muted)]">Set in Settings, Notifications, for all of Promptly. What arrives then waits until they end.</span>
             </span>
           </Link>
         </Section>

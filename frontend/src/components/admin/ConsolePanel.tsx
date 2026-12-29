@@ -1,3 +1,4 @@
+import { Select as Pick } from "@/components/shared/Field";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -26,6 +27,7 @@ import {
   useReopenErrorGroup,
   useResolveErrorGroup,
 } from "@/hooks/useAdminUsers";
+import { Toggle } from "@/components/shared/Toggle";
 import { cn } from "@/utils/cn";
 import type { ErrorGroupRow } from "@/api/types";
 
@@ -320,14 +322,10 @@ function LiveLogs() {
         >
           Clear
         </Button>
-        <label className="ml-auto inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
-          <input
-            type="checkbox"
-            checked={autoScroll}
-            onChange={(e) => setAutoScroll(e.target.checked)}
-          />
-          Autoscroll
-        </label>
+        <span className="ui-small ml-auto inline-flex items-center gap-2">
+          Follow
+          <Toggle checked={autoScroll} onChange={setAutoScroll} label="Follow new lines" />
+        </span>
       </div>
 
       {error && (
@@ -466,7 +464,7 @@ function LevelBadge({ level }: { level?: string }) {
   return (
     <span
       className={cn(
-        "inline-block rounded px-1.5 py-px text-[9px] font-semibold uppercase tracking-wider",
+        "inline-block rounded px-1.5 py-px text-[9px] font-semibold ",
         styles[lv] ?? styles.INFO
       )}
     >
@@ -560,7 +558,7 @@ function ErrorsView() {
           <div className="overflow-x-auto">
           <table className="w-full border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[var(--border)] bg-black/[0.02] text-left text-[10px] uppercase tracking-wider text-[var(--text-muted)] dark:bg-white/[0.03]">
+              <tr className="border-b border-[var(--border)] bg-black/[0.02] text-left text-[10px] text-[var(--text-muted)] dark:bg-white/[0.03]">
                 <th className="px-3 py-2 font-semibold">Issue</th>
                 <th className="px-3 py-2 font-semibold text-right">Count</th>
                 <th className="px-3 py-2 font-semibold">First seen</th>
@@ -677,7 +675,7 @@ function ErrorGroupDialog({
       {group && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_1fr]">
           <div>
-            <div className="mb-2 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+            <div className="mb-2 text-[10px] text-[var(--text-muted)]">
               Occurrences
             </div>
             <div className="max-h-[420px] overflow-y-auto rounded-card border border-[var(--border)]">
@@ -719,7 +717,7 @@ function ErrorGroupDialog({
           </div>
 
           <div>
-            <div className="mb-2 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+            <div className="mb-2 text-[10px] text-[var(--text-muted)]">
               Detail
             </div>
             {!eventId ? (
@@ -803,7 +801,7 @@ function DetailPanel({
           <button
             type="button"
             onClick={() => setShowStack((v) => !v)}
-            className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text)]"
+            className="flex items-center gap-1 text-[10px] text-[var(--text-muted)] hover:text-[var(--text)]"
           >
             {showStack ? (
               <ChevronDown className="h-3 w-3" />
@@ -832,7 +830,7 @@ function DetailRow({
 }) {
   return (
     <div className="grid grid-cols-[100px_1fr] items-baseline gap-2">
-      <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+      <div className="text-[10px] text-[var(--text-muted)]">
         {label}
       </div>
       <div className="text-xs text-[var(--text)]">{children}</div>
@@ -855,18 +853,9 @@ function Select({
   ariaLabel: string;
 }) {
   return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      aria-label={ariaLabel}
-      className={cn(
-        "h-8 rounded-input border bg-[var(--surface)] px-2 text-xs",
-        "border-[var(--border)] text-[var(--text)]",
-        "focus:border-[var(--highlight)] focus:outline-none"
-      )}
-    >
+    <Pick value={value} onChange={(e) => onChange(e.target.value)} aria-label={ariaLabel} className="set-select">
       {children}
-    </select>
+    </Pick>
   );
 }
 

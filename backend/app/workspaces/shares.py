@@ -419,13 +419,15 @@ async def create_workspace_share(
     if share.status == "pending":
         try:
             from app.notifications import notify_user
+            from app.notifications.actions import buttons
 
             await notify_user(
                 user_id=invitee.id,
                 category="invite",
                 title=f"{user.username} invited you to a workspace",
-                body=f'"{ws.title}" — accept or decline from the sidebar.',
+                body=ws.title,
                 url="/workspaces",
+                extra=buttons(invitee, ("ws_join", str(ws.id)), ("ws_decline", str(ws.id))),
                 tag=f"promptly-invite-{ws.id}",
                 actor_user_id=user.id,
                 workspace_id=ws.id,
@@ -651,6 +653,13 @@ async def revoke_workspace_share(
 invite_router = APIRouter()
 
 
+async def _bell(user: User) -> None:
+    """Answered: the invitation leaves the bell on every device."""
+    from app.bell import changed
+
+    await changed([user.id])
+
+
 @invite_router.get("/workspace-share-invites", response_model=list[WorkspaceInviteRow])
 async def list_workspace_share_invites(
     db: AsyncSession = Depends(get_db),
@@ -702,6 +711,7 @@ async def accept_workspace_share_invite(
     share.accepted_at = datetime.now(timezone.utc)
     share.updated_at = datetime.now(timezone.utc)
     await db.commit()
+    await _bell(user)
 
 
 @invite_router.post(
@@ -725,6 +735,7 @@ async def decline_workspace_share_invite(
     share.accepted_at = None
     share.updated_at = datetime.now(timezone.utc)
     await db.commit()
+    await _bell(user)
 
 
 __all__ = [

@@ -209,7 +209,7 @@ fun LinkMessage(ctx: Context, link: Link) {
     val (title, hint) = when (link) {
         Link.NOT_LINKED -> "Link this phone to Promptly" to "Tap to link it, the same as photo backup."
         Link.REMOVED -> "This phone was removed" to "Tap to link it again."
-        Link.OFF -> "Widgets are off for this phone" to "Turn them on in Promptly → Account → Devices, then tap here."
+        Link.OFF -> "Widgets are off for this phone" to "Turn them on in Promptly, under Settings, Phones and apps, then tap here."
         Link.LINKED -> "" to ""
     }
     // Off: a tap checks again (after turning them back on); otherwise it opens linking.

@@ -290,7 +290,7 @@ async def person_by_user(user_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 
 @router.get("/blocks")
 async def list_blocks(db: AsyncSession = Depends(get_db), viewer: User = Depends(get_current_user)) -> list[dict]:
-    """The people you've blocked, newest first (Account → Blocked people)."""
+    """The people you've blocked, newest first (Settings, You, Blocked people)."""
     from .blocks import UserBlock
 
     rows = (

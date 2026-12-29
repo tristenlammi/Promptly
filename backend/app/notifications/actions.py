@@ -53,6 +53,11 @@ LABELS = {
     "porch_decline": "Not now",
     "porch_tag_yes": "Show it",
     "porch_tag_no": "Not me",
+    # A workspace, or a habit to do together, you were asked to join.
+    "ws_join": "Join",
+    "ws_decline": "Not now",
+    "habit_join": "Join",
+    "habit_decline": "Not now",
     # Rooms: answer a message, or mark its room read, from the notification.
     "room_reply": "Reply",
     "room_read": "Mark as read",
@@ -157,6 +162,10 @@ async def perform(db: AsyncSession, token: str, text: str | None = None) -> str:
         return await _item_snooze(db, user, target)
     if action == "habit_done":
         return await _habit_done(db, user, target)
+    if action in ("ws_join", "ws_decline"):
+        return await _workspace(db, user, target, action == "ws_join")
+    if action in ("habit_join", "habit_decline"):
+        return await _circle(db, user, target, action == "habit_join")
     if action == "call_decline":
         return await _call_decline(db, user, target)
     if action in ("room_reply", "room_read"):
@@ -251,6 +260,39 @@ async def _task_done(db: AsyncSession, user: User, target: str) -> str:
         raise ActionRefused("gone") from exc
     await db.commit()
     return out.summary if out.summary != "Nothing to change" else "Already done"
+
+
+async def _workspace(db: AsyncSession, user: User, target: str, yes: bool) -> str:
+    """Yes or no to a workspace: the same two calls the page makes."""
+    from sqlalchemy import select
+
+    from app.workspaces import shares
+    from app.workspaces.models import Workspace, WorkspaceShare
+
+    row = await db.scalar(select(WorkspaceShare).where(WorkspaceShare.workspace_id == _uuid(target), WorkspaceShare.invitee_user_id == user.id))
+    if row is None or row.status != "pending":
+        raise ActionRefused("gone")
+    if yes:
+        await shares.accept_workspace_share_invite(row.id, db, user)
+    else:
+        await shares.decline_workspace_share_invite(row.id, db, user)
+    ws = await db.get(Workspace, row.workspace_id)
+    name = ws.title if ws else "the workspace"
+    return f"You joined {name}" if yes else f"You said not now to {name}"
+
+
+async def _circle(db: AsyncSession, user: User, target: str, yes: bool) -> str:
+    from app.items.kinds.habits import together
+
+    try:
+        if yes:
+            await together.join(db, user, _uuid(target))
+        else:
+            await together.decline(db, user, _uuid(target))
+    except together.Refused as exc:
+        raise ActionRefused("gone") from exc
+    await db.commit()
+    return "You're doing it together" if yes else "You said not now"
 
 
 SNOOZE_TASK = timedelta(hours=1)

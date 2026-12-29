@@ -22,6 +22,17 @@ The in-app version tag (in the You menu) reads the injected
 ## [Unreleased]
 
 ### Added
+- One Settings for everything: you, how it looks, notifications, your apps, the browser, Projects, your passwords and devices, and for an admin the server. The list is at the left and one part at the right; on a phone one after the other. Search at the top finds a single setting and takes you to it, and so does Ctrl+K.
+- One bell. Messages, reminders, invitations, missed calls, Projects that need you, pages sent from your phone and mail that waits are in one list, newest first, with their buttons right there: Done, Later, Join, Yes. What you deal with in its own app leaves the list by itself.
+- Read on one device is read on all, at once, and the notification goes from your other screens too. "Mark all as read" can be undone.
+- Settings, Notifications: one table for who may tell you and how: with sound, without sound, or only in the list. Your own choices are as you left them.
+- Ask: with one mailbox chosen in Mail it knows which, and looks there first.
+- Macros: meals with a name. Make one from foods, from what you had today or from a recipe, then log half, one, one and a half or two of it. Changing a meal never changes the days you already logged.
+- Macros: "log my usual breakfast" works at once in the app, in any chat and by voice. It says what it logged and for which day, "undo that" takes it back, and if two meals could be meant it asks which.
+- Macros: one box for everything. Type or say "two eggs, toast and a burger", change each amount with plus and minus, or add a photo. A guess says that it is one, and a photo asks the one thing it can't see.
+- Macros: what you usually eat, tonight's dinner from Recipes and a shake after a workout wait in your day in pencil. Nothing counts until you tap it.
+- Macros: every meal has its own drawn plate.
+- Macros on the board, and the Macros widget on Android: your usual meal for this time, logged in one tap without opening the app.
 - Workout: a new screen for in the gym. One exercise at a time, the weight and repetitions large, what you did last time beside it, and one big button that is always in the same place. All warm-ups are one tap.
 - Workout: train without a plan. Pick an exercise, say how many sets, do them, and it asks for the next one until you finish. If you like, keep it to do again.
 - Workout: "Taken?" Do it later, or swap for an exercise that trains the same muscles with what is there, just for today or always.
@@ -75,7 +86,7 @@ The in-app version tag (in the You menu) reads the injected
 - Under it at most one button, for something one tap settles: Directions, Reply to Kate, Move to tomorrow, Remind me to get one. Moving and reminding can be undone. "Not now" puts it away for good.
 - If you like, a model you pick can put those sentences in better words (Customise, "How your day is written"). It gets the lines and nothing else, normally once a morning, and what it writes is checked against them: a wrong name, time or amount and you see Promptly's own words. Off until you turn it on.
 - Morning summary: you can have the whole of it in the notification. Off unless you tick it, because it also shows on a locked phone.
-- Invite someone: in Admin → Users, type a name, say whether it's an adult, a child or a guest, and send a link or let them scan the code. No email address needed. They choose their own password and are in. The link works once, for a week, and you can take it back. You see who has joined and which steps they've done, never what's in them.
+- Invite someone: in Settings, This Promptly, People, type a name, say whether it's an adult, a child or a guest, and send a link or let them scan the code. No email address needed. They choose their own password and are in. The link works once, for a week, and you can take it back. You see who has joined and which steps they've done, never what's in them.
 - Joining sets up the phone too, one thing on a page: a picture, the app, photo backup, notifications, their own password vault, the calendar, and a first message to you. Every page can be left for later, and what's left waits as one card on their Today. Started on a computer? It shows a code, and the phone carries on where they were.
 - A child you invite starts with your default model only, so much of the assistant a day, no making pictures, and Study at a child's level. A guest gets messages and a little of the assistant. All of it can be changed under Edit.
 - The assistant can tell an admin who has joined and what they still have to set up. It never makes or shows an invite link.
@@ -116,7 +127,7 @@ The in-app version tag (in the You menu) reads the injected
 - Contacts: one Message and one Call button. Message opens a chat on Promptly if they're here, and otherwise a text or an email; it says which before anything is sent. Hold it for the other ways.
 - Contacts: add someone by typing or pasting a line, such as "Nina, 0412 555 777, met at swimming". On an Android phone you can pick people from your phone, and only those are brought in. Someone you already have is added to, not added twice.
 - Contacts: House, one group of people everybody at home sees and can add to, such as the plumber and the school. What you write about them stays yours. Guests don't see it.
-- Admin → Users: "Lives here", one switch per person. It opens what everybody at home shares, such as House in Contacts. Off for people invited as a guest.
+- People, for admins: "Lives here", one switch per person. It opens what everybody at home shares, such as House in Contacts. Off for people invited as a guest.
 - Contacts: groups are tabs on the list, each with Message all and Plan something.
 - Contacts: "Priya is here twice" shows once at the top, with Join and an undo.
 - Chat: ask "what should I know before I see Sam?" and it looks at your calendar, your email and what you wrote about them.
@@ -131,6 +142,14 @@ The in-app version tag (in the You menu) reads the injected
 - Budget: pays every week, fortnight or month, on the last working day, or more than one at once. One that's late or a different amount is taken as it comes.
 
 ### Changed
+- The board's "Needs you" and the number on All apps come from the bell, so they always say the same.
+- Every setting has one place and a plain name. What nobody should have to set has a good standard and is under More. An app's own settings are in the app, and linked from Settings.
+- What an admin sets for everyone is in Settings, This Promptly. Links to the old Account and Admin pages lead to the new places.
+- Projects tells your server when something that waited for you is answered, so it leaves the bell. Still only what kind of news, its title and the project's name, never code or paths, and Settings says so.
+- Macros: Meals & Macros is now just Macros, everywhere. A diary you named yourself keeps its name.
+- Macros: three calm pages. Today is a timeline of what you ate, Meals is what you eat often, and Progress starts with one sentence about your week.
+- Macros: targets are three choices: lose, keep or gain, how fast, and how much protein. Every number is one tap further.
+- Macros: the day ends at three in the morning, so a late snack still counts for the evening.
 - Workout has three places now: Today, Plan and Progress. Your history is part of Progress, settings are under More, and old links still work. Progress opens with a sentence, such as "Stronger on four of your five big lifts"; the expert numbers are one tap further.
 - Workout: the ready-made plans fit your days and your equipment, and an earlier plan can be put back.
 - Windows app: Promptly, Projects and Browser look like one thing. The strip at the top is the same above all three and stays where it is when you switch, and the mark of the side you're on glides over.
@@ -196,6 +215,10 @@ The in-app version tag (in the You menu) reads the injected
 - Today: the Budget tile and the brief say the same number. The brief speaks of money only on payday or when you're over.
 
 ### Fixed
+- Macros: food always lands on today in your own time zone, unless you clearly name another day. The answer always says which day it used, and a wrong date from the assistant is put right.
+- Macros: "same as yesterday" copies yesterday's food onto today.
+- Macros: undoing a message takes back only what that message logged, and leaves the rest of the day alone.
+- Macros: with years of days in the diary, logging by words takes about half as long as before.
 - With no reception, a page that is open stays open: Promptly no longer reloads itself when a part of it can't be fetched.
 - **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today." Asked just after midnight, it now reads the whole new day.
 - In every app kept in a file: what you change is on your device at once, and a change made without a connection finds its place again when another device changed the same list.
@@ -222,7 +245,7 @@ The in-app version tag (in the You menu) reads the injected
 - Talk: asked what's on, it said the rest was on your screen when nothing was. Now it is, except on a locked phone.
 - Settings where you pick a model (Suggestions, sorting mail) no longer have a big empty space in them: the list opens over the window.
 - Today: when one part can't be read, the others still show, and it says so instead of calling the day empty.
-- Admin → Users: the menu of someone low on the screen opens upwards, so Delete can be reached.
+- People, for admins: the menu of someone low on the screen opens upwards, so Delete can be reached.
 - Windows app, browser: the icons of websites are there again from the start. They were saved all along, but the tabs and bookmarks could be drawn before the app had read them, and then stayed letters.
 - Windows app, browser: bookmarks no longer lose their icons when old history is removed just after the app starts.
 - Rooms: changing your answer in a poll right after voting counts. The second tap used to be lost.

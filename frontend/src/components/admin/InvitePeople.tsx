@@ -46,7 +46,7 @@ function dayOf(iso: string): string {
   return new Date(iso).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
 }
 
-/** Admin → Users: "Invite someone", and who has been asked. A link or a code
+/** Settings, This Promptly, People: "Invite someone", and who has been asked. A link or a code
  *  to scan, no email needed; the person picks their own password. */
 export function InvitePeople() {
   const qc = useQueryClient();

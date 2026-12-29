@@ -159,7 +159,7 @@ function useDock(auth: Auth) {
       if (ids.some((id) => !BUILT_IN_APPS.some((a) => a.id === id))) quietly(api<{ apps?: Added[] }>("/items/launcher"), (b) => setAdded(b.apps ?? []));
       if (ids.includes("porch")) quietly(api<{ available?: boolean }>("/porch/available"), (b) => setPorch(b.available === true));
     });
-    quietly(api<{ unread_count?: number }>("/notifications/inbox?limit=1"), (b) => setUnread(b.unread_count ?? 0));
+    quietly(api<{ unread?: number }>("/bell"), (b) => setUnread(b.unread ?? 0));
     return () => {
       live = false;
     };
@@ -255,7 +255,7 @@ export function PromptlyFrame({ auth, children }: { auth: Auth; children: ReactN
             {named && <span className="dk-name">All apps</span>}
           </a>
           {!phone && (
-            <a href="/account" className="dk" aria-label="You: settings" title={named ? undefined : "You"}>
+            <a href="/settings" className="dk" aria-label="You: settings" title={named ? undefined : "You"}>
               <PlainFace>
                 <UserAvatar name={dock.me?.username ?? ""} userId={dock.me?.id} avatarUrl={dock.me?.avatar_url} color={dock.me?.avatar_color} size={30} />
               </PlainFace>

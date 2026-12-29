@@ -167,7 +167,7 @@ private fun QuickTask(initialList: String?, onDone: () -> Unit) {
                 Text("New task", style = MaterialTheme.typography.titleMedium)
                 if (link != Link.LINKED) {
                     Text(
-                        if (link == Link.OFF) "Widgets are off for this phone. Turn them on in Promptly → Account → Devices."
+                        if (link == Link.OFF) "Widgets are off for this phone. Turn them on in Promptly, under Settings, Phones and apps."
                         else "Link this phone to Promptly first — the same as photo backup.",
                         style = MaterialTheme.typography.bodyMedium,
                     )

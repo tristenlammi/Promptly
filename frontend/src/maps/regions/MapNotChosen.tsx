@@ -12,7 +12,7 @@ export function MapNotChosen({ isAdmin }: { isAdmin: boolean }) {
       </p>
       {isAdmin && (
         <Link
-          to="/admin?tab=settings"
+          to="/settings/server/maps"
           className="mt-4 inline-flex h-10 items-center justify-center rounded-input bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         >
           Choose a map

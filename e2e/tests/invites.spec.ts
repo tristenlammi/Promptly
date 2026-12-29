@@ -10,7 +10,7 @@ const ANDROID =
   "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
 
 async function invite(admin: Page, name: string, kind = "An adult"): Promise<string> {
-  await admin.goto("/admin?tab=users");
+  await admin.goto("/settings/server/people");
   await ready(admin);
   await admin.getByRole("button", { name: "Invite", exact: true }).click();
   const form = admin.getByRole("dialog");

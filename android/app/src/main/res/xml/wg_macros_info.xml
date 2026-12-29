@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- At-a-glance widget: Meals and Macros. Refreshed by WorkManager (widgets-refresh), not by updatePeriodMillis. -->
+<!-- At-a-glance widget: Macros. Refreshed by WorkManager (widgets-refresh), not by updatePeriodMillis. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/wg_macros_description"
     android:minWidth="180dp"

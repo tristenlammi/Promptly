@@ -84,7 +84,7 @@ async def _teacher(db: AsyncSession, user: User) -> ai.Teacher:
     try:
         return await ai.resolve(db, user)
     except ai.NoModel:
-        raise StudyError("no_model", "No AI model is set up for Study yet. An admin can pick one in Admin → Models.", 409) from None
+        raise StudyError("no_model", "No AI model is set up for Study yet. An admin can pick one in Settings, This Promptly, Models.", 409) from None
 
 
 # Not 502: a proxy in front of Promptly (Cloudflare) swaps a 502's body for its

@@ -1,4 +1,4 @@
-"""Rooms' server-wide settings: what Admin → Rooms shows.
+"""Rooms' server-wide settings: what Settings, This Promptly, Rooms shows.
 
 They live in one JSON object, ``app_settings.rooms_settings``, so adding a
 switch needs no migration.

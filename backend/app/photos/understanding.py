@@ -596,7 +596,7 @@ async def _captions_waiting() -> str | None:
             return "Describing photos is off"
         vision = await captions.configured(db)
         if vision is None:
-            return "No Photos vision model is chosen (Admin → Models → Defaults)"
+            return "No Photos vision model is chosen (Settings, This Promptly, Models, What does what)"
         if not vision.local and await captions.used_this_month(db) >= vision.monthly_limit:
             return "This month's limit of photos to describe is reached"
     return None

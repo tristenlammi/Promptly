@@ -8,7 +8,7 @@ import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
 /**
- * Admin → Storage (WP-7.2): is every file still what was stored? The disk
+ * Settings, This Promptly, Storage (WP-7.2): is every file still what was stored? The disk
  * (and whether uploads are paused for lack of space), the nightly integrity
  * check and what it found, files to restore from a backup, the quarantine of
  * unreferenced blobs, and whether the database keeps page checksums.
@@ -85,7 +85,7 @@ export function StoragePanel() {
   const running = runs.some((r) => r.status === "running");
   const pct = disk.percent_used;
   const coverage = files.hashed ? Math.round((100 * files.verified_30d) / files.hashed) : 100;
-  const card = "rounded-card border border-[var(--border)] bg-[var(--surface)] p-4";
+  const card = "ui-card p-4";
 
   return (
     <div className="space-y-4">
@@ -101,7 +101,7 @@ export function StoragePanel() {
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-[var(--surface-2)]" aria-hidden>
           <div
-            className={cn("h-full rounded-full", pct >= 95 ? "bg-red-500" : pct >= 85 ? "bg-amber-500" : "bg-emerald-500")}
+            className={cn("h-full rounded-full", pct >= 95 ? "bg-red-500" : pct >= 85 ? "bg-amber-500" : "bg-[var(--success)]")}
             style={{ width: `${Math.min(pct, 100)}%` }}
           />
         </div>
@@ -115,16 +115,16 @@ export function StoragePanel() {
       <section className={card} aria-label="Integrity check">
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
           {data.problem_count ? (
-            <AlertTriangle className="h-4 w-4 text-red-500" />
+            <AlertTriangle className="h-4 w-4 text-[var(--danger)]" />
           ) : (
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+            <CheckCircle2 className="h-4 w-4 text-[var(--success)]" />
           )}
           Integrity
           <button
             type="button"
             onClick={() => check.mutate()}
             disabled={running || check.isPending}
-            className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-2.5 py-1 text-xs font-normal hover:bg-[var(--hover)] disabled:opacity-50"
+            className="ui-btn ml-auto"
           >
             {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
             {running ? "Checking…" : "Check now"}
@@ -132,12 +132,12 @@ export function StoragePanel() {
         </div>
         <p className="text-xs text-[var(--text-muted)]">
           {last
-            ? `Last check ${formatRelativeTime(last.finished_at ?? last.started_at)}: ${STATUS_LABEL[last.status]} — ${last.checked.toLocaleString()} files looked at, ${last.verified.toLocaleString()} re-read (${humanSize(last.bytes_verified)}).`
+            ? `Last check ${formatRelativeTime(last.finished_at ?? last.started_at)}: ${STATUS_LABEL[last.status]}: ${last.checked.toLocaleString()} files looked at, ${last.verified.toLocaleString()} re-read (${humanSize(last.bytes_verified)}).`
             : "Not checked yet — the first check runs tonight."}{" "}
           Every file is looked at nightly; {coverage}% were re-read against their fingerprint in the last 30 days.
           {files.unhashed > 0 && ` ${files.unhashed.toLocaleString()} older files are still being fingerprinted.`}
         </p>
-        {last?.error && <p className="mt-1 text-xs text-red-500">{last.error}</p>}
+        {last?.error && <p className="mt-1 text-xs text-[var(--danger)]">{last.error}</p>}
 
         {data.problems.length > 0 && (
           <div className="mt-3">
@@ -192,7 +192,7 @@ export function StoragePanel() {
               type="button"
               onClick={() => retryMedia.mutate()}
               disabled={retryMedia.isPending}
-              className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-2.5 py-1 text-xs font-normal hover:bg-[var(--hover)] disabled:opacity-50"
+              className="ui-btn ml-auto"
             >
               <RefreshCw className="h-3.5 w-3.5" /> Try the failed ones again
             </button>
@@ -216,7 +216,7 @@ export function StoragePanel() {
                   type="button"
                   onClick={() => retryUnderstanding.mutate()}
                   disabled={retryUnderstanding.isPending}
-                  className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-2.5 py-1 text-xs font-normal hover:bg-[var(--hover)] disabled:opacity-50"
+                  className="ui-btn ml-auto"
                 >
                   <RefreshCw className="h-3.5 w-3.5" /> Try again
                 </button>
@@ -274,7 +274,7 @@ export function StoragePanel() {
       {/* Database checksums */}
       <section className={card} aria-label="Database checksums">
         <div className="mb-1 flex items-center gap-2 text-sm font-semibold">
-          {data.checksums ? <CheckCircle2 className="h-4 w-4 text-emerald-500" /> : <AlertTriangle className="h-4 w-4 text-amber-500" />}
+          {data.checksums ? <CheckCircle2 className="h-4 w-4 text-[var(--success)]" /> : <AlertTriangle className="h-4 w-4 text-[var(--warning)]" />}
           Database checksums {data.checksums ? "on" : data.checksums === false ? "off" : "unknown"}
         </div>
         <p className="text-xs text-[var(--text-muted)]">

@@ -3,7 +3,7 @@ import { useCallback, useMemo } from "react";
 
 import { apiClient } from "@/api/client";
 
-import type { Food, FoundFood, MealsData, TrendsResponse } from "./types";
+import type { BoxAnswer, BoxLine, Food, FoundFood, MealsData, PhotoAsk, Suggestion, TrendsResponse } from "./types";
 
 /* The kind's own endpoints (backend: app/items/kinds/meals/off.py), at
  * /api/items/k/meals/… — Open Food Facts is always queried server-side. */
@@ -48,6 +48,44 @@ export function useTrends(fileId: string, revision: number, days: number) {
     placeholderData: (prev) => prev,
   });
 }
+
+/** What to pencil into today. Asked again when the day or the diary changes. */
+export function useSuggestions(fileId: string, revision: number, on: boolean) {
+  return useQuery({
+    queryKey: ["items", "meals", "today", fileId, revision],
+    queryFn: async () => (await apiClient.get<{ today: string; suggestions: Suggestion[] }>(`${BASE}/today/${fileId}`)).data,
+    enabled: on,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+    refetchOnWindowFocus: true,
+    placeholderData: (prev) => prev,
+  });
+}
+
+export interface Did {
+  says: string;
+  undo: { kind: "item"; file: string; version: string } | null;
+  logged: string | null;
+  data: MealsData;
+  revision: number;
+}
+
+export const macrosApi = {
+  /** What the words in the box mean. Nothing is written down. */
+  box: async (fileId: string, text: string, just: string | null, day: string, signal?: AbortSignal) =>
+    (await apiClient.post<BoxAnswer>(`${BASE}/box/${fileId}`, { text, just, day }, { signal, timeout: 15_000 })).data,
+  /** Do what the box plainly said: water, "same as yesterday", "only one egg". */
+  do: async (fileId: string, text: string, just: string | null, pick: string | undefined, day: string) => (await apiClient.post<Did>(`${BASE}/do/${fileId}`, { text, just, pick, day }, { timeout: 20_000 })).data,
+  undo: async (undo: NonNullable<Did["undo"]>) => void (await apiClient.post(`/items/${undo.file}/undo/${undo.version}`)),
+  guess: async (fileId: string, foods: string[], signal?: AbortSignal) =>
+    (await apiClient.post<{ lines: (BoxLine | null)[] }>(`${BASE}/guess/${fileId}`, { foods }, { signal, timeout: 90_000 })).data.lines,
+  photo: async (fileId: string, photo: Blob, said: string) => {
+    const form = new FormData();
+    form.append("photo", photo, "meal.jpg");
+    form.append("said", said);
+    return (await apiClient.post<{ lines: BoxLine[]; ask: PhotoAsk | null }>(`${BASE}/photo/${fileId}`, form, { timeout: 120_000 })).data;
+  },
+};
 
 /** Recipes this person can open, as foods. Read fresh each time Macros is
  *  opened or come back to, so an edited recipe is never stale here. */

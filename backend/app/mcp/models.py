@@ -132,7 +132,7 @@ class WorkspaceMcpConnector(Base):
         ForeignKey("mcp_connectors.id", ondelete="CASCADE"),
         primary_key=True,
     )
-    # Attached from Admin → Connectors rather than by the workspace's owner
+    # Attached from Settings, This Promptly, Connectors rather than by the workspace's owner
     # or admins. Workspace-side saves leave these alone: they used to wipe
     # every row and re-add only what the owner could personally reach,
     # silently detaching the admin's choices (R-156).

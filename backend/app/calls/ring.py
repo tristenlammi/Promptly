@@ -51,7 +51,7 @@ ICON = "/item-icons/rooms-192.png"
 
 async def rings_quietly(db: AsyncSession, user_id: uuid.UUID) -> bool:
     """It's this person's quiet hours and they chose "Don't ring me during
-    quiet hours" (Account → Notifications; off by default, as calls always
+    quiet hours" (Settings, Notifications; off by default, as calls always
     get through): a call doesn't ring them, and the missed call is told
     when quiet hours end (Calls WP-D5)."""
     from app.notifications import quiet

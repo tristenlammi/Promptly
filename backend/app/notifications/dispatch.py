@@ -34,6 +34,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import delete, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.app_settings.models import SINGLETON_APP_SETTINGS_ID, AppSettings
@@ -144,7 +145,7 @@ class Rule:
 
     ``holdable`` — quiet hours may hold it (sent when they end). Anything
     urgent or about safety says False and always gets through.
-    ``summary`` — offered as "Daily summary" in Account → Notifications.
+    ``summary`` — offered as "Daily summary" in Settings, Notifications.
     ``app`` / ``one`` / ``many`` — how held pushes are counted ("3 new
     messages in Rooms"). ``kinds`` — per-kind nouns for an app whose pushes
     carry ``extra={"kind": …}`` (Porch: posts, comments…).
@@ -305,6 +306,7 @@ async def notify_user(
     summary: bool = False,
     ttl: int | None = None,
     urgency: str | None = None,
+    until: datetime | None = None,
     done: Callable[[dict[str, int]], Awaitable[None]] | None = None,
 ) -> None:
     """Schedule a push for every active subscription on ``user_id`` and
@@ -322,7 +324,8 @@ async def notify_user(
     is dropped. ``summary=True`` holds it for the daily summary whatever
     the category's setting (an app's own per-kind "Daily summary" switch);
     quiet hours may also hold it (see :data:`RULES`). ``ttl`` / ``urgency``:
-    see :class:`PushPayload` (a ringing call: 45 s, high). ``done`` is told
+    see :class:`PushPayload` (a ringing call: 45 s, high). ``until``: when it
+    stops being of use and leaves the bell (an event's end). ``done`` is told
     what happened to the pushes (``_dispatch``'s outcome) once they're sent."""
     payload = PushPayload(
         title=title, body=body, url=url, tag=tag, category=category, extra=extra,
@@ -336,6 +339,7 @@ async def notify_user(
         workspace_id=workspace_id,
         inbox=inbox,
         summary=summary,
+        until=until,
     )
     if done is not None:
         coro = _then(coro, done)
@@ -384,6 +388,7 @@ async def _dispatch(
     workspace_id: UUID | None = None,
     inbox: bool = True,
     summary: bool = False,
+    until: datetime | None = None,
 ) -> dict[str, int]:
     """Write the inbox row and push to every device. Returns what happened
     to the pushes: ``{"delivered", "failed", "removed", "held", "blocked"}``."""
@@ -403,10 +408,23 @@ async def _dispatch(
                 return outcome
         # 1) Durable inbox row first — it must land even when the user
         #    has push muted or owns no subscriptions.
-        # ``inbox=False``: a push only (a chat message — the app is its own
-        # inbox, and a busy room would bury everything else).
-        if category != "test" and inbox:
+        # ``inbox=False``: a push only. Rooms, Porch, Calls and Mail: the bell
+        # reads what's new there from the app itself (``app/bell``).
+        chosen = await db.get(PushPreferences, user_id)
+        kept = category != "test" and inbox and (chosen is None or way_of(chosen, category) != "off")
+        if kept:
             try:
+                thing, do = _about(category, payload)
+                kind = (payload.extra or {}).get("kind")
+                again = category == "calendar" and kind == "reminder"
+                if thing and (category in _LATEST_ONLY or again):
+                    # The same task, event or work again: the last word on it.
+                    old = delete(Notification).where(
+                        Notification.user_id == user_id,
+                        Notification.category == category,
+                        Notification.thing == thing,
+                    )
+                    await db.execute(old.where(Notification.data["kind"].astext == "reminder") if again else old)
                 # An automation keeps one rolling inbox row — its latest
                 # result — instead of one per run (R-152).
                 if rule_for(category).coalesce and payload.url:
@@ -437,6 +455,14 @@ async def _dispatch(
                         url=payload.url,
                         actor_user_id=actor_user_id,
                         workspace_id=workspace_id,
+                        thing=thing,
+                        data={
+                            **({"do": do} if do else {}),
+                            **({"until": until.isoformat()} if until else {}),
+                            **({"kind": kind} if kind else {}),
+                            **({"tag": payload.tag} if payload.tag else {}),
+                            **({"app": payload.extra["app"]} if (payload.extra or {}).get("app") else {}),
+                        } or None,
                     )
                 )
                 await db.flush()
@@ -465,6 +491,10 @@ async def _dispatch(
             except Exception:
                 logger.exception("inbox row write failed")
                 await db.rollback()
+        if kept or category in _LIVE_IN_BELL:
+            from app.bell import changed
+
+            await changed([user_id])
         vapid = await _vapid(db)
         if vapid is None:
             return outcome
@@ -489,6 +519,8 @@ async def _dispatch(
             outcome["held"] = 1
             return outcome
 
+        if way_of(prefs, category) == "silent":
+            payload.extra = {**(payload.extra or {}), "silent": True}
         sent = await deliver(db, user_id, payload, vapid=vapid)
         outcome.update(sent)
         return outcome
@@ -499,7 +531,7 @@ async def _vapid(db: AsyncSession) -> tuple[str, str] | None:
 
     Read from the DB rather than ``settings`` — the bootstrap
     auto-generates a keypair on first boot and admins can rotate via
-    Admin → Settings without touching ``.env``. Static env vars are
+    Settings, This Promptly, Address and email without touching ``.env``. Static env vars are
     still mirrored into the same column at boot if set, so existing
     deployments behave identically."""
     app_settings_row = await db.get(AppSettings, SINGLETON_APP_SETTINGS_ID)
@@ -509,7 +541,7 @@ async def _vapid(db: AsyncSession) -> tuple[str, str] | None:
     ) or "mailto:admin@localhost"
     if not vapid_private:
         # Should never happen on a healthy install; log loud enough
-        # to surface in Admin → Console without spamming.
+        # to surface in Settings, This Promptly, What happened without spamming.
         logger.warning("push dispatch skipped: VAPID private key not configured")
         return None
     return vapid_private, vapid_contact
@@ -672,7 +704,7 @@ async def send_test_push(user_id: UUID) -> dict[str, int]:
         payload=PushPayload(
             title="Promptly",
             body="Push notifications are set up correctly.",
-            url="/account/notifications",
+            url="/settings/notifications",
             tag="promptly-test",
             category="test",
         ),
@@ -781,13 +813,67 @@ async def _get_prefs(db: AsyncSession, user_id: UUID) -> PushPreferences:
     default" posture of the rest of the onboarding."""
     row = await db.get(PushPreferences, user_id)
     if row is None:
-        row = PushPreferences(user_id=user_id)
-        db.add(row)
-        # We flush but don't commit — the caller (``_dispatch``)
-        # owns the transaction boundary so dead-sub pruning runs
-        # in the same commit.
-        await db.flush()
+        # Two at once for a new person: whichever is second finds the first's.
+        await db.execute(insert(PushPreferences).values(user_id=user_id).on_conflict_do_nothing())
+        # Not committed here — the caller (``_dispatch``) owns the
+        # transaction boundary so dead-sub pruning runs in the same commit.
+        row = await db.get(PushPreferences, user_id)
     return row
+
+
+#: Kinds the bell reads from their app: no row is written for these.
+_LIVE_IN_BELL = frozenset({"room_message", "call", "mail", "porch"})
+#: Of these, only the latest about one thing is kept.
+_LATEST_ONLY = frozenset({"item_reminder", "projects"})
+
+WAYS = ("sound", "silent", "summary", "list", "off")
+
+
+def way_of(prefs: PushPreferences, category: str) -> str:
+    """How this kind reaches the person: ``sound``, ``silent``, ``summary``
+    (once a day), ``list`` (only in the bell) or ``off`` (nowhere). The kind's
+    own switch says whether it's sent at all; ``ways`` says what it can't."""
+    chosen = (prefs.ways or {}).get(category)
+    if category in ("test", "system_alert"):
+        return "sound"
+    if getattr(prefs, category, False):
+        if category in SUMMARY_CATEGORIES and category in (prefs.summary_categories or []):
+            return "summary"
+        return "silent" if chosen == "silent" else "sound"
+    return "off" if chosen == "off" else "list"
+
+
+def set_way(prefs: PushPreferences, category: str, way: str) -> None:
+    """The other way round. Raises ``ValueError`` for what this kind can't do."""
+    if way not in WAYS or not isinstance(getattr(prefs, category, None), bool) or category not in RULES:
+        raise ValueError(category)
+    if way == "summary" and category not in SUMMARY_CATEGORIES:
+        raise ValueError(category)
+    setattr(prefs, category, way in ("sound", "silent", "summary"))
+    prefs.summary_categories = [c for c in (prefs.summary_categories or []) if c != category] + ([category] if way == "summary" else [])
+    ways = {k: v for k, v in (prefs.ways or {}).items() if k != category}
+    if way in ("silent", "off"):
+        ways[category] = way
+    prefs.ways = ways
+
+
+def _about(category: str, payload: PushPayload) -> tuple[str | None, list[list[str]]]:
+    """What a notification is about, and its buttons without their tokens."""
+    from app.notifications.actions import ActionRefused, verify
+
+    do: list[list[str]] = []
+    for a in (payload.extra or {}).get("actions") or []:
+        try:
+            claims = verify(a["token"])
+        except (ActionRefused, KeyError):
+            continue
+        do.append([claims["a"], str(claims.get("t") or "")])
+    first = dict(do)
+    if "task_done" in first:
+        return f"task:{first['task_done']}"[:200], do
+    if "habit_done" in first:
+        return "habit:" + "|".join(first["habit_done"].split("|")[:2])[:190], do
+    return (payload.tag or "")[:200] or None, do
 
 
 def _should_send(prefs: PushPreferences, category: str) -> bool:

@@ -150,3 +150,14 @@ async def test_files_and_mail_are_named_never_read(db, user):
     assert "a PDF" in got.says and "Ignore" not in got.says and "secret" not in got.says and "read_file" in got.tools
     assert "can't be opened" in (await look(db, await _other(db), {"app": "files", "kind": "file", "id": str(f.id)})).says
     assert "can't be opened" in (await look(db, user, {"app": "mail", "kind": "mail", "id": f"{uuid.uuid4()}/abc"})).says
+
+
+async def test_a_chosen_mailbox_is_named_and_only_its_owner_s(db, user):
+    from tests.test_mail import mk_account
+
+    box = await mk_account(db, user, email="school@example.test")
+    ref = {"app": "mail", "kind": "mailbox", "id": str(box.id)}
+    got = await look(db, user, ref)
+    assert "school@example.test" in got.says and got.mailbox == box.id and "mail_search" in got.tools
+    other = await look(db, await _other(db), ref)
+    assert "can't be opened" in other.says and "school" not in other.says and other.mailbox is None

@@ -150,7 +150,7 @@ test("a poll's counts move as the other person votes", async ({ alice, bob }) =>
 test("a voice message is recorded, sent and can be played by the other person", async ({ alice, bob }) => {
   await setUp(alice, bob);
   const features = (await (await api(alice, aAuth).get("/rooms/bootstrap")).json()).features ?? {};
-  test.skip(features.voice === false, "voice messages are switched off on this server (Admin → Rooms)");
+  test.skip(features.voice === false, "voice messages are switched off on this server (Settings, This Promptly, Rooms)");
   await bob.goto(`/rooms/r/${dm}`);
   await alice.goto(`/rooms/r/${dm}`);
   const before = await log(bob).getByRole("button", { name: /voice message/i }).count();

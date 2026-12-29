@@ -371,7 +371,7 @@ async def run_checks(db: AsyncSession, *, sleep=asyncio.sleep, now: datetime | N
 
 async def _tell_admins(db: AsyncSession, reason: str) -> None:
     for uid in (await db.execute(select(User.id).where(User.role == "admin", User.disabled.is_(False)))).scalars():
-        await notify_user(user_id=uid, category="system_alert", title="Breach alerts stopped", body=reason, url="/admin", tag="pw-breach-key")
+        await notify_user(user_id=uid, category="system_alert", title="Breach alerts stopped", body=reason, url="/settings/server/passwords", tag="pw-breach-key")
 
 
 async def breach_tick(ctx: Any = None) -> dict[str, Any]:

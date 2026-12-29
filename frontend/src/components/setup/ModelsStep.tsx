@@ -32,7 +32,7 @@ function fits(m: AvailableModel, only: ModelRole["only"]): boolean {
 /**
  * Which model does each job. The server suggests one per job from what the
  * connected AI service offers; "Use these" saves them all at once, through
- * the same settings Admin → Models → Defaults edits.
+ * the same settings Settings, This Promptly, Models, What does what edits.
  */
 export function ModelsStep({
   onDone,
@@ -162,7 +162,7 @@ export function ModelsStep({
         <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" aria-hidden />
         <div>
           Promptly uses a model for each of these jobs. We've picked one for each from what you connected. Keep them
-          or change any: you can always change them later in Admin → Models.
+          or change any: you can always change them later in Settings, This Promptly, Models.
         </div>
       </div>
 

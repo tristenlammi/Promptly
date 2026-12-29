@@ -141,7 +141,7 @@ function BringIn() {
           <Link to="/files/import" className="rounded-md border border-[var(--border)] px-3 py-1 text-xs hover:bg-[var(--hover)]">Import</Link>
         </Choice>
         <Choice icon={Smartphone} title="Back up your phone" text="the Photos folder over WebDAV with an app password — new photos arrive by themselves.">
-          <Link to="/account/devices" className="rounded-md border border-[var(--border)] px-3 py-1 text-xs hover:bg-[var(--hover)]">How</Link>
+          <Link to="/settings/safe/devices" className="rounded-md border border-[var(--border)] px-3 py-1 text-xs hover:bg-[var(--hover)]">How</Link>
         </Choice>
       </div>
     </>

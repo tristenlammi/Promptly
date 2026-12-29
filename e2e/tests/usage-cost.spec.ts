@@ -32,7 +32,7 @@ async function chat(page: Page, text: string): Promise<void> {
   await expect(page.locator(".promptly-message:not(.flex-row-reverse)").last()).toContainText(/Echo #\d+/);
 }
 
-const usage = (page: Page) => page.locator("#section-usage");
+const usage = (page: Page) => page.locator("main");
 
 test.describe.serial("usage and cost", () => {
   test.setTimeout(120_000);
@@ -72,11 +72,11 @@ test.describe.serial("usage and cost", () => {
     expect(mine.prompt_tokens_window).toBeGreaterThan(0);
     expect(mine.unknown_cost_calls_window).toBeGreaterThan(0);
 
-    await alice.goto("/account/usage");
+    await alice.goto("/settings/you/usage");
     await ready(alice);
     const panel = usage(alice);
-    await expect(panel.getByRole("heading", { name: "Usage & cost" })).toBeVisible();
-    await expect(panel.getByText("Costs are in US dollars", { exact: false })).toBeVisible();
+    await expect(alice.getByRole("heading", { name: "What the AI used" })).toBeVisible();
+    await expect(panel.getByText("In US dollars", { exact: false })).toBeVisible();
     // "Unknown" on a fresh server; "… + unknown" where an earlier run left priced calls too.
     await expect(panel.locator("[data-cost-kind]").filter({ hasText: /unknown/i }).first()).toBeVisible();
     await expect(panel.getByText(/had no known cost and (is|are) not in the total/)).toBeVisible();
@@ -88,7 +88,7 @@ test.describe.serial("usage and cost", () => {
     await shot(alice, "01-usage-unknown-cost-tables", "What it was for");
 
     // The admin prices the model and sets a second currency.
-    await dana.goto("/admin?tab=analytics");
+    await dana.goto("/settings/server/costs");
     await ready(dana);
     const prices = dana.getByRole("region", { name: "Model prices" });
     await expect(prices).toBeVisible();
@@ -118,7 +118,7 @@ test.describe.serial("usage and cost", () => {
     expect(summary.estimated_cost_usd_window).toBeGreaterThan(0);
     expect(summary.display_currency).toBe("AUD");
 
-    await alice.goto("/account/usage");
+    await alice.goto("/settings/you/usage");
     await ready(alice);
     await expect(usage(alice).locator('[data-cost-kind="estimated"]').first()).toContainText("est.");
     await expect(usage(alice).getByText(/is an estimate \(tokens x the price on file\)/)).toBeVisible();
@@ -126,7 +126,7 @@ test.describe.serial("usage and cost", () => {
     await shot(alice, "04-usage-estimated-cost-top");
     await shot(alice, "04-usage-estimated-cost-tables", "What it was for");
 
-    await dana.goto("/admin?tab=analytics");
+    await dana.goto("/settings/server/costs");
     await ready(dana);
     await expect(dana.getByText("What it was for").first()).toBeVisible();
     // Everything on the screen has its numbers before it is photographed.

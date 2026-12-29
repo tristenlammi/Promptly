@@ -46,7 +46,18 @@ class Notification(UUIDPKMixin, Base):
     workspace_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=True
     )
+    # What it's about (0561): the push's ``tag``, or the task or habit itself.
+    # A later one about the same thing can take its place, and the push can be
+    # taken down on the person's other devices.
+    thing: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # ``do``: its buttons as [[action, target], ...] (signed when they're shown,
+    # never stored signed). ``until``: when it stops being of use.
+    data: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     read_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Dealt with in the app itself (``app/bell/settle.py``): out of the list.
+    dealt_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
@@ -54,6 +65,20 @@ class Notification(UUIDPKMixin, Base):
         nullable=False,
         server_default=func.current_timestamp(),
     )
+
+
+class BellMark(Base):
+    """How far a person has read one line the bell takes straight from an app
+    (a room's messages, missed calls, Porch, mail): everything up to ``upto``.
+    What was said is never copied here."""
+
+    __tablename__ = "bell_marks"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    upto: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class PushSubscription(UUIDPKMixin, Base):
@@ -78,7 +103,7 @@ class PushSubscription(UUIDPKMixin, Base):
     label: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # The device's own switch (0442): off means nothing is pushed to it,
     # whatever the category. Phones and tablets start on, computers off
-    # (``devices.starts_on``); changed in Account → Notifications.
+    # (``devices.starts_on``); changed in Settings, Notifications.
     enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
@@ -207,6 +232,12 @@ class PushPreferences(Base):
     # Categories set to "Daily summary" instead of instant (0320).
     summary_categories: Mapped[list[str]] = mapped_column(
         JSONB, nullable=False, default=list, server_default="[]"
+    )
+    # How a kind reaches the person, where that is more than its switch says
+    # (0561): ``silent`` with the switch on; ``off`` with it off (not in the
+    # list either). See ``dispatch.way_of``.
+    ways: Mapped[dict[str, str]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
     )
     # The local day the daily summary last went out — claimed once a day.
     summary_sent_on: Mapped[date | None] = mapped_column(Date, nullable=True)

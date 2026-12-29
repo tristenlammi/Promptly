@@ -24,7 +24,7 @@ test("an admin says who lives here: without it there is no House, and nobody giv
     await house.click();
     await expect(bob.getByText(plumber).first()).toBeVisible();
 
-    await dana.goto("/admin?tab=users");
+    await dana.goto("/settings/server/people");
     await expect(lives).toHaveAttribute("aria-checked", "true", { timeout: 20_000 });
     await lives.click();
     await expect(lives).toHaveAttribute("aria-checked", "false");

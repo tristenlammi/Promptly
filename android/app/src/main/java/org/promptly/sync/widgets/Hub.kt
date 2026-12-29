@@ -101,6 +101,27 @@ object HubStore {
         }
     }
 
+    /** The usual meal was logged (or taken back): in the numbers now, with its [group] to undo by.
+     *  Kept beside the section, so the next refresh doesn't take the Undo away. */
+    suspend fun meal(ctx: Context, op: Op, group: String?) = withContext(Dispatchers.IO) {
+        load(ctx)
+        lock.withLock {
+            val s = _state.value
+            val json = JSONObject(s.json.toString())
+            val sec = json.optJSONObject("macros") ?: return@withLock
+            val kcal = op.body.optDouble("kcal", 0.0)
+            if (op.body.has("undo")) {
+                sec.put("kcal", ((sec.num("kcal") ?: 0.0) - kcal).coerceAtLeast(0.0))
+                json.remove("macros_logged")
+            } else {
+                sec.put("kcal", (sec.num("kcal") ?: 0.0) + kcal).put("usual", JSONObject.NULL)
+                json.put("macros_logged", JSONObject().put("name", op.label).put("group", group ?: JSONObject.NULL).put("kcal", kcal).put("at", op.created))
+            }
+            write(dir(ctx), json, s.fetchedAt)
+            _state.value = s.copy(json = json, version = s.version + 1)
+        }
+    }
+
     private fun write(d: File, answer: JSONObject, at: Long) {
         val file = File(d, "hub.json")
         val tmp = File(d, "hub.json.tmp")

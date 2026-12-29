@@ -954,7 +954,7 @@ async def resolve_memory_model(
 
     Step 4 exists because steps 1–3 all depend on an admin having set a
     default, and a single-user self-hosted install often hasn't: the user
-    picks a model per chat and never visits Admin → Defaults. Capture
+    picks a model per chat and never visits Settings, This Promptly, Models. Capture
     still worked for them (it passes the conversation's model at step 2),
     so the gap only showed up on the surfaces with no conversation to
     inherit from — Tidy up, and editing memory from settings — which
@@ -1400,7 +1400,7 @@ async def consolidate_memories(db: AsyncSession, *, user_id, limit: int = MAX_ME
     if resolved is None:
         raise ValueError(
             "No model available — set a Memory model (or a default chat "
-            "model) under Admin → Defaults first."
+            "model) under Settings, This Promptly, Models first."
         )
     provider, model_id = resolved
 
@@ -1552,7 +1552,7 @@ async def plan_memory_edits(
     if resolved is None:
         raise ValueError(
             "No model available — set a Memory model (or a default chat "
-            "model) under Admin → Defaults first."
+            "model) under Settings, This Promptly, Models first."
         )
     provider, model_id = resolved
 

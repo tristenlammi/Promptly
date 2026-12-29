@@ -314,7 +314,7 @@ async def test_a_locked_device_hears_of_tabs_and_of_nothing_else(client, db, fak
     r = await send(client, a, b)
     # The vault's news isn't for a socket without a session; the tab's is, as a number.
     assert await ws.recv_json() == {"t": "tabs", "rev": r.json()["rev"]}
-    assert all(set(json.loads(d)) == {"t", "rev"} for _, d in fake_redis.published if json.loads(d)["t"] == "tabs")
+    assert all(set(json.loads(d)) == {"t", "rev"} for _, d in fake_redis.published if json.loads(d).get("t") == "tabs")
     await ws.close()
 
 

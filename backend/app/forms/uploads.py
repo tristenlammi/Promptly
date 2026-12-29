@@ -30,7 +30,7 @@ deletes the files it dropped.
 
 Each form takes at most a day's worth of files (a rolling 24 hours): by
 default 500 MB for a form for people on this server, 100 MB for a link
-form — an admin can change both (Admin → Forms).
+form — an admin can change both (Settings, This Promptly, Forms).
 
 Serving: signed ``/m/`` links with their own claims (``form_upload`` for
 the file, as a download in a sandbox; ``form_thumb`` for a picture's tile),

@@ -17,7 +17,7 @@ function sidOf(auth: string): string {
 }
 
 test("an admin sees the storage health page", async ({ dana: page }) => {
-  await page.goto("/admin?tab=storage");
+  await page.goto("/settings/server/storage");
   await expect(page.getByRole("region", { name: "Disk space" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("region", { name: "Disk space" })).toContainText("free of");
   const integrity = page.getByRole("region", { name: "Integrity check" });

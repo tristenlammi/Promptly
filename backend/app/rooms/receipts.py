@@ -250,7 +250,7 @@ async def clear_elsewhere(user_id: uuid.UUID, room_id: uuid.UUID, seq: int) -> i
 
 async def server(db: AsyncSession) -> tuple[bool, str]:
     """``(read receipts on, the level a person starts a space with)``: two of
-    the admin's Rooms settings (Admin → Rooms; ``settings.py``
+    the admin's Rooms settings (Settings, This Promptly, Rooms; ``settings.py``
     ``read_receipts`` and ``default_notify``)."""
     from . import settings
 

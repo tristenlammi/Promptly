@@ -233,7 +233,7 @@ export function ProfilePage({ userId }: { userId: string }) {
             <ListRow leading={<Bookmark className="h-4 w-4 text-[var(--text-muted)]" />} title="Saved" subtitle="Posts you've saved. Only you can see them." onClick={() => navigate("/porch/saved")} />
             <ListRow leading={<Archive className="h-4 w-4 text-[var(--text-muted)]" />} title="Story archive" subtitle="Every story you've posted. Only you can see it." onClick={() => navigate("/porch/archive")} />
             <ListRow leading={<Bell className="h-4 w-4 text-[var(--text-muted)]" />} title="Notifications" subtitle="What Porch tells you about, and when" onClick={() => navigate("/porch/settings")} />
-            <ListRow leading={<UserX className="h-4 w-4 text-[var(--text-muted)]" />} title="Blocked people" subtitle="Set in Account → Blocked people" onClick={() => navigate("/account/blocked")} />
+            <ListRow leading={<UserX className="h-4 w-4 text-[var(--text-muted)]" />} title="Blocked people" subtitle="Set in Settings, You, Blocked people" onClick={() => navigate("/settings/you/blocked")} />
           </List>
         </div>
       )}
@@ -334,8 +334,8 @@ function EditProfileSheet({ open, onClose, profile, welcomedName }: { open: bool
       <div className="flex flex-col gap-4">
         <p className="text-sm text-[var(--text-muted)]">
           Your picture and name ({welcomedName}) come from your Promptly account; change them in{" "}
-          <Link to="/account/profile" className="font-medium text-[var(--accent-text)] hover:underline">
-            Account → Profile
+          <Link to="/settings/you" className="font-medium text-[var(--accent-text)] hover:underline">
+            Settings, You
           </Link>
           .
         </p>

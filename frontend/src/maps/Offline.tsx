@@ -241,7 +241,7 @@ export function OfflinePanel({ view, moves, onClose, onSquares, onShowArea }: {
           <Callout tone="warning">
             Offline maps are off on this server, so phones can&apos;t download areas.
             {isAdmin ? (
-              <> They&apos;re turned on with <code>MAPS_OFFLINE=1</code> for the maps container; <Link to="/admin?tab=settings" className="font-medium underline">App settings</Link> shows their state.</>
+              <> They&apos;re turned on with <code>MAPS_OFFLINE=1</code> for the maps container; <Link to="/settings/server/maps" className="font-medium underline">Settings</Link> shows their state.</>
             ) : " Ask your admin to turn them on."}
           </Callout>
         </div>

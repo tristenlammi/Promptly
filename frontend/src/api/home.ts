@@ -222,7 +222,7 @@ export const homeApi = {
   art: (h: string, b: string, entity: string) => apiClient.get<Blob>(`/home/${h}/boxes/${b}/art/${entity}`, { responseType: "blob" }).then((r) => r.data),
 };
 
-// ---- Admin → Home ----
+// ---- Settings, This Promptly, Home ----
 
 export const homeAdminApi = {
   settings: () => apiClient.get<{ enabled: boolean }>("/admin/home/settings").then((r) => r.data),

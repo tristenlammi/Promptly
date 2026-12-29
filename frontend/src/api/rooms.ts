@@ -516,6 +516,8 @@ export type RoomEvent =
   | { type: "room_delete"; room_id: string }
   | { type: "space"; space_id: string }
   | { type: "space_delete"; space_id: string }
+  /** Something came to the bell, was read elsewhere or dealt with. */
+  | { type: "bell" }
   // Calls: voice channels' live state (handled by rtc/voice).
   | VoiceServerEvent
   // Calls: DM calls ringing, live and ended (handled by rtc/call).

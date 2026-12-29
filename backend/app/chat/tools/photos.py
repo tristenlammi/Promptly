@@ -212,7 +212,7 @@ class InspectPhotosTool(Tool):
             raise ToolError("That result set has expired — search again.")
         vision = await captions.configured(ctx.db)
         if vision is None:
-            raise ToolError("No Photos vision model is set up (an admin chooses one in Admin → Models → Defaults).")
+            raise ToolError("No Photos vision model is set up (an admin chooses one in Settings, This Promptly, Models, What does what).")
         if not vision.local and not (ctx.user.settings or {}).get("photos_captions"):
             # A cloud model sees photos only for people who agreed to it.
             raise ToolError(

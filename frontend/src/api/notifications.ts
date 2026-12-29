@@ -20,6 +20,9 @@ export interface SubscriptionSummary {
   desktop?: boolean;
 }
 
+/** With sound, without, once a day, only in What's new, or nowhere. */
+export type NotificationWay = "sound" | "silent" | "summary" | "list" | "off";
+
 export interface NotificationPreferences {
   enabled: boolean;
   export_ready: boolean;
@@ -61,6 +64,8 @@ export interface NotificationPreferences {
   quiet_weekend_end: string | null;
   /** Categories set to "Daily summary" instead of instant. */
   summary_categories: string[];
+  /** How each kind reaches you (the switches above and "Once a day" in one word). */
+  ways: Record<string, NotificationWay>;
   /** Read-only: which categories can be set to "Daily summary". */
   summary_capable: string[];
   /** Read-only: when the summary goes (the Today summary time). */
@@ -69,56 +74,6 @@ export interface NotificationPreferences {
   timezone: string;
   /** Read-only: quiet hours are on right now. */
   quiet_now: boolean;
-}
-
-/** The on/off switches (the master switch and one per category). */
-export type NotificationSwitch =
-  | "enabled"
-  | "export_ready"
-  | "import_done"
-  | "shared_message"
-  | "task_complete"
-  | "mention"
-  | "assignment"
-  | "invite"
-  | "item_reminder"
-  | "room_message"
-  | "calendar"
-  | "passwords"
-  | "mail"
-  | "form_response"
-  | "call"
-  | "call_quiet_hold"
-  | "notes"
-  | "porch"
-  // Talk
-  | "talk_followup"
-  // P Maps
-  | "maps"
-  // Projects on the person's own computer
-  | "projects"
-  // Tabs from the person's other devices
-  | "sent_tab";
-
-export interface NotificationRow {
-  id: string;
-  category: string;
-  title: string;
-  body: string;
-  url: string | null;
-  workspace_id: string | null;
-  actor: {
-    username: string;
-    avatar_url?: string | null;
-    avatar_color?: string | null;
-  } | null;
-  read_at: string | null;
-  created_at: string;
-}
-
-export interface InboxResponse {
-  items: NotificationRow[];
-  unread_count: number;
 }
 
 export interface SubscribePayload {
@@ -232,25 +187,5 @@ export const notificationsApi = {
       "/notifications/test"
     );
     return { sent: data.sent, failed: data.failed ?? 0, removed: data.removed ?? 0 };
-  },
-  // ---- Inbox (durable notification list) ----
-  async inbox(limit = 30): Promise<InboxResponse> {
-    const { data } = await apiClient.get<InboxResponse>(
-      "/notifications/inbox",
-      { params: { limit } }
-    );
-    return data;
-  },
-  async markRead(id: string): Promise<InboxResponse> {
-    const { data } = await apiClient.post<InboxResponse>(
-      `/notifications/inbox/${id}/read`
-    );
-    return data;
-  },
-  async markAllRead(): Promise<InboxResponse> {
-    const { data } = await apiClient.post<InboxResponse>(
-      "/notifications/inbox/read-all"
-    );
-    return data;
   },
 };

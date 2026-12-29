@@ -466,7 +466,7 @@ async def _alert_admins_connector_down(
             category="system_alert",
             title=f"Connector “{name}” isn't working",
             body=f"The last {ALERT_AFTER_FAILURES} attempts failed: {error[:300]}",
-            url="/admin?tab=connectors",
+            url="/settings/server/connectors",
             tag=f"connector-down-{connector_id}",
         )
 

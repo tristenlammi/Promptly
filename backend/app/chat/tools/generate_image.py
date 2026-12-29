@@ -387,7 +387,7 @@ async def _pick_image_model(
     """Resolve the model the ``generate_image`` tool renders with.
 
     Precedence:
-      1. The admin-selected **default image model** in Admin → Models →
+      1. The admin-selected **default image model** in Settings, This Promptly, Models →
          Defaults (``app_settings.image_gen_*``). This is a *system
          role* — it's used regardless of the user's chat-model pick or
          their per-user ``allowed_models`` list, exactly like the vision
@@ -416,7 +416,7 @@ async def _pick_image_model(
     if not image_models:
         raise ToolError(
             "No image-capable model is configured. Ask an admin to pick "
-            "a default image model in Admin → Models → Defaults (e.g. "
+            "a default image model in Settings, This Promptly, Models, What does what (e.g. "
             "google/gemini-2.5-flash-image)."
         )
     chosen = image_models[0]

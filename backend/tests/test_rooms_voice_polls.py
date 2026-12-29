@@ -39,7 +39,7 @@ async def _voice(client, u, room, data: bytes, *, duration_ms=2000, **kw):
 
 
 async def _settings(db, **values):
-    """Admin → Rooms settings (``rooms/settings.py``), by their old names."""
+    """Settings, This Promptly, Rooms settings (``rooms/settings.py``), by their old names."""
     from app.rooms import settings
 
     patch = {}

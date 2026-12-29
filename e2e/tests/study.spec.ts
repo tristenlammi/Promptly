@@ -535,11 +535,11 @@ test.describe("study", () => {
         await page.request.put("/api/study/prefs", { headers: auth, data: { level: "adult" } });
       }
 
-      // Admin → Models: the Study model card, set to the fake teacher for this test.
-      await dana.goto("/admin?tab=models");
+      // Settings, This Promptly, Models: the Study model card, set to the fake teacher for this test.
+      await dana.goto("/settings/server/models");
       await ready(dana);
-      await dana.getByText("Defaults", { exact: true }).first().click();
-      const card = dana.getByText("The teacher in the Study app").first();
+      await dana.getByText("What does what", { exact: true }).first().click();
+      const card = dana.getByText("Teaching in Study").first();
       await expect(card).toBeVisible({ timeout: 15_000 });
       await card.scrollIntoViewIfNeeded();
       await dana.screenshot({ path: shot("admin-study-model") });
@@ -960,15 +960,15 @@ test.describe("study: the later screens on a phone, in the light theme, and on p
         await page.setViewportSize({ width: 1366, height: 860 });
       }
 
-      // Admin → Users: who Study teaches someone as, when editing and when making an account.
-      await dana.goto("/admin?tab=users");
+      // Settings, This Promptly, People: who Study teaches someone as, when editing and when making an account.
+      await dana.goto("/settings/server/people");
       await ready(dana);
       await dana.getByRole("button", { name: "Edit e2e_bob" }).click();
       const edit = dana.getByRole("dialog", { name: /Edit e2e_bob/ });
       const lock = edit.getByLabel("Study lessons are for");
       await lock.scrollIntoViewIfNeeded();
       await expect(lock).toHaveValue("");
-      await expect(edit).toContainText("You still can't see their subjects or progress");
+      await expect(edit).toContainText("You still can't see their subjects");
       await dana.screenshot({ path: shot3("admin-level-lock") });
       await edit.getByRole("button", { name: "Cancel" }).click();
       await expect(edit).toHaveCount(0);

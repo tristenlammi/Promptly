@@ -38,7 +38,7 @@ async def test_food_is_logged_after_a_yes_and_not_before(client, db):  # noqa: F
     assert r.status_code == 200, r.text
     ask = r.json()["ask"]
     # What would really be saved, in words.
-    assert ask["title"].startswith("Log Quarter chicken, Grilled corn to Dinner") and "466 kcal" in ask["title"] and ask["title"].endswith("?")
+    assert ask["title"].startswith("Log Quarter chicken and grilled corn to Dinner today") and "466 calories" in ask["title"] and ask["title"].endswith("?")
     assert ask["text"] == "In My food."
     assert await _data(client, h, fid) == before
 

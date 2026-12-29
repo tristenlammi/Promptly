@@ -293,6 +293,8 @@ export interface TodayHub {
     water_target: number | null;
     entries: number;
     meals_left: string[];
+    /** What they usually have about now, one tap from being logged. */
+    usual?: { key: string; name: string; why: string; kcal: number; guess: boolean; day: string; foods: string[] } | null;
   };
   budget?: {
     file_id: string;
@@ -366,6 +368,8 @@ export interface TodayBrief {
   /** What each sentence is about, and its words; the ones with an address open it. */
   lines: { facts: string[]; section: string; parts: [string, string | null][] }[];
   text: string;
+  /** What it says already (``BellLine.about``), so nothing is said twice. */
+  covers?: string[];
   /** The one button: opens something, or does it (and can be undone). */
   action: { key: string; kind: "open" | "move" | "remind"; label: string; url: string | null; fact: string } | null;
   by: "rules" | "model";
