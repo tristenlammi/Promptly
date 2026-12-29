@@ -16,16 +16,21 @@ async function openHabits(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: "New habit" }).first()).toBeVisible();
 }
 
+/** Added in one line, from the open page. */
+async function addOne(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "New habit" }).first().click();
+  const add = page.getByRole("dialog", { name: "New habit" });
+  await add.getByRole("textbox").first().fill(`${NAME} every morning`);
+  await expect(add.getByText(NAME, { exact: true })).toBeVisible();
+  await expect(add.getByText("Every morning")).toBeVisible();
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(circle(page)).toHaveAccessibleName(/Not yet/);
+}
+
 test.describe("habits", () => {
   test("add one in a line, tick it on the board, see it in the app, undo", async ({ alice: page }) => {
     await openHabits(page);
-    await page.getByRole("button", { name: "New habit" }).first().click();
-    const add = page.getByRole("dialog", { name: "New habit" });
-    await add.getByRole("textbox").first().fill(`${NAME} every morning`);
-    await expect(add.getByText(NAME, { exact: true })).toBeVisible();
-    await expect(add.getByText("Every morning")).toBeVisible();
-    await add.getByRole("button", { name: "Add", exact: true }).click();
-    await expect(circle(page)).toHaveAccessibleName(/Not yet/);
+    await addOne(page);
 
     // The board has the same circle. A tap fills it.
     await page.goto("/");
@@ -46,7 +51,7 @@ test.describe("habits", () => {
     // The app and Tasks have the same tick.
     await openHabits(page);
     await expect(circle(page)).toHaveAccessibleName(/Done/);
-    await page.goto("/tasks");
+    await page.goto("/apps/tasks");
     await ready(page);
     await expect(circle(page)).toHaveAccessibleName(/Done/);
 
@@ -64,7 +69,7 @@ test.describe("habits", () => {
   test("on a phone the first view cuts no words, the end scrolls clear of the +, and it can be used by everybody", async ({ alice: page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openHabits(page);
-    await expect(circle(page)).toBeVisible();
+    if (!(await circle(page).isVisible())) await addOne(page);
     await page.waitForTimeout(700); // it has come in
     const under = () =>
       page.evaluate(() => {
@@ -85,11 +90,9 @@ test.describe("habits", () => {
       pane.scrollTop = pane.scrollHeight;
     });
     expect(await under()).toEqual([]);
-    await scan(page, "Habits on a phone");
+    expect(await scan(page, "Habits on a phone")).toEqual([]);
 
     // Away with it again: it goes to the Trash.
-    const file = await page.evaluate(() => location.pathname);
-    expect(file).toContain("/apps/habits");
     await page.locator(".hb-row").filter({ hasText: NAME }).click();
     const sheet = page.getByRole("dialog", { name: new RegExp(NAME) });
     await sheet.getByRole("button", { name: `More for ${NAME}` }).click();

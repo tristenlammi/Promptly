@@ -68,31 +68,100 @@ export function diff(a: unknown, b: unknown, path = "", ops: PatchOp[] = []): Pa
   return ops;
 }
 
+const copy = <T,>(v: T): T => (typeof structuredClone === "function" ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
+
+/** Where ``path`` points: what holds it, and its key there. Throws on a path that doesn't fit. */
+function spot(root: unknown, path: string): { parent: any; last: string } {
+  const toks = path.slice(1).split("/").map(unesc);
+  let parent: any = root;
+  for (const t of toks.slice(0, -1)) {
+    parent = Array.isArray(parent) ? parent[Number(t)] : parent?.[t];
+    if (parent === undefined) throw new Error(`no ${path}`);
+  }
+  return { parent, last: toks[toks.length - 1] };
+}
+
+/** One op, in place. Returns the root (a new one when the op replaces it). */
+function applyOp(root: unknown, op: PatchOp): unknown {
+  if (op.path === "") {
+    if (op.op === "remove") throw new Error("can't remove the root");
+    return op.value;
+  }
+  const { parent, last } = spot(root, op.path);
+  if (Array.isArray(parent)) {
+    const i = last === "-" ? parent.length : Number(last);
+    if (op.op === "add") parent.splice(i, 0, op.value);
+    else if (op.op === "replace") parent[i] = op.value;
+    else parent.splice(i, 1);
+  } else {
+    if (op.op === "remove") delete parent[last];
+    else parent[last] = op.value;
+  }
+  return root;
+}
+
 /** ``ops`` applied to a copy of ``doc``. Throws on a path that doesn't fit. */
 export function applyPatch<T>(doc: T, ops: PatchOp[]): T {
-  let root: unknown = typeof structuredClone === "function" ? structuredClone(doc) : JSON.parse(JSON.stringify(doc));
+  let root: unknown = copy(doc);
+  for (const op of ops) root = applyOp(root, op);
+  return root as T;
+}
+
+/** An op kept on the device for later: a removal from a list also says what it took out. */
+export type KeptOp = PatchOp & { was?: unknown };
+
+/** ``ops`` (made against ``base``) as they're kept for later. */
+export function keepOps(base: unknown, ops: PatchOp[]): KeptOp[] {
+  if (!ops.some((op) => op.op === "remove")) return ops;
+  let root: unknown = copy(base);
+  return ops.map((op) => {
+    let kept: KeptOp = op;
+    if (op.op === "remove") {
+      const { parent, last } = spot(root, op.path);
+      if (Array.isArray(parent)) kept = { ...op, was: copy(parent[Number(last)]) };
+    }
+    root = applyOp(root, copy(op));
+    return kept;
+  });
+}
+
+const same = (a: unknown, b: unknown) => (isObj(a) && isObj(b) && a.id !== undefined ? a.id === b.id : deepEqual(a, b));
+
+/** Whether what ``op`` does is already so in ``root``. */
+function isSo(root: unknown, op: KeptOp): boolean {
+  if (op.path === "") return op.op !== "remove" && deepEqual(root, op.value);
+  try {
+    const { parent, last } = spot(root, op.path);
+    if (!Array.isArray(parent)) return op.op === "remove" ? !(last in parent) : deepEqual(parent[last], op.value);
+    if (op.op === "remove") return op.was !== undefined && !parent.some((x) => deepEqual(x, op.was));
+    return op.op === "add" ? parent.some((x) => deepEqual(x, op.value)) : deepEqual(parent[Number(last)], op.value);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Kept ops on a state that has moved on since. The app may have closed while
+ * its last save was on the way: that save landed, but nobody was left to hear
+ * so. What is there already isn't added twice, and only what was taken out is
+ * taken out, never its neighbour.
+ */
+export function replayPatch<T>(doc: T, ops: KeptOp[]): T {
+  let root: unknown = copy(doc); // always a copy: the caller empties what it gave
+  if (ops.every((op) => isSo(root, op))) return root as T;
   for (const op of ops) {
-    if (op.path === "") {
-      if (op.op === "remove") throw new Error("can't remove the root");
-      root = op.value;
-      continue;
+    if (op.path !== "") {
+      const { parent, last } = spot(root, op.path);
+      if (Array.isArray(parent)) {
+        if (op.op === "add" && isObj(op.value) && op.value.id !== undefined && parent.some((x) => same(x, op.value))) continue;
+        if (op.op === "remove" && op.was !== undefined) {
+          const at = same(parent[Number(last)], op.was) ? Number(last) : parent.findIndex((x) => same(x, op.was));
+          if (at >= 0) parent.splice(at, 1);
+          continue;
+        }
+      }
     }
-    const toks = op.path.slice(1).split("/").map(unesc);
-    let parent: any = root;
-    for (const t of toks.slice(0, -1)) {
-      parent = Array.isArray(parent) ? parent[Number(t)] : parent?.[t];
-      if (parent === undefined) throw new Error(`no ${op.path}`);
-    }
-    const last = toks[toks.length - 1];
-    if (Array.isArray(parent)) {
-      const i = last === "-" ? parent.length : Number(last);
-      if (op.op === "add") parent.splice(i, 0, op.value);
-      else if (op.op === "replace") parent[i] = op.value;
-      else parent.splice(i, 1);
-    } else {
-      if (op.op === "remove") delete parent[last];
-      else parent[last] = op.value;
-    }
+    root = applyOp(root, copy(op));
   }
   return root as T;
 }

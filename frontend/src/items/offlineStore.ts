@@ -11,14 +11,14 @@
  * someone else signs in on this browser (lib/session.ts).
  */
 import type { ItemDoc } from "./api";
-import type { PatchOp } from "./jsonpatch";
+import type { KeptOp } from "./jsonpatch";
 
 const DB = "promptly-items";
 const VERSION = 1;
 
 export interface Outbox {
   base_revision: number;
-  ops: PatchOp[];
+  ops: KeptOp[];
   at: string;
 }
 

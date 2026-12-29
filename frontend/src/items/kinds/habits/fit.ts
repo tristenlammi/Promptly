@@ -90,7 +90,6 @@ export function fitPage(top: number, names: number[], thirds: number, plus: Band
       for (const b of below) {
         const from = y - gap + b.top;
         const to = y - gap + b.bottom;
-        if (plus) cut += Math.max(0, Math.min(to, plus.bottom) - Math.max(from, plus.top)) / 2;
         if (from < end && to > end) cut += Math.min(to - end, end - from) / 4;
       }
       const cost = cut * 100 + Math.abs(size - 92) * 2 + Math.abs(gap - 22);

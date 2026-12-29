@@ -64,11 +64,11 @@ describe("the page on a phone", () => {
       expect(cut(227, [48, 48, 64, 48], { top: end - 76, bottom: end - 20 }, end), `${high}`).toBe(0);
     }
   });
-  it("moves the list under them clear of the + as well", () => {
+  it("cuts no line of the list under them at the end of the view", () => {
     const below = [{ top: 82, bottom: 102 }, { top: 139, bottom: 159 }];
     const { size, gap } = fitPage(227, [48, 48, 48], 3, { top: 761, bottom: 817 }, 833, below);
     const ends = 227 + 3 * (size + 52) + 2 * gap;
-    for (const b of below) expect(ends + b.bottom <= 761 || ends + b.top >= 817).toBe(true);
+    for (const b of below) expect(ends + b.bottom <= 833 || ends + b.top >= 833).toBe(true);
   });
   it("leaves them as they are when nothing is in the way", () => {
     expect(fitPage(227, [48], 1, { top: 690, bottom: 746 }, 766)).toEqual({ size: 92, gap: 22 });

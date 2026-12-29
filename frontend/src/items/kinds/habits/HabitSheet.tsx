@@ -324,7 +324,7 @@ export function HabitSheet({
   );
 
   return (
-    <Dialog open={!!id} onClose={onClose} title={head} widthClass="max-w-[460px]">
+    <Dialog open={!!id} onClose={onClose} title={head} label={h.name} widthClass="max-w-[460px]">
       <div className="flex flex-col gap-4 pb-1">
         <div>
           <p className="hb-big">{first}</p>

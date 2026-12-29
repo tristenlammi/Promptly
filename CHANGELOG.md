@@ -50,7 +50,7 @@ The in-app version tag (in the You menu) reads the injected
 - Android widget: Alarms shows your next alarm large, with a switch, and the others under it.
 - Android widget: Weather at your Home, on the sky as it is outside: now, the next hours, when the rain comes, and the week. It works without signal and says when a forecast is old.
 - Android: the phone's widget picker shows a picture of every Promptly widget, light and dark. Before, phones older than Android 15 only saw the logo.
-- Android widget: Habits shows today's as circles in their own colours. A tap ticks one, or adds one glass of water, also without signal; a second tap takes it back.
+- Android widget: Habits shows today's as circles in their own colours. A tap ticks one, or adds one glass of water, also without signal; a second tap takes it back. Each has the same line picture as in Habits, which turns white when it's done, and says how it's going ("26 of the last 30 days") where there's room.
 - Android widget: Month shows the month with a dot in your events' colours, and what's coming up when there's room.
 - Android widget: Dinner says what's planned tonight and the days after, from P Recipes, with your grocery list one tap away.
 - Android widget: Budget shows what's left this month, how far along you are and the bills on their way.
@@ -77,7 +77,7 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: writes a new email for you to check and send, not only replies.
 - Chat: puts things on a trip's packing list, and tells you what's still on it.
 - Habits is one page now: today's habits as circles, and the last five weeks underneath. Tap a circle and it fills like water from under your finger. Tap a name for its month, where a tap puts a forgotten day right.
-- Habits: the same circles stand above your tasks, on the board and in Tasks. Hold one to take it off there.
+- Habits: the same circles stand above your tasks, on the board and in Tasks. Hold one to take it off there. The tile on the board is as high as its circles need.
 - Habits: add one in a line, "read 20 minutes every evening". The picture, colour, days, time and the rest are one tap away.
 - Habits: some tick themselves. Finish a workout, write in your journal, finish a lesson, or reach your protein, water, steps or sleep. Promptly offers it when you add the habit, and you can still tick it yourself.
 - Habits: do one together. Ask the people you live with, and everyone gets a piece of the circle. They see that habit only, who's done it today and the days you all did; never who missed one.
@@ -135,6 +135,7 @@ The in-app version tag (in the You menu) reads the injected
 - **Phone: calls ring on Android 16 even with other Promptly notifications waiting.** Android put the call in a bundle with them, which can silence it and keep the screen dark.
 - Apps: Undo on one of the assistant's messages takes back only what that message changed. It used to put the whole app back to how it was then, so anything added since went too.
 - Apps: an example in the assistant ("BP 128/82 this morning") goes into the box for you to change. Tapping it used to send it, which could log something that never happened.
+- Every app that keeps its things in a file (Habits, Tasks, Meals and the rest): closing the page just as a change was being saved could add it a second time on the next visit, or take out the wrong entry. It's in there once now.
 - Today: ticking a counted habit adds one, as it does in Habits, and unticking takes one off. It used to jump to the whole goal, then wipe the day.
 - Budget: the amount a day counts every bill still to come this month, and the Budget tab shows the same number.
 - Contacts: someone whose first name happens to be a username here is asked about ("Is this @ben on Promptly?") before Contacts says it's them or offers to call them. Importing people you already have fills in what's missing instead of adding them twice.
