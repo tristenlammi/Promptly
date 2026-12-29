@@ -13,6 +13,7 @@ import "@/components/forms/forms.css";
 import { extractError, formatRelativeTime } from "@/components/files/helpers";
 import { TopNav } from "@/components/layout/TopNav";
 import { ErrorState } from "@/components/shared/Callout";
+import { Segmented } from "@/components/shared/Segmented";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { invalidateFileQueries } from "@/hooks/useFiles";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -86,23 +87,7 @@ export function FormsHomePage() {
 
           <section aria-label="Your forms" className="flex flex-col gap-3">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <div role="tablist" aria-label="Whose forms" className="flex rounded-lg border border-[var(--border)] p-0.5">
-                {(["mine", "shared"] as const).map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    role="tab"
-                    aria-selected={scope === s}
-                    onClick={() => setScope(s)}
-                    className={cn(
-                      "min-h-[36px] flex-1 rounded-md px-3 text-sm font-medium sm:flex-none",
-                      scope === s ? "bg-[var(--accent-strong)] text-white" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"
-                    )}
-                  >
-                    {s === "mine" ? "Mine" : "Shared with me"}
-                  </button>
-                ))}
-              </div>
+              <Segmented tabs label="Whose forms" value={scope} onChange={setScope} options={[{ value: "mine", label: "Mine" }, { value: "shared", label: "Shared with me" }]} className={isPhone ? "w-full" : undefined} />
               <span className="flex-1" />
               <label className="relative sm:w-64">
                 <span className="sr-only">Search forms by title</span>

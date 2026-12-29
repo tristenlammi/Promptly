@@ -189,12 +189,13 @@ export function Dock() {
     : [];
 
   /** Left with the pointer or the keyboard: slide away again. */
+  const handle = useRef<HTMLButtonElement>(null);
   const leaving = useRef(0);
   const leave = () => {
     window.clearTimeout(leaving.current);
     leaving.current = window.setTimeout(() => {
       const el = bar.current;
-      if (el && !el.matches(":hover") && !el.contains(document.activeElement)) setPeek(false);
+      if (el && !el.matches(":hover") && !el.contains(document.activeElement) && !handle.current?.matches(":hover, :focus-visible")) setPeek(false);
     }, 500);
   };
   useEffect(() => () => window.clearTimeout(leaving.current), []);
@@ -259,8 +260,11 @@ export function Dock() {
         <button
           type="button"
           className="dock-handle"
+          ref={handle}
           aria-label="Show the dock"
           onPointerEnter={() => setPeek(true)}
+          onPointerLeave={(e) => e.pointerType !== "touch" && leave()}
+          onBlur={leave}
           onClick={() => setPeek(true)}
           onFocus={(e) => e.currentTarget.matches(":focus-visible") && setPeek(true)}
           onKeyDown={(e) => {

@@ -86,7 +86,12 @@ function Inside({ close }: { close: () => void }) {
   const { top, sure, more, cycleTarget } = usePaletteActions(query, { navigate: go, setQuery });
   const { found, busy, error } = useFound(query, dates);
   const places = useMemo(() => (dates ? [] : placesFor(query, apps, admin)), [query, apps, admin, dates]);
-  const mine = useMemo(() => mineOf(found, q), [found, q]);
+  const mine = useMemo(() => {
+    const all = mineOf(found, q);
+    // The app is in "Open" already: its only file is the same thing once more.
+    const same = all.filter((m) => m.file && places.some((p) => p.app && p.name === m.title));
+    return same.length === 1 ? all.filter((m) => m !== same[0]) : all;
+  }, [found, q, places]);
 
   useEffect(() => setWhole(false), [q, dates]);
 

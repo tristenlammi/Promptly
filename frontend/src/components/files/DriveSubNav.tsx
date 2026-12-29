@@ -1,5 +1,3 @@
-import { NavLink } from "react-router-dom";
-
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useFilesShellStore } from "@/store/filesShellStore";
 import { cn } from "@/utils/cn";
@@ -11,7 +9,7 @@ import { StorageUsageIndicator } from "./StorageUsageIndicator";
 /**
  * Under a Files page's name where there is no room for the rail beside it
  * (below 1024 px): the Files menu, New and how full it is; on a phone the
- * parts of Files and Search.
+ * parts of Files.
  */
 export function DriveSubNav({
   className,
@@ -32,13 +30,6 @@ export function DriveSubNav({
         )}
       >
         {isPhone ? <FilesPhoneTabs /> : <FilesMenuButton />}
-        <NavLink
-          to="/files/search"
-          className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-[var(--text-muted)] hover:bg-[var(--hover)] md:hidden"
-          aria-label="Search Files"
-        >
-          <DriveSearchIcon />
-        </NavLink>
         <div className="ml-auto" />
         {!isPhone && <StorageUsageIndicator />}
         {/* 768–1023 px: the rail (and its New) is a drawer, so New sits
@@ -50,26 +41,4 @@ export function DriveSubNav({
         )}
       </div>
     );
-}
-
-/** Inline Search icon — import inlined to avoid adding a top-level
- *  dependency on lucide when the rest of the file would otherwise
- *  only use ``NavLink``. */
-function DriveSearchIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="11" cy="11" r="7" />
-      <line x1="21" y1="21" x2="16.65" y2="16.65" />
-    </svg>
-  );
 }

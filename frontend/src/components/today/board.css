@@ -7,6 +7,8 @@
 .board-in { display: grid; height: 100%; }
 .board-in > .ui-tile { height: 100%; }
 .board[data-first] > .board-at { animation: motion-rise-in var(--motion-slow) var(--ease-out) backwards; animation-delay: calc(var(--i) * 22ms); }
+/* The greeting is there at once; the tiles come up under it. */
+.board[data-first] > .board-at:first-child { animation: none; }
 .board-at[data-editing] { cursor: grab; border-radius: var(--r-tile); outline: 1.5px solid var(--highlight); outline-offset: 2px; -webkit-user-select: none; user-select: none; }
 .board-at[data-held] { z-index: 20; cursor: grabbing; }
 .board-at[data-held] > .board-in > .ui-tile { box-shadow: var(--shadow-lg); }
