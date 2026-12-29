@@ -4,9 +4,9 @@
 //
 // Strength is a small port of the approach in zxcvbn: find the parts of a password an
 // attacker would try first (common passwords, words, sequences, repeats, keyboard runs,
-// dates, your own name), and take the cheapest way to cover it. Its word list is smaller
-// than zxcvbn's, so it can call something Fair that zxcvbn calls Weak. The scores use
+// dates, your own name), and take the cheapest way to cover it. The scores use
 // zxcvbn's own thresholds, and a test compares them with the web client's on a fixed list.
+// The word lists are zxcvbn-ts's own (WordRanks), so a vault password counts the same here.
 package org.promptly.sync.passwords.core
 
 import java.security.MessageDigest
@@ -20,7 +20,68 @@ data class Strength(val score: Int, val guesses: Double) {
     }
 }
 
+/** The web vault's own dictionaries (zxcvbn-ts), each word with its best rank: passwords/word-ranks.mjs.
+ *  Searched as it lies in the file, because a map of 180,000 words is a lot of a phone's memory. */
+object WordRanks {
+    @Volatile
+    var loader: (() -> ByteArray)? = null
+
+    @Volatile
+    private var data: ByteArray? = null
+
+    private fun bytes(): ByteArray? = data ?: synchronized(this) { data ?: runCatching { loader?.invoke() }.getOrNull()?.also { data = it } }
+
+    /** Without them a password can seem better than it is, so a vault password isn't judged. */
+    val ready: Boolean get() = (bytes()?.size ?: 0) > 100_000
+
+    fun of(word: String): Int? {
+        val d = bytes() ?: return null
+        val w = utf8(word)
+        var lo = 0
+        var hi = d.size
+        while (lo < hi) {
+            var at = (lo + hi) ushr 1
+            while (at > lo && d[at - 1] != NL) at--
+            var i = 0
+            while (i < w.size && d[at + i] == w[i]) i++
+            val here = d[at + i]
+            if (i == w.size && here == TAB) {
+                var n = 0
+                var p = at + i + 1
+                while (p < d.size && d[p] in DIGITS) n = n * 10 + (d[p++] - 48)
+                return n
+            }
+            // The tab ends a word, and sorts before every letter.
+            val before = i < w.size && (here == TAB || (here.toInt() and 255) < (w[i].toInt() and 255))
+            if (before) {
+                while (at < hi && d[at] != NL) at++
+                lo = at + 1
+            } else {
+                hi = at
+            }
+        }
+        return null
+    }
+
+    private const val NL: Byte = 10
+    private const val TAB: Byte = 9
+    private val DIGITS = 48.toByte()..57.toByte()
+}
+
 object StrengthCheck {
+    /** The shortest vault password anyone can choose, on every one of their devices (D188). */
+    const val MIN_PASSWORD = 10
+
+    /** What's wrong with it as a new vault password, or null. The same rule as `mustBeGood` in vault.ts. */
+    fun vaultPassword(password: String): String? = when {
+        password.codePointCount(0, password.length) < MIN_PASSWORD -> "Use at least $MIN_PASSWORD characters."
+        !goodEnough(password) -> "That's too easy to guess. Three or four unrelated words work well."
+        else -> null
+    }
+
+    /** Hard enough to guess that a locked copy of the Secret Key may lie on the server (D150). */
+    fun goodEnough(password: String): Boolean = WordRanks.ready && check(password).score >= 3
+
     /** The most used passwords, in rough order of use. */
     private val COMMON = (
         "123456 password 123456789 12345678 12345 qwerty 1234567 111111 1234567890 123123 abc123 1234 password1 iloveyou 1q2w3e4r 000000 qwerty123 zaq12wsx dragon " +
@@ -62,7 +123,8 @@ object StrengthCheck {
 
     private fun wordRank(lower: String, inputs: Map<String, Int>): Int? {
         inputs[lower]?.let { return it }
-        COMMON_RANK[lower]?.let { return it }
+        val known = listOfNotNull(COMMON_RANK[lower], WordRanks.of(lower)).minOrNull()
+        if (known != null) return known
         val list = runCatching { WORDS() }.getOrNull() ?: return null
         return if (lower in list) 2000 else null
     }

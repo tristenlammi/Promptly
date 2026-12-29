@@ -458,6 +458,7 @@ object Pw {
         Primitives.argon2dEngine = chooseArgon2d()
         fun asset(name: String) = ctx.assets.open("passwords/$name").use { it.readBytes().decodeToString() }
         Wordlist.loader = { asset("eff_large_wordlist.json") }
+        org.promptly.sync.passwords.core.WordRanks.loader = { ctx.assets.open("passwords/word-ranks.txt").use { it.readBytes() } }
         Generator.rulesLoader = { asset("password-rules.json") }
         org.promptly.sync.passwords.core.PasswordChange.urlsLoader = { asset("change-password-URLs.json") }
         runCatching { Match.loadSharedCredentials(asset("shared-credentials.json")) }
@@ -514,7 +515,9 @@ object Pw {
             override fun save(raw: ByteArray) = prefs.prefs.edit().putString("secret_key", DeviceSeal.seal(raw)).apply()
             override fun load(): ByteArray? = prefs.prefs.getString("secret_key", null)?.let { DeviceSeal.open(it) }
             override fun has() = prefs.prefs.contains("secret_key")
-            override fun clear() = prefs.prefs.edit().remove("secret_key").apply()
+            override fun clear() = prefs.prefs.edit().remove("secret_key").apply { prefs.prefs.all.keys.filter { it.startsWith("kept_") }.forEach { remove(it) } }.apply()
+            override fun keep(name: String, raw: ByteArray?) = prefs.prefs.edit().putString("kept_$name", raw?.let { DeviceSeal.seal(it) }).apply()
+            override fun kept(name: String): ByteArray? = prefs.prefs.getString("kept_$name", null)?.let { DeviceSeal.open(it) }
         }
         val api = VaultApi(server, { prefs.deviceToken })
         val c = VaultClient(api, db, keeper)

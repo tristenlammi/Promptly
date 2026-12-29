@@ -1,7 +1,8 @@
-// Which vaults are really this person's, and who their emergency contacts are, decided on their
+// Which vaults are really this person's, and who their trusted persons are, decided on their
 // own devices. The Kotlin twin of ownership.ts. See CRYPTO_SPEC.md section 6 ("Your own vault").
 package org.promptly.sync.passwords.core
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -19,7 +20,7 @@ object Ownership {
         return runCatching { Primitives.ed25519Verify(fromB64u(sig), homeInput(userId, vaultId), ed25519Pub) }.getOrDefault(false)
     }
 
-    // Per emergency contact: odd means named, even means removed, and the higher number wins, so a
+    // Per trusted person: odd means named, even means removed, and the higher number wins, so a
     // removal on one device isn't undone by another device's older list.
 
     fun counters(e: JsonElement?): Map<String, Int> = (e as? JsonObject)?.mapNotNull { (k, v) ->
@@ -57,11 +58,20 @@ class TrustState(
     val contacts: MutableMap<String, Int> = java.util.concurrent.ConcurrentHashMap(),
     val made: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet(),
     val shared: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet(),
+    /** Odd: coming in with the vault password alone is off. Counted, so the last choice wins. */
+    @Volatile var joinOff: Int = 0,
+    /** Vaults made to share single logins with an exact set of people (section 15): who this
+     *  person's own devices sealed the key to. */
+    val direct: MutableMap<String, List<String>> = java.util.concurrent.ConcurrentHashMap(),
 ) {
+    val joinIsOff: Boolean get() = joinOff % 2 == 1
+
     fun toJson(): JsonObject = buildJsonObject {
         put("contacts", JsonObject(contacts.toSortedMap().mapValues { JsonPrimitive(it.value) }))
         put("made", TrustBook.stringArray(made.sorted()))
         put("shared", TrustBook.stringArray(shared.sorted()))
+        if (joinOff > 0) put("joinOff", joinOff)
+        if (direct.isNotEmpty()) put("direct", JsonObject(direct.toSortedMap().mapValues { TrustBook.stringArray(it.value) }))
     }
 
     /** Adds what `e` holds to this one. */
@@ -70,5 +80,15 @@ class TrustState(
         Ownership.merge(contacts, Ownership.counters(o["contacts"]))
         made += TrustBook.strings(o["made"])
         shared += TrustBook.strings(o["shared"])
+        joinOff = maxOf(joinOff, joinOffIn(o))
+        // Anyone in either list got the key, so the lists are added up and never cut down.
+        for ((vault, people) in directIn(o)) direct[vault] = ((direct[vault] ?: emptyList()) + people).distinct().sorted()
+    }
+
+    companion object {
+        fun joinOffIn(o: JsonObject): Int = (o["joinOff"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()?.takeIf { it > 0 && it == Math.floor(it) && it < Int.MAX_VALUE }?.toInt() ?: 0
+
+        fun directIn(o: JsonObject): Map<String, List<String>> =
+            (o["direct"] as? JsonObject)?.filterValues { it is JsonArray }?.mapValues { TrustBook.strings(it.value) } ?: emptyMap()
     }
 }

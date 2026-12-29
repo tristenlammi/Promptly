@@ -138,6 +138,21 @@ it("writes vectors.json", async () => {
   // What a device notes for itself (section 16).
   const notesKey = await hkdf(vaultKey, utf8(vaultId), "promptly-pw/v1/device-notes");
   const noteJson = JSON.stringify({ "33333333-3333-4333-8333-333333333333": 12 });
+  // The vault password alone, section 8. The fi ligature again: both sides fold it the same way.
+  const joinSalt = seq(16, 0x60);
+  const stretched = await argon2(utf8("ﬁve plain words here".normalize("NFKC")), joinSalt, FLOOR);
+  const joinLock = await hkdf(stretched, new Uint8Array(0), "promptly-pw/v1/join-lock");
+  const join = {
+    account_id: accountId,
+    password: "ﬁve plain words here",
+    salt_hex: hex(joinSalt),
+    kdf: FLOOR,
+    check_hex: hex(await hkdf(stretched, new Uint8Array(0), "promptly-pw/v1/join-check")),
+    lock_hex: hex(joinLock),
+    secret_key_hex: hex(seq(16)),
+    box_hex: hex(await sealWithNonce(await aesKey(joinLock), seq(12, 12), seq(16), aad(accountId, "", "join_secret"))),
+  };
+
   const deviceNotes = {
     vault_key_hex: hex(vaultKey),
     vault_id: vaultId,
@@ -309,6 +324,7 @@ it("writes vectors.json", async () => {
       { why: "unknown algorithm", key_hex: hex(key32), scope: vaultId, item: itemId, field: "item_key", blob_hex: hex(setByte(fromHex(seals[1].blob_hex), 1, 9)) },
       { why: "truncated", key_hex: hex(key32), scope: vaultId, item: itemId, field: "item_key", blob_hex: seals[1].blob_hex.slice(0, 40) },
     ],
+    join,
     backin,
     device_notes: deviceNotes,
     kdf_rejected: [

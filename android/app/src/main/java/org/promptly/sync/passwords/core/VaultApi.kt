@@ -19,35 +19,37 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class ApiError(val status: Int, val detail: String?, val retryAfter: Int? = null) : Exception(detail ?: "Request failed ($status)")
+/** `code` and `left`: from the few answers that say more than a sentence (how many tries are left). */
+class ApiError(val status: Int, val detail: String?, val retryAfter: Int? = null, val code: String? = null, val left: Int? = null) : Exception(detail ?: "Request failed ($status)")
 
 /** The server couldn't be reached at all, which clients treat as "work offline". The
  *  cause says why, for the log: a refused connection isn't a timeout. */
 class OfflineError(cause: Throwable? = null) : Exception("The server can't be reached", cause)
 
-data class Prelogin(val userId: String, val exists: Boolean, val accountId: String?, val kdf: KdfParams?, val salt: String?, val preview: Boolean, val enabled: Boolean, val serverTime: String, val minKdf: KdfParams? = null, val wrappedKeyset: String? = null)
+data class Prelogin(val userId: String, val exists: Boolean, val accountId: String?, val kdf: KdfParams?, val salt: String?, val preview: Boolean, val enabled: Boolean, val serverTime: String, val minKdf: KdfParams? = null, val wrappedKeyset: String? = null, val join: JoinOffer? = null)
+
+/** The server has a locked copy of the Secret Key, so the vault password is enough on a new device. */
+data class JoinOffer(val kdf: KdfParams, val salt: String, val locked: Boolean)
+
+data class JoinStatus(val available: Boolean, val saved: Boolean, val failed: Int, val lockedAt: String?)
+
+/** A request to be let back in, as whoever asked sees it. Nothing in it opens anything. */
+data class BackinAsked(val id: String, val helper: String, val helperId: String, val deviceName: String, val state: String, val askedAt: String, val opensAt: String, val expiresAt: String)
+
+data class BackinHelper(val id: String, val userId: String, val name: String, val waitDays: Int)
+
+data class BackinMine(val helpers: List<BackinHelper>, val request: BackinAsked?)
+
+data class BackinPoll(val asked: BackinAsked, val accountId: String, val payload: String?, val keysetBox: String?)
 
 data class MemberOut(val userId: String, val username: String, val role: String, val grantedBy: String?, val generation: Int, val accepted: Boolean, val x25519Pub: String?, val ed25519Pub: String?)
 
-data class Person(val id: String, val username: String, val hasVault: Boolean)
+/** `home`: lives here, so they come first where something is offered to somebody. */
+data class Person(val id: String, val username: String, val hasVault: Boolean, val home: Boolean = false)
 
 data class AttachmentOut(val id: String, val itemId: String, val chunkCount: Int, val sizeBytes: Long, val complete: Boolean, val received: List<Int>)
 
 data class SendOut(val id: String, val expiresAt: String, val viewsLeft: Int?, val hasPassword: Boolean, val disabled: Boolean, val createdAt: String)
-
-data class EmergencyOut(
-    val id: String,
-    val grantorId: String,
-    val grantor: String,
-    val granteeId: String,
-    val grantee: String,
-    val waitDays: Int,
-    val state: String,
-    val requestedAt: String?,
-    val opensAt: String?,
-    val wrapped: Map<String, Int>,
-    val openedVaults: List<String>,
-)
 
 /** Bare counts of what's waiting. They take only a device token, for a locked phone. */
 data class Alerts(val deviceRequests: Int, val invitations: Int, val emergency: Int, val sentTabs: Int = 0)
@@ -119,9 +121,11 @@ class VaultApi(baseUrl: String, val auth: () -> String?, client: OkHttpClient? =
             if (r.code == 204) return null
             val text = r.body.string()
             if (!r.isSuccessful) {
-                val detail = runCatching { ((Json.parseToJsonElement(text) as JsonObject)["detail"] as? JsonPrimitive)?.content }.getOrNull() ?: r.message
+                val said = runCatching { (Json.parseToJsonElement(text) as JsonObject)["detail"] }.getOrNull()
+                val more = said as? JsonObject
+                val detail = (said as? JsonPrimitive)?.content ?: more?.str("message") ?: r.message
                 if (r.code >= 500 || r.code == 429) lastProblem = "${method} ${path.substringBefore('?')}: HTTP ${r.code}"
-                throw ApiError(r.code, detail, r.header("Retry-After")?.toIntOrNull()?.takeIf { it > 0 })
+                throw ApiError(r.code, detail, r.header("Retry-After")?.toIntOrNull()?.takeIf { it > 0 }, more?.str("code"), more?.int("left"))
             }
             return text
         }
@@ -148,8 +152,24 @@ class VaultApi(baseUrl: String, val auth: () -> String?, client: OkHttpClient? =
 
     fun prelogin(): Prelogin {
         val o = obj(call("GET", "/account"))
-        return Prelogin(o.str("user_id")!!, o.bool("exists") ?: false, o.str("account_id"), parseKdf(o["kdf"]), o.str("salt"), o.bool("preview") ?: true, o.bool("enabled") ?: true, o.str("server_time") ?: "", parseKdf(o["min_kdf"]), o.str("wrapped_keyset"))
+        return Prelogin(o.str("user_id")!!, o.bool("exists") ?: false, o.str("account_id"), parseKdf(o["kdf"]), o.str("salt"), o.bool("preview") ?: true, o.bool("enabled") ?: true, o.str("server_time") ?: "", parseKdf(o["min_kdf"]), o.str("wrapped_keyset"), joinOffer(o["join"]))
     }
+
+    private fun joinOffer(e: JsonElement?): JoinOffer? {
+        val o = e as? JsonObject ?: return null
+        return JoinOffer(parseKdf(o["kdf"]) ?: return null, o.str("salt") ?: return null, o.bool("locked") ?: false)
+    }
+
+    fun joinStatus(): JoinStatus {
+        val o = obj(call("GET", "/account/join"))
+        return JoinStatus(o.bool("available") ?: false, o.bool("saved") ?: false, o.int("failed") ?: 0, o.str("locked_at"))
+    }
+
+    fun joinPut(body: JsonObject) { call("PUT", "/account/join", body) }
+    fun joinDelete() { call("DELETE", "/account/join") }
+    /** On a device that's in: after too many wrong passwords, open the door for new ones again. */
+    fun joinLift() { call("POST", "/account/join/lift") }
+    fun joinOpen(auth: String): String = obj(call("POST", "/account/join/open", buildJsonObject { put("auth", auth) })).str("box")!!
 
     private fun session(o: JsonObject) = SessionOut(
         o.str("token")!!, o.str("account_id")!!, o.str("wrapped_keyset")!!, parseKdf(o["kdf"])!!, o.str("salt")!!,
@@ -192,7 +212,7 @@ class VaultApi(baseUrl: String, val auth: () -> String?, client: OkHttpClient? =
 
     fun people(): List<Person> = arr(call("GET", "/people")).map {
         val o = it as JsonObject
-        Person(o.str("id")!!, o.str("username") ?: "", o.bool("has_vault") ?: false)
+        Person(o.str("id")!!, o.str("username") ?: "", o.bool("has_vault") ?: false, o.bool("home") ?: false)
     }
 
     private fun attachment(o: JsonObject) = AttachmentOut(
@@ -309,18 +329,64 @@ class VaultApi(baseUrl: String, val auth: () -> String?, client: OkHttpClient? =
         call("POST", "/sends/$id/via-mail", buildJsonObject { put("link", link); put("to", to) })
     }
 
-    private fun emergency(o: JsonObject) = EmergencyOut(
-        o.str("id")!!, o.str("grantor_id")!!, o.str("grantor") ?: "", o.str("grantee_id")!!, o.str("grantee") ?: "", o.int("wait_days") ?: 0, o.str("state") ?: "",
-        o.str("requested_at"), o.str("opens_at"),
-        (o["wrapped"] as? JsonObject)?.mapValues { (it.value as? JsonPrimitive)?.content?.toIntOrNull() ?: 0 } ?: emptyMap(),
-        (o["opened_vaults"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList(),
+    // ---- A trusted person, and being let back in (CRYPTO_SPEC.md section 14) ----
+
+    fun trusted(): List<TrustedRow> = arr(call("GET", "/emergency")).map {
+        val o = it as JsonObject
+        TrustedRow(
+            o.str("id")!!, o.str("grantor_id")!!, o.str("grantor") ?: "", o.str("grantee_id")!!, o.str("grantee") ?: "", o.str("state") ?: "",
+            (o["opened_vaults"] as? JsonArray)?.mapNotNull { v -> (v as? JsonPrimitive)?.content } ?: emptyList(),
+        )
+    }
+
+    fun trustedInvite(userId: String) { call("POST", "/emergency", buildJsonObject { put("grantee_id", userId) }) }
+    fun trustedAccept(id: String) { call("POST", "/emergency/$id/accept") }
+    fun trustedDelete(id: String) { call("DELETE", "/emergency/$id") }
+
+    fun trustedKit(id: String, kit: BackIn.Kit) {
+        call("PUT", "/emergency/$id/kit", buildJsonObject {
+            put("keyset_box", b64u(kit.keysetBox))
+            put("share", b64u(kit.share))
+            put("signature", b64u(kit.signature))
+        })
+    }
+
+    private fun asked(o: JsonObject) = BackinAsked(
+        o.str("id")!!, o.str("helper") ?: "", o.str("helper_id") ?: "", o.str("device_name") ?: "", o.str("state") ?: "",
+        o.str("asked_at") ?: "", o.str("opens_at") ?: "", o.str("expires_at") ?: "",
     )
 
-    fun emergencyList(): List<EmergencyOut> = arr(call("GET", "/emergency")).map { emergency(it as JsonObject) }
-    fun emergencyInvite(granteeId: String, waitDays: Int) { call("POST", "/emergency", buildJsonObject { put("grantee_id", granteeId); put("wait_days", waitDays) }) }
-    fun emergencyAct(id: String, action: String): EmergencyOut = emergency(obj(call("POST", "/emergency/$id/$action")))
-    fun emergencyWrap(id: String, grants: JsonArray) { call("PUT", "/emergency/$id/wrap", buildJsonObject { put("grants", grants) }) }
-    fun emergencyDelete(id: String) { call("DELETE", "/emergency/$id") }
+    /** Works with the vault shut, on a phone that never had it. */
+    fun backin(): BackinMine {
+        val o = obj(call("GET", "/backin", noSession = true))
+        return BackinMine(
+            ((o["helpers"] as? JsonArray) ?: JsonArray(emptyList())).map { e ->
+                val h = e as JsonObject
+                BackinHelper(h.str("id")!!, h.str("user_id") ?: "", h.str("name") ?: "", h.int("wait_days") ?: BackIn.WAIT_DAYS)
+            },
+            (o["request"] as? JsonObject)?.let { asked(it) },
+        )
+    }
+
+    /** What was asked, and the secret this device polls with. */
+    fun backinAsk(helperId: String, devicePub: String, name: String): Pair<BackinAsked, String> {
+        val o = obj(call("POST", "/backin", buildJsonObject { put("emergency_id", helperId); put("device_pub", devicePub); put("name", name.take(120)) }, noSession = true))
+        return asked(o) to o.str("poll_secret")!!
+    }
+
+    fun backinPoll(id: String, pollSecret: String): BackinPoll {
+        val o = obj(call("POST", "/backin/$id/poll", buildJsonObject { put("poll_secret", pollSecret) }, noSession = true))
+        return BackinPoll(asked(o), o.str("account_id")!!, o.str("payload"), o.str("keyset_box"))
+    }
+
+    fun backinStop(id: String) { call("POST", "/backin/$id/stop") }
+    fun backinFinish(id: String, body: JsonObject) { call("POST", "/backin/$id/finish", body, noSession = true) }
+    fun backinRefuse(id: String) { call("POST", "/backin/$id/refuse") }
+    fun backinGive(id: String, payload: String) { call("POST", "/backin/$id/give", buildJsonObject { put("payload", payload) }) }
+    fun backinForMe(): List<JsonObject> = arr(call("GET", "/backin/for-me")).map { it as JsonObject }
+
+    /** Into another vault, with its history, all at once or not at all (section 15). */
+    fun moveItems(fromVault: String, body: JsonObject) { call("POST", "/vaults/$fromVault/move", body) }
 
     /** A device token is enough, with no vault session: bare counts for a locked phone. */
     fun alerts(): Alerts {

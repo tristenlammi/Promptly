@@ -111,7 +111,16 @@ data class Passkey(
 }
 
 /** A file recorded on an item. Its key lives only in the body, so the server can't place it. */
-data class AttachmentRef(val id: String, val name: String, val size: Long, val key: String, val chunks: Int, val mime: String? = null) {
+data class AttachmentRef(
+    val id: String,
+    val name: String,
+    val size: Long,
+    val key: String,
+    val chunks: Int,
+    val mime: String? = null,
+    /** The vault and item its pieces were encrypted under, when the item has moved since: they're bound to it. */
+    val sealedIn: Pair<String, String>? = null,
+) {
     fun toJson(): JsonObject = JsonObject(buildMap {
         put("id", JsonPrimitive(id))
         put("name", JsonPrimitive(name))
@@ -120,14 +129,17 @@ data class AttachmentRef(val id: String, val name: String, val size: Long, val k
         put("key", JsonPrimitive(key))
         put("chunks", JsonPrimitive(chunks))
         if (mime != null) put("mime", JsonPrimitive(mime))
+        if (sealedIn != null) put("sealedIn", JsonObject(mapOf("vault" to JsonPrimitive(sealedIn.first), "item" to JsonPrimitive(sealedIn.second))))
     })
 
     companion object {
         fun from(e: JsonElement): AttachmentRef? {
             val o = e as? JsonObject ?: return null
+            val at = o["sealedIn"] as? JsonObject
             return AttachmentRef(
                 o.str("id") ?: return null, o.str("name") ?: "file", (o["size"] as? JsonPrimitive)?.content?.toDoubleOrNull()?.toLong() ?: 0L,
                 o.str("key") ?: return null, o.int("chunks") ?: 0, o.str("mime"),
+                at?.let { (it.str("vault") ?: return@let null) to (it.str("item") ?: return@let null) },
             )
         }
     }

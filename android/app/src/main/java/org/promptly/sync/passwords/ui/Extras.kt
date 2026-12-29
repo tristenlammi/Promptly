@@ -16,20 +16,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -53,7 +44,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import org.promptly.sync.passwords.Clip
 import org.promptly.sync.passwords.Pw
-import org.promptly.sync.passwords.core.EmergencyOut
 import org.promptly.sync.passwords.core.Exporter
 import org.promptly.sync.passwords.core.Health
 import org.promptly.sync.passwords.core.HealthReport
@@ -67,22 +57,12 @@ import org.promptly.sync.passwords.core.MemberOut
 import org.promptly.sync.passwords.core.NeedsPasswordError
 import org.promptly.sync.passwords.core.PasswordChange
 import org.promptly.sync.passwords.core.Person
-import org.promptly.sync.passwords.core.EmergencyText
 import org.promptly.sync.passwords.core.SecureSend
 import org.promptly.sync.passwords.core.SendOut
 import org.promptly.sync.passwords.core.SendRecords
 import org.promptly.sync.passwords.core.SiteDirectory
 import org.promptly.sync.passwords.core.VaultClient
 import org.promptly.sync.passwords.core.newBody
-
-@Composable
-internal fun Header(title: String, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack, Modifier.testTag("back")) { Text("Back") }
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-    }
-}
 
 // ---- Security check -------------------------------------------------------------
 
@@ -145,7 +125,7 @@ fun SecurityCheckScreen(client: VaultClient, onOpen: (String) -> Unit, onExport:
                 Text("Show \"passwords need attention\" on my Today page")
                 Text("That sends your server the counts only, never any names. Whoever runs the server can then see how many of your passwords are weak, reused, breached or old, and not which ones.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("health-optin-why"))
             }
-            androidx.compose.material3.Switch(optIn, { want ->
+            Switch(optIn, { want ->
                 optIn = want
                 Pw.prefs.healthOptIn = want
                 val now = report
@@ -224,7 +204,7 @@ fun VaultIconsToggle(client: VaultClient, vaultId: String, tag: String) {
     val on = remember(version, vaultId) { runCatching { vaultId in client.iconVaults() }.getOrDefault(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Show site icons in this vault. They're fetched through your server, which sees each site's name at that moment.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-        androidx.compose.material3.Switch(on, { want -> scope.launch { withContext(Dispatchers.IO) { runCatching { client.setVaultIcons(vaultId, want) } } } }, Modifier.testTag(tag))
+        Switch(on, { want -> scope.launch { withContext(Dispatchers.IO) { runCatching { client.setVaultIcons(vaultId, want) } } } }, Modifier.testTag(tag))
     }
 }
 
@@ -304,7 +284,7 @@ private fun InvitationCard(client: VaultClient, v: VaultClient.VaultInfo, onDone
     }
     val i = info
     val odd = i != null && (i.twin || i.changed)
-    Card(Modifier.fillMaxWidth().testTag("invite-${i?.username ?: v.vault.id}"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+    Card(Modifier.fillMaxWidth().testTag("invite-${i?.username ?: v.vault.id}")) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("${i?.username?.ifEmpty { null } ?: "Someone"} shared a vault with you", fontWeight = FontWeight.SemiBold)
             Text(ROLE_TEXT[v.vault.role] ?: v.vault.role, style = MaterialTheme.typography.bodySmall)
@@ -479,7 +459,7 @@ private fun VaultCard(client: VaultClient, v: VaultClient.VaultInfo, people: Lis
                 if (busy) CircularProgressIndicator()
             }
             toChange?.let { list ->
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer), modifier = Modifier.testTag("to-change")) {
+                Card(Modifier.testTag("to-change"), Tone.Warn) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Passwords to change", fontWeight = FontWeight.SemiBold)
                         Text("They may have copied what they could see. No key change undoes that.", style = MaterialTheme.typography.bodySmall)
@@ -999,163 +979,3 @@ private fun PostSendDialog(client: VaultClient, p: Posting, onClose: () -> Unit)
     )
 }
 
-// ---- Emergency access ---------------------------------------------------------------------
-
-/** `inviteDays` is set when this comes from Add, and they get invited once the words match. */
-private data class CompareWords(val userId: String, val username: String, val inviteDays: Int?)
-
-/** Your vault keys go to these keys, and the server's the one saying they're this person's. These
- *  words are how you find out. Nothing's sealed until you've said they match. */
-@Composable
-private fun EmergencyWordsDialog(client: VaultClient, c: CompareWords, onCancel: () -> Unit, onMatch: (List<String>) -> Unit) {
-    var words by remember(c.userId) { mutableStateOf<List<String>?>(null) }
-    var problem by remember(c.userId) { mutableStateOf<String?>(null) }
-    LaunchedEffect(c.userId) {
-        withContext(Dispatchers.IO) { runCatching { client.identityWordsFor(c.userId) } }.onSuccess { words = it }.onFailure { problem = errorText(it) }
-    }
-    AlertDialog(
-        onDismissRequest = onCancel,
-        modifier = Modifier.exposeTags(),
-        title = { Text("Is this really ${c.username}?") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("An emergency contact can end up with every key to your vaults, so make sure of who this is. Ask ${c.username} to read out the safety words on their Shared vaults screen, in person or by phone.")
-                problem?.let { ErrorCard(it) }
-                words?.let { Text(it.joinToString(" "), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("emergency-words")) }
-                Text("If they don't match, don't go on: someone may be pretending to be them, possibly whoever runs the server.", style = MaterialTheme.typography.bodySmall)
-            }
-        },
-        confirmButton = { TextButton(onClick = { words?.let(onMatch) }, enabled = words != null, modifier = Modifier.testTag("emergency-match")) { Text("They match") } },
-        dismissButton = { TextButton(onClick = onCancel, Modifier.testTag("emergency-not-now")) { Text("Not now") } },
-    )
-}
-
-@Composable
-fun EmergencyScreen(client: VaultClient, onBack: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var rows by remember { mutableStateOf<List<EmergencyOut>>(emptyList()) }
-    var people by remember { mutableStateOf<List<Person>>(emptyList()) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var refresh by remember { mutableIntStateOf(0) }
-    var who by remember { mutableStateOf<Person?>(null) }
-    var pick by remember { mutableStateOf(false) }
-    var days by remember { mutableStateOf("7") }
-    var asking by remember { mutableStateOf<EmergencyOut?>(null) }
-    var comparing by remember { mutableStateOf<CompareWords?>(null) }
-    var verified by remember { mutableStateOf<Set<String>>(emptySet()) }
-    LaunchedEffect(refresh) {
-        while (true) {
-            withContext(Dispatchers.IO) {
-                // A row's only the server's word: this seals keys only to someone you named, whose
-                // safety words you compared, on the keys you compared them for.
-                runCatching { client.refreshEmergency() }
-                runCatching { client.api.emergencyList() to client.trustEntries().filterValues { it.verified }.keys }
-            }.onSuccess { (list, ok) ->
-                rows = list
-                verified = ok
-                error = null
-            }.onFailure { error = errorText(it) }
-            delay(5000)
-        }
-    }
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { runCatching { client.api.people() } }.onSuccess { list -> people = list.filter { it.hasVault } }
-    }
-    fun act(block: () -> Unit) {
-        scope.launch {
-            error = null
-            val r = withContext(Dispatchers.IO) { runCatching { block() } }
-            r.onFailure { error = errorText(it) }
-            if (r.isSuccess) refresh++
-        }
-    }
-    val me = client.userId
-    val granted = rows.filter { it.grantorId == me }
-    val received = rows.filter { it.granteeId == me }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Header("Emergency access", onBack)
-        Text("Name someone who can ask for your vault if you can't reach it. When they ask, you get a push and an email, and you can refuse.", style = MaterialTheme.typography.bodySmall)
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer), modifier = Modifier.fillMaxWidth().testTag("emergency-warning")) {
-            Text(EmergencyText.WARNING, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
-        }
-        error?.let { ErrorCard(it) }
-        if (rows.isEmpty()) Text("Nothing set up.", Modifier.testTag("emergency-empty"))
-        for (r in granted) {
-            Card(Modifier.fillMaxWidth().testTag("emergency-${r.grantee}")) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${r.grantee} can ask for your vault", fontWeight = FontWeight.SemiBold)
-                    Text("A ${r.waitDays} day wait.", style = MaterialTheme.typography.bodySmall)
-                    val needsWords = EmergencyText.needsWords(r, r.granteeId in verified)
-                    Text(if (needsWords) EmergencyText.COMPARE else EmergencyText.state(r, true), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("emergency-state"))
-                    if (needsWords) OutlinedButton(onClick = { comparing = CompareWords(r.granteeId, r.grantee, null) }, Modifier.testTag("emergency-compare")) { Text("Compare safety words") }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (r.state == "requested") Button(onClick = { act { client.api.emergencyAct(r.id, "refuse") } }, Modifier.testTag("emergency-refuse")) { Text("Refuse") }
-                        OutlinedButton(onClick = { act { client.emergencyEnd(r) } }, Modifier.testTag("emergency-end")) { Text(if (r.state == "opened" || r.state == "ended") "End and change the keys" else "End") }
-                    }
-                }
-            }
-        }
-        for (r in received) {
-            Card(Modifier.fillMaxWidth().testTag("emergency-${r.grantor}")) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${r.grantor} trusts you", fontWeight = FontWeight.SemiBold)
-                    Text("A ${r.waitDays} day wait.", style = MaterialTheme.typography.bodySmall)
-                    Text(EmergencyText.state(r, false), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("emergency-state"))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (r.state == "invited") Button(onClick = { act { client.api.emergencyAct(r.id, "accept") } }, Modifier.testTag("emergency-accept")) { Text("Accept") }
-                        if (EmergencyText.canAsk(r)) OutlinedButton(onClick = { asking = r }, Modifier.testTag("emergency-ask")) { Text("Ask for access") }
-                        if (EmergencyText.due(r)) Button(onClick = { act { client.emergencyOpen(r.id) } }, Modifier.testTag("emergency-open")) { Text("Open their vault") }
-                        OutlinedButton(onClick = { act { client.emergencyEnd(r) } }, Modifier.testTag("emergency-stop")) { Text("Stop being their contact") }
-                    }
-                }
-            }
-        }
-        HorizontalDivider()
-        Text("Add a trusted contact", fontWeight = FontWeight.SemiBold)
-        val available = people.filter { p -> granted.none { it.granteeId == p.id } }
-        Column {
-            TextButton(onClick = { pick = true }, Modifier.testTag("emergency-person")) { Text(who?.username ?: "Choose someone") }
-            DropdownMenu(pick, { pick = false }, Modifier.exposeTags()) {
-                available.forEach { p ->
-                    DropdownMenuItem({ Text(p.username) }, {
-                        who = p
-                        pick = false
-                    }, Modifier.testTag("emergency-person-${p.username}"))
-                }
-            }
-        }
-        OutlinedTextField(days, { v -> days = v.filter { it.isDigit() }.take(3) }, label = { Text("Wait, in days (1 to 90)") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("emergency-days"))
-        val wait = EmergencyText.validWait(days)
-        Button(onClick = {
-            val p = who ?: return@Button
-            val d = wait ?: return@Button
-            error = null
-            comparing = CompareWords(p.id, p.username, d)
-        }, enabled = who != null && wait != null, modifier = Modifier.testTag("emergency-add")) { Text("Add") }
-    }
-    comparing?.let { c ->
-        EmergencyWordsDialog(client, c, { comparing = null }) { shown ->
-            comparing = null
-            if (c.inviteDays != null) who = null
-            act {
-                client.markVerified(c.userId, shown)
-                c.inviteDays?.let { client.emergencyInvite(c.userId, it) }
-            }
-        }
-    }
-    asking?.let { r ->
-        AlertDialog(
-            onDismissRequest = { asking = null },
-            modifier = Modifier.exposeTags(),
-            title = { Text("Ask for ${r.grantor}'s vault?") },
-            text = { Text("They'll be told straight away.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    asking = null
-                    act { client.api.emergencyAct(r.id, "request") }
-                }, Modifier.testTag("emergency-ask-confirm")) { Text("Ask") }
-            },
-            dismissButton = { TextButton(onClick = { asking = null }) { Text("Not now") } },
-        )
-    }
-}

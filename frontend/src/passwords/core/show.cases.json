@@ -1,0 +1,698 @@
+{
+ "names": [
+  {
+   "name": "Netflix",
+   "hue": 0,
+   "letter": "N"
+  },
+  {
+   "name": "netflix",
+   "hue": 0,
+   "letter": "n"
+  },
+  {
+   "name": "Origin Energy",
+   "hue": 4,
+   "letter": "O"
+  },
+  {
+   "name": "Café Zoë",
+   "hue": 2,
+   "letter": "C"
+  },
+  {
+   "name": "🔑 Keys",
+   "hue": 3,
+   "letter": "🔑"
+  },
+  {
+   "name": "",
+   "hue": 5,
+   "letter": "?"
+  },
+  {
+   "name": "  spaced",
+   "hue": 3,
+   "letter": "s"
+  }
+ ],
+ "entries": [
+  {
+   "body": {
+    "kind": "login",
+    "title": "Origin Energy",
+    "username": "mara@example.com",
+    "password": "kX9!vQ2",
+    "totp": {
+     "secret": "JBSWY3DPEHPK3PXP"
+    },
+    "urls": [
+     {
+      "url": "https://www.originenergy.example/login"
+     }
+    ],
+    "notes": "n"
+   },
+   "lines": [
+    [
+     "username",
+     "Username",
+     "mara@example.com",
+     ""
+    ],
+    [
+     "password",
+     "Password",
+     "kX9!vQ2",
+     "secret"
+    ],
+    [
+     "code",
+     "One-time code",
+     "",
+     "secret"
+    ]
+   ],
+   "fillOnly": [
+    "username"
+   ],
+   "main": "password",
+   "next": "code",
+   "second": "mara@example.com"
+  },
+  {
+   "body": {
+    "kind": "login",
+    "title": "Only a name",
+    "username": "mara"
+   },
+   "lines": [
+    [
+     "username",
+     "Username",
+     "mara",
+     ""
+    ]
+   ],
+   "fillOnly": [
+    "username"
+   ],
+   "main": "username",
+   "next": null,
+   "second": "mara"
+  },
+  {
+   "body": {
+    "kind": "login",
+    "title": "Address only",
+    "urls": [
+     {
+      "url": "https://shop.example"
+     }
+    ]
+   },
+   "lines": [],
+   "fillOnly": [],
+   "main": null,
+   "next": null,
+   "second": "shop.example"
+  },
+  {
+   "body": {
+    "kind": "card",
+    "title": "Everyday",
+    "cardholder": "Mara Bell",
+    "cardNumber": "4111 1111 1111 1111",
+    "cardBrand": "Visa",
+    "cardExpMonth": "7",
+    "cardExpYear": "2091",
+    "cardCvv": "123"
+   },
+   "lines": [
+    [
+     "cardNumber",
+     "Number",
+     "4111 1111 1111 1111",
+     "secret"
+    ],
+    [
+     "expires",
+     "Expires",
+     "07/91",
+     ""
+    ],
+    [
+     "cardCvv",
+     "Security code",
+     "123",
+     "secret"
+    ],
+    [
+     "cardholder",
+     "Name on card",
+     "Mara Bell",
+     ""
+    ],
+    [
+     "cardBrand",
+     "Brand",
+     "Visa",
+     ""
+    ]
+   ],
+   "fillOnly": [
+    "expires",
+    "cardholder",
+    "cardBrand"
+   ],
+   "main": "cardNumber",
+   "next": "cardCvv",
+   "second": "Ends in 1111"
+  },
+  {
+   "body": {
+    "kind": "document",
+    "title": "Passport",
+    "documentType": "Passport",
+    "documentNumber": "PA0000000",
+    "expiresOn": "2091-03-05"
+   },
+   "lines": [
+    [
+     "documentNumber",
+     "Number",
+     "PA0000000",
+     "secret"
+    ],
+    [
+     "expires",
+     "Runs out",
+     "2091-03-05",
+     ""
+    ],
+    [
+     "documentType",
+     "Type",
+     "Passport",
+     ""
+    ]
+   ],
+   "fillOnly": [
+    "expires",
+    "documentType"
+   ],
+   "main": "documentNumber",
+   "next": null,
+   "second": "Until"
+  },
+  {
+   "body": {
+    "kind": "identity",
+    "title": "Me",
+    "firstName": "Mara",
+    "lastName": "Bell",
+    "email": "mara@example.com",
+    "phone": "0400 000 000",
+    "address1": "1 Example St",
+    "city": "Sydney",
+    "state": "NSW",
+    "postcode": "2000",
+    "country": "Australia"
+   },
+   "lines": [
+    [
+     "name",
+     "Name",
+     "Mara Bell",
+     ""
+    ],
+    [
+     "email",
+     "Email",
+     "mara@example.com",
+     ""
+    ],
+    [
+     "phone",
+     "Phone",
+     "0400 000 000",
+     ""
+    ],
+    [
+     "address",
+     "Address",
+     "1 Example St\nSydney NSW 2000\nAustralia",
+     ""
+    ]
+   ],
+   "fillOnly": [
+    "name",
+    "email",
+    "phone",
+    "address"
+   ],
+   "main": "name",
+   "next": null,
+   "second": "mara@example.com"
+  },
+  {
+   "body": {
+    "kind": "wifi",
+    "title": "Home",
+    "ssid": "Bellnet",
+    "wifiPassword": "long-wifi-words"
+   },
+   "lines": [
+    [
+     "ssid",
+     "Network",
+     "Bellnet",
+     ""
+    ],
+    [
+     "wifiPassword",
+     "Password",
+     "long-wifi-words",
+     "secret"
+    ]
+   ],
+   "fillOnly": [
+    "ssid"
+   ],
+   "main": "wifiPassword",
+   "next": null,
+   "second": "Bellnet"
+  },
+  {
+   "body": {
+    "kind": "bank",
+    "title": "Joint",
+    "bankName": "Example Bank",
+    "accountName": "Bell",
+    "accountNumber": "12345678",
+    "routingNumber": "062-000"
+   },
+   "lines": [
+    [
+     "bankName",
+     "Bank",
+     "Example Bank",
+     ""
+    ],
+    [
+     "accountName",
+     "Account name",
+     "Bell",
+     ""
+    ],
+    [
+     "accountNumber",
+     "Account number",
+     "12345678",
+     "secret"
+    ],
+    [
+     "routingNumber",
+     "BSB or routing number",
+     "062-000",
+     ""
+    ]
+   ],
+   "fillOnly": [
+    "bankName",
+    "accountName",
+    "routingNumber"
+   ],
+   "main": "accountNumber",
+   "next": "routingNumber",
+   "second": "Example Bank"
+  },
+  {
+   "body": {
+    "kind": "apikey",
+    "title": "Weather",
+    "apiKey": "ak_1",
+    "apiSecret": "s_1"
+   },
+   "lines": [
+    [
+     "apiKey",
+     "Key",
+     "ak_1",
+     "secret"
+    ],
+    [
+     "apiSecret",
+     "Secret",
+     "s_1",
+     "secret"
+    ]
+   ],
+   "fillOnly": [],
+   "main": "apiKey",
+   "next": "apiSecret",
+   "second": "Kind"
+  },
+  {
+   "body": {
+    "kind": "ssh",
+    "title": "NAS",
+    "sshPublic": "ssh-ed25519 AAAA",
+    "sshPrivate": "PRIVATE",
+    "sshFingerprint": "SHA256:x"
+   },
+   "lines": [
+    [
+     "sshPublic",
+     "Public key",
+     "ssh-ed25519 AAAA",
+     ""
+    ],
+    [
+     "sshPrivate",
+     "Private key",
+     "PRIVATE",
+     "secret"
+    ],
+    [
+     "sshFingerprint",
+     "Fingerprint",
+     "SHA256:x",
+     ""
+    ]
+   ],
+   "fillOnly": [
+    "sshPublic",
+    "sshFingerprint"
+   ],
+   "main": "sshPrivate",
+   "next": null,
+   "second": "Kind"
+  },
+  {
+   "body": {
+    "kind": "note",
+    "title": "Alarm",
+    "notes": "Under the stairs"
+   },
+   "lines": [
+    [
+     "notes",
+     "Note",
+     "Under the stairs",
+     ""
+    ]
+   ],
+   "fillOnly": [
+    "notes"
+   ],
+   "main": "notes",
+   "next": null,
+   "second": "Kind"
+  },
+  {
+   "body": {
+    "kind": "totp",
+    "title": "Tax",
+    "username": "mara",
+    "totp": {
+     "secret": "JBSWY3DPEHPK3PXP"
+    }
+   },
+   "lines": [
+    [
+     "username",
+     "Username",
+     "mara",
+     ""
+    ],
+    [
+     "code",
+     "One-time code",
+     "",
+     "secret"
+    ]
+   ],
+   "fillOnly": [
+    "username"
+   ],
+   "main": "code",
+   "next": null,
+   "second": "mara"
+  },
+  {
+   "body": {
+    "kind": "login",
+    "title": "With extras",
+    "password": "x",
+    "fields": [
+     {
+      "name": "PIN",
+      "value": "0000",
+      "type": "hidden"
+     },
+     {
+      "name": "Branch",
+      "value": "City",
+      "type": "text"
+     },
+     {
+      "name": "Paper",
+      "value": "true",
+      "type": "boolean"
+     },
+     {
+      "name": "",
+      "value": "",
+      "type": "text"
+     }
+    ]
+   },
+   "lines": [
+    [
+     "password",
+     "Password",
+     "x",
+     "secret"
+    ],
+    [
+     "field0",
+     "PIN",
+     "0000",
+     "secret"
+    ],
+    [
+     "field1",
+     "Branch",
+     "City",
+     ""
+    ],
+    [
+     "field2",
+     "Paper",
+     "Yes",
+     ""
+    ]
+   ],
+   "fillOnly": [
+    "field1",
+    "field2"
+   ],
+   "main": "password",
+   "next": null,
+   "second": "Kind"
+  }
+ ],
+ "typed": [
+  {
+   "text": "Netflix",
+   "title": "Netflix",
+   "url": "https://netflix.com",
+   "suggests": [
+    "netflix.com"
+   ]
+  },
+  {
+   "text": "net",
+   "title": "net",
+   "url": null,
+   "suggests": [
+    "netflix.com"
+   ]
+  },
+  {
+   "text": "disney",
+   "title": "disney",
+   "url": null,
+   "suggests": [
+    "disneyplus.com"
+   ]
+  },
+  {
+   "text": "www.shop.example",
+   "title": "Shop",
+   "url": "https://www.shop.example",
+   "suggests": []
+  },
+  {
+   "text": "https://shop.example/login",
+   "title": "Shop",
+   "url": "https://shop.example/login",
+   "suggests": []
+  },
+  {
+   "text": "shop.example:8443",
+   "title": "Shop",
+   "url": "https://shop.example:8443",
+   "suggests": []
+  },
+  {
+   "text": "192.168.1.20:8123",
+   "title": "192.168.1.20:8123",
+   "url": "http://192.168.1.20:8123",
+   "suggests": []
+  },
+  {
+   "text": "nas.local",
+   "title": "Nas",
+   "url": "http://nas.local",
+   "suggests": []
+  },
+  {
+   "text": "localhost:3000",
+   "title": "localhost:3000",
+   "url": "http://localhost:3000",
+   "suggests": []
+  },
+  {
+   "text": "3.14",
+   "title": "3.14",
+   "url": null,
+   "suggests": []
+  },
+  {
+   "text": "Mum's bank",
+   "title": "Mum's bank",
+   "url": null,
+   "suggests": []
+  },
+  {
+   "text": "  ",
+   "title": "",
+   "url": null,
+   "suggests": []
+  },
+  {
+   "text": "x",
+   "title": "X",
+   "url": "https://x.com",
+   "suggests": [
+    "x.com",
+    "xbox.com",
+    "xero.com"
+   ]
+  }
+ ],
+ "usual": [
+  {
+   "names": [
+    "a@example.com"
+   ],
+   "is": ""
+  },
+  {
+   "names": [
+    "a@example.com",
+    "a@example.com",
+    "mara"
+   ],
+   "is": "a@example.com"
+  },
+  {
+   "names": [
+    "mara",
+    "mara"
+   ],
+   "is": "mara"
+  },
+  {
+   "names": [],
+   "is": ""
+  }
+ ],
+ "find": [
+  {
+   "titles": [
+    "Our Netflix",
+    "Netflix",
+    "Internet",
+    "Net bank",
+    "Bank"
+   ],
+   "query": "net",
+   "best": [
+    "Netflix",
+    "Net bank",
+    "Our Netflix",
+    "Internet",
+    "Bank"
+   ]
+  },
+  {
+   "titles": [
+    "B",
+    "A"
+   ],
+   "query": "",
+   "best": [
+    "B",
+    "A"
+   ]
+  }
+ ],
+ "fours": [
+  {
+   "n": "4111111111111111",
+   "is": "4111 1111 1111 1111"
+  },
+  {
+   "n": "378282246310005",
+   "is": "3782 8224 6310 005"
+  },
+  {
+   "n": "1234",
+   "is": "1234"
+  },
+  {
+   "n": "AB12 3456 7890 1234",
+   "is": "AB12 3456 7890 1234"
+  }
+ ],
+ "lists": [
+  {
+   "names": [],
+   "is": ""
+  },
+  {
+   "names": [
+    "Sam"
+   ],
+   "is": "Sam"
+  },
+  {
+   "names": [
+    "Sam",
+    "Nia"
+   ],
+   "is": "Sam and Nia"
+  },
+  {
+   "names": [
+    "Sam",
+    "Nia",
+    "Joy"
+   ],
+   "is": "Sam, Nia and Joy"
+  }
+ ]
+}

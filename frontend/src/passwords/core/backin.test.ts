@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { backinWords, finishInput, makeKit, openAnswer, openShare, shareInput, waitOf, wrapOf } from "./backin";
 import { fromHex, hex, utf8 } from "./bytes";
 import { aad, open, unpad } from "./format";
-import { decodeKeyset, encodeKeyset, publicKeysOf } from "./keys";
+import { decodeKeyset, deriveJoin, encodeKeyset, openJoin, publicKeysOf } from "./keys";
 import { aesKey, ed25519Verify, hkdf, type KdfParams } from "./primitives";
 import V from "./vectors.json";
 
@@ -81,4 +81,13 @@ describe("the wait, by this device's own clock", () => {
     expect(waitOf(row(0, 3 * DAY), null, t + 3 * DAY)).toMatchObject({ over: true, heardLate: true });
     expect(waitOf(row(0, 3 * DAY), heard, t + 3 * DAY)).toMatchObject({ over: true, heardLate: false });
   });
+});
+
+it("the vault password alone: vector", async () => {
+  const j = V.join;
+  const { check, lock } = await deriveJoin(j.password, h(j.salt_hex), j.kdf as KdfParams);
+  expect(hex(check)).toBe(j.check_hex);
+  expect(hex(await openJoin(lock, j.account_id, h(j.box_hex)))).toBe(j.secret_key_hex);
+  // Another account's box doesn't open.
+  await expect(openJoin(lock, b.request_id, h(j.box_hex))).rejects.toThrow();
 });

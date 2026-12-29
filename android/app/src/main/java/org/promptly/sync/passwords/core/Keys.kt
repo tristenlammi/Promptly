@@ -113,6 +113,26 @@ fun deriveRoot(password: String, secretKey: ByteArray, salt: ByteArray, params: 
     return keys
 }
 
+// ---- A new device with only the vault password (CRYPTO_SPEC.md, section 8) ----
+
+/** `check` goes to the server, which hands the copy over for it; `lock` opens the copy, and
+ *  stays on the device. Made with a salt of their own, so neither says anything of the root keys. */
+class JoinKeys(val check: ByteArray, val lock: ByteArray)
+
+fun deriveJoin(password: String, salt: ByteArray, params: KdfParams): JoinKeys {
+    checkKdf(params)
+    require(salt.size == 16) { "KDF salt must be 16 bytes" }
+    val stretched = Primitives.argon2(normalizePassword(password), salt, params)
+    val keys = JoinKeys(Primitives.hkdf(stretched, EMPTY, "promptly-pw/v1/join-check"), Primitives.hkdf(stretched, EMPTY, "promptly-pw/v1/join-lock"))
+    stretched.fill(0)
+    return keys
+}
+
+fun sealJoin(lock: ByteArray, accountId: String, secretKey: ByteArray): ByteArray = seal(lock, secretKey, aad(accountId, "", "join_secret"))
+
+fun openJoin(lock: ByteArray, accountId: String, box: ByteArray): ByteArray =
+    open(lock, box, aad(accountId, "", "join_secret")).also { require(it.size == 16) { "bad Secret Key" } }
+
 class Keyset(val x25519: ByteArray, val ed25519: ByteArray) {
     val x25519Pub: ByteArray get() = Primitives.x25519Public(x25519)
     val ed25519Pub: ByteArray get() = Primitives.ed25519Public(ed25519)

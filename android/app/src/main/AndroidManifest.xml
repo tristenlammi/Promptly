@@ -354,6 +354,8 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Clears a copied password when the phone has put Promptly to sleep. -->
+        <receiver android:name=".passwords.ClipAlarm" android:exported="false" />
         <service
             android:name=".passwords.autofill.PromptlyAutofillService"
             android:exported="true"

@@ -3,6 +3,11 @@
 // one at a time, so a large file doesn't have to fit in memory.
 package org.promptly.sync.passwords.core
 
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
 object Attachments {
     const val CHUNK = 1024 * 1024
 
@@ -85,25 +90,47 @@ object Attachments {
     /** A chunk's bound to the item it was uploaded on, so a file only moves to another item by being
      *  sealed again under it: a new id and key, one chunk at a time, and the old copy left alone. */
     fun rehome(api: VaultApi, vaultId: String, fromItem: String, toItem: String, ref: AttachmentRef, onProgress: (Int, Int) -> Unit = { _, _ -> }): AttachmentRef {
+        val (sealedVault, sealedItem) = ref.sealedIn ?: (vaultId to fromItem)
         val key = fromB64u(ref.key)
         val id = randomUuid()
         val raw = randomBytes(32)
         api.attachmentStart(vaultId, id, toItem, ref.chunks)
         for (i in 0 until ref.chunks) {
-            val part = openChunk(key, vaultId, fromItem, ref.id, i, ref.chunks, api.attachmentGet(vaultId, ref.id, i))
+            val part = openChunk(key, sealedVault, sealedItem, ref.id, i, ref.chunks, api.attachmentGet(vaultId, ref.id, i))
             api.attachmentPut(vaultId, id, i, sealChunk(raw, vaultId, toItem, id, i, ref.chunks, part))
             onProgress(i + 1, ref.chunks)
         }
         api.attachmentFinish(vaultId, id)
-        return ref.copy(id = id, key = b64u(raw))
+        return ref.copy(id = id, key = b64u(raw), sealedIn = null)
+    }
+
+    /** The same item under another vault and id: its files stay as they were encrypted, so each notes
+     *  where that was. Also for what's kept inside it from a conflict. As `carryAttachments` on the web. */
+    fun carry(body: ItemBody, fromVault: String, fromItem: String): ItemBody {
+        fun mark(e: JsonElement?): JsonElement? = (e as? JsonArray)?.let { list ->
+            JsonArray(list.map { a ->
+                if (a !is JsonObject || a["sealedIn"] is JsonObject) a
+                else JsonObject(a + ("sealedIn" to JsonObject(mapOf("vault" to JsonPrimitive(fromVault), "item" to JsonPrimitive(fromItem)))))
+            })
+        }
+        var out = body
+        if (body["attachments"] is JsonArray) out = out.with("attachments" to mark(body["attachments"]))
+        val kept = body["conflicts"] as? JsonArray
+        if (kept != null) out = out.with("conflicts" to JsonArray(kept.map { c ->
+            val inside = (c as? JsonObject)?.get("body") as? JsonObject
+            val files = mark(inside?.get("attachments"))
+            if (inside == null || files == null) c else JsonObject(c + ("body" to JsonObject(inside + ("attachments" to files))))
+        }))
+        return out
     }
 
     /** Hands each decrypted part to `write`, in order. Refuses a damaged or short file. */
     fun download(api: VaultApi, vaultId: String, itemId: String, ref: AttachmentRef, write: (ByteArray) -> Unit, onProgress: (Int, Int) -> Unit = { _, _ -> }) {
         val key = fromB64u(ref.key)
+        val (sealedVault, sealedItem) = ref.sealedIn ?: (vaultId to itemId)
         var at = 0L
         for (i in 0 until ref.chunks) {
-            val part = openChunk(key, vaultId, itemId, ref.id, i, ref.chunks, api.attachmentGet(vaultId, ref.id, i))
+            val part = openChunk(key, sealedVault, sealedItem, ref.id, i, ref.chunks, api.attachmentGet(vaultId, ref.id, i))
             if (at + part.size > ref.size) throw IllegalArgumentException("That attachment is damaged")
             write(part)
             at += part.size

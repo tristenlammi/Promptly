@@ -5,7 +5,6 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.widget.Toast
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,18 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -40,7 +30,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -67,22 +56,6 @@ import org.promptly.sync.passwords.core.PasskeyPin
 import org.promptly.sync.passwords.core.PinCheck
 import org.promptly.sync.passwords.core.ProofKind
 import org.promptly.sync.passwords.core.WrongPasswordError
-
-private val Terracotta = Color(0xFFC8613F)
-
-/** Same colours as the rest of the Promptly app. Test tags reach UI Automator as ids. */
-@OptIn(ExperimentalComposeUiApi::class)
-@Composable
-fun PwTheme(content: @Composable () -> Unit) {
-    val scheme = if (isSystemInDarkTheme()) {
-        darkColorScheme(primary = Color(0xFFE38B6D), secondary = Color(0xFFE38B6D))
-    } else {
-        lightColorScheme(primary = Terracotta, secondary = Terracotta)
-    }
-    MaterialTheme(colorScheme = scheme) {
-        Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background, content = content)
-    }
-}
 
 /** Dialogs and menus are their own windows, so what PwTheme switches on doesn't reach them. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -327,24 +300,6 @@ fun VisibleSecretField(value: String, onChange: (String) -> Unit, label: String,
             minLines = minLines,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
             modifier = modifier.testTag(tag),
-        )
-    }
-}
-
-@Composable
-fun ErrorCard(text: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth()) {
-        Text(text, Modifier.padding(12.dp).testTag("error"), color = MaterialTheme.colorScheme.onErrorContainer)
-    }
-}
-
-@Composable
-fun PreviewNote() {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer), modifier = Modifier.fillMaxWidth().testTag("preview-note")) {
-        Text(
-            "Preview. Passwords hasn't finished its real-phone checks or an outside security review, so don't rely on it for important passwords yet.",
-            Modifier.padding(12.dp),
-            style = MaterialTheme.typography.bodySmall,
         )
     }
 }

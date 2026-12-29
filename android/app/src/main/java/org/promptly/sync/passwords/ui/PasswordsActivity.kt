@@ -18,13 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -220,7 +215,6 @@ private fun ConnectScreen(onDone: () -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Passwords", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
         Text("Your own end-to-end encrypted password manager, on your Promptly server.", style = MaterialTheme.typography.bodyMedium)
-        PreviewNote()
         OutlinedTextField(server, { server = it }, label = { Text("Your Promptly server") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("server"))
         error?.let { ErrorCard(it) }
         code?.let {
@@ -268,7 +262,6 @@ private fun JoinScreen(activity: FragmentActivity, onDone: () -> Unit) {
         when (mode) {
             JoinMode.CHOOSE -> {
                 Text("Set up this phone", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                PreviewNote()
                 error?.let { ErrorCard(it) }
                 when (exists) {
                     null -> if (error == null) CircularProgressIndicator()

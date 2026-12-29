@@ -23,25 +23,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -99,7 +88,6 @@ private sealed class Screen {
     data object Shared : Screen()
     data object Transfer : Screen()
     data object Sends : Screen()
-    data object Emergency : Screen()
     data object ExportNow : Screen()
     data object Activity : Screen()
     data object Change : Screen()
@@ -211,7 +199,6 @@ fun MainScreen(activity: PasswordsActivity) {
                 Screen.Shared -> SharedVaultsScreen(client) { screen = Screen.Home }
                 Screen.Transfer -> TransferScreen(client) { screen = Screen.Home }
                 Screen.Sends -> SendsScreen(client) { screen = Screen.Home }
-                Screen.Emergency -> EmergencyScreen(client) { screen = Screen.Home }
                 Screen.ExportNow -> ExportNowScreen(client) { screen = Screen.Home }
                 Screen.Activity -> ActivityScreen(client) { screen = Screen.Home }
             }
@@ -241,7 +228,6 @@ private fun MoreScreen(client: VaultClient, go: (Screen) -> Unit, lock: () -> Un
         OutlinedButton(onClick = { go(Screen.Security) }, Modifier.fillMaxWidth().testTag("open-security")) { Text("Security check") }
         OutlinedButton(onClick = { go(Screen.Shared) }, Modifier.fillMaxWidth().testTag("open-shared")) { Text(if (invites > 0) "Shared vaults ($invites waiting)" else "Shared vaults") }
         OutlinedButton(onClick = { go(Screen.Sends) }, Modifier.fillMaxWidth().testTag("open-sends")) { Text("Secure Send") }
-        OutlinedButton(onClick = { go(Screen.Emergency) }, Modifier.fillMaxWidth().testTag("open-emergency")) { Text("Emergency access") }
         OutlinedButton(onClick = { go(Screen.Transfer) }, Modifier.fillMaxWidth().testTag("open-transfer")) { Text("Import and export") }
         OutlinedButton(onClick = { go(Screen.Trash) }, Modifier.fillMaxWidth().testTag("open-trash")) { Text("Trash") }
         OutlinedButton(onClick = { go(Screen.Devices) }, Modifier.fillMaxWidth().testTag("open-devices")) { Text("Devices") }
@@ -526,7 +512,7 @@ private fun DevicesScreen(client: VaultClient, onBack: () -> Unit) {
         }, Modifier.fillMaxWidth().testTag("devices-scan")) { Text("Scan a new device's QR") }
         for (r in requests.filter { it.status == "pending" || it.status == "answered" }) {
             val approval = approvals[r.id]
-            Card(Modifier.fillMaxWidth().testTag("request-${r.code}"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+            Card(Modifier.fillMaxWidth().testTag("request-${r.code}")) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("${r.name} wants your vault", fontWeight = FontWeight.SemiBold)
                     Text("Its code: ${r.code}", fontFamily = FontFamily.Monospace)
@@ -768,7 +754,7 @@ private fun KdfAndKeyPanel(client: VaultClient) {
     Text("Key stretching: ${kdf?.let { "${it.m / 1024} MiB, ${it.t} passes" } ?: "unknown"}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("kdf-now"))
     if (below) ErrorCard("Your server now asks for stronger settings than this vault uses.")
     fresh?.let { key ->
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+        Card(tone = Tone.Warn) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Your new Secret Key", fontWeight = FontWeight.SemiBold)
                 Text("Your old recovery kit no longer works, and your other devices have to join again. Write this down, away from this phone.")

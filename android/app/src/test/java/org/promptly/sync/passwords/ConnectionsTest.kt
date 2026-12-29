@@ -386,14 +386,14 @@ Call 555","from_domain":"Mail.Instagram.com","subject":"${"x".repeat(500)}","at"
         ]""".replace("\n            ", "")).api.activity()
         assertEquals(2, rows.size)
         assertEquals("unlocked", rows[0].event)
-        assertEquals("Unlocked", ActivityLog.text("unlocked"))
+        assertEquals("Opened", ActivityLog.text("unlocked"))
         assertEquals("A name the client doesn't know shows as flat text", "new_thing gnp", ActivityLog.text(rows[1].event))
         assertTrue(Canned("{\"detail\":\"nope\"}").api.activity().isEmpty())
         assertTrue(Canned("not json at all").api.activity().isEmpty())
     }
 
     @Test fun everyEventTheServerWritesHasWords() {
-        val written = Regex("service\\.activity\\([^,]+,[^,]+, *\"([a-z_]+)\"").findAll(java.io.File(Fixtures.frontend.parentFile, "backend/app/passwords/router.py").readText()).map { it.groupValues[1] }.toSet()
+        val written = Regex("service\\.activity\\([^,]+,[^,]+, *\"([a-z_]+)\"").findAll(java.io.File(Fixtures.frontend.parentFile, "backend/app/passwords").listFiles()!!.filter { it.extension == "py" }.joinToString("\n") { it.readText() }).map { it.groupValues[1] }.toSet()
         assertTrue("Found ${written.size}", written.size >= 15)
         for (e in written) assertFalse("No words for $e", ActivityLog.text(e) == e)
     }

@@ -64,6 +64,11 @@ class TrustBook(
  *  password or the Secret Key was changed on another device since. */
 class WrongPasswordError(val changedElsewhere: Boolean = false) : Exception("That vault password or Secret Key isn't right")
 
+class WeakPasswordError(message: String) : Exception(message)
+
+/** The password alone didn't let this phone in. `left`: tries before it locks. */
+class JoinRefusedError(message: String, val locked: Boolean = false, val left: Int? = null) : Exception(message)
+
 class KeyChangedError(val userId: String, val username: String) : Exception("$username's keys have changed since you last shared with them")
 
 /** A new device token for someone other than this vault's owner. Nothing's been changed. */
@@ -78,12 +83,18 @@ private const val OWN_META = "own_vaults"
 private const val STATE_META = "trust_state"
 private const val LAST_SYNC_META = "last_sync"
 private const val RECOVERY_META = "recovery_checked"
+/** When this phone first heard of each request to let somebody back in. */
+private const val BACKIN_SEEN = "backin_seen"
+/** What this phone asked with, kept by the keeper: the vault is shut then. */
+private const val BACKIN_MINE = "backin_mine"
+/** The mark in a vault made for sharing single logins, for the others in it. */
+private const val DIRECT_PREFS = "direct"
 
 class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKeeper, val platform: String = "android") {
     private class Unlocked(
         val keyset: Keyset,
         @Volatile var authKey: ByteArray,
-        val unlockKey: ByteArray,
+        @Volatile var unlockKey: ByteArray,
         val userId: String,
         val accountId: String,
     ) {
@@ -128,11 +139,27 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
 
     private fun need(): Unlocked = state ?: throw IllegalStateException("The vault is locked")
 
+    /** Is this password hard enough to guess that a copy of the Secret Key may lie on the server? */
+    @Volatile
+    var strongEnough: (String) -> Boolean = { StrengthCheck.goodEnough(it) }
+
+    /** Every new vault password goes through here, whichever screen it came from (D188). Someone who
+     *  chose a weaker one before keeps it; the check-up tells them. */
+    private fun mustBeGood(password: String) {
+        if (password.codePointCount(0, password.length) < StrengthCheck.MIN_PASSWORD) throw WeakPasswordError("Use at least ${StrengthCheck.MIN_PASSWORD} characters.")
+        if (!strongEnough(password)) throw WeakPasswordError("That's too easy to guess. Three or four unrelated words work well.")
+    }
+
+    /** An item goes on under another id. For whatever counts or remembers by id. */
+    @Volatile
+    var onMoved: ((oldId: String, newId: String) -> Unit)? = null
+
     // ---- Setup and unlock ----
 
     /** Create the account. Returns the Secret Key's raw bytes for the recovery kit. */
     @Synchronized
     fun setup(password: String, wanted: KdfParams = KdfParams.FLOOR): ByteArray {
+        mustBeGood(password)
         val pre = api.prelogin()
         minKdf = pre.minKdf
         val kdf = strongerKdf(wanted, null)
@@ -209,6 +236,26 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
      *  offline, the local copy opens with no server at all. */
     @Synchronized
     fun unlock(password: String, secretKeyOverride: ByteArray? = null, keepSecret: Boolean = false): UnlockResult {
+        if (secretKeyOverride != null) return unlockWith(password, secretKeyOverride, keepSecret)
+        return try {
+            unlockWith(password, null, keepSecret)
+        } catch (e: WrongPasswordError) {
+            // The vault got a new Secret Key on another device, so this phone's no longer opens it with
+            // any password. Then it comes in as a new device does (D191).
+            if (!keysMoved()) throw e
+            joinWithPassword(password, keepSecret)
+        }
+    }
+
+    /** Whether the vault has been wrapped afresh since this phone last opened it, and it could still
+     *  come in with the password alone. */
+    private fun keysMoved(): Boolean {
+        val cached = store.getAccount() ?: return false
+        val pre = runCatching { api.prelogin() }.getOrNull() ?: return false
+        return pre.join != null && !pre.join.locked && pre.salt != null && pre.salt != cached.salt
+    }
+
+    private fun unlockWith(password: String, secretKeyOverride: ByteArray?, keepSecret: Boolean): UnlockResult {
         val secretKey = secretKeyOverride ?: keeper.load() ?: throw IllegalStateException("This device doesn't have your Secret Key yet")
         var cached = store.getAccount()
         var kdf = cached?.kdf
@@ -281,6 +328,92 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
         PasskeyPin.clearTries(store)
         if (!offline) sync()
         return UnlockResult(offline, if (keepSecret) concat(raw.unlock, raw.auth) else null)
+    }
+
+    // ---- A new device with only the vault password (CRYPTO_SPEC.md section 8) ----
+
+    /** Whether this phone can come in with the password alone, and whether that's locked. */
+    fun joinOffer(): JoinOffer? = api.prelogin().join
+
+    /** This phone has no Secret Key: the server hands over its locked copy for the right password, and
+     *  it opens here. From there it's an unlock like any other, which checks the key against the
+     *  keyset before anything made with it is sent. */
+    @Synchronized
+    fun joinWithPassword(password: String, keepSecret: Boolean = false): UnlockResult {
+        val pre = api.prelogin()
+        val offer = pre.join
+        if (offer == null || pre.accountId == null) throw JoinRefusedError("This vault needs another device or the recovery kit.")
+        // `deriveJoin` refuses a server that asks for less than the floor: it would want something easier to guess from.
+        val keys = deriveJoin(password, fromB64u(offer.salt), offer.kdf)
+        val box = try {
+            api.joinOpen(b64u(keys.check))
+        } catch (e: ApiError) {
+            if (e.status == 423) throw JoinRefusedError("Too many wrong passwords, so adding devices is locked.", true, 0)
+            if (e.status == 401 && e.code == "wrong_password") throw JoinRefusedError("That vault password isn't right.", false, e.left)
+            throw e
+        }
+        val secretKey = try {
+            openJoin(keys.lock, pre.accountId, fromB64u(box))
+        } catch (e: Exception) {
+            throw JoinRefusedError("What the server sent didn't open. Use another device or your recovery kit.")
+        } finally {
+            keys.lock.fill(0)
+        }
+        return unlockWith(password, secretKey, keepSecret)
+    }
+
+    val joinOn: Boolean get() = !ownership.joinIsOff
+
+    /** After the password was typed: gives the server its locked copy, if it has none, the person
+     *  hasn't turned this off, and the password is good enough. True when one was made. */
+    @Synchronized
+    fun keepJoin(password: String): Boolean {
+        if (api.session == null) return false
+        val st = api.joinStatus()
+        if (ownership.joinIsOff) {
+            // Another device made one before it heard of the switch.
+            if (st.saved) api.joinDelete()
+            return false
+        }
+        if (st.saved || !st.available) return false
+        if (!strongEnough(password) || !checkPassword(password)) return false
+        val account = store.getAccount() ?: return false
+        val secretKey = keeper.load() ?: return false
+        try {
+            api.joinPut(joinCopy(password, secretKey, strongerKdf(account.kdf, null)))
+        } finally {
+            secretKey.fill(0)
+        }
+        return true
+    }
+
+    private fun joinCopy(password: String, secretKey: ByteArray, kdf: KdfParams): JsonObject {
+        val salt = randomBytes(16)
+        val keys = deriveJoin(password, salt, kdf)
+        return buildJsonObject {
+            put("kdf", kdfJson(kdf))
+            put("salt", b64u(salt))
+            put("auth", b64u(keys.check))
+            put("box", b64u(sealJoin(keys.lock, need().accountId, secretKey)))
+        }
+    }
+
+    /** Turns it on or off, for good and on all of this person's devices. */
+    @Synchronized
+    fun setJoin(on: Boolean, password: String = "") {
+        if (on) {
+            if (!checkPassword(password)) throw WrongPasswordError()
+            if (!strongEnough(password)) throw WeakPasswordError("Your vault password is too easy to guess for this. Choose a stronger one first.")
+        } else {
+            api.joinDelete()
+        }
+        if (on == ownership.joinIsOff) {
+            ownership.joinOff += 1
+            saveTrustBook()
+        }
+        // Now, not at the next sync: a device that hasn't heard it's off would make a new copy.
+        if (sync().offline) throw OfflineError()
+        if (on) keepJoin(password)
     }
 
     /** For reprompt items, and the biometric enrolment: is this the vault password? Local. */
@@ -368,6 +501,7 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
             ownership = TrustState()
             ownVaultIds = emptySet()
             homeMissing = false
+            sayAgain = false
             api.session.also { api.session = null }
         }
         onChange?.invoke()
@@ -392,30 +526,52 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
 
     fun currentKdf(): KdfParams? = store.getAccount()?.kdf
 
-    fun changePassword(current: String, next: String, kdf: KdfParams? = null) = rekeyWith(current, next, kdf, null)
+    fun changePassword(current: String, next: String, kdf: KdfParams? = null) {
+        if (next != current) mustBeGood(next)
+        rekeyWith(current, null, next, kdf, null)
+    }
+
+    /** For someone who forgot it, on a phone that still opens with a fingerprint. `secret` is what that
+     *  just gave, asked for again at this moment: being unlocked isn't enough (D200). */
+    @Synchronized
+    fun changeForgotten(secret: ByteArray, next: String) {
+        require(secret.size == 64) { "bad unlock secret" }
+        val s = need()
+        val account = store.getAccount() ?: throw IllegalStateException("This device isn't set up")
+        mustBeGood(next)
+        try {
+            unwrapKeyset(secret.copyOfRange(0, 32), s.accountId, fromB64u(account.wrappedKeyset)).wipe()
+        } catch (e: Exception) {
+            throw WrongPasswordError()
+        }
+        rekeyWith(null, secret.copyOfRange(32, 64), next, null, null)
+    }
 
     /** A new Secret Key, same vault password. Other devices have to join again, and the
      *  old kit stops working. Returns the new key for a new kit. */
     fun rotateSecretKey(password: String): ByteArray {
         val fresh = randomBytes(16)
-        rekeyWith(password, password, null, fresh)
+        rekeyWith(password, null, password, null, fresh)
         return fresh
     }
 
     /** Raise the stretching settings without changing anything else. */
-    fun upgradeKdf(password: String, kdf: KdfParams? = null) = rekeyWith(password, password, kdf, null)
+    fun upgradeKdf(password: String, kdf: KdfParams? = null) = rekeyWith(password, null, password, kdf, null)
 
     @Synchronized
-    private fun rekeyWith(current: String, next: String, kdf: KdfParams?, newKey: ByteArray?) {
+    private fun rekeyWith(current: String?, currentProof: ByteArray?, next: String, kdf: KdfParams?, newKey: ByteArray?) {
         val s = need()
         val secretKey = keeper.load() ?: throw IllegalStateException("This device isn't set up")
         val account = store.getAccount() ?: throw IllegalStateException("This device isn't set up")
-        val currentAuth = deriveRoot(current, secretKey, fromB64u(account.salt), account.kdf).auth
+        val currentAuth = currentProof ?: deriveRoot(current!!, secretKey, fromB64u(account.salt), account.kdf).auth
         val salt = randomBytes(16)
         val params = strongerKdf(account.kdf, kdf)
         val root = deriveRoot(next, newKey ?: secretKey, salt, params)
         val wrapped = wrapKeyset(root.unlock, s.accountId, s.keyset)
+        // Without this the server drops its locked copy, and a new device needs more than the password.
+        val copy = if (!ownership.joinIsOff && strongEnough(next)) joinCopy(next, newKey ?: secretKey, params) else null
         api.rekey(buildJsonObject {
+            if (copy != null) put("join", copy)
             put("auth_key", b64u(currentAuth))
             put("new_kdf", kdfJson(params))
             put("new_salt", b64u(salt))
@@ -426,6 +582,7 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
         if (newKey != null) keeper.save(newKey)
         secretKey.fill(0)
         s.authKey = root.auth
+        s.unlockKey = root.unlock
     }
 
     // ---- Keys ----
@@ -482,7 +639,11 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
     @Volatile
     private var homeMissing = false
 
-    /** Who's an emergency contact, and which vaults were made alone: synced beside the trust book. */
+    /** What's kept in it says less than this phone knows, so it has to be written again. */
+    @Volatile
+    private var sayAgain = false
+
+    /** Who's a trusted person, and which vaults were made alone: synced beside the trust book. */
     @Volatile
     private var ownership = TrustState()
 
@@ -533,7 +694,7 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
                 if (was.size == 1) first += was[0].id
             }
             if (synced) {
-                // The vaults it already treated as made alone, for emergency access, once.
+                // The vaults it already treated as made alone, for a trusted person of before, once.
                 val local = TrustState().also { it.absorb(store.getMeta(STATE_META)) }
                 local.made += vaults.filter { it.id !in first && it.kind != "personal" && selfGranted(it.grantedBy) && it.memberCount <= 1 }.map { it.id }
                 store.setMeta(STATE_META, local.toJson())
@@ -598,6 +759,10 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
         state.absorb(store.getMeta(STATE_META))
         state.absorb(ownership.toJson())
         Ownership.withListed(state.contacts, contacts)
+        // An older app that saved this item last knew nothing of the switch, or of who a login's vault
+        // is for: say it again.
+        val written = trustItems().mapNotNull { it.body["trustState"] as? JsonObject }
+        sayAgain = (state.joinOff > 0 && written.none { TrustState.joinOffIn(it) == state.joinOff }) || state.direct.keys.any { id -> written.none { TrustState.directIn(it).containsKey(id) } }
         ownership = state
         merged.accepted += accepted
         merged.contacts += Ownership.named(state.contacts)
@@ -896,7 +1061,7 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
             }
             if (!trustFresh) mergeTrustBook() else refreshOwnPins()
             // Sign their own vault as theirs, once, so their other devices can tell it from the rest.
-            val unsigned = homeMissing
+            val unsigned = homeMissing || sayAgain
             if (generationsMoved || unsigned) {
                 saveTrustBook()
                 // Up straight away, rather than waiting for the next sync.
@@ -917,8 +1082,8 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
                     keyChanges.remove(v.id)
                 }
             }
-            // Keep what an emergency contact holds up to date, and finish setting one up.
-            runCatching { refreshEmergency() }
+            // Finish setting up a trusted person who said yes, and note who's asking for help.
+            runCatching { refreshTrusted() }
             lastSyncAt = System.currentTimeMillis()
             store.setMeta(LAST_SYNC_META, JsonPrimitive(lastSyncAt))
         } catch (e: OfflineError) {
@@ -1225,7 +1390,7 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
         val grant = grantVaultKey(s.userId, s.keyset, id, s.userId, s.keyset.x25519Pub, 1, raw)
         api.createVault(id, sealField(raw, id, "name", JsonPrimitive(name)), grantJson(grant))
         raw.fill(0)
-        // Made alone, so it counts as theirs for emergency access until anyone else is added.
+        // Made alone, so it counts as theirs until anyone else is added.
         ownership.made += id
         saveTrustBook()
         sync()
@@ -1235,6 +1400,8 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
     @Synchronized
     fun addMember(vaultId: String, userId: String, role: String) {
         val s = need()
+        // Such a vault is for exactly the people it was made for. A different set gets its own.
+        ownership.direct[vaultId]?.let { check(userId in it) { "This vault is for the people a login is shared with. Share the login itself." } }
         val v = cachedVault(vaultId)
         // Picking someone is the person's own act, and this is when their keys get remembered.
         val keys = pin(userId)
@@ -1421,79 +1588,349 @@ class VaultClient(val api: VaultApi, val store: LocalStore, val keeper: SecretKe
         loadLocal()
     }
 
-    // ---- Emergency access ----
+    // ---- Sharing one login (CRYPTO_SPEC.md section 15) ----
 
-    /** The only way someone becomes a contact: this person, on one of their own devices. */
-    @Synchronized
-    fun emergencyInvite(granteeId: String, waitDays: Int) {
-        pin(granteeId)
-        Ownership.name(ownership.contacts, granteeId)
-        saveTrustBook()
-        api.emergencyInvite(granteeId, waitDays)
+    /** Who this person's devices sealed a vault's key to, when it was made for sharing single logins. */
+    fun directPeople(vaultId: String): List<String>? = ownership.direct[vaultId]
+
+    /** Made for single logins, by this person or by somebody who shares with them. The second is the
+     *  maker's own word, and only decides how it's shown. */
+    fun isDirect(vaultId: String): Boolean {
+        if (ownership.direct.containsKey(vaultId)) return true
+        if (isOwn(vaultId)) return false
+        return state?.items?.values?.any { it.vaultId == vaultId && it.body.kind == "prefs" && it.body.title == DIRECT_PREFS && !it.deleted } ?: false
     }
 
-    @Synchronized
-    fun emergencyOpen(id: String) {
-        val row = api.emergencyAct(id, "open")
-        // Asking for this and waiting was the person's choice, so these are theirs to open.
-        pin(row.grantorId)
-        for (vaultId in row.openedVaults) if (vaultId !in book.accepted) book.accepted += vaultId
-        saveTrustBook()
-        sync()
-    }
+    private fun sameSet(a: Collection<String>, b: Collection<String>) = a.size == b.size && a.toSet() == b.toSet()
 
-    /** End it. If it was opened, what they could read gets a new key first. */
-    @Synchronized
-    fun emergencyEnd(row: EmergencyOut) {
+    /** The vault for exactly these people, if there is one whose list still holds: this person's own
+     *  record, the server's list and the keys known here have to agree. */
+    private fun directVault(userIds: List<String>): String? {
         val s = need()
-        if (row.grantorId == s.userId && (row.state == "opened" || row.state == "ended")) {
-            for (vaultId in row.openedVaults) removeMembers(vaultId, listOf(row.granteeId))
+        val trust = trustMap()
+        for (v in store.getVaults()) {
+            val people = ownership.direct[v.id] ?: continue
+            if (!sameSet(people, userIds) || !selfGranted(v.grantedBy) || v.role != "manage" || v.rotateNeeded || v.hidden) continue
+            val members = api.members(v.id)
+            if (!sameSet(members.map { it.userId }, userIds + s.userId)) continue
+            if (members.all { m -> m.userId == s.userId || trust[m.userId]?.let { it.x25519 == m.x25519Pub && it.ed25519 == m.ed25519Pub } == true }) return v.id
         }
-        api.emergencyDelete(row.id)
-        // Removed for good: the counter beats any device's older list of contacts.
-        if (row.grantorId == s.userId) Ownership.remove(ownership.contacts, row.granteeId)
-        saveTrustBook()
-        sync()
+        return null
     }
 
-    /** Seal our vault keys to each accepted contact, signed, and again whenever a vault has
-     *  been added or re-keyed since. A row in that list is only the server's word: keys go to
-     *  someone this person named, whose safety words they've compared, on the keys they compared
-     *  them for, and to nobody else, ever. */
-    fun refreshEmergency() {
-        val s = need()
-        val rows = api.emergencyList()
-        // Your own vaults only. Other people's logins in a shared vault aren't yours to hand on. Which
-        // vaults those are is decided on your devices: the vault you own, and ones you made that you've
-        // never added anyone to. A member count, or a label, from the server doesn't come into it.
-        val own = ownership
-        val mine = store.getVaults().filter { isOwnVault(it) || (selfGranted(it.grantedBy) && it.id in own.made && it.id !in own.shared) }
-        for (row in rows) {
-            if (row.grantorId != s.userId || row.state == "invited" || row.state == "opened" || row.state == "ended") continue
-            if (row.granteeId !in book.contacts) continue
-            val stale = mine.size != row.wrapped.size || mine.any { row.wrapped[it.id] != it.generation }
-            if (!stale) continue
-            val keys = api.userKeys(row.granteeId)
-            val known = trustMap()[row.granteeId] ?: continue
-            if (known.ed25519 != keys.ed25519Pub || known.x25519 != keys.x25519Pub) continue
-            // Every key this person has, on keys only the server has vouched for so far, would be
-            // the whole game for a hostile server. The same rule as vault.ts.
-            if (!known.verified) continue
-            val grants = buildJsonArray {
-                for (v in mine) {
-                    val raw = rawVaultKey(v)
-                    val g = grantVaultKey(s.userId, s.keyset, v.id, row.granteeId, fromB64u(keys.x25519Pub), v.generation, raw)
-                    raw.fill(0)
-                    add(buildJsonObject {
-                        put("vault_id", v.id)
-                        put("generation", v.generation)
-                        put("wrapped_key", b64u(g.wrapped))
-                        put("signature", b64u(g.signature))
-                    })
-                }
+    private fun makeDirectVault(userIds: List<String>): String {
+        // Their keys first: someone without a vault, or with changed keys, ends it before anything's made.
+        val names = userIds.mapNotNull { pin(it).username?.takeIf { n -> n.isNotEmpty() } }
+        val id = createSharedVault(names.joinToString(", ").take(80).ifEmpty { "Shared" })
+        // The record goes first. If this stops half-way, the list and the record disagree, and the
+        // vault is never used.
+        ownership.direct[id] = userIds.sorted()
+        saveTrustBook()
+        try {
+            saveNew(id, newBody("prefs", DIRECT_PREFS))
+            for (userId in userIds) addMember(id, userId, "edit")
+            sync()
+        } catch (e: Exception) {
+            runCatching { api.deleteVault(id) }
+            throw e
+        }
+        return id
+    }
+
+    /** Share a login with exactly these people, or with nobody. Whoever comes off keeps what they may
+     *  have seen; what's saved from now on they can't open. Returns the item as it is now: it has a new
+     *  id if it moved. */
+    @Synchronized
+    fun shareItem(id: String, userIds: List<String>): Item {
+        val item = get(id) ?: throw IllegalStateException("Unknown item")
+        val people = userIds.distinct().filter { it != need().userId }
+        if (sync().offline) throw OfflineError()
+        val to = if (people.isEmpty()) personalVaultId() else directVault(people) ?: makeDirectVault(people)
+        if (people.isEmpty() && !isOwn(to)) throw IllegalStateException("This device hasn't confirmed your own vault yet.")
+        return if (to == item.vaultId) item else moveItem(id, to)
+    }
+
+    /** Into another vault, with its history and its files, all at once or not at all. */
+    @Synchronized
+    fun moveItem(id: String, toVaultId: String): Item {
+        var attempt = 0
+        while (true) {
+            if (sync().offline) throw OfflineError()
+            val item = get(id) ?: throw IllegalStateException("Unknown item")
+            if (item.vaultId == toVaultId) return item
+            try {
+                return moveOnce(item, toVaultId)
+            } catch (e: ApiError) {
+                // Somebody saved something meanwhile. Pick it up and go again.
+                if (e.status != 409 || attempt++ >= 3) throw e
             }
-            api.emergencyWrap(row.id, grants)
         }
+    }
+
+    private fun moveOnce(item: Item, toVaultId: String): Item {
+        val from = cachedVault(item.vaultId)
+        val to = cachedVault(toVaultId)
+        val writes = setOf("manage", "edit")
+        if (from.role !in writes || to.role !in writes) throw IllegalStateException("You can't change that vault.")
+        val cached = store.getItem(item.id)
+        if (cached == null || cached.dirty || cached.revision == 0) throw IllegalStateException("It hasn't been saved to your server yet. Try again in a moment.")
+        val oldKey = vaultKey(from)
+        val newKey = vaultKey(to)
+        val newId = randomUuid()
+        // Folders are in the vault it leaves.
+        fun carry(body: ItemBody) = Attachments.carry(body, from.id, item.id).with("folderId" to null)
+        val versions = buildJsonArray {
+            for (row in api.versions(from.id, item.id)) {
+                // One nobody can read any more stays behind.
+                val old = runCatching { decryptItem(oldKey, from.id, item.id, fromB64u(row.blob)) }.getOrNull() ?: continue
+                add(buildJsonObject {
+                    put("revision", row.revision)
+                    put("blob", b64u(encryptItem(newKey, to.id, newId, carry(old))))
+                })
+            }
+        }
+        api.moveItems(from.id, buildJsonObject {
+            put("to_vault", to.id)
+            put("from_generation", from.generation)
+            put("to_generation", to.generation)
+            put("items", buildJsonArray {
+                add(buildJsonObject {
+                    put("id", item.id)
+                    put("base_revision", cached.revision)
+                    put("new_id", newId)
+                    put("blob", b64u(encryptItem(newKey, to.id, newId, carry(item.body))))
+                    put("versions", versions)
+                })
+            })
+        })
+        onMoved?.invoke(item.id, newId)
+        sync()
+        return get(newId) ?: Item(newId, to.id, 0, false, item.updatedAt, carry(item.body))
+    }
+
+    /** Theirs, and never shared with anyone, as their own devices know it. */
+    fun onlyMine(vaultId: String): Boolean {
+        val v = store.getVaults().firstOrNull { it.id == vaultId } ?: return false
+        return isOwnVault(v) || (selfGranted(v.grantedBy) && v.id in ownership.made && v.id !in ownership.shared)
+    }
+
+    // ---- A trusted person (CRYPTO_SPEC.md section 14) ----
+
+    fun trustedList(): List<TrustedRow> = api.trusted()
+
+    /** The only way someone becomes one: this person, on one of their own devices. */
+    @Synchronized
+    fun trustedInvite(personId: String) {
+        pin(personId)
+        Ownership.name(ownership.contacts, personId)
+        saveTrustBook()
+        api.trustedInvite(personId)
+    }
+
+    /** Saying yes. Their keys are remembered now: at the end they have to be the same ones. */
+    @Synchronized
+    fun trustedAccept(row: TrustedRow) {
+        pin(row.ownerId)
+        api.trustedAccept(row.id)
+    }
+
+    /** End it, from either side. Where they could still read a vault from before (D189), it gets a new
+     *  key first. */
+    @Synchronized
+    fun trustedEnd(row: TrustedRow) {
+        val s = need()
+        if (row.ownerId == s.userId && (row.state == "opened" || row.state == "ended")) {
+            for (vaultId in row.openedVaults) removeMembers(vaultId, listOf(row.personId))
+        }
+        api.trustedDelete(row.id)
+        // Removed for good: the counter beats any device's older list.
+        if (row.ownerId == s.userId) Ownership.remove(ownership.contacts, row.personId)
+        saveTrustBook()
+        sync()
+    }
+
+    /** The words were compared, on one of this person's devices. */
+    fun isVerified(userId: String): Boolean = book.people[userId]?.verified == true
+
+    /** At the end of a sync: make the key for whoever said yes since, and note when this phone first
+     *  heard of someone asking for help. */
+    fun refreshTrusted() {
+        val s = need()
+        val rows = api.trusted()
+        for (row in rows) {
+            if (row.ownerId != s.userId || row.state != "accepted") continue
+            // A row in this list is only the server's word. It goes to someone this person named, on the
+            // keys they compared words for, and to nobody else, ever: it's the key to everything.
+            if (row.personId !in book.contacts) continue
+            val known = book.people[row.personId] ?: continue
+            if (!known.verified) continue
+            val live = api.userKeys(row.personId)
+            if (known.ed25519 != live.ed25519Pub || known.x25519 != live.x25519Pub) continue
+            api.trustedKit(row.id, BackIn.makeKit(s.userId, s.accountId, s.keyset, row.personId, fromB64u(known.x25519)))
+        }
+        if (rows.any { it.personId == s.userId && it.state == "ready" }) helpAsked()
+    }
+
+    /** The trusted person's side: who's asking for help, and since when this phone knows. */
+    fun helpAsked(): List<HelpAsked> {
+        need()
+        val rows = api.backinForMe()
+        val before = (store.getMeta(BACKIN_SEEN) as? JsonObject) ?: JsonObject(emptyMap())
+        val seen = rows.mapNotNull { it.str("id") }.associateWith { id -> before.str(id) ?: isoNow() }
+        val after = JsonObject(seen.mapValues { JsonPrimitive(it.value) })
+        if (after != before) store.setMeta(BACKIN_SEEN, after)
+        return rows.mapNotNull { r ->
+            val id = r.str("id") ?: return@mapNotNull null
+            val ownerId = r.str("owner_id") ?: return@mapNotNull null
+            val pub = r.str("device_pub") ?: return@mapNotNull null
+            HelpAsked(
+                id, ownerId, r.str("owner") ?: "", r.str("device_name") ?: "", pub, r.str("asked_at") ?: "", r.str("state") ?: "",
+                BackIn.waitOf(r.str("asked_at") ?: "", r.str("opens_at") ?: "", BackIn.millis(seen.getValue(id))),
+                BackIn.words(fromB64u(pub), ownerId, id), book.people.containsKey(ownerId), r.str("account_id"), r.str("share"), r.str("signature"),
+            )
+        }
+    }
+
+    /** After the two people compared the words. `shown` is what was compared. */
+    fun giveHelp(requestId: String, shown: List<String>) {
+        val s = need()
+        val row = helpAsked().firstOrNull { it.id == requestId } ?: throw IllegalStateException("That's already over.")
+        if (row.words != shown) throw IllegalStateException("Those words have changed since they were shown. Compare them again.")
+        if (!row.wait.over || row.share == null || row.signature == null || row.accountId == null) throw IllegalStateException("The wait isn't over yet.")
+        // The keys this person knew when they said yes, not whatever the server says they are now.
+        val owner = book.people[row.ownerId] ?: throw IllegalStateException("You haven't agreed to help this person.")
+        val r = BackIn.openShare(s.userId, s.keyset, row.ownerId, row.accountId, fromB64u(owner.ed25519), fromB64u(row.share), fromB64u(row.signature))
+        try {
+            api.backinGive(row.id, b64u(BackIn.sealAnswer(fromB64u(row.devicePub), row.id, r, owner.x25519, owner.ed25519)))
+        } finally {
+            r.fill(0)
+        }
+    }
+
+    fun refuseHelp(requestId: String) = api.backinRefuse(requestId)
+
+    // The owner's side. All of it works with the vault locked, and on a phone that never had it.
+
+    fun backinState(): BackinMine = api.backin()
+
+    fun askBackin(helper: BackinHelper, deviceName: String) {
+        val sk = randomBytes(32)
+        val (asked, poll) = api.backinAsk(helper.id, b64u(Primitives.x25519Public(sk)), deviceName)
+        val mine = buildJsonObject {
+            put("id", asked.id)
+            put("poll", poll)
+            put("sk", b64u(sk))
+        }
+        sk.fill(0)
+        keeper.keep(BACKIN_MINE, utf8(mine.toString()))
+    }
+
+    fun stopBackin(requestId: String) = api.backinStop(requestId)
+
+    private class Asked(val id: String, val poll: String, val sk: ByteArray)
+
+    private fun backinMine(): Asked? = keeper.kept(BACKIN_MINE)?.let { raw ->
+        runCatching {
+            val o = Json.parseToJsonElement(fromUtf8(raw)) as JsonObject
+            Asked(o.str("id")!!, o.str("poll")!!, fromB64u(o.str("sk")!!))
+        }.getOrNull()
+    }
+
+    class BackinProgress(val asked: BackinAsked, val words: List<String>, val ready: Boolean)
+
+    /** What this phone asked for, and how far it is. Null when it didn't ask. */
+    fun pollBackin(): BackinProgress? {
+        val mine = backinMine() ?: return null
+        val out = try {
+            api.backinPoll(mine.id, mine.poll)
+        } catch (e: ApiError) {
+            if (e.status != 404) throw e
+            keeper.keep(BACKIN_MINE, null)
+            return null
+        }
+        val words = BackIn.words(Primitives.x25519Public(mine.sk), api.prelogin().userId, mine.id)
+        return BackinProgress(out.asked, words, out.asked.state == "given" && out.payload != null && out.keysetBox != null)
+    }
+
+    fun forgetBackin() = keeper.keep(BACKIN_MINE, null)
+
+    /** The new vault password, with a new Secret Key. The vault's open afterwards. Returns the key for a
+     *  new recovery sheet; the old sheet is no good any more. */
+    @Synchronized
+    fun finishBackin(password: String): ByteArray {
+        mustBeGood(password)
+        val mine = backinMine() ?: throw IllegalStateException("This isn't the phone you asked from.")
+        val out = api.backinPoll(mine.id, mine.poll)
+        if (out.asked.state != "given" || out.payload == null || out.keysetBox == null) throw IllegalStateException("Your trusted person hasn't let you back in yet.")
+        val keyset = BackIn.openAnswer(mine.sk, mine.id, out.accountId, fromB64u(out.payload), fromB64u(out.keysetBox))
+        val cached = store.getAccount()
+        if (cached != null && (cached.accountId != out.accountId || cached.ed25519Pub != b64u(keyset.ed25519Pub) || cached.x25519Pub != b64u(keyset.x25519Pub))) {
+            keyset.wipe()
+            throw IllegalStateException("These aren't the keys this phone knows. Nothing was changed.")
+        }
+        val pre = api.prelogin()
+        minKdf = pre.minKdf
+        val kdf = strongerKdf(cached?.kdf ?: KdfParams.FLOOR, pre.kdf)
+        val secretKey = randomBytes(16)
+        val salt = randomBytes(16)
+        val root = deriveRoot(password, secretKey, salt, kdf)
+        val wrapped = wrapKeyset(root.unlock, out.accountId, keyset)
+        val signature = Primitives.ed25519Sign(keyset.ed25519, BackIn.finishInput(out.accountId, mine.id, kdf, salt, root.auth, wrapped))
+        keyset.wipe()
+        api.backinFinish(mine.id, buildJsonObject {
+            put("poll_secret", mine.poll)
+            put("new_kdf", kdfJson(kdf))
+            put("new_salt", b64u(salt))
+            put("new_auth_key", b64u(root.auth))
+            put("new_wrapped_keyset", b64u(wrapped))
+            put("signature", b64u(signature))
+        })
+        // Kept before anything else can go wrong: from here on only this opens the vault.
+        keeper.save(secretKey)
+        keeper.keep(BACKIN_MINE, null)
+        mine.sk.fill(0)
+        unlockWith(password, secretKey.copyOf(), false)
+        runCatching { keepJoin(password) }
+        return secretKey
+    }
+
+    // ---- What this phone notes for itself (CRYPTO_SPEC.md section 16) ----
+
+    private fun <T> withNoteKey(use: (ByteArray, String) -> T): T {
+        val id = personalVaultId()
+        val key = DeviceNotes.key(vaultKey(cachedVault(id)), id)
+        try {
+            return use(key, id)
+        } finally {
+            key.fill(0)
+        }
+    }
+
+    fun putNote(name: String, value: JsonElement) = withNoteKey { key, id -> store.setMeta("note:$name", JsonPrimitive(sealField(key, id, "notes:$name", value))) }
+
+    /** Null as well when it's from another vault that was on this phone: only a convenience, so it starts again. */
+    fun getNote(name: String): JsonElement? {
+        val blob = (store.getMeta("note:$name") as? JsonPrimitive)?.content ?: return null
+        return runCatching { withNoteKey { key, id -> openField(key, id, "notes:$name", blob) } }.getOrNull()
+    }
+
+    // ---- How this person likes their vault to look (D194) ----
+
+    private fun lookItem(): Item? {
+        val home = runCatching { personalVaultId() }.getOrNull() ?: return null
+        // Only their own vault's: someone sharing with them doesn't get to choose.
+        return allItems(includeSystem = true).firstOrNull { it.vaultId == home && it.body.kind == "prefs" && it.body.title == "look" }
+    }
+
+    /** "list" or "wallet". */
+    fun layout(): String = if ((lookItem()?.body?.get("prefs") as? JsonObject)?.str("layout") == "wallet") "wallet" else "list"
+
+    fun setLayout(layout: String) {
+        val item = lookItem()
+        val body = item?.body ?: newBody("prefs", "look")
+        // Anything else a newer app put in it stays.
+        val next = body.with("prefs" to JsonObject(((body["prefs"] as? JsonObject) ?: JsonObject(emptyMap())) + ("layout" to JsonPrimitive(layout))))
+        if (item != null) update(item.id, next) else saveNew(personalVaultId(), next)
     }
 
     // ---- Attachments: the item's body records them ----

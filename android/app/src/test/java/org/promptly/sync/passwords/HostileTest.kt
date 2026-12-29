@@ -31,6 +31,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.promptly.sync.passwords.core.KdfParams
+import org.promptly.sync.passwords.core.JoinRefusedError
 import org.promptly.sync.passwords.core.KeyChangedError
 import org.promptly.sync.passwords.core.MemoryKeeper
 import org.promptly.sync.passwords.core.MemoryStore
@@ -41,6 +42,7 @@ import org.promptly.sync.passwords.core.Primitives
 import org.promptly.sync.passwords.core.TrustBook
 import org.promptly.sync.passwords.core.VaultApi
 import org.promptly.sync.passwords.core.VaultClient
+import org.promptly.sync.passwords.core.WeakPasswordError
 import org.promptly.sync.passwords.core.WrongPasswordError
 import org.promptly.sync.passwords.core.aad
 import org.promptly.sync.passwords.core.b64u
@@ -68,8 +70,11 @@ private class FI(val id: String, val vaultId: String, var revision: Int, var blo
 private class FM(val userId: String, val username: String, var x: String?, var e: String?, var grant: JsonObject? = null, var role: String = "edit")
 
 private class Persona(val username: String, val x: ByteArray = randomBytes(32), val e: ByteArray = randomBytes(32)) {
-    val xPub = b64u(Primitives.x25519Public(x))
-    val ePub = b64u(Primitives.ed25519Public(e))
+    /** Somebody else's keys under this name, for a person whose own client is in the test too. */
+    var shownX: String? = null
+    var shownE: String? = null
+    val xPub get() = shownX ?: b64u(Primitives.x25519Public(x))
+    val ePub get() = shownE ?: b64u(Primitives.ed25519Public(e))
 }
 
 private class HostileServer(val userId: String = ALICE) {
@@ -94,6 +99,15 @@ private class HostileServer(val userId: String = ALICE) {
     var sessionWrapped: String? = null
     var preKdf: JsonObject? = null
     var pollPayload: ((String) -> String)? = null
+    var join: JsonObject? = null
+    var joinLocked = false
+    var joinPuts = 0
+    /** Set to answer a new device with something else than the copy it was given. */
+    var joinBox: String? = null
+    val joinSent = ArrayList<String>()
+    var asked: List<JsonObject> = emptyList()
+    /** What a test answers itself, before anything here does. */
+    var extra: ((method: String, path: String, body: JsonObject?) -> Pair<Int, JsonElement?>?)? = null
 
     private fun str(o: JsonObject, k: String) = (o[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
 
@@ -165,6 +179,7 @@ private class HostileServer(val userId: String = ALICE) {
     private fun detail(s: String) = buildJsonObject { put("detail", s) }
 
     private fun handle(method: String, path: String, since: Int, b: JsonObject?): Pair<Int, JsonElement?> {
+        extra?.invoke(method, path, b)?.let { return it }
         val parts = path.trim('/').split('/')
         return when {
             method == "GET" && path == "/account" -> 200 to buildJsonObject {
@@ -179,6 +194,26 @@ private class HostileServer(val userId: String = ALICE) {
                 put("preview", false)
                 put("enabled", true)
                 put("server_time", "2026-11-06T00:00:00Z")
+                join?.let { j -> put("join", buildJsonObject { put("kdf", j["kdf"]!!); put("salt", j["salt"]!!); put("locked", joinLocked) }) }
+            }
+            method == "GET" && path == "/account/join" -> 200 to buildJsonObject { put("available", true); put("saved", join != null); put("failed", 0) }
+            method == "PUT" && path == "/account/join" -> {
+                join = b
+                joinPuts += 1
+                204 to null
+            }
+            method == "DELETE" && path == "/account/join" -> {
+                join = null
+                204 to null
+            }
+            method == "POST" && path == "/account/join/open" -> {
+                joinSent += str(b!!, "auth")!!
+                when {
+                    joinBox != null -> 200 to buildJsonObject { put("box", joinBox) }
+                    joinLocked -> 423 to detail("vault_join_locked")
+                    join == null || str(b, "auth") != str(join!!, "auth") -> 401 to buildJsonObject { put("detail", buildJsonObject { put("code", "wrong_password"); put("left", 9) }) }
+                    else -> 200 to buildJsonObject { put("box", str(join!!, "box")) }
+                }
             }
             method == "POST" && path == "/account" -> {
                 account = b
@@ -194,6 +229,7 @@ private class HostileServer(val userId: String = ALICE) {
             method == "DELETE" && path == "/session" -> 204 to null
             method == "POST" && path == "/account/rekey" -> {
                 account = JsonObject(account!! + mapOf("kdf" to b!!["new_kdf"]!!, "salt" to b["new_salt"]!!, "wrapped_keyset" to b["new_wrapped_keyset"]!!))
+                join = b["join"] as? JsonObject
                 204 to null
             }
             method == "GET" && path == "/vaults" -> 200 to JsonArray(vaults.values.filter { it.id != hideVault }.map { vaultJson(it) })
@@ -300,11 +336,36 @@ private class HostileServer(val userId: String = ALICE) {
                 emergency.add(emergencyRow("real", str(b!!, "grantee_id")!!, "accepted"))
                 200 to emergency.last()
             }
-            method == "PUT" && parts[0] == "emergency" && parts.getOrNull(2) == "wrap" -> {
+            method == "PUT" && parts[0] == "emergency" && parts.getOrNull(2) == "kit" -> {
                 wrapped += b!!
+                emergency.replaceAll { if (str(it, "id") == parts[1]) JsonObject(it + ("state" to JsonPrimitive("ready"))) else it }
                 204 to null
             }
-            method == "POST" && parts[0] == "emergency" && parts.getOrNull(2) == "open" -> 200 to emergency.first { str(it, "id") == parts[1] }
+            method == "POST" && parts[0] == "emergency" && parts.getOrNull(2) == "accept" -> 204 to null
+            method == "GET" && path == "/backin/for-me" -> 200 to JsonArray(asked)
+            method == "DELETE" && parts[0] == "vaults" && parts.size == 2 -> {
+                vaults.remove(parts[1])
+                204 to null
+            }
+            method == "POST" && parts[0] == "vaults" && parts.getOrNull(2) == "move" -> {
+                val from = vaults.getValue(parts[1])
+                val to = vaults.getValue(str(b!!, "to_vault")!!)
+                if (str(b, "from_generation")!!.toInt() != from.generation || str(b, "to_generation")!!.toInt() != to.generation) return 409 to detail("new key")
+                for (e in b["items"]!!.jsonArray) {
+                    val i = e.jsonObject
+                    val row = items.getValue(str(i, "id")!!)
+                    if (row.revision != str(i, "base_revision")!!.toInt()) return 409 to detail("changed")
+                    from.revision += 1
+                    to.revision += 1
+                    val id = str(i, "new_id")!!
+                    items[id] = FI(id, to.id, to.revision, str(i, "blob"), deleted = false, purged = false)
+                    row.blob = null
+                    row.purged = true
+                    row.deleted = true
+                    row.revision = from.revision
+                }
+                200 to buildJsonObject { put("source_revision", from.revision); put("target_revision", to.revision) }
+            }
             method == "DELETE" && parts[0] == "emergency" -> {
                 calls += "emergency-deleted"
                 emergency.removeAll { str(it, "id") == parts[1] }
@@ -525,7 +586,7 @@ class HostileTest {
 
     // ---- The attacks in hostile.test.ts ----
 
-    @Test fun cantMakeUpAnEmergencyContactAndBeHandedTheVaultKeys() {
+    @Test fun cantMakeUpAnTrustedPersonAndBeHandedTheVaultKeys() {
         val w = fresh()
         w.c.saveNew(w.c.personalVaultId(), newBody("login", "Bank").withText("password", "hunter2-secret"))
         w.c.sync()
@@ -552,17 +613,15 @@ class HostileTest {
         val w = fresh()
         w.s.userKeys[carolId] = Persona("carol")
         w.c.markVerified(carolId)
-        w.c.emergencyInvite(carolId, 3)
+        w.c.trustedInvite(carolId)
         w.c.sync()
         assertEquals(1, w.s.wrapped.size)
-        assertEquals(1, w.s.wrapped[0]["grants"]!!.jsonArray.size)
+        assertEquals(setOf("keyset_box", "share", "signature"), w.s.wrapped[0].keys)
 
         // Same person, new keys: the server's swapped them in. Nothing more goes out.
         w.s.wrapped.clear()
         w.s.userKeys[carolId] = Persona("carol")
-        val v = w.s.vaults.getValue(w.c.personalVaultId())
-        v.generation += 1
-        v.memberGeneration = 1
+        w.s.emergency = mutableListOf(w.s.emergencyRow("real", carolId, "accepted"))
         w.c.sync()
         assertEquals(emptyList<JsonObject>(), w.s.wrapped)
     }
@@ -575,9 +634,9 @@ class HostileTest {
         w.c.sync()
         val servers = Persona("carol")
         w.s.userKeys[carolId] = servers
-        w.c.emergencyInvite(carolId, 3)
+        w.c.trustedInvite(carolId)
         assertEquals("Named, and pinned on what the server said", false, w.c.trustEntries()[carolId]?.verified)
-        repeat(3) { w.c.refreshEmergency() }
+        repeat(3) { w.c.refreshTrusted() }
         w.c.sync()
         assertEquals("Sealed on the server's word", emptyList<JsonObject>(), w.s.wrapped)
 
@@ -585,7 +644,7 @@ class HostileTest {
         // she'd read out others. Here they did match, and only now does anything go.
         w.c.markVerified(carolId, w.c.identityWordsFor(carolId))
         assertEquals(true, w.c.trustEntries()[carolId]?.verified)
-        w.c.refreshEmergency()
+        w.c.refreshTrusted()
         assertEquals(1, w.s.wrapped.size)
     }
 
@@ -593,18 +652,16 @@ class HostileTest {
         val w = fresh()
         w.s.userKeys[carolId] = Persona("carol")
         w.c.markVerified(carolId, w.c.identityWordsFor(carolId))
-        w.c.emergencyInvite(carolId, 3)
-        w.c.refreshEmergency()
+        w.c.trustedInvite(carolId)
+        w.c.refreshTrusted()
         assertEquals(1, w.s.wrapped.size)
         w.s.wrapped.clear()
 
         val swapped = Persona("carol")
         w.s.userKeys[carolId] = swapped
-        val v = w.s.vaults.getValue(w.c.personalVaultId())
-        v.generation += 1
-        v.memberGeneration = 1
+        w.s.emergency = mutableListOf(w.s.emergencyRow("real", carolId, "accepted"))
         w.c.sync()
-        w.c.refreshEmergency()
+        w.c.refreshTrusted()
         assertEquals(emptyList<JsonObject>(), w.s.wrapped)
 
         // Accepting the new key isn't comparing its words.
@@ -612,10 +669,10 @@ class HostileTest {
         assertEquals(swapped.ePub, w.c.trustEntries()[carolId]?.ed25519)
         assertEquals(false, w.c.trustEntries()[carolId]?.verified)
         w.c.sync()
-        w.c.refreshEmergency()
+        w.c.refreshTrusted()
         assertEquals(emptyList<JsonObject>(), w.s.wrapped)
         w.c.markVerified(carolId, w.c.identityWordsFor(carolId))
-        w.c.refreshEmergency()
+        w.c.refreshTrusted()
         assertEquals(1, w.s.wrapped.size)
     }
 
@@ -643,7 +700,7 @@ class HostileTest {
         w.s.userKeys[carolId] = carol
         w.c.markVerified(carolId, w.c.identityWordsFor(carolId))
         w.s.userKeys[carolId] = half
-        other.emergencyInvite(carolId, 3)
+        other.trustedInvite(carolId)
         w.c.sync()
         assertEquals(true, w.c.trustEntries()[carolId]?.verified)
         assertEquals(carol.xPub, w.c.trustEntries()[carolId]?.x25519)
@@ -652,7 +709,7 @@ class HostileTest {
         other.sync()
         assertEquals(half.xPub, other.trustEntries()[carolId]?.x25519)
         assertEquals(false, other.trustEntries()[carolId]?.verified)
-        other.refreshEmergency()
+        other.refreshTrusted()
         assertEquals(emptyList<JsonObject>(), w.s.wrapped)
     }
 
@@ -1048,7 +1105,7 @@ class HostileTest {
         invite(w, dana, danaId, invited, "Shared")
         w.c.acceptVault(invited)
         w.s.userKeys[carolId] = Persona("carol")
-        w.c.emergencyInvite(carolId, 3)
+        w.c.trustedInvite(carolId)
         w.c.sync()
 
         val c2 = VaultClient(w.s.api, MemoryStore(), MemoryKeeper())
@@ -1110,48 +1167,17 @@ class HostileTest {
         assertTrue(w.c.inviterInfo(otherBob).twin)
     }
 
-    @Test fun onlyYourOwnVaultsAreSealedToAnEmergencyContact() {
+    /** From before D189 somebody may still hold the keys of a vault. Ending it changes them first. */
+    @Test fun endingAnOldOneChangesTheKeysThenDeletes() {
         val w = fresh()
-        val own = w.c.personalVaultId()
-        val solo = w.c.createSharedVault("Just me")
-        val team = w.c.createSharedVault("Team")
-        w.s.userKeys[bobId] = Persona("bob")
-        w.c.addMember(team, bobId, "edit")
-        val dana = Persona("dana")
-        w.s.userKeys[danaId] = dana
-        val theirs = "88888888-8888-4888-8888-888888888888"
-        invite(w, dana, danaId, theirs, "Theirs")
-        w.c.acceptVault(theirs)
-        w.s.userKeys[carolId] = Persona("carol")
-        w.c.markVerified(carolId)
-        w.c.emergencyInvite(carolId, 3)
-        w.c.sync()
-        val sealed = w.s.wrapped.last()["grants"]!!.jsonArray.map { it.jsonObject["vault_id"]!!.jsonPrimitive.content }.toSet()
-        assertEquals(setOf(own, solo), sealed)
-    }
-
-    @Test fun emergencyOpenAddsTheOpenedVaultsAndEndedRotatesThenDeletes() {
-        val w = fresh()
-        val grantor = "99999999-9999-4999-8999-999999999999"
-        val them = Persona("them")
-        w.s.userKeys[grantor] = them
-        val vid = "88888888-8888-4888-8888-888888888888"
-        invite(w, them, grantor, vid, "Theirs")
-        w.s.emergency = mutableListOf(w.s.emergencyRow("in", ALICE, "opened", listOf(vid), grantor = grantor))
-        w.c.sync()
-        assertEquals("(can't open)", w.c.vaults().first { it.vault.id == vid }.displayName)
-        w.c.emergencyOpen("in")
-        assertEquals("Theirs", w.c.vaults().first { it.vault.id == vid }.displayName)
-
-        // The other side of it: they've stopped, and saw my vault. Rotate, then delete.
         val team = w.c.createSharedVault("Mine")
         w.s.userKeys[carolId] = Persona("carol")
         w.c.addMember(team, carolId, "view")
         val row = w.s.emergencyRow("out", carolId, "ended", listOf(team))
         w.s.emergency = mutableListOf(row)
-        val parsed = w.c.api.emergencyList().single()
+        val parsed = w.c.api.trusted().single()
         assertEquals("ended", parsed.state)
-        w.c.emergencyEnd(parsed)
+        w.c.trustedEnd(parsed)
         val rotated = w.s.calls.indexOf("POST /vaults/$team/rotate")
         val deleted = w.s.calls.indexOf("emergency-deleted")
         assertTrue("rotate at $rotated, delete at $deleted", rotated in 0 until deleted)
@@ -1221,7 +1247,7 @@ class HostileTest {
         v.revision += 1
         val blob = b64u(encryptItem(k, vid, "planted-book", body))
         w.s.items["planted-book"] = FI("planted-book", vid, v.revision, blob, deleted = false, purged = false)
-        // The server calls it personal, and makes up an accepted emergency row for her.
+        // The server calls it personal, and makes up an accepted trusted person row for her.
         v.kind = "personal"
         w.s.emergency = mutableListOf(w.s.emergencyRow("e9", malloryId, "accepted"))
         return Planted(w, real, vid, blob)
@@ -1231,14 +1257,14 @@ class HostileTest {
         val p = plantedTeam()
         val w = p.w
         val r = w.c.sync()
-        w.c.refreshEmergency()
+        w.c.refreshTrusted()
         assertEquals(emptyList<JsonObject>(), w.s.wrapped)
         assertTrue(p.vid in r.rollback)
         assertFalse(w.c.trustEntries()[malloryId]?.verified ?: false)
         assertEquals(p.real, w.c.personalVaultId())
         w.c.lock()
         w.c.unlock(MASTER)
-        w.c.refreshEmergency()
+        w.c.refreshTrusted()
         assertEquals(emptyList<JsonObject>(), w.s.wrapped)
         assertEquals(p.real, w.c.personalVaultId())
         // Her book was never written over with the real one, where she could read it.
@@ -1253,7 +1279,7 @@ class HostileTest {
         w.s.vaults.getValue(p.real).kind = "shared"
         val c2 = VaultClient(w.s.api, MemoryStore(), MemoryKeeper())
         c2.unlock(MASTER, w.secretKey)
-        c2.refreshEmergency()
+        c2.refreshTrusted()
         assertEquals(emptyList<JsonObject>(), w.s.wrapped)
         assertEquals(p.real, c2.personalVaultId())
         assertFalse(c2.isOwn(p.vid))
@@ -1270,34 +1296,17 @@ class HostileTest {
         w.store.deleteMeta("own_vaults")
         w.c.lock()
         w.c.unlock(MASTER)
-        w.c.refreshEmergency()
+        w.c.refreshTrusted()
         assertEquals(emptyList<JsonObject>(), w.s.wrapped)
         assertEquals(p.real, w.c.personalVaultId())
         assertEquals(listOf(p.real), TrustBook.strings(w.store.getMeta("own_vaults")))
     }
 
-    @Test fun aMemberCountFromTheServerDoesntDecideWhatsSealed() {
-        val w = fresh()
-        w.s.userKeys[carolId] = Persona("carol")
-        val team = w.c.createSharedVault("Team")
-        w.s.userKeys[bobId] = Persona("bob")
-        w.c.addMember(team, bobId, "edit")
-        val solo = w.c.createSharedVault("Just me")
-        w.c.sync()
-        // Bob's logins are in there; the server says Alice is alone.
-        w.s.vaults.getValue(team).memberCount = 1
-        w.c.markVerified(carolId)
-        w.c.emergencyInvite(carolId, 3)
-        w.c.sync()
-        val sealed = w.s.wrapped.flatMap { o -> o["grants"]!!.jsonArray.map { it.jsonObject["vault_id"]!!.jsonPrimitive.content } }.toSet()
-        assertEquals(setOf(w.c.personalVaultId(), solo), sealed)
-    }
-
-    @Test fun aRemovedEmergencyContactStaysRemovedAcrossDevices() {
+    @Test fun aRemovedTrustedPersonStaysRemovedAcrossDevices() {
         val w = fresh()
         w.s.userKeys[carolId] = Persona("carol")
         w.c.markVerified(carolId)
-        w.c.emergencyInvite(carolId, 3)
+        w.c.trustedInvite(carolId)
         w.c.sync()
         val c2 = VaultClient(w.s.api, MemoryStore(), MemoryKeeper())
         c2.unlock(MASTER, w.secretKey)
@@ -1306,7 +1315,7 @@ class HostileTest {
         w.s.userKeys[erinId] = Persona("erin")
         c2.markVerified(danaId)
         assertTrue(carolId in TrustBook.strings(c2.store.getMeta("trust_contacts")))
-        w.c.emergencyEnd(w.s.api.emergencyList().first())
+        w.c.trustedEnd(w.s.api.trusted().first())
         // The other device saves its trust book from its older list, as it would after any change.
         c2.markVerified(erinId)
         c2.sync()
@@ -1314,14 +1323,14 @@ class HostileTest {
         // The server brings the row back, and both devices are asked to seal.
         w.s.wrapped.clear()
         w.s.emergency = mutableListOf(w.s.emergencyRow("back", carolId, "accepted"))
-        w.c.refreshEmergency()
-        c2.refreshEmergency()
+        w.c.refreshTrusted()
+        c2.refreshTrusted()
         assertEquals(emptyList<JsonObject>(), w.s.wrapped)
         // Naming her again is the person's own act, and works.
-        c2.emergencyInvite(carolId, 3)
+        c2.trustedInvite(carolId)
         c2.sync()
         w.c.sync()
-        w.c.refreshEmergency()
+        w.c.refreshTrusted()
         assertTrue(w.s.wrapped.isNotEmpty())
     }
 
@@ -1349,4 +1358,447 @@ class HostileTest {
 /** Lists vaults by id, the way IndexedDB's getAll() does, so order can't save the client. */
 private class SortedStore : MemoryStore() {
     override fun getVaults() = super.getVaults().sortedBy { it.id }
+}
+
+// ---- The vault password alone, a trusted person, one login shared. The same attacks as in
+// hostile.test.ts, on this client. ----
+
+private const val HELPER = "66666666-6666-4666-8666-666666666666"
+private const val SAM = "22222222-2222-4222-8222-222222222222"
+private const val ROBIN = "33333333-3333-4333-8333-333333333333"
+private const val MALLORY = "55555555-5555-4555-8555-555555555555"
+
+private fun client(s: HostileServer, store: MemoryStore = MemoryStore(), keeper: MemoryKeeper = MemoryKeeper()) = VaultClient(s.api, store, keeper)
+
+class PasswordAloneTest {
+    init {
+        Fixtures.setup()
+    }
+
+    private class World(val s: HostileServer, val c: VaultClient, val store: MemoryStore, val keeper: MemoryKeeper, val secretKey: ByteArray)
+
+    private fun withCopy(): World {
+        val s = HostileServer()
+        val store = MemoryStore()
+        val keeper = MemoryKeeper()
+        val c = client(s, store, keeper)
+        val key = c.setup(MASTER)
+        c.sync()
+        assertTrue(c.keepJoin(MASTER))
+        return World(s, c, store, keeper, key)
+    }
+
+    @Test fun opensWithThePasswordAloneAndGivesNeitherAway() {
+        val w = withCopy()
+        w.c.saveNew(w.c.personalVaultId(), newBody("login", "Shop").withText("password", "pw"))
+        w.c.sync()
+        val d = client(w.s)
+        assertEquals(false, d.joinOffer()?.locked)
+        d.joinWithPassword(MASTER)
+        assertEquals(listOf("Shop"), d.allItems().map { it.body.title })
+        assertTrue(d.keeper.has())
+        val auth = w.s.join!!["auth"]!!.jsonPrimitive.content
+        assertFalse(w.s.join!!["box"]!!.jsonPrimitive.content.contains(b64u(w.secretKey)))
+        assertFalse(auth in w.s.authKeys)
+        assertFalse("Once only", d.keepJoin(MASTER))
+        assertEquals(1, w.s.joinPuts)
+    }
+
+    @Test fun saysHowManyTriesAreLeftAndThatItsLocked() {
+        val w = withCopy()
+        val d = client(w.s)
+        val wrong = assertThrows(JoinRefusedError::class.java) { d.joinWithPassword("not the password at all") }
+        assertEquals(9, wrong.left)
+        assertFalse(wrong.locked)
+        w.s.joinLocked = true
+        assertEquals(true, d.joinOffer()?.locked)
+        assertTrue(assertThrows(JoinRefusedError::class.java) { d.joinWithPassword(MASTER) }.locked)
+        assertFalse(d.keeper.has())
+    }
+
+    @Test fun derivesNothingForAServerAskingForWeakSettings() {
+        val w = withCopy()
+        w.s.join = JsonObject(w.s.join!! + ("kdf" to buildJsonObject { put("alg", "argon2id"); put("m", 1024); put("t", 3); put("p", 1) }))
+        assertThrows(Exception::class.java) { client(w.s).joinWithPassword(MASTER) }
+        assertEquals(emptyList<String>(), w.s.joinSent)
+    }
+
+    @Test fun aCopyTheServerMadeUpOpensNothingAndNothingMoreIsSent() {
+        val w = withCopy()
+        w.s.joinBox = b64u(randomBytes(45))
+        val before = w.s.authKeys.size
+        assertThrows(JoinRefusedError::class.java) { client(w.s).joinWithPassword(MASTER) }
+        assertEquals(before, w.s.authKeys.size)
+    }
+
+    @Test fun noCopyForAnEasyPasswordNorForOneThatIsntTheirs() {
+        val s = HostileServer()
+        val c = client(s)
+        // From before a weak one was refused.
+        c.strongEnough = { true }
+        c.setup("short pass")
+        c.strongEnough = { it.length > 12 }
+        assertFalse(c.keepJoin("short pass"))
+        assertFalse(c.keepJoin("somebody else's password"))
+        assertThrows(WeakPasswordError::class.java) { c.setJoin(true, "short pass") }
+        assertEquals(0, s.joinPuts)
+    }
+
+    @Test fun turnedOffItStaysOffOnEveryDevice() {
+        val w = withCopy()
+        val copy = w.s.join
+        w.c.setJoin(false)
+        assertNull(w.s.join)
+        assertFalse(w.c.keepJoin(MASTER))
+        val d = client(w.s)
+        d.unlock(MASTER, w.secretKey)
+        d.sync()
+        assertFalse(d.joinOn)
+        // A copy from a device that hadn't heard goes again.
+        w.s.join = copy
+        assertFalse(d.keepJoin(MASTER))
+        assertNull(w.s.join)
+        // A new password doesn't bring it back.
+        w.c.changePassword(MASTER, "$MASTER two")
+        assertNull(w.s.join)
+        // Back on, by them, and that travels too.
+        w.c.setJoin(true, "$MASTER two")
+        assertNotNull(w.s.join)
+        d.sync()
+        assertTrue(d.joinOn)
+    }
+
+    @Test fun aNewPasswordOrSecretKeyComesWithANewCopy() {
+        val w = withCopy()
+        val first = w.s.join!!["auth"]
+        w.c.changePassword(MASTER, "$MASTER two")
+        assertNotEquals(first, w.s.join!!["auth"])
+        assertEquals(9, assertThrows(JoinRefusedError::class.java) { client(w.s).joinWithPassword(MASTER) }.left)
+        w.c.rotateSecretKey("$MASTER two")
+        val d = client(w.s)
+        d.joinWithPassword("$MASTER two")
+        assertTrue(d.unlocked)
+    }
+
+    @Test fun aPhoneWhoseSecretKeyIsOldComesBackWithTheVaultPassword() {
+        val w = withCopy()
+        val store = MemoryStore()
+        val keeper = MemoryKeeper()
+        val d = client(w.s, store, keeper)
+        d.unlock(MASTER, w.secretKey)
+        d.saveNew(d.personalVaultId(), newBody("login", "Kept here").withText("password", "pw"))
+        d.lock()
+        w.c.rotateSecretKey(MASTER)
+        val again = client(w.s, store, keeper)
+        assertThrows(JoinRefusedError::class.java) { again.unlock("not the password at all") }
+        again.unlock(MASTER)
+        assertEquals(listOf("Kept here"), again.allItems().map { it.body.title })
+        again.lock()
+        val sent = w.s.joinSent.size
+        assertThrows(WrongPasswordError::class.java) { again.unlock("not the password at all") }
+        assertEquals(sent, w.s.joinSent.size)
+    }
+
+    @Test fun aShortOrEasyVaultPasswordIsRefusedByTheClientItself() {
+        val s = HostileServer()
+        val c = client(s)
+        // The real rule, not a stand-in: ten the same, eight good ones, a well-known phrase.
+        for (bad in listOf("aaaaaaaaaa", "Xk9!vQ2#", "password12")) assertThrows(bad, WeakPasswordError::class.java) { c.setup(bad) }
+        assertNull(s.account)
+        c.setup(MASTER)
+        val before = s.account!!["wrapped_keyset"]
+        assertThrows(WeakPasswordError::class.java) { c.changePassword(MASTER, "aaaaaaaaaa") }
+        assertEquals(before, s.account!!["wrapped_keyset"])
+    }
+
+    /** Hello or a fingerprint still opens it here, and the vault password's gone (D200). */
+    @Test fun aForgottenPasswordIsReplacedOnlyWithWhatOpensTheVault() {
+        val w = withCopy()
+        val secret = w.c.currentUnlockSecret()
+        assertThrows(WrongPasswordError::class.java) { w.c.changeForgotten(randomBytes(64), "$MASTER two") }
+        assertThrows(WeakPasswordError::class.java) { w.c.changeForgotten(secret.copyOf(), "aaaaaaaaaa") }
+        w.c.changeForgotten(secret.copyOf(), "$MASTER two")
+        val d = client(w.s)
+        d.joinWithPassword("$MASTER two")
+        assertTrue(d.unlocked)
+        w.c.lock()
+        assertThrows(Exception::class.java) { w.c.unlock(MASTER) }
+        w.c.unlock("$MASTER two")
+    }
+
+    @Test fun whatThePhoneNotesOpensOnlyWithTheVault() {
+        val w = withCopy()
+        w.c.putNote("uses", buildJsonObject { put("shop.example", 12) })
+        assertFalse(w.store.getMeta("note:uses").toString().contains("shop"))
+        assertEquals(12, (w.c.getNote("uses") as JsonObject)["shop.example"]!!.jsonPrimitive.content.toInt())
+        w.store.setMeta("note:checkup", w.store.getMeta("note:uses")!!)
+        assertNull("Bound to its name", w.c.getNote("checkup"))
+        w.c.lock()
+        assertNull(w.c.getNote("uses"))
+    }
+}
+
+class BackInTest {
+    init {
+        Fixtures.setup()
+    }
+
+    private val day = 24 * 3600 * 1000L
+
+    /** An owner and a trusted person, each on a server of their own, with this passing things between
+     *  them as app/passwords/backin.py does. */
+    private inner class Two {
+        val o = HostileServer()
+        val c = client(o)
+        val oldKey = c.setup(MASTER)
+        val hs = HostileServer(HELPER)
+        val hStore = MemoryStore()
+        val h = client(hs, hStore)
+        val dStore = MemoryStore()
+        val d = client(o, dStore)
+        var given: String? = null
+        var box: String? = null
+        var finished: JsonObject? = null
+        var devicePub = ""
+        val id = "99999999-0000-4000-8000-000000000001"
+        var askedAt = ""
+        var opensAt = ""
+
+        fun at(ago: Long, wait: Long = 3 * day) {
+            val t = System.currentTimeMillis() - ago
+            askedAt = java.time.Instant.ofEpochMilli(t).toString()
+            opensAt = java.time.Instant.ofEpochMilli(t + wait).toString()
+        }
+
+        fun s(o: JsonObject, k: String) = o[k]!!.jsonPrimitive.content
+        private fun row() = buildJsonObject {
+            put("id", id); put("helper", "sam"); put("helper_id", HELPER); put("device_name", "New phone"); put("state", if (given != null) "given" else "waiting")
+            put("asked_at", askedAt); put("opens_at", opensAt); put("expires_at", opensAt)
+        }
+
+        fun show(over: JsonObject = JsonObject(emptyMap())) {
+            hs.asked = listOf(JsonObject(row() + buildJsonObject {
+                put("owner_id", ALICE); put("owner", "alice"); put("account_id", s(o.account!!, "account_id")); put("device_pub", devicePub)
+                put("share", s(o.wrapped[0], "share")); put("signature", s(o.wrapped[0], "signature"))
+            } + over))
+        }
+
+        private fun keysOf(server: HostileServer, name: String, p: Persona = Persona(name)) = p.also {
+            it.shownX = s(server.account!!, "x25519_pub")
+            it.shownE = s(server.account!!, "ed25519_pub")
+        }
+
+        init {
+            h.setup("the helper's own long password")
+            o.userKeys[HELPER] = keysOf(hs, "sam")
+            hs.userKeys[ALICE] = keysOf(o, "alice")
+            c.saveNew(c.personalVaultId(), newBody("login", "Bank").withText("password", "kept-secret"))
+            c.trustedInvite(HELPER)
+            c.markVerified(HELPER)
+            c.sync()
+            assertEquals(1, o.wrapped.size)
+            h.trustedAccept(org.promptly.sync.passwords.core.TrustedRow("real", ALICE, "alice", HELPER, "sam", "invited", emptyList()))
+            hs.extra = { _, p, b -> if (p.endsWith("/give")) { given = s(b!!, "payload"); 204 to null } else null }
+            o.extra = { m, p, b ->
+                when {
+                    m == "POST" && p == "/backin" -> { devicePub = s(b!!, "device_pub"); 200 to JsonObject(row() + ("poll_secret" to JsonPrimitive("ps"))) }
+                    p.endsWith("/poll") -> 200 to JsonObject(row() + buildJsonObject {
+                        put("account_id", s(o.account!!, "account_id")); put("payload", given)
+                        put("keyset_box", if (given != null) box ?: s(o.wrapped[0], "keyset_box") else null)
+                    })
+                    p.endsWith("/finish") -> {
+                        finished = b
+                        val k = b!!["new_kdf"]!!.jsonObject
+                        val said = org.promptly.sync.passwords.core.signingInput("backin_finish", listOf(
+                            s(o.account!!, "account_id").toByteArray(), id.toByteArray(), "argon2id:${s(k, "m")}:${s(k, "t")}:${s(k, "p")}".toByteArray(),
+                            fromB64u(s(b, "new_salt")), fromB64u(s(b, "new_auth_key")), fromB64u(s(b, "new_wrapped_keyset")),
+                        ))
+                        assertTrue(Primitives.ed25519Verify(fromB64u(s(b, "signature")), said, fromB64u(s(o.account!!, "ed25519_pub"))))
+                        o.account = JsonObject(o.account!! + mapOf("kdf" to k, "salt" to b["new_salt"]!!, "wrapped_keyset" to b["new_wrapped_keyset"]!!))
+                        204 to null
+                    }
+                    else -> null
+                }
+            }
+            at(3 * day + 1000)
+            d.askBackin(org.promptly.sync.passwords.core.BackinHelper("real", HELPER, "sam", 3), "New phone")
+            show()
+        }
+    }
+
+    @Test fun theWholeWay() {
+        val t = Two()
+        val row = t.h.helpAsked().single()
+        val mine = t.d.pollBackin()!!
+        assertEquals(mine.words, row.words)
+        assertFalse(mine.ready)
+        t.h.giveHelp(row.id, row.words)
+        assertTrue(t.d.pollBackin()!!.ready)
+        assertThrows(WeakPasswordError::class.java) { t.d.finishBackin("aaaaaaa") }
+        val key = t.d.finishBackin("a brand new vault password")
+        assertEquals(listOf("kept-secret"), t.d.allItems().map { it.body.password })
+        assertFalse((t.finished.toString() + t.given).contains(b64u(key)))
+        // The old password and key are no good any more, the new ones are.
+        assertThrows(WrongPasswordError::class.java) { client(t.o).unlock(MASTER, key.copyOf()) }
+        val e = client(t.o)
+        e.unlock("a brand new vault password", key.copyOf())
+        assertTrue(e.unlocked)
+        assertTrue("The trusted person saw nothing", t.h.allItems().isEmpty())
+    }
+
+    @Test fun aServerThatSaysTheWaitIsOverDoesntShortenIt() {
+        val t = Two()
+        t.at(3_600_000, 0)
+        t.show()
+        val early = t.h.helpAsked().single()
+        assertFalse(early.wait.over)
+        assertThrows(IllegalStateException::class.java) { t.h.giveHelp(early.id, early.words) }
+        // Three days ago, it says, and this phone hears of it only now: not refused, but said.
+        t.at(3 * day + 1000)
+        t.show()
+        t.hStore.deleteMeta("backin_seen")
+        val late = t.h.helpAsked().single()
+        assertTrue(late.wait.over)
+        assertTrue(late.wait.heardLate)
+        t.hStore.setMeta("backin_seen", buildJsonObject { put(late.id, java.time.Instant.ofEpochMilli(System.currentTimeMillis() - 3 * day).toString()) })
+        assertFalse(t.h.helpAsked().single().wait.heardLate)
+        t.show(buildJsonObject { put("asked_at", "soon"); put("opens_at", "now") })
+        assertFalse(t.h.helpAsked().single().wait.over)
+        assertNull(t.given)
+    }
+
+    @Test fun aSwappedDeviceKeyShowsInTheWords() {
+        val t = Two()
+        val evil = buildJsonObject { put("device_pub", b64u(Primitives.x25519Public(randomBytes(32)))) }
+        t.show(evil)
+        assertNotEquals(t.d.pollBackin()!!.words, t.h.helpAsked().single().words)
+        t.show()
+        val good = t.h.helpAsked().single()
+        t.show(evil)
+        assertTrue(assertThrows(IllegalStateException::class.java) { t.h.giveHelp(good.id, good.words) }.message!!.contains("changed"))
+    }
+
+    @Test fun aShareNobodySignedOrNobodyAgreedToIsntPassedOn() {
+        val t = Two()
+        val account = t.s(t.o.account!!, "account_id")
+        val forger = Persona("alice")
+        val own = sealTo(fromB64u(t.hStore.getAccount()!!.x25519Pub), randomBytes(32), aad(account, "", "backin_share:$HELPER"))
+        t.show(buildJsonObject {
+            put("share", b64u(own))
+            put("signature", b64u(Primitives.ed25519Sign(forger.e, org.promptly.sync.passwords.core.BackIn.shareInput(account, ALICE, HELPER, own))))
+        })
+        // The server swaps alice's keys as well: what counts is what was remembered at the yes.
+        t.hs.userKeys[ALICE] = forger
+        var row = t.h.helpAsked().single()
+        assertThrows(IllegalStateException::class.java) { t.h.giveHelp(row.id, row.words) }
+        t.show(buildJsonObject { put("owner_id", "12121212-1212-4212-8212-121212121212") })
+        row = t.h.helpAsked().single()
+        assertFalse(row.known)
+        assertThrows(IllegalStateException::class.java) { t.h.giveHelp(row.id, row.words) }
+        assertNull(t.given)
+    }
+
+    @Test fun aBoxWithOtherKeysIsntTakenForTheVault() {
+        val t = Two()
+        val account = t.s(t.o.account!!, "account_id")
+        val row = t.h.helpAsked().single()
+        val fake = org.promptly.sync.passwords.core.Keyset(randomBytes(32), randomBytes(32))
+        val r = randomBytes(32)
+        t.box = b64u(org.promptly.sync.passwords.core.BackIn.makeKit(ALICE, account, fake, HELPER, Primitives.x25519Public(randomBytes(32)), r.copyOf()).keysetBox)
+        t.h.giveHelp(row.id, row.words)
+        assertThrows(Exception::class.java) { t.d.finishBackin("a brand new vault password") }
+        // On a phone that knew this vault, not even with the answer made to match.
+        t.given = b64u(org.promptly.sync.passwords.core.BackIn.sealAnswer(fromB64u(t.devicePub), t.id, r, b64u(fake.x25519Pub), b64u(fake.ed25519Pub)))
+        val known = MemoryStore()
+        client(HostileServer(), known).setup(MASTER)
+        t.dStore.putAccount(known.getAccount()!!.copy(accountId = account))
+        assertTrue(assertThrows(IllegalStateException::class.java) { t.d.finishBackin("a brand new vault password") }.message!!.contains("aren't the keys this phone knows"))
+        assertNull(t.finished)
+    }
+}
+
+class ShareOneLoginTest {
+    init {
+        Fixtures.setup()
+    }
+
+    private class World(val s: HostileServer, val c: VaultClient, val secretKey: ByteArray, val people: Map<String, Persona>, val home: String, val item: org.promptly.sync.passwords.core.Item)
+
+    private fun ready(): World {
+        val s = HostileServer()
+        val c = client(s)
+        val key = c.setup(MASTER)
+        val people = mapOf(SAM to Persona("sam"), ROBIN to Persona("robin"), MALLORY to Persona("mallory"))
+        s.userKeys.putAll(people)
+        val home = c.personalVaultId()
+        val item = c.saveNew(home, newBody("login", "Cinema").withText("password", "popcorn-secret").withText("folderId", "some-folder"))
+        c.sync()
+        return World(s, c, key, people, home, item)
+    }
+
+    @Test fun goesToExactlyThePeoplePickedAndIsOneLoginAfterwards() {
+        val w = ready()
+        val shared = w.c.shareItem(w.item.id, listOf(SAM))
+        assertNotEquals(w.item.id, shared.id)
+        assertNotEquals(w.home, shared.vaultId)
+        assertEquals(listOf(SAM), w.c.directPeople(shared.vaultId))
+        assertEquals(listOf("Cinema" to shared.vaultId), w.c.allItems().map { it.body.title to it.vaultId })
+        assertNull(shared.body.str("folderId"))
+        val members = w.s.members.getValue(shared.vaultId)
+        assertEquals(setOf(ALICE, SAM), members.map { it.userId }.toSet())
+        val grant = members.first { it.userId == SAM }.grant!!
+        val k = openSealed(w.people.getValue(SAM).x, fromB64u(grant["wrapped_key"]!!.jsonPrimitive.content), aad(shared.vaultId, "", "vault_key:$SAM"))
+        assertEquals("popcorn-secret", decryptItem(k, shared.vaultId, shared.id, fromB64u(w.s.items.getValue(shared.id).blob!!)).password)
+        assertNull(w.s.items.getValue(w.item.id).blob)
+    }
+
+    @Test fun theSamePeopleShareOneVaultAndOffIsBackHome() {
+        val w = ready()
+        val one = w.c.shareItem(w.item.id, listOf(SAM))
+        val second = w.c.saveNew(w.home, newBody("login", "Library").withText("password", "x"))
+        assertEquals(one.vaultId, w.c.shareItem(second.id, listOf(SAM)).vaultId)
+        val wider = w.c.shareItem(one.id, listOf(SAM, ROBIN))
+        assertNotEquals(one.vaultId, wider.vaultId)
+        // Sam off again: a vault they never had the key of.
+        val less = w.c.shareItem(wider.id, listOf(ROBIN))
+        assertFalse(less.vaultId in setOf(one.vaultId, wider.vaultId, w.home))
+        assertFalse(w.s.members.getValue(less.vaultId).any { it.userId == SAM })
+        val back = w.c.shareItem(less.id, emptyList())
+        assertEquals(w.home, back.vaultId)
+        assertEquals("popcorn-secret", back.body.password)
+    }
+
+    @Test fun aVaultWithSomebodySlippedInIsntUsedAgain() {
+        val w = ready()
+        val one = w.c.shareItem(w.item.id, listOf(SAM))
+        val mallory = w.people.getValue(MALLORY)
+        w.s.members.getValue(one.vaultId) += FM(MALLORY, "mallory", mallory.xPub, mallory.ePub)
+        val next = w.c.saveNew(w.home, newBody("login", "Bank").withText("password", "x"))
+        val moved = w.c.shareItem(next.id, listOf(SAM))
+        assertNotEquals(one.vaultId, moved.vaultId)
+        // Nor when Sam's keys there aren't the ones known here.
+        w.s.members.getValue(moved.vaultId).first { it.userId == SAM }.x = mallory.xPub
+        val third = w.c.saveNew(w.home, newBody("login", "Gym").withText("password", "x"))
+        assertNotEquals(moved.vaultId, w.c.shareItem(third.id, listOf(SAM)).vaultId)
+        assertThrows(IllegalStateException::class.java) { w.c.addMember(one.vaultId, ROBIN, "edit") }
+    }
+
+    @Test fun stopsBeforeAnythingIsMadeWhenTheirKeysChanged() {
+        val w = ready()
+        w.c.markVerified(SAM)
+        w.s.userKeys[SAM] = Persona("sam")
+        val before = w.s.vaults.size
+        assertThrows(KeyChangedError::class.java) { w.c.shareItem(w.item.id, listOf(SAM)) }
+        assertEquals(before, w.s.vaults.size)
+        assertEquals("Cinema", w.c.get(w.item.id)?.body?.title)
+    }
+
+    @Test fun whoItsForIsKnownOnTheOtherDevices() {
+        val w = ready()
+        val one = w.c.shareItem(w.item.id, listOf(SAM))
+        val d = client(w.s)
+        d.unlock(MASTER, w.secretKey.copyOf())
+        assertEquals(listOf(SAM), d.directPeople(one.vaultId))
+        assertTrue(d.isDirect(one.vaultId))
+    }
 }

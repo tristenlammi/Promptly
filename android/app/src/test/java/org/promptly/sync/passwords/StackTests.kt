@@ -1196,7 +1196,7 @@ class StackTests {
 
     private fun stableOf(o: JsonObject) = org.promptly.sync.passwords.core.stable(o)
 
-    @Test fun emergencyRefuseAndAlerts() {
+    @Test fun trustedPersonAndAlerts() {
         need()
         val aUser = makeUser("emA")
         val bUser = makeUser("emB")
@@ -1215,27 +1215,38 @@ class StackTests {
         val v = b.createSharedVault("For A")
         b.addMember(v, aUser.id, "view")
         assertEquals(1, alerts.alerts().invitations)
-        // An emergency: B can ask for A's vault; A is told, and refuses.
-        a.emergencyInvite(bUser.id, 1)
-        val row = b.api.emergencyList().first { it.grantorId == aUser.id }
+        // B is asked to be a trusted person, says yes, and gets a half of the key only once A has
+        // compared their words. Nobody has asked for anything yet, so nothing's waiting.
+        a.trustedInvite(bUser.id)
+        val row = b.trustedList().first { it.ownerId == aUser.id }
         assertEquals("invited", row.state)
-        b.api.emergencyAct(row.id, "accept")
+        b.trustedAccept(row)
         a.sync()
-        assertTrue("Sealed before the words were compared", a.api.emergencyList().first { it.id == row.id }.wrapped.isEmpty())
-        // Their words are the same on both sides, and only now does it seal, as the web client does.
+        assertEquals("Made before the words were compared", "accepted", a.trustedList().first { it.id == row.id }.state)
         assertEquals(b.myIdentityWords(), a.identityWordsFor(bUser.id))
         a.markVerified(bUser.id, a.identityWordsFor(bUser.id))
         a.sync()
-        val ready = a.api.emergencyList().first { it.id == row.id }
-        assertTrue("wrapped: ${ready.wrapped}", ready.wrapped.isNotEmpty())
-        assertEquals(a.personalVaultId(), ready.wrapped.keys.first())
-        b.api.emergencyAct(row.id, "request")
-        assertEquals("requested", a.api.emergencyList().first { it.id == row.id }.state)
-        assertEquals(1, alerts.alerts().emergency)
-        assertEquals("refused", a.api.emergencyAct(row.id, "refuse").state)
+        assertEquals("ready", a.trustedList().first { it.id == row.id }.state)
         assertEquals(0, alerts.alerts().emergency)
-        a.emergencyEnd(a.api.emergencyList().first { it.id == row.id })
-        assertTrue(a.api.emergencyList().isEmpty())
+        // A phone that never had the vault asks. The other side hears of it, and can't answer yet.
+        val lost = device(aUser)
+        val helper = lost.backinState().helpers.single()
+        lost.askBackin(helper, "New phone")
+        val mine = lost.pollBackin()!!
+        assertEquals("waiting", mine.asked.state)
+        assertFalse(mine.ready)
+        val asked = b.helpAsked().single()
+        assertEquals(mine.words, asked.words)
+        assertFalse(asked.wait.over)
+        assertTrue(asked.known)
+        assertThrows(IllegalStateException::class.java) { b.giveHelp(asked.id, asked.words) }
+        // The owner is told on every device, and stops it from any of them.
+        assertEquals(1, alerts.alerts().emergency)
+        a.stopBackin(a.backinState().request!!.id)
+        assertEquals(0, alerts.alerts().emergency)
+        assertTrue(b.helpAsked().isEmpty())
+        a.trustedEnd(a.trustedList().first { it.id == row.id })
+        assertTrue(a.trustedList().isEmpty())
     }
 
     @Test fun deviceQrBothSidesAndRefusals() {

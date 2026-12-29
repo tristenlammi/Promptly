@@ -503,6 +503,21 @@
    "blob_hex": "010102030405060708090a0b0c0d60ccafcd7474"
   }
  ],
+ "join": {
+  "account_id": "11111111-1111-4111-8111-111111111111",
+  "password": "ﬁve plain words here",
+  "salt_hex": "606162636465666768696a6b6c6d6e6f",
+  "kdf": {
+   "alg": "argon2id",
+   "m": 65536,
+   "t": 3,
+   "p": 1
+  },
+  "check_hex": "71ffc4ed9381cc09f9978f8cdedddf71984664caf0c51815e28b94208fe39d33",
+  "lock_hex": "4adba482c7349f1d0f817ee7f34d581bacdabba235312046fc0b2595958c30d4",
+  "secret_key_hex": "000102030405060708090a0b0c0d0e0f",
+  "box_hex": "01010c0d0e0f10111213141516179e02fa1b8341e0ded4a79b9c2cc292ef9145355a2367fef2e5026c37cb2d50b1"
+ },
  "backin": {
   "account_id": "11111111-1111-4111-8111-111111111111",
   "owner_id": "44444444-4444-4444-8444-444444444444",

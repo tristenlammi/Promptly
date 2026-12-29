@@ -185,7 +185,13 @@ interface SecretKeeper {
     fun save(raw: ByteArray)
     fun load(): ByteArray?
     fun has(): Boolean
+    /** Also forgets anything kept by name. */
     fun clear()
+
+    /** Something small this device has to keep while the vault is shut: the key a request to be let
+     *  back in was made with (CRYPTO_SPEC.md section 14). Null forgets it. */
+    fun keep(name: String, raw: ByteArray?)
+    fun kept(name: String): ByteArray?
 }
 
 class MemoryKeeper : SecretKeeper {
@@ -193,7 +199,14 @@ class MemoryKeeper : SecretKeeper {
     override fun save(raw: ByteArray) { value = raw.copyOf() }
     override fun load() = value?.copyOf()
     override fun has() = value != null
-    override fun clear() { value = null }
+    override fun clear() {
+        value = null
+        named.clear()
+    }
+
+    private val named = HashMap<String, ByteArray>()
+    override fun keep(name: String, raw: ByteArray?) { if (raw == null) named.remove(name) else named[name] = raw.copyOf() }
+    override fun kept(name: String) = named[name]?.copyOf()
 }
 
 internal fun jsonOrNull(s: String?): JsonElement = if (s == null) JsonNull else JsonPrimitive(s)

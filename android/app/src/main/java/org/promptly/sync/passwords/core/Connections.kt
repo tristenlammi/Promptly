@@ -128,7 +128,7 @@ object Survival {
     /** The same warnings as SurvivalPanel, worst first. */
     fun warnings(data: SurvivalOut?, lastSync: Long?, now: Long = System.currentTimeMillis()): List<Warning> {
         val out = ArrayList<Warning>()
-        if (data != null && !data.kitConfirmed) out += Warning("kit", true, "You haven't confirmed saving your recovery kit. Without it, a forgotten vault password means this vault is gone for good.")
+        if (data != null && !data.kitConfirmed) out += Warning("kit", true, "You haven't said you saved your recovery sheet. If you forget your vault password, and nobody's named to help you back in, nobody can open this vault again.")
         if (data != null && !data.offsiteConfigured) {
             out += Warning(
                 "offsite", false,
@@ -253,38 +253,6 @@ data class SiteDirectory(val twofa: Map<String, String?>, val passkeys: Set<Stri
     }
 }
 
-// ---- Emergency access --------------------------------------------------------------------
-
-object EmergencyText {
-    const val WARNING = "If you don't refuse before the wait runs out, it opens. They can then read everything in your vaults. Pick someone you'd trust with all of it, and a wait long enough that you'd notice. The wait is kept by this server, so whoever runs the server, working with your contact, could skip it."
-
-    /** Nothing's sealed to them until the words have been compared, whatever the row's state says. */
-    const val COMPARE = "Compare safety words to finish setting this up."
-
-    fun needsWords(r: EmergencyOut, verified: Boolean) = !verified && r.state != "ended"
-
-    fun state(r: EmergencyOut, mine: Boolean): String = when (r.state) {
-        "invited" -> if (mine) "Waiting for them to accept." else "They've asked you."
-        "accepted" -> if (mine) "Finishing on this device." else "Waiting for them to finish setting it up."
-        "ready" -> "Set up."
-        "requested" -> r.opensAt?.let { "Asked. Opens ${it.take(16).replace('T', ' ')} unless refused." } ?: "Asked."
-        "refused" -> "Refused."
-        "opened" -> if (mine) "They can read your vault." else "Open."
-        "ended" -> if (mine) "They've stopped, but they saw your vault. Change the keys." else "Ended."
-        else -> r.state
-    }
-
-    /** They can ask for your vault once it's set up, or again after a refusal. */
-    fun canAsk(r: EmergencyOut) = r.state == "ready" || r.state == "refused"
-
-    fun due(r: EmergencyOut, now: Long = System.currentTimeMillis()) = r.state == "requested" && (parseInstant(r.opensAt)?.toEpochMilli()?.let { it <= now } ?: false)
-
-    const val MIN_WAIT = 1
-    const val MAX_WAIT = 90
-
-    fun validWait(text: String): Int? = text.trim().toIntOrNull()?.takeIf { it in MIN_WAIT..MAX_WAIT }
-}
-
 // ---- Text someone else wrote ------------------------------------------------------------
 
 object UntrustedText {
@@ -316,25 +284,40 @@ data class ActivityOut(val event: String, val at: String)
 object ActivityLog {
     /** The web vault's words, and one it leaves as a bare event name. */
     private val TEXT = mapOf(
-        "vault_created" to "Vault created",
-        "unlocked" to "Unlocked",
-        "unlock_locked_out" to "Too many wrong tries: unlock paused",
+        "vault_created" to "Vault made",
+        "unlocked" to "Opened",
+        "unlock_locked_out" to "Too many wrong tries, so opening was paused",
         "master_password_changed" to "Vault password changed",
-        "vault_reset" to "Vault reset",
+        "vault_reset" to "Vault started again, empty",
         "device_added" to "Device added",
         "device_removed" to "Device removed",
-        "device_approved" to "New device approved",
+        "device_approved" to "New device let in",
         "device_denied" to "New device refused",
-        "vault_shared_created" to "Shared vault created",
+        "join_password_on" to "New devices can join with the vault password",
+        "join_password_off" to "New devices need a yes from another one, or the sheet",
+        "join_password_locked" to "Too many wrong passwords from a new device, so that's locked",
+        "join_password_unlocked" to "Adding devices with the password unlocked again",
+        "joined_with_password" to "New device joined with the vault password",
+        "vault_shared_created" to "Something shared",
         "vault_deleted" to "Shared vault deleted",
         "vault_left" to "Left a shared vault",
-        "vault_member_added" to "Someone added to a shared vault",
-        "vault_member_removed" to "Someone removed from a shared vault",
-        "vault_invited" to "You were invited to a shared vault",
-        "vault_role_changed" to "A member's role changed",
-        "vault_key_rotated" to "Shared vault's key changed",
-        "vault_removed" to "Removed from a shared vault",
-        "exported" to "Vault exported",
+        "vault_member_added" to "Somebody can use something you shared",
+        "vault_invited" to "Somebody shared with you",
+        "vault_role_changed" to "What somebody can do changed",
+        "vault_key_rotated" to "Shared vault got a new key",
+        "vault_removed" to "Taken off something shared",
+        "vault_member_removed" to "Somebody taken off something you shared",
+        "items_moved" to "Moved to other people, or back",
+        "send_created" to "Sent something once",
+        "emergency_invited" to "Asked somebody to be your trusted person",
+        "emergency_accepted" to "Your trusted person said yes",
+        "emergency_ended" to "A trusted person ended",
+        "backin_asked" to "Somebody asked for help getting back in",
+        "backin_stopped" to "Getting back in was stopped",
+        "backin_refused" to "Your trusted person said no",
+        "backin_given" to "Your trusted person let you back in",
+        "backin_done" to "New vault password chosen, with your trusted person's help",
+        "exported" to "Backup or copy saved",
     )
 
     fun text(event: String): String = TEXT[event] ?: UntrustedText.clean(event, 80)

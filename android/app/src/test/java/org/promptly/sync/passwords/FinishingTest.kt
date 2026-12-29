@@ -34,8 +34,6 @@ import org.promptly.sync.passwords.autofill.IndexLookup
 import org.promptly.sync.passwords.core.ApiError
 import org.promptly.sync.passwords.core.Attachments
 import org.promptly.sync.passwords.core.Duplicates
-import org.promptly.sync.passwords.core.EmergencyOut
-import org.promptly.sync.passwords.core.EmergencyText
 import org.promptly.sync.passwords.core.ExportReminder
 import org.promptly.sync.passwords.core.Health
 import org.promptly.sync.passwords.core.Item
@@ -462,43 +460,5 @@ class FinishingTest {
         val r = Health.run(listOf(could, hasOne, noDirectoryEntry, noUrl), null, emptyMap(), passkeys = passkeys)
         assertEquals(listOf("Could"), r.noPasskey.map { it.body.title })
         assertTrue(Health.run(listOf(could)).noPasskey.isEmpty())
-    }
-
-    // ---- Emergency access ----
-
-    private fun row(state: String, opensAt: String? = null) = EmergencyOut("e", "g", "Grantor", "c", "Contact", 7, state, null, opensAt, emptyMap(), emptyList())
-
-    @Test fun whatAnEmergencyStateMeansFromEachSide() {
-        assertEquals("Waiting for them to accept.", EmergencyText.state(row("invited"), true))
-        assertEquals("They've asked you.", EmergencyText.state(row("invited"), false))
-        assertEquals("Finishing on this device.", EmergencyText.state(row("accepted"), true))
-        assertEquals("Waiting for them to finish setting it up.", EmergencyText.state(row("accepted"), false))
-        assertEquals("Set up.", EmergencyText.state(row("ready"), true))
-        assertEquals("Asked. Opens 2027-01-01 10:00 unless refused.", EmergencyText.state(row("requested", "2027-01-01T10:00:00Z"), true))
-        assertEquals("Asked.", EmergencyText.state(row("requested"), false))
-        assertEquals("Refused.", EmergencyText.state(row("refused"), false))
-        assertEquals("They can read your vault.", EmergencyText.state(row("opened"), true))
-        assertEquals("Open.", EmergencyText.state(row("opened"), false))
-        assertTrue(EmergencyText.state(row("ended"), true).contains("Change the keys"))
-        assertEquals("A state from a newer server shows as it is", "paused", EmergencyText.state(row("paused"), true))
-        assertTrue(EmergencyText.WARNING.startsWith("If you don't refuse before the wait runs out, it opens."))
-        assertTrue(EmergencyText.WARNING.contains("could skip it"))
-    }
-
-    @Test fun whenAContactCanAskAndOpen() {
-        for (s in listOf("ready", "refused")) assertTrue(s, EmergencyText.canAsk(row(s)))
-        for (s in listOf("invited", "accepted", "requested", "opened", "ended")) assertFalse(s, EmergencyText.canAsk(row(s)))
-        val now = java.time.Instant.parse("2027-01-01T00:00:00Z").toEpochMilli()
-        assertTrue(EmergencyText.due(row("requested", "2026-12-31T00:00:00Z"), now))
-        assertFalse(EmergencyText.due(row("requested", "2027-01-02T00:00:00Z"), now))
-        assertFalse("No date, no opening", EmergencyText.due(row("requested", null), now))
-        assertFalse(EmergencyText.due(row("requested", "rubbish"), now))
-        assertFalse(EmergencyText.due(row("ready", "2026-12-31T00:00:00Z"), now))
-    }
-
-    @Test fun aWaitIsOneToNinetyDays() {
-        assertEquals(1, EmergencyText.validWait("1"))
-        assertEquals(90, EmergencyText.validWait(" 90 "))
-        for (bad in listOf("0", "91", "", "-3", "seven", "99999999999")) assertNull(bad, EmergencyText.validWait(bad))
     }
 }

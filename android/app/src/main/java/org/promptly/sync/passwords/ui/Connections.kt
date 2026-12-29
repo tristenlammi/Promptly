@@ -15,17 +15,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -386,7 +378,7 @@ fun MailAlertsPanel(client: VaultClient, onChange: (Item) -> Unit, onOpen: (Stri
     Column(Modifier.testTag("mail-alerts"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("From your email", fontWeight = FontWeight.SemiBold)
         for (a in alerts) {
-            Card(Modifier.fillMaxWidth().testTag("mail-alert-${a.event.id}"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+            Card(Modifier.fillMaxWidth().testTag("mail-alert-${a.event.id}"), Tone.Warn) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(a.text, Modifier.testTag("mail-alert-text"))
                     Text("From ${a.event.fromDomain}, ${localTime(a.event.at)}. Subject: ${a.event.subject}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("mail-alert-from"))
@@ -425,7 +417,7 @@ fun ChangePasswordScreen(client: VaultClient, onBack: () -> Unit) {
     }
     if (at >= ids.size) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Header("All done") { leave() }
+            Header("All done", { leave() })
             Text("You've been through the list. Run the Security check again to see what's left.", Modifier.testTag("change-all-done"))
             Button(onClick = { leave() }, Modifier.testTag("change-close")) { Text("Close") }
         }
@@ -708,7 +700,7 @@ fun SavePromptlyStep(client: VaultClient, onDone: () -> Unit) {
     SecretField(password, { password = it }, "Promptly password", "promptly-password")
     VisibleSecretField(otp, { otp = it }, "Promptly 2FA setup key, if you have one", "promptly-otp")
     Text("An otpauth link, or the key your authenticator shows.", style = MaterialTheme.typography.bodySmall)
-    Card(Modifier.fillMaxWidth().testTag("promptly-warning"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+    Card(Modifier.fillMaxWidth().testTag("promptly-warning"), Tone.Warn) {
         Text("This is the one login you need to reach your server. If it's only in here and you lose your kit too, keep in mind you'd have neither. Keep your kit, and keep your Promptly password somewhere else as well.", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
     }
     error?.let { ErrorCard(it) }

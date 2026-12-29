@@ -17,19 +17,24 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.promptly.sync.passwords.core.BackIn
 import org.promptly.sync.passwords.core.BouncyCastleArgon2
+import org.promptly.sync.passwords.core.DeviceNotes
 import org.promptly.sync.passwords.core.ItemBody
 import org.promptly.sync.passwords.core.KdfParams
+import org.promptly.sync.passwords.core.Keyset
 import org.promptly.sync.passwords.core.Ownership
 import org.promptly.sync.passwords.core.Primitives
 import org.promptly.sync.passwords.core.SecretKeys
 import org.promptly.sync.passwords.core.Totp
 import org.promptly.sync.passwords.core.TotpConfig
 import org.promptly.sync.passwords.core.aad
+import org.promptly.sync.passwords.core.b64u
 import org.promptly.sync.passwords.core.checkKdf
 import org.promptly.sync.passwords.core.concat
 import org.promptly.sync.passwords.core.decodeKeyset
 import org.promptly.sync.passwords.core.decryptItemJson
+import org.promptly.sync.passwords.core.deriveJoin
 import org.promptly.sync.passwords.core.deriveRoot
 import org.promptly.sync.passwords.core.deviceSafetyWords
 import org.promptly.sync.passwords.core.encodeKeyset
@@ -38,6 +43,8 @@ import org.promptly.sync.passwords.core.hex
 import org.promptly.sync.passwords.core.identityWords
 import org.promptly.sync.passwords.core.lp
 import org.promptly.sync.passwords.core.open
+import org.promptly.sync.passwords.core.openField
+import org.promptly.sync.passwords.core.openJoin
 import org.promptly.sync.passwords.core.openSealed
 import org.promptly.sync.passwords.core.pad
 import org.promptly.sync.passwords.core.parseKdf
@@ -60,7 +67,7 @@ class VectorsTest {
 
     @Test fun countsCoverTheFile() {
         assertEquals(
-            setOf("format", "note", "kat", "secret_key_note", "secret_key", "padding", "root", "seal", "sealed_box", "signature", "keyset", "item", "safety_words", "negative", "kdf_rejected"),
+            setOf("format", "note", "kat", "secret_key_note", "secret_key", "padding", "root", "seal", "sealed_box", "signature", "keyset", "item", "safety_words", "negative", "kdf_rejected", "join", "backin", "device_notes"),
             v.keys,
         )
         assertEquals(setOf("hkdf", "aes_gcm", "x25519", "ed25519", "totp", "steam", "argon2id"), v.getValue("kat").jsonObject.keys)
@@ -239,6 +246,66 @@ class VectorsTest {
             val bodyBlob = sealWithNonce(itemKey, seq(12, 7), pad(utf8(body.toJson())), aad(vaultId, itemId, "body"))
             assertEquals(c.s("blob_hex"), hex(concat(byteArrayOf(1), lp(wrapped), bodyBlob)))
         }
+    }
+
+    @Test fun backInWithATrustedPerson() {
+        val b = v.getValue("backin").jsonObject
+        val owner = Keyset(b.b("owner_x25519_sk_hex"), b.b("owner_ed25519_seed_hex"))
+        val trusted = Keyset(b.b("trusted_x25519_sk_hex"), ByteArray(32) { 0x77 })
+        val (account, ownerId, trustedId) = listOf(b.s("account_id"), b.s("owner_id"), b.s("trusted_id"))
+        assertEquals(b.s("share_input_hex"), hex(BackIn.shareInput(account, ownerId, trustedId, b.b("share_hex"))))
+        assertEquals(b.s("r_hex"), hex(BackIn.openShare(trustedId, trusted, ownerId, account, owner.ed25519Pub, b.b("share_hex"), b.b("share_sig_hex"))))
+        // Bound to who it's for and whose it is.
+        assertThrows(Exception::class.java) { BackIn.openShare(ownerId, trusted, ownerId, account, owner.ed25519Pub, b.b("share_hex"), b.b("share_sig_hex")) }
+        assertThrows(Exception::class.java) { BackIn.openShare(trustedId, trusted, trustedId, account, owner.ed25519Pub, b.b("share_hex"), b.b("share_sig_hex")) }
+
+        val device = b.b("device_x25519_sk_hex")
+        val k = BackIn.openAnswer(device, b.s("request_id"), account, b.b("payload_hex"), b.b("keyset_box_hex"))
+        assertEquals(v.getValue("keyset").jsonObject.s("encoded_hex"), hex(encodeKeyset(k)))
+        assertThrows(Exception::class.java) { BackIn.openAnswer(device, account, account, b.b("payload_hex"), b.b("keyset_box_hex")) }
+        assertThrows(Exception::class.java) { BackIn.openAnswer(device, b.s("request_id"), b.s("request_id"), b.b("payload_hex"), b.b("keyset_box_hex")) }
+        assertThrows(Exception::class.java) { BackIn.openAnswer(trusted.x25519, b.s("request_id"), account, b.b("payload_hex"), b.b("keyset_box_hex")) }
+
+        val words = b.getValue("words").jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(words, BackIn.words(b.b("device_x25519_pub_hex"), ownerId, b.s("request_id")))
+        val f = b.getValue("finish").jsonObject
+        val kdf = f.getValue("kdf").jsonObject
+        val input = BackIn.finishInput(account, b.s("request_id"), KdfParams("argon2id", kdf.getValue("m").jsonPrimitive.int, kdf.getValue("t").jsonPrimitive.int, kdf.getValue("p").jsonPrimitive.int), f.b("salt_hex"), f.b("auth_hex"), f.b("wrapped_hex"))
+        assertEquals(f.s("input_hex"), hex(input))
+        assertTrue(Primitives.ed25519Verify(f.b("sig_hex"), input, owner.ed25519Pub))
+    }
+
+    @Test fun theVaultPasswordAlone() {
+        val j = v.getValue("join").jsonObject
+        val keys = deriveJoin(j.s("password"), j.b("salt_hex"), KdfParams.FLOOR)
+        assertEquals(j.s("check_hex"), hex(keys.check))
+        assertEquals(j.s("lock_hex"), hex(keys.lock))
+        assertEquals(j.s("secret_key_hex"), hex(openJoin(keys.lock, j.s("account_id"), j.b("box_hex"))))
+        assertThrows(Exception::class.java) { openJoin(keys.lock, "99999999-9999-4999-8999-999999999999", j.b("box_hex")) }
+    }
+
+    @Test fun aPhonesOwnNotes() {
+        val n = v.getValue("device_notes").jsonObject
+        val key = DeviceNotes.key(n.b("vault_key_hex"), n.s("vault_id"))
+        assertEquals(n.s("notes_key_hex"), hex(key))
+        val value = openField(key, n.s("vault_id"), "notes:${n.s("name")}", b64u(n.b("blob_hex")))
+        assertEquals(kotlinx.serialization.json.Json.parseToJsonElement(n.s("json")), value)
+    }
+
+    @Test fun theWaitIsThreeDaysByThisPhonesOwnClock() {
+        val day = 24 * 3600 * 1000L
+        val t = java.time.Instant.parse("2030-01-10T12:00:00Z").toEpochMilli()
+        fun iso(ms: Long) = java.time.Instant.ofEpochMilli(ms).toString()
+        assertFalse(BackIn.waitOf(iso(t), iso(t), t, t + 3 * day - 1).over)
+        assertTrue(BackIn.waitOf(iso(t), iso(t), t, t + 3 * day).over)
+        assertFalse("A longer one, from before, holds", BackIn.waitOf(iso(t), iso(t + 14 * day), t, t + 3 * day).over)
+        assertFalse("A clock set back only makes it longer", BackIn.waitOf(iso(t), iso(t + 3 * day), t, t - day).over)
+        assertFalse(BackIn.waitOf("x", "y", t, t).over)
+        assertTrue(BackIn.waitOf("x", "y", null, t).heardLate)
+        assertTrue(BackIn.waitOf(iso(t), iso(t + 3 * day), null, t + 3 * day).heardLate)
+        assertFalse(BackIn.waitOf(iso(t), iso(t + 3 * day), t, t + 3 * day).heardLate)
+        // The server writes its times with an offset.
+        assertTrue(BackIn.waitOf("2030-01-10T12:00:00.123456+00:00", "2030-01-13T12:00:00.123456+00:00", t, t + 3 * day + 1000).over)
     }
 
     @Test fun safetyWords() {

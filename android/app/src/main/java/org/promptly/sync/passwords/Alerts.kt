@@ -1,5 +1,5 @@
 // Tells a phone with a locked app that something's waiting: a new device, an invitation, an
-// emergency request. It polls bare counts with the device token alone. No vault session, no
+// request to be let back into a vault. It polls bare counts with the device token alone. No vault session, no
 // names, no vault content: the notification says only what kind of thing it is. This takes
 // the place of the push the plan wanted, since the Android app has no Web Push.
 package org.promptly.sync.passwords
@@ -66,7 +66,7 @@ object AlertsCheck {
         val nm = context.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Passwords", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "A new device, an invitation or an emergency request is waiting, a browser sent a tab here, or it's time for an encrypted export."
+                description = "A new device, an invitation, or somebody who asks to be let back in is waiting, a browser sent a tab here, or it's time for an encrypted export."
             })
         }
     }
@@ -120,7 +120,7 @@ object AlertsCheck {
         // Quiet when you're in the app already: the screens show all this.
         if (news.devices) post(context, 1, "A new device wants your vault", "Approve it from Passwords, if it's yours.")
         if (news.invitations) post(context, 2, "A shared vault is waiting", "Open Passwords to accept or decline it.")
-        if (news.emergency) post(context, 3, "Emergency access needs you", "Open Passwords to see it, and refuse it if you want to.")
+        if (news.emergency) post(context, 3, "Somebody asks for your help, or for your vault", "Open Passwords to see who, and stop it if it isn't right.")
         // No address or title: the phone can't open it while locked, and a notification can be read
         // from the lock screen. Unlocking opens it (SentTabs).
         if (news.sentTabs) post(context, 5, "A tab was sent to this phone", "Open Passwords and unlock to open it.")
