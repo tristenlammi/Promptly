@@ -21,6 +21,8 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-12-30
+
 ### Added
 - Passwords: two looks to choose from in Settings. Quick list: type, press Enter, copied. Wallet: your everyday logins as tiles and your cards in a stack. Your choice goes along to your other devices.
 - Passwords: copy with one click from the list. A ring shows when it's cleared, and the next thing you need, the code or the username, is offered at once.
