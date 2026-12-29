@@ -60,6 +60,10 @@ export const DIRECT_PREFS = "direct";
 /** The shortest vault password anyone can choose. How good it has to be is `strongEnough`. */
 export const MIN_PASSWORD = 10;
 
+/** Made once: thousands of names are put in order with every key pressed. */
+const inOrder = new Intl.Collator();
+const byTitle = (a: Item, b: Item): number => inOrder.compare(a.body.title, b.body.title);
+
 export class WeakPasswordError extends Error {}
 
 export class WrongPasswordError extends Error {
@@ -1394,7 +1398,7 @@ export class VaultClient {
       if (!opts.includeDeleted && item.deleted) continue;
       out.push(item);
     }
-    return out.sort((a, b) => a.body.title.localeCompare(b.body.title));
+    return out.sort(byTitle);
   }
 
   trash(): Item[] {
@@ -1416,7 +1420,7 @@ export class VaultClient {
       if (!item || item.deleted || isSystem(item.body)) continue;
       if (words.every((w) => text.includes(w))) out.push(item);
     }
-    return out.sort((a, b) => a.body.title.localeCompare(b.body.title));
+    return out.sort(byTitle);
   }
 
   // ---- Writing -------------------------------------------------------------
