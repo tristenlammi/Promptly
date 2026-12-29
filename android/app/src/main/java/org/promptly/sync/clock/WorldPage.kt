@@ -118,7 +118,7 @@ internal fun WorldPage(now: Now, cities: List<City>, onBack: () -> Unit, adding:
                     val best = remember(now.minute, cities) { Cities.suits(listOf(here) + shown.map { it.second }, now.minute) }
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Words(if (shift == 0L) "Drag to see another time" else ahead(shift), Type.body, color = look.muted, lines = 2)
+                            Words(if (shift == 0L) "Drag to look ahead" else ahead(shift), Type.body, color = look.muted, lines = 2)
                         }
                         if (shift != 0L) Soft("Now") { go(0) }
                         else if (best != null) Soft(if (best.everyone) "Find an hour for everyone" else "Find the best hour") { go(best.at - now.minute) }

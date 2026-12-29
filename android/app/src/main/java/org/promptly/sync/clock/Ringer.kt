@@ -68,8 +68,7 @@ object Ringer {
         wakeUps(context, s)
         timers(context, s)
         ClockWidgets.changed(context, s.version)
-        val ringing = s.timers.any { it.ringing } || s.alarms.any { it.ringing }
-        if (ringing) ring(context) else context.stopService(Intent(context, RingService::class.java))
+        if (ringing(s)) ring(context) else context.stopService(Intent(context, RingService::class.java))
     }
 
     // ------------------------------------------------------------ waking up
@@ -102,7 +101,7 @@ object Ringer {
         // Not allowed to start in the background (only when it's late, after a restart):
         // the notification still tells you, and makes the phone's own sound.
         Log.w(TAG, "Couldn't start ringing", e)
-        context.getSystemService(NotificationManager::class.java).notify(NOTE_RING, ringNote(context, Clock.state.value))
+        context.getSystemService(NotificationManager::class.java).notify(NOTE_RING, ringNote(context, Clock.state.value, first = true))
     }
 
     // ------------------------------------------------------------ notifications
@@ -165,7 +164,21 @@ object Ringer {
         notes.notify(NOTE_TIMERS, b.build())
     }
 
-    internal fun ringNote(context: Context, s: ClockState): Notification {
+    /** [RingActivity] is on the screen: the note goes into the shade instead of lying over it. */
+    @Volatile private var seen = false
+
+    fun seen(context: Context, on: Boolean) {
+        seen = on
+        val s = Clock.load(context)
+        if (on && ringing(s)) context.getSystemService(NotificationManager::class.java).notify(NOTE_RING, ringNote(context, s))
+    }
+
+    fun ringing(s: ClockState) = s.timers.any { it.ringing } || s.alarms.any { it.ringing }
+
+    /** [first]: it only starts to ring, so the note has to wake the screen, whatever was
+     *  on it before. */
+    internal fun ringNote(context: Context, s: ClockState, first: Boolean = false): Notification {
+        if (first) seen = false
         channels(context)
         val alarm = s.alarms.firstOrNull { it.ringing }
         val timer = s.timers.firstOrNull { it.ringing }
@@ -183,7 +196,11 @@ object Ringer {
             .setOngoing(true)
             .setShowWhen(false)
             .setContentIntent(screen)
-            .setFullScreenIntent(screen, true)
+            .setFullScreenIntent(screen.takeUnless { seen }, true)
+            .setSilent(seen)
+            // By itself: Android 16 bundles it with any other note of Promptly's in the shade, and
+            // a bundled one is silenced and never lights the screen.
+            .setGroup(CHANNEL_RING)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         if (alarm != null) {
             b.setContentTitle(alarm.label.replaceFirstChar { it.uppercase() }.ifEmpty { "Alarm" }).setContentText(time(context, System.currentTimeMillis()))

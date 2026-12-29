@@ -294,7 +294,12 @@ private fun Editor(a: ClockAlarm, now: Now, onDone: () -> Unit, more: (@Composab
             val skipping = a.skip != null && a.skip >= LocalDate.now()
             Soft(if (skipping) "Ring ${dayName(a.skip!!)} after all" else "Skip it ${dayName(next)}", Modifier.fillMaxWidth()) { Clock.skipNext(context, a.id, !skipping) }
         }
-        more?.invoke(a, change)
+        var sounds by remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth()) {
+            Choice("Sound", Sounds.of(a.sound).title) { sounds = true }
+            more?.invoke(a, change)
+        }
+        if (sounds) SoundSheet(a.sound, { k -> Clock.alarm(context, a.id) { it.copy(sound = k) } }) { sounds = false }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             NameBox(a.label, "Name", Modifier.weight(1f)) { Clock.alarm(context, a.id) { x -> x.copy(label = it) } }
             Press(Icons.Trash, "Delete alarm", tint = look.muted) { Clock.delete(context, a.id) }

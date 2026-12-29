@@ -41,6 +41,7 @@ class ClockWordsTest {
         val now = at(2026, 12, 29, 16, 45)
         assertEquals("in 13 h 45 min", ClockWords.ahead(at(2026, 12, 30, 6, 30), now, zone, Locale.UK))
         assertEquals("in 1 min", ClockWords.ahead(now + 20_000, now, zone, Locale.UK))
+        assertEquals("tomorrow", ClockWords.ahead(at(2026, 12, 30, 16, 45), now, zone, Locale.UK))
         assertEquals("on Saturday", ClockWords.ahead(at(2027, 1, 2, 7), now, zone, Locale.UK))
         assertEquals("1 h 20 min", ClockWords.short(4_800_000))
         assertEquals("1:05.3", ClockWords.tenths(65_300))

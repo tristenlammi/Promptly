@@ -502,6 +502,16 @@
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:turnScreenOn="true" />
 
+        <!-- Your day, once the morning's alarm is stopped and the phone unlocked. -->
+        <activity
+            android:name=".clock.MorningActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="Good morning"
+            android:taskAffinity="org.promptly.app.morning"
+            android:theme="@style/Theme.Promptly.Browser" />
+
         <!-- DM calls (Calls WP-D3): Chrome's ring goes to org.promptly.app.Delegation,
              which hands it to the calls package: the full-screen ring and call screen,
              the call's audio, and the ring's Decline. -->

@@ -141,13 +141,16 @@ object ClockWords {
         else -> days.sorted().joinToString(", ") { it.getDisplayName(TextStyle.SHORT, locale) }
     }
 
-    /** "in 25 min", "in 13 h 45 min", then the day: "on Friday". */
+    /** "in 25 min", "in 13 h 45 min", then the day: "tomorrow", "on Friday". */
     fun ahead(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String {
         val min = ((at - now) + 59_999) / 60_000
         return when {
             min < 60 -> "in $min min"
             min < 1440 -> "in ${min / 60} h" + if (min % 60 > 0) " ${min % 60} min" else ""
-            else -> "on " + Instant.ofEpochMilli(at).atZone(zone).dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+            else -> {
+                val day = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+                if (day == Instant.ofEpochMilli(now).atZone(zone).toLocalDate().plusDays(1)) "tomorrow" else "on " + day.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+            }
         }
     }
 

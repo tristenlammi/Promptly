@@ -142,6 +142,9 @@ object Clock {
     const val LATE_MS = 10 * 60_000L
     const val SNOOZE_MS = 10 * 60_000L
 
+    /** It rings for ten minutes ([RingService]); marked as ringing for longer than this, it isn't. */
+    private const val STALE_MS = 15 * 60_000L
+
     /** [ClockTimer.device] of one started in a browser. */
     const val WEB = "web"
 
@@ -256,6 +259,8 @@ object Clock {
     ): ClockState = s.copy(
         timers = s.timers.mapNotNull { t ->
             when {
+                // The app was stopped while it rang, and only starts now: that was then.
+                t.ringing && now - t.endsAt > STALE_MS -> null.also { lateTimers += t }
                 t.ringing || t.paused || t.endsAt > now -> t
                 // On another device, or somebody else's: it stays as done for a while, silently.
                 !t.ringsHere -> if (now - t.endsAt > LATE_MS) null else if (t.mine || t.told) t else t.copy(told = true).also { done += it }
@@ -266,6 +271,7 @@ object Clock {
         alarms = s.alarms.map { a ->
             val at = a.at
             when {
+                a.ringing && at != null && now - at > STALE_MS -> a.copy(on = a.days.isNotEmpty(), ringing = false, snoozedTo = null).also { lateAlarms += a }
                 !a.on || !a.ringsHere || a.ringing || at == null || at > now -> a
                 now - at <= LATE_MS -> a.copy(ringing = true, snoozedTo = null)
                 else -> a.copy(on = a.days.isNotEmpty(), snoozedTo = null).also { lateAlarms += a }
@@ -283,7 +289,7 @@ object Clock {
             val moved = offset?.let { System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime() - it } ?: 0L
             write(ctx, s.copy(
                 watch = s.watch.copy(since = s.watch.since?.plus(moved)),
-                timers = s.timers.map { t -> t.copy(changed = t.changed + moved, endsAt = if (t.paused || t.ringing) t.endsAt else t.endsAt + moved) },
+                timers = s.timers.map { t -> t.copy(changed = t.changed + moved, endsAt = if (t.paused) t.endsAt else t.endsAt + moved) },
                 gone = s.gone.map { it.copy(changed = it.changed + moved) },
                 citiesChanged = s.citiesChanged + moved,
                 alarms = s.alarms.map { a ->
