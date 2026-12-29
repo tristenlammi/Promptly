@@ -165,10 +165,15 @@ async def bootstrap(db: AsyncSession = Depends(get_db), user: User = Depends(get
 async def people(q: str = "", db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> list[dict]:
     """The new-chat / add-someone picker. With 2+ letters: anyone on this
     Promptly, by what you call them, their sign-in name or address; with none:
-    only people you already share a chat with (the roster isn't listable, same
-    rule as the share picker). Each with the name you know them by."""
+    people you share a chat with or have in your Contacts, then, up to
+    ``EVERYONE_LIMIT``, who else is here (somebody new knows nobody yet: the
+    rule of the people picker, ``people/router.py``). Each with the name you
+    know them by."""
+    from app.people.router import EVERYONE_LIMIT
+
     term = q.strip()
     mine = await names.known(db, user)
+    ids: set[uuid.UUID] = set()  # who you know comes first
     if len(term) >= 2:
         esc = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         called = [uid for uid, n in mine.items() if term.lower() in f"{n.full} {n.short}".lower()]
@@ -179,10 +184,13 @@ async def people(q: str = "", db: AsyncSession = Depends(get_db), user: User = D
         dms = select(RoomMember.room_id).join(Room, Room.id == RoomMember.room_id).where(Room.space_id.is_(None), RoomMember.user_id == user.id)
         a = select(RoomSpaceMember.user_id).where(RoomSpaceMember.space_id.in_(spaces))
         b = select(RoomMember.user_id).where(RoomMember.room_id.in_(dms))
-        ids = set((await db.execute(a.union(b))).scalars().all()) - {user.id}
-        rows = (await db.execute(select(User).where(User.id.in_(ids), User.disabled.is_(False)).order_by(User.username))).scalars().all() if ids else []
+        ids = (set((await db.execute(a.union(b))).scalars().all()) | set(mine)) - {user.id}
+        rows = list((await db.execute(select(User).where(User.id.in_(ids), User.disabled.is_(False)))).scalars()) if ids else []
+        if len(rows) < EVERYONE_LIMIT:
+            rest = select(User).where(User.id.not_in(ids | {user.id}), User.disabled.is_(False)).order_by(func.lower(User.username))
+            rows += (await db.execute(rest.limit(EVERYONE_LIMIT - len(rows)))).scalars().all()
     out = [{**core.user_out(u), **({"name": mine[u.id].full, "short": mine[u.id].short} if u.id in mine else {})} for u in rows]
-    return sorted(out, key=lambda p: str(p.get("name") or p["username"]).lower())
+    return sorted(out, key=lambda p: (uuid.UUID(str(p["id"])) not in ids, str(p.get("name") or p["username"]).lower()))
 
 
 @router.get("/rooms/{room_id}/where")

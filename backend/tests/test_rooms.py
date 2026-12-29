@@ -353,11 +353,22 @@ async def test_search_scope(client, people):
     assert (await client.get("/api/rooms/search", headers=H(bob), params={"q": "bunnings saturday"})).json()[0]["room_id"] == room
 
 
-async def test_people_picker(client, people):
+async def test_people_picker(client, db, people, monkeypatch):
     ann, bob, cat, _ = people
+    away = await mk_user(db, "aaron")
+    away.disabled = True
+    await db.commit()
     await make_space(client, ann, bob)
-    names = {p["username"] for p in (await client.get("/api/rooms/people", headers=H(ann))).json()}
-    assert names == {bob.username}  # no roster dump without a search
+
+    async def blank(limit: int) -> list[str]:
+        monkeypatch.setattr("app.people.router.EVERYONE_LIMIT", limit)
+        return [p["username"] for p in (await client.get("/api/rooms/people", headers=H(ann))).json()]
+
+    # Who you know first; then, as in the people picker, a few of who else is
+    # here, so that somebody new doesn't find an empty list. Never everybody.
+    assert await blank(1) == [bob.username]
+    assert (await blank(3))[0] == bob.username and len(await blank(3)) == 3
+    assert away.username not in await blank(1000) and ann.username not in await blank(1000)
     found = {p["username"] for p in (await client.get("/api/rooms/people", headers=H(ann), params={"q": cat.username[:3]})).json()}
     assert cat.username in found
 
