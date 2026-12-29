@@ -400,7 +400,7 @@ async def emergency_accept(emergency_id: str, session: VaultSession = Depends(re
 @router.post("/emergency/{emergency_id}/request", include_in_schema=False)
 @router.post("/emergency/{emergency_id}/refuse", include_in_schema=False)
 @router.post("/emergency/{emergency_id}/open", include_in_schema=False)
-async def emergency_gone(emergency_id: str) -> None:
+async def emergency_gone(emergency_id: str, _: VaultSession = Depends(require_session)) -> None:
     """An app from before D189 asking to read a vault, or offering to let someone. Nobody may."""
     raise HTTPException(status.HTTP_410_GONE, "This works differently now. Update Promptly.")
 
