@@ -729,7 +729,7 @@ function NotesTile({ n, room }: { n: Has<"notes">; room: Room }) {
   const { shown, more } = cut(rows, room, 46);
   return (
     <Tile mark={<AppMark app="notes" />} title="Notes" to={n.url}>
-      <Lines two={room.w > 1} label="Pinned notes">
+      <Lines two={room.w > 1} label="Notes you keep at hand">
         {shown.map((r) => (
           <Line key={r.key} to={r.url} icon={r.icon} title={r.title} strong second={r.second} />
         ))}

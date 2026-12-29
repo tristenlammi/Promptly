@@ -111,7 +111,14 @@ export const TickBlock = Node.create({
         if (!at.node.content.size) return this.editor.commands.setNode("paragraph");
         // At its start: an empty line above, and this one stays what it is.
         if (at.empty && at.offset === 0) return this.editor.commands.insertContentAt(at.start, { type: this.name }, { updateSelection: false });
-        return this.editor.commands.splitBlock();
+        // At its end a plain split would go on in words; here comes the next one to tick.
+        return this.editor.commands.command(({ tr, dispatch }) => {
+          if (dispatch) {
+            tr.deleteSelection();
+            tr.split(tr.selection.from, 1, [{ type: this.type, attrs: { id: null, checked: false } }]).scrollIntoView();
+          }
+          return true;
+        });
       },
       "Mod-Enter": () => {
         const at = here();

@@ -403,3 +403,19 @@ async def test_the_open_note_for_the_assistant(client, db, people):  # noqa: F81
     assert await describe(db, bob, n["id"]) is None and await describe(db, cat, "nonsense") is None
     await share(client, ann, n["id"], bob)
     assert (await describe(db, bob, n["id"]))["others"]
+
+
+async def test_today_has_the_shopping_list_while_there_is_something_to_buy(client, people):  # noqa: F811
+    ann = people[0]
+    made = (await client.post("/api/notes/shopping", headers=H(ann))).json()["note"]
+    await client.post("/api/notes/shopping/items", headers=H(ann), json={"items": [{"id": str(uuid.uuid4()), "text": "Limes"}]})
+
+    async def tile():
+        return [c["title"] for c in ((await client.get("/api/today", headers=H(ann))).json()["sections"].get("notes") or {"pinned": []})["pinned"]]
+
+    assert (await tile())[0] == made["title"]
+    assert (await tile()).count(made["title"]) == 1
+    note = (await client.get(f"/api/notes/{made['id']}", headers=H(ann))).json()["note"]
+    for i in note["items"]:
+        await client.patch(f"/api/notes/{made['id']}/items/{i['id']}", headers=H(ann), json={"checked": True})
+    assert made["title"] not in await tile()
