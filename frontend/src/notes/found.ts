@@ -51,6 +51,10 @@ function nameIn(line: string, without: string[], title: string): string {
     .replace(/\b(?:call|ring|phone|tel|telephone|mobile|mob|cell|number|no|contact|email|e-mail|address|at|on|is|or|lives|new)\b[.:]*/gi, " ")
     .replace(/[():;|–—]+/g, " ")
     .replace(/\s+/g, " ")
+    .trim();
+  // A long line is about more than a name: then the note's own says it.
+  if (title && s.split(" ").length > 8) return cap(title.trim().slice(0, 80));
+  s = s
     .split(/\s*[,.](?:\s+|$)/)
     .map((x) => x.replace(/^[\s'’-]+|[\s'’-]+$/g, ""))
     .find((x) => x.length > 1 && /[a-z]/i.test(x)) ?? "";
@@ -111,6 +115,7 @@ export function findIn(n: Note, now = new Date()): Found[] {
     if (!line || line.length > 300) continue;
 
     const places = findAddresses(line, 2);
+    let inEvent = false;
     if (DAY.test(line)) {
       const span = parseSpan(` ${line} `);
       const w = parseWhen(span.rest, base);
@@ -120,12 +125,12 @@ export function findIn(n: Note, now = new Date()): Found[] {
         title = title.replace(/\s+/g, " ").replace(/^[\s:,.–—-]+|[\s:,.–—-]+$|\s+(?:at|on|from)$/gi, "");
         if (title.length < 3 || title.split(" ").length > 12) title = first && first !== line ? first : title;
         const start = span.range ? hhmm(span.range.from) : CLOCK.test(line) ? w.time : null;
+        inEvent = !!title && places.length > 0;
         if (title) add({ key: keyOf("event", line), kind: "event", title: cap(title.slice(0, 120)), date: w.due, start, end: span.range ? hhmm(span.range.to) : null, place: places[0] ?? "" });
       }
     }
 
     // The address of something on a day goes into the calendar with it.
-    const inEvent = out.some((x) => x.kind === "event" && x.place && x.key === keyOf("event", line));
     for (const address of inEvent ? places.slice(1) : places) add({ key: keyOf("place", address), kind: "place", name: nameIn(line, [address], first === line ? "" : first) || address, address });
 
     const email = EMAIL.exec(line)?.[0] ?? "";

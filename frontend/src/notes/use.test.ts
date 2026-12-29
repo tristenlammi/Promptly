@@ -4,7 +4,7 @@ vi.mock("./db", () => ({ notesDb: new Proxy({}, { get: () => async () => undefin
 
 import { aisleOf } from "./aisles";
 import { isCode, rowsOf } from "./card";
-import { fromLook, taskLines } from "./found";
+import { findIn, fromLook, taskLines } from "./found";
 import { linesOf } from "./lists";
 import { mergeDocs } from "./merge";
 import { changes, compose, takeApart } from "./mixed";
@@ -130,6 +130,20 @@ describe("cards", () => {
   it("words and ticks as they stand, words beside each other together", () => {
     const n = note({ body_doc: doc(para("a", "One"), para("b", "Two"), tickBlock("i1")), items: [item("i1", "Cake")] });
     expect(rowsOf(n)).toEqual([{ text: "One\nTwo" }, { item: n.items[0] }]);
+  });
+});
+
+describe("what is in a note", () => {
+  const now = new Date(2027, 0, 12, 10);
+  const recital = note({ title: "School recital", updated_at: now.toISOString(), body_doc: doc(para("a", "Mia is on second. Doors open Thursday 21 January at 6pm, 12 Smith Street, Baringa. Bring the blue folder.")) });
+  it("the place of something on a day goes with it, also once it is in the calendar", () => {
+    const [event, ...rest] = findIn(recital, now);
+    expect(event).toMatchObject({ kind: "event", title: "School recital", place: "12 Smith Street, Baringa" });
+    expect(rest).toEqual([]);
+    expect(findIn({ ...recital, found_off: [event.key] }, now)).toEqual([]);
+  });
+  it("a name without the words after it", () => {
+    expect(findIn(note({ title: "Plumber", body_doc: doc(para("a", "Dave 0400 000 111, comes on Tuesdays")) }), now)[0]).toMatchObject({ kind: "contact", name: "Dave" });
   });
 });
 

@@ -97,8 +97,9 @@ export function ShoppingMode({ note, onClose }: { note: Note; onClose: () => voi
     if (gone.current) return;
     gone.current = true;
     if (stillPlease() || !box.current?.animate) return onClose();
-    box.current.animate([{ transform: "none" }, { transform: "translateY(100%)" }], { duration: 240, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" }).onfinish = onClose;
-    window.setTimeout(onClose, 400);
+    box.current.animate([{ transform: "none" }, { transform: "translateY(100%)" }], { duration: 240, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
+    // Once, and also when the window is hidden and nothing is drawn.
+    window.setTimeout(onClose, 250);
   };
   useModal(box, () => (adding ? setAdding(false) : leave()));
   useLayoutEffect(() => {
