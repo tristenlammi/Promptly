@@ -851,7 +851,7 @@ function CanvasSyncChip({
 }) {
   if (status === "connected" && ready) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+      <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
         <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)]" />
         Synced live
       </span>
@@ -860,7 +860,7 @@ function CanvasSyncChip({
   if (status === "disconnected") {
     return (
       <span
-        className="inline-flex items-center gap-1.5 text-[11px] text-[var(--warning)]"
+        className="inline-flex items-center gap-1.5 text-xs text-[var(--warning)]"
         title="Reconnecting — edits keep applying locally and sync when the connection returns"
       >
         <span className="h-1.5 w-1.5 rounded-full bg-[var(--warning)]" />
@@ -869,7 +869,7 @@ function CanvasSyncChip({
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+    <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
       <Loader2 className="h-3 w-3 animate-spin" />
       Connecting…
     </span>

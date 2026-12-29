@@ -32,7 +32,6 @@ import { useRecordOpen } from "@/hooks/useRecordOpen";
 import {
   Archive,
   ArchiveRestore,
-  ArrowLeft,
   ArrowUpRight,
   CalendarDays,
   FileText,
@@ -47,12 +46,12 @@ import {
   MessagesSquare,
   Monitor,
   Plus,
-  Search,
   Shapes,
   StickyNote,
   Table2,
-  Share2,
+  Sparkles,
   Upload,
+  UserPlus,
   Users,
   Zap,
   ZapOff,
@@ -61,6 +60,9 @@ import {
 
 import { Button } from "@/components/shared/Button";
 import { ErrorState } from "@/components/shared/Callout";
+import { IconButton } from "@/components/shared/IconButton";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { People } from "@/components/shared/People";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { ConfirmDoubleModal } from "@/components/shared/ConfirmDoubleModal";
@@ -70,7 +72,6 @@ import { ImportConversationsModal } from "@/components/chat/ImportConversationsM
 import { ShareWorkspaceDialog } from "@/components/chat/ShareWorkspaceDialog";
 import { DocumentEditorModal } from "@/components/files/documents/DocumentEditorModal";
 import { useDockAside } from "@/components/frame/dockState";
-import { TopNav } from "@/components/layout/TopNav";
 import {
   parseWikiHref,
   type WikiTarget,
@@ -406,7 +407,6 @@ export function WorkspaceDetailPage() {
   // edit content only. Mirrors the backend's require_workspace_admin gate.
   const accessRole = workspace?.access_role ?? "owner";
   const canManage = accessRole === "owner" || accessRole === "admin";
-  const collaboratorCount = workspace?.collaborators?.length ?? 0;
 
   // Everything — chats included — opens inline in the main pane so the
   // rail + nav stay put. (Folders are toggled in the tree, not selected.)
@@ -555,23 +555,27 @@ export function WorkspaceDetailPage() {
     ];
     return (
       <ItemPreviewContext.Provider value={(n) => setSelected(n)}>
-        <TopNav
-          title={
-            activeNode
-              ? activeNode.title || "Untitled"
-              : (workspace?.title ?? "Workspace")
+        <PageHeader
+          title={activeNode ? activeNode.title || "Untitled" : (workspace?.title ?? "Workspace")}
+          onBack={() => (activeNode ? setSelected(null) : navigate("/workspaces"))}
+          sections={
+            activeNode || !workspace
+              ? undefined
+              : [
+                  { value: "items", label: "In it" },
+                  { value: "overview", label: "Overview" },
+                ]
           }
-          actions={
-            <Button
-              variant="ghost"
-              leftIcon={<ArrowLeft className="h-4 w-4" />}
-              onClick={() =>
-                activeNode ? setSelected(null) : navigate("/workspaces")
-              }
-            >
-              Back
-            </Button>
+          section={mobileTab}
+          onSection={setMobileTab}
+          more={
+            !activeNode && canEdit && !isArchived
+              ? [
+                  { label: "New discussion", icon: MessagesSquare, onSelect: () => void handleMobileNewDiscussion() },
+                ]
+              : undefined
           }
+          action={!activeNode && canEdit && !isArchived ? { label: "New chat", onClick: () => void handleMobileNewChat(), busy: createItem.isPending } : undefined}
         />
         {workspaceError && !workspace ? (
           <WorkspaceLoadError error={workspaceError} onRetry={() => void refetchWorkspace()} />
@@ -621,11 +625,11 @@ export function WorkspaceDetailPage() {
               <div className="flex-1 overflow-y-auto px-4 py-10">
                 <EmptyState
                   icon={<Monitor className="h-5 w-5" />}
-                  title={`${KIND_META[activeNode.kind]?.label ?? "This item"} is best on desktop`}
-                  description="This needs the desktop layout — open this workspace on a computer to work on it. Pages, chats, discussions, boards, rosters, sheets and whiteboards (view only) work here."
+                  title={`${KIND_META[activeNode.kind]?.label ?? "This item"} needs a computer`}
+                  description="Open this workspace on a computer to work on it."
                   action={
                     <Button variant="primary" onClick={() => setSelected(null)}>
-                      Back to items
+                      Back
                     </Button>
                   }
                 />
@@ -634,7 +638,6 @@ export function WorkspaceDetailPage() {
           </section>
         ) : mobileTab === "overview" ? (
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <MobileHomeTabs tab={mobileTab} onChange={setMobileTab} />
             <WorkspaceOverviewPane
               workspaceId={workspace.id}
               title={workspace.title}
@@ -644,33 +647,10 @@ export function WorkspaceDetailPage() {
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <MobileHomeTabs tab={mobileTab} onChange={setMobileTab} />
             {workspace.description && (
-              <p className="border-b border-[var(--border)] px-4 py-3 text-sm text-[var(--text-muted)]">
+              <p className="px-5 pb-3 text-sm text-[var(--text-muted)]">
                 {workspace.description}
               </p>
-            )}
-            {canEdit && !isArchived && (
-              <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-2.5">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  leftIcon={<MessageSquare className="h-4 w-4" />}
-                  onClick={handleMobileNewChat}
-                  disabled={createItem.isPending}
-                >
-                  New chat
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  leftIcon={<MessagesSquare className="h-4 w-4" />}
-                  onClick={handleMobileNewDiscussion}
-                  disabled={createItem.isPending}
-                >
-                  New discussion
-                </Button>
-              </div>
             )}
             {tree && tree.length > 0 ? (
               <MobileTreeList
@@ -682,13 +662,12 @@ export function WorkspaceDetailPage() {
                 <EmptyState
                   icon={<Layers className="h-5 w-5" />}
                   title="Nothing here yet"
-                  description="Start a chat or discussion above, or add pages, boards, and more from the desktop app."
+                  description="Start a chat with the plus. Pages and boards are made on a computer."
                 />
               </div>
             )}
             <p className="px-4 py-4 text-center text-xs text-[var(--text-muted)]">
-              Boards, rosters and sheets are read-only on a phone, and
-              canvases need a computer.
+              On a phone you can read boards, rosters and sheets. To change them, use a computer.
             </p>
           </div>
         )}
@@ -698,59 +677,20 @@ export function WorkspaceDetailPage() {
 
   return (
     <ItemPreviewContext.Provider value={handlePreview}>
-      <TopNav
+      <PageHeader
         title={workspace?.title ?? "Workspace"}
-        subtitle={
-          workspace?.description
-            ? workspace.description
-            : workspace?.role === "collaborator" && workspace?.shared_by
-              ? `Shared by ${workspace.shared_by.username}`
-              : undefined
-        }
-        actions={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              leftIcon={<ArrowLeft className="h-4 w-4" />}
-              onClick={() => navigate("/workspaces")}
-            >
-              Back
-            </Button>
-            <Button
-              variant="ghost"
-              leftIcon={<Search className="h-4 w-4" />}
-              onClick={() => setPaletteOpen(true)}
-              title="Search items or ask this workspace (⌘K)"
-            >
-              <span className="hidden items-center gap-1 sm:inline-flex">
-                Ask
-                <kbd className="rounded border border-[var(--border)] px-1 text-[10px] text-[var(--text-muted)]">
-                  ⌘K
-                </kbd>
-              </span>
-            </Button>
+        onBack={() => navigate("/workspaces")}
+        backLabel="All workspaces"
+        aside={workspace?.role === "collaborator" && workspace.shared_by ? `Shared by ${workspace.shared_by.username}` : undefined}
+        people={(workspace?.members?.length ?? 0) > 1 ? <People people={(workspace?.members ?? []).map((m) => ({ id: m.user_id, name: m.username, avatarUrl: m.avatar_url, color: m.avatar_color }))} className="mr-1.5" /> : undefined}
+        end={
+          <>
+            <IconButton label="Ask" shortcut="Ctrl K" icon={Sparkles} onClick={() => setPaletteOpen(true)} />
             {/* Admins manage members too, so they get Share (R-180). */}
-            {!isArchived && canManage && (
-              <Button
-                variant="ghost"
-                leftIcon={<Share2 className="h-4 w-4" />}
-                onClick={() => setShareOpen(true)}
-                title="Share this workspace with a teammate"
-              >
-                {collaboratorCount > 0 ? `Share (${collaboratorCount})` : "Share"}
-              </Button>
-            )}
-            {!isArchived && canEdit && (
-              <Button
-                variant="ghost"
-                leftIcon={<Upload className="h-4 w-4" />}
-                onClick={() => setImportOpen(true)}
-              >
-                Import
-              </Button>
-            )}
-          </div>
+            {!isArchived && canManage && <IconButton label="Share" icon={UserPlus} onClick={() => setShareOpen(true)} />}
+          </>
         }
+        more={!isArchived && canEdit ? [{ label: "Import chats", icon: Upload, onSelect: () => setImportOpen(true) }] : undefined}
       />
 
       {workspaceError && !workspace ? (
@@ -842,7 +782,7 @@ export function WorkspaceDetailPage() {
                 <div className="shrink-0 border-b border-[var(--border)] bg-[var(--surface)]">
                   <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-2 px-5 py-2.5">
                     <h2 className="truncate text-sm font-semibold text-[var(--text)]">
-                      {workspace.title} · Settings
+                      Settings
                     </h2>
                     <button
                       type="button"
@@ -1150,7 +1090,7 @@ function MobileTreeList({
           return (
             <li key={n.id}>
               <div
-                className="flex items-center gap-2 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]"
+                className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[var(--text-muted)]"
                 style={{ paddingLeft: pad }}
               >
                 <Layers className="h-3.5 w-3.5 shrink-0" />
@@ -1173,7 +1113,7 @@ function MobileTreeList({
             <button
               type="button"
               onClick={() => onSelect(n)}
-              className="flex w-full items-center gap-2.5 border-b border-[var(--border)] px-3 py-3 text-left text-sm transition active:bg-[var(--hover)]"
+              className="ui-row"
               style={{ paddingLeft: pad }}
             >
               <Icon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
@@ -1181,8 +1121,8 @@ function MobileTreeList({
                 {n.title || "Untitled"}
               </span>
               {!readable && (
-                <span className="shrink-0 rounded-full bg-[var(--hover)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
-                  Desktop
+                <span className="shrink-0 rounded-full bg-[var(--hover)] px-2 py-0.5 text-xs font-medium text-[var(--text-muted)]">
+                  On a computer
                 </span>
               )}
               <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
@@ -1251,7 +1191,7 @@ function ItemPreviewModal({
           <span className="truncate text-sm font-semibold text-[var(--text)]">
             {node.title || `Untitled ${kindLabel.toLowerCase()}`}
           </span>
-          <span className="shrink-0 rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+          <span className="shrink-0 rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-xs font-semibold first-letter:uppercase text-[var(--text-muted)]">
             {kindLabel}
           </span>
           <div className="ml-auto flex items-center gap-1.5">
@@ -1390,16 +1330,10 @@ function WorkspaceMainPane({
       )}
 
       {isOwner && collaboratorNames.length > 0 && (
-        <div className="mb-4 flex items-center gap-2 rounded-card border border-[var(--border)] bg-[var(--surface)] p-3 text-xs text-[var(--text-muted)]">
+        <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
           <Users className="h-3.5 w-3.5 shrink-0" />
           <span>
-            Shared with{" "}
-            <span className="font-medium text-[var(--text)]">
-              {collaboratorNames.join(", ")}
-            </span>
-            . They see its notes, boards, sheets and files, and any chat
-            someone shares with the workspace — your other chats stay private
-            to you.
+            Shared with {collaboratorNames.join(", ")}. They see everything in it, but a chat only once someone shares it.
           </span>
         </div>
       )}
@@ -1407,33 +1341,27 @@ function WorkspaceMainPane({
       {sharedByName && (
         <div
           className={
-            "mb-4 flex items-center gap-2 rounded-card border p-3 text-xs " +
-            (canEdit
-              ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
-              : "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--text)]")
+            "flex items-center gap-2 text-sm text-[var(--text-muted)]"
           }
         >
           <Users
             className={
               "h-3.5 w-3.5 shrink-0 " +
-              (canEdit ? "text-[var(--accent-text)]" : "text-[var(--warning)]")
+              "text-[var(--text-muted)]"
             }
           />
           <span>
             {canEdit ? (
               <>
                 Shared with you by{" "}
-                <span className="font-medium">{sharedByName}</span>. You can add
-                and edit its notes, boards and other items. Chats stay private
-                to whoever started them until they share them with the
-                workspace.
+                <span className="font-medium">{sharedByName}</span>. You can change
+                everything in it. A chat is private until whoever started it
+                shares it.
               </>
             ) : (
               <>
-                <span className="font-semibold">View-only access</span> — shared
-                by <span className="font-medium">{sharedByName}</span>. You can
-                read its notes, files and the chats people share with the
-                workspace, but not change them.
+                Shared with you by{" "}
+                <span className="font-medium">{sharedByName}</span>, to read.
               </>
             )}
           </span>
@@ -2354,7 +2282,7 @@ function SortableTab({
         className="inline-flex max-w-[12rem] items-center gap-1.5 truncate"
         title={
           canEdit
-            ? "Click to open · double-click to rename · drag to reorder"
+            ? "Click to open, double-click to rename, drag to reorder"
             : page.title
         }
       >
@@ -2548,7 +2476,7 @@ function NotebookTabs({
               />
               <div
                 role="menu"
-                className="absolute right-0 top-full z-20 mt-1 min-w-[10rem] overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)] py-1 shadow-lg"
+                className="ui-pop ui-menu motion-pop-in absolute right-0 top-full z-20 mt-1 min-w-[10rem]"
               >
                 {NOTEBOOK_ADD_KINDS.map(({ kind, label }) => {
                   const Icon = notebookPageIcon(kind);
@@ -2558,7 +2486,7 @@ function NotebookTabs({
                       type="button"
                       role="menuitem"
                       onClick={() => pick(kind)}
-                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[var(--text)] transition hover:bg-[var(--hover)] "
+                      className="ui-menu-row"
                     >
                       <Icon className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                       {label}
@@ -2679,7 +2607,7 @@ function BacklinksPanel({
   if (!backlinks || backlinks.length === 0) return null;
   return (
     <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-2">
-      <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+      <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
         <Link2 className="h-3 w-3" />
         Linked from ({backlinks.length})
       </div>
@@ -2782,37 +2710,6 @@ function WorkspaceLoadError({
       </Link>
       .
     </ErrorState>
-  );
-}
-
-/** Items / Overview switch on the phone's workspace home (V9). */
-function MobileHomeTabs({
-  tab,
-  onChange,
-}: {
-  tab: "items" | "overview";
-  onChange: (t: "items" | "overview") => void;
-}) {
-  return (
-    <div className="flex gap-1 border-b border-[var(--border)] px-3 py-2" role="tablist">
-      {(["items", "overview"] as const).map((t) => (
-        <button
-          key={t}
-          type="button"
-          role="tab"
-          aria-selected={tab === t}
-          onClick={() => onChange(t)}
-          className={cn(
-            "rounded-full px-3 py-1 text-xs font-medium",
-            tab === t
-              ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
-              : "text-[var(--text-muted)]"
-          )}
-        >
-          {t === "items" ? "Items" : "Overview"}
-        </button>
-      ))}
-    </div>
   );
 }
 

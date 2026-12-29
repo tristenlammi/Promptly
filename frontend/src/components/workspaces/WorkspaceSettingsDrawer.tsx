@@ -114,7 +114,7 @@ export function WorkspaceSettingsDrawer({
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-3">
           <h2 className="truncate text-sm font-semibold">
-            {workspace.title} · Settings
+            {workspace.title}, Settings
           </h2>
           <button
             aria-label="Close"
@@ -259,7 +259,7 @@ function DrawerTab({
       {typeof count === "number" && (
         <span
           className={cn(
-            "rounded-full px-1.5 text-[10px]",
+            "rounded-full px-1.5 text-xs",
             active
               ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
               : "bg-[color-mix(in_srgb,var(--border)_40%,transparent)] text-[var(--text-muted)]"
@@ -380,7 +380,7 @@ function DriveStorageSection({
           <span className="text-[var(--text)]">
             {humanSize(used)}
             <span className="text-[var(--text-muted)]">
-              {cap != null ? ` of ${humanSize(cap)}` : " · no cap set"}
+              {cap != null ? ` of ${humanSize(cap)}` : ", no cap set"}
             </span>
           </span>
           {isOwner && (
@@ -421,7 +421,7 @@ function DriveStorageSection({
             />
           </div>
         )}
-        <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+        <p className="mt-2 text-xs text-[var(--text-muted)]">
           The cap bounds this workspace's drive. Files always count against
           the owner's personal storage as well.
         </p>
@@ -1183,7 +1183,7 @@ function WorkspaceMemoryEditor({
           )}
           Stored memory
         </span>
-        <span className="truncate text-[11px] text-[var(--text-muted)]">
+        <span className="truncate text-xs text-[var(--text-muted)]">
           {status}
         </span>
       </button>
@@ -1256,7 +1256,7 @@ function WorkspaceMemoryEditor({
                   </Button>
                 </div>
               </div>
-              <p className="text-[11px] text-[var(--text-muted)]">
+              <p className="text-xs text-[var(--text-muted)]">
                 <strong>Regenerate</strong> distils the workspace's recent chats
                 into a fresh memory (merging with what's here). Hand-edits you{" "}
                 <strong>Save</strong> may be rewritten on the next run if chats
@@ -1354,7 +1354,7 @@ function WorkspaceInstructionsEditor({
           onClick={handleEnhance}
           disabled={disabled || enhancing || !value.trim()}
           title="Rewrite these instructions to be clearer and fit how workspaces work"
-          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-text)] transition hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--accent-text)] transition hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {enhancing ? (
             <Loader2 className="h-3 w-3 animate-spin" />
@@ -1374,11 +1374,11 @@ function WorkspaceInstructionsEditor({
         maxLength={20000}
       />
       {enhanceError && (
-        <div className="mt-1 text-[11px] text-red-600 dark:text-red-400">
+        <div className="mt-1 text-xs text-red-600 dark:text-red-400">
           {enhanceError}
         </div>
       )}
-      <div className="mt-1 flex items-center justify-between gap-2 text-[11px]">
+      <div className="mt-1 flex items-center justify-between gap-2 text-xs">
         <button
           type="button"
           onClick={() => setShowTips((s) => !s)}
@@ -1395,8 +1395,8 @@ function WorkspaceInstructionsEditor({
         <span className="text-[var(--text-muted)]">
           <span className={cn("font-medium", toneClass)}>
             ~{formatTokens(tokens)} tokens
-          </span>{" "}
-          · {toneLabel} · {value.length.toLocaleString()} / 20,000 chars
+          </span>
+          , {toneLabel}, {value.length.toLocaleString()} / 20,000 chars
         </span>
       </div>
 

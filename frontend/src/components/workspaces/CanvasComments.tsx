@@ -100,7 +100,7 @@ export function CanvasComments({
     const words = els
       .map((el) => ("text" in el && typeof el.text === "string" ? el.text : ""))
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
     setDraft({
       anchor: { kind: "element", ids: selected.slice(0, 20) },
       // The shapes' own words, if any — the chip already says how many.

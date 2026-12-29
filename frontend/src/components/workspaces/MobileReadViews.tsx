@@ -79,7 +79,7 @@ export function MobileBoardView({
           const cards = (byCol.get(col.id) ?? []).sort((a, b) => a.position - b.position);
           return (
             <section key={col.id} className="border-b border-[var(--border)]">
-              <h2 className="sticky top-0 z-[1] flex items-center justify-between bg-[var(--bg)] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <h2 className="sticky top-0 z-[1] flex items-center justify-between bg-[var(--bg)] px-4 py-2 text-xs font-semibold text-[var(--text-muted)]">
                 {col.name}
                 <span className="font-normal normal-case">{cards.length}</span>
               </h2>
@@ -178,7 +178,7 @@ export function MobileRosterView({
                 month: "short",
               })}
               {day === today && (
-                <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 text-[10px] text-[var(--accent-text)]">
+                <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 text-xs text-[var(--accent-text)]">
                   Today
                 </span>
               )}

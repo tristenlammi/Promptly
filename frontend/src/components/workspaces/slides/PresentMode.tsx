@@ -142,7 +142,7 @@ export function PresentMode({
                 {current && pics[current.id] && <img src={pics[current.id]} alt="Current slide" className="max-h-full max-w-full object-contain" />}
               </div>
               <div className="flex min-h-0 flex-col gap-2">
-                <p className="text-xs uppercase tracking-wide text-white/50">Next</p>
+                <p className="text-xs text-white/50">Next</p>
                 <div className="flex aspect-video items-center justify-center rounded bg-black">
                   {next ? (pics[next.id] ? <img src={pics[next.id]} alt="Next slide" className="max-h-full max-w-full object-contain" /> : null) : <span className="text-xs text-white/50">The end</span>}
                 </div>

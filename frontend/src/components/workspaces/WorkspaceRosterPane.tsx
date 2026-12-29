@@ -131,7 +131,7 @@ function tplSummary(t: RosterTemplate, tags: RosterTag[]): string {
     .map((id) => tags.find((x) => x.id === id)?.label)
     .filter(Boolean)
     .join(", ");
-  return `${when}${tg ? ` · ${tg}` : ""}`;
+  return `${when}${tg ? `, ${tg}` : ""}`;
 }
 
 /* ============================ pane ==================================== */
@@ -892,7 +892,7 @@ export function WorkspaceRosterPane({
                 onClick={() =>
                   setTemplateFilter((cur) => (cur === t.id ? null : t.id))
                 }
-                className="shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold transition"
+                className="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold transition"
                 style={
                   on
                     ? { background: c, color: "#fff", borderColor: "transparent" }
@@ -917,7 +917,7 @@ export function WorkspaceRosterPane({
                 type="button"
                 title={`Filter to ${t.label} tag`}
                 onClick={() => setTagFilter((c) => (c === t.id ? null : t.id))}
-                className="shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold transition"
+                className="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold transition"
                 style={
                   on
                     ? { background: t.color, color: "#fff", borderColor: "transparent" }
@@ -947,7 +947,7 @@ export function WorkspaceRosterPane({
           {/* Templates — pills are selectable brushes; add / edit / remove
               all happen in the manager modal opened from the title bar. */}
           <div className="flex items-center justify-between px-1">
-            <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-faint)]">
+            <span className="text-xs font-semibold first-letter:uppercase text-[var(--text-faint)]">
               Templates
             </span>
             {canEdit && (
@@ -968,7 +968,7 @@ export function WorkspaceRosterPane({
                 type="button"
                 disabled={!canEdit}
                 onClick={() => setManageTemplatesOpen(true)}
-                className="inline-flex items-center gap-1 rounded-full border border-dashed border-[var(--highlight)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-text)] transition hover:bg-[var(--highlight-soft)] disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-[var(--highlight)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-text)] transition hover:bg-[var(--highlight-soft)] disabled:opacity-50"
               >
                 <Plus className="h-3 w-3" /> New template
               </button>
@@ -981,7 +981,7 @@ export function WorkspaceRosterPane({
                   key={t.id}
                   type="button"
                   onClick={() => setActiveTemplate((cur) => (cur === t.id ? null : t.id))}
-                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition"
+                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition"
                   style={
                     on
                       ? { background: c, color: "#fff", borderColor: "transparent" }
@@ -995,28 +995,28 @@ export function WorkspaceRosterPane({
             })}
           </div>
           {activeTemplate && (
-            <p className="px-1 text-[11px] leading-snug text-[var(--accent-text)]">
+            <p className="px-1 text-xs leading-snug text-[var(--accent-text)]">
               Template on — new shifts use it. Click the pill again to turn off.
             </p>
           )}
 
           <div className="mt-1 flex items-center justify-between px-1 pb-0.5">
-            <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-faint)]">
-              Team · {members.length}
+            <span className="text-xs font-semibold first-letter:uppercase text-[var(--text-faint)]">
+              Team {members.length}
             </span>
             {canEdit && (
               <button
                 type="button"
                 onClick={() => setManageTagsOpen(true)}
                 title="Manage tags"
-                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
               >
                 <Tags className="h-3 w-3" /> Tags
               </button>
             )}
           </div>
           {canEdit && (
-            <p className="px-1 pb-1 text-[11px] leading-snug text-[var(--text-faint)]">
+            <p className="px-1 pb-1 text-xs leading-snug text-[var(--text-faint)]">
               Drag a person onto a day. Click a name to filter the roster to them.
             </p>
           )}
@@ -1064,7 +1064,7 @@ export function WorkspaceRosterPane({
                     </span>
                     <span
                       className={cn(
-                        "whitespace-nowrap text-[10px] tabular-nums",
+                        "whitespace-nowrap text-xs tabular-nums",
                         over ? "font-bold text-[var(--danger)]" : "text-[var(--text-muted)]"
                       )}
                     >
@@ -1102,7 +1102,7 @@ export function WorkspaceRosterPane({
               DOW.map((d) => (
                 <div
                   key={d}
-                  className="border-b border-r border-[var(--border)] px-2 py-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-faint)]"
+                  className="border-b border-r border-[var(--border)] px-2 py-1.5 text-xs font-semibold text-[var(--text-faint)]"
                 >
                   {d}
                 </div>
@@ -1127,7 +1127,7 @@ export function WorkspaceRosterPane({
                   <div className="flex items-baseline justify-between px-2 pt-1.5">
                     {view === "week" ? (
                       <div>
-                        <div className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-faint)]">
+                        <div className="text-xs font-semibold text-[var(--text-faint)]">
                           {DOW[(d.getDay() + 6) % 7]}
                         </div>
                         <div className={cn("text-[15px] font-bold", isToday && "text-[var(--accent-text)]")}>
@@ -1140,8 +1140,8 @@ export function WorkspaceRosterPane({
                       </div>
                     )}
                     {list.length > 0 && (
-                      <span className="text-[10px] text-[var(--text-faint)]">
-                        {list.length} · {totalH}h
+                      <span className="text-xs text-[var(--text-faint)]">
+                        {list.length}, {totalH}h
                       </span>
                     )}
                   </div>
@@ -1184,7 +1184,7 @@ export function WorkspaceRosterPane({
             />
             {memberById(ghost.personId)?.username.split(" ")[0] ?? ""}
             {ghost.count > 1 && (
-              <span className="rounded-full bg-[var(--accent-strong)] px-1.5 text-[10px] text-white">
+              <span className="rounded-full bg-[var(--accent-strong)] px-1.5 text-xs text-white">
                 ×{ghost.count}
               </span>
             )}
@@ -1267,7 +1267,7 @@ function Avatar({
   color: string;
   sm?: boolean;
 }) {
-  const size = sm ? "h-6 w-6 text-[10px]" : "h-[30px] w-[30px] text-[12px]";
+  const size = sm ? "h-6 w-6 text-xs" : "h-[30px] w-[30px] text-[12px]";
   if (person?.avatar_url) {
     return (
       <img
@@ -1345,9 +1345,9 @@ function ShiftChip({
       </div>
       {when && (
         <div className="mt-1 flex items-center gap-1.5">
-          <span className="text-[10.5px] font-semibold tabular-nums text-[var(--text-muted)]">
+          <span className="text-xs font-semibold tabular-nums text-[var(--text-muted)]">
             {when}
-            {shift.timed ? ` · ${shiftHours(shift)}h` : ""}
+            {shift.timed ? `, ${shiftHours(shift)}h` : ""}
           </span>
         </div>
       )}
@@ -1359,7 +1359,7 @@ function ShiftChip({
             return (
               <span
                 key={t}
-                className="rounded-full px-1.5 py-px text-[9.5px] font-semibold"
+                className="rounded-full px-1.5 py-px text-xs font-semibold"
                 style={{ background: `${tag.color}22`, color: tag.color }}
               >
                 {tag.label}
@@ -1369,7 +1369,7 @@ function ShiftChip({
         </div>
       )}
       {shift.note && (
-        <div className="mt-1 line-clamp-2 text-[10.5px] text-[var(--text-muted)]">
+        <div className="mt-1 line-clamp-2 text-xs text-[var(--text-muted)]">
           {shift.note}
         </div>
       )}
@@ -1428,7 +1428,7 @@ function ShiftEditor({
         {/* timed vs hours */}
         <div className="mb-3">
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-[10.5px] font-bold uppercase tracking-wide text-[var(--text-faint)]">
+            <span className="text-xs font-semibold first-letter:uppercase text-[var(--text-faint)]">
               {shift.timed ? "Times" : "Hours"}
             </span>
             <button
@@ -1441,7 +1441,7 @@ function ShiftEditor({
                     : { timed: true }
                 )
               }
-              className="text-[11px] font-semibold text-[var(--accent-text)] hover:underline disabled:opacity-50"
+              className="text-xs font-semibold text-[var(--accent-text)] hover:underline disabled:opacity-50"
             >
               {shift.timed ? "Use hours" : "Set times"}
             </button>
@@ -1492,7 +1492,7 @@ function ShiftEditor({
 
         {/* tags */}
         <div className="mb-3">
-          <div className="mb-1.5 text-[10.5px] font-bold uppercase tracking-wide text-[var(--text-faint)]">
+          <div className="mb-1.5 text-xs font-semibold text-[var(--text-faint)]">
             Tags
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -1510,7 +1510,7 @@ function ShiftEditor({
                         : [...shift.tags, t.id],
                     })
                   }
-                  className="rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition disabled:opacity-50"
+                  className="rounded-full border px-2.5 py-1 text-xs font-semibold transition disabled:opacity-50"
                   style={
                     on
                       ? { background: t.color, color: "#fff", borderColor: "transparent" }
@@ -1526,7 +1526,7 @@ function ShiftEditor({
 
         {/* colour */}
         <div className="mb-3">
-          <div className="mb-1.5 text-[10.5px] font-bold uppercase tracking-wide text-[var(--text-faint)]">
+          <div className="mb-1.5 text-xs font-semibold text-[var(--text-faint)]">
             Colour
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -1561,7 +1561,7 @@ function ShiftEditor({
 
         {/* note */}
         <div className="mb-3">
-          <div className="mb-1.5 text-[10.5px] font-bold uppercase tracking-wide text-[var(--text-faint)]">
+          <div className="mb-1.5 text-xs font-semibold text-[var(--text-faint)]">
             Note
           </div>
           <textarea
@@ -1583,9 +1583,9 @@ function ShiftEditor({
               onRecurring(!shift.recurGroup, weeks, until.trim() || null)
             }
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11.5px] font-semibold transition disabled:opacity-50",
+              "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition disabled:opacity-50",
               shift.recurGroup
-                ? "bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                ? "bg-[var(--active)] text-[var(--text)]"
                 : "border border-[var(--border-strong)] text-[var(--text-muted)] hover:text-[var(--text)]"
             )}
           >
@@ -1597,7 +1597,7 @@ function ShiftEditor({
               disabled={ro}
               value={weeks}
               onChange={(e) => setWeeks(+e.target.value)}
-              className="rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-1.5 py-1 text-[11px]"
+              className="rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-1.5 py-1 text-xs"
             >
               {[2, 3, 4, 6, 8, 12].map((w) => (
                 <option key={w} value={w}>
@@ -1611,20 +1611,20 @@ function ShiftEditor({
             type="button"
             disabled={ro}
             onClick={() => onRemove(false)}
-            className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[var(--danger)] hover:underline disabled:opacity-50"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--danger)] hover:underline disabled:opacity-50"
           >
             <Trash2 className="h-3.5 w-3.5" /> Remove
           </button>
         </div>
         {!shift.recurGroup && !ro && (
-          <label className="mt-2 flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+          <label className="mt-2 flex items-center gap-2 text-xs text-[var(--text-muted)]">
             <span className="whitespace-nowrap">or repeat until</span>
             <input
               type="date"
               value={until}
               min={shift.date}
               onChange={(e) => setUntil(e.target.value)}
-              className="flex-1 rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1 text-[11px]"
+              className="flex-1 rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1 text-xs"
             />
           </label>
         )}
@@ -1632,7 +1632,7 @@ function ShiftEditor({
           <button
             type="button"
             onClick={() => onRemove(true)}
-            className="mt-2 w-full text-center text-[11px] text-[var(--text-muted)] hover:text-[var(--danger)]"
+            className="mt-2 w-full text-center text-xs text-[var(--text-muted)] hover:text-[var(--danger)]"
           >
             Delete whole series
           </button>
@@ -1658,7 +1658,7 @@ function SaveChip({ state }: { state: SaveState }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 text-[11px]",
+        "inline-flex items-center gap-1 text-xs",
         state === "error" || state === "conflict"
           ? "text-[var(--danger)]"
           : "text-[var(--text-muted)]"
@@ -1731,7 +1731,7 @@ function TemplateManagerPopover({
     <Modal title="Templates" onClose={onClose} widthClass="max-w-lg">
       <div className="flex flex-col gap-2.5">
         {templates.length === 0 && (
-          <p className="py-2 text-center text-[11.5px] text-[var(--text-muted)]">
+          <p className="py-2 text-center text-xs text-[var(--text-muted)]">
             No templates yet. Add one below — then select it in the rail and drop
             people to stamp its times &amp; tags.
           </p>
@@ -1791,7 +1791,7 @@ function TemplateRow({
         <button
           type="button"
           onClick={() => onUpdate({ timed: !t.timed })}
-          className="shrink-0 rounded-md border border-[var(--border-strong)] px-2 py-1 text-[10.5px] font-semibold text-[var(--text-muted)] hover:text-[var(--text)]"
+          className="shrink-0 rounded-md border border-[var(--border-strong)] px-2 py-1 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text)]"
         >
           {t.timed ? "Times" : "Hours"}
         </button>
@@ -1864,7 +1864,7 @@ function TemplateRow({
                     : [...t.tags, tag.id],
                 })
               }
-              className="rounded-full border px-2 py-0.5 text-[10px] font-semibold transition"
+              className="rounded-full border px-2 py-0.5 text-xs font-semibold transition"
               style={
                 on
                   ? { background: tag.color, color: "#fff", borderColor: "transparent" }
@@ -1880,7 +1880,7 @@ function TemplateRow({
         value={t.note ?? ""}
         onChange={(e) => onUpdate({ note: e.target.value })}
         placeholder="Default note (optional)"
-        className="mt-2 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[11.5px]"
+        className="mt-2 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs"
       />
     </div>
   );
@@ -1990,7 +1990,7 @@ function PersonEditor({
     <Modal title={person.username} onClose={onClose} widthClass="max-w-sm">
       {/* colour */}
       <div className="mb-4">
-        <div className="mb-2 text-[10.5px] font-bold uppercase tracking-wide text-[var(--text-faint)]">
+        <div className="mb-2 text-xs font-semibold text-[var(--text-faint)]">
           Colour
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -2013,7 +2013,7 @@ function PersonEditor({
             <button
               type="button"
               onClick={() => onColor(null)}
-              className="text-[11px] font-semibold text-[var(--text-muted)] hover:text-[var(--text)]"
+              className="text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text)]"
             >
               Reset
             </button>
@@ -2023,7 +2023,7 @@ function PersonEditor({
 
       {/* weekly target */}
       <div className="mb-4 flex items-center justify-between">
-        <div className="text-[10.5px] font-bold uppercase tracking-wide text-[var(--text-faint)]">
+        <div className="text-xs font-semibold text-[var(--text-faint)]">
           Weekly target
         </div>
         <div className="flex items-center gap-2">
@@ -2047,11 +2047,11 @@ function PersonEditor({
 
       {/* default tags */}
       <div>
-        <div className="mb-2 text-[10.5px] font-bold uppercase tracking-wide text-[var(--text-faint)]">
+        <div className="mb-2 text-xs font-semibold text-[var(--text-faint)]">
           Default tags
         </div>
         {tags.length === 0 ? (
-          <p className="text-[11.5px] text-[var(--text-muted)]">
+          <p className="text-xs text-[var(--text-muted)]">
             No tags yet — add some from a shift's tag manager first.
           </p>
         ) : (
@@ -2069,7 +2069,7 @@ function PersonEditor({
                         : [...defaultTags, t.id]
                     )
                   }
-                  className="rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition"
+                  className="rounded-full border px-2.5 py-1 text-xs font-semibold transition"
                   style={
                     on
                       ? { background: t.color, color: "#fff", borderColor: "transparent" }
@@ -2082,7 +2082,7 @@ function PersonEditor({
             })}
           </div>
         )}
-        <p className="mt-2 text-[11px] leading-snug text-[var(--text-faint)]">
+        <p className="mt-2 text-xs leading-snug text-[var(--text-faint)]">
           Stamped onto every new shift you assign to {person.username.split(" ")[0]}.
         </p>
       </div>

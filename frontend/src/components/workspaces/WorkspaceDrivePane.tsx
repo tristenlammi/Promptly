@@ -300,8 +300,8 @@ export function WorkspaceDrivePane({ workspaceId, canEdit }: { workspaceId: stri
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--bg)] px-3 py-1.5">
         <HardDrive className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
         <span className="text-sm font-semibold text-[var(--text)]">Drive</span>
-        <span className="text-[11px] text-[var(--text-muted)]" title="Everything here is context for this workspace's chats">
-          {files.length} file{files.length === 1 ? "" : "s"} · {humanSize(used)}
+        <span className="text-xs text-[var(--text-muted)]" title="Everything here is context for this workspace's chats">
+          {files.length} file{files.length === 1 ? "" : "s"}, {humanSize(used)}
           {quota !== null && ` of ${humanSize(quota)}`}
         </span>
         {quota !== null && (
@@ -389,7 +389,7 @@ export function WorkspaceDrivePane({ workspaceId, canEdit }: { workspaceId: stri
 
       {/* Bulk-selection bar */}
       {selected.size > 0 && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--accent)]/[0.06] px-3 py-1.5 text-xs">
+        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--active)] px-3 py-1.5 text-xs">
           <span className="font-medium text-[var(--text)]">{selected.size} selected</span>
           <Button size="sm" variant="ghost" onClick={() => void bulkContext(true)}>
             Include in context
@@ -581,20 +581,20 @@ function PinDetails({ pin }: { pin: WorkspaceDriveFile }) {
 function IndexBadge({ status, error, isImage }: { status: string; error: string | null; isImage: boolean }) {
   if (status === "embedding") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--border)_40%,transparent)] px-1.5 py-0.5 text-[10px]">
+      <span className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--border)_40%,transparent)] px-1.5 py-0.5 text-xs">
         <Loader2 className="h-2.5 w-2.5 animate-spin" />
         indexing
       </span>
     );
   }
   if (status === "ready") {
-    return <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]">searchable</span>;
+    return <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-xs text-[var(--accent-text)]">searchable</span>;
   }
   if (status === "failed") {
     return (
       <span
         title={error ?? undefined}
-        className="inline-flex items-center gap-1 rounded-full bg-[var(--danger-bg)] px-1.5 py-0.5 text-[10px] text-[var(--danger)]"
+        className="inline-flex items-center gap-1 rounded-full bg-[var(--danger-bg)] px-1.5 py-0.5 text-xs text-[var(--danger)]"
       >
         <CircleAlert className="h-2.5 w-2.5" />
         not indexed

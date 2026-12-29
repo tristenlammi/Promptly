@@ -141,9 +141,9 @@ export function WorkspaceSearchPane({
               const GroupIcon = meta.icon;
               return (
                 <section key={source} className="mb-6">
-                  <h2 className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  <h2 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
                     <GroupIcon className="h-3 w-3" />
-                    {meta.label} · {groupHits.length}
+                    {meta.label} {groupHits.length}
                   </h2>
                   <ul className="divide-y divide-[var(--border)] rounded-card border border-[var(--border)] bg-[var(--surface)]">
                     {groupHits.map((h, i) => {
@@ -176,7 +176,7 @@ export function WorkspaceSearchPane({
                                 />
                               )}
                             </span>
-                            <span className="shrink-0 text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+                            <span className="shrink-0 text-xs first-letter:uppercase text-[var(--text-muted)]">
                               {itemKindWord(h.kind)}
                             </span>
                           </button>
@@ -190,7 +190,7 @@ export function WorkspaceSearchPane({
           )}
           {debounced.length >= 2 &&
             data?.degraded === "embedder_unavailable" && (
-              <p className="text-center text-[11px] text-[var(--text-muted)]">
+              <p className="text-center text-xs text-[var(--text-muted)]">
                 Semantic search is temporarily unavailable — showing keyword
                 matches.
               </p>
@@ -200,7 +200,7 @@ export function WorkspaceSearchPane({
             !data.semantic_available &&
             !data.degraded &&
             hits.length > 0 && (
-              <p className="text-center text-[11px] text-[var(--text-muted)]">
+              <p className="text-center text-xs text-[var(--text-muted)]">
                 Semantic matching is off — an admin can configure an
                 embedding model to enable it.
               </p>

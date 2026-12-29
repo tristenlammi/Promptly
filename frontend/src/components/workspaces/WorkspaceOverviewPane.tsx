@@ -190,68 +190,16 @@ export function WorkspaceOverviewPane({
       (counts?.files ?? 0) ===
     0;
 
-  const members = workspace?.members ?? [];
-
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-8">
-      {/* ---- Identity header ------------------------------------------ */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        {/* The workspace name is the page title in the top bar, so the overview leads with context, not a duplicate title. */}
-        <div className="min-w-0">
-          {/* No stock subtitle: "everything here is context" is said once,
-              by the banner (or Get started) below — it used to appear three
-              times on one page (V11). */}
-          {workspace?.description && (
-            <p className="max-w-xl text-sm text-[var(--text-muted)]">
-              {workspace.description}
-            </p>
-          )}
-        </div>
-        <div className="flex items-center gap-2 pt-1">
-          {members.length > 0 && (
-            <span
-              className="inline-flex items-center"
-              title={members.map((m) => m.username).join(", ")}
-            >
-              {members.slice(0, 5).map((m, i) => (
-                <UserAvatar
-                  key={m.user_id}
-                  name={m.username}
-                  userId={m.user_id}
-                  avatarUrl={m.avatar_url}
-                  color={m.avatar_color}
-                  size={26}
-                  className={cn(
-                    "border-2 border-[var(--bg)]",
-                    i > 0 && "-ml-2"
-                  )}
-                />
-              ))}
-              {members.length > 5 && (
-                <span className="ml-1.5 text-xs text-[var(--text-muted)]">
-                  +{members.length - 5}
-                </span>
-              )}
-            </span>
-          )}
-          {workspace?.updated_at && (
-            <span className="text-xs text-[var(--text-muted)]">
-              Updated {formatRelativeTime(workspace.updated_at)}
-            </span>
-          )}
-        </div>
-      </div>
+    <div className="mx-auto w-full max-w-5xl px-5 py-5">
+      {/* Its name, and who is in it, are at the top of the page. */}
+      {workspace?.description && <p className="max-w-xl text-sm text-[var(--text-muted)]">{workspace.description}</p>}
 
       {isEmpty && canEdit ? (
         <GettingStarted />
       ) : !bannerDismissed ? (
         <div className="relative mt-4 flex items-start gap-2 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2 pr-8 text-xs text-[var(--text-muted)]">
-          <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
-          <span>
-            Everything you add here — pages, canvases, and files — becomes{" "}
-            <span className="font-medium text-[var(--text)]">context</span> your
-            chats can draw on. Toggle any item's ⚡ to include or exclude it.
-          </span>
+          <span>Chats in here know the pages, boards and files you add. To keep one out, turn off its bolt in the list.</span>
           <button
             type="button"
             onClick={dismissBanner}
@@ -297,7 +245,7 @@ export function WorkspaceOverviewPane({
                     }
                     className="group flex flex-col gap-1.5 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left transition hover:border-[var(--highlight)] hover:bg-[var(--hover)]"
                   >
-                    <span className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
+                    <span className="flex items-center gap-1.5 text-xs first-letter:uppercase text-[var(--text-muted)]">
                       <KindIcon kind={r.kind} className="h-3.5 w-3.5" />
                       {itemKindWord(r.kind)}
                     </span>
@@ -305,7 +253,7 @@ export function WorkspaceOverviewPane({
                       {r.title || "Untitled"}
                     </span>
                     {r.updated_at && (
-                      <span className="mt-auto text-[11px] text-[var(--text-muted)]">
+                      <span className="mt-auto text-xs text-[var(--text-muted)]">
                         {formatRelativeTime(r.updated_at)}
                       </span>
                     )}
@@ -320,7 +268,7 @@ export function WorkspaceOverviewPane({
           {/* Checkboxes living inside notes — secondary, collapsed. */}
           {noteChecks.length > 0 && (
             <details className="group">
-              <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)] transition hover:text-[var(--text)]">
+              <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-[var(--text-muted)] transition hover:text-[var(--text)]">
                 <ChevronRight className="h-3 w-3 shrink-0 transition-transform group-open:rotate-90" />
                 Checklists in pages ({noteChecks.filter((t) => !t.checked).length}{" "}
                 open)
@@ -343,7 +291,7 @@ export function WorkspaceOverviewPane({
                     {t.checked ? (
                       <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                     ) : (
-                      <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+                      <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                     )}
                     <span className="min-w-0 flex-1">
                       <span
@@ -355,7 +303,7 @@ export function WorkspaceOverviewPane({
                       >
                         {t.text}
                       </span>
-                      <span className="ml-2 text-[11px] text-[var(--text-muted)]">
+                      <span className="ml-2 text-xs text-[var(--text-muted)]">
                         {t.note_title}
                       </span>
                     </span>
@@ -393,30 +341,30 @@ export function WorkspaceOverviewPane({
                     </span>
                   ))}
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--border)] pt-2 text-[11px] text-[var(--text-muted)]">
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--border)] pt-2 text-xs text-[var(--text-muted)]">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)]" />
-                  {indexing.inContext} in context
+                  Chats know {indexing.inContext} of them
                 </span>
                 {indexing.pending > 0 && searchReady && (
                   <span className="inline-flex items-center gap-1.5">
                     <Loader2 className="h-3 w-3 animate-spin" />
-                    {indexing.pending} indexing
+                    Reading {indexing.pending}
                   </span>
                 )}
                 {indexing.pending > 0 && !searchReady && (
                   <span
                     className="inline-flex items-center gap-1.5 text-[var(--warning)]"
-                    title="Files and pages are indexed once an embedding model is set up (Settings, This Promptly, Models). Until then chats here can't search them."
+                    title="An admin can turn this on in Settings, This Promptly, Models."
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-[var(--warning)]" />
-                    Search is off — no embedding model yet
+                    Chats can't look things up yet
                   </span>
                 )}
                 {indexing.failedNames.length > 0 && (
                   <span
                     className="inline-flex items-center gap-1.5 text-[var(--danger)]"
-                    title={`Failed to index: ${indexing.failedNames.join(", ")}`}
+                    title={`Couldn't be read: ${indexing.failedNames.join(", ")}`}
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-[var(--danger)]" />
                     {indexing.failedNames.length} failed
@@ -486,7 +434,7 @@ export function WorkspaceOverviewPane({
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+    <h2 className="mb-2 text-[15px] font-semibold">
       {children}
     </h2>
   );
@@ -617,12 +565,12 @@ function NeedsAttention({
                   {t.title}
                 </span>
                 {due && (
-                  <span className={cn("shrink-0 text-[11px]", due.cls)}>
+                  <span className={cn("shrink-0 text-xs", due.cls)}>
                     {due.text}
                   </span>
                 )}
                 {board && (
-                  <span className="ml-auto hidden shrink-0 items-center gap-1 text-[11px] text-[var(--text-muted)] sm:inline-flex">
+                  <span className="ml-auto hidden shrink-0 items-center gap-1 text-xs text-[var(--text-muted)] sm:inline-flex">
                     {board.title}
                     <ArrowRight className="h-3 w-3 opacity-0 transition group-hover:opacity-100" />
                   </span>
@@ -632,7 +580,7 @@ function NeedsAttention({
           );
         })}
         {openTasks.length > 6 && (
-          <div className="border-t border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--text-muted)]">
+          <div className="border-t border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text-muted)]">
             +{openTasks.length - 6} more on the board
           </div>
         )}
@@ -715,7 +663,7 @@ function ActivitySection({
                   </span>
                 )}
             </span>
-            <span className="shrink-0 text-[11px] text-[var(--text-muted)]">
+            <span className="shrink-0 text-xs text-[var(--text-muted)]">
               {relativeTime(e.created_at)}
             </span>
           </button>
@@ -739,18 +687,17 @@ function KnowledgeHealthCard({
 }) {
   return (
     <section className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-4">
-      <h2 className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+      <h2 className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
         <AlertTriangle className="h-3.5 w-3.5 text-[var(--warning)]" />
-        Knowledge health
+        Worth a look
       </h2>
       <p className="mb-3 text-xs text-[var(--text-muted)]">
-        The AI treats everything in context as current — these items may be
-        quietly skewing its answers.
+        Chats take everything in here as true today.
       </p>
       {health.stale.length > 0 && (
         <div className="mb-3">
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            Untouched for 60+ days
+          <div className="mb-1 text-xs font-semibold text-[var(--text-muted)]">
+            Not changed for two months
           </div>
           <div className="flex flex-wrap gap-1.5">
             {health.stale.map((s) => (
@@ -766,7 +713,7 @@ function KnowledgeHealthCard({
                   })
                 }
                 className="inline-flex max-w-full items-center gap-1.5 truncate rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] transition hover:bg-[var(--hover)]"
-                title={`Last touched ${s.updated_at ? formatRelativeTime(s.updated_at) : "long ago"} — refresh it or flip its ⚡ off`}
+                title={`Last touched ${s.updated_at ? formatRelativeTime(s.updated_at) : "long ago"}. Bring it up to date, or turn off its bolt`}
               >
                 <Clock className="h-3 w-3 shrink-0 text-[var(--warning)]" />
                 <span className="truncate">{s.title}</span>
@@ -777,8 +724,8 @@ function KnowledgeHealthCard({
       )}
       {health.heavy.length > 0 && (
         <div>
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            Biggest context consumers
+          <div className="mb-1 text-xs font-semibold text-[var(--text-muted)]">
+            The longest ones
           </div>
           <div className="flex flex-wrap gap-1.5">
             {health.heavy.map((h) => (
@@ -794,13 +741,10 @@ function KnowledgeHealthCard({
                   })
                 }
                 className="inline-flex max-w-full items-center gap-1.5 truncate rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text)] transition hover:bg-[var(--hover)]"
-                title="Large items crowd out retrieval budget — consider splitting or flipping ⚡ off"
+                title="A very long page leaves less room for the others. Split it, or turn off its bolt."
               >
                 <Layers className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
                 <span className="truncate">{h.title}</span>
-                <span className="shrink-0 text-[10px] text-[var(--text-muted)]">
-                  ~{Math.round((h.chars ?? 0) / 4 / 1000)}k tok
-                </span>
               </button>
             ))}
           </div>
@@ -816,17 +760,17 @@ function GettingStarted() {
     {
       icon: FileText,
       title: "Add a page or upload a file",
-      body: "Use “+ New” in the rail, or drop files into the drive below.",
+      body: "Press New, or drop files here below.",
     },
     {
       icon: MessageSquare,
       title: "Start a chat",
-      body: "New chat from “+ New”. Chats here automatically draw on everything in the workspace — no attaching needed.",
+      body: "It already knows everything in here.",
     },
     {
       icon: Sparkles,
-      title: "Ask this workspace (⌘K)",
-      body: "Get a grounded answer with citations across all your pages, canvases, and files.",
+      title: "Ask about all of it",
+      body: "The answer says which page or file it comes from.",
     },
   ];
   return (
@@ -834,14 +778,11 @@ function GettingStarted() {
       <h2 className="text-sm font-semibold text-[var(--text)]">
         Get started
       </h2>
-      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-        A workspace is a shared space where your chats, pages, and canvases all
-        feed one AI knowledge pool.
-      </p>
+      
       <ol className="mt-4 space-y-3">
         {steps.map((s, i) => (
           <li key={i} className="flex items-start gap-3">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-xs font-semibold text-[var(--accent-text)]">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--well)] text-xs font-semibold">
               {i + 1}
             </span>
             <div className="min-w-0">
@@ -904,9 +845,9 @@ function MemoryCard({
 
   return (
     <section className="rounded-card border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-      <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+      <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
         <Brain className="h-3.5 w-3.5" />
-        Workspace memory
+        What it remembers
       </h2>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span
@@ -914,7 +855,7 @@ function MemoryCard({
             "rounded-full px-2 py-0.5 font-medium",
             off
               ? "bg-[var(--hover-strong)] text-[var(--text-muted)]"
-              : "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
+              : "bg-[var(--well)]"
           )}
         >
           {MEMORY_MODE_LABELS[mode] ?? mode}
@@ -924,7 +865,7 @@ function MemoryCard({
             ? "No memory is kept or used."
             : memory.exists && memory.updated_at
               ? `Updated ${formatRelativeTime(memory.updated_at)}`
-              : "Builds from chats + documents."}
+              : "Grows with the chats and pages."}
         </span>
       </div>
       {!off && memory.exists && memory.markdown.trim() && (
@@ -936,12 +877,12 @@ function MemoryCard({
         <div className="mt-2 flex items-start gap-1.5 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2.5 py-1.5 text-xs text-[var(--danger)]">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
-            Last refresh failed
+            The last update failed
             {memory.last_attempt_at
               ? ` ${formatRelativeTime(memory.last_attempt_at)}`
               : ""}
             {memory.last_error ? ` — ${memory.last_error}` : "."}
-            {canEdit ? " Check the memory model in Settings." : ""}
+            {canEdit ? " See Memory in Settings." : ""}
           </span>
         </div>
       )}
@@ -953,7 +894,7 @@ function MemoryCard({
               regenerate.mutate(undefined, {
                 onError: () =>
                   toast.error(
-                    "Couldn't regenerate the memory. Check the memory model in Settings."
+                    "Couldn't update it. See Memory in Settings."
                   ),
               })
             }
@@ -980,7 +921,7 @@ function MemoryCard({
             }
           >
             <Settings2 className="h-3 w-3" />
-            {off ? "Turn on" : "View / edit"}
+            {off ? "Turn on" : "Read or change"}
           </button>
         )}
       </div>

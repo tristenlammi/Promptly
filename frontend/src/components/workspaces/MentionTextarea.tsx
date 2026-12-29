@@ -124,7 +124,7 @@ export const MentionTextarea = forwardRef<
     <div className="relative min-w-0 flex-1">
       {pick && candidates.length > 0 && (
         <div className="absolute bottom-full left-0 z-30 mb-1 w-64 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)] shadow-lg">
-          <div className="flex items-center gap-1.5 border-b border-[var(--border)] px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <div className="flex items-center gap-1.5 border-b border-[var(--border)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-muted)]">
             <AtSign className="h-3 w-3" />
             Mention a member
           </div>

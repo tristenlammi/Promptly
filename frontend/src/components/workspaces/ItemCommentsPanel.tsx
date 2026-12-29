@@ -181,7 +181,7 @@ export function ItemCommentsPanel({
 
   return (
     <details className="border-t border-[var(--border)]" open={defaultOpen || undefined}>
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)] hover:text-[var(--text)]">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text)]">
         <MessageSquare className="h-3.5 w-3.5" />
         Comments
         {comments.length > 0 && (
@@ -222,7 +222,7 @@ export function ItemCommentsPanel({
             </ul>
             {resolved.length > 0 && (
               <details className="mt-1">
-                <summary className="cursor-pointer list-none py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)] hover:text-[var(--text)]">
+                <summary className="cursor-pointer list-none py-1 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text)]">
                   Resolved ({resolved.length})
                 </summary>
                 <ul className="space-y-2.5 py-1 opacity-60">
@@ -246,7 +246,7 @@ export function ItemCommentsPanel({
         )}
 
         {canEdit && quote && (
-          <div className="mt-2 flex items-start gap-2 rounded-md border-l-2 border-[var(--accent)] bg-[color-mix(in_srgb,var(--text)_4%,transparent)] px-2.5 py-1.5">
+          <div className="mt-2 flex items-start gap-2 rounded-md border-l-2 border-[var(--border-strong)] bg-[color-mix(in_srgb,var(--text)_4%,transparent)] px-2.5 py-1.5">
             <Quote className="mt-0.5 h-3 w-3 shrink-0 text-[var(--accent-text)]" />
             <span className="min-w-0 flex-1 text-xs italic text-[var(--text-muted)] line-clamp-2">
               {quote}

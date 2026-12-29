@@ -190,7 +190,7 @@ export function WorkspaceDiscussionPane({
           )}
         >
           <div className="flex items-center justify-between gap-2 px-3 py-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <span className="text-xs font-semibold first-letter:uppercase text-[var(--text-muted)]">
               Threads
             </span>
             {canEdit && (
@@ -270,7 +270,7 @@ export function WorkspaceDiscussionPane({
                           </span>
                         )}
                       </span>
-                      <span className="flex items-center gap-1.5 truncate text-[10px] text-[var(--text-muted)]">
+                      <span className="flex items-center gap-1.5 truncate text-xs text-[var(--text-muted)]">
                         <UserAvatar
                           name={t.created_by_name}
                           userId={t.created_by}
@@ -279,9 +279,9 @@ export function WorkspaceDiscussionPane({
                           size={14}
                         />
                         <span className="truncate">
-                          {t.created_by_name} · {t.message_count} msg
+                          {t.created_by_name}, {t.message_count} msg
                           {t.message_count === 1 ? "" : "s"}
-                          {" · "}
+                          {", "}
                           {formatRelativeTime(t.last_message_at ?? t.created_at)}
                         </span>
                       </span>
@@ -364,7 +364,7 @@ function ContextHint({
   const contextOn = live?.context_enabled === true;
   if (contextOn) return null;
   return (
-    <div className="shrink-0 border-b border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--text-muted)]">
+    <div className="shrink-0 border-b border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text-muted)]">
       This discussion is <span className="font-medium">not</span> part of the
       workspace's AI context. Turn on the ⚡ above to let chats in this
       workspace read the conversation.
@@ -569,7 +569,7 @@ function ThreadView({
         <h3 className="truncate text-sm font-semibold text-[var(--text)]">
           {thread.title}
         </h3>
-        <p className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+        <p className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
           <UserAvatar
             name={thread.created_by_name}
             userId={thread.created_by}
@@ -578,7 +578,7 @@ function ThreadView({
             size={16}
           />
           <span>
-            Started by {thread.created_by_name} ·{" "}
+            Started by {thread.created_by_name},{" "}
             {formatRelativeTime(thread.created_at)}
           </span>
         </p>

@@ -201,7 +201,7 @@ export function MeetingNotesModal({
                     style={{ width: `${pct}%` }}
                   />
                 </div>
-                <p className="mt-1.5 text-[10px] leading-snug text-[var(--text-muted)]">
+                <p className="mt-1.5 text-xs leading-snug text-[var(--text-muted)]">
                   This runs in the background — you can close this window
                   and you'll get a notification when the page is ready.
                 </p>

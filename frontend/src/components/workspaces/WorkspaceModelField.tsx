@@ -172,7 +172,7 @@ export function WorkspaceModelField({
 
 function GroupHeader({ label }: { label: string }) {
   return (
-    <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+    <div className="px-3 pb-1 pt-2 text-xs font-semibold text-[var(--text-muted)]">
       {label}
     </div>
   );

@@ -316,7 +316,7 @@ export function SheetAiPanel({
                 <option value="">New column ({colName(newCol)})</option>
                 {headers.map((h) => (
                   <option key={h.col} value={String(h.col)}>
-                    {colName(h.col)} · {h.name}
+                    {colName(h.col)}, {h.name}
                   </option>
                 ))}
               </select>
@@ -332,7 +332,7 @@ export function SheetAiPanel({
               placeholder="e.g. the spending category of each item"
               className={field}
             />
-            <p className="text-[11px] text-[var(--text-muted)]">
+            <p className="text-xs text-[var(--text-muted)]">
               Uses the other columns of each row (row 1 is read as headers) — the selected rows, or every row with data.
             </p>
             <RunButton busy={busy} onClick={runFill} label="Suggest values" />
@@ -348,7 +348,7 @@ export function SheetAiPanel({
               placeholder="Optional — e.g. Title Case names, dates as YYYY-MM-DD"
               className={field}
             />
-            <p className="text-[11px] text-[var(--text-muted)]">Select the cells first. Formulas are left alone.</p>
+            <p className="text-xs text-[var(--text-muted)]">Select the cells first. Formulas are left alone.</p>
             <RunButton busy={busy} onClick={runClean} label="Suggest a clean-up" />
           </>
         )}
@@ -438,7 +438,7 @@ function Preview({
 }) {
   const { mode, data, meta } = result;
   const box = "max-h-64 overflow-auto rounded-md border border-[var(--border)]";
-  const th = "border-b border-[var(--border)] bg-[var(--hover)] px-2 py-1 text-left text-[11px] font-medium text-[var(--text-muted)]";
+  const th = "border-b border-[var(--border)] bg-[var(--hover)] px-2 py-1 text-left text-xs font-medium text-[var(--text-muted)]";
   const td = "border-b border-[var(--border)] px-2 py-1 text-xs";
   if (mode === "fill") {
     const col = meta.col as number;
@@ -462,7 +462,7 @@ function Preview({
                   <td className={td}>
                     {String(v.value)}
                     {grid.cells.get(`${v.row - 1}:${col}`)?.text && (
-                      <span className="ml-1 text-[10px] text-amber-600">replaces “{grid.cells.get(`${v.row - 1}:${col}`)?.text}”</span>
+                      <span className="ml-1 text-xs text-amber-600">replaces “{grid.cells.get(`${v.row - 1}:${col}`)?.text}”</span>
                     )}
                   </td>
                 </tr>
@@ -529,7 +529,7 @@ function Preview({
           </tbody>
         </table>
       </div>
-      {data.table.length > 30 && <p className="text-[11px] text-[var(--text-muted)]">…and {data.table.length - 30} more rows.</p>}
+      {data.table.length > 30 && <p className="text-xs text-[var(--text-muted)]">…and {data.table.length - 30} more rows.</p>}
     </div>
   );
 }

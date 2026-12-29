@@ -189,7 +189,7 @@ function BoardSaveChip({ workspaceId }: { workspaceId: string }) {
 
   if (pending > 0) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+      <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
         <Loader2 className="h-3 w-3 animate-spin" />
         Saving…
       </span>
@@ -197,7 +197,7 @@ function BoardSaveChip({ workspaceId }: { workspaceId: string }) {
   }
   if (flash) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--success)]">
+      <span className="inline-flex items-center gap-1.5 text-xs text-[var(--success)]">
         <Check className="h-3 w-3" />
         Saved
       </span>
@@ -501,8 +501,8 @@ export function WorkspaceBoardPane({
         <div className="mx-auto w-full max-w-5xl px-6 py-6">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-[11px] text-[var(--text-muted)]">
-            {list.length} {list.length === 1 ? "task" : "tasks"} ·{" "}
+          <p className="text-xs text-[var(--text-muted)]">
+            {list.length} {list.length === 1 ? "task" : "tasks"},{" "}
             {list.filter((t) => !t.done).length} open
           </p>
         </div>
@@ -775,13 +775,13 @@ export function WorkspaceBoardPane({
                 )}
               >
                 <div className="flex items-center justify-between gap-2 px-3 py-2">
-                  <span className="truncate text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  <span className="truncate text-xs font-semibold first-letter:uppercase text-[var(--text-muted)]">
                     {col.name}
                   </span>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <span
                       className={cn(
-                        "rounded-full px-1.5 text-[11px]",
+                        "rounded-full px-1.5 text-xs",
                         overWip
                           ? "bg-[var(--danger-bg)] text-[var(--danger)]"
                           : "bg-[var(--hover)] text-[var(--text-muted)]"
@@ -969,7 +969,7 @@ function ColumnsManager({
   return (
     <div className="mb-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+        <span className="text-xs font-semibold first-letter:uppercase text-[var(--text-muted)]">
           Columns
         </span>
         <button
@@ -1000,7 +1000,7 @@ function ColumnsManager({
               className="min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 text-sm text-[var(--text)] outline-none"
             />
             <label
-              className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]"
+              className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]"
               title="Cards in this column count as done"
             >
               <input
@@ -1105,7 +1105,7 @@ function ViewsMenu({
           />
           <div
             role="menu"
-            className="absolute left-0 top-full z-20 mt-1 w-56 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1 shadow-lg"
+            className="ui-pop ui-menu motion-pop-in absolute left-0 top-full z-20 mt-1 w-56"
           >
             {views.length === 0 && (
               <p className="px-3 py-1.5 text-xs text-[var(--text-muted)]">
@@ -1224,7 +1224,7 @@ function FieldsManager({
   return (
     <div className="mb-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+        <span className="text-xs font-semibold first-letter:uppercase text-[var(--text-muted)]">
           Custom fields
         </span>
         <button
@@ -1236,7 +1236,7 @@ function FieldsManager({
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
-      <p className="mb-2 text-[11px] text-[var(--text-muted)]">
+      <p className="mb-2 text-xs text-[var(--text-muted)]">
         Fields appear on every card's detail panel (and in the CSV export).
         Deleting a definition hides its values but doesn't erase them.
       </p>
@@ -1250,7 +1250,7 @@ function FieldsManager({
                 onCommit={(name) => patch(f.id, { name: name.trim() || f.name })}
                 className="min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 text-sm text-[var(--text)] outline-none"
               />
-              <span className="shrink-0 rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+              <span className="shrink-0 rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs first-letter:uppercase text-[var(--text-muted)]">
                 {f.type}
               </span>
               <button
@@ -1324,7 +1324,7 @@ function SelectOptionsEditor({
       {options.map((o) => (
         <span
           key={o.id}
-          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 text-[11px] text-[var(--text)]"
+          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 text-xs text-[var(--text)]"
         >
           {o.label}
           <button
@@ -1347,7 +1347,7 @@ function SelectOptionsEditor({
           }
         }}
         placeholder="Add option…"
-        className="w-24 bg-transparent text-[11px] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
+        className="w-24 bg-transparent text-xs text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
       />
     </div>
   );
@@ -1452,7 +1452,7 @@ function BoardCard({
               <span
                 key={l.id}
                 style={{ backgroundColor: l.color }}
-                className="rounded-full px-1.5 py-px text-[10px] font-medium text-white"
+                className="rounded-full px-1.5 py-px text-xs font-medium text-white"
               >
                 {l.name}
               </span>
@@ -1545,7 +1545,7 @@ function BoardCard({
                   <span
                     key={c.key}
                     title={`${c.name}: ${c.value}`}
-                    className="inline-flex max-w-full items-center gap-1 truncate rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-px text-[10px] text-[var(--text-muted)]"
+                    className="inline-flex max-w-full items-center gap-1 truncate rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-px text-xs text-[var(--text-muted)]"
                   >
                     <span className="font-medium">{c.name}</span>
                     <span className="truncate text-[var(--text)]">
@@ -1559,7 +1559,7 @@ function BoardCard({
 
         {/* Due date (all densities) */}
         {task.due_at && (
-          <div className="mt-1.5 pl-[18px] text-[11px]">
+          <div className="mt-1.5 pl-[18px] text-xs">
             <span
               className={cn(
                 "inline-flex items-center gap-1",
@@ -1572,7 +1572,7 @@ function BoardCard({
             >
               <Clock className="h-3 w-3" />
               {formatDue(task.due_at)}
-              {urgency === "overdue" && !task.done && " · overdue"}
+              {urgency === "overdue" && !task.done && ", overdue"}
             </span>
           </div>
         )}
@@ -1580,8 +1580,8 @@ function BoardCard({
         {/* Checklist, links, attachments (full only) */}
         {full && subs.length > 0 && (
           <div className="mt-2 pl-[18px]">
-            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-              Checklist · {subDone}/{subs.length}
+            <div className="mb-1 text-xs font-semibold text-[var(--text-muted)]">
+              Checklist {subDone}/{subs.length}
             </div>
             <div className="flex flex-col gap-0.5">
               {subs.map((s) => (

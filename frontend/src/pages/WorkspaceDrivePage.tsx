@@ -71,8 +71,8 @@ export function WorkspaceDrivePage() {
               if (!rows.length) return null;
               return (
                 <section key={g.label} className="mb-6">
-                  <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                    {g.label} <span className="tabular-nums">· {rows.length}</span>
+                  <h2 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
+                    {g.label} <span className="tabular-nums">{rows.length}</span>
                   </h2>
                   <ul className="divide-y divide-[var(--border)] rounded-card border border-[var(--border)] bg-[var(--surface)]">
                     {rows.map(({ file }) => (

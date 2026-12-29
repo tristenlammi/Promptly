@@ -189,7 +189,7 @@ function OwnerShareManager({ workspaceId }: { workspaceId: string }) {
       )}
 
       <div className="mt-5">
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+        <h3 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
           People with access
         </h3>
         {isLoading ? (
@@ -352,7 +352,7 @@ function ReadOnlyRoster({
               </div>
               <span
                 className={cn(
-                  "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider",
+                  "shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold",
                   role === "Owner"
                     ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
                     : "bg-[color-mix(in_srgb,var(--border)_40%,transparent)] text-[var(--text-muted)]"
@@ -398,7 +398,7 @@ function StatusPill({ status }: { status: "pending" | "accepted" | "declined" })
   return (
     <span
       className={cn(
-        "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider",
+        "shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold",
         meta.cls
       )}
     >

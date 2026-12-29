@@ -231,14 +231,14 @@ export function SlidesPanel({
               <Download className="h-4 w-4" />
             </button>
             {menu && (
-              <div role="menu" className="absolute right-0 z-30 mt-1 w-48 rounded-md border border-[var(--border)] bg-[var(--surface)] py-1 text-sm shadow-lg">
+              <div role="menu" className="ui-pop ui-menu motion-pop-in absolute right-0 z-30 mt-1 w-48">
                 <button type="button" role="menuitem" onClick={() => void doExport("pptx")} className="block w-full px-3 py-1.5 text-left hover:bg-[var(--hover)]">PowerPoint (.pptx)</button>
                 <button type="button" role="menuitem" onClick={() => void doExport("pdf")} className="block w-full px-3 py-1.5 text-left hover:bg-[var(--hover)]">PDF</button>
               </div>
             )}
           </div>
         </div>
-        {busy && <p className="px-2 py-1 text-[11px] text-[var(--text-muted)]" role="status">{busy}</p>}
+        {busy && <p className="px-2 py-1 text-xs text-[var(--text-muted)]" role="status">{busy}</p>}
         {!readOnly && fileId && (
           <button type="button" onClick={() => setGenerating(true)}
             className="mx-2 mt-2 flex items-center justify-center gap-1 rounded-md border border-[var(--border)] py-1 text-xs text-[var(--text)] hover:bg-[var(--hover)]">
@@ -258,7 +258,7 @@ export function SlidesPanel({
               }}
               className="group relative flex gap-1.5"
             >
-              <span className="w-4 shrink-0 pt-1 text-right text-[11px] tabular-nums text-[var(--text-muted)]">{i + 1}</span>
+              <span className="w-4 shrink-0 pt-1 text-right text-xs tabular-nums text-[var(--text-muted)]">{i + 1}</span>
               <button
                 type="button"
                 aria-label={`Slide ${i + 1}${s.name ? `: ${s.name}` : ""}`}
@@ -296,8 +296,8 @@ export function SlidesPanel({
       <div className="relative min-h-0 flex-1">{children}</div>
       {currentSlide && (
         <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-          <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-            Speaker notes · slide {currentIndex + 1}
+          <label className="block text-xs font-medium text-[var(--text-muted)]">
+            Speaker notes, slide {currentIndex + 1}
             <textarea
               value={noteOf(currentSlide.id)}
               readOnly={readOnly}
