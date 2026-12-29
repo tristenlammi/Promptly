@@ -52,15 +52,19 @@ export function ContextMenu({ open, x, y, onClose, items }: ContextMenuProps) {
     // virtualised list nudges its own scroll position as it measures rows
     // (WP-7.6), which closed the menu the moment it opened.
     const onScroll = () => onClose();
+    // Not when the page only says "resize" itself, for its maps and charts.
+    const onResize = (e: Event) => {
+      if (e.isTrusted) onClose();
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("wheel", onScroll, { capture: true, passive: true });
     window.addEventListener("touchmove", onScroll, { capture: true, passive: true });
-    window.addEventListener("resize", onScroll);
+    window.addEventListener("resize", onResize);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("wheel", onScroll, { capture: true });
       window.removeEventListener("touchmove", onScroll, { capture: true });
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("resize", onResize);
     };
   }, [open, onClose]);
 

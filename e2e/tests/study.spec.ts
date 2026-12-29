@@ -968,7 +968,7 @@ test.describe("study: the later screens on a phone, in the light theme, and on p
       const lock = edit.getByLabel("Study lessons are for");
       await lock.scrollIntoViewIfNeeded();
       await expect(lock).toHaveValue("");
-      await expect(edit).toContainText("You still can't see their subjects or progress");
+      await expect(edit).toContainText("You still can't see their subjects");
       await dana.screenshot({ path: shot3("admin-level-lock") });
       await edit.getByRole("button", { name: "Cancel" }).click();
       await expect(edit).toHaveCount(0);

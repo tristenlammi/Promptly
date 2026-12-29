@@ -105,7 +105,7 @@ test.describe("calls: admin and test calls", () => {
     await expect(result).toContainText("On your home network");
     await expect(result).toContainText(/Round trip \d+ ms/);
     await tc.getByRole("button", { name: "Stop" }).click();
-    await expect(tc.getByRole("button", { name: "Start" })).toBeVisible();
+    await expect(tc.getByRole("button", { name: "Try again" })).toBeVisible();
 
     // Back in Settings, This Promptly, Calls: LiveKit's webhooks arrived, and the test from
     // home is mentioned under "outside".

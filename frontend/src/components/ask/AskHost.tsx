@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 
 import { useBesidePage, useIsMobile } from "@/hooks/useIsMobile";
@@ -40,11 +40,14 @@ export function AskHost() {
 
   const floats = !phone && screen < ROOM_FOR_BOTH;
   const room = open && !phone && !floats ? fitWidth(width, screen) + 10 : 0;
+  const roomWas = useRef(0);
   useEffect(() => {
     const el = document.documentElement;
     if (room) el.style.setProperty("--ask-room", `${room}px`);
     else el.style.removeProperty("--ask-room");
     useBesidePage.setState({ width: room });
+    if (room === roomWas.current) return;
+    roomWas.current = room;
     // What measured itself (a map, a sheet) is now as big as it stays.
     const t = window.setTimeout(() => window.dispatchEvent(new Event("resize")), 360);
     return () => window.clearTimeout(t);

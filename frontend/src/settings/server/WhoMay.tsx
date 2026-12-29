@@ -38,10 +38,10 @@ export function WhoMay({
         title={title}
         detail={detail}
         value={everyone ? "all" : "some"}
-        onChange={(v) => !disabled && (v === "all" ? onEveryone() : onSome())}
+        onChange={(v) => (v === "all" ? onEveryone() : onSome())}
         options={[
-          { value: "all", label: "Everybody" },
-          { value: "some", label: "Some groups" },
+          { value: "all", label: "Everybody", disabled },
+          { value: "some", label: "Some groups", disabled },
         ]}
       />
       {!everyone &&
