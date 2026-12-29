@@ -25,7 +25,7 @@ export function StorageUsageIndicator({ className }: { className?: string }) {
     return (
       <div
         className={cn(
-          "inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]",
+          "inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]",
           className
         )}
         aria-hidden="true"
@@ -50,10 +50,10 @@ export function StorageUsageIndicator({ className }: { className?: string }) {
         : "ok";
 
   const title = uncapped
-    ? `Using ${humanSize(data.used_bytes)} — no storage cap`
+    ? `Using ${humanSize(data.used_bytes)}, no storage cap`
     : `${humanSize(data.used_bytes)} of ${humanSize(
         data.cap_bytes!
-      )} used · ${pctRounded}%`;
+      )} used, ${pctRounded}%`;
 
   return (
     <>
@@ -62,7 +62,7 @@ export function StorageUsageIndicator({ className }: { className?: string }) {
           with tabs. Uncapped accounts show the raw size used. */}
       <div
         className={cn(
-          "inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_80%,transparent)] px-2 py-0.5 text-[11px] md:hidden",
+          "inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_80%,transparent)] px-2 py-0.5 text-xs md:hidden",
           className
         )}
         title={title}
@@ -81,7 +81,7 @@ export function StorageUsageIndicator({ className }: { className?: string }) {
       {/* Desktop variant — full pill with numbers + progress bar. */}
       <div
         className={cn(
-          "hidden items-center gap-2 rounded-full border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_80%,transparent)] px-2.5 py-1 text-[11px] md:inline-flex",
+          "hidden items-center gap-2 rounded-full border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_80%,transparent)] px-2.5 py-1 text-xs md:inline-flex",
           className
         )}
         title={title}

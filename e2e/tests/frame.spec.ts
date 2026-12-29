@@ -83,7 +83,8 @@ test.describe("the frame", () => {
     await dock(page).getByRole("button", { name: /^All apps/ }).click();
     const sheet = page.getByRole("dialog", { name: "All apps" });
     await sheet.getByRole("button", { name: "Get and arrange apps" }).click();
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
     const keep = page.getByRole("button", { name: "Keep Calendar in the dock" });
     if (await keep.count()) await keep.click();
     await page.goto("/files");
@@ -93,7 +94,8 @@ test.describe("the frame", () => {
     await page.getByRole("menuitem", { name: "Take off the dock" }).click();
     await expect(icon).toHaveCount(0);
     await page.goto("/apps");
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
     await page.getByRole("button", { name: "Keep Calendar in the dock" }).click();
     await expect(icon).toBeVisible();
   });

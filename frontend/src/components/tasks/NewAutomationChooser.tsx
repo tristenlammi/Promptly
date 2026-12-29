@@ -35,7 +35,7 @@ export function NewAutomationChooser({
           onClick={() => onChoose("simple")}
           className="flex flex-col gap-2 rounded-card border border-[var(--border)] bg-[var(--surface)] p-4 text-left transition hover:border-[var(--highlight)] hover:bg-[var(--surface-hover)]"
         >
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[var(--surface-2)] text-[var(--accent-text)]">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[var(--surface-2)] text-[var(--text)]">
             <Sparkles className="h-4 w-4" />
           </span>
           <span className="text-sm font-semibold text-[var(--text)]">Simple</span>
@@ -46,7 +46,7 @@ export function NewAutomationChooser({
 
         {isMobile ? (
           <p className="rounded-card border border-dashed border-[var(--border)] p-4 text-xs text-[var(--text-muted)]">
-            Advanced flows are built on a computer — the flow canvas needs a
+            Advanced flows are built on a computer. The flow canvas needs a
             bigger screen. You can still run and follow them here.
           </p>
         ) : (
@@ -55,14 +55,14 @@ export function NewAutomationChooser({
           onClick={() => onChoose("advanced")}
           className="flex flex-col gap-2 rounded-card border border-[var(--border)] bg-[var(--surface)] p-4 text-left transition hover:border-[var(--highlight)] hover:bg-[var(--surface-hover)]"
         >
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[var(--surface-2)] text-[var(--accent-text)]">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[var(--surface-2)] text-[var(--text)]">
             <Workflow className="h-4 w-4" />
           </span>
           <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
             Advanced flow
           </span>
           <span className="text-xs text-[var(--text-muted)]">
-            A node graph — chain AI steps and send the result somewhere, like a
+            A node graph, chain AI steps and send the result somewhere, like a
             card on a board. More power.
           </span>
         </button>

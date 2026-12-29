@@ -462,7 +462,7 @@ function FolderRowCompact({
         onClick={onOpen}
         className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition hover:bg-[var(--hover)]"
       >
-        <FolderIcon className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+        <FolderIcon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
         <span className="flex-1 truncate">{folder.name}</span>
         <ChevronRight className="h-3 w-3 text-[var(--text-muted)]" />
       </button>
@@ -503,9 +503,9 @@ function FileRowCompact({
         <FileTypeIconCompact mime={file.mime_type} />
         <div className="min-w-0 flex-1">
           <div className="truncate">{file.filename}</div>
-          <div className="text-[11px] text-[var(--text-muted)]">
+          <div className="text-xs text-[var(--text-muted)]">
             {humanSize(file.size_bytes)}
-            {disabled ? " · already attached" : ""}
+            {disabled ? ", already attached" : ""}
           </div>
         </div>
       </button>
@@ -562,7 +562,7 @@ function MobileHomeActions({
     const files = picked.slice(0, Math.max(0, cap));
     if (picked.length > files.length) {
       setErr(
-        `You can attach up to ${MAX_ATTACHMENTS} files per message — the first ${files.length} were added.`
+        `You can attach up to ${MAX_ATTACHMENTS} files per message. The first ${files.length} were added.`
       );
     }
     for (const file of files) {
@@ -687,7 +687,7 @@ function MobileActionRow({
         "disabled:cursor-not-allowed disabled:opacity-60"
       )}
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text-muted)]">
         {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : icon}
       </span>
       <span className="min-w-0 flex-1">
@@ -725,7 +725,7 @@ function UploadTab({
     const files = picked.slice(0, Math.max(0, maxNew));
     if (picked.length > files.length) {
       setErr(
-        `You can attach up to ${MAX_ATTACHMENTS} files per message — the first ${files.length} were added.`
+        `You can attach up to ${MAX_ATTACHMENTS} files per message. The first ${files.length} were added.`
       );
     }
     for (const file of files) {
@@ -762,7 +762,7 @@ function UploadTab({
         )}
       >
         {upload.isPending ? (
-          <Loader2 className="h-6 w-6 animate-spin text-[var(--accent-text)]" />
+          <Loader2 className="h-6 w-6 animate-spin text-[var(--text-muted)]" />
         ) : (
           <Upload className="h-6 w-6 text-[var(--text-muted)]" />
         )}
@@ -770,7 +770,7 @@ function UploadTab({
           {upload.isPending ? "Uploading..." : "Choose files to upload"}
         </span>
         <span className="text-xs text-[var(--text-muted)]">
-          Up to {MAX_ATTACHMENTS} files · 40 MB each
+          Up to {MAX_ATTACHMENTS} files, 40 MB each
         </span>
       </button>
 

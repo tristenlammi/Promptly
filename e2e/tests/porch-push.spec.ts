@@ -213,7 +213,7 @@ test("Settings, This Promptly, Porch off hides Porch; on again brings it back", 
     await on.click();
     await expect(on).toBeChecked();
     await bob.goto("/porch/");
-    await expect(bob.getByRole("navigation", { name: "Porch" })).toBeVisible();
+    await expect(bob.getByRole("tablist", { name: "Porch: parts" })).toBeVisible();
   } finally {
     // Never leave a shared stack with Porch off.
     await porch(dana, dAuth).patch("/admin/porch", { enabled: true });

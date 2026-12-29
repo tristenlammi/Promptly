@@ -35,7 +35,7 @@ html.dark .hm {
 .hm-chip:hover { background: var(--hover); }
 .hm-chip svg { color: var(--text-muted); }
 .hm-chip.warn svg { color: var(--warning); }
-.hm-chip[aria-pressed="true"], .hm-chip[aria-selected="true"] { background: var(--highlight-soft); border-color: var(--highlight); }
+.hm-chip[aria-pressed="true"], .hm-chip[aria-selected="true"] { background: var(--active); border-color: transparent; }
 .hm-btn { min-height: 44px; padding: 0 18px; border-radius: 14px; border: 1px solid var(--border); font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; transition: background var(--motion-fast), transform var(--motion-fast); }
 .hm-btn:hover { background: var(--hover); }
 .hm-btn:active { transform: scale(0.98); }
@@ -213,18 +213,10 @@ button.hm-li:hover { background: var(--hover); }
 .hm-li .nm { font-weight: 500; overflow-wrap: anywhere; display: block; }
 .hm-li .st { color: var(--text-muted); font-size: 13px; display: block; }
 .hm-grow { flex: 1; min-width: 0; }
-.hm-tg { width: 52px; height: 44px; display: grid; place-items: center; flex: none; border-radius: 22px; }
-.hm-tg i { width: 48px; height: 28px; border-radius: 14px; background: color-mix(in srgb, var(--text) 20%, transparent); position: relative; transition: background 0.2s; }
-.hm-tg i::after { content: ""; position: absolute; width: 24px; height: 24px; border-radius: 50%; background: #fff; left: 2px; top: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.22s var(--ease-out); }
-.hm-tg[aria-checked="true"] i { background: var(--hm-solid); }
-html.dark .hm-tg[aria-checked="true"] i::after { background: #1C1917; }
-.hm-tg[aria-checked="true"] i::after { transform: translateX(20px); }
-.hm-tg:disabled { opacity: 0.5; }
-.hm-seg { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 15px; background: var(--hm-track); }
-.hm-seg button { flex: 1 1 56px; min-height: 44px; padding: 0 6px; border-radius: 12px; font-weight: 500; color: var(--text-muted); display: flex; align-items: center; justify-content: center; transition: background 0.2s, color 0.2s; min-width: 0; }
+.hm-seg { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 13px; background: var(--well); }
+.hm-seg button { flex: 1 1 56px; min-height: 44px; padding: 0 6px; border-radius: 10px; font-weight: 500; color: var(--text-muted); display: flex; align-items: center; justify-content: center; transition: background 0.2s, color 0.2s; min-width: 0; }
 .hm-seg.many { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.hm-seg button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
-html.dark .hm-seg button[aria-checked="true"] { background: #4A443B; }
+.hm-seg button[aria-checked="true"] { background: var(--thumb); color: var(--text); box-shadow: var(--shadow-thumb); }
 .hm-seg button:disabled { opacity: 0.6; }
 .hm-dots { display: flex; justify-content: space-between; flex-wrap: wrap; }
 .hm-dot { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }

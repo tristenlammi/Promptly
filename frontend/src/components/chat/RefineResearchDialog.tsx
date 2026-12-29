@@ -29,7 +29,7 @@ export function RefineResearchDialog({ open, onSubmit, onClose }: Props) {
       open={open}
       onClose={onClose}
       title="🔬 Dig deeper"
-      description="Name the angle to expand. Promptly searches just that, then rewrites the full report with the new findings — no need to start over."
+      description="Name the angle to expand. Promptly searches just that, then rewrites the full report with the new findings. No need to start over."
       footer={
         <>
           <button
@@ -50,7 +50,7 @@ export function RefineResearchDialog({ open, onSubmit, onClose }: Props) {
             disabled={!canStart}
             className={cn(
               "rounded-md px-4 py-1.5 text-sm font-medium",
-              "bg-[var(--accent-strong)] text-white hover:opacity-90",
+              "bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90",
               "disabled:cursor-not-allowed disabled:opacity-50"
             )}
           >

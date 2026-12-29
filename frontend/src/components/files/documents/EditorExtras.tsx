@@ -72,8 +72,8 @@ export function WordCountPill({ editor }: { editor: Editor | null }) {
   if (!editor || stats.words === 0) return null;
   return (
     <div
-      title={`${stats.words.toLocaleString()} words · ${stats.chars.toLocaleString()} characters`}
-      className="pointer-events-none absolute bottom-2 right-6 z-10 rounded-full border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] px-2 py-0.5 text-[10px] tabular-nums text-[var(--text-muted)] shadow-sm backdrop-blur print:hidden"
+      title={`${stats.words.toLocaleString()} words, ${stats.chars.toLocaleString()} characters`}
+      className="pointer-events-none absolute bottom-2 right-6 z-10 rounded-full border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] px-2 py-0.5 text-xs tabular-nums text-[var(--text-muted)] shadow-sm print:hidden"
     >
       {stats.words.toLocaleString()} words
     </div>
@@ -123,7 +123,7 @@ export function DocumentOutline({ editor }: { editor: Editor | null }) {
           aria-label="Document outline"
           className="max-h-[60vh] w-56 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 shadow-lg"
         >
-          <div className="flex items-center gap-1.5 px-3 pb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+          <div className="flex items-center gap-1.5 px-3 pb-1 text-xs font-semibold text-[var(--text-muted)]">
             <List className="h-3 w-3" />
             Outline
           </div>

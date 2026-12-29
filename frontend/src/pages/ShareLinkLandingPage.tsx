@@ -27,6 +27,7 @@ import {
 import { shareApi } from "@/api/share";
 import { Button } from "@/components/shared/Button";
 import { useAuthStore } from "@/store/authStore";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { cn } from "@/utils/cn";
 import { normalizeApiDetail } from "@/utils/apiError";
 
@@ -156,7 +157,7 @@ export function ShareLinkLandingPage() {
     return (
       <Chrome>
         <div className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-6 text-center shadow-sm">
-          <LogIn className="mx-auto mb-3 h-6 w-6 text-[var(--accent-text)]" />
+          <LogIn className="mx-auto mb-3 h-6 w-6 text-[var(--text-muted)]" />
           <h1 className="text-base font-semibold">Sign in to continue</h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
             This link requires a Promptly account. Sign in to access it.
@@ -244,7 +245,7 @@ function PasswordForm({
       onSubmit={submit}
       className="w-full max-w-sm rounded-card border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm"
     >
-      <Lock className="mx-auto mb-3 h-6 w-6 text-[var(--accent-text)]" />
+      <Lock className="mx-auto mb-3 h-6 w-6 text-[var(--text-muted)]" />
       <h1 className="text-center text-base font-semibold">Password required</h1>
       <p className="mt-1 text-center text-sm text-[var(--text-muted)]">
         This {meta.resource_type} is protected by a password.
@@ -328,7 +329,6 @@ function FileCard({
             </div>
             <div className="text-xs text-[var(--text-muted)]">
               {humanSize(meta.size_bytes ?? 0)}
-              {meta.mime_type ? ` · ${meta.mime_type}` : ""}
             </div>
           </div>
         </div>
@@ -501,7 +501,7 @@ function PublicPdf({
   }, [blob]);
 
   if (failed) {
-    return <p className="text-sm text-white/80">This file couldn't be shown — use Download instead.</p>;
+    return <p className="text-sm text-white/80">This file couldn't be shown. Use Download instead.</p>;
   }
   if (!data) {
     return (
@@ -577,7 +577,7 @@ function PublicBlobPreview({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-black/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex flex-col bg-black/80"
       role="dialog"
       aria-modal="true"
       onKeyDown={(e) => {
@@ -589,7 +589,7 @@ function PublicBlobPreview({
           <div className="truncate text-sm font-semibold" title={filename}>
             {filename}
           </div>
-          <div className="truncate text-[11px] text-white/60">
+          <div className="truncate text-xs text-white/60">
             {mime || "unknown"}
           </div>
         </div>
@@ -614,7 +614,7 @@ function PublicBlobPreview({
           <div className="h-full w-full max-w-4xl overflow-y-auto rounded-md bg-[var(--bg)] px-6 py-6 text-[var(--text)] shadow-2xl">
             {failed ? (
               <p className="text-sm text-[var(--text-muted)]">
-                This file couldn't be shown — use Download instead.
+                This file couldn't be shown. Use Download instead.
               </p>
             ) : text === null ? (
               <p className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
@@ -637,7 +637,7 @@ function PublicBlobPreview({
         {isText && (
           <div className="h-full w-full max-w-4xl overflow-y-auto rounded-md bg-[var(--bg)] px-5 py-4 text-[var(--text)] shadow-2xl">
             <pre className="whitespace-pre-wrap break-words text-sm">
-              {failed ? "This file couldn't be shown — use Download instead." : text ?? ""}
+              {failed ? "This file couldn't be shown. Use Download instead." : text ?? ""}
             </pre>
           </div>
         )}
@@ -649,7 +649,7 @@ function PublicBlobPreview({
             <a
               href={blobUrl}
               download={filename}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-sm font-medium text-white"
+              className="ui-btn mt-3" data-variant="primary"
             >
               <Download className="h-3.5 w-3.5" /> Download
             </a>
@@ -727,7 +727,7 @@ function FolderViewer({
   return (
     <div className="w-full max-w-5xl">
       <div className="mb-3 flex items-center gap-2">
-        <FolderIcon className="h-5 w-5 text-[var(--accent-text)]" />
+        <FolderIcon className="h-5 w-5 text-[var(--text-muted)]" />
         <h1 className="truncate text-base font-semibold">{meta.filename}</h1>
       </div>
 
@@ -839,7 +839,7 @@ function SharedFolderRow({
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-center gap-3 text-left"
       >
-        <FolderIcon className="h-5 w-5 shrink-0 text-[var(--accent-text)]" />
+        <FolderIcon className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />
         <span className="truncate text-sm font-medium">{folder.name}</span>
       </button>
     </li>
@@ -868,7 +868,7 @@ function SharedFileRow({
         <div className="min-w-0">
           <div className="truncate text-sm">{file.filename}</div>
           <div className="text-xs text-[var(--text-muted)]">
-            {humanSize(file.size_bytes)} · {file.mime_type || "unknown"}
+            {humanSize(file.size_bytes)}
           </div>
         </div>
       </button>
@@ -968,25 +968,21 @@ function Chrome({
   wide?: boolean;
 }) {
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      <header className="border-b border-[var(--border)] bg-[var(--surface)]">
+    <div className="min-h-[100dvh] bg-[var(--bg)] text-[var(--text)]">
+      <header>
         <div
           className={cn(
             "mx-auto flex items-center gap-2 px-4 py-3",
             wide ? "max-w-5xl" : "max-w-3xl"
           )}
         >
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent-strong)] text-white">
-            <span className="text-sm font-bold">P</span>
-          </div>
-          <div className="text-sm font-semibold tracking-tight">
-            Promptly Drive
-          </div>
+          <img src="/promptly-icon.svg" alt="" className="h-7 w-7 rounded-lg" />
+          <div className="text-sm font-semibold">Promptly</div>
         </div>
       </header>
       <main
         className={cn(
-          "mx-auto flex min-h-[calc(100vh-3rem)] items-center justify-center px-4 py-8",
+          "mx-auto flex min-h-[calc(100dvh-3rem)] items-center justify-center px-4 py-8",
           wide ? "max-w-5xl" : "max-w-3xl"
         )}
       >
@@ -996,32 +992,12 @@ function Chrome({
   );
 }
 
-function EmptyState({
-  icon,
-  title,
-  description,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="text-center">
-      <div className="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--text-muted)]">
-        {icon}
-      </div>
-      <h1 className="text-base font-semibold">{title}</h1>
-      <p className="mt-1 text-sm text-[var(--text-muted)]">{description}</p>
-    </div>
-  );
-}
-
 function FileLandingIcon({ mime }: { mime: string }) {
   if (mime.startsWith("image/")) {
-    return <ImageIcon className="h-10 w-10 shrink-0 text-violet-500" />;
+    return <ImageIcon className="h-10 w-10 shrink-0 text-[var(--text-muted)]" />;
   }
   if (mime.startsWith("text/") || mime === "application/json") {
-    return <FileText className="h-10 w-10 shrink-0 text-sky-500" />;
+    return <FileText className="h-10 w-10 shrink-0 text-[var(--text-muted)]" />;
   }
   return <FileIcon className="h-10 w-10 shrink-0 text-[var(--text-muted)]" />;
 }

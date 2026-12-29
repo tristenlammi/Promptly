@@ -154,7 +154,7 @@ export function TaskEditor({ item, taskId, onClose }: { item: ItemHandle<TasksDa
           aria-label="Title"
           className="!h-auto border-transparent !px-1 py-1 text-lg font-semibold md:text-base"
         />
-        {/\/mail\?open=[\w/-]+/.exec(notes) && <Link to={/\/mail\?open=[\w/-]+/.exec(notes)![0]} className="px-1 text-xs font-medium text-[var(--accent-text)]">Open the email</Link>}
+        {/\/mail\?open=[\w/-]+/.exec(notes) && <Link to={/\/mail\?open=[\w/-]+/.exec(notes)![0]} className="px-1 text-xs font-medium text-[var(--text)]">Open the email</Link>}
         <TextArea value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={commitText} placeholder="Notes" aria-label="Notes" className="min-h-[64px]" />
 
         <Row icon={CalendarDays} label="Due">
@@ -269,7 +269,7 @@ export function TaskEditor({ item, taskId, onClose }: { item: ItemHandle<TasksDa
                           }
                           className={cn(
                             "h-10 rounded-lg text-xs font-medium transition",
-                            on ? "bg-[var(--item-accent-fill)] text-white" : "bg-[var(--surface)] text-[var(--text-muted)]",
+                            on ? "bg-[var(--active)] text-[var(--text)]" : "bg-[var(--surface)] text-[var(--text-muted)]",
                           )}
                         >
                           {d.slice(0, 2)}
@@ -333,14 +333,14 @@ export function TaskEditor({ item, taskId, onClose }: { item: ItemHandle<TasksDa
           </Field>
         </Row>
 
-        <Row icon={ListChecks} label={`Steps${task.steps.length ? ` · ${task.steps.filter((x) => x.done).length}/${task.steps.length}` : ""}`}>
+        <Row icon={ListChecks} label={`Steps${task.steps.length ? `, ${task.steps.filter((x) => x.done).length}/${task.steps.length}` : ""}`}>
           <Steps task={task} readOnly={ro} edit={edit} />
         </Row>
         {task.created_at && (
           <p className="flex items-center gap-1 px-1 text-xs text-[var(--text-muted)]">
             <Clock className="h-3 w-3" />
             Added {fmtDay(task.created_at.slice(0, 10))}
-            {task.done_at ? ` · done ${fmtDay(task.done_at.slice(0, 10))}` : ""}
+            {task.done_at ? `, done ${fmtDay(task.done_at.slice(0, 10))}` : ""}
           </p>
         )}
       </fieldset>

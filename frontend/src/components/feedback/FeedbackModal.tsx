@@ -32,7 +32,7 @@ export function FeedbackModal({ onClose }: { onClose: () => void }) {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Send feedback"
@@ -43,7 +43,7 @@ export function FeedbackModal({ onClose }: { onClose: () => void }) {
       <div className="w-full max-w-sm overflow-hidden rounded-card border border-[var(--border)] bg-[var(--surface)] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
           <div className="flex items-center gap-2">
-            <MessageSquare className="h-4 w-4 text-[var(--accent-text)]" />
+            <MessageSquare className="h-4 w-4 text-[var(--text-muted)]" />
             <h2 className="text-sm font-semibold">Send feedback</h2>
           </div>
           <button
@@ -84,7 +84,7 @@ export function FeedbackModal({ onClose }: { onClose: () => void }) {
             onClick={submit}
             disabled={!message.trim() || submitting}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-sm font-medium text-white transition",
+              "inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)] transition",
               "hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             )}
           >

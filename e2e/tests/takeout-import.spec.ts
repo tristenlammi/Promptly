@@ -64,7 +64,7 @@ test("a Takeout is imported once — importing it again adds nothing", async ({ 
   await expect(stat(first, "couldn't import")).toContainText("0");
   // The album is there, with its photo.
   await page.getByRole("link", { name: "Albums" }).click();
-  await expect(page.getByRole("list", { name: "Albums" }).getByRole("link", { name: new RegExp(`Camping ${tag}`) })).toContainText("1 item");
+  await expect(page.getByRole("list", { name: "Albums" }).getByRole("link", { name: new RegExp(`Camping ${tag}`) })).toContainText("1 photo");
 
   const second = await importOnce();
   await expect(stat(second, "new")).toContainText("0");

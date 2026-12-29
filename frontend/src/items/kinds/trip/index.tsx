@@ -1,5 +1,5 @@
-import { CalendarRange, Luggage, Plane, Plus, Receipt, Wallet } from "lucide-react";
-import { useEffect, useState, type ComponentType } from "react";
+import { CalendarRange, Luggage, Plane, Wallet } from "lucide-react";
+import { useEffect, type ComponentType } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import type { ItemModule, ItemViewProps } from "@/items/types";
@@ -9,7 +9,6 @@ import { useAuthStore } from "@/store/authStore";
 
 import { BookingsTab } from "./BookingsTab";
 import { RAIL_MIN, RAIL_W, TripWidth, useMeasuredWidth } from "./layout";
-import { addExpensePending, onAddExpense, requestAddExpense, requestNewTrip } from "./bus";
 import { meId } from "./logic";
 import { MoneyTab } from "./MoneyTab";
 import { OnboardingView } from "./NewTrip";
@@ -55,15 +54,12 @@ function useTripEnv(file: ItemHandle<TripFile>, trip: ItemHandle<Trip> | null, i
 }
 
 /** Which trip the tabs show: the picked one; on desktop the current / next
- *  one until something is picked; on a phone the trips list until then. The
- *  header's "Add expense" opens the current trip if none is open. */
+ *  one until something is picked; on a phone the trips list until then. */
 function useTripChoice(file: ItemHandle<TripFile>, isPhone: boolean): { id: string | null; home: boolean } {
   const [params, setParams] = useSearchParams();
   const linked = params.get("trip");
   const picked = useSelectedTrip(file.fileId);
   const trips = file.data.trips ?? [];
-  const [, bump] = useState(0);
-  useEffect(() => onAddExpense(() => bump((n) => n + 1)), []);
   const fallback = defaultTripId(trips, todayISO());
   // ?trip=<id>: a link to one trip opens that one, then leaves the address.
   const asked = linked && trips.some((t) => t.id === linked) ? linked : null;
@@ -79,10 +75,6 @@ function useTripChoice(file: ItemHandle<TripFile>, isPhone: boolean): { id: stri
   const valid = picked && trips.some((t) => t.id === picked) ? picked : null;
   if (valid) return { id: valid, home: false };
   if (picked === undefined && !isPhone) return { id: fallback, home: !fallback };
-  if (addExpensePending() && fallback) {
-    queueMicrotask(() => selectTrip(file.fileId, fallback));
-    return { id: fallback, home: false };
-  }
   return { id: null, home: true };
 }
 
@@ -96,7 +88,7 @@ function withHost(View: ComponentType<ItemViewProps<Trip>>): ComponentType<ItemV
     if (!Array.isArray(file.data.trips)) {
       return (
         <div className="mx-auto max-w-lg px-4 py-10">
-          <EmptyState icon={Plane} title="This trip file needs updating" text="It was saved by an older version of the app. Connect to the internet once and it updates itself — nothing is lost." />
+          <EmptyState icon={Plane} title="This trip file needs updating" text="It was saved by an older version of the app. Connect to the internet once and it updates itself. Nothing is lost." />
         </div>
       );
     }
@@ -142,26 +134,6 @@ const module: ItemModule<TripFile> = {
     { id: "packing", label: "Packing", icon: Luggage, View: withHost(PackingTab) },
     { id: "money", label: "Money", icon: Wallet, View: withHost(MoneyTab) },
   ],
-  primaryAction: (h, { goTo }) => {
-    if (!h.canEdit) return null;
-    if (!(h.data.trips?.length ?? 0))
-      return {
-        label: "New trip",
-        icon: <Plus className="h-4 w-4" />,
-        onClick: () => {
-          requestNewTrip();
-          goTo("plan");
-        },
-      };
-    return {
-      label: "Add expense",
-      icon: <Receipt className="h-4 w-4" />,
-      onClick: () => {
-        requestAddExpense();
-        goTo("money");
-      },
-    };
-  },
   needsOnboarding: (d) => Array.isArray(d.trips) && d.trips.length === 0 && !d.settings?.onboarded,
   Onboarding,
 };

@@ -986,7 +986,7 @@ export function PdfViewer({ fileId, filename, data, revision: firstRevision, can
         <LookBar parts={parts} look={looks[tool] ?? {}} onChange={(c) => keepLook(tool, c)} />
         {scan ? (
           <span className="pdf-hint">
-            This page is a scan. <button type="button" className="font-medium text-[var(--accent-text)] underline-offset-2 hover:underline" onClick={() => void readScans()}>Make its words searchable</button>
+            This page is a scan. <button type="button" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2 underline-offset-2" onClick={() => void readScans()}>Make its words searchable</button>
           </span>
         ) : (
           HINTS[tool] && <span className="pdf-hint">{tool === "words" && pages[page] && pages[page].from !== "base" ? "Save first, then the words on this added page can be changed" : HINTS[tool]}</span>

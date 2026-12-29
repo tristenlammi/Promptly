@@ -51,7 +51,7 @@ export function PublicOfficePreview({
     <div className="fixed inset-0 z-50 flex flex-col bg-[var(--bg)]">
       <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2">
         <span className="truncate text-sm font-semibold">{view?.title ?? "Preview"}</span>
-        <span className="rounded bg-[var(--hover)] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)]">View only</span>
+        <span className="rounded bg-[var(--hover)] px-1.5 py-0.5 text-xs text-[var(--text-muted)]">View only</span>
         <button
           type="button"
           onClick={onClose}

@@ -269,7 +269,7 @@ export function ShareGrantsModal({
         <header className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="flex items-center gap-2 text-lg font-semibold text-[var(--text)]">
-              <Users className="h-5 w-5 text-[var(--accent-text)]" />
+              <Users className="h-5 w-5 text-[var(--text-muted)]" />
               <span>Share {resource.type === "folder" ? "folder" : "file"}</span>
             </h2>
             <p className="mt-0.5 truncate text-sm text-[var(--text-muted)]">
@@ -281,7 +281,7 @@ export function ShareGrantsModal({
               "shrink-0 rounded-full px-2 py-1 text-xs font-medium",
               atCap
                 ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                : "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
+                : "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)]"
             )}
           >
             {grants.length}/{MAX_GRANTS_PER_RESOURCE}
@@ -295,7 +295,7 @@ export function ShareGrantsModal({
             <strong>Viewer + copy</strong> (can save a copy into their own
             Drive){supportsEdit ? (
               <>
-                , or <strong>Editor</strong> (real-time co-editing — your
+                , or <strong>Editor</strong> (real-time co-editing, your
                 original stays a live shared doc)
               </>
             ) : null}
@@ -323,7 +323,7 @@ export function ShareGrantsModal({
             <span>Add people on Promptly</span>
           </label>
           <div className="mt-2 flex flex-wrap items-center gap-1">
-            <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+            <span className="mr-1 text-xs font-medium first-letter:uppercase text-[var(--text-muted)]">
               Default role
             </span>
             <RolePicker
@@ -337,7 +337,7 @@ export function ShareGrantsModal({
           </div>
           {atCap ? (
             <p className="mt-2 text-xs text-[var(--text-muted)]">
-              Cap reached — revoke someone before adding more.
+              Cap reached. Revoke someone before adding more.
             </p>
           ) : (
             <div className={cn("mt-2", adding && "pointer-events-none opacity-60")}>
@@ -358,7 +358,7 @@ export function ShareGrantsModal({
 
         {/* Current grantees */}
         <div className="space-y-1">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <h3 className="text-xs font-semibold text-[var(--text-muted)]">
             People with access
           </h3>
           <div className="rounded-md border border-[var(--border)] bg-[var(--bg)]">
@@ -384,8 +384,8 @@ export function ShareGrantsModal({
                       @{g.username}
                       {g.via_link && (
                         <span
-                          title="Joined through a share link — this lasts while the link does. Choose a role to keep them."
-                          className="inline-flex items-center gap-0.5 rounded bg-[var(--surface)] px-1 py-0.5 text-[10px] font-normal text-[var(--text-muted)]"
+                          title="Joined through a share link. This lasts while the link does. Choose a role to keep them."
+                          className="inline-flex items-center gap-0.5 rounded bg-[var(--surface)] px-1 py-0.5 text-xs font-normal text-[var(--text-muted)]"
                         >
                           <Link2 className="h-3 w-3" /> via link
                         </span>
@@ -428,7 +428,7 @@ export function ShareGrantsModal({
             Not on a form: its answer link lives in the form (Send). */}
         {linksAllowed && (
         <div className="space-y-1">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <h3 className="text-xs font-semibold text-[var(--text-muted)]">
             General access
           </h3>
           <div className="flex items-center justify-between gap-3 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2">
@@ -547,7 +547,7 @@ function RolePicker({
     {
       role: "viewer",
       label: "Viewer",
-      title: "Read-only access — preview and download.",
+      title: "Read-only access, preview and download.",
       icon: <Eye className="h-3 w-3" />,
     },
     {
@@ -562,7 +562,7 @@ function RolePicker({
     items.push({
       role: "commenter",
       label: "Commenter",
-      title: "Read and comment — they can't change the content.",
+      title: "Read and comment. They can't change the content.",
       icon: <MessageSquare className="h-3 w-3" />,
     });
   }
@@ -605,7 +605,7 @@ function RolePicker({
               padY,
               idx > 0 && "border-l border-[var(--border)]",
               selected
-                ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
+                ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--text)]"
                 : "text-[var(--text-muted)] hover:bg-[var(--hover)]",
               disabled && "cursor-not-allowed"
             )}

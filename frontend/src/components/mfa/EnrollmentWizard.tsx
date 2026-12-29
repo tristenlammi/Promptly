@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { Mail, ShieldCheck, Smartphone } from "lucide-react";
+import { Mail, Smartphone } from "lucide-react";
 
 import type {
   MfaEmailEnrollPayload,
   MfaEnrollmentCompletePayload,
-  MfaMethod,
   MfaTotpEnrollPayload,
 } from "@/api/types";
 import { Button } from "@/components/shared/Button";
+import { Field, TextInput } from "@/components/shared/Field";
 import { apiErrorMessage } from "@/utils/apiError";
 
 import { BackupCodesPanel } from "./BackupCodesPanel";
@@ -59,7 +59,6 @@ export function EnrollmentWizard({
   const [step, setStep] = useState<Step>("choose");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [method, setMethod] = useState<MfaMethod | null>(null);
 
   const [totpPayload, setTotpPayload] = useState<MfaTotpEnrollPayload | null>(
     null
@@ -72,7 +71,6 @@ export function EnrollmentWizard({
 
   const reset = () => {
     setStep("choose");
-    setMethod(null);
     setTotpPayload(null);
     setEmailHint(null);
     setCode("");
@@ -91,14 +89,13 @@ export function EnrollmentWizard({
           <MethodCard
             icon={<Smartphone className="h-5 w-5" />}
             title="Authenticator app"
-            description="Use Google Authenticator, 1Password, Authy, or any TOTP app. Recommended."
+            description="An app on your phone that shows a new code every half minute. The safest choice."
             onClick={async () => {
               setError(null);
               setBusy(true);
               try {
                 const payload = await api.beginTotp();
                 setTotpPayload(payload);
-                setMethod("totp");
                 setStep("totp_show");
               } catch (err) {
                 setError(explainError(err));
@@ -111,9 +108,8 @@ export function EnrollmentWizard({
           <MethodCard
             icon={<Mail className="h-5 w-5" />}
             title="Email"
-            description="A six-digit code is sent to your inbox each time you sign in. Requires the admin to have configured SMTP."
+            description="A 6-digit code comes by email each time you sign in. This server has to be able to send email."
             onClick={() => {
-              setMethod("email");
               setStep("email_send");
             }}
             disabled={busy}
@@ -136,10 +132,10 @@ export function EnrollmentWizard({
         <div className="flex flex-col items-center gap-3">
           <img
             src={totpPayload.qr_data_uri}
-            alt="TOTP QR code"
+            alt="QR code for your authenticator app"
             className="h-44 w-44 rounded-card border border-[var(--border)] bg-white p-2"
           />
-          <p className="text-center text-xs text-[var(--text-muted)]">
+          <p className="text-center text-[length:var(--t-small)] text-[var(--text-muted)]">
             Can't scan? Enter this key manually:
           </p>
           <code className="select-all rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-1 font-mono text-xs tracking-wider">
@@ -202,18 +198,14 @@ export function EnrollmentWizard({
         onCancel={onCancel}
         onBack={reset}
       >
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
-            Email address
-          </span>
-          <input
+        <Field label="Email address">
+          <TextInput
             type="email"
             value={emailAddress}
             onChange={(e) => setEmailAddress(e.target.value)}
             placeholder="you@example.com"
-            className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-[var(--highlight)]"
           />
-        </label>
+        </Field>
         {error && <ErrorBanner>{error}</ErrorBanner>}
         <Button
           variant="primary"
@@ -287,9 +279,9 @@ export function EnrollmentWizard({
             }
           }}
           disabled={busy}
-          className="mt-3 block w-full text-center text-xs text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-50"
+          className="mt-3 block w-full text-center text-[length:var(--t-small)] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-50"
         >
-          Didn't get it? Resend code
+          Didn't get it? Send it again
         </button>
       </Wrap>
     );
@@ -300,7 +292,7 @@ export function EnrollmentWizard({
     return (
       <Wrap
         heading="Save your backup codes"
-        subheading="Each code can be used once if you lose access to your authenticator. Store them somewhere safe — they will not be shown again."
+        subheading="Each code can be used once if you lose access to your authenticator. Keep them somewhere safe. They won't be shown again."
       >
         <BackupCodesPanel codes={final.backup_codes} />
         <Button
@@ -308,11 +300,10 @@ export function EnrollmentWizard({
           className="mt-4 w-full"
           onClick={() => onComplete(final)}
         >
-          I've saved my codes — continue
+          I've saved my codes
         </Button>
-        <p className="mt-3 text-center text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-          Method enrolled: {final.method === "totp" ? "Authenticator app" : "Email"}
-          {method ? ` (${method})` : ""}
+        <p className="mt-3 text-center text-[13px] text-[var(--text-muted)]">
+          Codes come from {final.method === "totp" ? "your authenticator app" : "your email"}.
         </p>
       </Wrap>
     );
@@ -341,22 +332,20 @@ function Wrap({
   return (
     <div className="w-full max-w-md">
       <div className="mb-5 flex items-center gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-strong)] text-white">
-          <ShieldCheck className="h-4 w-4" />
-        </div>
+        <img src="/promptly-icon.svg" alt="" className="h-11 w-11 shrink-0 rounded-[12px]" />
         <div>
-          <h1 className="text-lg font-semibold tracking-tight">{heading}</h1>
-          <p className="text-xs text-[var(--text-muted)]">{subheading}</p>
+          <h1 className="text-[length:var(--t-title)] font-semibold leading-tight">{heading}</h1>
+          <p className="ui-small mt-0.5">{subheading}</p>
         </div>
       </div>
-      <div className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm">
+      <div className="ui-card !p-6">
         {children}
       </div>
       {(onBack || onCancel) && (
-        <div className="mt-4 flex items-center justify-between text-xs text-[var(--text-muted)]">
+        <div className="mt-4 flex items-center justify-between text-[length:var(--t-small)] text-[var(--text-muted)]">
           {onBack ? (
-            <button onClick={onBack} className="underline-offset-2 hover:underline">
-              ← Back
+            <button onClick={onBack} className="ui-reach relative underline-offset-2 hover:underline">
+              Back
             </button>
           ) : (
             <span />
@@ -364,7 +353,7 @@ function Wrap({
           {onCancel && (
             <button
               onClick={onCancel}
-              className="underline-offset-2 hover:underline"
+              className="ui-reach relative underline-offset-2 hover:underline"
             >
               Cancel
             </button>
@@ -393,12 +382,12 @@ function MethodCard({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex items-start gap-3 rounded-card border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)] disabled:opacity-60"
+      className="flex items-start gap-3 ui-card !p-4 text-left transition-colors hover:bg-[var(--hover)] disabled:opacity-60"
     >
-      <div className="mt-0.5 text-[var(--accent-text)]">{icon}</div>
+      <div className="mt-0.5 text-[var(--text-muted)]">{icon}</div>
       <div className="min-w-0 flex-1">
         <div className="text-sm font-medium">{title}</div>
-        <div className="mt-0.5 text-xs text-[var(--text-muted)]">
+        <div className="ui-small mt-0.5">
           {description}
         </div>
       </div>
@@ -414,8 +403,9 @@ function CodeInput({
   onChange: (v: string) => void;
 }) {
   return (
-    <input
+    <TextInput
       autoFocus
+      aria-label="6-digit code"
       autoComplete="one-time-code"
       inputMode="numeric"
       pattern="[0-9]*"
@@ -423,7 +413,7 @@ function CodeInput({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder="123456"
-      className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-center text-lg tracking-[0.5em] outline-none focus:border-[var(--highlight)]"
+      className="text-center tracking-[0.5em]"
     />
   );
 }
@@ -432,7 +422,7 @@ function ErrorBanner({ children }: { children: React.ReactNode }) {
   return (
     <div
       role="alert"
-      className="mt-3 rounded-card border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400"
+      className="mt-3 rounded-[var(--r-btn)] bg-[var(--danger-bg)] px-3 py-2.5 text-[13px] text-[var(--danger-ink)]"
     >
       {children}
     </div>

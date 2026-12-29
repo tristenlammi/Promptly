@@ -106,7 +106,7 @@ function WeekdayMood({ data }: { data: { x: string; y: number | null; n: number 
             <div className="relative w-full max-w-[40px] flex-1 overflow-hidden rounded-lg bg-[var(--surface-2)]">
               {d.y && <div className="absolute inset-x-0 bottom-0 rounded-lg" style={{ height: `${Math.max(6, h)}%`, background: moodColor(d.y) }} />}
             </div>
-            <span className="text-[11px] font-medium text-[var(--text-muted)]">{d.x}</span>
+            <span className="text-xs font-medium text-[var(--text-muted)]">{d.x}</span>
           </div>
         );
       })}
@@ -176,7 +176,7 @@ export function InsightsView({ item, ask }: ItemViewProps<JournalData>) {
           icon={BarChart3}
           title="Insights grow as you write"
           text="Check in with your mood and feelings when you write. After a week or two you'll see trends, what lifts you, and your writing rhythm."
-          action={item.canEdit ? <ItemButton variant="primary" icon={<PenLine className="h-4 w-4" />} onClick={() => editor.open()}>Write today's entry</ItemButton> : undefined}
+          action={item.canEdit ? <ItemButton variant="secondary" icon={<PenLine className="h-4 w-4" />} onClick={() => editor.open()}>Write today's entry</ItemButton> : undefined}
         />
       </Page>
     );
@@ -256,7 +256,7 @@ export function InsightsView({ item, ask }: ItemViewProps<JournalData>) {
                 </div>
               </>
             ) : (
-              <p className="py-6 text-center text-sm text-[var(--text-muted)]">Name a feeling or two when you write — it's one of the most useful habits in journaling.</p>
+              <p className="py-6 text-center text-sm text-[var(--text-muted)]">Name a feeling or two when you write. It's one of the most useful habits in journaling.</p>
             )}
           </Card>
         </Section>
@@ -290,7 +290,7 @@ export function InsightsView({ item, ask }: ItemViewProps<JournalData>) {
                         fontSize: `${12 + Math.round((t.n / tagMax) * 12)}px`,
                         color: t.mood ? `color-mix(in srgb, ${moodColor(t.mood)} 65%, var(--text))` : "var(--text)",
                       }}
-                      title={`${t.n} entries${t.mood ? ` · mood ${t.mood.toFixed(1)}` : ""}`}
+                      title={`${t.n} entries${t.mood ? `, mood ${t.mood.toFixed(1)}` : ""}`}
                     >
                       #{t.t}
                     </span>
@@ -302,7 +302,7 @@ export function InsightsView({ item, ask }: ItemViewProps<JournalData>) {
                     {moodTags.slice(0, 6).map((t) => (
                       <HBar key={t.t} label={`#${t.t}`} value={t.mood ?? 0} max={5} color={moodColor(t.mood ?? 3)} note={(t.mood ?? 0).toFixed(1)} />
                     ))}
-                    <p className="text-[11px] text-[var(--text-muted)]">Patterns, not causes — other things may be at play.</p>
+                    <p className="text-xs text-[var(--text-muted)]">Patterns, not causes. Other things may be at play.</p>
                   </div>
                 )}
               </>
@@ -333,7 +333,7 @@ export function InsightsView({ item, ask }: ItemViewProps<JournalData>) {
               onClick={() => ask(prompt)}
               className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left text-sm font-medium text-[var(--text)] transition hover:border-[var(--highlight)]"
             >
-              <Sparkles className="h-4 w-4 shrink-0 text-[var(--item-accent)]" /> {label}
+              <Sparkles className="h-4 w-4 shrink-0" /> {label}
             </button>
           ))}
         </div>

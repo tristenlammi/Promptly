@@ -1,6 +1,5 @@
-import { KeyRound } from "lucide-react";
-
 import { ChangePasswordPanel } from "@/components/account/ChangePasswordPanel";
+import { Door } from "@/components/account/Door";
 import { useAuthStore } from "@/store/authStore";
 
 /** First sign-in with a password an admin chose: pick your own before
@@ -9,12 +8,7 @@ import { useAuthStore } from "@/store/authStore";
 export function ForcePasswordChangePage() {
   const user = useAuthStore((s) => s.user);
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-4 py-8 text-[var(--text)]">
-      <div className="w-full max-w-md rounded-card border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm">
-        <div className="mb-4 flex items-center gap-2">
-          <KeyRound className="h-5 w-5 text-[var(--accent-text)]" aria-hidden />
-          <h1 className="text-lg font-semibold">Choose your own password</h1>
-        </div>
+    <Door title="Choose your own password">
         {user?.admin_notice_kind === "password_reset" && user.admin_notice_at ? (
           <p className="mb-4 text-sm text-[var(--text-muted)]">
             Your administrator reset your password on{" "}
@@ -28,7 +22,6 @@ export function ForcePasswordChangePage() {
           </p>
         )}
         <ChangePasswordPanel />
-      </div>
-    </div>
+    </Door>
   );
 }

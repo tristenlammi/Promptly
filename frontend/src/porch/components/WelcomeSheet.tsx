@@ -104,13 +104,13 @@ export function Welcome() {
                         <PorchAvatar user={s.user} size={32} />
                         <span className="min-w-0 flex-1 truncate text-sm text-[var(--text)]">
                           {s.user.name}
-                          {s.label && <span className="text-[var(--text-muted)]"> · your {s.label.toLowerCase()}</span>}
+                          {s.label && <span className="text-[var(--text-muted)]">, your {s.label.toLowerCase()}</span>}
                         </span>
                         <span
                           aria-hidden
                           className={cn(
                             "flex h-6 w-6 items-center justify-center rounded-full border",
-                            on ? "border-[var(--item-accent)] bg-[var(--item-accent-fill)] text-white" : "border-[var(--border)]",
+                            on ? "border-transparent bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border)]",
                           )}
                         >
                           {on && <Check className="h-4 w-4" />}

@@ -5,7 +5,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   ArchiveRestore,
-  BarChart3,
   Check,
   ChevronDown,
   ChevronRight,
@@ -15,18 +14,16 @@ import {
   Gauge,
   Lightbulb,
   Loader2,
-  Plug,
   RefreshCw,
   Save,
-  Settings2,
   Sparkles,
   Trash2,
-  Users,
   X,
   Zap,
 } from "lucide-react";
 
 import { Button } from "@/components/shared/Button";
+import { Segmented } from "@/components/shared/Segmented";
 import { WorkspaceModelField } from "@/components/workspaces/WorkspaceModelField";
 import { WorkspaceMembersPanel } from "@/components/workspaces/WorkspaceMembersPanel";
 import { WorkspaceConnectorsTab } from "@/components/workspaces/WorkspaceConnectorsTab";
@@ -103,7 +100,7 @@ export function WorkspaceSettingsDrawer({
       <button
         aria-label="Close settings"
         onClick={onClose}
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+        className="absolute inset-0 bg-black/50"
       />
       <div
         className={cn(
@@ -114,7 +111,7 @@ export function WorkspaceSettingsDrawer({
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-3">
           <h2 className="truncate text-sm font-semibold">
-            {workspace.title} · Settings
+            {workspace.title}, Settings
           </h2>
           <button
             aria-label="Close"
@@ -164,36 +161,19 @@ export function WorkspaceSettingsContent({
   const [tab, setTab] = useState<Tab>("settings");
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-[var(--border)]">
-        <div className="mx-auto flex w-full max-w-2xl items-center gap-1 px-3">
-          <DrawerTab
-            active={tab === "settings"}
-            onClick={() => setTab("settings")}
-            icon={<Settings2 className="h-3.5 w-3.5" />}
-            label="General"
-          />
-          {/* "Pinned files" tab retired — the Workspace Drive (navigator
-              rail) is the single file surface now. */}
-          <DrawerTab
-            active={tab === "members"}
-            onClick={() => setTab("members")}
-            icon={<Users className="h-3.5 w-3.5" />}
-            label="Members"
-            count={(workspace.collaborators?.length ?? 0) + 1}
-          />
-          <DrawerTab
-            active={tab === "connectors"}
-            onClick={() => setTab("connectors")}
-            icon={<Plug className="h-3.5 w-3.5" />}
-            label="Connectors"
-          />
-          <DrawerTab
-            active={tab === "usage"}
-            onClick={() => setTab("usage")}
-            icon={<BarChart3 className="h-3.5 w-3.5" />}
-            label="Usage"
-          />
-        </div>
+      <div className="mx-auto w-full max-w-2xl px-4 pb-1 pt-2">
+        <Segmented<Tab>
+          tabs
+          label="Workspace settings"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "settings", label: "General" },
+            { value: "members", label: "People" },
+            { value: "connectors", label: "Connectors" },
+            { value: "usage", label: "Usage" },
+          ]}
+        />
       </div>
 
       <div className="flex-1 overflow-y-auto px-5 py-5">
@@ -228,47 +208,6 @@ export function WorkspaceSettingsContent({
         </div>
       </div>
     </div>
-  );
-}
-
-function DrawerTab({
-  active,
-  onClick,
-  icon,
-  label,
-  count,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: React.ReactNode;
-  label: string;
-  count?: number;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "relative -mb-px inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition",
-        active
-          ? "border-b-2 border-[var(--accent)] text-[var(--text)]"
-          : "border-b-2 border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
-      )}
-    >
-      {icon}
-      {label}
-      {typeof count === "number" && (
-        <span
-          className={cn(
-            "rounded-full px-1.5 text-[10px]",
-            active
-              ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
-              : "bg-[color-mix(in_srgb,var(--border)_40%,transparent)] text-[var(--text-muted)]"
-          )}
-        >
-          {count}
-        </span>
-      )}
-    </button>
   );
 }
 
@@ -380,7 +319,7 @@ function DriveStorageSection({
           <span className="text-[var(--text)]">
             {humanSize(used)}
             <span className="text-[var(--text-muted)]">
-              {cap != null ? ` of ${humanSize(cap)}` : " · no cap set"}
+              {cap != null ? ` of ${humanSize(cap)}` : ", no cap set"}
             </span>
           </span>
           {isOwner && (
@@ -421,7 +360,7 @@ function DriveStorageSection({
             />
           </div>
         )}
-        <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+        <p className="mt-2 text-xs text-[var(--text-muted)]">
           The cap bounds this workspace's drive. Files always count against
           the owner's personal storage as well.
         </p>
@@ -465,34 +404,32 @@ export function ContextBudgetBar({ workspace }: { workspace: WorkspaceDetail }) 
         <div className="flex items-start gap-2 rounded-card border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3 py-2 text-xs text-[var(--text)]">
           <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warning)]" />
           <span>
-            <span className="font-semibold">Semantic search not configured</span>
-            {" — "}pinned files are injected in full on every turn. To enable
-            retrieval-based context, ask your admin to set up an embedding
-            provider in{" "}
-            <span className="font-medium">Settings → Models → Defaults</span>.
+            <span className="font-semibold">Searching by meaning is off.</span> Every chat here reads
+            the pinned files in full, each time. Whoever runs this Promptly can turn it on in{" "}
+            <span className="font-medium">Settings, Models</span>.
           </span>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text-muted)]">
         <span className="inline-flex items-center gap-1.5">
           <Gauge className="h-3.5 w-3.5" />
-          Per-turn context:{" "}
+          Read for each question:{" "}
           <span className={cn("font-medium", tone)}>
             ~{formatTokens(per_turn_tokens)} tokens
           </span>
         </span>
         {retrieval_active ? (
-          <span className="inline-flex items-center gap-1 text-[var(--accent-text)]">
+          <span className="inline-flex items-center gap-1 text-[var(--text)]">
             <Zap className="h-3.5 w-3.5" />
-            Retrieval on — only the most relevant chunks are sent each turn
+            Only the parts that fit the question are read
           </span>
         ) : (
-          <span>Pinned files are sent in full on every turn</span>
+          <span>Pinned files are read in full each time</span>
         )}
         {indexing_count > 0 && (
           <span className="inline-flex items-center gap-1">
             <Loader2 className="h-3 w-3 animate-spin" />
-            Indexing {indexing_count} file{indexing_count > 1 ? "s" : ""}…
+            Still reading {indexing_count} file{indexing_count > 1 ? "s" : ""}…
           </span>
         )}
       </div>
@@ -561,7 +498,7 @@ function SettingsTab({
     } catch {
       await confirm({
         title: "Export failed",
-        message: "The bundle couldn't be built — try again in a moment.",
+        message: "The bundle couldn't be built. Try again in a moment.",
         confirmLabel: "OK",
       });
     } finally {
@@ -793,7 +730,7 @@ function SettingsTab({
             <button
               type="button"
               onClick={takeTheirInstructions}
-              className="rounded-input border border-[var(--border)] bg-[var(--surface)] px-2 py-1 font-medium hover:bg-[var(--hover)]"
+              className="ui-btn" data-variant="secondary" data-size="sm"
             >
               Load their version
             </button>
@@ -839,8 +776,8 @@ function SettingsTab({
               <>
                 <span className="font-medium text-[var(--text)]">
                   Self-managed
-                </span>{" "}
-                — the memory is used in every chat, but only you change it: edit
+                </span>.
+                The memory is used in every chat, but only you change it: edit
                 it below, <strong>Save to memory</strong> from a chat message, or
                 hit <strong>Regenerate</strong>. It's never rewritten on its own.
               </>
@@ -861,7 +798,7 @@ function SettingsTab({
             providerId={memProviderId}
             disabled={!canManage}
             label="Memory model"
-            labelHint="(maintains the memory — pick any model from your stack)"
+            labelHint="(maintains the memory, pick any model from your stack)"
             clearLabel="Use the workspace default model"
             onChange={(m, p) => {
               setMemModelId(m);
@@ -876,14 +813,14 @@ function SettingsTab({
             </p>
             <ul className="space-y-1.5">
               <li className="flex gap-2">
-                <span className="font-semibold text-[var(--accent-text)]">
+                <span className="font-semibold text-[var(--text)]">
                   Cost-effective
                 </span>
                 <span>
                   <span className="font-medium text-[var(--text)]">
                     (recommended)
-                  </span>{" "}
-                  — a fast, cheap model like Claude Haiku, Gemini Flash, or
+                  </span>,
+                  a fast, cheap model like Claude Haiku, Gemini Flash, or
                   GPT-4o mini. The sweet spot: it runs often without the cost
                   adding up.
                 </span>
@@ -942,7 +879,7 @@ function SettingsTab({
             Everything in one archive: pages as Markdown, boards, sheets and
             rosters as CSV, discussions and chat transcripts, automations,
             pinned files, and a manifest of the structure. A readable export
-            for hand-offs and records requests — not a restorable backup
+            for hand-offs and records requests, not a restorable backup
             (importing it brings back the pages only). Full backups are the
             instance backup, under Settings, This Promptly, Backups.
           </p>
@@ -985,7 +922,7 @@ function SettingsTab({
           <p className="text-xs text-[var(--text-muted)]">
             Deleting moves the workspace to Recently deleted (in the Archive
             tab) for 30 days, where you can restore it. After that its pages,
-            boards, sheets, canvases, rosters and discussions are gone for
+            boards, sheets, whiteboards, rosters and discussions are gone for
             good; chats go back to whoever started them.
           </p>
           <TransferOwnership workspace={workspace} />
@@ -1025,35 +962,13 @@ function MemoryModeSelector({
   disabled?: boolean;
 }) {
   return (
-    <div
-      role="radiogroup"
-      aria-label="Workspace memory mode"
-      className="inline-flex rounded-input border border-[var(--border)] p-0.5"
-    >
-      {MEMORY_MODE_OPTIONS.map((opt) => {
-        const active = opt.value === value;
-        return (
-          <button
-            key={opt.value}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            disabled={disabled}
-            title={opt.title}
-            onClick={() => onChange(opt.value)}
-            className={cn(
-              "rounded-[1.25rem] px-2.5 py-1 text-xs font-medium transition",
-              "disabled:cursor-not-allowed disabled:opacity-60",
-              active
-                ? "bg-[var(--accent-strong)] text-white"
-                : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
-            )}
-          >
-            {opt.label}
-          </button>
-        );
-      })}
-    </div>
+    <Segmented
+      size="sm"
+      label="Workspace memory mode"
+      value={value}
+      onChange={onChange}
+      options={MEMORY_MODE_OPTIONS.map((o) => ({ value: o.value, label: o.label, disabled }))}
+    />
   );
 }
 
@@ -1069,7 +984,7 @@ function AutosaveIndicator({
   if (needsTitle && state !== "saving") {
     return (
       <span className="text-xs text-[var(--warning)]">
-        Title can't be empty — changes pause until you add one.
+        Title can't be empty. Changes pause until you add one.
       </span>
     );
   }
@@ -1093,7 +1008,7 @@ function AutosaveIndicator({
     return (
       <span className="inline-flex items-center gap-1.5 text-xs text-[var(--danger)]">
         <CircleAlert className="h-3 w-3" />
-        Couldn't save — keep editing to retry
+        Couldn't save. Keep editing to retry
       </span>
     );
   }
@@ -1183,7 +1098,7 @@ function WorkspaceMemoryEditor({
           )}
           Stored memory
         </span>
-        <span className="truncate text-[11px] text-[var(--text-muted)]">
+        <span className="truncate text-xs text-[var(--text-muted)]">
           {status}
         </span>
       </button>
@@ -1256,11 +1171,11 @@ function WorkspaceMemoryEditor({
                   </Button>
                 </div>
               </div>
-              <p className="text-[11px] text-[var(--text-muted)]">
+              <p className="text-xs text-[var(--text-muted)]">
                 <strong>Regenerate</strong> distils the workspace's recent chats
                 into a fresh memory (merging with what's here). Hand-edits you{" "}
                 <strong>Save</strong> may be rewritten on the next run if chats
-                contradict them — anything inside the{" "}
+                contradict them, anything inside the{" "}
                 <code className="rounded bg-[var(--hover)] px-1">📌 Pinned</code>{" "}
                 block is kept verbatim and never auto-changed.
               </p>
@@ -1272,20 +1187,20 @@ function WorkspaceMemoryEditor({
   );
 }
 
-const WORKSPACE_INSTRUCTIONS_PLACEHOLDER = `Durable facts about this workspace — they go into every chat in it.
+const WORKSPACE_INSTRUCTIONS_PLACEHOLDER = `Durable facts about this workspace. They go into every chat in it.
 
 Examples:
 - I'm writing this in Python 3.11 on Ubuntu; my database is Postgres 15.
 - Target audience: high-school physics teachers in Australia.
 - Always answer concisely. Skip pleasantries and preamble.
-- My team is 3 people — Sarah (PM), Raj (designer), me (engineer).
+- My team is 3 people, Sarah (PM), Raj (designer), me (engineer).
 - When I paste code, default to assuming it's production-ready, not a draft.`;
 
 const WORKSPACE_INSTRUCTIONS_TIPS: string[] = [
   'Write facts and conventions, not tasks. Good: "I use metric units." Bad: "Help me write my report."',
-  "Bullet points beat paragraphs — each line is something the AI should treat as always-true.",
+  "Bullet points beat paragraphs, each line is something the AI should treat as always-true.",
   "Include preferences the AI keeps getting wrong (tone, verbosity, formatting). They're why this field exists.",
-  "Aim for under ~500 tokens. Larger prompts work, but every chat pays that cost on every turn.",
+  "Keep it under about 350 words. Longer works too, but every question in every chat then costs a little more.",
 ];
 
 function WorkspaceInstructionsEditor({
@@ -1324,7 +1239,7 @@ function WorkspaceInstructionsEditor({
       const cleaned = improved.trim();
       if (cleaned && cleaned !== value.trim()) onChange(cleaned);
     } catch (err) {
-      setEnhanceError(apiErrorMessage(err, "Couldn't enhance — try again."));
+      setEnhanceError(apiErrorMessage(err, "Couldn't enhance. Try again."));
     } finally {
       setEnhancing(false);
     }
@@ -1334,7 +1249,7 @@ function WorkspaceInstructionsEditor({
   let toneLabel = "compact";
   if (tokens >= 1500) {
     toneClass = "text-[var(--danger)]";
-    toneLabel = "long — consider trimming";
+    toneLabel = "long, consider trimming";
   } else if (tokens >= 500) {
     toneClass = "text-[var(--warning)]";
     toneLabel = "getting long";
@@ -1354,7 +1269,7 @@ function WorkspaceInstructionsEditor({
           onClick={handleEnhance}
           disabled={disabled || enhancing || !value.trim()}
           title="Rewrite these instructions to be clearer and fit how workspaces work"
-          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-text)] transition hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--text)] transition hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {enhancing ? (
             <Loader2 className="h-3 w-3 animate-spin" />
@@ -1374,11 +1289,11 @@ function WorkspaceInstructionsEditor({
         maxLength={20000}
       />
       {enhanceError && (
-        <div className="mt-1 text-[11px] text-red-600 dark:text-red-400">
+        <div className="mt-1 text-xs text-red-600 dark:text-red-400">
           {enhanceError}
         </div>
       )}
-      <div className="mt-1 flex items-center justify-between gap-2 text-[11px]">
+      <div className="mt-1 flex items-center justify-between gap-2 text-xs">
         <button
           type="button"
           onClick={() => setShowTips((s) => !s)}
@@ -1395,8 +1310,8 @@ function WorkspaceInstructionsEditor({
         <span className="text-[var(--text-muted)]">
           <span className={cn("font-medium", toneClass)}>
             ~{formatTokens(tokens)} tokens
-          </span>{" "}
-          · {toneLabel} · {value.length.toLocaleString()} / 20,000 chars
+          </span>
+          , {toneLabel}, {value.length.toLocaleString()} / 20,000 chars
         </span>
       </div>
 
@@ -1446,7 +1361,7 @@ function TransferOwnership({ workspace }: { workspace: WorkspaceDetail }) {
       <h4 className="text-xs font-semibold text-[var(--text)]">Transfer ownership</h4>
       {admins.length === 0 ? (
         <p className="text-xs text-[var(--text-muted)]">
-          Make a member an admin first (Members tab) — ownership can only go to
+          Make a member an admin first (Members tab). Ownership can only go to
           an admin.
         </p>
       ) : (
@@ -1537,7 +1452,7 @@ function ReuseSection({ workspace }: { workspace: WorkspaceDetail }) {
         <span>
           Offer as a template
           <span className="block text-xs text-[var(--text-muted)]">
-            Members can start new workspaces from this one&apos;s setup —
+            Members can start new workspaces from this one&apos;s setup,
             instructions, notebooks, pages, boards and columns, sheets,
             rosters and automations. Chats, discussions and files aren&apos;t
             copied.

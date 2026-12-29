@@ -19,7 +19,7 @@ function EntryPhoto({ id, alt }: { id: string; alt?: string }) {
     retry: false,
   });
   const p = data?.[0];
-  if (isError || (data && !p)) return <span className="text-[var(--text-muted)]">[{alt || "photo"} — no longer in your library]</span>;
+  if (isError || (data && !p)) return <span className="text-[var(--text-muted)]">[{alt || "photo"}, no longer in your library]</span>;
   return (
     <Link to="/photos" className="my-2 mr-2 inline-block h-40 overflow-hidden rounded-xl bg-[var(--surface-2)] align-top md:h-48" style={{ aspectRatio: p?.width && p?.height ? `${p.width} / ${p.height}` : "1" }}>
       {p?.thumb && <img src={p.thumb} alt={alt || p.filename} loading="lazy" className="h-full w-full object-cover" />}
@@ -33,7 +33,7 @@ const components: Components = {
   h1: ({ children }) => <h3 className="mb-2 mt-6 text-xl font-semibold text-[var(--text)] first:mt-0">{children}</h3>,
   h2: ({ children }) => <h3 className="mb-2 mt-6 text-lg font-semibold text-[var(--text)] first:mt-0">{children}</h3>,
   h3: ({ children }) => <h4 className="mb-1.5 mt-5 text-base font-semibold text-[var(--text)] first:mt-0">{children}</h4>,
-  h4: ({ children }) => <h4 className="mb-1 mt-4 text-sm font-semibold uppercase tracking-wide text-[var(--text-muted)]">{children}</h4>,
+  h4: ({ children }) => <h4 className="mb-1 mt-4 text-sm font-semibold text-[var(--text-muted)]">{children}</h4>,
   p: ({ children }) => <p className="my-3 first:mt-0 last:mb-0">{children}</p>,
   ul: ({ children, className }) => (
     <ul className={cn("my-3 flex flex-col gap-1 pl-6", className?.includes("contains-task-list") ? "list-none pl-1" : "list-disc")}>{children}</ul>
@@ -41,12 +41,12 @@ const components: Components = {
   ol: ({ children }) => <ol className="my-3 flex list-decimal flex-col gap-1 pl-6">{children}</ol>,
   li: ({ children }) => <li className="pl-0.5 marker:text-[var(--text-muted)]">{children}</li>,
   blockquote: ({ children }) => (
-    <blockquote className="my-4 border-l-[3px] border-[var(--item-accent)] pl-4 italic text-[var(--text-muted)]">{children}</blockquote>
+    <blockquote className="my-4 border-l-[3px] border-[var(--border-strong)] pl-4 italic text-[var(--text-muted)]">{children}</blockquote>
   ),
   a: ({ children, href }) =>
     // A mention (``@[Title](/link/…)``) or another in-app path opens here.
     href?.startsWith("/") && !href.startsWith("//") ? (
-      <Link to={href} className="font-medium text-[var(--item-accent)] underline underline-offset-2">
+      <Link to={href} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
         {children}
       </Link>
     ) : (

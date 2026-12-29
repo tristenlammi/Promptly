@@ -135,7 +135,7 @@ export function MeetingNotesModal({
       setJob(created);
       setFile(null);
     } catch (e) {
-      setError(apiErrorMessage(e, "Upload failed — try again."));
+      setError(apiErrorMessage(e, "Upload failed. Try again."));
     } finally {
       setUploading(false);
     }
@@ -165,7 +165,7 @@ export function MeetingNotesModal({
       open={open}
       onClose={onClose}
       title="Meeting notes"
-      description="Drop in a recording — Promptly transcribes it and writes structured notes with decisions and action items."
+      description="Drop in a recording. Promptly transcribes it and writes structured notes with decisions and action items."
       widthClass="max-w-md"
     >
       <div className="space-y-3">
@@ -177,7 +177,7 @@ export function MeetingNotesModal({
               ) : job.status === "failed" ? (
                 <XCircle className="h-4 w-4 shrink-0 text-[var(--danger)]" />
               ) : (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--accent-text)]" />
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--text-muted)]" />
               )}
               <span className="min-w-0 flex-1 truncate font-medium">
                 {job.title || "Meeting recording"}
@@ -201,8 +201,8 @@ export function MeetingNotesModal({
                     style={{ width: `${pct}%` }}
                   />
                 </div>
-                <p className="mt-1.5 text-[10px] leading-snug text-[var(--text-muted)]">
-                  This runs in the background — you can close this window
+                <p className="mt-1.5 text-xs leading-snug text-[var(--text-muted)]">
+                  This runs in the background. You can close this window
                   and you'll get a notification when the page is ready.
                 </p>
               </>
@@ -216,7 +216,7 @@ export function MeetingNotesModal({
                   onClose();
                   onOpenItem(itemId);
                 }}
-                className="mt-2.5 w-full rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-sm font-medium text-white transition hover:opacity-90"
+                className="ui-btn mt-2.5 w-full" data-variant="primary"
               >
                 Open the page
               </button>
@@ -235,7 +235,7 @@ export function MeetingNotesModal({
                     setActing(false);
                   }
                 }}
-                className="mt-2 w-full rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] disabled:opacity-50"
+                className="ui-btn mt-2 w-full" data-variant="secondary"
               >
                 Cancel
               </button>
@@ -258,7 +258,7 @@ export function MeetingNotesModal({
                       setActing(false);
                     }
                   }}
-                  className="flex-1 rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+                  className="ui-btn flex-1" data-variant="primary"
                 >
                   Retry the notes
                 </button>
@@ -277,7 +277,7 @@ export function MeetingNotesModal({
                       setError(apiErrorMessage(e, "Couldn't download the transcript."));
                     }
                   }}
-                  className="flex-1 rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text)] transition hover:bg-[var(--hover)]"
+                  className="ui-btn flex-1" data-variant="secondary"
                 >
                   Download transcript
                 </button>
@@ -288,7 +288,7 @@ export function MeetingNotesModal({
               <button
                 type="button"
                 onClick={reset}
-                className="mt-2 w-full rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
+                className="ui-btn mt-2 w-full" data-variant="secondary"
               >
                 Process another recording
               </button>
@@ -318,12 +318,12 @@ export function MeetingNotesModal({
             >
               {file ? (
                 <>
-                  <FileAudio className="h-6 w-6 text-[var(--accent-text)]" />
+                  <FileAudio className="h-6 w-6 text-[var(--text-muted)]" />
                   <span className="max-w-full truncate text-sm font-medium text-[var(--text)]">
                     {file.name}
                   </span>
                   <span className="text-xs text-[var(--text-muted)]">
-                    {(file.size / (1024 * 1024)).toFixed(1)} MB — click to
+                    {(file.size / (1024 * 1024)).toFixed(1)} MB. Click to
                     swap
                   </span>
                 </>
@@ -334,7 +334,7 @@ export function MeetingNotesModal({
                     Drop a recording here
                   </span>
                   <span className="text-xs text-[var(--text-muted)]">
-                    Audio or video, up to 100 MB — the audio track is what
+                    Audio or video, up to 100 MB. The audio track is what
                     matters
                   </span>
                 </>
@@ -351,7 +351,7 @@ export function MeetingNotesModal({
               }}
             />
             <label className="block text-xs font-medium text-[var(--text-muted)]">
-              Title (optional — inferred from the discussion if left blank)
+              Title (optional, inferred from the discussion if left blank)
               <input
                 type="text"
                 value={title}
@@ -368,7 +368,7 @@ export function MeetingNotesModal({
               type="button"
               disabled={!file || uploading}
               onClick={() => void start()}
-              className="flex w-full items-center justify-center gap-2 rounded-md bg-[var(--accent-strong)] px-3 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              className="ui-btn w-full" data-variant="primary"
             >
               {uploading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

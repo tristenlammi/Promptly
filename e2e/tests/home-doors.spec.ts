@@ -106,7 +106,8 @@ test("unlocking takes a held button and the home's PIN, a switch can be a door, 
     await alice.getByRole("button", { name: "Back to Home" }).click();
 
     // ---- the owner sets a PIN. A member can't, and can't see one.
-    await alice.getByRole("button", { name: "Home settings" }).click();
+    await alice.getByRole("button", { name: "More", exact: true }).click();
+    await alice.getByRole("menuitem", { name: "Home settings" }).click();
     await sheet.getByRole("button", { name: /^PIN/ }).click();
     await sheet.getByRole("button", { name: "Set a PIN" }).click();
     for (const step of ["Choose a PIN, 4 to 8 numbers", "Type it once more"]) {

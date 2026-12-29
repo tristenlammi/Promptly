@@ -74,7 +74,7 @@ export function ImportSheet({ item, open, onClose }: { item: ItemHandle<Data>; o
   const pick = async (f: File | undefined) => {
     if (!f) return;
     if (f.size > 2_000_000) {
-      setErr("That file is over 2 MB — split it up.");
+      setErr("That file is over 2 MB. Split it up.");
       return;
     }
     const t = await f.text();
@@ -147,7 +147,7 @@ export function ImportSheet({ item, open, onClose }: { item: ItemHandle<Data>; o
               <DeckSelect decks={item.data.decks} value={exportDeck} onChange={setExportDeck} allLabel="All decks" />
             </Field>
             <p className="text-sm text-[var(--text-muted)]">
-              CSV with front, back, tags, deck, note and type — opens in any spreadsheet and imports into Anki ("Notes in plain text") or Quizlet. Your whole file (with
+              CSV with front, back, tags, deck, note and type, opens in any spreadsheet and imports into Anki ("Notes in plain text") or Quizlet. Your whole file (with
               scheduling) is also downloadable from the ••• menu.
             </p>
           </>
@@ -167,10 +167,10 @@ export function ImportSheet({ item, open, onClose }: { item: ItemHandle<Data>; o
                 <div key={i} className="px-3 py-2 text-sm">
                   <p className="truncate font-medium text-[var(--text)]">{oneLine(c.front, 140)}</p>
                   <p className="truncate text-xs text-[var(--text-muted)]">
-                    {c.type !== "basic" ? `${c.type} · ` : ""}
+                    {c.type !== "basic" ? `${c.type}, ` : ""}
                     {oneLine(c.back, 140)}
-                    {c.deck ? ` · ${c.deck}` : ""}
-                    {c.tags.length ? ` · #${c.tags.join(" #")}` : ""}
+                    {c.deck ? `, ${c.deck}` : ""}
+                    {c.tags.length ? `, #${c.tags.join(" #")}` : ""}
                   </p>
                 </div>
               ))}
@@ -182,7 +182,7 @@ export function ImportSheet({ item, open, onClose }: { item: ItemHandle<Data>; o
               <ItemButton icon={<FileUp className="h-4 w-4" />} onClick={() => file.current?.click()}>
                 Choose a file
               </ItemButton>
-              <span className="text-xs text-[var(--text-muted)]">.txt (Anki), .csv, .tsv — or paste below</span>
+              <span className="text-xs text-[var(--text-muted)]">.txt (Anki), .csv, .tsv, or paste below</span>
               <input ref={file} type="file" accept=".txt,.csv,.tsv,text/plain,text/csv" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
             </div>
             <TextArea value={text} onChange={(e) => setText(e.target.value)} placeholder={"front,back,tags\nhola,hello,spanish\n…or paste a Quizlet export / Anki notes export"} className="min-h-[140px] font-mono text-xs" />

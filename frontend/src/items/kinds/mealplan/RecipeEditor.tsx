@@ -175,12 +175,12 @@ export function RecipeEditor({
             <TextInput value={r.cuisine} onChange={(e) => set("cuisine", e.target.value.slice(0, 60))} placeholder="Italian" />
           </Field>
         </div>
-        <button type="button" onClick={() => setMore((m) => !m)} className="flex items-center gap-1.5 self-start text-sm font-medium text-[var(--item-accent)]" aria-expanded={more}>
+        <button type="button" onClick={() => setMore((m) => !m)} className="flex items-center gap-1.5 self-start text-sm font-medium text-[var(--text)]" aria-expanded={more}>
           <ChevronDown className={`h-4 w-4 transition ${more ? "rotate-180" : ""}`} /> Notes, prep-ahead, nutrition & links
         </button>
         {more && (
           <div className="flex flex-col gap-4">
-            <Field label="Prep ahead" hint="Something to do the day before (thaw, marinate, soak) — you'll get an evening reminder.">
+            <Field label="Prep ahead" hint="Something to do the day before (thaw, marinate, soak). You'll get an evening reminder.">
               <TextInput value={r.prep_ahead} onChange={(e) => set("prep_ahead", e.target.value.slice(0, 300))} placeholder="Move the chicken to the fridge to thaw" />
             </Field>
             <Field label="Notes">
@@ -315,8 +315,8 @@ export function ImportSheet({
             <div className="min-w-0">
               <p className="text-base font-semibold text-[var(--text)]">{draft.title}</p>
               <p className="text-sm text-[var(--text-muted)]">
-                Serves {draft.servings} · {count(draft.ingredients.length, "ingredient")} · {count(draft.steps.length, "step")}
-                {draft.total_min ? ` · ${draft.total_min} min` : ""}
+                Serves {draft.servings}, {count(draft.ingredients.length, "ingredient")}, {count(draft.steps.length, "step")}
+                {draft.total_min ? `, ${draft.total_min} min` : ""}
               </p>
               {draft.source_url && <p className="truncate text-xs text-[var(--text-muted)]">{draft.source_url}</p>}
             </div>
@@ -342,7 +342,7 @@ export function ImportSheet({
                 <button type="button" disabled={busy} onClick={() => void go(c.pick)} className="flex min-h-[56px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-[var(--text)]">{c.title}</span>
-                    <span className="block text-xs text-[var(--text-muted)]">{[count(c.ingredients, "ingredient"), count(c.steps, "step"), fmtMinutes(c.total_min)].filter(Boolean).join(" · ")}</span>
+                    <span className="block text-xs text-[var(--text-muted)]">{[count(c.ingredients, "ingredient"), count(c.steps, "step"), fmtMinutes(c.total_min)].filter(Boolean).join(", ")}</span>
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
                 </button>
@@ -374,7 +374,7 @@ export function ImportSheet({
               />
             </Field>
           ) : (
-            <Field label="Recipe text" hint="Paste from a note, an email or a page — title first, then ingredients and method.">
+            <Field label="Recipe text" hint="Paste from a note, an email or a page, title first, then ingredients and method.">
               <TextArea value={text} onChange={(e) => setText(e.target.value)} rows={10} placeholder={"Banana bread\nServes 8\n\nIngredients\n3 ripe bananas\n…\n\nMethod\n1. Heat the oven…"} />
             </Field>
           )}

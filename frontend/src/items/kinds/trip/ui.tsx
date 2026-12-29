@@ -191,7 +191,7 @@ export function Meta({ label, children }: { label: string; children: ReactNode }
   if (children === "" || children === null || children === undefined || children === false) return null;
   return (
     <div className="min-w-0">
-      <div className="text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">{label}</div>
+      <div className="text-xs font-medium text-[var(--text-muted)]">{label}</div>
       <div className="truncate text-sm font-medium tabular-nums text-[var(--text)]">{children}</div>
     </div>
   );

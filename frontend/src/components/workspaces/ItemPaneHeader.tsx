@@ -199,14 +199,14 @@ export function ItemContextToggle({
       onClick={() => setContext.mutate({ itemId, enabled: !contextOn })}
       title={
         contextOn
-          ? "Included in this workspace's chat context — click to exclude"
-          : "Excluded from this workspace's chat context — click to include"
+          ? "Chats can read it. Tap to stop that"
+          : "Chats can't read it. Tap to let them"
       }
       aria-pressed={contextOn}
       className={cn(
         "shrink-0 rounded p-1 transition disabled:cursor-default disabled:opacity-60",
         contextOn
-          ? "text-[var(--accent-text)] hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
+          ? "text-[var(--text)] hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
           : "text-[var(--text-muted)] hover:bg-[var(--hover)]"
       )}
     >

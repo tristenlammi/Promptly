@@ -50,7 +50,7 @@ export function PreviewPane({
   const bar = (
     <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3 text-sm">
       <Eye className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate font-medium text-[var(--text)]">Preview — answers aren&apos;t saved</span>
+      <span className="min-w-0 flex-1 truncate font-medium text-[var(--text)]">Preview. Answers aren&apos;t saved</span>
       <button
         type="button"
         onClick={restart}

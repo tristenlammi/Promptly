@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Plus, RefreshCw, Smartphone } from "lucide-react";
+import { CheckCircle2, RefreshCw, Smartphone } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { appPasswordsApi } from "@/api/appPasswords";
 import { devicesApi, type PairStart } from "@/api/devices";
 import { DriveListSkeleton } from "@/components/files/DriveListSkeleton";
 import { formatRelativeTime } from "@/components/files/helpers";
-import { TopNav } from "@/components/layout/TopNav";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { Modal } from "@/components/shared/Modal";
@@ -47,31 +48,18 @@ export function FilesDevicesPage() {
 
   return (
     <>
-    <TopNav
-      title="Devices"
-      actions={
-        <Button variant="primary" size="sm" leftIcon={<Plus className="h-3.5 w-3.5" />} onClick={() => setAdding(true)}>
-          Add device
-        </Button>
-      }
-    />
+    <PageHeader title="Devices" action={{ label: "Add device", onClick: () => setAdding(true), stays: true }} />
     <div className="promptly-scroll min-h-0 flex-1 overflow-y-auto">
     <div className="mx-auto w-full max-w-3xl px-4 py-6 md:px-6">
 
       {isLoading ? (
         <DriveListSkeleton rows={2} card />
       ) : devices.length === 0 ? (
-        <div className="rounded-card border border-dashed border-[var(--border)] px-6 py-10 text-center">
-          <Smartphone className="mx-auto mb-2 h-8 w-8 text-[var(--text-muted)]" />
-          <p className="text-sm font-medium text-[var(--text)]">No devices yet</p>
-          <p className="mx-auto mt-1 max-w-sm text-xs text-[var(--text-muted)]">
-            Add your phone and choose which of its folders to back up. Deleting a photo on the phone to free up space
-            keeps it here.
-          </p>
-          <Button className="mt-4" variant="secondary" size="sm" onClick={() => setAdding(true)}>
-            Add device
-          </Button>
-        </div>
+        <EmptyState
+          icon={<Smartphone className="h-5 w-5" />}
+          title="No devices yet"
+          description="Add your phone and choose what to back up. A photo you delete on the phone stays here."
+        />
       ) : (
         <ul className="divide-y divide-[var(--border)] rounded-card border border-[var(--border)] bg-[var(--surface)]">
           {devices.map((d) => (
@@ -80,7 +68,7 @@ export function FilesDevicesPage() {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium text-[var(--text)]">{d.name}</div>
                 <div className="truncate text-xs text-[var(--text-muted)]">
-                  Added {formatRelativeTime(d.created_at)} ·{" "}
+                  Added {formatRelativeTime(d.created_at)},{" "}
                   {d.last_used_at ? `last synced ${formatRelativeTime(d.last_used_at)}` : "not synced yet"}
                 </div>
               </div>
@@ -93,8 +81,8 @@ export function FilesDevicesPage() {
       )}
 
       <p className="mt-4 text-xs text-[var(--text-muted)]">
-        Using another app (FolderSync, rclone, Finder)? Make it a password in{" "}
-        <Link to="/settings/safe/devices" className="text-[var(--accent-text)] hover:underline">
+        For another app that syncs folders, make a password in{" "}
+        <Link to="/settings/safe/devices" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
           Settings, Passwords and devices, Phones and apps
         </Link>
         .
@@ -139,7 +127,7 @@ function AddDevice({ onClose }: { onClose: () => void }) {
           <CheckCircle2 className="mx-auto mb-2 h-10 w-10 text-emerald-500" />
           <p className="text-sm font-medium text-[var(--text)]">“{status.device}” is linked</p>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Choose the folders to back up on the phone — syncing starts as soon as you do.
+            Now choose on the phone what to back up.
           </p>
           <Button className="mt-4" variant="primary" size="sm" onClick={onClose}>
             Done
@@ -149,13 +137,14 @@ function AddDevice({ onClose }: { onClose: () => void }) {
         <div className="space-y-4">
           <ol className="list-decimal space-y-1 pl-5 text-sm text-[var(--text)]">
             <li>Scan this code with your phone's camera and install the Promptly app.</li>
-            <li>Long-press the Promptly icon → Photo backup, and scan the same code.</li>
+            <li>Hold the Promptly icon, choose Photo backup, and scan the same code.</li>
             <li>Pick the folders to back up.</li>
           </ol>
           {pair && /android/i.test(navigator.userAgent) && (
             <a
               href={`promptlysync://pair?server=${encodeURIComponent(location.origin)}&code=${encodeURIComponent(pair.code)}`}
-              className="block rounded-md border border-[var(--border)] px-3 py-2 text-center text-sm font-medium text-[var(--accent-text)] hover:bg-[var(--hover)]"
+              data-block
+              className="ui-btn"
             >
               On this phone? Set up backup here
             </a>
@@ -196,7 +185,7 @@ function AddDevice({ onClose }: { onClose: () => void }) {
               Waiting for the phone… The code works once, for 10 minutes.
               <br />
               No camera?{" "}
-              <a href={pair.url} className="text-[var(--accent-text)] hover:underline" target="_blank" rel="noreferrer">
+              <a href={pair.url} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2" target="_blank" rel="noreferrer">
                 Open the download page
               </a>
             </p>

@@ -99,9 +99,9 @@ export function MapCardModal({ card, onClose }: { card: MapCard; onClose: () => 
                   className={`rounded-xl border px-3 py-1.5 text-left text-sm ${i === selected ? "border-[var(--highlight)] bg-[var(--hover)]" : "border-[var(--border)] hover:bg-[var(--hover)]"}`}
                 >
                   <span className="font-semibold text-[var(--text)]">{formatDuration(routeSeconds(r))}</span>
-                  <span className="ml-2 text-[var(--text-muted)]">{formatKm(r.km)}{r.toll ? " · Tolls" : ""}{r.ferry ? " · Ferry" : ""}</span>
+                  <span className="ml-2 text-[var(--text-muted)]">{formatKm(r.km)}{r.toll ? ", Tolls" : ""}{r.ferry ? ", Ferry" : ""}</span>
                   {trafficLine(r) && <span className="block text-xs text-[var(--text-muted)]">{trafficLine(r)}</span>}
-                  {r.preferred && <span className="block text-xs font-medium text-[var(--accent-text)]">Your usual way</span>}
+                  {r.preferred && <span className="block text-xs font-medium text-[var(--text)]">Your usual way</span>}
                   {r.incidents?.[0] && <span className="block text-xs font-medium text-[#C62828]">{r.incidents[0].label}{r.incidents[0].from ? ` on ${r.incidents[0].from}` : ""}{r.incidents.length > 1 ? `, and ${r.incidents.length - 1} more` : ""}</span>}
                 </button>
               ))}
@@ -129,7 +129,7 @@ export function MapCardModal({ card, onClose }: { card: MapCard; onClose: () => 
             {marks.map((p, i) => (
               <li key={i}>
                 <button type="button" onClick={() => map.current?.flyTo(p.lat, p.lon, 15)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)]">
-                  <MapPin className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+                  <MapPin className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
                   <span className="truncate">{p.name}</span>
                 </button>
               </li>
@@ -138,7 +138,7 @@ export function MapCardModal({ card, onClose }: { card: MapCard; onClose: () => 
         )}
 
         <div className="flex justify-end">
-          <Link to={openLink} onClick={onClose} className="inline-flex h-9 items-center gap-2 rounded-xl bg-[var(--accent-strong)] px-3.5 text-sm font-medium text-white hover:opacity-90">
+          <Link to={openLink} onClick={onClose} className="ui-btn" data-variant="primary">
             <ExternalLink className="h-4 w-4" />Open in Maps
           </Link>
         </div>

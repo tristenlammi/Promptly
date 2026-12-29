@@ -55,7 +55,7 @@ export function AddToAlbumDialog({
           aria-label="New album name"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="New album — e.g. Holiday 2026"
+          placeholder="New album, e.g. Holiday 2026"
           maxLength={200}
           className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm outline-none focus:border-[var(--highlight)]"
         />
@@ -78,7 +78,7 @@ export function AddToAlbumDialog({
                   <span className="block truncate font-medium text-[var(--text)]">{a.title}</span>
                   <span className="block text-xs text-[var(--text-muted)]">
                     {a.count} {a.count === 1 ? "item" : "items"}
-                    {a.role === "contributor" ? ` · ${a.owner.username}'s` : ""}
+                    {a.role === "contributor" ? `, ${a.owner.username}'s` : ""}
                   </span>
                 </span>
               </button>
@@ -148,7 +148,7 @@ export function AlbumMembersDialog({ album, onClose }: { album: Album; onClose: 
               Add
             </Button>
           </div>
-          <p className="text-[11px] text-[var(--text-muted)]">
+          <p className="text-xs text-[var(--text-muted)]">
             People in the album see every photo in it, with its location. Photos they add stay in their own Files and
             count against their own storage.
           </p>
@@ -229,7 +229,7 @@ function AlbumLinks({ albumId }: { albumId: string }) {
             <div className="min-w-0 flex-1 space-y-1 text-xs">
               <code aria-label="Album link" className="block truncate rounded bg-[var(--bg)] px-2 py-1 font-mono">{url}</code>
               <p className="text-[var(--text-muted)]">
-                {l.keep_location ? "Includes where photos were taken" : "Without where photos were taken"} · opened {l.access_count}{" "}
+                {l.keep_location ? "Includes where photos were taken" : "Without where photos were taken"}, opened {l.access_count}{" "}
                 {l.access_count === 1 ? "time" : "times"}
               </p>
               <div className="flex gap-2">
@@ -241,7 +241,7 @@ function AlbumLinks({ albumId }: { albumId: string }) {
                       window.setTimeout(() => setCopied(null), 1500);
                     })
                   }
-                  className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-0.5 hover:bg-[var(--hover)]"
+                  className="ui-btn" data-variant="secondary" data-size="sm"
                 >
                   {copied === l.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />} Copy link
                 </button>

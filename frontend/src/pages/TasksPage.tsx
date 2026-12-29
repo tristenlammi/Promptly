@@ -8,14 +8,16 @@ import {
   LayoutGrid,
   Globe,
   KeyRound,
-  MoreVertical,
   Pencil,
   Play,
   Plus,
   Trash2,
   X,
+  Workflow,
 } from "lucide-react";
 
+import { MenuButton } from "@/components/shared/Menu";
+import { PageHeader } from "@/components/shared/PageHeader";
 import {
   useCreateTask,
   useDeleteTask,
@@ -39,7 +41,6 @@ import type { Command, CommandActionType } from "@/api/commands";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { CredentialsModal } from "@/components/tasks/CredentialsModal";
 import { RunStatusChip, relativeTime } from "@/components/tasks/RunStatusChip";
-import { TopNav } from "@/components/layout/TopNav";
 import { Button } from "@/components/shared/Button";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Skeleton } from "@/components/shared/Skeleton";
@@ -130,7 +131,6 @@ export function TasksPage() {
   const duplicate = useDuplicateTask();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Task | null>(null);
-  const [menuFor, setMenuFor] = useState<string | null>(null);
   const [starter, setStarter] = useState<TaskStarter | null>(null);
   const [credsOpen, setCredsOpen] = useState(false);
   const isMobile = useIsMobile();
@@ -187,7 +187,6 @@ export function TasksPage() {
     setEditing(task);
     setStarter(null);
     setFormOpen(true);
-    setMenuFor(null);
   };
 
   const onRunNow = async (task: Task) => {
@@ -218,73 +217,30 @@ export function TasksPage() {
 
   return (
     <>
-      <TopNav
-        title={canAutomate ? "AI tasks" : "Prompts & commands"}
-        actions={
-          <div className="flex items-center gap-2">
-            {tab === "history" ? null : tab === "scheduled" ? (
-              <>
-                {/* Keys and tokens are only ever used by a flow's web steps. */}
-                {(tasks ?? []).some((t) => t.is_advanced) && (
-                  <Button
-                    variant="ghost"
-                    leftIcon={<KeyRound className="h-4 w-4" />}
-                    onClick={() => setCredsOpen(true)}
-                    title="Manage API keys and tokens your flows use"
-                  >
-                    Credentials
-                  </Button>
-                )}
-                <Button
-                  variant="primary"
-                  leftIcon={<Plus className="h-4 w-4" />}
-                  onClick={() => openNew()}
-                >
-                  New AI task
-                </Button>
-              </>
-            ) : (
-              <Button
-                variant="primary"
-                leftIcon={<Plus className="h-4 w-4" />}
-                onClick={() => openCommandEditor(null)}
-              >
-                {tab === "prompts" ? "New prompt" : "New command"}
-              </Button>
-            )}
-          </div>
+      <PageHeader<Tab>
+        title={canAutomate ? "AI tasks" : "Prompts and commands"}
+        sections={tabs.map((t) => ({ value: t.key, label: t.label }))}
+        section={tab}
+        onSection={setTab}
+        more={
+          tab === "scheduled"
+            ? [
+                { label: "Build a flow", icon: Workflow, onSelect: () => void buildFlow() },
+                // Keys and tokens are only ever used by a flow's web steps.
+                (tasks ?? []).some((t) => t.is_advanced) && { label: "Keys your flows use", icon: KeyRound, onSelect: () => setCredsOpen(true) },
+              ]
+            : undefined
+        }
+        action={
+          tab === "history"
+            ? undefined
+            : tab === "scheduled"
+              ? { label: "New AI task", onClick: () => openNew() }
+              : { label: tab === "prompts" ? "New prompt" : "New command", onClick: () => openCommandEditor(null) }
         }
       />
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto flex h-full w-full max-w-5xl flex-col px-4 py-6">
-          <div
-            role="tablist"
-            aria-label="AI tasks sections"
-            className="mb-5 flex gap-1 self-start rounded-lg bg-[var(--surface-2)] p-1"
-          >
-            {tabs.map((t) => (
-              <button
-                key={t.key}
-                role="tab"
-                aria-selected={tab === t.key}
-                onClick={() => setTab(t.key)}
-                className={cn(
-                  "rounded-md px-3 py-1.5 text-sm font-medium transition",
-                  t.quiet && "italic",
-                  tab === t.key
-                    ? "bg-[var(--surface)] text-[var(--text)] shadow-sm"
-                    : t.quiet
-                      // Dimmed via opacity rather than a colour token —
-                      // there is no subtler text colour in the palette,
-                      // and inventing one for a single tab isn't worth it.
-                      ? "text-[var(--text-muted)] opacity-60 hover:opacity-100"
-                      : "text-[var(--text-muted)] hover:text-[var(--text)]"
-                )}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+        <div className="mx-auto flex h-full w-full max-w-5xl flex-col px-4 pb-24 pt-3">
 
           {tab === "history" && <HistoryTabBody />}
 
@@ -306,7 +262,7 @@ export function TasksPage() {
           {Array.from({ length: 4 }).map((_, i) => (
             <div
               key={i}
-              className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-4"
+              className="ui-card p-4"
             >
               <Skeleton className="h-4 w-2/3" />
               <Skeleton className="mt-3 h-3 w-1/3" />
@@ -331,7 +287,7 @@ export function TasksPage() {
                 {/* A lone personal section needs no header — the grouping
                     only earns its label once workspace sections exist. */}
                 {(groups.workspaces.length > 0 || g.id !== "personal") && (
-                  <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
                     {g.id !== "personal" && (
                       <LayoutGrid className="h-3.5 w-3.5" />
                     )}
@@ -343,7 +299,7 @@ export function TasksPage() {
             <div
               key={task.id}
               className={cn(
-                "group relative cursor-pointer rounded-card border border-[var(--border)] bg-[var(--surface)] p-4 transition hover:border-[var(--highlight)]"
+                "ui-card group relative cursor-pointer p-4 transition-colors hover:bg-[var(--hover)]"
               )}
               onClick={() => navigate(`/tasks/${task.id}`)}
             >
@@ -351,71 +307,43 @@ export function TasksPage() {
                 <h3 className="min-w-0 flex-1 truncate font-medium">
                   {task.title}
                 </h3>
-                <div className="relative shrink-0">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setMenuFor(menuFor === task.id ? null : task.id);
-                    }}
-                    className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--hover-strong)]"
-                    aria-label="Automation actions"
-                  >
-                    <MoreVertical className="h-4 w-4" />
-                  </button>
-                  {menuFor === task.id && (
-                    <div
-                      className="absolute right-0 top-7 z-10 w-36 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)] shadow-lg"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        onClick={() => openEdit(task)}
-                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--hover)]"
-                      >
-                        <Pencil className="h-3.5 w-3.5" /> Edit
-                      </button>
-                      <button
-                        onClick={async () => {
-                          setMenuFor(null);
+                <div className="-mr-2 -mt-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <MenuButton
+                    label={`More for ${task.title}`}
+                    items={[
+                      { label: "Edit", icon: Pencil, onSelect: () => openEdit(task) },
+                      { label: "Make a copy", icon: Copy, onSelect: async () => {
                           try {
                             await duplicate.mutateAsync(task.id);
                             toast.success(
-                              "Duplicated — the copy is paused until you enable it"
+                              "Copied. The copy is paused until you turn it on."
                             );
                           } catch {
                             toast.error(
-                              "Couldn't duplicate the automation. Please try again."
+                              "Couldn't copy it. Try again."
                             );
                           }
-                        }}
-                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--hover)]"
-                      >
-                        <Copy className="h-3.5 w-3.5" /> Duplicate
-                      </button>
-                      <button
-                        onClick={async () => {
-                          setMenuFor(null);
+                        } },
+                      { type: "divider" },
+                      { label: "Delete", icon: Trash2, danger: true, onSelect: async () => {
                           const ok = await confirm({
-                            title: "Delete automation",
-                            message: `Delete "${task.title}" and its runs? This can't be undone.`,
+                            title: `Delete “${task.title}”?`,
+                            message: "What it wrote goes too. This can't be undone.",
                             confirmLabel: "Delete",
                             danger: true,
                           });
                           if (!ok) return;
                           try {
                             await remove.mutateAsync(task.id);
-                            toast.success("Automation deleted");
+                            toast.success("Deleted");
                           } catch {
                             toast.error(
-                              "Couldn't delete the automation. Please try again."
+                              "Couldn't delete it. Try again."
                             );
                           }
-                        }}
-                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--danger)] hover:bg-[var(--danger-bg)]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" /> Delete
-                      </button>
-                    </div>
-                  )}
+                        } },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -442,7 +370,7 @@ export function TasksPage() {
                       Next {relativeTime(task.next_run_at)}
                     </span>
                   ) : (
-                    <span className="text-xs text-amber-600 dark:text-amber-400">
+                    <span className="text-xs text-[var(--warning-ink)]">
                       Paused
                     </span>
                   )}
@@ -465,7 +393,7 @@ export function TasksPage() {
                       e.stopPropagation();
                       void onRunNow(task);
                     }}
-                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[var(--accent-text)] hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
+                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[var(--text)] hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
                   >
                     <Play className="h-3 w-3" /> Run now
                   </button>
@@ -482,9 +410,9 @@ export function TasksPage() {
           {/* Several steps, branches, sending the result somewhere: still
               here, for a bigger screen, and no longer the first thing asked. */}
           {tab === "scheduled" && !isLoading && !isMobile && (
-            <p className="mt-6 text-xs text-[var(--text-muted)]">
+            <p className="mt-6 text-center text-xs text-[var(--text-muted)]">
               Need several steps, or the result sent somewhere?{" "}
-              <button type="button" onClick={() => void buildFlow()} className="font-medium text-[var(--accent-text)] underline-offset-2 hover:underline">
+              <button type="button" onClick={() => void buildFlow()} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
                 Build a flow
               </button>
               . Automations for your home's lights and speakers are made on the Home page.
@@ -546,7 +474,7 @@ function HistoryTabBody() {
       <EmptyState
         icon={<History className="h-6 w-6" />}
         title="Nothing has run yet"
-        description="Prompts and commands you run — by typing or by voice — show up here."
+        description="Prompts and commands you run, by typing or by voice, show up here."
       />
     );
   }
@@ -631,7 +559,7 @@ function CommandsTabBody({
       emptyDescription={
         isPrompts
           ? "Save the prompts you retype. Insert one with / in any chat."
-          : "Teach Promptly to do something when you ask — run an automation, or call a connected tool. Pick one with / in chat."
+          : "Teach Promptly to do something when you ask. Run an automation, or call a connected tool. Pick one with / in chat."
       }
       emptyAction={
         <Button
@@ -677,25 +605,16 @@ function TasksEmptyState({ onCreate }: { onCreate: (from?: TaskStarter | null) =
         icon={<CalendarClock className="h-5 w-5" />}
         title="No AI tasks yet"
         description="Have the AI do something for you on a schedule, like a morning news digest or a look at the week ahead. Each run is saved for you to read."
-        action={
-          <Button
-            variant="primary"
-            leftIcon={<Plus className="h-4 w-4" />}
-            onClick={() => onCreate()}
-          >
-            New AI task
-          </Button>
-        }
       />
       <div className="w-full max-w-xl">
-        <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Or start from one of these</p>
+        <p className="mb-2 text-center text-xs font-semibold text-[var(--text-muted)]">Or start from one of these</p>
         <ul className="grid gap-2 sm:grid-cols-3">
           {STARTERS.map((s) => (
             <li key={s.title}>
               <button
                 type="button"
                 onClick={() => onCreate(s)}
-                className="h-full w-full rounded-card border border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:border-[var(--highlight)]"
+                className="ui-card h-full w-full p-3 text-left transition-colors hover:bg-[var(--hover)]"
               >
                 <span className="block text-sm font-medium text-[var(--text)]">{s.title}</span>
                 <span className="mt-1 block text-xs text-[var(--text-muted)]">{s.frequency === "weekly" ? "Once a week" : "Every morning"}</span>

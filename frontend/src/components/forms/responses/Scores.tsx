@@ -66,14 +66,14 @@ export function ScoresStrip({
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1">
           <h3 id="quiz-scores-title" className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
-            <Award className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" /> Scores
+            <Award className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" /> Scores
           </h3>
           <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-            Out of {pts(stats.max)} · {stats.marked === 1 ? "1 answer" : `${stats.marked} answers`}
-            {stats.release === "later" && ` · ${stats.released} released`}
+            Out of {pts(stats.max)}, {stats.marked === 1 ? "1 answer" : `${stats.marked} answers`}
+            {stats.release === "later" && `, ${stats.released} released`}
           </p>
         </div>
-        <button type="button" onClick={onScores} className="text-sm font-medium text-[var(--accent-text)] hover:underline">
+        <button type="button" onClick={onScores} className="text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2">
           See every score
         </button>
       </div>
@@ -103,7 +103,7 @@ export function ScoresStrip({
           <button
             type="button"
             onClick={onNextToMark}
-            className="inline-flex h-9 items-center gap-1 rounded-md border border-[var(--border)] px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)]"
+            className="ui-btn" data-variant="secondary"
           >
             {stats.pending === 1 ? "1 to mark" : `${stats.pending} to mark`} <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -114,7 +114,7 @@ export function ScoresStrip({
             type="button"
             onClick={() => void release()}
             disabled={busy || ready <= 0}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+            className="ui-btn" data-variant="primary"
             title={ready <= 0 ? "Mark the waiting answers first" : undefined}
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />} Release scores
@@ -128,7 +128,7 @@ export function ScoresStrip({
       </div>
       {stats.most_missed.length > 0 && (
         <div className="mt-3 border-t border-[var(--border)] pt-3">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Most missed</h4>
+          <h4 className="text-xs font-semibold text-[var(--text-muted)]">Most missed</h4>
           <ul className="mt-1 space-y-1">
             {stats.most_missed.map((m) => (
               <li key={m.id} className="flex items-baseline justify-between gap-3 text-sm">
@@ -189,8 +189,8 @@ export function ScoresView({ fileId, total, onAnswer }: { fileId: string; total:
                 </span>
                 <span className="block text-xs text-[var(--text-muted)]">
                   #{s.number}
-                  {s.pending ? ` · ${s.pending} to mark` : ""}
-                  {!s.released ? " · not released" : ""}
+                  {s.pending ? `, ${s.pending} to mark` : ""}
+                  {!s.released ? ", not released" : ""}
                 </span>
               </span>
               <span className="shrink-0 text-sm font-semibold tabular-nums text-[var(--text)]">
@@ -255,7 +255,7 @@ export function QuestionMark({
     <div className="mt-2 flex flex-col gap-2" data-testid={`mark-${answer.id}`}>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         {waiting ? (
-          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-amber-800 dark:text-amber-300">To mark · up to {pts(m.max)}</span>
+          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-amber-800 dark:text-amber-300">To mark, up to {pts(m.max)}</span>
         ) : (
           <span
             className={cn(
@@ -265,11 +265,11 @@ export function QuestionMark({
           >
             {m.right === true ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : m.right === false ? <X className="h-3.5 w-3.5" aria-hidden="true" /> : null}
             {m.points} / {m.max}
-            {m.by === "owner" ? " · marked by hand" : ""}
+            {m.by === "owner" ? ", marked by hand" : ""}
           </span>
         )}
         {canMark && !waiting && !editing && (
-          <button type="button" onClick={() => setEditing(true)} className="font-medium text-[var(--accent-text)] hover:underline">
+          <button type="button" onClick={() => setEditing(true)} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             Change mark
           </button>
         )}
@@ -298,7 +298,7 @@ export function QuestionMark({
                 className="h-9 w-16 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 text-sm tabular-nums"
               />
               <span className="text-sm text-[var(--text-muted)]">/ {m.max}</span>
-              <button type="button" disabled={busy} onClick={() => void save(value)} className="h-9 rounded-md bg-[var(--accent-strong)] px-3 text-sm font-medium text-white disabled:opacity-60">
+              <button type="button" disabled={busy} onClick={() => void save(value)} className="ui-btn" data-variant="primary">
                 Save
               </button>
             </span>

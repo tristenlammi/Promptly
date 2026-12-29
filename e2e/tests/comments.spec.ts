@@ -73,7 +73,7 @@ test.describe("comments", () => {
     const boardId = (await r.json()).id as string;
     await page.goto(`/files/whiteboard/${boardId}`);
     await expect(page.locator(".excalidraw")).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText("Connecting canvas…")).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.getByText("Opening the whiteboard…")).toHaveCount(0, { timeout: 20_000 });
 
     // Draw a rectangle (R, then drag) — it stays selected.
     const box = (await page.locator(".excalidraw canvas").last().boundingBox())!;

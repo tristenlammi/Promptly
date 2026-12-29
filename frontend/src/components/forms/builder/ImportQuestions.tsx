@@ -78,7 +78,7 @@ export function ImportQuestions({
               type="button"
               disabled={picked.size === 0}
               onClick={doImport}
-              className="inline-flex min-h-[40px] items-center rounded-md bg-[var(--accent-strong)] px-4 text-sm font-medium text-white disabled:opacity-50"
+              className="ui-btn" data-variant="primary"
             >
               Import {picked.size || ""} question{picked.size === 1 ? "" : "s"}
             </button>
@@ -122,7 +122,7 @@ export function ImportQuestions({
         <div className="flex flex-col gap-2">
           <button
             type="button"
-            className="self-start text-sm font-medium text-[var(--accent-text)] hover:underline"
+            className="self-start text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2"
             onClick={() => setPicked(picked.size === questions.length ? new Set() : new Set(questions.map((q) => q.id)))}
           >
             {picked.size === questions.length ? "Untick all" : "Tick all"}

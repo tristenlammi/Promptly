@@ -50,7 +50,7 @@ test("everything one device sent to the trash comes back in one go", async ({ al
 
   await page.goto(`/files/trash?restore=${encodeURIComponent(`session:${sid}`)}`);
   const banner = page.getByRole("region", { name: "Restore deleted files" });
-  await expect(banner).toContainText(/files? .*sent to the trash from this device/, { timeout: 20_000 });
+  await expect(banner).toContainText(/files? .*sent to the Trash from this device/, { timeout: 20_000 });
   await banner.getByRole("button", { name: "Restore everything" }).click();
   await expect(banner).toBeHidden({ timeout: 15_000 });
   for (const id of ids) {

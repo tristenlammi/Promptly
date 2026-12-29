@@ -19,7 +19,7 @@ test.describe("save chip (R-224)", () => {
   test("typing while offline never reads as saved", () => {
     const chip = saveChip({ ...base, status: "disconnected", unsynced: 3 });
     expect(chip.kind).toBe("offline");
-    expect(chip.label).toBe("Offline · 3 unsynced changes");
+    expect(chip.label).toBe("Offline, 3 unsynced changes");
   });
   test("saving until the server acknowledges", () => {
     expect(saveChip({ ...base, unsynced: 1 }).label).toBe("Saving…");

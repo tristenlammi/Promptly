@@ -50,7 +50,7 @@ const module: ItemModule<JournalData> = {
     { id: "calendar", label: "Calendar", icon: CalendarDays, View: withEditor(CalendarView) },
     { id: "insights", label: "Insights", icon: BarChart3, View: withEditor(InsightsView) },
   ],
-  primaryAction: (h) => (h.canEdit ? { label: "Write", icon: <PenLine className="h-4 w-4" />, onClick: () => editor.open() } : null),
+  primaryAction: (h) => (h.canEdit ? { label: "Write", icon: PenLine, onClick: () => editor.open() } : null),
   needsOnboarding: (d) => !d?.settings?.onboarded && !(d?.entries?.length),
   Onboarding,
 };

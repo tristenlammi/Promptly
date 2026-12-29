@@ -53,7 +53,7 @@ export function LabelPicker({ labels, value, onChange, compact = false }: { labe
             {l.name}
           </Chip>
         ))}
-        <button type="button" onClick={() => setManaging(true)} className="h-8 rounded-full px-2 text-xs font-medium text-[var(--item-accent)] hover:bg-[var(--hover)]">
+        <button type="button" onClick={() => setManaging(true)} className="h-8 rounded-full px-2 text-xs font-medium text-[var(--text)] hover:bg-[var(--hover)]">
           Edit labels…
         </button>
       </div>
@@ -134,7 +134,7 @@ export function LabelsSheet({ open, onClose, labels }: { open: boolean; onClose:
       }
     >
       <div className="flex flex-col gap-4 pb-2 pt-1">
-        <p className="text-xs text-[var(--text-muted)]">Colour-code your events. Your labels are only for you — nobody else sees them, even on events you share.</p>
+        <p className="text-xs text-[var(--text-muted)]">Colour-code your events. Your labels are only for you. Nobody else sees them, even on events you share.</p>
         {labels.length === 0 ? (
           <p className="text-sm text-[var(--text-muted)]">No labels yet.</p>
         ) : (
@@ -195,7 +195,7 @@ export function LabelsSheet({ open, onClose, labels }: { open: boolean; onClose:
             <Swatches value={color} onChange={setColor} />
           </form>
         ) : (
-          <p className="text-xs text-[var(--text-muted)]">You have {MAX_LABELS} labels — delete one to add another.</p>
+          <p className="text-xs text-[var(--text-muted)]">You have {MAX_LABELS} labels. Delete one to add another.</p>
         )}
       </div>
       <Sheet
@@ -274,7 +274,7 @@ export function LabelsSection({ b }: { b: CalendarBootstrap }) {
   return (
     <section className="flex flex-col gap-0.5" aria-label="Labels">
       <div className="flex items-center justify-between pl-1">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Labels</h3>
+        <h3 className="text-xs font-semibold text-[var(--text-muted)]">Labels</h3>
         <button
           type="button"
           onClick={() => setManaging(true)}
@@ -350,7 +350,7 @@ export function EventLabel({ labels, labelId, onPick }: { labels: CalLabel[]; la
     <div className="flex flex-col gap-2">
       <div className="flex min-h-7 flex-wrap items-center gap-2">
         {label ? <LabelChip label={label} /> : <span className="text-[var(--text-muted)]">No label</span>}
-        <button type="button" onClick={() => setOpen((x) => !x)} aria-expanded={open} className="rounded-md px-1 text-xs font-medium text-[var(--item-accent)] hover:underline">
+        <button type="button" onClick={() => setOpen((x) => !x)} aria-expanded={open} className="rounded-md px-1 text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2">
           {open ? "Done" : label ? "Change" : "Add a label"}
         </button>
       </div>

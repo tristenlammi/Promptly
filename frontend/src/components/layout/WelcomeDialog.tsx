@@ -29,7 +29,7 @@ export function IosHomeScreenSteps() {
       <li className="flex items-start gap-2">
         <span className="font-semibold">2.</span>
         <span>
-          Tap <b>Share</b> <Share className="inline h-4 w-4 align-text-bottom text-[var(--accent-text)]" aria-label="(the square with an arrow)" />{" "}
+          Tap <b>Share</b> <Share className="inline h-4 w-4 align-text-bottom text-[var(--text-muted)]" aria-label="(the square with an arrow)" />{" "}
           at the bottom of the screen.
         </span>
       </li>
@@ -37,7 +37,7 @@ export function IosHomeScreenSteps() {
         <span className="font-semibold">3.</span>
         <span>
           Scroll down and tap <b>Add to Home Screen</b>{" "}
-          <SquarePlus className="inline h-4 w-4 align-text-bottom text-[var(--accent-text)]" aria-hidden />, then <b>Add</b>.
+          <SquarePlus className="inline h-4 w-4 align-text-bottom text-[var(--text-muted)]" aria-hidden />, then <b>Add</b>.
         </span>
       </li>
     </ol>
@@ -166,7 +166,7 @@ export function WelcomeDialog() {
             <ul className="flex flex-col gap-2.5">
               {WHAT.map(({ icon: Icon, label }) => (
                 <li key={label} className="flex items-center gap-3 text-sm text-[var(--text)]">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text-muted)]">
                     <Icon className="h-4 w-4" aria-hidden />
                   </span>
                   {label}
@@ -194,7 +194,7 @@ export function WelcomeDialog() {
             <button
               type="button"
               onClick={() => void finish("/apps/install")}
-              className="self-start text-sm font-medium text-[var(--accent-text)] hover:underline"
+              className="self-start text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2"
             >
               {install.ios ? "More help with installing" : "Open Install apps"}
             </button>
@@ -215,7 +215,7 @@ export function WelcomeDialog() {
                   <span className="block text-sm font-medium text-[var(--text)]">Message {host.username}</span>
                   <span className="block text-xs text-[var(--text-muted)]">They set up Promptly for your family.</span>
                 </span>
-                {busy === "dm" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <MessageCircle className="h-4 w-4 text-[var(--accent-text)]" aria-hidden />}
+                {busy === "dm" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <MessageCircle className="h-4 w-4 text-[var(--text-muted)]" aria-hidden />}
               </button>
             ) : (
               <p className="text-sm text-[var(--text)]">Rooms is where your family's messages are.</p>

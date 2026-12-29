@@ -1,6 +1,7 @@
 import { Brackets, Eye, Flag, ImagePlus, Link2, Mic, PauseCircle, RotateCcw, Sigma, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { gone } from "@/items/gone";
 import type { ItemHandle } from "@/items/useItem";
 import { Chip, Field, IconButton, ItemButton, Segmented, Sheet, TextArea, TextInput } from "@/items/ui";
 import { cn } from "@/utils/cn";
@@ -225,7 +226,7 @@ export function CardForm({
             <span>{d.type === "cloze" ? "Text with deletions" : "Front"}</span>
           </span>
         }
-        hint={d.type === "cloze" ? "Select a word and tap Cloze — or type {{c1::answer::hint}}. Same number = hidden together." : "Markdown and $math$ work."}
+        hint={d.type === "cloze" ? "Select a word and tap Cloze, or type {{c1::answer::hint}}. Same number = hidden together." : "Markdown and $math$ work."}
       >
         <TextArea
           ref={frontRef}
@@ -319,12 +320,12 @@ export function CardForm({
       </Field>
 
       {showNote ? (
-        <Field label="Note — source, mnemonic or explanation (shown after answering)">
+        <Field label="Note, source, mnemonic or explanation (shown after answering)">
           <TextArea readOnly={ro} value={d.note} onChange={(e) => setD((x) => ({ ...x, note: e.target.value }))} className="min-h-[64px]" />
         </Field>
       ) : (
         !ro && (
-          <button type="button" className="-mt-1 self-start text-sm font-medium text-[var(--item-accent)]" onClick={() => setShowNote(true)}>
+          <button type="button" className="-mt-1 self-start text-sm font-medium text-[var(--text)]" onClick={() => setShowNote(true)}>
             + Add a note
           </button>
         )
@@ -369,7 +370,7 @@ export function CardForm({
           <div className="flex flex-col gap-2">
             {previewCard.srs.map((s) => (
               <div key={s.k} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
-                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <p className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
                   {s.k === "f" ? "Front → back" : s.k === "r" ? "Back → front" : `Cloze ${s.k.slice(1)}`}
                 </p>
                 <Face card={previewCard} k={s.k} revealed size="md" />
@@ -394,7 +395,7 @@ export function CardForm({
                   variant="ghost"
                   size="sm"
                   icon={<Sparkles className="h-3.5 w-3.5" />}
-                  onClick={() => ask(`Improve this card (id ${card.id}) following the 20 rules — explain what you changed.`)}
+                  onClick={() => ask(`Improve this card (id ${card.id}) following the 20 rules, explain what you changed.`)}
                 >
                   Improve
                 </ItemButton>
@@ -441,7 +442,6 @@ function CardFacts({ card, now }: { card: Card; now: number }) {
 }
 
 export function CardTools({ item, card, onDeleted }: { item: ItemHandle<Data>; card: Card; onDeleted?: () => void }) {
-  const [confirm, setConfirm] = useState(false);
   const set = (fn: (c: Card) => void) =>
     item.update((x) => {
       const c = x.cards.find((k) => k.id === card.id);
@@ -468,29 +468,25 @@ export function CardTools({ item, card, onDeleted }: { item: ItemHandle<Data>; c
         }}
       />
       <IconButton
-        label="Forget (reset to new)"
+        label="Start over with this card"
         icon={RotateCcw}
         onClick={() => {
-          if (window.confirm("Reset this card to new? Its scheduling starts over.")) set((c) => (c.srs = c.srs.map((s) => F.newSrs(s.k))));
+          set((c) => (c.srs = c.srs.map((s) => F.newSrs(s.k))));
+          gone(item, "This card starts over as new");
         }}
       />
-      {confirm ? (
-        <ItemButton
-          size="sm"
-          variant="danger"
-          onClick={() => {
-            item.update((x) => {
-              x.cards = x.cards.filter((k) => k.id !== card.id);
-              x.review_log = x.review_log.filter((e) => e.c !== card.id);
-            });
-            onDeleted?.();
-          }}
-        >
-          Delete card
-        </ItemButton>
-      ) : (
-        <IconButton label="Delete" icon={Trash2} onClick={() => setConfirm(true)} />
-      )}
+      <IconButton
+        label="Delete"
+        icon={Trash2}
+        onClick={() => {
+          item.update((x) => {
+            x.cards = x.cards.filter((k) => k.id !== card.id);
+            x.review_log = x.review_log.filter((e) => e.c !== card.id);
+          });
+          gone(item, "Deleted the card");
+          onDeleted?.();
+        }}
+      />
     </div>
   );
 }

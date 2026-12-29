@@ -62,7 +62,7 @@ async function scan(page: Page, what: string, include: string) {
 test("an RSVP with branching and a limited option, built, previewed and saved", async ({ alice: page }) => {
   test.setTimeout(150_000);
   const auth = await bearer(page);
-  await expect(page.getByRole("heading", { name: "Start a new form" })).toBeVisible();
+  await page.getByRole("button", { name: "New form" }).click();
   await page.getByRole("list", { name: "Templates" }).getByRole("button", { name: /^RSVP/ }).click();
   await page.waitForURL(/\/files\/form\//);
   const fileId = fileIdOf(page);

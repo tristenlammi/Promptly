@@ -1,8 +1,7 @@
-import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMemo, useState, useRef } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft,
   BookOpen,
   CalendarDays,
   CheckSquare,
@@ -16,12 +15,16 @@ import {
   Tag as TagIcon,
   Trash2,
   UtensilsCrossed,
+  Palette,
 } from "lucide-react";
 
 import { TAG_COLORS, tagColor, tagsApi, type Tag, type TaggedThing } from "@/api/tags";
-import { TopNav } from "@/components/layout/TopNav";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { SearchField } from "@/components/shared/Field";
+import { Menu, MenuButton } from "@/components/shared/Menu";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { Popover } from "@/components/shared/Popover";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { TAGS_KEY, TagChip, useTagSet } from "@/components/tags/TagPicker";
 import { toast } from "@/store/toastStore";
@@ -55,18 +58,12 @@ export function TagsPage() {
   );
   return (
     <>
-      <TopNav title="Tags" />
+      <PageHeader
+        title="Tags"
+        middle={(data?.length ?? 0) > 8 ? <SearchField value={filter} onChange={setFilter} label="Find a tag" placeholder="Find a tag" className="w-full max-w-sm" /> : undefined}
+      />
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-4 py-6">
-          {(data?.length ?? 0) > 8 && (
-            <input
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder="Filter tags…"
-              aria-label="Filter tags"
-              className="mb-4 h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
-            />
-          )}
           {isLoading ? (
             <div className="space-y-2">
               {Array.from({ length: 5 }).map((_, i) => (
@@ -77,10 +74,10 @@ export function TagsPage() {
             <EmptyState
               icon={<TagIcon className="h-5 w-5" />}
               title="No tags yet"
-              description="Add a tag to a task, contact, file, event or album and it shows up here — the same tag in every app."
+              description="Add a tag to a task, contact, file, event or album and it shows up here. It is the same tag in every app."
             />
           ) : (
-            <ul className="divide-y divide-[var(--border)] rounded-card border border-[var(--border)] bg-[var(--surface)]">
+            <ul className="ui-card divide-y divide-[var(--line)] overflow-hidden">
               {tags.map((t) => (
                 <TagRow key={t.id} tag={t} all={data ?? []} />
               ))}
@@ -98,6 +95,7 @@ function TagRow({ tag, all }: { tag: Tag; all: Tag[] }) {
   const [name, setName] = useState(tag.name);
   const [merging, setMerging] = useState(false);
   const [picking, setPicking] = useState(false);
+  const anchor = useRef<HTMLSpanElement>(null);
   const refresh = () => void qc.invalidateQueries({ queryKey: TAGS_KEY });
 
   const rename = async () => {
@@ -109,7 +107,7 @@ function TagRow({ tag, all }: { tag: Tag; all: Tag[] }) {
       refresh();
     } catch (e) {
       setName(tag.name);
-      toast.error(apiErrorMessage(e, "Couldn't rename it — is there already a tag with that name? Merge them instead."));
+      toast.error(apiErrorMessage(e, "Couldn't rename it. If there is a tag with that name already, merge them."));
     }
   };
   const recolor = async (color: string | null) => {
@@ -175,59 +173,43 @@ function TagRow({ tag, all }: { tag: Tag; all: Tag[] }) {
           <TagChip tag={tag} />
         )}
       </div>
-      <span className="text-xs text-[var(--text-muted)]">{tag.count ?? 0}</span>
-      <div className="relative">
-        <button
-          type="button"
-          onClick={() => setPicking((v) => !v)}
-          className="flex rounded p-1.5 hover:bg-[var(--hover)]"
-          aria-label={`Colour of ${tag.name}`}
-          title="Colour"
-          aria-expanded={picking}
-        >
-          <span className="h-3.5 w-3.5 rounded-full" style={{ background: tagColor(tag) }} />
-        </button>
-        {picking && (
-          <div className="absolute right-0 top-full z-20 mt-1 grid w-max grid-cols-7 gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2 shadow-lg" role="group" aria-label="Colour">
-            {TAG_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => {
-                  setPicking(false);
-                  void recolor(c);
-                }}
-                aria-label={`Colour ${c}`}
-                aria-pressed={tagColor(tag) === c}
-                className={cn("h-5 w-5 rounded-full border-2", tagColor(tag) === c ? "border-[var(--text)]" : "border-transparent")}
-                style={{ background: c }}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-      <button type="button" onClick={() => setEditing(true)} className="rounded p-1.5 text-[var(--text-muted)] hover:bg-[var(--hover)]" aria-label={`Rename ${tag.name}`} title="Rename">
-        <Pencil className="h-3.5 w-3.5" />
-      </button>
-      <div className="relative">
-        <button type="button" onClick={() => setMerging((v) => !v)} className="rounded p-1.5 text-[var(--text-muted)] hover:bg-[var(--hover)]" aria-label={`Merge ${tag.name} into…`} title="Merge into…" aria-expanded={merging}>
-          <GitMerge className="h-3.5 w-3.5" />
-        </button>
-        {merging && (
-          <div className="absolute right-0 top-full z-20 mt-1 max-h-60 w-48 overflow-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] py-1 shadow-lg">
-            <div className="px-3 py-1 text-[11px] text-[var(--text-muted)]">Merge into…</div>
-            {all.filter((o) => o.id !== tag.id).map((o) => (
-              <button key={o.id} type="button" onClick={() => void merge(o)} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-[var(--text)] hover:bg-[var(--surface-2)]">
-                <span className="h-2 w-2 rounded-full" style={{ background: tagColor(o) }} />
-                <span className="truncate">{o.name}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      <button type="button" onClick={() => void remove()} className="rounded p-1.5 text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--danger)]" aria-label={`Delete ${tag.name}`} title="Delete">
-        <Trash2 className="h-3.5 w-3.5" />
-      </button>
+      <span className="ui-small">{tag.count ?? 0}</span>
+      <span ref={anchor}>
+        <MenuButton
+          label={`More for ${tag.name}`}
+          items={[
+            { label: "Rename", icon: Pencil, onSelect: () => setEditing(true) },
+            { label: "Colour…", icon: Palette, onSelect: () => setPicking(true) },
+            all.length > 1 && { label: "Merge into…", icon: GitMerge, onSelect: () => setMerging(true) },
+            { type: "divider" },
+            { label: "Delete", icon: Trash2, danger: true, onSelect: () => void remove() },
+          ]}
+        />
+      </span>
+      <Popover open={picking} onClose={() => setPicking(false)} anchor={anchor.current} placement="bottom-end" role="group" aria-label={`Colour of ${tag.name}`} className="grid w-max grid-cols-7 gap-1 p-2">
+        {TAG_COLORS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => {
+              setPicking(false);
+              void recolor(c);
+            }}
+            aria-label={`Colour ${c}`}
+            aria-pressed={tagColor(tag) === c}
+            className={cn("ui-reach relative h-7 w-7 rounded-full border-2", tagColor(tag) === c ? "border-[var(--text)]" : "border-transparent")}
+            style={{ background: c }}
+          />
+        ))}
+      </Popover>
+      <Menu
+        open={merging}
+        onClose={() => setMerging(false)}
+        anchor={anchor.current}
+        placement="bottom-end"
+        label={`Merge ${tag.name} into`}
+        items={all.filter((o) => o.id !== tag.id).map((o) => ({ id: o.id, label: o.name, onSelect: () => void merge(o) }))}
+      />
     </li>
   );
 }
@@ -247,14 +229,7 @@ export function TagPage() {
 
   return (
     <>
-      <TopNav
-        title={data ? <TagChip tag={data.tag} link={false} className="h-8 text-sm" /> : "Tag"}
-        actions={
-          <Link to="/tags" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-[var(--text-muted)] hover:bg-[var(--hover)]">
-            <ArrowLeft className="h-3.5 w-3.5" /> All tags
-          </Link>
-        }
-      />
+      <PageHeader title={data ? <TagChip tag={data.tag} link={false} className="h-8 text-sm" /> : "Tag"} onBack={() => navigate("/tags")} backLabel="All tags" />
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-4 py-6">
           {isLoading ? (
@@ -270,10 +245,10 @@ export function TagPage() {
           ) : (
             groups.map(([app, items]) => (
               <section key={app} className="mb-6">
-                <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  {app} · {items.length}
+                <h2 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
+                  {app} {items.length}
                 </h2>
-                <ul className="divide-y divide-[var(--border)] rounded-card border border-[var(--border)] bg-[var(--surface)]">
+                <ul className="ui-card divide-y divide-[var(--line)] overflow-hidden">
                   {items.map((it) => {
                     const Icon = APP_ICON[it.kind] ?? FileIcon;
                     return (

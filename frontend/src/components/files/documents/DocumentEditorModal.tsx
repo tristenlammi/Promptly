@@ -1130,7 +1130,7 @@ export function DocumentEditorModal({
           <MessageSquare className="h-4 w-4" />
           <span className="hidden lg:inline">Comments</span>
           {comments.openCount > 0 && (
-            <span className="rounded-full bg-[var(--accent-strong)] px-1.5 text-[11px] font-semibold leading-4 text-white">
+            <span className="rounded-full bg-[var(--accent)] px-1.5 text-xs font-semibold leading-4 text-[var(--on-accent)]">
               {comments.openCount}
             </span>
           )}
@@ -1181,8 +1181,7 @@ export function DocumentEditorModal({
             <div
               role="menu"
               className={cn(
-                "absolute right-0 top-full z-30 mt-1 w-48 overflow-hidden rounded-lg border border-[var(--border)]",
-                "bg-[var(--bg)] shadow-lg"
+                "ui-pop ui-menu motion-pop-in absolute right-0 top-full z-30 mt-1 w-48",
               )}
             >
               <DownloadMenuItem
@@ -1240,13 +1239,13 @@ export function DocumentEditorModal({
         <button
           type="button"
           onClick={cycleNoteWidth}
-          aria-label={`Editor width: ${NOTE_WIDTH_LABEL[noteWidth]} — click to change`}
+          aria-label={`Editor width: ${NOTE_WIDTH_LABEL[noteWidth]}. Click to change`}
           title={`Editor width: ${NOTE_WIDTH_LABEL[noteWidth]} (click to change)`}
           className={cn(
             "inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-black/5 dark:hover:bg-white/10",
             noteWidth === "default"
               ? "text-[var(--muted)] hover:text-[var(--text)]"
-              : "text-[var(--accent-text)]"
+              : "text-[var(--text)]"
           )}
         >
           <MoveHorizontal className="h-5 w-5" />
@@ -1313,7 +1312,7 @@ export function DocumentEditorModal({
           {synced ? (
             <div>
               <strong className="font-semibold">Live sync offline.</strong>{" "}
-              Keep editing — your changes are kept in this tab and sync when
+              Keep editing. Your changes are kept in this tab and sync when
               the connection is back. Press Save to store them on the server
               now, in case this tab closes first.
             </div>
@@ -1524,7 +1523,7 @@ export function DocumentEditorModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-black/70 backdrop-blur-sm md:p-6"
+      className="fixed inset-0 z-50 flex flex-col bg-black/70 md:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="document-editor-title"
@@ -1610,8 +1609,7 @@ function DownloadMenuItem({
       role="menuitem"
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm",
-        "text-[var(--text)] transition hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
+        "ui-menu-row"
       )}
     >
       {icon}
@@ -1657,7 +1655,7 @@ function Collaborators({
         />
       ))}
       {all.length > 4 && (
-        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--surface)] bg-neutral-500 text-[10px] font-semibold text-white">
+        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--surface)] bg-neutral-500 text-xs font-semibold text-white">
           +{all.length - 4}
         </span>
       )}

@@ -55,7 +55,7 @@ export function Face({
   const reverse = k === "r";
   return (
     <div className="flex w-full flex-col items-center gap-4 text-center">
-      {reverse && <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Reverse</span>}
+      {reverse && <span className="text-xs font-semibold text-[var(--text-muted)]">Reverse</span>}
       {s.kind === "cloze" ? (
         <RichText text={s.prompt} cloze={s.n} reveal={revealed} size={size === "lg" && plain(s.prompt).length > 220 ? "md" : size} className="w-full" />
       ) : (

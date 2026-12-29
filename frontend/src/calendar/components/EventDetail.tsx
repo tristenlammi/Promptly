@@ -217,7 +217,7 @@ export function EventDetail({
               target="_blank"
               rel="noreferrer noopener"
               title="Open in P Maps"
-              className="break-words text-[var(--item-accent)] hover:underline"
+              className="break-words underline decoration-[var(--border-strong)] underline-offset-2"
             >
               {ev.location}
             </a>
@@ -304,10 +304,10 @@ export function EventDetail({
         <Row icon={<Users className="h-4 w-4" />}>
           <div className="mb-1.5 text-xs text-[var(--text-muted)]">
             {shownAttendees.length} {shownAttendees.length === 1 ? (shownAttendees[0].guest ? "guest" : "person") : "people"}
-            {counts.going ? ` · ${counts.going} going` : ""}
-            {counts.maybe ? ` · ${counts.maybe} maybe` : ""}
-            {counts.declined ? ` · ${counts.declined} can't go` : ""}
-            {counts.invited ? ` · ${counts.invited} not answered` : ""}
+            {counts.going ? `, ${counts.going} going` : ""}
+            {counts.maybe ? `, ${counts.maybe} maybe` : ""}
+            {counts.declined ? `, ${counts.declined} can't go` : ""}
+            {counts.invited ? `, ${counts.invited} not answered` : ""}
           </div>
           <ul className="flex flex-col gap-1.5">
             {shownAttendees.map((a) => {
@@ -346,7 +346,7 @@ export function EventDetail({
       {(isGuest || isMember) && (
         <Row icon={<Bell className="h-4 w-4" />}>
           <div className="mb-1.5 text-xs text-[var(--text-muted)]">
-            Your reminders{ev.reminders.length ? `: ${ev.reminders.map(reminderLabel).join(", ")}` : " — none"}
+            Your reminders{ev.reminders.length ? `: ${ev.reminders.map(reminderLabel).join(", ")}` : ", none"}
           </div>
           <div className="flex flex-wrap gap-1.5">
             {REMINDER_OPTIONS.map((o) => (
@@ -360,7 +360,7 @@ export function EventDetail({
 
       {canAnswer && (
         <div className="flex flex-col gap-1.5 border-t border-[var(--border)] pt-3">
-          <span className="text-xs font-medium text-[var(--text-muted)]">{isGuest && ev.my_status === "invited" ? "You're invited — going?" : "Going?"}</span>
+          <span className="text-xs font-medium text-[var(--text-muted)]">{isGuest && ev.my_status === "invited" ? "You're invited, going?" : "Going?"}</span>
           <RsvpButtons value={ev.my_status === "invited" ? null : ev.my_status} onAnswer={answer} busy={busy} />
         </div>
       )}
@@ -416,8 +416,8 @@ function RsvpFormAction({ eventId, form }: { eventId: string; form: CalEventRsvp
     return (
       <Link to={`/files/form/${form.file_id}?tab=responses`} className={cls} data-testid="event-rsvp-form">
         <ClipboardList className="h-4 w-4 text-[#7c3aed]" />
-        <span className="truncate">RSVP form · {form.answers === 1 ? "1 answer" : `${form.answers} answers`}</span>
-        {form.state === "closed" && <span className="text-xs text-[var(--text-muted)]">· closed</span>}
+        <span className="truncate">RSVP form, {form.answers === 1 ? "1 answer" : `${form.answers} answers`}</span>
+        {form.state === "closed" && <span className="text-xs text-[var(--text-muted)]">closed</span>}
       </Link>
     );
   const add = async () => {

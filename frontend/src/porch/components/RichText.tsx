@@ -15,7 +15,7 @@ function Mentions({ text, people }: { text: string; people: Map<string, PorchUse
       {parts.map((part, i) => {
         const u = i % 2 === 1 ? people.get(part.slice(1).toLowerCase()) : undefined;
         return u ? (
-          <Link key={i} to={`/porch/u/${u.id}`} className="font-medium text-[var(--accent-text)] hover:underline">
+          <Link key={i} to={`/porch/u/${u.id}`} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             {part}
           </Link>
         ) : (
@@ -35,7 +35,7 @@ export function RichText({ text, mentions = [] }: { text: string; mentions?: Por
     <>
       {parts.map((part, i) =>
         i % 2 === 1 ? (
-          <a key={i} href={part} target="_blank" rel="noopener noreferrer nofollow" className="text-[var(--accent-text)] underline-offset-2 hover:underline">
+          <a key={i} href={part} target="_blank" rel="noopener noreferrer nofollow" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2 underline-offset-2">
             {part}
           </a>
         ) : (

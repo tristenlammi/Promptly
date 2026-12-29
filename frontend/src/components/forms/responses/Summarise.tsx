@@ -39,7 +39,7 @@ export function Summarise({ fileId, questionId, answered, onAnswer }: { fileId: 
           type="button"
           onClick={() => void run()}
           disabled={busy}
-          className="inline-flex min-h-[36px] items-center gap-1.5 self-start rounded-md border border-[var(--border)] px-2.5 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)] disabled:opacity-60"
+          className="ui-btn self-start" data-variant="secondary" data-size="sm"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Sparkles className="h-4 w-4" aria-hidden="true" />}
           {busy ? "Summarising…" : "Summarise"}
@@ -66,7 +66,7 @@ export function Summarise({ fileId, questionId, answered, onAnswer }: { fileId: 
           <li key={i}>
             <p className="text-sm text-[var(--text)]">
               <span className="font-semibold">{t.title}</span>
-              {t.count > 0 && <span className="text-[var(--text-muted)]"> · {t.count === 1 ? "1 person" : `${t.count} people`}</span>}
+              {t.count > 0 && <span className="text-[var(--text-muted)]">, {t.count === 1 ? "1 person" : `${t.count} people`}</span>}
             </p>
             {t.summary && <p className="text-sm text-[var(--text-muted)]">{t.summary}</p>}
             {t.quotes.length > 0 && (
@@ -79,7 +79,7 @@ export function Summarise({ fileId, questionId, answered, onAnswer }: { fileId: 
                       className="text-left text-xs text-[var(--text)] hover:underline"
                       title={`Open answer #${q.number}`}
                     >
-                      “{q.text}” <span className="text-[var(--accent-text)]">#{q.number}</span>
+                      “{q.text}” <span className="text-[var(--text)]">#{q.number}</span>
                     </button>
                   </li>
                 ))}

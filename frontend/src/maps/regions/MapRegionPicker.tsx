@@ -29,7 +29,7 @@ function rowDetail(r: MapRegion): string {
   const parts = [`${sizeText(r.download_mb * 1_000_000)} download`];
   if (r.disk_mb != null) parts.push(`${sizeText(r.disk_mb * 1_000_000)} on disk`);
   if (r.minutes != null) parts.push(timeText(r.minutes));
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 /**
@@ -143,7 +143,7 @@ export function MapRegionPicker({ value, onChange, installed = [], pending = [],
             className={cn(
               "flex h-5 w-5 shrink-0 items-center justify-center border border-[var(--border)]",
               single ? "rounded-full" : "rounded",
-              on && "border-[var(--accent-strong)] bg-[var(--accent-strong)] text-white",
+              on && "border-transparent bg-[var(--accent)] text-[var(--on-accent)]",
             )}
           >
             {on && <Check className="h-3.5 w-3.5" />}
@@ -151,7 +151,7 @@ export function MapRegionPicker({ value, onChange, installed = [], pending = [],
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm text-[var(--text)]">
               {r.name}
-              {words.length > 0 && r.parent_name && <span className="text-[var(--text-muted)]"> · {r.parent_name}</span>}
+              {words.length > 0 && r.parent_name && <span className="text-[var(--text-muted)]">, {r.parent_name}</span>}
             </span>
             <span className="block truncate text-xs text-[var(--text-muted)]">{have ? (pending.includes(r.id) ? "Already chosen, being added" : "Already on this server") : rowDetail(r) || "Size not known"}</span>
           </span>
@@ -179,7 +179,7 @@ export function MapRegionPicker({ value, onChange, installed = [], pending = [],
       </div>
     );
   };
-  const heading = "sticky top-0 z-[1] border-b border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]";
+  const heading = "sticky top-0 z-[1] border-b border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-muted)]";
   // Anything but the whole of Australia has only OpenStreetMap's addresses.
   const osmAddresses = value.some((id) => id !== "australia");
   const shared = estimate?.streamed_bytes ?? 0;

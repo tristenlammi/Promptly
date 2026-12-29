@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import { FileText, FolderCog, Loader2 } from "lucide-react";
+import { useState } from "react";
+import { FolderCog } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { chatApi } from "@/api/chat";
-import { cn } from "@/utils/cn";
+import { IconButton } from "@/components/shared/IconButton";
+import { Popover } from "@/components/shared/Popover";
 
 interface WorkspaceFilesToggleProps {
   conversationId: string;
-  /** Icon-only on mobile, matching the other header action buttons. */
-  compact?: boolean;
 }
 
 /** Header control (only meaningful inside a workspace) that lets the
@@ -19,11 +18,10 @@ interface WorkspaceFilesToggleProps {
  *  pinned files. */
 export function WorkspaceFilesToggle({
   conversationId,
-  compact = false,
 }: WorkspaceFilesToggleProps) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const [button, setButton] = useState<HTMLButtonElement | null>(null);
 
   const key = ["conversation-workspace-files", conversationId];
   const { data: files } = useQuery({
@@ -37,24 +35,6 @@ export function WorkspaceFilesToggle({
     onSuccess: () => qc.invalidateQueries({ queryKey: key }),
   });
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
   // Nothing pinned → no control. (Empty array means "in a workspace but no
   // files"; undefined while loading.)
   if (!files || files.length === 0) return null;
@@ -63,65 +43,17 @@ export function WorkspaceFilesToggle({
   const label = "Workspace files in this chat";
 
   return (
-    <div ref={wrapRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        title={label}
-        aria-label={label}
-        className={cn(
-          "inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] font-medium text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)]",
-          compact ? "h-9 w-9 justify-center" : "px-2.5 py-1.5 text-xs"
-        )}
-      >
-        <FolderCog className={compact ? "h-4 w-4" : "h-3.5 w-3.5"} />
-        {!compact && (
-          <>
-            Files
-            <span className="rounded-full bg-[color-mix(in_srgb,var(--border)_40%,transparent)] px-1.5 text-[10px]">
-              {activeCount}/{files.length}
-            </span>
-          </>
-        )}
-      </button>
-
-      {open && (
-        <div
-          role="menu"
-          className="absolute right-0 z-20 mt-1 w-72 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)] shadow-lg"
-        >
-          <div className="border-b border-[var(--border)] px-3 py-2 text-[11px] text-[var(--text-muted)]">
-            Choose which of the workspace's pinned files this chat can see.
-          </div>
-          <ul className="max-h-72 overflow-y-auto py-1">
-            {files.map((f) => (
-              <li key={f.file_id}>
-                <label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-xs transition hover:bg-[color-mix(in_srgb,var(--text)_4%,transparent)]">
-                  <input
-                    type="checkbox"
-                    checked={!f.excluded}
-                    onChange={(e) =>
-                      toggle.mutate({
-                        fileId: f.file_id,
-                        excluded: !e.target.checked,
-                      })
-                    }
-                    disabled={toggle.isPending}
-                    className="h-3.5 w-3.5 accent-[var(--accent)]"
-                  />
-                  <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-                  <span className="min-w-0 flex-1 truncate text-[var(--text)]">
-                    {f.filename}
-                  </span>
-                  {toggle.isPending && (
-                    <Loader2 className="h-3 w-3 animate-spin text-[var(--text-muted)]" />
-                  )}
-                </label>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
+    <>
+      <IconButton ref={setButton} label={`${label}: ${activeCount} of ${files.length}`} icon={FolderCog} active={open || activeCount < files.length} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
+      <Popover open={open} onClose={() => setOpen(false)} anchor={button} placement="bottom-end" role="dialog" aria-label={label} className="w-80 p-2">
+        <p className="ui-small px-2 pb-1 pt-1.5">Which of the workspace's files this chat may read</p>
+        {files.map((f) => (
+          <label key={f.file_id} className="ui-menu-row cursor-pointer hover:bg-[var(--hover)]">
+            <input type="checkbox" checked={!f.excluded} disabled={toggle.isPending} onChange={(e) => toggle.mutate({ fileId: f.file_id, excluded: !e.target.checked })} />
+            <span className="min-w-0 flex-1 truncate">{f.filename}</span>
+          </label>
+        ))}
+      </Popover>
+    </>
   );
 }

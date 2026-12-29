@@ -63,7 +63,7 @@ function Way({ icon: Icon, label, hint, onClick }: { icon: LucideIcon; label: st
       onClick={onClick}
       className="flex min-h-[56px] w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)] focus-visible:outline-none"
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] text-[var(--accent-text)]">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--well)] text-[var(--text-muted)]">
         <Icon className="h-5 w-5" />
       </span>
       <span className="flex min-w-0 flex-col">

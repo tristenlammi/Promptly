@@ -2,6 +2,7 @@ import { Check, MoreHorizontal } from "lucide-react";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentType,
@@ -9,10 +10,12 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { cn } from "@/utils/cn";
 
 import { Popover, type PopoverAnchor, type PopoverPlacement } from "./Popover";
+import { usePresence } from "./usePresence";
 
 /* ----------------------------------------------------------------------
    The shared Menu (UI plan A2). One menu for the whole suite: the "⋯"
@@ -126,6 +129,31 @@ export interface MenuProps {
   className?: string;
   /** At least as wide as the trigger. */
   matchWidth?: boolean;
+  /** Opened by holding a finger on ``anchor``: that thing comes forward, all
+   *  the rest steps back, and the menu is beside it (as in Rooms). */
+  lift?: boolean;
+}
+
+/** What is held, in front of everything else, while its menu is open. */
+function Lifted({ el, open }: { el: HTMLElement; open: boolean }) {
+  const { mounted, closing } = usePresence(open);
+  const place = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!open || !place.current) return;
+    const at = el.getBoundingClientRect();
+    const copy = el.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
+    copy.removeAttribute("id");
+    Object.assign(place.current.style, { left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px`, height: `${at.height}px` });
+    place.current.replaceChildren(copy);
+  }, [el, open]);
+  if (!mounted) return null;
+  return createPortal(
+    <div className={cn("ui-lift", closing ? "motion-fade-out" : "motion-fade-in")} aria-hidden onContextMenu={(e) => e.preventDefault()}>
+      <div ref={place} className="ui-lift-thing" data-back={closing || undefined} {...({ inert: "" } as object)} />
+    </div>,
+    document.body,
+  );
 }
 
 function tidy(items: MenuItem[]): Row[] {
@@ -141,7 +169,7 @@ function tidy(items: MenuItem[]): Row[] {
 
 const isAction = (r: Row): r is Extract<Row, { label: ReactNode; type?: "item" }> => r.type === undefined || r.type === "item";
 
-export function Menu({ open, onClose, anchor, items, label, placement = "bottom-start", className, matchWidth }: MenuProps) {
+export function Menu({ open, onClose, anchor, items, label, placement = "bottom-start", className, matchWidth, lift }: MenuProps) {
   const rows = tidy(items);
   const panel = useRef<HTMLDivElement | null>(null);
   const typed = useRef<{ text: string; at: number }>({ text: "", at: 0 });
@@ -209,11 +237,14 @@ export function Menu({ open, onClose, anchor, items, label, placement = "bottom-
   };
 
   return (
+    <>
+    {lift && anchor instanceof HTMLElement && <Lifted el={anchor} open={open} />}
     <Popover
       open={open}
       onClose={onClose}
       anchor={anchor}
       placement={placement}
+      offset={lift ? 14 : undefined}
       matchWidth={matchWidth}
       role="menu"
       aria-label={label}
@@ -266,6 +297,7 @@ export function Menu({ open, onClose, anchor, items, label, placement = "bottom-
         })}
       </div>
     </Popover>
+    </>
   );
 }
 

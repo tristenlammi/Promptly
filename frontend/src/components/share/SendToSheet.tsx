@@ -23,7 +23,7 @@ import { apiErrorMessage } from "@/utils/apiError";
  */
 
 /** Where the thing lives, for the "who can open it" line. */
-const HOME: Partial<Record<ShareTarget["kind"], string>> = { task: "Tasks", recipe: "Recipes", trip: "Trip Planner" };
+const HOME: Partial<Record<ShareTarget["kind"], string>> = { task: "Tasks", recipe: "Recipes", trip: "Trips" };
 /** Who can open it, said for kinds that are shared on their own (a note). */
 const WHO: Partial<Record<ShareTarget["kind"], string>> = {
   form: "Everyone who can answer the form sees it with a Fill in button. It doesn't let anyone change the form or see its answers.",

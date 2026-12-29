@@ -181,7 +181,7 @@ export function MermaidDiagram({ code }: { code: string }) {
       {expanded &&
         createPortal(
           <div
-            className="fixed inset-0 z-[100] flex flex-col bg-black/80 backdrop-blur-sm"
+            className="fixed inset-0 z-[100] flex flex-col bg-black/80"
             onClick={() => setExpanded(false)}
           >
             {/* Toolbar */}

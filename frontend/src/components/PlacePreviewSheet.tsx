@@ -41,7 +41,7 @@ export function PlacePreviewSheet({ address, onClose }: { address: string | null
     <Modal open={open} onClose={onClose} title="Place" widthClass="max-w-md">
       <div className="flex flex-col gap-3">
         <p className="flex items-start gap-2 text-sm text-[var(--text)]">
-          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
           <span className="min-w-0 break-words">
             {query}
             {hit?.address && hit.address.toLowerCase() !== query.toLowerCase() && <span className="block text-xs text-[var(--text-muted)]">{hit.address}</span>}
@@ -83,11 +83,11 @@ export function PlacePreviewSheet({ address, onClose }: { address: string | null
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link to={openLink} onClick={onClose} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 py-2 text-sm font-medium text-white hover:opacity-90">
+          <Link to={openLink} onClick={onClose} className="ui-btn flex-1" data-variant="primary">
             <ExternalLink className="h-4 w-4" />Open in P Maps
           </Link>
           {directions && (
-            <Link to={directions} onClick={onClose} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] px-3 py-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)]">
+            <Link to={directions} onClick={onClose} className="ui-btn flex-1" data-variant="secondary">
               <Navigation className="h-4 w-4" />Directions
             </Link>
           )}

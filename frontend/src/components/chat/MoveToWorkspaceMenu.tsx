@@ -91,7 +91,7 @@ export function MoveToWorkspaceMenu({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-20 mt-1 w-60 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)] shadow-lg"
+          className="ui-pop ui-menu motion-pop-in absolute right-0 z-20 mt-1 w-60"
         >
           <div className="max-h-72 overflow-y-auto py-1">
             {isLoading && (
@@ -113,9 +113,8 @@ export function MoveToWorkspaceMenu({
                   onClick={() => moveTo(active ? null : p.id)}
                   disabled={busy}
                   className={cn(
-                    "flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition",
-                    "hover:bg-[color-mix(in_srgb,var(--text)_4%,transparent)]",
-                    active && "text-[var(--accent-text)]"
+                    "ui-menu-row",
+                    active && "text-[var(--text)]"
                   )}
                 >
                   <LayoutGrid className="h-3.5 w-3.5" />
@@ -131,7 +130,7 @@ export function MoveToWorkspaceMenu({
                 role="menuitem"
                 onClick={() => moveTo(null)}
                 disabled={busy}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-[var(--text-muted)] transition hover:bg-[color-mix(in_srgb,var(--text)_4%,transparent)] hover:text-[var(--text)]"
+                className="ui-menu-row"
               >
                 <FolderMinus className="h-3.5 w-3.5" />
                 Remove from workspace

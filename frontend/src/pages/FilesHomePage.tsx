@@ -9,12 +9,10 @@ import { officeApi, type NewOfficeKind } from "@/api/office";
 import { askAboutFiles, ASK_MAX_FILES } from "@/components/files/askAbout";
 import { DriveItemIcon } from "@/components/files/DriveItemIcon";
 import { DriveListSkeleton } from "@/components/files/DriveListSkeleton";
-import { DriveSubNav } from "@/components/files/DriveSubNav";
+import { FilesHead } from "@/components/files/FilesHead";
 import { FilePreviewModal } from "@/components/files/FilePreviewModal";
-import { FilesTopNavSearch } from "@/components/files/FilesTopNavSearch";
 import { displayFileName, extractError, formatRelativeTime, kindLabel, openFile } from "@/components/files/helpers";
 import { TemplatePickerModal } from "@/components/files/TemplatePickerModal";
-import { TopNav } from "@/components/layout/TopNav";
 import { useRecentFiles } from "@/hooks/useFiles";
 import { FORMS_BUILDER_READY } from "@/lib/forms";
 import { toast } from "@/store/toastStore";
@@ -86,8 +84,7 @@ export function FilesHomePage() {
 
   return (
     <>
-      <TopNav title="Home" actions={<FilesTopNavSearch />} />
-      <DriveSubNav />
+      <FilesHead title="Home" />
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-4xl space-y-8 px-4 py-6 sm:px-6">
           <section aria-label="Create">
@@ -97,7 +94,7 @@ export function FilesHomePage() {
                   key={t.label}
                   type="button"
                   onClick={t.onClick}
-                  className="flex items-center gap-2.5 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-left text-sm font-medium transition hover:border-[var(--highlight)] hover:bg-[var(--hover)]"
+                  className="flex items-center gap-2.5 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-left text-sm font-medium transition hover:bg-[var(--hover)]"
                 >
                   <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-md", t.tint)}>
                     {t.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <t.icon className="h-4 w-4" />}
@@ -119,7 +116,7 @@ export function FilesHomePage() {
             />
           </section>
 
-          <section aria-label="Ask" className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-3">
+          <section aria-label="Ask" className="ui-card p-3">
             <form
               className="flex flex-col gap-2 sm:flex-row"
               onSubmit={(e) => {
@@ -133,36 +130,32 @@ export function FilesHomePage() {
                 placeholder={
                   picked.size
                     ? `Ask about the ${picked.size} file${picked.size === 1 ? "" : "s"} you picked…`
-                    : "Ask about your files — tick some below first…"
+                    : "Tick files below, then ask about them"
                 }
                 aria-label="Ask about your files"
-                className="min-w-0 flex-1 rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm focus:border-[var(--highlight)] focus:outline-none"
+                className="ui-field min-w-0 flex-1"
               />
               <button
                 type="submit"
                 disabled={picked.size === 0}
-                className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                className="ui-btn"
               >
                 <MessageSquareText className="h-4 w-4" />
                 Ask
               </button>
             </form>
-            <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-              Opens Ask with those files. You can also select files anywhere in Files and choose
-              “Ask about these”.
-            </p>
           </section>
 
           <section aria-label="Recent">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold">Recent</h2>
-              <Link to="/files/recent" className="text-xs text-[var(--accent-text)] hover:underline">
+              <Link to="/files/recent" className="text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2">
                 See all
               </Link>
             </div>
             {isLoading && <DriveListSkeleton rows={5} card />}
             {!isLoading && recent.length === 0 && (
-              <p className="text-sm text-[var(--text-muted)]">Nothing yet — files you open or edit show up here.</p>
+              <p className="text-sm text-[var(--text-muted)]">Files you open or change show up here.</p>
             )}
             {recent.length > 0 && (
               <ul className="divide-y divide-[var(--border)] rounded-card border border-[var(--border)] bg-[var(--surface)]">
@@ -188,7 +181,7 @@ export function FilesHomePage() {
                         <span className="block truncate text-xs text-[var(--text-muted)]">
                           {kindLabel(f)}
                           {f.scope === "shared" || f.sharing?.role === "grantee"
-                            ? ` · shared by ${f.sharing?.owner?.username ?? "someone"}`
+                            ? `, shared by ${f.sharing?.owner?.username ?? "someone"}`
                             : ""}
                         </span>
                       </span>

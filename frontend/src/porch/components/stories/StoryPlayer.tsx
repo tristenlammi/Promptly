@@ -282,7 +282,7 @@ export function StoryPlayer({
                   <span className="min-w-0 text-sm leading-tight text-white">
                     <span className="block truncate font-semibold">{story.mine ? "Your story" : story.author?.name ?? "Someone"}</span>
                     <span className="block truncate text-xs text-white/80">
-                      {subtitle ? subtitle(story) : [story.groups.length ? `in ${groupsLine(story.groups)}` : null, agoShort(story.created_at)].filter(Boolean).join(" · ")}
+                      {subtitle ? subtitle(story) : [story.groups.length ? `in ${groupsLine(story.groups)}` : null, agoShort(story.created_at)].filter(Boolean).join(", ")}
                     </span>
                   </span>
                 </Link>

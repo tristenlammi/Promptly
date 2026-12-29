@@ -9,13 +9,14 @@
  * The same as the Android app (``android/…/clock``), on the same data
  * (``backend/app/clock``).
  */
-import { ArrowLeft, Plus, Timer as TimerIcon, X } from "lucide-react";
+import { Plus, X, Mic } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { uses12h } from "@/calendar/dates";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { useDictation } from "@/hooks/useDictation";
 import { useOwnBar } from "@/components/frame/dockState";
-import { TopNav } from "@/components/layout/TopNav";
 import { Composer } from "@/components/shared/Composer";
 import { IconButton } from "@/components/shared/IconButton";
 
@@ -39,35 +40,49 @@ const NO_PHONE = "Alarms ring on your phone. Open the Clock in Promptly on your 
 export function ClockApp() {
   useClockLive();
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
-  const back = (
-    <IconButton label="Back to the clock" icon={ArrowLeft} className="-ml-2" onClick={() => navigate("/clock")} />
-  );
   if (pathname.startsWith("/clock/stopwatch"))
     return (
-      <Page title={<span className="flex items-center gap-1">{back}Stopwatch</span>}>
+      <Page part="stopwatch">
         <Watch />
       </Page>
     );
   if (pathname.startsWith("/clock/world"))
     return (
-      <Page
-        title={<span className="flex items-center gap-1">{back}World clock</span>}
-        actions={
-          <IconButton label={adding ? "Close the search" : "Add a city"} icon={adding ? X : Plus} onClick={() => setAdding(!adding)} />
-        }
-      >
+      <Page part="world" action={{ label: adding ? "Close the search" : "Add a city", icon: adding ? X : Plus, onClick: () => setAdding(!adding) }}>
         <World adding={adding} onAdded={() => setAdding(false)} />
       </Page>
     );
-  return <Main onWatch={() => navigate("/clock/stopwatch")} />;
+  return <Main />;
 }
 
-function Page({ title, actions, children }: { title: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
+const PARTS = [
+  { value: "clock", label: "Clock" },
+  { value: "stopwatch", label: "Stopwatch" },
+  { value: "world", label: "World" },
+] as const;
+type Part = (typeof PARTS)[number]["value"];
+
+/** The top of the Clock, with its three parts. The button stays there on a phone too: the box is at the bottom. */
+function Top({ part, action }: { part: Part; action?: { label: string; icon?: typeof Plus; onClick: () => void } }) {
+  const navigate = useNavigate();
+  return (
+    <>
+      <PageHeader<Part>
+        title="Clock"
+        sections={[...PARTS]}
+        section={part}
+        onSection={(v) => navigate(v === "clock" ? "/clock" : `/clock/${v}`)}
+        action={action && { ...action, stays: true }}
+      />
+    </>
+  );
+}
+
+function Page({ part, action, children }: { part: Part; action?: Parameters<typeof Top>[0]["action"]; children: React.ReactNode }) {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <TopNav title={title} actions={actions} className="border-transparent" />
+      <Top part={part} action={action} />
       <div className="clock-body promptly-scroll min-h-0 flex-1 overflow-y-auto">{children}</div>
     </div>
   );
@@ -82,7 +97,7 @@ function toAlarm(t: Extract<Typed, { kind: "alarm" }>, now: number): Pick<Alarm,
   return t.tomorrow && isToday ? { ...a, skip: nextDay(a as unknown as Alarm, now) } : a;
 }
 
-function Main({ onWatch }: { onWatch: () => void }) {
+function Main() {
   // On a phone the box to type in stands where the bar does: one box, not two.
   useOwnBar();
   const s = useClock();
@@ -110,16 +125,7 @@ function Main({ onWatch }: { onWatch: () => void }) {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <TopNav
-        title="Clock"
-        className="border-transparent"
-        actions={
-          <>
-            <IconButton label="Stopwatch" icon={TimerIcon} onClick={onWatch} />
-            <IconButton label="New alarm" icon={Plus} onClick={() => setOpen(alarm({ hour: 7, minute: 0 }))} />
-          </>
-        }
-      />
+      <Top part="clock" action={{ label: "New alarm", onClick: () => setOpen(alarm({ hour: 7, minute: 0 })) }} />
       <div className="clock-body promptly-scroll min-h-0 flex-1 overflow-y-auto">
         <div className="clock-grid clock-page">
           <section className="clock-first" aria-label="The time">
@@ -136,7 +142,7 @@ function Main({ onWatch }: { onWatch: () => void }) {
             <Quick />
             <div className="h-4" />
             <Head>Alarms</Head>
-            {s.alarms.length === 0 && note !== NO_PHONE && <p className="pb-3 text-[15px] text-[var(--text-muted)]">{s.heard && !phone ? NO_PHONE : "None yet. Type a time below, or press the plus."}</p>}
+            {s.alarms.length === 0 && note !== NO_PHONE && <p className="pb-3 text-[15px] text-[var(--text-muted)]">{s.heard && !phone ? NO_PHONE : "None yet. Type a time below, or press New alarm."}</p>}
             <Alarms alarms={s.alarms} open={open} onOpen={setOpen} />
           </section>
         </div>
@@ -199,6 +205,11 @@ function Ask({ hidden, note, onNote, onSet }: { hidden: boolean; note: string; o
     const day = typed.days.length ? daysWords(typed.days).replace(/^(Every|Week)/, (w) => w.toLowerCase()) : next ? whichDay(new Date(next), new Date(now)) : "";
     says = `${typed.name || "Alarm"}, ${timeWords(typed.hour, typed.minute)} ${day}.`;
   }
+  // Said instead of typed: it lands in the box, where you see it before it is set.
+  const mic = useDictation({ autoStop: true, onFinal: (said) => (setText(said.replace(/[.!]\s*$/, "").slice(0, 120)), onNote("")) });
+  const listening = mic.status !== "idle";
+  if (listening) says = mic.isRecording ? "Listening" : "Writing it down";
+  else if (mic.error && !text) says = mic.error;
   const set = () => {
     if (!typed) return text.trim() && onNote("Say how long, like “eggs 7 min”, or a time, like “6:15 weekdays”.");
     if (onSet(typed)) onNote("");
@@ -210,7 +221,9 @@ function Ask({ hidden, note, onNote, onSet }: { hidden: boolean; note: string; o
         <p role="status" className="px-5 pb-2 text-center text-[length:var(--t-read)] text-[var(--text)] empty:p-0">
           {says}
         </p>
-        <Composer label="Set a timer or an alarm" placeholder="Eggs 7 min, or 6:15 weekdays" sendLabel="Set it" value={text} onChange={(v) => (setText(v.slice(0, 120)), note && onNote(""))} onSend={set} className="shadow-[var(--shadow-md)]" />
+        <Composer label="Set a timer or an alarm" placeholder="Eggs 7 min, or 6:15 weekdays" sendLabel="Set it" value={text} onChange={(v) => (setText(v.slice(0, 120)), note && onNote(""))} onSend={set} className="shadow-[var(--shadow-md)]"
+          after={!text && mic.supported && <IconButton label={listening ? "That's it" : "Say it"} icon={Mic} active={listening} disabled={mic.status === "transcribing"} onClick={mic.toggle} />}
+        />
       </div>
     </div>
   );

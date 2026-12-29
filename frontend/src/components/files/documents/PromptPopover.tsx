@@ -95,12 +95,12 @@ export function PromptPopover({
             title="Apply"
             aria-label="Apply"
             onClick={submit}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--accent-strong)] text-white transition hover:opacity-90"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--accent)] text-[var(--on-accent)] transition hover:opacity-90"
           >
             <Check className="h-4 w-4" />
           </button>
         </div>
-        {hint && <p className="mt-1 px-1 text-[11px] text-[var(--text-muted)]">{hint}</p>}
+        {hint && <p className="mt-1 px-1 text-xs text-[var(--text-muted)]">{hint}</p>}
       </div>
     </>,
     document.body

@@ -260,6 +260,21 @@
     .ui-toggle-track { --tw: 50px; --th: 30px; }
   }
 
+  /* ---- Held: one thing in front, the rest steps back --------------------- */
+  .ui-lift { position: fixed; inset: 0; z-index: 79; background: color-mix(in srgb, var(--bg) 78%, transparent); touch-action: none; }
+  .ui-lift-thing {
+    position: fixed;
+    border-radius: var(--r-row, 12px);
+    background: var(--surface);
+    box-shadow: 0 0 0 6px var(--surface), 0 0 0 7px var(--line), var(--shadow-lg);
+    transform: scale(1.02);
+    animation: ui-lift var(--motion-base) var(--ease-out);
+    transition: transform var(--motion-fast) var(--ease-out);
+    pointer-events: none;
+  }
+  .ui-lift-thing[data-back] { transform: none; }
+  @keyframes ui-lift { from { transform: none; box-shadow: none; } }
+
   /* ---- Rows ------------------------------------------------------------- */
   .ui-row {
     position: relative;

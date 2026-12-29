@@ -38,7 +38,7 @@ test("feedback from the You menu reaches the admin's Feedback list", async ({ al
   await expect(row).toHaveAttribute("data-read", "true");
   await expect(row.getByRole("button", { name: "Mark unread" })).toBeVisible();
 
-  admin.once("dialog", (d) => void d.accept());
   await row.getByRole("button", { name: "Delete" }).click();
+  await admin.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect(admin.getByText(words)).toHaveCount(0);
 });

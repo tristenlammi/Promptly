@@ -1,17 +1,18 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
-  ArrowLeft,
   Check,
   Copy,
   FileDown,
   Loader2,
-  MessageSquarePlus,
   Pencil,
   Play,
   Workflow,
 } from "lucide-react";
 
+import { IconButton } from "@/components/shared/IconButton";
+import { MenuButton } from "@/components/shared/Menu";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { lazyWithRetry } from "@/utils/lazyWithRetry";
 import { useIsMobile } from "@/hooks/useIsMobile";
 
@@ -27,7 +28,6 @@ import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { TaskRunDocument } from "@/components/tasks/TaskRunDocument";
 import { RunStatusChip } from "@/components/tasks/RunStatusChip";
 import { RunModal } from "@/components/tasks/RunModal";
-import { TopNav } from "@/components/layout/TopNav";
 import { Button } from "@/components/shared/Button";
 import { cn } from "@/utils/cn";
 import { confirm as confirmDialog } from "@/components/shared/ConfirmDialog";
@@ -128,7 +128,7 @@ export function TaskDetailPage() {
       const ok = await confirmDialog({
         title: "Run the saved version?",
         message:
-          "The flow has unsaved changes. Run now runs the last saved version — save first to include them.",
+          "The flow has changes you haven't saved. Save first to include them.",
         confirmLabel: "Run saved version",
       });
       if (!ok) return;
@@ -189,83 +189,27 @@ export function TaskDetailPage() {
     }
   };
 
+  const when = task ? `${task.schedule_label}${!task.enabled ? ", paused" : ""}` : undefined;
+
   return (
     <>
-      <TopNav
-        title={
-          <span className="flex items-center gap-1.5">
-            <button
-              onClick={() => navigate("/tasks")}
-              className="-ml-1 shrink-0 rounded-md p-1 text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
-              aria-label="Back to automations"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </button>
-            <span className="truncate">{task?.title ?? "Automation"}</span>
-          </span>
-        }
-        subtitle={
-          task
-            ? `${task.schedule_label}${!task.enabled ? " · Paused" : ""}`
-            : undefined
-        }
-        actions={
-          <>
-            {isAdvanced ? (
-              <div className="inline-flex rounded-md border border-[var(--border)] p-0.5 text-xs">
-                {[
-                  { flow: false, label: "Runs" },
-                  { flow: true, label: "Flow" },
-                ].map((o) => (
-                  <button
-                    key={o.label}
-                    type="button"
-                    onClick={() => setShowFlow(o.flow)}
-                    className={cn(
-                      "rounded px-2.5 py-1 transition",
-                      showFlow === o.flow
-                        ? "bg-[var(--accent-strong)] text-white"
-                        : "text-[var(--text-muted)] hover:bg-[var(--hover)]"
-                    )}
-                  >
-                    {o.label}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <Button
-                variant="secondary"
-                size="sm"
-                leftIcon={<Workflow className="h-3.5 w-3.5" />}
-                onClick={() => void onConvertToFlow()}
-                loading={promote.isPending}
-                title="Turn this into an advanced node-graph flow"
-              >
-                Convert to flow
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              size="sm"
-              leftIcon={<Pencil className="h-3.5 w-3.5" />}
-              // A flow's steps and trigger live in the flow editor; the form
-              // would only rewrite columns the flow ignores.
-              onClick={() => (isAdvanced ? setShowFlow(true) : setEditOpen(true))}
-            >
-              Edit
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              leftIcon={<Play className="h-3.5 w-3.5" />}
-              onClick={() => void onRunNow()}
-              loading={runTask.isPending}
-            >
-              Run now
-            </Button>
-          </>
-        }
+      <PageHeader<"runs" | "flow">
+        title={task?.title ?? "AI task"}
+        onBack={() => navigate("/tasks")}
+        backLabel="Back to AI tasks"
+        aside={when}
+        sections={isAdvanced ? [{ value: "runs", label: "Runs" }, { value: "flow", label: "Flow" }] : undefined}
+        section={showFlow ? "flow" : "runs"}
+        onSection={(v) => setShowFlow(v === "flow")}
+        more={[
+          // A flow's steps and trigger live in the flow editor; the form
+          // would only rewrite columns the flow ignores.
+          { label: "Edit", icon: Pencil, onSelect: () => (isAdvanced ? setShowFlow(true) : setEditOpen(true)) },
+          !isAdvanced && { label: "Make it a flow of steps", icon: Workflow, disabled: promote.isPending, onSelect: () => void onConvertToFlow() },
+        ]}
+        action={{ label: "Run now", icon: Play, busy: runTask.isPending, onClick: () => void onRunNow(), stays: true }}
       />
+      {when && <p className="px-4 pb-1 text-sm text-[var(--text-muted)] md:hidden">{when}</p>}
 
       {/* Stays mounted once opened — switching to Runs used to unmount the
           editor and throw away unsaved changes (R-149). */}
@@ -275,7 +219,7 @@ export function TaskDetailPage() {
               report. Per-node run outputs come with the durable runner. */}
           {(runs ?? []).length > 0 && (
             <aside className="hidden w-52 shrink-0 flex-col overflow-y-auto border-r border-[var(--border)] bg-[var(--bg)] md:flex">
-              <div className="px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <div className="px-3 py-2 text-xs font-semibold text-[var(--text-muted)]">
                 Runs
               </div>
               {(runs ?? []).map((r) => (
@@ -316,8 +260,8 @@ export function TaskDetailPage() {
                     The flow editor needs a bigger screen
                   </p>
                   <p className="max-w-xs text-xs text-[var(--text-muted)]">
-                    Open this automation on a desktop to edit its steps.
-                    Runs and reports below work here.
+                    Open this on a computer to change its steps.
+                    What it wrote can be read here.
                   </p>
                 </div>
               ) : (
@@ -356,12 +300,8 @@ export function TaskDetailPage() {
                 <button
                   key={r.id}
                   onClick={() => setSelectedRunId(r.id)}
-                  className={cn(
-                    "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition",
-                    r.id === selectedRunId
-                      ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
-                      : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]"
-                  )}
+                  className="ui-chip ui-reach"
+                  data-on={r.id === selectedRunId || undefined}
                 >
                   <RunStatusChip status={r.status} />
                   <span>{fmtDate(r.created_at)}</span>
@@ -372,13 +312,13 @@ export function TaskDetailPage() {
         )}
 
         {/* Run history rail — desktop only; mobile uses the strip above. */}
-        <aside className="promptly-scroll hidden w-56 shrink-0 overflow-y-auto rounded-card border border-[var(--border)] bg-[var(--surface)] p-2 md:block">
-          <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            Runs {runsPolling && "· live"}
+        <aside className="promptly-scroll hidden w-56 shrink-0 ui-card overflow-y-auto !p-2 md:block">
+          <div className="px-2 py-1 text-xs font-semibold text-[var(--text-muted)]">
+            Runs {runsPolling && "(live)"}
           </div>
           {(runs ?? []).length === 0 ? (
             <p className="px-2 py-3 text-xs text-[var(--text-muted)]">
-              No runs yet. Hit “Run now” to test it.
+              It hasn't run yet. Run now to try it.
             </p>
           ) : (
             <ul className="mt-1 space-y-0.5">
@@ -389,7 +329,7 @@ export function TaskDetailPage() {
                     className={cn(
                       "flex w-full flex-col items-start gap-1 rounded-md px-2 py-2 text-left text-sm transition",
                       r.id === selectedRunId
-                        ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
+                        ? "bg-[var(--active)]"
                         : "hover:bg-[var(--hover)]"
                     )}
                   >
@@ -405,7 +345,7 @@ export function TaskDetailPage() {
                       <RunStatusChip status={r.status} />
                       <span>{fmtDate(r.created_at)}</span>
                       {r.trigger === "manual" && (
-                        <span className="text-[10px]">manual</span>
+                        <span className="text-xs">manual</span>
                       )}
                     </span>
                   </button>
@@ -416,10 +356,10 @@ export function TaskDetailPage() {
         </aside>
 
         {/* Report viewer */}
-        <section className="promptly-scroll min-w-0 flex-1 overflow-y-auto rounded-card border border-[var(--border)] bg-[var(--surface)] p-6">
+        <section className="promptly-scroll min-w-0 flex-1 overflow-y-auto ui-card p-4 md:p-6">
           {!selectedRunId ? (
             <div className="flex h-full items-center justify-center text-sm text-[var(--text-muted)]">
-              Select a run to read its report.
+              Choose a run to read what it wrote.
             </div>
           ) : run ? (
             <>
@@ -436,39 +376,20 @@ export function TaskDetailPage() {
                 </div>
                 {(run.status === "success" || run.status === "warning") && run.output_markdown && (
                   <div className="ml-auto flex items-center gap-1">
-                    <button
-                      onClick={() => void onCopy()}
-                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs hover:bg-[var(--hover)]"
+                    <Button size="sm" loading={actionBusy === "chat"} onClick={() => void onFollowUp()}>
+                      Talk about it
+                    </Button>
+                    <IconButton label={copied ? "Copied" : "Copy"} icon={copied ? Check : Copy} onClick={() => void onCopy()} />
+                    <MenuButton
+                      label="Download"
+                      items={[
+                        { label: "As a PDF", disabled: actionBusy === "pdf", onSelect: () => void onDownloadPdf() },
+                        { label: "As text (Markdown)", onSelect: onDownloadMd },
+                      ]}
                     >
-                      {copied ? (
-                        <Check className="h-3.5 w-3.5 text-[var(--success)]" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                      {copied ? "Copied" : "Copy"}
-                    </button>
-                    <button
-                      onClick={onDownloadMd}
-                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs hover:bg-[var(--hover)]"
-                    >
-                      <FileDown className="h-3.5 w-3.5" /> .md
-                    </button>
-                    <button
-                      onClick={() => void onDownloadPdf()}
-                      disabled={actionBusy === "pdf"}
-                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs hover:bg-[var(--hover)] disabled:opacity-50"
-                    >
-                      <FileDown className="h-3.5 w-3.5" />
-                      {actionBusy === "pdf" ? "Rendering…" : "PDF"}
-                    </button>
-                    <button
-                      onClick={() => void onFollowUp()}
-                      disabled={actionBusy === "chat"}
-                      className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-strong)] px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
-                    >
-                      <MessageSquarePlus className="h-3.5 w-3.5" />
-                      {actionBusy === "chat" ? "Opening…" : "Follow up in chat"}
-                    </button>
+                      <FileDown className="h-5 w-5" aria-hidden />
+                      <span className="sr-only">Download</span>
+                    </MenuButton>
                   </div>
                 )}
               </div>

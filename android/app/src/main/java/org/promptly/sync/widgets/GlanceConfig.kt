@@ -24,11 +24,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import org.promptly.sync.brandText
+import org.promptly.sync.BrandOutlinedButton as OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import org.promptly.sync.BrandTextButton as TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -353,7 +354,7 @@ class WidgetsActivity : ComponentActivity() {
                                 "Your home screen doesn't let apps add widgets. Long-press an empty spot on it, choose Widgets, then find Promptly.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        said?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp)) }
+                        said?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = brandText(), modifier = Modifier.padding(top = 6.dp)) }
                         Spacer(Modifier.height(8.dp))
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                             for (e in entries) {

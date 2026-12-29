@@ -8,7 +8,7 @@ import { toast } from "@/store/toastStore";
  */
 let reloading = false;
 
-export function reloadForRestore(message = "This file was restored to an earlier version — reloading…"): void {
+export function reloadForRestore(message = "This file was restored to an earlier version. Reloading…"): void {
   if (reloading) return;
   reloading = true;
   toast.info(message);

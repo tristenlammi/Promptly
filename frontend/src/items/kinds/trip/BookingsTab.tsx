@@ -1,9 +1,10 @@
+import { useMain } from "@/items/main";
 import { CalendarClock, ExternalLink, FileText, Phone, Plane, Plus, Sparkles, Stamp } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { TWO_COL, useTripWidth } from "./layout";
 import type { ItemViewProps } from "@/items/types";
-import { Card, Chip, EmptyState, Fab, ItemButton, Page, ScrollRow, Section, Segmented, Sheet, safeHref } from "@/items/ui";
+import { Card, Chip, EmptyState, ItemButton, Page, ScrollRow, Section, Segmented, Sheet, safeHref } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
 import { BookingSheet, blankBooking } from "./BookingSheet";
@@ -47,14 +48,14 @@ function FlightFace({ b }: { b: Booking }) {
           <Plane className="h-4 w-4 text-[var(--item-accent)]" />
           <span className="h-px w-6 bg-[var(--border)] sm:w-10" />
         </span>
-        {b.cabin && <span className="text-[11px]">{b.cabin}</span>}
+        {b.cabin && <span className="text-xs">{b.cabin}</span>}
       </div>
       <div className="min-w-0 text-right">
         <p className="text-2xl font-semibold tracking-tight tabular-nums text-[var(--text)]">{b.to_code || "—"}</p>
         <p className="text-sm font-semibold tabular-nums text-[var(--text)]">
           {fmtHM(timeOf(b.end))} <span className="text-xs font-medium text-[var(--text-muted)]">{zoneAbbr(b.end, b.end_tz)}</span>
-          {plus > 0 && <sup className="ml-0.5 text-[10px] font-bold text-[var(--item-accent)]">+{plus}</sup>}
-          {plus < 0 && <sup className="ml-0.5 text-[10px] font-bold text-[var(--item-accent)]">{plus}</sup>}
+          {plus > 0 && <sup className="ml-0.5 text-xs font-bold text-[var(--text)]">+{plus}</sup>}
+          {plus < 0 && <sup className="ml-0.5 text-xs font-bold text-[var(--text)]">{plus}</sup>}
         </p>
         <p className="truncate text-xs text-[var(--text-muted)]">{b.to_place || zoneCity(b.end_tz)}</p>
       </div>
@@ -82,9 +83,9 @@ function BookingCard({ trip, b, selected, onClick }: { trip: Trip; b: Booking; s
           <p className={cn("truncate text-sm font-semibold text-[var(--text)]", cancelled && "line-through")}>{bookingLabel(b)}</p>
           <p className="truncate text-xs text-[var(--text-muted)]">
             {BOOKING_LABEL[b.type]}
-            {b.status !== "confirmed" ? ` · ${b.status === "pending" ? "Pending" : "Cancelled"}` : ""}
-            {b.type === "stay" && nights > 0 ? ` · ${nights} night${nights === 1 ? "" : "s"}` : ""}
-            {!b.paid ? " · Not paid yet" : ""}
+            {b.status !== "confirmed" ? `, ${b.status === "pending" ? "Pending" : "Cancelled"}` : ""}
+            {b.type === "stay" && nights > 0 ? `, ${nights} night${nights === 1 ? "" : "s"}` : ""}
+            {!b.paid ? ", Not paid yet" : ""}
           </p>
         </div>
         {b.cost_minor ? <span className="text-sm font-medium tabular-nums text-[var(--text)]">{money(b.cost_minor, b.currency || trip.settings.home_currency, { compact: true })}</span> : null}
@@ -140,14 +141,14 @@ function BookingDetail({ trip, b, canEdit, onEdit, ask }: { trip: Trip; b: Booki
         <Meta label="Cabin">{b.cabin}</Meta>
         <Meta label="Travellers">{who}</Meta>
         <Meta label="Cost">
-          {b.cost_minor ? `${money(b.cost_minor, b.currency || home)}${inHome !== null ? ` (≈ ${money(inHome, home)})` : ""}${b.paid ? "" : " · due"}` : ""}
+          {b.cost_minor ? `${money(b.cost_minor, b.currency || home)}${inHome !== null ? ` (≈ ${money(inHome, home)})` : ""}${b.paid ? "" : ", due"}` : ""}
         </Meta>
       </Card>
       {b.address && (
         <Card className="flex items-center justify-between gap-3">
           <p className="min-w-0 text-sm text-[var(--text)]">{b.address}</p>
           {maps && (
-            <a href={maps} target="_blank" rel="noreferrer" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[var(--item-accent)] hover:bg-[var(--hover)]">
+            <a href={maps} target="_blank" rel="noreferrer" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)]">
               <ExternalLink className="h-4 w-4" /> Map
             </a>
           )}
@@ -156,12 +157,12 @@ function BookingDetail({ trip, b, canEdit, onEdit, ask }: { trip: Trip; b: Booki
       {(b.phone || link) && (
         <div className="flex flex-wrap gap-2">
           {b.phone && (
-            <a href={`tel:${b.phone.replace(/[^\d+]/g, "")}`} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-sm text-[var(--text)] hover:bg-[var(--hover)]">
+            <a href={`tel:${b.phone.replace(/[^\d+]/g, "")}`} className="ui-btn" data-variant="secondary">
               <Phone className="h-4 w-4" /> {b.phone}
             </a>
           )}
           {link && (
-            <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 text-sm text-[var(--text)] hover:bg-[var(--hover)]">
+            <a href={link} target="_blank" rel="noopener noreferrer" className="ui-btn" data-variant="secondary">
               <ExternalLink className="h-4 w-4" /> Manage booking
             </a>
           )}
@@ -255,6 +256,7 @@ export function BookingsTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
   const sel = t.bookings.find((b) => b.id === selected) ?? (narrow ? null : upcoming);
   const detailBooking = t.bookings.find((b) => b.id === detail) ?? null;
 
+  useMain(item.canEdit && mode === "bookings" && { label: "Add booking", icon: Plus, run: () => setEditing(blankBooking()) });
   const header = (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
@@ -262,7 +264,7 @@ export function BookingsTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
           value={mode}
           onChange={setMode}
           options={[
-            { value: "bookings", label: `Bookings${t.bookings.length ? ` · ${t.bookings.length}` : ""}` },
+            { value: "bookings", label: `Bookings${t.bookings.length ? ` ${t.bookings.length}` : ""}` },
             { value: "documents", label: <span className="inline-flex items-center gap-1.5">Documents{docIssues ? <span className="h-2 w-2 rounded-full bg-[var(--warning)]" /> : null}</span> },
           ]}
         />
@@ -270,9 +272,6 @@ export function BookingsTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
           <div className="flex gap-2">
             <ItemButton variant="ghost" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Find my booking confirmations (PDFs, emails saved as documents) in my files and add every flight, stay and ticket to this trip, with the files attached.")}>
               Import from my files
-            </ItemButton>
-            <ItemButton variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setEditing(blankBooking())}>
-              Add booking
             </ItemButton>
           </div>
         )}
@@ -294,11 +293,11 @@ export function BookingsTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
       <EmptyState
         icon={CalendarClock}
         title="No bookings yet"
-        text="Add flights, stays, trains, car hire and tickets — with their real local times — or let Ask read your confirmation PDFs."
+        text="Add flights, stays, trains, car hire and tickets, with their real local times, or let Ask read your confirmation PDFs."
         action={
           item.canEdit && (
             <div className="flex flex-wrap justify-center gap-2">
-              <ItemButton variant="primary" icon={<FileText className="h-4 w-4" />} onClick={() => ask("Find my booking confirmations in my files and add every flight, stay and ticket to this trip, with the files attached.")}>
+              <ItemButton variant="secondary" icon={<FileText className="h-4 w-4" />} onClick={() => ask("Find my booking confirmations in my files and add every flight, stay and ticket to this trip, with the files attached.")}>
                 Import from my files
               </ItemButton>
               <ItemButton onClick={() => setEditing(blankBooking())}>Add one</ItemButton>
@@ -356,7 +355,6 @@ export function BookingsTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
           </aside>
         </div>
       )}
-      {isPhone && item.canEdit && mode === "bookings" && <Fab label="Booking" icon={Plus} onClick={() => setEditing(blankBooking())} />}
 
       <Sheet open={!!detailBooking} onClose={() => setDetail(null)} title={detailBooking ? BOOKING_LABEL[detailBooking.type] : ""}>
         {detailBooking && (

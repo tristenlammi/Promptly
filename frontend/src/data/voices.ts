@@ -32,7 +32,7 @@ export const DEFAULT_VOICE_ID = "af_heart";
 
 export const VOICE_GROUPS: VoiceGroup[] = [
   {
-    label: "American · Female",
+    label: "American, Female",
     voices: [
       { id: "af_heart", name: "Heart", calm: true },
       { id: "af_nicole", name: "Nicole", calm: true },
@@ -48,7 +48,7 @@ export const VOICE_GROUPS: VoiceGroup[] = [
     ],
   },
   {
-    label: "American · Male",
+    label: "American, Male",
     voices: [
       { id: "am_michael", name: "Michael", calm: true },
       { id: "am_onyx", name: "Onyx", calm: true },
@@ -62,7 +62,7 @@ export const VOICE_GROUPS: VoiceGroup[] = [
     ],
   },
   {
-    label: "British · Female",
+    label: "British, Female",
     voices: [
       { id: "bf_emma", name: "Emma", calm: true },
       { id: "bf_lily", name: "Lily", calm: true },
@@ -71,7 +71,7 @@ export const VOICE_GROUPS: VoiceGroup[] = [
     ],
   },
   {
-    label: "British · Male",
+    label: "British, Male",
     voices: [
       { id: "bm_george", name: "George", calm: true },
       { id: "bm_lewis", name: "Lewis", calm: true },

@@ -99,7 +99,7 @@ export function ContextWarningBanner({ conversationId, onCompact }: Props) {
         onClick={onCompact}
         disabled={!conversationId}
         className={cn(
-          "inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition",
+          "inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition",
           critical
             ? "border-red-500/60 bg-red-500/20 hover:bg-red-500/30"
             : "border-amber-500/60 bg-amber-500/20 hover:bg-amber-500/30",

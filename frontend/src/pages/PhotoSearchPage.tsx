@@ -62,10 +62,10 @@ export function PhotoSearchPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-2.5">
+      <div className="flex items-center gap-2 px-4 pb-2">
         <form
           role="search"
-          className="flex flex-1 items-center gap-2 rounded-full border border-[var(--border)] px-3 py-1 focus-within:border-[var(--highlight)]"
+          className="ui-field ui-fieldbox flex-1"
           onSubmit={(e) => {
             e.preventDefault();
             if (draft.trim()) setParams({ q: draft.trim() });
@@ -76,8 +76,7 @@ export function PhotoSearchPage() {
             aria-label="Search your photos"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Search your photos — “dog on the beach”, “birthday cake”"
-            className="min-w-0 flex-1 border-0 bg-transparent text-sm shadow-none outline-none ring-0 focus:shadow-none focus:outline-none focus:ring-0"
+            placeholder="Dog on the beach, birthday cake…"
             autoFocus
           />
         </form>
@@ -86,7 +85,7 @@ export function PhotoSearchPage() {
             <span className="hidden sm:inline">Save as smart album</span>
           </Button>
         )}
-      </header>
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         <div ref={setBox}>
           {!q ? (
@@ -179,12 +178,12 @@ function Understood({ data }: { data?: PhotoSearchResult }) {
       {chips.length > 0 && (
         <p className="flex flex-wrap items-center gap-1.5" aria-label="Understood as">
           {chips.map((c) => (
-            <span key={c} className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[var(--accent-text)]">{c}</span>
+            <span key={c} className="rounded-full bg-[var(--active)] px-2 py-0.5 text-[var(--text)]">{c}</span>
           ))}
         </p>
       )}
       {data.relaxed.length > 0 && (
-        <p role="status" className="text-[var(--text)]">Nothing matched exactly, so the search was widened: {data.relaxed.join(" · ")}.</p>
+        <p role="status" className="text-[var(--text)]">Nothing matched exactly, so the search was widened: {data.relaxed.join(", ")}.</p>
       )}
       {data.unresolved.map((u) => (
         <p key={u} className="text-amber-600 dark:text-amber-400">Couldn't find {u}.</p>

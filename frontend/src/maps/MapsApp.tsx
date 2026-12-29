@@ -1,3 +1,4 @@
+import { Button } from "@/components/shared/Button";
 import { cn } from "@/utils/cn";
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -93,12 +94,17 @@ export function MapsApp({ embedded = false }: { embedded?: boolean }) {
   useDockAside(!!config?.basemap);
   // 3D buildings: shown at once, saved for this person (their phone reads the same choice).
   const setBuildings3d = useCallback(
-    (on: boolean) => {
+    async (on: boolean) => {
+      // Settings still on their way say how it was: they'd turn the switch back.
+      await qc.cancelQueries({ queryKey: ["maps-config"] });
       qc.setQueryData<MapsConfig>(["maps-config"], (c) => (c ? { ...c, buildings_3d: on } : c));
-      mapsApi.setLook({ buildings_3d: on }).catch(() => {
+      try {
+        await mapsApi.setLook({ buildings_3d: on });
+      } catch {
         qc.setQueryData<MapsConfig>(["maps-config"], (c) => (c ? { ...c, buildings_3d: !on } : c));
         toast.error("Couldn't save that. Check your connection and try again.");
-      });
+      }
+      void qc.invalidateQueries({ queryKey: ["maps-config"] });
     },
     [qc],
   );
@@ -525,7 +531,7 @@ export function MapsApp({ embedded = false }: { embedded?: boolean }) {
     }
     window.location.href = link;
     window.setTimeout(() => {
-      if (document.visibilityState === "visible") toast.info("Didn't open? The driving map needs the latest Promptly app, from Apps → Install apps.");
+      if (document.visibilityState === "visible") toast.info("Didn't open? The driving map needs the latest Promptly app, from Apps, Install apps.");
     }, 2500);
   };
 
@@ -556,7 +562,7 @@ export function MapsApp({ embedded = false }: { embedded?: boolean }) {
       window.location.href = `promptlymaps://navigate?${params.toString()}`;
       // Still here shortly after: nothing took the link.
       window.setTimeout(() => {
-        if (document.visibilityState === "visible") toast.info("Didn't open? Turn-by-turn needs the latest Promptly app, from Apps → Install apps.");
+        if (document.visibilityState === "visible") toast.info("Didn't open? Turn-by-turn needs the latest Promptly app, from Apps, Install apps.");
       }, 2500);
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't start navigation."));
@@ -780,7 +786,7 @@ export function MapsApp({ embedded = false }: { embedded?: boolean }) {
         <BoardButton className="absolute left-3 top-3 z-10" />
         <div className="flex h-full items-center justify-center p-6 text-center">
           <div className="max-w-sm">
-            <Navigation className="mx-auto mb-3 h-8 w-8 text-[var(--accent-text)]" />
+            <Navigation className="mx-auto mb-3 h-8 w-8 text-[var(--text-muted)]" />
             {config.unchosen ? (
               <MapNotChosen isAdmin={isAdmin} />
             ) : config.building ? (
@@ -929,7 +935,7 @@ export function MapsApp({ embedded = false }: { embedded?: boolean }) {
               kind: "contact",
               name: p.name,
               // Always how old it is: a pin from an hour ago isn't where they are.
-              address: [seenWords(p.live.age_s ?? null, p.live.at), p.live.state !== "stale" && p.live.destination ? `going to ${p.live.destination}` : null].filter(Boolean).join(" · "),
+              address: [seenWords(p.live.age_s ?? null, p.live.at), p.live.state !== "stale" && p.live.destination ? `going to ${p.live.destination}` : null].filter(Boolean).join(", "),
               lat: p.live.lat,
               lon: p.live.lon,
             })
@@ -1177,7 +1183,7 @@ export function MapsApp({ embedded = false }: { embedded?: boolean }) {
                     setPickingVia(false);
                     setPickingStop(false);
                   }}
-                  className="inline-flex min-h-10 shrink-0 items-center px-2 text-[var(--accent-text)] underline"
+                  className="inline-flex min-h-10 shrink-0 items-center px-2 font-medium underline decoration-[var(--border-strong)] underline-offset-2"
                 >
                   Cancel
                 </button>
@@ -1236,7 +1242,7 @@ export function MapsApp({ embedded = false }: { embedded?: boolean }) {
                   <SwitchRow checked={chargersOn} onChange={setChargersOn}>
                     <span className="flex items-center gap-2 text-sm text-[var(--text)]"><BatteryCharging className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />Charging stations</span>
                   </SwitchRow>
-                  <SwitchRow checked={!!config?.buildings_3d} onChange={setBuildings3d}>
+                  <SwitchRow checked={!!config?.buildings_3d} onChange={(on) => void setBuildings3d(on)}>
                     <span className="flex items-center gap-2 text-sm text-[var(--text)]"><Building2 className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />3D buildings</span>
                     <span className="block pl-6 text-xs text-[var(--text-muted)]">When you zoom in close. On your phone too.</span>
                   </SwitchRow>
@@ -1293,7 +1299,7 @@ function MapButton({ label, active, expanded, onClick, children }: { label: stri
       title={label}
       aria-pressed={expanded === undefined ? active : undefined}
       aria-expanded={expanded}
-      className={`flex h-11 w-11 items-center justify-center rounded-full border shadow-lg transition ${active ? "border-transparent bg-[var(--accent-strong)] text-white" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--hover)]"}`}
+      className={cn("flex h-11 w-11 items-center justify-center rounded-full bg-[var(--over)] text-[var(--text)] shadow-[var(--shadow-over)] transition-colors hover:bg-[var(--card)]", active && "ring-2 ring-inset ring-[var(--highlight)]")}
     >
       {children}
     </button>
@@ -1302,7 +1308,7 @@ function MapButton({ label, active, expanded, onClick, children }: { label: stri
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={on} className={`inline-flex min-h-10 items-center rounded-full border px-3 text-xs shadow md:min-h-0 md:px-2.5 md:py-1 ${on ? "border-transparent bg-[var(--accent-strong)] font-medium text-white" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--hover)]"}`}>
+    <button type="button" onClick={onClick} aria-pressed={on} data-on={on || undefined} className="ui-chip ui-reach">
       {children}
     </button>
   );
@@ -1467,7 +1473,7 @@ function HomePanel(p: {
       )}
       {p.config?.built_at && (
         <p className="px-4 pt-3 text-xs text-[var(--text-muted)]">
-          Map data from {new Date(p.config.osm_data || p.config.built_at).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}. {p.config.attribution}
+          {mapDate(p.config.osm_data || p.config.built_at)}{p.config.attribution}
         </p>
       )}
     </div>
@@ -1477,7 +1483,7 @@ function HomePanel(p: {
 function Shortcut({ icon: Icon, label, detail, onClick }: { icon: typeof Car; label: string; detail: string; onClick?: () => void }) {
   return (
     <button type="button" onClick={onClick} disabled={!onClick} className="rounded-xl border border-[var(--border)] p-3 text-left transition enabled:hover:bg-[var(--hover)]">
-      <span className="flex items-center gap-2 text-sm font-medium text-[var(--text)]"><Icon className="h-4 w-4 text-[var(--accent-text)]" />{label}</span>
+      <span className="flex items-center gap-2 text-sm font-medium text-[var(--text)]"><Icon className="h-4 w-4 text-[var(--text-muted)]" />{label}</span>
       <span className="mt-0.5 block truncate text-xs text-[var(--text-muted)]">{detail}</span>
     </button>
   );
@@ -1495,11 +1501,17 @@ function PanelHeader({ title, detail, onClose }: { title: string; detail?: strin
   );
 }
 
+/** "Map data from 3 Dec 2026. ", or nothing when the map doesn't say. */
+function mapDate(when: string): string {
+  const d = new Date(when);
+  return Number.isNaN(d.getTime()) ? "" : `Map data from ${d.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}. `;
+}
+
 function PrimaryButton({ icon: Icon, children, onClick, className }: { icon: typeof Car; children: React.ReactNode; onClick: () => void; className?: string }) {
   return (
-    <button type="button" onClick={onClick} className={cn("inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90", className)}>
-      <Icon className="h-4 w-4 shrink-0" />{children}
-    </button>
+    <Button variant="primary" onClick={onClick} leftIcon={<Icon className="h-4 w-4 shrink-0" />} className={cn("flex-1", className)}>
+      {children}
+    </Button>
   );
 }
 
@@ -1544,12 +1556,12 @@ function PlacePanel({ place, isHome, isWork, already, you, onRemove, onEdited, o
       <div className="flex gap-2 px-4 pt-3">
         <PrimaryButton icon={Navigation} onClick={onDirections}>Directions</PrimaryButton>
         {!addTo && (
-          <button type="button" onClick={onDirectionsFrom} title="Directions from here" className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-[var(--border)] px-3 text-sm text-[var(--text)] hover:bg-[var(--hover)]">
+          <button type="button" onClick={onDirectionsFrom} title="Directions from here" className="ui-btn" data-variant="secondary">
             <MapPin className="h-4 w-4" />From here
           </button>
         )}
         {addTo && (
-          <button type="button" onClick={addTo} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--border)] px-3 text-sm text-[var(--text)] hover:bg-[var(--hover)]">
+          <button type="button" onClick={addTo} className="ui-btn" data-variant="secondary">
             <Plus className="h-4 w-4" />Add stop
           </button>
         )}
@@ -1579,7 +1591,7 @@ function PlacePanel({ place, isHome, isWork, already, you, onRemove, onEdited, o
           type="button"
           onClick={() => setMore((v) => !v)}
           aria-expanded={more}
-          className={`ml-auto inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs hover:bg-[var(--hover)] md:h-8 ${more ? "border-[var(--highlight)] text-[var(--accent-text)]" : "border-[var(--border)] text-[var(--text)]"}`}
+          className={`ml-auto inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs hover:bg-[var(--hover)] md:h-8 ${more ? "border-[var(--highlight)] text-[var(--text)]" : "border-[var(--border)] text-[var(--text)]"}`}
         >
           <MoreHorizontal className="h-3.5 w-3.5" />More
         </button>
@@ -1640,7 +1652,7 @@ function MoreDetails({ place }: { place: SearchResult }) {
   if (!more) {
     return (
       <div className="px-4 pt-3">
-        <button type="button" onClick={() => void ask()} disabled={state === "loading"} className="text-xs text-[var(--accent-text)] hover:underline disabled:opacity-60">
+        <button type="button" onClick={() => void ask()} disabled={state === "loading"} className="text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2 disabled:opacity-60">
           {state === "loading" ? "Looking it up…" : state === "failed" ? "Couldn't get details. Try again" : "More details"}
         </button>
         <span className="block text-xs text-[var(--text-muted)]">Hours, phone and website. Asks TomTom about this place.</span>
@@ -1659,13 +1671,13 @@ function MoreDetails({ place }: { place: SearchResult }) {
       {more.phone && (
         <div className="flex justify-between gap-3">
           <dt className="text-[var(--text-muted)]">Phone</dt>
-          <dd><a href={`tel:${more.phone.replace(/[^\d+]/g, "")}`} className="text-[var(--accent-text)] hover:underline">{more.phone}</a></dd>
+          <dd><a href={`tel:${more.phone.replace(/[^\d+]/g, "")}`} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">{more.phone}</a></dd>
         </div>
       )}
       {more.url && (
         <div className="flex justify-between gap-3">
           <dt className="text-[var(--text-muted)]">Website</dt>
-          <dd className="min-w-0 truncate"><a href={more.url} target="_blank" rel="noreferrer noopener" className="text-[var(--accent-text)] hover:underline">{more.url.replace(/^https?:\/\//, "")}</a></dd>
+          <dd className="min-w-0 truncate"><a href={more.url} target="_blank" rel="noreferrer noopener" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">{more.url.replace(/^https?:\/\//, "")}</a></dd>
         </div>
       )}
     </dl>
@@ -1754,7 +1766,7 @@ function SavePicker({ place, already, withList, onDone, onRemove, onEdited, onSa
         </div>
       </fieldset>
       <div className="flex items-center gap-2">
-        <button type="submit" className="h-10 rounded-lg bg-[var(--accent-strong)] md:h-9 px-4 text-sm font-medium text-white hover:opacity-90">{already ? "Save changes" : "Save"}</button>
+        <button type="submit" className="ui-btn" data-variant="primary">{already ? "Save changes" : "Save"}</button>
         <button type="button" onClick={onDone} className="h-10 rounded-lg px-3 md:h-9 text-sm text-[var(--text)] hover:bg-[var(--hover)]">Cancel</button>
         {already && <button type="button" onClick={remove} className="ml-auto h-10 rounded-lg md:h-9 px-3 text-sm text-[var(--danger,#c0392b)] hover:bg-[var(--hover)]">Remove</button>}
       </div>
@@ -1766,7 +1778,7 @@ function SavePicker({ place, already, withList, onDone, onRemove, onEdited, onSa
  *  saved place can still be opened to rename or remove (the small "Edit"). */
 function SavedMark({ icon: Icon, children, onEdit, label }: { icon: typeof Car; children: React.ReactNode; onEdit?: () => void; label?: string }) {
   return (
-    <span className="inline-flex h-10 min-w-0 items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] pl-3 pr-1 text-xs font-medium text-[var(--accent-text)] md:h-8">
+    <span className="inline-flex h-10 min-w-0 items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] pl-3 pr-1 text-xs font-medium text-[var(--text)] md:h-8">
       <Icon className="h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 truncate pr-2">{children}</span>
       {onEdit && (
@@ -1792,7 +1804,7 @@ function SaveButton({ icon: Icon, on, children, onClick }: { icon: typeof Car; o
       type="button"
       onClick={onClick}
       aria-pressed={on === undefined ? undefined : on}
-      className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-xs hover:bg-[var(--hover)] md:h-8 ${on ? "border-[var(--highlight)] font-medium text-[var(--accent-text)]" : "border-[var(--border)] text-[var(--text)]"}`}
+      className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-xs hover:bg-[var(--hover)] md:h-8 ${on ? "border-[var(--highlight)] font-medium text-[var(--text)]" : "border-[var(--border)] text-[var(--text)]"}`}
     >
       <Icon className="h-3.5 w-3.5" />{children}
     </button>
@@ -1806,7 +1818,7 @@ function ChargerPanel({ charger, onClose, onDirections, addTo }: { charger: Char
       <div className="flex gap-2 px-4 pt-3">
         <PrimaryButton icon={Navigation} onClick={onDirections}>Directions</PrimaryButton>
         {addTo && (
-          <button type="button" onClick={addTo} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--border)] px-3 text-sm text-[var(--text)] hover:bg-[var(--hover)]">
+          <button type="button" onClick={addTo} className="ui-btn" data-variant="secondary">
             <Plus className="h-4 w-4" />Add stop
           </button>
         )}
@@ -1834,7 +1846,7 @@ function SortableStop({ stop, index, total, onRemove }: { stop: StopRow; index: 
       <button type="button" aria-label={`Move ${stop.name}`} className="-ml-2 flex h-10 w-8 shrink-0 cursor-grab touch-none items-center justify-center text-[var(--text-muted)] md:h-8" {...attributes} {...listeners}>
         <GripVertical className="h-4 w-4" />
       </button>
-      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-xs font-semibold text-white">{String.fromCharCode(65 + index)}</span>
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-semibold text-[var(--on-accent)]">{String.fromCharCode(65 + index)}</span>
       <span className="min-w-0 flex-1 truncate text-sm text-[var(--text)]">{stop.name}</span>
       {total > 2 && onRemove && <SmallIcon label={`Remove ${stop.name}`} onClick={onRemove}><X className="h-4 w-4" /></SmallIcon>}
     </li>
@@ -2035,7 +2047,7 @@ function RoutePanel(p: {
           </div>
         </div>
         <button type="button" onClick={() => p.onPickStop(true)} className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)]">
-          <MapPin className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+          <MapPin className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
           <span className="min-w-0 flex-1">Choose on the map</span>
         </button>
         {p.query.trim().length > 1 ? (
@@ -2068,7 +2080,7 @@ function RoutePanel(p: {
 
       <div className="px-4 pt-2">
         {p.pickingStop && (
-          <div role="status" className="mb-1 flex items-center gap-2 rounded-lg bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-3 py-2 text-sm text-[var(--accent-text)]">
+          <div role="status" className="mb-1 flex items-center gap-2 rounded-lg bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-3 py-2 text-sm text-[var(--text)]">
             <MapPin className="h-4 w-4 shrink-0" />
             <span className="min-w-0 flex-1">{p.stops.length === 1 ? (p.addingEnd ? "Tap the map where you're going." : "Tap the map where you're starting from.") : "Tap the map to add a stop."}</span>
             <button type="button" onClick={() => p.onPickStop(false)} className="inline-flex min-h-10 items-center px-1 text-xs underline md:min-h-0">Cancel</button>
@@ -2078,9 +2090,9 @@ function RoutePanel(p: {
           <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 text-sm text-[var(--text-muted)]">
             <span className="min-w-0 flex-1 basis-40">{p.locationProblem ?? "Finding your location…"}</span>
             {p.locationProblem && (
-              <button type="button" onClick={p.onRetryLocation} className="inline-flex min-h-10 items-center text-xs font-medium text-[var(--accent-text)] md:min-h-0">Try again</button>
+              <button type="button" onClick={p.onRetryLocation} className="inline-flex min-h-10 items-center text-xs font-medium text-[var(--text)] md:min-h-0">Try again</button>
             )}
-            <button type="button" onClick={p.onChooseStart} className="inline-flex min-h-10 items-center text-xs font-medium text-[var(--accent-text)] md:min-h-0">Start somewhere else</button>
+            <button type="button" onClick={p.onChooseStart} className="inline-flex min-h-10 items-center text-xs font-medium text-[var(--text)] md:min-h-0">Start somewhere else</button>
           </div>
         )}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={drop}>
@@ -2122,7 +2134,7 @@ function RoutePanel(p: {
           {p.stops.length === 2 && (
             <div className="flex flex-wrap items-center gap-2">
               {p.pickingVia ? (
-                <div className="flex items-center gap-2 text-xs text-[var(--accent-text)]">
+                <div className="flex items-center gap-2 text-xs text-[var(--text)]">
                   <span>Tap the road you want to go along.</span>
                   <button type="button" onClick={() => p.onPickVia(false)} className="inline-flex min-h-10 items-center px-1 underline md:min-h-0">Cancel</button>
                 </div>
@@ -2149,16 +2161,16 @@ function RoutePanel(p: {
               <button type="button" onClick={() => p.setSelected(i)} aria-pressed={i === p.selected} className={`flex min-h-11 w-full items-center justify-between gap-3 px-4 py-1.5 text-left ${i === p.selected ? "bg-[var(--hover)]" : "hover:bg-[var(--hover)]"}`}>
                 <span className="min-w-0">
                   <span className="text-[15px] font-semibold text-[var(--text)]">{formatDuration(routeSeconds(r))}</span>
-                  <span className="ml-2 text-sm text-[var(--text-muted)]">{formatKm(r.km)} · Arrive {arriving(r)}</span>
-                  {i === fastest && <span className="ml-2 inline-block rounded-full border border-[var(--highlight)] px-1.5 align-middle text-xs font-medium text-[var(--accent-text)]">Fastest</span>}
+                  <span className="ml-2 text-sm text-[var(--text-muted)]">{formatKm(r.km)}, Arrive {arriving(r)}</span>
+                  {i === fastest && <span className="ml-2 inline-block rounded-full border border-[var(--highlight)] px-1.5 align-middle text-xs font-medium text-[var(--text)]">Fastest</span>}
                   {r.avoids?.length ? <span className="block text-xs font-medium text-[#2F9E6E]">Goes around a closed road: {r.avoids.join(", ")}</span> : null}
                   {r.incidents?.some((i) => i.closed) && <span className="block text-xs font-medium text-[#C62828]">Road closed on this way</span>}
-                  {r.preferred && <span className="block text-xs font-medium text-[var(--accent-text)]">Your usual way{(r.slower_seconds ?? 0) >= 60 ? `, ${formatDuration(r.slower_seconds ?? 0)} slower today` : ""}</span>}
+                  {r.preferred && <span className="block text-xs font-medium text-[var(--text)]">Your usual way{(r.slower_seconds ?? 0) >= 60 ? `, ${formatDuration(r.slower_seconds ?? 0)} slower today` : ""}</span>}
                   <span className="block truncate text-xs text-[var(--text-muted)]">
-                    {[r.via_name && `via ${r.via_name}`, r.toll && "Tolls", r.ferry && "Ferry"].filter(Boolean).join(" · ")}
+                    {[r.via_name && `via ${r.via_name}`, r.toll && "Tolls", r.ferry && "Ferry"].filter(Boolean).join(", ")}
                     {trafficLine(r) && (
                       <span className={(r.traffic?.adds_seconds ?? 0) >= 60 ? "text-[#D9730D] dark:text-[#F2B01E]" : undefined}>
-                        {r.via_name || r.toll || r.ferry ? " · " : ""}{trafficLine(r)}
+                        {r.via_name || r.toll || r.ferry ? ", " : ""}{trafficLine(r)}
                       </span>
                     )}
                   </span>

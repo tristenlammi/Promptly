@@ -196,7 +196,7 @@ export function FileAnswer({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{meta?.name ?? "Your file"}</span>
                   <span className="block text-xs" style={{ color: "var(--pf-muted)" }}>
-                    {meta?.size !== undefined ? `${sizeWords(meta.size)} · ` : ""}
+                    {meta?.size !== undefined ? `${sizeWords(meta.size)}, ` : ""}
                     {meta?.staged ? "Ready to send" : "Sent with your answer"}
                   </span>
                 </span>

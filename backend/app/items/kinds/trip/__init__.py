@@ -34,7 +34,8 @@ def _migrate(data: dict, _from: int) -> dict:
 
 SPEC = ItemSpec(
     kind="trip",
-    name="Trip Planner",
+    name="Trips",
+    was=("Trip Planner",),
     tagline="Every trip in one place: bookings, days, packing and money.",
     description="Keep flights, stays and tickets together, plan each day, pack from a list, and split what it cost. Share a trip with whoever comes along. Once opened, it works offline. Not yet: live flight status and a map.",
     category="Travel",

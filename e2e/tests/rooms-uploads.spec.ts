@@ -92,7 +92,7 @@ test("it shows in Files → Rooms uploads and counts in her storage, not his", a
   await setUp(alice);
   test.skip(!policy!.tus_endpoint, "big uploads (tusd) aren't running on this stack");
   await alice.goto("/files/rooms-uploads");
-  await expect(alice.getByRole("heading", { name: "Rooms uploads" }).first()).toBeVisible();
+  await expect(alice.getByRole("heading", { name: "Sent in Rooms" }).first()).toBeVisible();
   const row = alice.getByRole("listitem").filter({ hasText: bigName });
   await expect(row).toBeVisible();
   await expect(row).toContainText(run.users.bob.username);
@@ -107,7 +107,7 @@ test("it shows in Files → Rooms uploads and counts in her storage, not his", a
   expect((found.hits as { file: { filename: string } }[]).filter((h) => h.file.filename === bigName)).toEqual([]);
   // Bob sent nothing by that name: his list doesn't have it.
   await bob.goto("/files/rooms-uploads");
-  await expect(bob.getByRole("heading", { name: "Rooms uploads" }).first()).toBeVisible();
+  await expect(bob.getByRole("heading", { name: "Sent in Rooms" }).first()).toBeVisible();
   await expect(bob.getByText(bigName)).toHaveCount(0);
 });
 

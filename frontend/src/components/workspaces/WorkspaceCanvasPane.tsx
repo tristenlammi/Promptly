@@ -626,7 +626,7 @@ export function WorkspaceCanvasPane({
           setPickerOpen(true);
         }}
         title="Drop a workspace item onto the board as a linked node"
-        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--surface-hover)]"
+        className="ui-btn whitespace-nowrap" data-variant="secondary" data-size="sm"
       >
         <Plus className="h-3.5 w-3.5" />
         Insert item
@@ -667,7 +667,7 @@ export function WorkspaceCanvasPane({
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-[color-mix(in_srgb,var(--bg)_60%,transparent)] text-sm text-[var(--text-muted)]">
           <span className="inline-flex items-center gap-2">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Connecting canvas…
+            Opening the whiteboard…
           </span>
         </div>
       )}
@@ -695,7 +695,7 @@ export function WorkspaceCanvasPane({
             ) : bgState === "error" ? (
               <>
                 <Wand2 className="h-3.5 w-3.5 text-[var(--danger)]" />
-                Failed — try again
+                Failed. Try again
               </>
             ) : (
               <>
@@ -743,7 +743,7 @@ export function WorkspaceCanvasPane({
                       });
                     }}
                     title={`Open “${title}”`}
-                    className="inline-flex max-w-[14rem] items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--highlight)] bg-[var(--highlight-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-text)] shadow-md transition hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)]"
+                    className="inline-flex max-w-[14rem] items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--highlight)] bg-[var(--highlight-soft)] px-2.5 py-1 text-xs font-medium text-[var(--text)] shadow-md transition hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)]"
                   >
                     <PillIcon className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">{title}</span>
@@ -851,7 +851,7 @@ function CanvasSyncChip({
 }) {
   if (status === "connected" && ready) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+      <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
         <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)]" />
         Synced live
       </span>
@@ -860,8 +860,8 @@ function CanvasSyncChip({
   if (status === "disconnected") {
     return (
       <span
-        className="inline-flex items-center gap-1.5 text-[11px] text-[var(--warning)]"
-        title="Reconnecting — edits keep applying locally and sync when the connection returns"
+        className="inline-flex items-center gap-1.5 text-xs text-[var(--warning)]"
+        title="Reconnecting, edits keep applying locally and sync when the connection returns"
       >
         <span className="h-1.5 w-1.5 rounded-full bg-[var(--warning)]" />
         Offline
@@ -869,7 +869,7 @@ function CanvasSyncChip({
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+    <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
       <Loader2 className="h-3 w-3 animate-spin" />
       Connecting…
     </span>

@@ -57,11 +57,11 @@ function MyPhone({ me, fetchedAt }: { me: MySharing; fetchedAt: number }) {
   return (
     <div role="status" className="mx-4 mb-1 rounded-lg border border-[var(--border)] bg-[var(--hover)] px-3 py-2.5">
       <p className="flex gap-2 text-sm text-[var(--text)]">
-        <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+        <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
         <span>{said.text}</span>
       </p>
       {isAndroidDevice() && (
-        <button type="button" onClick={() => void open()} className="mt-2 h-10 rounded-lg bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 md:h-9">
+        <button type="button" onClick={() => void open()} className="ui-btn mt-2" data-variant="primary">
           Open Promptly on this phone
         </button>
       )}
@@ -144,8 +144,8 @@ export function PeoplePanel({ onClose, onShow, show }: { onClose: () => void; on
             <span className="min-w-0">
               <span className={`block truncate text-sm ${old ? "text-[var(--text-muted)]" : "text-[var(--text)]"}`}>{p.name}</span>
               <span className={`block text-xs ${state === "late" || old ? "font-medium text-[var(--text)]" : "truncate text-[var(--text-muted)]"}`} data-live-state={state}>
-                {p.trip ? "Sharing this trip · " : ""}
-                {p.live ? `${seenWords(age, p.live.at)}${!old && p.live.destination ? ` · going to ${p.live.destination}` : ""}${!old && p.live.eta ? `, arriving ${new Date(p.live.eta).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}` : "No location yet: their phone hasn't sent one"}
+                {p.trip ? "Sharing this trip, " : ""}
+                {p.live ? `${seenWords(age, p.live.at)}${!old && p.live.destination ? `, going to ${p.live.destination}` : ""}${!old && p.live.eta ? `, arriving ${new Date(p.live.eta).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}` : "No location yet: their phone hasn't sent one"}
               </span>
             </span>
           </button>
@@ -201,7 +201,7 @@ export function PeoplePanel({ onClose, onShow, show }: { onClose: () => void; on
             ]}
           />
         </div>
-        <button type="submit" disabled={!name.trim()} className="h-10 rounded-lg bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 md:h-9">Share</button>
+        <button type="submit" disabled={!name.trim()} className="ui-btn" data-variant="primary">Share</button>
       </form>
     </div>
   );

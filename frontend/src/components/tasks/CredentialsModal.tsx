@@ -125,7 +125,7 @@ export function CredentialsModal({
       open={open}
       onClose={onClose}
       title="Credentials"
-      description="Encrypted API keys and tokens your automations reference as {{secret.NAME}}. Values are write-only — never shown again after saving, and redacted from run logs."
+      description="Encrypted API keys and tokens your automations reference as {{secret.NAME}}. Values are write-only, never shown again after saving, and redacted from run logs."
       widthClass="max-w-lg"
     >
       <div className="space-y-2">
@@ -152,11 +152,11 @@ export function CredentialsModal({
                   <code className="text-sm font-medium text-[var(--text)]">
                     {s.name}
                   </code>
-                  <span className="ml-1 truncate text-[11px] text-[var(--text-muted)]">
+                  <span className="ml-1 truncate text-xs text-[var(--text-muted)]">
                     {s.allowed_hosts?.length
                       ? `only ${s.allowed_hosts.join(", ")}`
-                      : "any host"}{" "}
-                    · updated {formatRelativeTime(s.updated_at)}
+                      : "any host"}
+                    , updated {formatRelativeTime(s.updated_at)}
                   </span>
                   <div className="ml-auto flex shrink-0 items-center gap-1">
                     <button
@@ -204,14 +204,14 @@ export function CredentialsModal({
                         if (e.key === "Enter") void saveHosts(s.id);
                         if (e.key === "Escape") setEditingHosts(null);
                       }}
-                      placeholder="api.example.com, *.example.org — empty = any host"
+                      placeholder="api.example.com, *.example.org, empty = any host"
                       className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                     />
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => void saveHosts(s.id)}
-                      className="shrink-0 rounded-md bg-[var(--accent-strong)] px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
+                      className="ui-btn shrink-0" data-variant="primary" data-size="sm"
                     >
                       Save
                     </button>
@@ -235,7 +235,7 @@ export function CredentialsModal({
                       type="button"
                       disabled={busy || !replaceValue.trim()}
                       onClick={() => void replace(s.id)}
-                      className="shrink-0 rounded-md bg-[var(--accent-strong)] px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
+                      className="ui-btn shrink-0" data-variant="primary" data-size="sm"
                     >
                       Save
                     </button>
@@ -280,10 +280,10 @@ export function CredentialsModal({
               <input
                 value={hosts}
                 onChange={(e) => setHosts(e.target.value)}
-                placeholder="api.stripe.com — empty = any host"
+                placeholder="api.stripe.com, empty = any host"
                 className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
               />
-              <span className="mt-1 block text-[10px] font-normal">
+              <span className="mt-1 block text-xs font-normal">
                 A step that would send this credential anywhere else fails
                 instead.
               </span>
@@ -302,7 +302,7 @@ export function CredentialsModal({
                 disabled={busy || !name.trim() || !value.trim()}
                 onClick={() => void create()}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white",
+                  "inline-flex items-center gap-1 rounded-md bg-[var(--accent)] px-2.5 py-1 text-xs font-medium text-[var(--on-accent)]",
                   "disabled:cursor-not-allowed disabled:opacity-50"
                 )}
               >

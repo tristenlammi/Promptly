@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, Clock, CornerDownLeft, Loader2, MapPin, PenLine, Repeat as RepeatIcon, SlidersHorizontal, UserRound } from "lucide-react";
-import { forwardRef, useEffect, useMemo, useState, type ReactNode } from "react";
+import { CalendarDays, Clock, MapPin, Repeat as RepeatIcon, SlidersHorizontal, UserRound } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { calendarApi, type CalEvent, type CalendarBootstrap, type CalUser } from "@/api/calendar";
 import { roomsApi } from "@/api/rooms";
@@ -13,8 +13,6 @@ import { addUsers, useCalUsers, useRefreshEvents } from "../data";
 import { addDays, localZone, shortDay, shortTime, timeRange, ymd } from "../dates";
 import { describeRepeat } from "../model";
 import { parseEvent, type QuickEvent } from "../quickadd";
-
-const PLACEHOLDER = "Add an event — e.g. Lunch with Sam tomorrow 1pm";
 
 /** What quick add understood from ``text`` (null while it's empty). */
 function useQuickParse(text: string, b: CalendarBootstrap): QuickEvent | null {
@@ -62,7 +60,7 @@ function QuickPreview({ q, className }: { q: QuickEvent; className?: string }) {
         muted ? "border-dashed border-[var(--border)] text-[var(--text-muted)]" : "border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))] text-[var(--text)]",
       )}
     >
-      <span className="shrink-0 text-[var(--item-accent)]">{icon}</span>
+      <span className="shrink-0 text-[var(--text-muted)]">{icon}</span>
       <span className="truncate">{text}</span>
     </span>
   );
@@ -94,7 +92,7 @@ function useQuickAdd(b: CalendarBootstrap, onOpen: (ev: CalEvent) => void, done?
       const ev = await createQuick(q, b);
       refresh();
       setText("");
-      toast.success(`Added · ${quickWhen(q)}${q.guests.length ? " — guests invited" : ""}`, { action: { label: "Open", onClick: () => onOpen(ev) } });
+      toast.success(`Added, ${quickWhen(q)}${q.guests.length ? ", guests invited" : ""}`, { action: { label: "Open", onClick: () => onOpen(ev) } });
       done?.();
     } catch (err) {
       toast.error(extractError(err) || "Couldn't add the event.");
@@ -105,73 +103,7 @@ function useQuickAdd(b: CalendarBootstrap, onOpen: (ev: CalEvent) => void, done?
   return { text, setText, q, saving, submit };
 }
 
-/** Desktop: the quick-add box in the header, with what it understood below. */
-export const QuickAddBar = forwardRef<
-  HTMLInputElement,
-  { b: CalendarBootstrap; onOpen: (ev: CalEvent) => void; onMore: (q: QuickEvent | null, text: string) => void; className?: string }
->(function QuickAddBar({ b, onOpen, onMore, className }, ref) {
-  const { text, setText, q, saving, submit } = useQuickAdd(b, onOpen);
-  const [focused, setFocused] = useState(false);
-  const show = focused && !!q;
-  return (
-    <div className={cn("relative", className)}>
-      <div className="relative">
-        <PenLine className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--item-accent)]" />
-        <input
-          ref={ref}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void submit();
-            } else if (e.key === "Escape") {
-              e.stopPropagation();
-              if (text) setText("");
-              else e.currentTarget.blur();
-            }
-          }}
-          placeholder={PLACEHOLDER}
-          aria-label="Quick add an event"
-          title="Quick add (q)"
-          maxLength={300}
-          className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-[var(--highlight)] focus:ring-2 focus:ring-[var(--ring)]"
-        />
-        {saving && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[var(--text-muted)]" />}
-      </div>
-      {show && q && (
-        <div
-          // Clicks in here mustn't blur the box first.
-          onMouseDown={(e) => e.preventDefault()}
-          className="absolute left-0 right-0 top-full z-40 mt-1.5 flex flex-col gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3 shadow-[var(--shadow-lg)] animate-[fadeIn_100ms_ease-out]"
-        >
-          <div className="truncate text-sm font-semibold text-[var(--text)]">{q.title || <span className="font-normal text-[var(--text-muted)]">Add a title…</span>}</div>
-          <QuickPreview q={q} />
-          <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                onMore(q, text);
-                setText("");
-              }}
-              className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              More options
-            </button>
-            <ItemButton size="sm" variant="primary" disabled={!q.title || saving} onClick={() => void submit()} icon={<CornerDownLeft className="h-3.5 w-3.5" />}>
-              Add
-            </ItemButton>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-});
-
-/** Phone (and narrow desktop): a compact sheet with the box focused. */
+/** The event in one line, with what it understood below. */
 export function QuickAddSheet({
   open,
   onClose,
@@ -235,7 +167,7 @@ export function QuickAddSheet({
         {q ? (
           <QuickPreview q={q} />
         ) : (
-          <p className="text-xs leading-relaxed text-[var(--text-muted)]">Type it how you'd say it — the day, a time like “7–9pm”, “every Monday”, “at Mum's”, “with Sam”.</p>
+          <p className="text-xs leading-relaxed text-[var(--text-muted)]">Type it how you'd say it. The day, a time like “7–9pm”, “every Monday”, “at Mum's”, “with Sam”.</p>
         )}
       </form>
     </Sheet>

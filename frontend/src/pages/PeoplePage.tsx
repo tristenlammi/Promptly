@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, EyeOff, MoreHorizontal, PawPrint, Plus, ScanFace, UserRound, X } from "lucide-react";
+import { ArrowRight, Check, EyeOff, PawPrint, Plus, ScanFace, UserRound, X, BadgeCheck, Merge, Sparkles } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { PersonContact, useLinkedContact } from "@/components/photos/PersonContact";
+import { usePhotosHead } from "@/components/photos/photosHead";
 import { usePhotosPath } from "@/components/photos/photosPath";
 import { peopleApi, reviewKey, type ReviewEntry, type Subject, type SubjectKind } from "@/api/people";
 import { personPath } from "@/api/peopleHub";
@@ -13,6 +14,8 @@ import { PhotoViewer } from "@/components/photos/PhotoViewer";
 import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { Segmented } from "@/components/shared/Segmented";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { usePopoverDismiss } from "@/hooks/usePopoverDismiss";
 import { justify } from "@/lib/justify";
@@ -22,13 +25,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
 /* The three "people" screens have one name each: Contacts (the address
- * book), Faces (this list, in Photos) and the person page (/people/…).
- * They share a header shape: a 40px back button where there's somewhere to
- * go back to, a 15–16px semibold title, and a 40px "More" on the right. */
-const HEAD_BTN = "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]";
-const PILL = "inline-flex h-10 items-center gap-1 rounded-full px-3 text-xs transition md:h-8";
-const PILL_ON = "bg-[var(--accent-soft)] font-medium text-[var(--accent-text)]";
-const PILL_OFF = "text-[var(--text-muted)] hover:bg-[var(--hover)]";
+ * book), Faces (this list, in Photos) and the person page (/people/…). */
 
 /** Faces (PH-3): who's in your photos — name them once, and
  *  "Who is this?" for the ones not named yet. */
@@ -63,32 +60,23 @@ export function PeoplePage() {
     }
   };
 
+  usePhotosHead({ more: [{ label: "Show hidden", icon: EyeOff, checked: showHidden, onSelect: () => setShowHidden((v) => !v) }] }, [showHidden]);
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex min-h-14 flex-wrap items-center gap-2 border-b border-[var(--border)] px-4 py-2">
-        <h1 className="mr-2 text-base font-semibold text-[var(--text)]">Faces</h1>
-        <nav aria-label="People or pets" className="flex gap-1">
-          {(
-            [
-              ["person", "People", UserRound],
-              ["pet", "Pets", PawPrint],
-            ] as const
-          ).map(([k, label, Icon]) => (
-            <button
-              key={k}
-              type="button"
-              aria-current={kind === k ? "page" : undefined}
-              onClick={() => setParams(k === "person" ? {} : { kind: k }, { replace: true })}
-              className={cn(PILL, kind === k ? PILL_ON : PILL_OFF)}
-            >
-              <Icon className="h-3.5 w-3.5" /> {label}
-            </button>
-          ))}
-        </nav>
-        <label className="ml-auto flex min-h-10 items-center gap-1.5 text-xs text-[var(--text-muted)]">
-          <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /> Show hidden
-        </label>
-      </header>
+      <div className="px-4 pb-2">
+        <Segmented
+          tabs
+          size="sm"
+          label="People or pets"
+          value={kind}
+          onChange={(k) => setParams(k === "person" ? {} : { kind: k }, { replace: true })}
+          options={[
+            { value: "person", label: "People" },
+            { value: "pet", label: "Pets" },
+          ]}
+        />
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {unnamed.length > 0 && (
           <section aria-label="Who is this?" className="mb-6">
@@ -149,10 +137,10 @@ export function PeoplePage() {
                     {p.name}
                     {p.me && <span className="ml-1 text-xs text-[var(--text-muted)]">(you)</span>}
                   </span>
-                  {p.relationship && <span className="text-xs text-[var(--accent-text)]">{p.relationship}</span>}
+                  {p.relationship && <span className="text-xs text-[var(--text)]">{p.relationship}</span>}
                   <span className="text-xs text-[var(--text-muted)]">
                     {p.photos.toLocaleString()} {p.photos === 1 ? "photo" : "photos"}
-                    {p.hidden && " · hidden"}
+                    {p.hidden && ", hidden"}
                   </span>
                 </Link>
               </li>
@@ -164,13 +152,13 @@ export function PeoplePage() {
   );
 }
 
-function Avatar({ subject, size }: { subject: { cover: string | null; name: string | null }; size: "lg" | "md" }) {
-  const cls = size === "lg" ? "h-24 w-24" : "h-14 w-14";
+function Avatar({ subject, size }: { subject: { cover: string | null; name: string | null }; size: "lg" | "md" | "sm" }) {
+  const cls = size === "lg" ? "h-24 w-24" : size === "md" ? "h-14 w-14" : "h-8 w-8 shrink-0";
   return subject.cover ? (
     <img src={subject.cover} alt="" loading="lazy" className={cn(cls, "rounded-full object-cover")} />
   ) : (
     <span className={cn(cls, "flex items-center justify-center rounded-full bg-[var(--hover)] text-[var(--text-muted)]")}>
-      <UserRound className="h-6 w-6" />
+      <UserRound className={size === "sm" ? "h-4 w-4" : "h-6 w-6"} />
     </span>
   );
 }
@@ -239,7 +227,7 @@ export function ReviewCard({ entry, known, className }: { entry: ReviewEntry; kn
       }
       setName("");
       setLeft(new Set());
-      done(isPerson ? `That's ${label}.` : `That's ${label} — the rest of their photos will follow.`);
+      done(isPerson ? `That's ${label}.` : `That's ${label}. The rest of their photos will follow.`);
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't save that."));
     } finally {
@@ -254,7 +242,7 @@ export function ReviewCard({ entry, known, className }: { entry: ReviewEntry; kn
     try {
       for (const s of entry.samples) await peopleApi.notThem(s.id, entry.suggest.id);
       setLeft(new Set());
-      done(`Got it — not ${entry.suggest.name ?? "them"}.`);
+      done(`Got it, not ${entry.suggest.name ?? "them"}.`);
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't save that."));
     } finally {
@@ -266,7 +254,7 @@ export function ReviewCard({ entry, known, className }: { entry: ReviewEntry; kn
     if (!entry.id) return;
     try {
       await peopleApi.update(entry.id, { hidden: true });
-      done("Hidden — they won't be asked about again.");
+      done("Hidden. They won't be asked about again.");
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't hide them."));
     }
@@ -321,7 +309,7 @@ export function ReviewCard({ entry, known, className }: { entry: ReviewEntry; kn
               <button
                 type="button"
                 aria-pressed={!out}
-                aria-label={out ? "Not them — tick again" : "Them — untick if not"}
+                aria-label={out ? "Not them, tick again" : "Them, untick if not"}
                 onClick={() =>
                   setLeft((cur) => {
                     const next = new Set(cur);
@@ -514,7 +502,7 @@ export function PersonPage() {
   if (!person)
     return (
       <div className="flex h-full min-h-0 flex-col" aria-busy aria-label="Loading">
-        <div className="flex items-center gap-3 border-b border-[var(--border)] px-4 py-3">
+        <div className="flex items-center gap-3 px-4 py-3">
           <Skeleton className="h-10 w-10 rounded-lg" />
           <Skeleton className="h-14 w-14 rounded-full" />
           <div className="flex flex-1 flex-col gap-2">
@@ -602,85 +590,70 @@ export function PersonPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center gap-3 border-b border-[var(--border)] px-4 py-3">
-        <Link to={photosPath(`/people${kind === "pet" ? "?kind=pet" : ""}`)} aria-label="Back to Faces" title="Back to Faces" className={cn(HEAD_BTN, "-ml-2")}>
-          <ArrowLeft className="h-5 w-5" />
-        </Link>
-        <Avatar subject={person} size="md" />
-        <div className="min-w-0 flex-1">
-          {editing ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setEditing(false);
-                void update({ name: name.trim() || null });
-              }}
-            >
-              <input
-                autoFocus
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                onBlur={() => setEditing(false)}
-                aria-label="Name"
-                className="rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-base font-semibold"
-              />
-            </form>
-          ) : (
-            <h1 className="truncate text-base font-semibold text-[var(--text)]">
-              <button type="button" onClick={() => { setName(person.name ?? ""); setEditing(true); }} className="hover:underline">
+      <PageHeader<"photos" | "faces">
+        title={
+          <span className="flex min-w-0 items-center gap-2.5">
+            <Avatar subject={person} size="sm" />
+            {editing ? (
+              <form
+                className="min-w-0"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setEditing(false);
+                  void update({ name: name.trim() || null });
+                }}
+              >
+                <input autoFocus value={name} onChange={(e) => setName(e.target.value)} onBlur={() => setEditing(false)} aria-label="Name" className="ui-field font-semibold" />
+              </form>
+            ) : (
+              <button
+                type="button"
+                title="Change the name"
+                onClick={() => {
+                  setName(person.name ?? "");
+                  setEditing(true);
+                }}
+                className="-mx-1.5 min-w-0 truncate rounded-[8px] px-1.5 hover:bg-[var(--hover)]"
+              >
                 {person.name ?? "Add a name"}
               </button>
-              {person.me && <span className="ml-2 text-xs font-normal text-[var(--text-muted)]">This is you</span>}
-            </h1>
-          )}
-          <p className="text-xs text-[var(--text-muted)]">
-            {person.photos.toLocaleString()} {person.photos === 1 ? "photo" : "photos"}
-            {person.species ? ` · ${person.species}` : ""}
-            {person.hidden ? " · hidden from Faces" : ""}
-            {bday ? ` · ${bday.short}` : ""}
-          </p>
-          {kind === "person" && !person.me && <Relationship id={personId} value={person.relationship ?? null} onSaved={refresh} />}
-          {kind === "person" && (
-            <Link
-              to={personPath({ kind: "p", personId })}
-              className="mt-1 inline-flex h-7 items-center gap-1 text-xs font-medium text-[var(--accent-text,var(--accent))] hover:underline"
-            >
-              <UserRound className="h-3 w-3" /> Open person page
-            </Link>
-          )}
-        </div>
-        <div className="relative" ref={menuRef}>
-          <button type="button" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className={cn(HEAD_BTN, "-mr-2")}>
-            <MoreHorizontal className="h-5 w-5" />
-          </button>
-          {menu && (
-            <div role="menu" className="absolute right-0 z-20 mt-1 w-60 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 text-sm shadow-lg [&>button]:min-h-10">
-              {kind === "person" && (
-                <button type="button" role="menuitem" className="w-full rounded px-2 py-1.5 text-left hover:bg-[var(--hover)]"
-                  onClick={() => { setMenu(false); void update({ me: !person.me }, person.me ? "Not you, then." : "That's you."); }}>
-                  {person.me ? "This isn't me" : "This is me"}
-                </button>
-              )}
-              <button type="button" role="menuitem" className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-[var(--hover)]"
-                onClick={() => { setMenu(false); void update({ hidden: !person.hidden }, person.hidden ? "Shown in Faces again." : "Hidden from Faces."); }}>
-                <EyeOff className="h-3.5 w-3.5" /> {person.hidden ? "Show in Faces" : "Hide from Faces"}
-              </button>
-              <button type="button" role="menuitem" className="w-full rounded px-2 py-1.5 text-left hover:bg-[var(--hover)]"
-                onClick={() => {
-                  setMenu(false);
-                  const on = person.memories === false;
-                  void update({ memories: on }, on ? "Memories of them will show again." : "No more memories of them.");
-                }}>
-                {person.memories === false ? "Show memories of them" : "Don't show memories of them"}
-              </button>
-              <button type="button" role="menuitem" className="w-full rounded px-2 py-1.5 text-left hover:bg-[var(--hover)]"
-                onClick={() => { setMenu(false); setMerging(true); }}>
-                Same {kind === "pet" ? "pet" : "person"} as…
-              </button>
-            </div>
-          )}
-        </div>
-      </header>
+            )}
+          </span>
+        }
+        onBack={() => navigate(photosPath(`/people${kind === "pet" ? "?kind=pet" : ""}`))}
+        backLabel="Back to Faces"
+        sections={[
+          { value: "photos", label: "Photos" },
+          { value: "faces", label: kind === "pet" ? "Each photo" : "Faces" },
+        ]}
+        section={view}
+        onSection={setView}
+        more={[
+          kind === "person" && { label: "Open person page", icon: UserRound, onSelect: () => navigate(personPath({ kind: "p", personId })) },
+          kind === "person" && { label: person.me ? "This isn't me" : "This is me", icon: BadgeCheck, onSelect: () => void update({ me: !person.me }, person.me ? "Not you, then." : "That's you.") },
+          { label: `Same ${kind === "pet" ? "pet" : "person"} as…`, icon: Merge, onSelect: () => setMerging(true) },
+          { type: "divider" },
+          { label: person.hidden ? "Show in Faces" : "Hide from Faces", icon: EyeOff, onSelect: () => void update({ hidden: !person.hidden }, person.hidden ? "Shown in Faces again." : "Hidden from Faces.") },
+          {
+            label: person.memories === false ? "Show memories of them" : "Don't show memories of them",
+            icon: Sparkles,
+            onSelect: () => {
+              const on = person.memories === false;
+              void update({ memories: on }, on ? "Memories of them will show again." : "No more memories of them.");
+            },
+          },
+        ]}
+      />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 pb-2 text-sm text-[var(--text-muted)]">
+        <p>
+          {person.photos.toLocaleString()} {person.photos === 1 ? "photo" : "photos"}
+          {person.species ? `, ${person.species}` : ""}
+          {person.me ? ", this is you" : ""}
+          {person.hidden ? ", hidden from Faces" : ""}
+          {bday ? `, ${bday.short}` : ""}
+        </p>
+        {kind === "person" && !person.me && <Relationship id={personId} value={person.relationship ?? null} onSaved={refresh} />}
+      </div>
       {kind === "person" && <PersonContact personId={personId} person={person} />}
       {merging && (
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-4 py-2 text-sm" role="group" aria-label="Who are they the same as?">
@@ -711,14 +684,6 @@ export function PersonPage() {
           </button>
         </div>
       )}
-      <nav aria-label="Photos or faces" className="flex gap-1 border-b border-[var(--border)] px-4 py-1.5">
-        {(["photos", "faces"] as const).map((v) => (
-          <button key={v} type="button" aria-current={view === v ? "page" : undefined} onClick={() => setView(v)}
-            className={cn(PILL, view === v ? PILL_ON : PILL_OFF)}>
-            {v === "photos" ? "Photos" : kind === "pet" ? "Each photo" : "Faces"}
-          </button>
-        ))}
-      </nav>
       {view === "faces" ? (
         <FacesView id={personId} kind={kind} onMoved={refresh} />
       ) : (
@@ -842,7 +807,7 @@ function FacesView({ id, kind, onMoved }: { id: string; kind: SubjectKind; onMov
     <div className="min-h-0 flex-1 overflow-y-auto p-4">
       {picked.size > 0 && (
         <div role="toolbar" aria-label="Selected faces" className="mb-3 flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-medium">{picked.size} selected — they are:</span>
+          <span className="font-medium">{picked.size} selected. They are:</span>
           {(others ?? []).filter((o) => o.id !== id && o.name).slice(0, 12).map((o) => (
             <button key={o.id} type="button" className="rounded-full border border-[var(--border)] px-2 py-0.5 hover:bg-[var(--hover)]"
               onClick={() => void move({ into: o.id! }, o.name!)}>

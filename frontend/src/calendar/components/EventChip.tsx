@@ -34,7 +34,7 @@ export function EventChip({
   const label = `${v.ev.title}${v.allDay ? "" : `, ${chipTime(v)}`}`;
   // In its own time zone too, when that isn't mine.
   const tip = zoneNote(v.start, v.ev.tz, v.allDay);
-  const title = tip ? `${v.ev.title} · ${tip}` : undefined;
+  const title = tip ? `${v.ev.title}, ${tip}` : undefined;
   if (!v.spanning) {
     const faded = v.look === "declined";
     const outlined = v.look === "pending";

@@ -199,6 +199,24 @@ The in-app version tag (in the You menu) reads the injected
 - Passwords: emergency access is now a trusted person, who helps you back in and never sees your vault. Whoever you had chosen stays on.
 - Passwords: the setup key behind a one-time code is only shown when you ask for it.
 - Passwords speaks of Promptly for Windows and Android and no longer of a browser extension, always says "vault password", and gives its preview warning once.
+- Calendar, Chats, Clock, Files, Flashcards, Forms, Home, Journal, Maps, Photos, Places, Porch, Recipes, Tasks & Reminders, Trash, Trips, Workspaces and the store have the same calm top as the other apps: the name, its parts in one grey switch, one orange button for the main thing, and the rest under More.
+- What you chose, or are on, is grey everywhere. Orange is for the one main button and small marks.
+- Menus, dialogs, search boxes, buttons and empty pages look and move the same in every app, and grow from where you tapped.
+- What you delete goes to "the Trash" in every app, and "Restore" brings it back. Before, some said "Recently deleted" or "Undelete".
+- Deleting or archiving asks less and offers Undo instead, where it can be taken back.
+- Files: Export, Star, Make a copy and Open in workspace are under More at the top of a document or a sheet, so the page itself has the room.
+- Forms: Star, Share, Make a copy and Download are under More while you build one. The ready-made forms are in "New form".
+- The travel app is called Trips and the board game app Games, everywhere. Your file and folder take the new name with them, unless you had named them yourself.
+- Files: the top of the page says which folder you're in. In the Trash, under Devices and under Links there is no New button in the way.
+- Workspaces: plainer words. "Chats read it" and "Keep chats out of it" instead of "context" and "indexing", and a whiteboard is always called a whiteboard.
+- Recipes: sharing your groceries is the Share button of the page, no longer a second line in the menu.
+- Clock: say the alarm or the timer you want with the microphone in the box, also in the browser.
+- The list of AI models looks and works like every other menu.
+- Hold a chat in the list, or a comment in Porch, on a phone: it comes forward, the rest steps back and the menu is beside it, as in Rooms.
+- Signing in, choosing a new password, the second step and setting up a server have the look of the rest of Promptly, with larger fields on a phone.
+- Tiles on the board ask only for the height they need.
+- Plainer words and shorter sentences all through the app.
+- Promptly for Android: its own screens (photo backup, the camera, offline maps, widgets) are in Promptly's colour, with darker small words that read better.
 - Rooms: spaces became groups. The main room is the group's chat and the other rooms are its topics; voice rooms became group calls. Everything said, every photo and who can see it stayed as it was, and old links and notifications open the right place.
 - Rooms: sending from another app of Promptly (a file, a photo, an event, a form) picks from your chats, newest first.
 - Rooms: asking Promptly in a chat says beforehand exactly what it will see. If it can't answer, only you are told.
@@ -299,6 +317,10 @@ The in-app version tag (in the You menu) reads the injected
 - Passwords: the vault no longer locks in the middle of your work because its sign-in ran out.
 - Passwords: a wrong password for a file you bring in asks for the password again, not for the file.
 - Settings: a short explanation above a list without a heading shows again.
+- The last four questions that still came up as a browser's own pop-up (deleting feedback, a group, a connector or a search provider) are asked in Promptly's own window.
+- Maps: a place without a date no longer says "Invalid Date".
+- Maps: "3D buildings" no longer jumps back when you tap it while the map is still loading.
+- On a phone, the bar of a running voice conversation shows once, on every page.
 - Today no longer counts muted chats.
 - Rooms: a video is called a video, not a file.
 - Rooms: "Plan" from a message keeps the day that was named in it.

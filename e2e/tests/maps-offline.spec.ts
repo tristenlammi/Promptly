@@ -78,7 +78,7 @@ test("save the map's view for offline, see it on a phone, rename it and delete i
 
   // The size of what's on screen, before saving.
   const size = panel.getByTestId("offline-estimate");
-  await expect(size).toHaveText(/About \d+ MB · \d+ squares?/, { timeout: 15_000 });
+  await expect(size).toHaveText(/About \d+ MB \d+ squares?/, { timeout: 15_000 });
   // House numbers' share is shown, and leaving them out asks for the smaller size.
   await expect(panel.getByLabel("House numbers")).toBeChecked();
   await expect(panel.getByText(/\(\+\d+ (MB|KB)\)/)).toBeVisible();
@@ -99,7 +99,7 @@ test("save the map's view for offline, see it on a phone, rename it and delete i
   const row = panel.getByTestId("offline-area").filter({ hasText: name });
   await expect(row).toBeVisible();
   await expect(row.getByText("Not on a phone yet")).toBeVisible();
-  await expect(row.getByText(/Area · \d+ MB/)).toBeVisible();
+  await expect(row.getByText(/Area, \d+ MB/)).toBeVisible();
 
   // A phone says it has it.
   const area = ((await (await page.request.get("/api/maps/offline", { headers: auth })).json()).areas as { id: string; name: string; cells: string[] }[]).find((a) => a.name === name)!;
@@ -116,8 +116,8 @@ test("save the map's view for offline, see it on a phone, rename it and delete i
   await page.reload();
   await page.getByRole("button", { name: /Offline areas/ }).click();
   // With the day it said so, in the browser's own date style ("9 Nov", "Nov 9").
-  await expect(row.getByText(/^Ready on Pixel 9 · \S+ \S+$/)).toBeVisible();
-  await expect(row.getByText(/^Downloading on Tab S9 · \d+%/)).toBeVisible();
+  await expect(row.getByText(/^Ready on Pixel 9, \S+ \S+$/)).toBeVisible();
+  await expect(row.getByText(/^Downloading on Tab S9, \d+%/)).toBeVisible();
 
   // Rename it.
   const renamed = `Mudgee ${stamp}`;
@@ -196,7 +196,7 @@ test("a route's roads saved for offline, and the panel at phone width", async ({
   const panel = page.getByTestId("offline-panel");
   await expect(panel.getByTestId("offline-estimate")).toHaveText(/About \d+ MB/, { timeout: 15_000 });
   await expect(panel.getByTestId("offline-area").filter({ hasText: "Dubbo to Orange" })).toBeVisible();
-  await expect(panel.getByTestId("offline-area").filter({ hasText: "Dubbo to Orange" }).getByText(/^Route · \d+ MB/)).toBeVisible();
+  await expect(panel.getByTestId("offline-area").filter({ hasText: "Dubbo to Orange" }).getByText(/^Route, \d+ MB/)).toBeVisible();
   await panel.getByRole("button", { name: "Save for offline" }).scrollIntoViewIfNeeded();
   await expect(panel.getByRole("button", { name: "Save for offline" })).toBeEnabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

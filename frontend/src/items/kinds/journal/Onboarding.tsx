@@ -29,7 +29,7 @@ export function Onboarding({ item }: ItemViewProps<JournalData>) {
   return (
     <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center gap-6 px-5 py-10">
       <div className="flex flex-col items-center gap-3 text-center">
-        <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-[color-mix(in_srgb,var(--item-accent)_16%,transparent)] text-[var(--item-accent)]">
+        <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-[var(--well)] text-[var(--text-muted)]">
           <BookOpen className="h-8 w-8" />
         </span>
         <h1 className="text-2xl font-semibold tracking-tight text-[var(--text)]">A quiet place to write</h1>
@@ -49,7 +49,7 @@ export function Onboarding({ item }: ItemViewProps<JournalData>) {
         </div>
         {daily && <TextInput type="time" value={time} onChange={(e) => e.target.value && setTime(e.target.value.slice(0, 5))} aria-label="Reminder time" />}
         <div className="flex items-center gap-3 border-t border-[var(--border)] pt-3">
-          <Sparkles className="h-5 w-5 shrink-0 text-[var(--item-accent)]" />
+          <Sparkles className="h-5 w-5 shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-[var(--text)]">Weekly reflection</p>
             <p className="text-xs text-[var(--text-muted)]">Look back on the week, once a week</p>
@@ -69,7 +69,7 @@ export function Onboarding({ item }: ItemViewProps<JournalData>) {
 
       <p className="flex items-start gap-2 text-xs leading-relaxed text-[var(--text-muted)]">
         <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Only you can open this journal unless you share the file. Other chats and search in Promptly see just an outline — dates, titles, moods and tags — not what you wrote. Ask reads your entries only when you ask something with the journal open: they then go to the AI model your server uses (a cloud provider, if that's how it's set up), and its answers stay in that conversation. Your server's admins can technically read stored data.
+        Only you can open this journal unless you share the file. Other chats and search in Promptly see just an outline, dates, titles, moods and tags, not what you wrote. Ask reads your entries only when you ask something with the journal open: they then go to the AI model your server uses (a cloud provider, if that's how it's set up), and its answers stay in that conversation. Your server's admins can technically read stored data.
       </p>
 
       <div className="flex flex-col gap-2">

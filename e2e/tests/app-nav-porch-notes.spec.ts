@@ -126,12 +126,12 @@ test.describe("app navigation: Porch and Notes", () => {
   test("phone: every top-level Porch page has Promptly's bar, and no Back to Promptly link", async ({ browser }) => {
     const { ctx, page } = await aliceWindow(browser, { phone: true });
     await page.goto("/porch/");
-    const bar = page.getByRole("navigation", { name: "Porch" });
+    const bar = page.getByRole("tablist", { name: "Porch: parts" });
     await expect(bar).toBeVisible({ timeout: 30_000 });
     await expectPromptlyNav(page);
-    for (const [label, heading] of [["Groups", "Groups"], ["Activity", "Activity"], ["Profile", "Your profile"]]) {
-      await bar.getByRole("link", { name: label }).click();
-      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    for (const label of ["Groups", "Activity", "You"]) {
+      await bar.getByRole("tab", { name: label }).click();
+      await expect(bar.getByRole("tab", { name: label, selected: true })).toBeVisible();
       await expectPromptlyNav(page);
     }
     await expect(page.getByText("Back to Promptly")).toHaveCount(0);

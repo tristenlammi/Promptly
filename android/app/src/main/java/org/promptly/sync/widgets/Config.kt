@@ -25,7 +25,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedButton
+import org.promptly.sync.brandText
+import org.promptly.sync.BrandOutlinedButton as OutlinedButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -180,7 +181,7 @@ internal fun Stepper(label: String, value: Int, min: Int, max: Int, onChange: (I
 
 @Composable
 internal fun Section(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
+    Text(text, style = MaterialTheme.typography.titleSmall, color = brandText(), modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
 }
 
 /** Agenda: which calendars, and whether to show places. */
@@ -406,7 +407,7 @@ private fun ShapeTile(shape: PhotoShape, selected: Boolean, onClick: () -> Unit,
             drawPath(path, color)
         }
         Spacer(Modifier.height(4.dp))
-        Text(shape.label, style = MaterialTheme.typography.labelMedium, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(shape.label, style = MaterialTheme.typography.labelMedium, color = if (selected) brandText() else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

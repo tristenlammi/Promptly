@@ -111,7 +111,7 @@ function InstallBanner({ name, color, kind }: { name: string; color: string; kin
         <img src={`/item-icons/${kind}-192.png`} alt="" className="h-9 w-9 rounded-xl" style={{ background: color }} />
         <div className="min-w-0 flex-1 text-sm">
           <p className="truncate font-semibold text-[var(--text)]">Install {name} as an app</p>
-          <p className="truncate text-xs text-[var(--text-muted)]">Its own icon and window — still saved in your Promptly.</p>
+          <p className="truncate text-xs text-[var(--text-muted)]">Its own icon and window, still saved in your Promptly.</p>
         </div>
         {canPrompt ? (
           <button

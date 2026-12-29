@@ -108,7 +108,7 @@ export function AppBadge({ src }: { src: string }) {
 
 export function IconBadge({ children }: { children: ReactNode }) {
   return (
-    <span className="flex h-24 w-24 items-center justify-center rounded-[1.6rem] bg-[var(--accent-strong)] text-white shadow-[var(--shadow-md)] [&_svg]:h-11 [&_svg]:w-11">
+    <span className="flex h-24 w-24 items-center justify-center rounded-[1.6rem] bg-[var(--accent)] text-[var(--on-accent)] shadow-[var(--shadow-md)] [&_svg]:h-11 [&_svg]:w-11">
       {children}
     </span>
   );
@@ -152,7 +152,7 @@ export function Main({
         onClick={onClick}
         className={cn(
           TALL,
-          "inline-flex items-center justify-center gap-2 bg-[var(--accent-strong)] px-5 font-medium text-white transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
+          "inline-flex items-center justify-center gap-2 bg-[var(--accent)] px-5 font-medium text-[var(--on-accent)] transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
         )}
       >
         {children}

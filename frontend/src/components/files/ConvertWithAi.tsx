@@ -40,7 +40,7 @@ export function ConvertWithAi({ file, onDone }: { file: FileItem; onDone: () => 
       });
       invalidateFileQueries(qc);
       toast.success(
-        `Made “${res.file.filename.replace(/\.(sheet|html)$/i, "")}”${res.notes.length ? ` — ${res.notes.join(" ")}` : ""}`
+        `Made “${res.file.filename.replace(/\.(sheet|html)$/i, "")}”${res.notes.length ? `. ${res.notes.join(" ")}` : ""}`
       );
       onDone();
       const path = officeEditorPath(res.file);
@@ -71,21 +71,21 @@ export function ConvertWithAi({ file, onDone }: { file: FileItem; onDone: () => 
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full z-50 mt-1 w-60 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)] py-1 text-sm text-[var(--text)] shadow-xl"
+          className="ui-pop ui-menu motion-pop-in absolute right-0 top-full z-50 mt-1 w-60"
         >
-          <div className="px-3 py-1.5 text-[11px] text-[var(--text-muted)]">Convert with AI — makes a new file</div>
-          <button type="button" role="menuitem" onClick={() => void run("sheet")} className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-[var(--hover)]">
+          <div className="px-3 py-1.5 text-xs text-[var(--text-muted)]">Convert with AI, makes a new file</div>
+          <button type="button" role="menuitem" onClick={() => void run("sheet")} className="ui-menu-row items-start">
             <FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
             <span>
               <span className="block">To a sheet</span>
-              <span className="block text-[11px] text-[var(--text-muted)]">Tables, receipts, price lists</span>
+              <span className="block text-xs text-[var(--text-muted)]">Tables, receipts, price lists</span>
             </span>
           </button>
-          <button type="button" role="menuitem" onClick={() => void run("document")} className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-[var(--hover)]">
+          <button type="button" role="menuitem" onClick={() => void run("document")} className="ui-menu-row items-start">
             <FileText className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
             <span>
               <span className="block">To a document</span>
-              <span className="block text-[11px] text-[var(--text-muted)]">Letters, scanned pages, notes</span>
+              <span className="block text-xs text-[var(--text-muted)]">Letters, scanned pages, notes</span>
             </span>
           </button>
         </div>

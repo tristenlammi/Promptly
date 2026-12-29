@@ -199,11 +199,11 @@ export function TimelinePanel({ onClose, onShowDay }: { onClose: () => void; onS
       {heard?.bad && (
         <div role="status" className="mx-4 mb-1 rounded-lg border border-[var(--border)] bg-[var(--hover)] px-3 py-2.5">
           <p className="flex gap-2 text-sm text-[var(--text)]">
-            <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+            <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
             <span>{heard.text}</span>
           </p>
           {isAndroidDevice() && (
-            <button type="button" onClick={() => void openOnPhone()} className="mt-2 h-10 rounded-lg bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 md:h-9">
+            <button type="button" onClick={() => void openOnPhone()} className="ui-btn mt-2" data-variant="primary">
               Open Promptly on this phone
             </button>
           )}
@@ -216,10 +216,10 @@ export function TimelinePanel({ onClose, onShowDay }: { onClose: () => void; onS
               const Icon = s.type === "stay" ? MapPin : MODE[s.mode ?? "drive"];
               return (
                 <li key={s.start} className="flex gap-3 border-l-2 border-[var(--border)] pb-3 pl-3 last:pb-0">
-                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm text-[var(--text)]">{s.type === "stay" ? s.name : `${MODE_LABEL[s.mode ?? "drive"]}, ${formatKm(s.km ?? 0)}`}</p>
-                    <p className="text-xs text-[var(--text-muted)]">{clock(s.start)} – {clock(s.end)} · {lasted(s)}</p>
+                    <p className="text-xs text-[var(--text-muted)]">{clock(s.start)} – {clock(s.end)}, {lasted(s)}</p>
                   </div>
                 </li>
               );
@@ -302,7 +302,7 @@ function GoogleImport({ onDone }: { onDone: () => void }) {
         {progress ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
         {progress ?? "Import from Google Timeline"}
       </button>
-      {!progress && <p className="mt-0.5 text-xs text-[var(--text-muted)]">Export Timeline.json on your phone (Google Maps → Your Timeline → Export) or Records.json from Takeout. It's read here, then only the locations are saved to this server.</p>}
+      {!progress && <p className="mt-0.5 text-xs text-[var(--text-muted)]">Export Timeline.json on your phone (Google Maps, Your Timeline, Export) or Records.json from Takeout. It's read here, then only the locations are saved to this server.</p>}
     </div>
   );
 }

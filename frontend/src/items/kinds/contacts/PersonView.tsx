@@ -14,7 +14,6 @@ import { IconButton } from "@/components/shared/IconButton";
 import { MenuButton, type MenuItem } from "@/components/shared/Menu";
 import { addDays, daysBetween, todayISO } from "@/items/ui";
 import { itemsApi } from "@/items/api";
-import { VoicePill } from "@/rtc/ui/VoicePill";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
@@ -222,7 +221,6 @@ export function PersonView({ book, c, pref, guest = false, country, onBack, face
 
   return (
     <div className="ct-person">
-      {onBack && <VoicePill />}
       <div className="ct-body">
         <div className="ct-bar">
           {onBack && (

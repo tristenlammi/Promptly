@@ -4,7 +4,6 @@ import { Globe, Loader2, Plug } from "lucide-react";
 import { mcpApi, type WorkspaceConnector } from "@/api/mcp";
 import { extractError } from "@/components/files/helpers";
 import { Callout } from "@/components/shared/Callout";
-import { cn } from "@/utils/cn";
 
 /**
  * Which outside services this workspace's chats can act on (R-156).
@@ -80,7 +79,7 @@ export function WorkspaceConnectorsTab({ workspaceId }: { workspaceId: string })
       {anyChangeable && (
         <Callout tone="warning">
           Turning one on lets everyone in this workspace use it, signed in as
-          the connector — not as themselves.
+          the connector, not as themselves.
         </Callout>
       )}
       {error && (
@@ -108,14 +107,14 @@ export function WorkspaceConnectorsTab({ workspaceId }: { workspaceId: string })
                   )}
                   {c.name}
                   {!c.enabled && (
-                    <span className="ml-1 text-[10px] uppercase text-[var(--text-muted)]">
+                    <span className="ml-1 text-xs first-letter:uppercase text-[var(--text-muted)]">
                       disabled
                     </span>
                   )}
                 </div>
                 <div className="text-xs text-[var(--text-muted)]">
                   {c.tool_count} tool{c.tool_count === 1 ? "" : "s"}
-                  {c.reason ? ` · ${c.reason}` : ""}
+                  {c.reason ? `, ${c.reason}` : ""}
                 </div>
               </div>
               <button
@@ -125,11 +124,7 @@ export function WorkspaceConnectorsTab({ workspaceId }: { workspaceId: string })
                 disabled={!c.can_change || saving}
                 aria-checked={c.attached}
                 aria-label={`${c.name} in this workspace`}
-                className={cn(
-                  "relative h-5 w-9 shrink-0 rounded-full transition",
-                  c.attached ? "bg-[var(--accent-strong)]" : "bg-[var(--border)]",
-                  (!c.can_change || saving) && "opacity-60"
-                )}
+                className="ui-toggle ui-reach"
                 title={
                   c.can_change
                     ? c.attached
@@ -138,12 +133,7 @@ export function WorkspaceConnectorsTab({ workspaceId }: { workspaceId: string })
                     : c.reason ?? undefined
                 }
               >
-                <span
-                  className={cn(
-                    "absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all",
-                    c.attached ? "left-[18px]" : "left-0.5"
-                  )}
-                />
+                <span className="ui-toggle-track" />
               </button>
             </li>
           ))}

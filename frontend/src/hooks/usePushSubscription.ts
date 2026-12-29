@@ -215,7 +215,7 @@ export function usePushSubscription(): UsePushSubscriptionResult {
       }
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
-        setError("Permission was denied — enable it in your browser settings.");
+        setError("Permission was denied, enable it in your browser settings.");
         await refresh();
         return null;
       }

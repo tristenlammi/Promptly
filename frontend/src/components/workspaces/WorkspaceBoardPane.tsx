@@ -5,12 +5,10 @@ import { useIsMutating } from "@tanstack/react-query";
 import {
   ArrowUpDown,
   Bookmark,
-  CalendarDays,
   Check,
   Clock,
   Columns3,
   Globe,
-  LayoutGrid,
   Link2,
   ListPlus,
   Loader2,
@@ -23,6 +21,9 @@ import {
   X,
 } from "lucide-react";
 
+import { MenuButton } from "@/components/shared/Menu";
+import { promptText } from "@/components/shared/PromptDialog";
+import { Segmented } from "@/components/shared/Segmented";
 import {
   boardMutationKey,
   useCreateWorkspaceTask,
@@ -189,7 +190,7 @@ function BoardSaveChip({ workspaceId }: { workspaceId: string }) {
 
   if (pending > 0) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+      <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
         <Loader2 className="h-3 w-3 animate-spin" />
         Saving…
       </span>
@@ -197,7 +198,7 @@ function BoardSaveChip({ workspaceId }: { workspaceId: string }) {
   }
   if (flash) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--success)]">
+      <span className="inline-flex items-center gap-1.5 text-xs text-[var(--success)]">
         <Check className="h-3 w-3" />
         Saved
       </span>
@@ -501,61 +502,23 @@ export function WorkspaceBoardPane({
         <div className="mx-auto w-full max-w-5xl px-6 py-6">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-[11px] text-[var(--text-muted)]">
-            {list.length} {list.length === 1 ? "task" : "tasks"} ·{" "}
+          <p className="text-xs text-[var(--text-muted)]">
+            {list.length} {list.length === 1 ? "task" : "tasks"},{" "}
             {list.filter((t) => !t.done).length} open
           </p>
         </div>
         <div className="flex items-center gap-2">
           {/* Board / Calendar view toggle */}
-          <div className="inline-flex overflow-hidden rounded-md border border-[var(--border)]">
-            <button
-              type="button"
-              onClick={() => setView("board")}
-              className={cn(
-                "inline-flex items-center gap-1 px-2 py-1 text-xs transition",
-                view === "board"
-                  ? "bg-[var(--accent-strong)] text-white"
-                  : "bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
-              )}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              Board
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("calendar")}
-              className={cn(
-                "inline-flex items-center gap-1 px-2 py-1 text-xs transition",
-                view === "calendar"
-                  ? "bg-[var(--accent-strong)] text-white"
-                  : "bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
-              )}
-            >
-              <CalendarDays className="h-3.5 w-3.5" />
-              Calendar
-            </button>
-          </div>
+          <Segmented
+            size="sm"
+            label="View"
+            value={view}
+            onChange={setView}
+            options={[{ value: "board", label: "Board" }, { value: "calendar", label: "Calendar" }]}
+          />
           {/* Card density */}
           {view === "board" && (
-            <div className="inline-flex overflow-hidden rounded-md border border-[var(--border)]">
-              {DENSITIES.map((d) => (
-                <button
-                  key={d.key}
-                  type="button"
-                  onClick={() => changeDensity(d.key)}
-                  title={`${d.label} cards`}
-                  className={cn(
-                    "px-2 py-1 text-xs transition",
-                    density === d.key
-                      ? "bg-[var(--accent-strong)] text-white"
-                      : "bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
-                  )}
-                >
-                  {d.label}
-                </button>
-              ))}
-            </div>
+            <Segmented size="sm" label="Cards" value={density} onChange={changeDensity} options={DENSITIES.map((d) => ({ value: d.key, label: d.label }))} />
           )}
           {view === "board" && canEdit && (
             <button
@@ -775,13 +738,13 @@ export function WorkspaceBoardPane({
                 )}
               >
                 <div className="flex items-center justify-between gap-2 px-3 py-2">
-                  <span className="truncate text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  <span className="truncate text-xs font-semibold first-letter:uppercase text-[var(--text-muted)]">
                     {col.name}
                   </span>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <span
                       className={cn(
-                        "rounded-full px-1.5 text-[11px]",
+                        "rounded-full px-1.5 text-xs",
                         overWip
                           ? "bg-[var(--danger-bg)] text-[var(--danger)]"
                           : "bg-[var(--hover)] text-[var(--text-muted)]"
@@ -798,7 +761,7 @@ export function WorkspaceBoardPane({
                         title="New item"
                         disabled={create.isPending}
                         onClick={() => addTask(col.id)}
-                        className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[var(--accent-strong)] text-white transition hover:bg-[var(--accent-strong-hover)] disabled:opacity-50"
+                        className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[var(--accent)] text-[var(--on-accent)] transition hover:opacity-90 disabled:opacity-50"
                       >
                         {create.isPending ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -969,7 +932,7 @@ function ColumnsManager({
   return (
     <div className="mb-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+        <span className="text-xs font-semibold first-letter:uppercase text-[var(--text-muted)]">
           Columns
         </span>
         <button
@@ -1000,7 +963,7 @@ function ColumnsManager({
               className="min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 text-sm text-[var(--text)] outline-none"
             />
             <label
-              className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]"
+              className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]"
               title="Cards in this column count as done"
             >
               <input
@@ -1066,119 +1029,29 @@ function ViewsMenu({
   onSave: (name: string) => void;
   onDelete: (id: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [naming, setNaming] = useState(false);
-  const [name, setName] = useState("");
-
-  const save = () => {
-    const n = name.trim();
-    if (!n) return;
-    onSave(n);
-    setName("");
-    setNaming(false);
-    setOpen(false);
+  const save = async () => {
+    const name = (await promptText({ title: "Keep this view", message: "The cards you see now, under a name.", label: "Name", placeholder: "Mine this week" }))?.trim();
+    if (name) onSave(name);
   };
 
   return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className={cn(
-          "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition",
-          open
-            ? "border-[var(--highlight)] text-[var(--text)]"
-            : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
-        )}
-      >
-        <Bookmark className="h-3.5 w-3.5" />
-        Views
-        {views.length > 0 && ` (${views.length})`}
-      </button>
-      {open && (
-        <>
-          <button
-            aria-hidden
-            tabIndex={-1}
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 z-10 cursor-default"
-          />
-          <div
-            role="menu"
-            className="absolute left-0 top-full z-20 mt-1 w-56 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1 shadow-lg"
-          >
-            {views.length === 0 && (
-              <p className="px-3 py-1.5 text-xs text-[var(--text-muted)]">
-                No saved views yet.
-              </p>
-            )}
-            {views.map((v) => (
-              <div
-                key={v.id}
-                className="group flex items-center gap-1 px-1.5"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    onApply(v);
-                    setOpen(false);
-                  }}
-                  className="min-w-0 flex-1 truncate rounded-md px-1.5 py-1.5 text-left text-xs text-[var(--text)] transition hover:bg-[var(--hover)]"
-                >
-                  {v.name}
-                </button>
-                {canEdit && (
-                  <button
-                    type="button"
-                    title="Delete view"
-                    aria-label={`Delete view ${v.name}`}
-                    onClick={() => onDelete(v.id)}
-                    className="shrink-0 rounded p-1 text-[var(--text-muted)] opacity-0 transition hover:text-[var(--danger)] group-hover:opacity-100"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-            ))}
-            {canEdit && filtersActive && (
-              <div className="mt-1 border-t border-[var(--border)] px-2 pt-1.5">
-                {naming ? (
-                  <div className="flex items-center gap-1 pb-1">
-                    <input
-                      autoFocus
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") save();
-                        if (e.key === "Escape") setNaming(false);
-                      }}
-                      placeholder="View name…"
-                      className="min-w-0 flex-1 rounded border border-[var(--highlight)] bg-[var(--surface)] px-1.5 py-1 text-xs text-[var(--text)] outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={save}
-                      className="shrink-0 rounded bg-[var(--accent-strong)] px-1.5 py-1 text-xs text-white"
-                    >
-                      Save
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setNaming(true)}
-                    className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-xs text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
-                  >
-                    <Plus className="h-3 w-3" />
-                    Save current filters as view
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </>
-      )}
-    </div>
+    <MenuButton
+      label="Views"
+      placement="bottom-start"
+      className="ui-btn !h-8 !px-2.5 !text-[13px]"
+      items={[
+        ...views.map((v) => ({ label: v.name, icon: Bookmark, onSelect: () => onApply(v) })),
+        !views.length && { type: "label", label: "No views kept yet. Filter the cards first, then keep it here." },
+        canEdit && filtersActive && { type: "divider" },
+        canEdit && filtersActive && { label: "Keep this view", icon: Plus, onSelect: () => void save() },
+        canEdit && views.length > 0 && { type: "divider" },
+        ...(canEdit ? views.map((v) => ({ label: `Remove "${v.name}"`, icon: Trash2, onSelect: () => onDelete(v.id) })) : []),
+      ]}
+    >
+      <Bookmark className="h-3.5 w-3.5" />
+      Views
+      {views.length > 0 && ` (${views.length})`}
+    </MenuButton>
   );
 }
 
@@ -1224,7 +1097,7 @@ function FieldsManager({
   return (
     <div className="mb-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+        <span className="text-xs font-semibold first-letter:uppercase text-[var(--text-muted)]">
           Custom fields
         </span>
         <button
@@ -1236,7 +1109,7 @@ function FieldsManager({
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
-      <p className="mb-2 text-[11px] text-[var(--text-muted)]">
+      <p className="mb-2 text-xs text-[var(--text-muted)]">
         Fields appear on every card's detail panel (and in the CSV export).
         Deleting a definition hides its values but doesn't erase them.
       </p>
@@ -1250,7 +1123,7 @@ function FieldsManager({
                 onCommit={(name) => patch(f.id, { name: name.trim() || f.name })}
                 className="min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 text-sm text-[var(--text)] outline-none"
               />
-              <span className="shrink-0 rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+              <span className="shrink-0 rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs first-letter:uppercase text-[var(--text-muted)]">
                 {f.type}
               </span>
               <button
@@ -1324,7 +1197,7 @@ function SelectOptionsEditor({
       {options.map((o) => (
         <span
           key={o.id}
-          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 text-[11px] text-[var(--text)]"
+          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 text-xs text-[var(--text)]"
         >
           {o.label}
           <button
@@ -1347,7 +1220,7 @@ function SelectOptionsEditor({
           }
         }}
         placeholder="Add option…"
-        className="w-24 bg-transparent text-[11px] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
+        className="w-24 bg-transparent text-xs text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
       />
     </div>
   );
@@ -1452,7 +1325,7 @@ function BoardCard({
               <span
                 key={l.id}
                 style={{ backgroundColor: l.color }}
-                className="rounded-full px-1.5 py-px text-[10px] font-medium text-white"
+                className="rounded-full px-1.5 py-px text-xs font-medium text-white"
               >
                 {l.name}
               </span>
@@ -1469,7 +1342,7 @@ function BoardCard({
               e.stopPropagation();
               onCyclePriority();
             }}
-            title={`${prio.label} — click to change`}
+            title={`${prio.label}. Click to change`}
             className={cn(
               "mt-1 h-2.5 w-2.5 shrink-0 rounded-full",
               prio.dot,
@@ -1545,7 +1418,7 @@ function BoardCard({
                   <span
                     key={c.key}
                     title={`${c.name}: ${c.value}`}
-                    className="inline-flex max-w-full items-center gap-1 truncate rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-px text-[10px] text-[var(--text-muted)]"
+                    className="inline-flex max-w-full items-center gap-1 truncate rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-px text-xs text-[var(--text-muted)]"
                   >
                     <span className="font-medium">{c.name}</span>
                     <span className="truncate text-[var(--text)]">
@@ -1559,7 +1432,7 @@ function BoardCard({
 
         {/* Due date (all densities) */}
         {task.due_at && (
-          <div className="mt-1.5 pl-[18px] text-[11px]">
+          <div className="mt-1.5 pl-[18px] text-xs">
             <span
               className={cn(
                 "inline-flex items-center gap-1",
@@ -1572,7 +1445,7 @@ function BoardCard({
             >
               <Clock className="h-3 w-3" />
               {formatDue(task.due_at)}
-              {urgency === "overdue" && !task.done && " · overdue"}
+              {urgency === "overdue" && !task.done && ", overdue"}
             </span>
           </div>
         )}
@@ -1580,8 +1453,8 @@ function BoardCard({
         {/* Checklist, links, attachments (full only) */}
         {full && subs.length > 0 && (
           <div className="mt-2 pl-[18px]">
-            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-              Checklist · {subDone}/{subs.length}
+            <div className="mb-1 text-xs font-semibold text-[var(--text-muted)]">
+              Checklist {subDone}/{subs.length}
             </div>
             <div className="flex flex-col gap-0.5">
               {subs.map((s) => (
@@ -1630,7 +1503,7 @@ function BoardCard({
                     openTaskLink(l as TaskLink, onOpenItem);
                   }}
                   title={isUrl ? l.url ?? l.title : `Open ${l.title}`}
-                  className="inline-flex items-center gap-1.5 text-left text-xs text-[var(--text-muted)] transition hover:text-[var(--accent-text)]"
+                  className="inline-flex items-center gap-1.5 text-left text-xs text-[var(--text-muted)] transition hover:text-[var(--text)]"
                 >
                   <LinkIcon className="h-3 w-3 shrink-0" />
                   <span className="min-w-0 truncate underline-offset-2 hover:underline">
@@ -1656,7 +1529,7 @@ function BoardCard({
                   );
                 }}
                 title={`Download ${a.filename || "file"}`}
-                className="inline-flex items-center gap-1.5 text-left text-xs text-[var(--text-muted)] transition hover:text-[var(--accent-text)]"
+                className="inline-flex items-center gap-1.5 text-left text-xs text-[var(--text-muted)] transition hover:text-[var(--text)]"
               >
                 <Paperclip className="h-3 w-3 shrink-0" />
                 <span className="min-w-0 truncate underline-offset-2 hover:underline">

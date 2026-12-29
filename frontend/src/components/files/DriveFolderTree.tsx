@@ -233,7 +233,7 @@ export function DriveFolderTree({
         <button
           type="button"
           onClick={onNewFolder}
-          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--accent-text)]"
+          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
           title="New folder here"
         >
           <FolderPlus className="h-4 w-4 shrink-0" />
@@ -271,7 +271,7 @@ export function DriveFolderTree({
           <button
             type="button"
             onClick={() => setSystemOpen((o) => !o)}
-            className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] transition hover:text-[var(--text)]"
+            className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-[var(--text-muted)] transition hover:text-[var(--text)]"
             aria-expanded={systemOpen}
           >
             {systemOpen ? (

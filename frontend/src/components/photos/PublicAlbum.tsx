@@ -91,7 +91,7 @@ export function PublicAlbum({ token, unlockToken }: { token: string; unlockToken
 
   if (error) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-2 bg-[var(--bg)] p-8 text-center text-[var(--text)]">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-2 bg-[var(--bg)] p-8 text-center text-[var(--text)]">
         <Images className="h-10 w-10 text-[var(--text-muted)]" />
         <p className="text-sm">{error}</p>
       </div>
@@ -99,26 +99,26 @@ export function PublicAlbum({ token, unlockToken }: { token: string; unlockToken
   }
   if (!page) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--bg)]">
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[var(--bg)]">
         <Loader2 className="h-6 w-6 animate-spin text-[var(--text-muted)]" />
       </div>
     );
   }
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+    <div className="min-h-[100dvh] bg-[var(--bg)] text-[var(--text)]">
       <header className="mx-auto flex max-w-6xl flex-wrap items-end gap-3 px-4 pb-4 pt-8">
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-semibold">{page.title}</h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
             {page.count} {page.count === 1 ? "photo" : "photos"}
-            {page.owner ? ` · shared by ${page.owner}` : ""}
+            {page.owner ? `, shared by ${page.owner}` : ""}
           </p>
           {page.description && <p className="mt-2 max-w-2xl text-sm">{page.description}</p>}
         </div>
         <a
           href={page.zip}
           download
-          className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
+          className="ui-btn" data-variant="primary"
         >
           <Download className="h-4 w-4" /> Download all
         </a>
@@ -155,13 +155,13 @@ export function PublicAlbum({ token, unlockToken }: { token: string; unlockToken
         </div>
         {cursor && (
           <div className="mt-6 text-center">
-            <button type="button" onClick={() => void load(cursor)} className="rounded-md border border-[var(--border)] px-3 py-1.5 text-sm hover:bg-[var(--hover)]">
+            <button type="button" onClick={() => void load(cursor)} className="ui-btn" data-variant="secondary">
               Show more
             </button>
           </div>
         )}
         <p className="mt-10 text-center text-xs text-[var(--text-muted)]">
-          Shared with Promptly{page.location ? "" : " · photos are shown without where they were taken"}.
+          Shared with Promptly{page.location ? "" : ", photos are shown without where they were taken"}.
         </p>
       </main>
       {open !== null && items[open] && (

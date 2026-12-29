@@ -115,7 +115,7 @@ export function MapsRegionsCard() {
               )}
             </div>
             <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--hover)]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? 0} aria-label="Map build progress">
-              <div className="h-full rounded-full bg-[var(--accent-strong)] transition-all" style={{ width: `${Math.max(4, percent ?? 4)}%` }} />
+              <div className="h-full rounded-full bg-[var(--accent)] transition-all" style={{ width: `${Math.max(4, percent ?? 4)}%` }} />
             </div>
             <p className="mt-1.5 text-xs text-[var(--text-muted)]">
               {state.ready ? "Your current maps keep working until this is ready." : "It carries on by itself: you can close this page."}

@@ -4,6 +4,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 
 import type { RsvpStatus } from "@/api/calendar";
 import { inviteAnswerApi, type InviteAnswer } from "@/api/calendarReach";
+import { cn } from "@/utils/cn";
 
 type Answer = Exclude<RsvpStatus, "invited">;
 
@@ -14,9 +15,9 @@ const CHOICES: { value: Answer; label: string; icon: typeof Check }[] = [
 ];
 
 const SAID: Record<Answer, string> = {
-  going: "You're going — the organiser has been told.",
-  maybe: "You said maybe — the organiser has been told.",
-  declined: "You can't make it — the organiser has been told.",
+  going: "You're going. The organiser has been told.",
+  maybe: "You said maybe. The organiser has been told.",
+  declined: "You can't make it. The organiser has been told.",
 };
 
 /** The page an emailed invitation links to: someone without a Promptly
@@ -55,7 +56,7 @@ export function CalendarAnswerPage() {
       try {
         setInv(await inviteAnswerApi.get(token));
       } catch {
-        setError("This invitation isn't available any more — the event may have been cancelled.");
+        setError("This invitation isn't available any more. The event may have been cancelled.");
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -63,7 +64,7 @@ export function CalendarAnswerPage() {
 
   return (
     <div className="flex min-h-[100dvh] items-center justify-center bg-[var(--bg)] px-4 py-10">
-      <div className="w-full max-w-md rounded-card border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm">
+      <div className="w-full max-w-md ui-card !p-6">
         {!inv && !error && (
           <div className="flex justify-center py-10 text-[var(--text-muted)]">
             <Loader2 className="h-6 w-6 animate-spin" />
@@ -77,7 +78,7 @@ export function CalendarAnswerPage() {
         )}
         {inv && (
           <>
-            <p className="text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">
+            <p className="text-xs font-medium text-[var(--text-muted)]">
               {inv.organiser ? `${inv.organiser} invited you` : "You're invited"}
             </p>
             <h1 className="mt-1 break-words text-xl font-semibold text-[var(--text)]">{inv.title}</h1>
@@ -119,13 +120,8 @@ export function CalendarAnswerPage() {
                         onClick={() => void answer(c.value)}
                         disabled={busy !== null}
                         aria-pressed={active}
-                        className={`flex h-12 items-center justify-center gap-1.5 rounded-xl border text-sm font-medium transition disabled:opacity-60 ${
-                          active
-                            ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
-                            : pending
-                              ? "border-dashed border-[var(--highlight)] text-[var(--text)] ring-2 ring-[var(--highlight)] hover:bg-[var(--hover)]"
-                              : "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]"
-                        }`}
+                        data-variant="secondary"
+                        className={cn("ui-btn !h-12", active && "!bg-[var(--active)] ring-1 ring-inset ring-[var(--highlight)]", pending && "ring-2 ring-inset ring-[var(--highlight)]")}
                       >
                         {busy === c.value ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />}
                         {c.label}
@@ -146,7 +142,7 @@ export function CalendarAnswerPage() {
                 </p>
               </div>
             )}
-            <p className="mt-6 text-xs text-[var(--text-muted)]">Answering as {inv.email} · Sent from Promptly</p>
+            <p className="mt-6 text-xs text-[var(--text-muted)]">You answer as {inv.email}. Sent from Promptly.</p>
           </>
         )}
       </div>

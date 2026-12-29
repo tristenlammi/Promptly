@@ -45,7 +45,7 @@ export function FileDeepLinkPage() {
         <TopNav title="Not available" />
         <div className="mx-auto w-full max-w-xl px-4 py-10">
           <ErrorState>
-            This file isn’t available — it may have been deleted or is no longer shared with you.{" "}
+            This file isn’t available. It may have been deleted or is no longer shared with you.{" "}
             <Link to="/files" className="font-medium underline">
               Back to Files
             </Link>

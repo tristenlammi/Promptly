@@ -54,14 +54,14 @@ export function SelectionBar({
       <div
         role="toolbar"
         aria-label="Selected photos"
-        className="photos-bar-in pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-lg"
+        className="photos-bar-in pointer-events-auto flex max-w-full items-center gap-0.5 rounded-[14px] border border-[var(--border)] bg-[var(--over)] p-1 shadow-[var(--shadow-lg)]"
       >
         <button
           type="button"
           onClick={onClear}
           aria-label="Clear selection"
           title="Clear selection (Esc)"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text)] hover:bg-[var(--hover)]"
+          className="ui-ib"
         >
           <X className="h-4 w-4" />
         </button>
@@ -76,8 +76,8 @@ export function SelectionBar({
             aria-label={a.label}
             title={a.label}
             className={cn(
-              "flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs hover:bg-[var(--hover)]",
-              a.danger ? "text-red-500" : "text-[var(--text)]",
+              "flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-sm font-medium transition hover:bg-[var(--hover)]",
+              a.danger ? "text-[var(--danger-ink)]" : "text-[var(--text)]",
             )}
           >
             <span className="flex h-4 w-4 items-center justify-center [&>svg]:h-4 [&>svg]:w-4">{a.icon}</span>

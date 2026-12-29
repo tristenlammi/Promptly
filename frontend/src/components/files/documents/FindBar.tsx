@@ -133,7 +133,7 @@ export function FindBar({
             type="button"
             disabled={!count}
             onClick={() => editor.commands.replaceCurrent(replacement)}
-            className="h-7 rounded-md border border-[var(--border)] px-2.5 text-xs text-[var(--text)] hover:bg-black/5 disabled:opacity-40 dark:hover:bg-white/10"
+            className="ui-btn" data-variant="secondary" data-size="sm"
           >
             Replace
           </button>
@@ -141,7 +141,7 @@ export function FindBar({
             type="button"
             disabled={!count}
             onClick={() => editor.commands.replaceAll(replacement)}
-            className="h-7 rounded-md border border-[var(--border)] px-2.5 text-xs text-[var(--text)] hover:bg-black/5 disabled:opacity-40 dark:hover:bg-white/10"
+            className="ui-btn" data-variant="secondary" data-size="sm"
           >
             Replace all
           </button>

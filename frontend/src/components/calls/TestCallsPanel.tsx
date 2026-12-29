@@ -180,7 +180,7 @@ function ResultCard({ result, isAdmin }: { result: TestCallResult; isAdmin: bool
           <XCircle className="h-4 w-4" /> {title}
         </p>
         <div className="mt-1 text-xs text-[var(--text)]">{fix}</div>
-        {where && <p className="mt-2 text-[11px] text-[var(--text-muted)]">{where}.</p>}
+        {where && <p className="mt-2 text-xs text-[var(--text-muted)]">{where}.</p>}
       </div>
     );
   }

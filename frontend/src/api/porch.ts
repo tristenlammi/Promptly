@@ -1087,7 +1087,7 @@ export async function porchTrashWarning(fileIds: string[]): Promise<string | nul
     if (!posts) return null;
     const inPosts = posts === 1 ? "1 Porch post" : `${posts} Porch posts`;
     const lead = fileIds.length === 1 ? `This photo is in ${inPosts}.` : photos === 1 ? `One of these is in ${inPosts}.` : `${photos} of these are in ${inPosts}.`;
-    return `${lead} Moving ${fileIds.length === 1 ? "it" : "them"} to the trash takes ${fileIds.length === 1 ? "it" : "them"} out of ${posts === 1 ? "that post" : "those posts"} for everyone. Restoring from the trash puts ${fileIds.length === 1 ? "it" : "them"} back.`;
+    return `${lead} Moving ${fileIds.length === 1 ? "it" : "them"} to the Trash takes ${fileIds.length === 1 ? "it" : "them"} out of ${posts === 1 ? "that post" : "those posts"} for everyone. Restoring from the Trash puts ${fileIds.length === 1 ? "it" : "them"} back.`;
   } catch {
     return null;
   }

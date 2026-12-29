@@ -90,14 +90,14 @@ export function WorkspaceFilesPanel({
   return (
     <section>
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+        <h2 className="text-xs font-semibold text-[var(--text-muted)]">
           Drive
         </h2>
-        <span className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+        <span className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
           {files.length > 0 && (
             <span>
-              {files.length} file{files.length === 1 ? "" : "s"} ·{" "}
-              {humanSize(totalBytes)} · {inContext} in context
+              {files.length} file{files.length === 1 ? "" : "s"},{" "}
+              {humanSize(totalBytes)}, {inContext} for chats
             </span>
           )}
           {onOpenDrive && (
@@ -133,8 +133,8 @@ export function WorkspaceFilesPanel({
           <span className="text-sm font-medium text-[var(--text)]">
             Drop photos or documents here, or click to upload
           </span>
-          <span className="text-[11px] text-[var(--text-muted)]">
-            Added files are indexed so chats in this workspace can use them.
+          <span className="text-xs text-[var(--text-muted)]">
+            Chats in this workspace can use them.
           </span>
           <input
             ref={inputRef}
@@ -166,7 +166,7 @@ export function WorkspaceFilesPanel({
             >
               <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
               <span className="min-w-0 flex-1 truncate">{name}</span>
-              <span className="shrink-0 text-[11px]">Uploading…</span>
+              <span className="shrink-0 text-xs">Uploading…</span>
             </li>
           ))}
           {files.map((f) => (
@@ -228,8 +228,8 @@ function FileRow({
           </span>
           <FileStatus status={file.indexing_status} error={file.indexing_error} />
           {!contextOn && (
-            <span className="shrink-0 text-[10px] text-[var(--text-muted)]">
-              not in context
+            <span className="shrink-0 text-xs text-[var(--text-muted)]">
+              not for chats
             </span>
           )}
         </div>
@@ -244,14 +244,14 @@ function FileRow({
             onClick={onToggleContext}
             title={
               contextOn
-                ? "Used as workspace context — click to exclude"
-                : "Not used as context — click to include"
+                ? "Chats can read it. Tap to stop that"
+                : "Chats can't read it. Tap to let them"
             }
-            aria-label="Toggle workspace context"
+            aria-label="Chats can read it"
             className={
               "shrink-0 rounded p-1 transition hover:bg-[var(--hover)] " +
               (contextOn
-                ? "text-[var(--accent-text)]"
+                ? "text-[var(--text)]"
                 : "text-[var(--text-muted)]")
             }
           >
@@ -286,15 +286,15 @@ function FileStatus({
 }) {
   if (status === "embedding") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--border)_40%,transparent)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--border)_40%,transparent)] px-1.5 py-0.5 text-xs text-[var(--text-muted)]">
         <Loader2 className="h-2.5 w-2.5 animate-spin" />
-        indexing
+        being read
       </span>
     );
   }
   if (status === "ready") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-xs text-[var(--text-muted)]">
         <Zap className="h-2.5 w-2.5" />
         searchable
       </span>
@@ -304,10 +304,10 @@ function FileStatus({
     return (
       <span
         title={error ?? undefined}
-        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--danger-bg)] px-1.5 py-0.5 text-[10px] text-[var(--danger)]"
+        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--danger-bg)] px-1.5 py-0.5 text-xs text-[var(--danger)]"
       >
         <CircleAlert className="h-2.5 w-2.5" />
-        not indexed
+        couldn't be read
       </span>
     );
   }

@@ -81,7 +81,7 @@ export function RememberModal({ initialText, onClose }: RememberModalProps) {
       >
         {/* Header */}
         <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
-          <Brain className="h-4 w-4 text-[var(--accent-text)]" />
+          <Brain className="h-4 w-4 text-[var(--text-muted)]" />
           <h3 className="flex-1 text-sm font-semibold">Save to memory</h3>
           <button
             type="button"
@@ -149,7 +149,7 @@ export function RememberModal({ initialText, onClose }: RememberModalProps) {
             <p className="text-xs text-[var(--danger)]">
               {saveMut.error instanceof Error
                 ? saveMut.error.message
-                : "Failed to save — try again."}
+                : "Failed to save. Try again."}
             </p>
           )}
         </div>

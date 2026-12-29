@@ -77,7 +77,7 @@ export function ResearchDialog({
             disabled={!canStart}
             className={cn(
               "rounded-md px-4 py-1.5 text-sm font-medium",
-              "bg-[var(--accent-strong)] text-white hover:opacity-90",
+              "bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90",
               "disabled:cursor-not-allowed disabled:opacity-50"
             )}
           >
@@ -116,14 +116,14 @@ export function ResearchDialog({
               "Writes a structured report with inline citations",
             ].map((step, i) => (
               <li key={i} className="flex items-start gap-2">
-                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[10px] font-semibold text-[var(--accent-text)]">
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[11px] font-semibold text-[var(--text-muted)]">
                   {i + 1}
                 </span>
                 {step}
               </li>
             ))}
           </ol>
-          <div className="mt-2 space-y-0.5 border-t border-[var(--border)] pt-2 text-[11px]">
+          <div className="mt-2 space-y-0.5 border-t border-[var(--border)] pt-2 text-xs">
             <div>
               Runs on{" "}
               <span className="font-medium text-[var(--text)]">
@@ -131,7 +131,7 @@ export function ResearchDialog({
               </span>
             </div>
             <div>
-              Estimated: ~60k tokens · usually A$0.04–0.20 depending on the
+              Estimated: ~60k tokens, usually A$0.04–0.20 depending on the
               model. Actual cost is shown in the finished report.
             </div>
           </div>

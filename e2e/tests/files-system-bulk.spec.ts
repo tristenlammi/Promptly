@@ -82,7 +82,7 @@ test("Select all takes the whole folder, including what hasn't scrolled in", asy
 
     await all.click();
     await page.getByRole("button", { name: "Move to trash" }).click();
-    await expect(page.getByText("Moved 5 items to trash")).toBeVisible();
+    await expect(page.getByText("Moved 5 to the Trash")).toBeVisible();
     const left = await page.request.get(`/api/files/browse?scope=mine&folder_id=${folder}&limit=50`, { headers: { Authorization: auth } });
     expect((await left.json()).files).toHaveLength(0);
   } finally {

@@ -135,7 +135,7 @@ export function KitchenView({ item, isPhone, ask }: ItemViewProps<MealPlanData>)
                   <TextInput inputMode="numeric" disabled={!can} value={p.protein_g_per_day ?? ""} onChange={(e) => { const n = parseInt(e.target.value, 10); set({ protein_g_per_day: n >= 10 && n <= 400 ? n : null }); }} placeholder="100" />
                 </Field>
               </div>
-              <ItemButton variant="ghost" size="sm" className="self-start" icon={<Sparkles className="h-4 w-4 text-[var(--item-accent)]" />} onClick={() => ask("Review my preferences and suggest anything that would make my meal plans better (time limits, slots, budget, targets).")}>
+              <ItemButton variant="ghost" size="sm" className="self-start" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Review my preferences and suggest anything that would make my meal plans better (time limits, slots, budget, targets).")}>
                 Review with AI
               </ItemButton>
             </Card>
@@ -226,7 +226,7 @@ function Pantry({ item }: { item: ItemHandle<MealPlanData> }) {
               setQty("");
             }}
           >
-            <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Add to pantry — rice, tinned tomatoes…" aria-label="Pantry item" className="min-w-0 basis-full" />
+            <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Add to pantry, rice, tinned tomatoes…" aria-label="Pantry item" className="min-w-0 basis-full" />
             <TextInput value={qty} onChange={(e) => setQty(e.target.value)} placeholder="Amount (optional)" aria-label="Amount (optional)" inputMode="decimal" className="w-24 min-w-0 flex-1" />
             <Select value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="Unit" className="!w-28 shrink-0">
               {UNIT_CHOICES.map((u) => (
@@ -235,12 +235,12 @@ function Pantry({ item }: { item: ItemHandle<MealPlanData> }) {
                 </option>
               ))}
             </Select>
-            <ItemButton type="submit" variant="primary" disabled={!name.trim()} icon={<Plus className="h-4 w-4" />} aria-label="Add to pantry" />
+            <ItemButton type="submit" disabled={!name.trim()} icon={<Plus className="h-4 w-4" />} aria-label="Add to pantry" />
           </form>
         )}
         {data.pantry.length === 0 ? (
           <p className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-            <Package className="h-4 w-4" /> Add what you always keep in stock — it's left off the grocery list.
+            <Package className="h-4 w-4" /> Add what you always keep in stock. It's left off the grocery list.
           </p>
         ) : (
           <>
@@ -314,7 +314,7 @@ function AisleOrder({ item }: { item: ItemHandle<MealPlanData> }) {
         {!open ? (
           <button type="button" onClick={() => setOpen(true)} className="flex min-h-[52px] w-full items-center px-4 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)]">
             <span className="min-w-0 flex-1 truncate text-[var(--text-muted)]">{order.slice(0, 6).map((a) => AISLES[a]).join(" → ")}…</span>
-            <span className="ml-2 font-medium text-[var(--item-accent)]">Reorder</span>
+            <span className="ml-2 font-medium text-[var(--text)]">Reorder</span>
           </button>
         ) : (
           <ol className="divide-y divide-[var(--border)]">

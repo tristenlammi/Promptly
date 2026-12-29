@@ -60,7 +60,7 @@ export function ApkgImport({ item, onDone }: { item: ItemHandle<Data>; onDone: (
   const read = async () => {
     if (!picked) return;
     if (picked.size > MAX_BYTES) {
-      setErr("Packages up to 100 MB can be imported — export the deck without media, or in parts.");
+      setErr("Packages up to 100 MB can be imported. Export the deck without media, or in parts.");
       return;
     }
     setBusy(true);
@@ -156,7 +156,7 @@ export function ApkgImport({ item, onDone }: { item: ItemHandle<Data>; onDone: (
     const bits = [`Imported ${tally.added} card${tally.added === 1 ? "" : "s"} from Anki`];
     if (tally.dup) bits.push(`${tally.dup} already here`);
     if (tally.full) bits.push(`${tally.full} didn't fit (${MAX_CARDS.toLocaleString()} cards a file)`);
-    onDone(bits.join(" · "));
+    onDone(bits.join(", "));
     setRes(null);
     setPicked(null);
   };
@@ -167,12 +167,12 @@ export function ApkgImport({ item, onDone }: { item: ItemHandle<Data>; onDone: (
       <div className="flex flex-col gap-3 text-sm">
         <p className="text-[var(--text)]">
           Found <b>{res.cards.length}</b> card{res.cards.length === 1 ? "" : "s"} in {res.decks.length} deck{res.decks.length === 1 ? "" : "s"} ({res.notes} notes
-          {res.skipped ? `, ${res.skipped} skipped — empty or unsupported` : ""}
+          {res.skipped ? `, ${res.skipped} skipped, empty or unsupported` : ""}
           {res.truncated ? `, ${res.truncated} over the ${MAX_CARDS.toLocaleString()}-card limit` : ""}).
         </p>
         <ul className="list-disc pl-5 text-[var(--text-muted)]">
           <li>
-            {withHistory} card{withHistory === 1 ? "" : "s"} keep{withHistory === 1 ? "s" : ""} their progress — {res.history.reviews.toLocaleString()} Anki reviews replayed through FSRS
+            {withHistory} card{withHistory === 1 ? "" : "s"} keep{withHistory === 1 ? "s" : ""} their progress, {res.history.reviews.toLocaleString()} Anki reviews replayed through FSRS
             {res.history.dropped ? `; the newest ${res.history.imported.toLocaleString()} are kept for stats` : ""}.
           </li>
           {res.media.requested && (
@@ -191,8 +191,8 @@ export function ApkgImport({ item, onDone }: { item: ItemHandle<Data>; onDone: (
             <div key={c.id} className="px-3 py-2">
               <p className="truncate font-medium text-[var(--text)]">{oneLine(c.front, 140)}</p>
               <p className="truncate text-xs text-[var(--text-muted)]">
-                {c.type !== "basic" ? `${c.type} · ` : ""}
-                {oneLine(c.back, 120)} · {c.deck}
+                {c.type !== "basic" ? `${c.type}, ` : ""}
+                {oneLine(c.back, 120)}, {c.deck}
               </p>
             </div>
           ))}
@@ -213,7 +213,7 @@ export function ApkgImport({ item, onDone }: { item: ItemHandle<Data>; onDone: (
         <ItemButton icon={<FileUp className="h-4 w-4" />} onClick={() => file.current?.click()}>
           {picked ? "Choose another" : "Choose an .apkg"}
         </ItemButton>
-        <span className="min-w-0 truncate text-sm text-[var(--text)]">{picked ? `${picked.name} · ${(picked.size / 1024 / 1024).toFixed(1)} MB` : ""}</span>
+        <span className="min-w-0 truncate text-sm text-[var(--text)]">{picked ? `${picked.name}, ${(picked.size / 1024 / 1024).toFixed(1)} MB` : ""}</span>
         <input
           ref={file}
           type="file"

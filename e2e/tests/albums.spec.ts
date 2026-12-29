@@ -52,7 +52,7 @@ test("an album made from a selection, shared, and seen by someone else", async (
   await expect(alice.getByText(`Added 2 to “${title}”.`)).toBeVisible();
 
   // Albums → the album, with both photos.
-  await alice.getByRole("link", { name: "Albums" }).click();
+  await alice.getByRole("tab", { name: "Albums" }).click();
   await alice.getByRole("list", { name: "Albums" }).getByRole("link", { name: new RegExp(title) }).click();
   await expect(alice).toHaveURL(/\/files\/photos\/albums\/[0-9a-f-]{36}$/);
   await expect(alice.locator("[data-photo]")).toHaveCount(2);

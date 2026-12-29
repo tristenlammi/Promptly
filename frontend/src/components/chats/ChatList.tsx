@@ -71,7 +71,7 @@ export function ChatList({ activeId }: { activeId: string | undefined }) {
       />
       <nav aria-label="Chats" className="px-2 pb-4">
         <Link to={NEW_CHAT} className="ui-row mb-1 font-medium">
-          <span className="grid h-7 w-7 flex-none place-items-center rounded-[9px] bg-[var(--accent)] text-white">
+          <span className="grid h-7 w-7 flex-none place-items-center rounded-[9px] bg-[var(--well)] max-md:bg-[var(--accent)] max-md:text-[var(--on-accent)]">
             <Plus className="h-4 w-4" aria-hidden />
           </span>
           New chat
@@ -116,7 +116,7 @@ function Group({ name, children }: { name: string; children: ReactNode }) {
 }
 
 function ChatRow({ chat, active, menu }: { chat: ConversationSummary; active: boolean; menu: ReturnType<typeof useChatMenu> }) {
-  const press = useLongPress((at) => menu.open(at, chat));
+  const press = useLongPress((row) => menu.open(row, chat, true));
   const title = chat.title?.trim() || "New chat";
   return (
     <div className="ui-rowbox group" data-selected={active ? "" : undefined} onContextMenu={(e) => menu.open(e, chat)} {...press}>

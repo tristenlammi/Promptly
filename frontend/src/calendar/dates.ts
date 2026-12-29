@@ -230,7 +230,7 @@ export function zoneNote(start: Date, tz: string | null | undefined, allDay = fa
   if (allDay || !tz || !differsFromLocal(tz, start)) return null;
   const local = new Date(start.getTime() + (zoneOffset(tz, start) + start.getTimezoneOffset()) * 60_000);
   const otherDay = !sameDay(local, start);
-  return `${timeInZone(start, tz, otherDay)} ${zoneCity(tz)} time · ${otherDay ? fmt(start, { weekday: "short", hour: "numeric", minute: "2-digit" }) : timeLabel(start)} your time`;
+  return `${timeInZone(start, tz, otherDay)} ${zoneCity(tz)} time, ${otherDay ? fmt(start, { weekday: "short", hour: "numeric", minute: "2-digit" }) : timeLabel(start)} your time`;
 }
 
 /** Short zone name for a column header: "GMT+9", "PST" (the locale's choice). */

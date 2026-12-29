@@ -168,7 +168,7 @@ export function MakeWithAi({
             {got.title && (
               <p className="text-sm text-[var(--text)]">
                 <span className="font-semibold">{got.title}</span>
-                {untitled && <span className="text-[var(--text-muted)]"> · Add all also uses this title</span>}
+                {untitled && <span className="text-[var(--text-muted)]">, Add all also uses this title</span>}
               </p>
             )}
             {left.length === 0 ? (
@@ -187,12 +187,12 @@ export function MakeWithAi({
                       <p className="text-xs text-[var(--text-muted)]">
                         {KIND_META[it.kind]?.label ?? it.kind}
                         {isQuestion(it) && (it.config as { options?: { label: string }[] }).options?.length
-                          ? ` · ${(it.config as { options: { label: string }[] }).options.map((o) => o.label).join(", ")}`
+                          ? `, ${(it.config as { options: { label: string }[] }).options.map((o) => o.label).join(", ")}`
                           : ""}
                       </p>
                       {it.quiz?.suggested && suggestedAnswer(it) && (
                         <p className="mt-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
-                          Answer: {suggestedAnswer(it)} · AI suggested this answer — check it
+                          Answer: {suggestedAnswer(it)}, AI suggested this answer. Check it
                         </p>
                       )}
                     </div>

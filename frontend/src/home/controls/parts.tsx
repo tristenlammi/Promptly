@@ -9,7 +9,7 @@ export type Go = (action: HomeAction, value?: unknown, on?: HomeEntity) => void;
 
 /** A switch for a row. The button is the finger-sized target; the track inside it is what you see. */
 export function Toggle({ on, label, disabled, onFlip }: { on: boolean; label: string; disabled?: boolean; onFlip: () => void }) {
-  return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={onFlip} className="hm-tg"><i /></button>;
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={onFlip} className="ui-toggle ui-reach"><span className="ui-toggle-track" /></button>;
 }
 
 /** One of a few choices. */

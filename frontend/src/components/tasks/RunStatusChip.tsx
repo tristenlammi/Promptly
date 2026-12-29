@@ -2,8 +2,8 @@ import { cn } from "@/utils/cn";
 import type { TaskRunStatus } from "@/api/tasks";
 
 const STYLES: Record<TaskRunStatus, string> = {
-  pending: "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]",
-  running: "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]",
+  pending: "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)]",
+  running: "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)]",
   success: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
   warning: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
   failed: "bg-red-500/15 text-red-600 dark:text-red-400",
@@ -21,7 +21,7 @@ export function RunStatusChip({ status }: { status: TaskRunStatus }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
         STYLES[status]
       )}
     >

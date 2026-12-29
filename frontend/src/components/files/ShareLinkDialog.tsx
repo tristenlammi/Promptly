@@ -44,8 +44,8 @@ const ROLE_LABEL: Record<ShareLinkRole, string> = {
 };
 const ROLE_HINT: Record<ShareLinkRole, string> = {
   view: "Open and download it.",
-  comment: "Read it and add comments — they sign in first.",
-  edit: "Change it with you, live — they sign in first.",
+  comment: "Read it and add comments. They sign in first.",
+  edit: "Change it with you, live. They sign in first.",
 };
 
 interface ShareLinkDialogProps {
@@ -162,7 +162,7 @@ export function ShareLinkDialog({ open, resource, onClose }: ShareLinkDialogProp
       <div className="space-y-5">
         {roles.length > 1 && (
           <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
+            <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
               People with the link can
             </label>
             <div role="radiogroup" aria-label="People with the link can" className="grid grid-cols-3 gap-1.5">
@@ -199,7 +199,7 @@ export function ShareLinkDialog({ open, resource, onClose }: ShareLinkDialogProp
             disabled={signedInOnly}
             icon={<Globe className="h-4 w-4" />}
             title="Anyone with the link"
-            description={signedInOnly ? "Not for commenting or editing — those need a sign-in." : "Anonymous visitors can open the file."}
+            description={signedInOnly ? "Not for commenting or editing. Those need a sign-in." : "Anonymous visitors can open the file."}
           />
           <ModeButton
             active={mode === "invite" || signedInOnly}
@@ -212,7 +212,7 @@ export function ShareLinkDialog({ open, resource, onClose }: ShareLinkDialogProp
 
         {/* Expiry — 2 columns on phones (labels wrap), 4 on tablet+. */}
         <div>
-          <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
+          <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
             Link expires
           </label>
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
@@ -299,7 +299,7 @@ export function ShareLinkDialog({ open, resource, onClose }: ShareLinkDialogProp
         {/* Existing links */}
         <div>
           <div className="mb-2 flex items-center justify-between">
-            <div className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
+            <div className="text-xs font-medium text-[var(--text-muted)]">
               Active links
             </div>
             <div className="text-xs text-[var(--text-muted)]">
@@ -358,7 +358,7 @@ function ModeButton({
         className={cn(
           "mt-0.5 shrink-0 rounded-md p-1.5",
           active
-            ? "bg-[color-mix(in_srgb,var(--text)_11%,transparent)] text-[var(--accent-text)]"
+            ? "bg-[color-mix(in_srgb,var(--text)_11%,transparent)] text-[var(--text)]"
             : "bg-[var(--surface)] text-[var(--text-muted)]"
         )}
       >
@@ -417,23 +417,23 @@ function ShareLinkRow({
           {link.access_mode === "public" ? "Anyone with link" : "Specific people"}
         </span>
         {link.role && link.role !== "view" && (
-          <span className="inline-flex items-center gap-1 rounded bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">
+          <span className="inline-flex items-center gap-1 rounded bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-xs font-medium text-[var(--text)]">
             {link.role === "edit" ? <Pencil className="h-3 w-3" /> : <MessageSquare className="h-3 w-3" />}
             Can {link.role}
           </span>
         )}
         {link.has_password && (
-          <span className="inline-flex items-center gap-1 rounded bg-[var(--surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+          <span className="inline-flex items-center gap-1 rounded bg-[var(--surface)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-muted)]">
             <Lock className="h-3 w-3" /> Password
           </span>
         )}
         {link.keep_location && (
-          <span className="inline-flex items-center gap-1 rounded bg-[var(--surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+          <span className="inline-flex items-center gap-1 rounded bg-[var(--surface)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-muted)]">
             <MapPin className="h-3 w-3" /> Location
           </span>
         )}
         {expired && (
-          <span className="rounded bg-red-500/10 px-1.5 py-0.5 text-[10px] font-medium text-red-600 dark:text-red-400">
+          <span className="rounded bg-red-500/10 px-1.5 py-0.5 text-xs font-medium text-red-600 dark:text-red-400">
             Expired
           </span>
         )}
@@ -486,7 +486,7 @@ function ShareLinkRow({
         </div>
       </div>
 
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[var(--text-muted)]">
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--text-muted)]">
         <span>Created {formatRelativeTime(link.created_at)}</span>
         {link.expires_at && (
           <span>

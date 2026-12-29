@@ -33,7 +33,7 @@ function PageCrash({ error, reset }: { error: Error; reset: () => void }) {
           This page hit a problem
         </div>
         <p className="mb-3 text-sm text-[var(--text-muted)]">
-          The rest of Promptly is fine — try again, or go somewhere else.
+          The rest of Promptly is fine. Try again, or go somewhere else.
         </p>
         <pre className="mb-4 max-h-24 overflow-auto rounded-md border border-[var(--border)] px-3 py-2 text-xs">
           {error.name}: {error.message}
@@ -42,14 +42,14 @@ function PageCrash({ error, reset }: { error: Error; reset: () => void }) {
           <button
             type="button"
             onClick={reset}
-            className="inline-flex h-9 items-center rounded-md bg-[var(--accent-strong)] px-3 text-sm font-medium text-white transition hover:opacity-90"
+            className="ui-btn" data-variant="primary"
           >
             Try again
           </button>
           <button
             type="button"
             onClick={() => navigate("/today")}
-            className="inline-flex h-9 items-center rounded-md border border-[var(--border)] px-3 text-sm font-medium transition hover:bg-[var(--hover)]"
+            className="ui-btn" data-variant="secondary"
           >
             Back to the board
           </button>

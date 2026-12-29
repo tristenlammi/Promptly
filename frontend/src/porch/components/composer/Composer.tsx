@@ -583,7 +583,7 @@ export function Composer({ start, editing }: { start?: ComposerStart; editing?: 
           <h1 className="truncate text-lg font-bold leading-tight text-[var(--text)]">{title}</h1>
           {!editing && (picks.length > 0 || step !== "share") && (
             <span className="text-xs text-[var(--text-muted)]">
-              {picks.length ? `Step ${stepNo} of 3 · ${picks.length} of ${maxMedia}` : "Pick some, or go back to post just words"}
+              {picks.length ? `Step ${stepNo} of 3, ${picks.length} of ${maxMedia}` : "Pick some, or go back to post just words"}
             </span>
           )}
         </div>
@@ -601,7 +601,7 @@ export function Composer({ start, editing }: { start?: ComposerStart; editing?: 
       {restored && !editing && (
         <div className="mx-3 mb-2 flex items-center gap-2 rounded-xl bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] md:mx-0">
           <span className="flex-1">Here's the post you started before.</span>
-          <button type="button" onClick={() => void throwAway()} className="h-9 rounded-lg px-2 font-medium text-[var(--accent-text)] hover:bg-[var(--hover)]">
+          <button type="button" onClick={() => void throwAway()} className="h-9 rounded-lg px-2 font-medium text-[var(--text)] hover:bg-[var(--hover)]">
             Throw it away
           </button>
           <button type="button" aria-label="Hide this note" onClick={() => setRestored(false)} className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)]">
@@ -645,7 +645,7 @@ export function Composer({ start, editing }: { start?: ComposerStart; editing?: 
         {step === "arrange" && !picks.length && (
           <p className="px-3 py-10 text-center text-sm text-[var(--text-muted)]">
             No photos picked.{" "}
-            <button type="button" className="font-medium text-[var(--accent-text)] underline" onClick={() => go("pick")}>
+            <button type="button" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2" onClick={() => go("pick")}>
               Pick some
             </button>
           </p>

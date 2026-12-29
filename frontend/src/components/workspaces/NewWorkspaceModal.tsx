@@ -113,7 +113,7 @@ export function NewWorkspaceModal({
         ([reason, count]) => `${count} × ${reason}`
       );
       if (skippedLines.length) {
-        toast.warning(`Skipped ${result.skipped_total}: ${skippedLines.join(" · ")}`, {
+        toast.warning(`Skipped ${result.skipped_total}: ${skippedLines.join(", ")}`, {
           title: `Imported ${imported}`,
           duration: 15_000,
         });
@@ -125,7 +125,7 @@ export function NewWorkspaceModal({
       onClose();
     } catch (e) {
       setImportError(
-        apiErrorMessage(e, "Import failed — is it a zip of .md files?")
+        apiErrorMessage(e, "Import failed, is it a zip of .md files?")
       );
     } finally {
       setImporting(false);
@@ -195,7 +195,7 @@ export function NewWorkspaceModal({
           {[["", [BLANK]] as const, ...groups].map(([group, list]) => (
           <div key={group || "blank"}>
           {group && (
-            <div className="mb-1 mt-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <div className="mb-1 mt-1 text-xs font-semibold text-[var(--text-muted)]">
               {group}
             </div>
           )}
@@ -223,7 +223,7 @@ export function NewWorkspaceModal({
                     className={cn(
                       "mt-0.5 h-4 w-4 shrink-0",
                       selected
-                        ? "text-[var(--accent-text)]"
+                        ? "text-[var(--text)]"
                         : "text-[var(--text-muted)]"
                     )}
                   />
@@ -231,7 +231,7 @@ export function NewWorkspaceModal({
                     <span className="block text-xs font-medium text-[var(--text)]">
                       {t.name}
                     </span>
-                    <span className="mt-0.5 block text-[11px] leading-snug text-[var(--text-muted)]">
+                    <span className="mt-0.5 block text-xs leading-snug text-[var(--text-muted)]">
                       {t.description}
                     </span>
                   </span>
@@ -322,8 +322,8 @@ export function NewWorkspaceModal({
                   ? "Importing pages…"
                   : "Or import from a Markdown export (.zip)"}
               </span>
-              <span className="mt-0.5 block text-[11px] leading-snug">
-                Obsidian vaults and Notion / Confluence Markdown exports —
+              <span className="mt-0.5 block text-xs leading-snug">
+                Obsidian vaults and Notion / Confluence Markdown exports.
                 .md files become pages, top-level folders become notebooks
                 (deeper folders stay in the page title). Images and other
                 files are skipped.

@@ -256,7 +256,7 @@ export function NewMenu({
         setMenuOpen(false);
         a.onSelect();
       }}
-      className="flex w-full items-center gap-2.5 px-3 py-2 text-left transition hover:bg-[var(--hover)]"
+      className="ui-menu-row"
     >
       <span className="text-[var(--text-muted)]">{a.icon}</span>
       {a.label}
@@ -274,7 +274,7 @@ export function NewMenu({
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((o) => !o)}
-          className="grid h-12 w-12 place-items-center rounded-full bg-[var(--accent-strong)] text-white shadow-lg"
+          className="ui-float !static"
         >
           {creating ? <Loader2 className="h-6 w-6 animate-spin" /> : <Plus className="h-6 w-6" />}
         </button>
@@ -284,12 +284,14 @@ export function NewMenu({
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((o) => !o)}
-          className="flex w-full items-center gap-2 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm font-medium shadow-sm transition hover:bg-[var(--hover)]"
+          data-variant="primary"
+          data-block
+          className="ui-btn"
         >
           {creating ? (
-            <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-text)]" />
+            <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
-            <Plus className="h-4 w-4 text-[var(--accent-text)]" />
+            <Plus className="h-4 w-4" />
           )}
           New
         </button>
@@ -310,12 +312,8 @@ export function NewMenu({
         <div
           role="menu"
           className={cn(
-            "promptly-scroll absolute z-40 max-h-[70vh] w-56 overflow-y-auto rounded-card border border-[var(--border)] bg-[var(--surface)] py-1 text-sm shadow-lg",
-            variant === "rail"
-              ? "left-0 top-12"
-              : variant === "fab"
-                ? "bottom-14 left-1/2 -translate-x-1/2"
-                : "right-0 top-9"
+            "ui-pop ui-menu motion-pop-in promptly-scroll absolute z-40 max-h-[70vh] w-56",
+            variant === "rail" ? "left-0 top-12" : variant === "fab" ? "bottom-16 right-0 origin-bottom-right" : "right-0 top-9"
           )}
         >
           {group("create")}
@@ -383,7 +381,7 @@ export function NewFolderModal({
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--highlight)] focus:outline-none"
-            placeholder="Research papers"
+            placeholder="Holiday photos"
           />
         </label>
         {err && <p className="text-sm text-red-600 dark:text-red-400">{err}</p>}

@@ -1,8 +1,10 @@
+import { useMain } from "@/items/main";
 import { CalendarClock, Dices, Download, History, MapPin, Pencil, Play as PlayIcon, Plus, RotateCcw, Sparkles, Timer, Trash2, Trophy } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { gone } from "@/items/gone";
 import type { ItemViewProps } from "@/items/types";
-import { Card, Chip, EmptyState, Fab, Field, ItemButton, List, ListRow, Page, ScrollRow, Section, Select, Sheet, TextArea, TextInput, fmtDay, fmtDuration } from "@/items/ui";
+import { Card, Chip, EmptyState, Field, ItemButton, List, ListRow, Page, ScrollRow, Section, Select, Sheet, TextArea, TextInput, fmtDay, fmtDuration } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
 import { GameTile, PlayerBadge, TeamBadge, fmtMinutes, fmtScore, ordinal, useLookups, useTick, useWidth } from "./bits";
@@ -89,6 +91,7 @@ export function PlayTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
   const live = data.plays.filter((p) => p.status === "active");
   const open = openId ? data.plays.find((p) => p.id === openId && p.status === "active") : undefined;
 
+  useMain(item.canEdit && !starting && !open && { label: "New game", icon: Plus, run: () => setStarting({}) });
   if (open && !celebrate) {
     return (
       <>
@@ -117,7 +120,7 @@ export function PlayTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
       <div ref={boxRef} className={cn("grid grid-cols-1 gap-5", twoCol && "grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]")}>
         <div className="flex min-w-0 flex-col gap-5">
           {live.length > 0 && (
-            <Section title="In progress" hint={live.length > 1 ? `${live.length} games on the go` : "Saved in the file — pick up on any device"}>
+            <Section title="In progress" hint={live.length > 1 ? `${live.length} games on the go` : "Saved in the file. Pick up on any device"}>
               <div className="flex flex-col gap-2">
                 {live.map((p) => (
                   <LiveCard key={p.id} data={data} play={p} game={games.get(p.game_id)} onOpen={() => setOpenId(p.id)} />
@@ -126,27 +129,20 @@ export function PlayTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
             </Section>
           )}
 
-          <Card className="flex flex-col gap-3 overflow-hidden bg-[linear-gradient(135deg,color-mix(in_srgb,var(--item-accent)_16%,var(--surface)),var(--surface))]">
+          <Card className="flex flex-col gap-3">
             <div className="flex items-center gap-3">
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--item-accent-fill)] text-white shadow-[var(--shadow-sm)]">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--well)] text-[var(--text-muted)]">
                 <Dices className="h-6 w-6" />
               </span>
               <div className="min-w-0">
-                <h1 className="text-lg font-bold text-[var(--text)]">Game night</h1>
+                <h1 className="text-lg font-semibold text-[var(--text)]">Game night</h1>
                 <p className="text-sm text-[var(--text-muted)]">
-                  {finished.length ? `${finished.length} plays logged${last ? ` · last ${fmtDay(last.date)}` : ""}` : "Keep score, crown winners, settle debates."}
+                  {finished.length ? `${finished.length} plays logged${last ? `, last ${fmtDay(last.date)}` : ""}` : "Keep score, crown winners, settle debates."}
                 </p>
               </div>
             </div>
-            {item.canEdit && (
+            {item.canEdit && last && (
               <div className="flex flex-wrap gap-2">
-                {/* On a phone the "New game" button floats over the page, so
-                    the card offers the rematch alone once there is one. */}
-                {(!isPhone || !last) && (
-                  <ItemButton variant={live.length ? "secondary" : "primary"} size="lg" icon={<PlayIcon className="h-5 w-5" />} onClick={() => setStarting({})} className="min-w-[150px] flex-1 whitespace-nowrap">
-                    Start a game
-                  </ItemButton>
-                )}
                 {last && games.get(last.game_id) && (
                   <ItemButton
                     size="lg"
@@ -168,13 +164,13 @@ export function PlayTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
             <EmptyState
               icon={Dices}
               title="Add your games"
-              text="Pick from 30+ games with their official score sheets — Wingspan, Catan, Ticket to Ride, Yahtzee… — or set up your own."
+              text="Pick from 30+ games with their official score sheets, Wingspan, Catan, Ticket to Ride, Yahtzee… or set up your own."
               action={
                 <div className="flex flex-wrap justify-center gap-2">
-                  <ItemButton variant="primary" onClick={() => goTo("games")}>
+                  <ItemButton onClick={() => goTo("games")}>
                     Browse games
                   </ItemButton>
-                  <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Help me set up my games library — ask me which games we play, then add them with proper score sheets.")}>
+                  <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Help me set up my games library. Ask me which games we play, then add them with proper score sheets.")}>
                     Ask
                   </ItemButton>
                 </div>
@@ -188,7 +184,6 @@ export function PlayTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
         <PlaysLog data={data} onOpen={setDetail} ask={ask} />
       </div>
 
-      {isPhone && item.canEdit && !starting && <Fab label="New game" icon={Plus} onClick={() => setStarting({})} />}
 
       <StartSheet
         open={!!starting}
@@ -244,7 +239,7 @@ export function PlayTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
           <Card onClick={() => goTo("stats")} className="flex flex-col gap-0.5">
             <span className="text-xs text-[var(--text-muted)]">Your wins</span>
             <span className="text-2xl font-semibold tabular-nums text-[var(--text)]">{myWins}</span>
-            <span className="text-xs text-[var(--text-muted)]">all time · see stats</span>
+            <span className="text-xs text-[var(--text-muted)]">all time, see stats</span>
           </Card>
         )}
       </div>
@@ -261,7 +256,7 @@ function LiveCard({ data, play, game, onOpen }: { data: Data; play: Play; game: 
   const leadName = lead ? (teams ? play.teams.find((t) => t.id === lead.key)?.name : players.get(lead.key)?.name) : null;
   const scored = st.some((s) => s.total !== 0);
   return (
-    <Card onClick={onOpen} className="flex items-center gap-3 !border-[var(--highlight)] bg-[color-mix(in_srgb,var(--item-accent)_6%,var(--surface))]">
+    <Card onClick={onOpen} className="flex items-center gap-3 !border-[var(--highlight)] bg-[var(--well)]">
       <GameTile game={game} size={48} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-semibold text-[var(--text)]">{game?.name ?? "?"}</div>
@@ -275,12 +270,12 @@ function LiveCard({ data, play, game, onOpen }: { data: Data; play: Play; game: 
           <span className="tabular-nums">{fmtDuration(elapsedSeconds(play, now))}</span>
           {scored && leadName && (
             <span className="truncate">
-              · {leadName} leads with {fmtScore(lead.total)}
+              {leadName} leads with {fmtScore(lead.total)}
             </span>
           )}
         </div>
       </div>
-      <ItemButton variant="primary" size="sm" icon={<PlayIcon className="h-3.5 w-3.5" />}>
+      <ItemButton size="sm" icon={<PlayIcon className="h-3.5 w-3.5" />}>
         Resume
       </ItemButton>
     </Card>
@@ -299,7 +294,7 @@ function resultLine(data: Data, play: Play, game: Game | undefined): string {
   if (!w.length) return "No winner";
   const names = w.map((s) => players.get(s.player_id)?.name ?? "?").join(" & ");
   const sc = w[0].score;
-  return `${names} ${w.length > 1 ? "shared it" : "won"}${sc !== null && (win === "high" || win === "low") ? ` · ${fmtScore(sc)}` : ""}`;
+  return `${names} ${w.length > 1 ? "shared it" : "won"}${sc !== null && (win === "high" || win === "low") ? `, ${fmtScore(sc)}` : ""}`;
 }
 
 function PlaysLog({ data, onOpen, ask }: { data: Data; onOpen: (id: string) => void; ask: (p: string, opts?: { send?: boolean }) => void }) {
@@ -386,7 +381,7 @@ function PlaysLog({ data, onOpen, ask }: { data: Data; onOpen: (id: string) => v
         <EmptyState
           icon={Trophy}
           title="No plays yet"
-          text="Start a game on the score pad, or tell Ask what you played — “We played Catan, I won with 10, Sam 8, Jo 7”."
+          text="Start a game on the score pad, or tell Ask what you played, “We played Catan, I won with 10, Sam 8, Jo 7”."
           action={
             <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("We played ", { send: false })}>
               Log a play with AI
@@ -413,7 +408,7 @@ function PlaysLog({ data, onOpen, ask }: { data: Data; onOpen: (id: string) => v
                         <span className="flex items-center gap-1.5">
                           <span className="truncate">{resultLine(data, p, gm)}</span>
                           {p.seats.length > 0 && p.seats.every((s) => s.first_play) && (
-                            <span title="The first time this table played it" className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] px-1.5 text-[10px] font-semibold text-[var(--item-accent)]">
+                            <span title="The first time this table played it" className="shrink-0 rounded-full bg-[var(--active)] px-1.5 text-xs font-semibold text-[var(--text)]">
                               First play
                             </span>
                           )}
@@ -472,10 +467,10 @@ function PlayDetail({ item, playId, onClose, onReopen }: { item: ItemViewProps<D
               variant="ghost"
               icon={<Trash2 className="h-4 w-4" />}
               onClick={() => {
-                if (!window.confirm("Delete this play from the log?")) return;
                 item.update((d) => {
                   d.plays = d.plays.filter((p) => p.id !== play.id);
                 });
+                gone(item, "Deleted that play");
                 onClose();
               }}
             >
@@ -525,7 +520,7 @@ function PlayDetail({ item, playId, onClose, onReopen }: { item: ItemViewProps<D
         {teams && (
           <div className="flex flex-col gap-1.5">
             {[...play.teams].sort((a, b) => (a.place ?? 99) - (b.place ?? 99)).map((t) => (
-              <div key={t.id} className={cn("flex items-center gap-2 rounded-2xl px-3 py-2", t.winner ? "bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)]" : "bg-[var(--surface-2)]")}>
+              <div key={t.id} className={cn("flex items-center gap-2 rounded-2xl px-3 py-2", t.winner ? "bg-[var(--active)]" : "bg-[var(--surface-2)]")}>
                 <TeamBadge team={t} size={28} />
                 <span className="min-w-0 flex-1 text-sm font-medium text-[var(--text)]">
                   {t.name}
@@ -555,7 +550,7 @@ function PlayDetail({ item, playId, onClose, onReopen }: { item: ItemViewProps<D
               </thead>
               <tbody>
                 {order.map((s) => (
-                  <tr key={s.player_id} className={cn("border-b border-[var(--border)] last:border-0", s.winner && "bg-[color-mix(in_srgb,var(--item-accent)_8%,transparent)]")}>
+                  <tr key={s.player_id} className={cn("border-b border-[var(--border)] last:border-0", s.winner && "bg-[var(--hover)]")}>
                     <td className="px-3 py-2">
                       <span className="flex items-center gap-2">
                         <span className="w-7 text-xs font-bold tabular-nums text-[var(--text-muted)]">{s.place ? ordinal(s.place) : ""}</span>
@@ -563,8 +558,8 @@ function PlayDetail({ item, playId, onClose, onReopen }: { item: ItemViewProps<D
                         <span className="min-w-0">
                           <span className="block truncate font-medium text-[var(--text)]">{players.get(s.player_id)?.name}</span>
                           {(s.faction || s.first_play) && (
-                            <span className="block truncate text-[11px] text-[var(--text-muted)]">
-                              {[s.faction, s.first_play ? "first play" : ""].filter(Boolean).join(" · ")}
+                            <span className="block truncate text-xs text-[var(--text-muted)]">
+                              {[s.faction, s.first_play ? "first play" : ""].filter(Boolean).join(", ")}
                             </span>
                           )}
                         </span>

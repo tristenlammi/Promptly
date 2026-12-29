@@ -362,7 +362,7 @@ function preflight(file: File): string | null {
   const limit = viaTus(file) ? (policy.large_max_bytes ?? policy.max_bytes) : policy.max_bytes;
   if (file.size > limit) {
     const gb = limit >= 1024 ** 3;
-    return `Too large — the limit is ${gb ? `${Math.round((limit / 1024 ** 3) * 10) / 10} GB` : `${Math.round(limit / (1024 * 1024))} MB`}`;
+    return `Too large. The limit is ${gb ? `${Math.round((limit / 1024 ** 3) * 10) / 10} GB` : `${Math.round(limit / (1024 * 1024))} MB`}`;
   }
   if (file.size === 0) return "The file is empty";
   return null;

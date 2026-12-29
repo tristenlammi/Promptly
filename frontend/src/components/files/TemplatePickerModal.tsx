@@ -64,7 +64,7 @@ export function TemplatePickerModal({
       open={open}
       onClose={onClose}
       title="New from template"
-      description="A copy is made in this folder — the template stays as it is."
+      description="A copy is made in this folder. The template stays as it is."
       widthClass="max-w-2xl"
     >
       {isLoading && (
@@ -78,7 +78,7 @@ export function TemplatePickerModal({
           {groups.map(({ kind, items }) =>
             items.length === 0 ? null : (
               <section key={kind}>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                <h3 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
                   {KIND_META[kind].label}
                 </h3>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

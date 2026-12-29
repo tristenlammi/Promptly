@@ -43,7 +43,7 @@ export function useWindowsApp(): WindowsApp | null | undefined {
 /** The one thing the Install apps page offers on Windows: Promptly, with the browser and Projects in it. */
 export function WindowsAppCard({ app }: { app: WindowsApp }) {
   return (
-    <section aria-labelledby="install-windows-title" data-testid="install-windows" className="flex flex-col gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+    <section aria-labelledby="install-windows-title" data-testid="install-windows" className="flex flex-col gap-4 ui-card p-4">
       <div className="flex items-center gap-3">
         <img src="/pwa-192.png" alt="" className="h-14 w-14 shrink-0 rounded-2xl shadow-[var(--shadow-sm)]" />
         <div className="min-w-0 flex-1">
@@ -62,7 +62,8 @@ export function WindowsAppCard({ app }: { app: WindowsApp }) {
           <a
             href="/downloads/PromptlyProjects-Setup.exe"
             download={setupName(window.location)}
-            className="inline-flex h-9 items-center gap-1.5 self-start rounded-xl bg-[var(--accent-strong)] px-3.5 text-sm font-semibold text-white"
+            className="ui-btn self-start"
+            data-variant="primary"
           >
             <Download className="h-4 w-4" aria-hidden /> Download ({(app.size_bytes / 1048576).toFixed(1)} MB)
           </a>
@@ -78,7 +79,7 @@ export function WindowsAppCard({ app }: { app: WindowsApp }) {
           </ol>
         </>
       )}
-      <ul className="flex flex-col gap-2 border-t border-[var(--border)] pt-3 text-sm text-[var(--text)]">
+      <ul className="flex flex-col gap-2 border-t border-[var(--line)] pt-3 text-sm text-[var(--text)]">
         <Part icon={<Globe />}>A browser with tab groups, pages side by side, and an AI chat that can read the page and save from it.</Part>
         <Part icon={<KeyRound />}>Your passwords and passkeys, built into the browser.</Part>
         <Part icon={<SquareTerminal />}>Projects for AI coding agents such as Claude Code. It&apos;s off until you turn it on in the app&apos;s settings.</Part>
@@ -89,7 +90,7 @@ export function WindowsAppCard({ app }: { app: WindowsApp }) {
 
 function Part({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <li className="flex gap-2.5 [&>svg]:mt-0.5 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 [&>svg]:text-[var(--accent-text)]">
+    <li className="flex gap-2.5 [&>svg]:mt-0.5 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 [&>svg]:text-[var(--text-muted)]">
       {icon}
       <span>{children}</span>
     </li>

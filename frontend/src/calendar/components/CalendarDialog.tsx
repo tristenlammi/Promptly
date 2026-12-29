@@ -64,7 +64,7 @@ export function NewCalendarSheet({ open, onClose, b }: { open: boolean; onClose:
           <Swatches value={color} onChange={setColor} />
         </Field>
         <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-[var(--text-muted)]">People (they can add and change events — you can make someone view-only later)</span>
+          <span className="text-xs font-medium text-[var(--text-muted)]">People (they can add and change events. You can make someone view-only later)</span>
           <PeoplePicker selected={people} onChange={setPeople} exclude={[b.me.id]} />
         </div>
       </div>
@@ -79,7 +79,7 @@ export const ROLE_LABEL: Record<ShareRole, string> = {
   editor: "Make changes",
 };
 const ROLE_HELP: Record<ShareRole, string> = {
-  busy: "Sees when you're busy — never what, or where.",
+  busy: "Sees when you're busy, never what, or where.",
   viewer: "Sees your events and their details.",
   editor: "Sees everything and can add and change events.",
 };
@@ -191,12 +191,12 @@ function SettingsBody({ cal, onClose, b }: { cal: Calendar; onClose: () => void;
 
       {own && (
         <p className="text-sm text-[var(--text-muted)]">
-          Choose who can see your calendar — your partner, family. It shows next to theirs as “{b.me.username}'s calendar”. They don't get your reminders.
+          Choose who can see your calendar, your partner, family. It shows next to theirs as “{b.me.username}'s calendar”. They don't get your reminders.
         </p>
       )}
       {cal.personal && !owner && (
         <p className="text-sm text-[var(--text-muted)]">
-          Shared with you by {users[cal.owner_id ?? ""]?.username ?? "its owner"} · {ROLE_LABEL[cal.role as ShareRole] ?? ""}. {ROLE_HELP[cal.role as ShareRole] ?? ""}
+          Shared with you by {users[cal.owner_id ?? ""]?.username ?? "its owner"}, {ROLE_LABEL[cal.role as ShareRole] ?? ""}. {ROLE_HELP[cal.role as ShareRole] ?? ""}
         </p>
       )}
 

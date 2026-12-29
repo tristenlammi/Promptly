@@ -275,7 +275,7 @@ export function TaskFormModal({
           <button
             onClick={submit}
             disabled={busy}
-            className="rounded-md bg-[var(--accent-strong)] px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+            className="ui-btn" data-variant="primary"
           >
             {busy ? "Saving…" : editing ? "Save changes" : "Create automation"}
           </button>
@@ -317,7 +317,7 @@ export function TaskFormModal({
                 key={`${m.provider_id}::${m.model_id}`}
                 value={`${m.provider_id}::${m.model_id}`}
               >
-                {m.display_name} · {m.provider_name}
+                {m.display_name}, {m.provider_name}
               </option>
             ))}
           </select>
@@ -333,8 +333,8 @@ export function TaskFormModal({
           <span>
             Allow web search
             <span className="text-[var(--text-muted)]">
-              {" "}
-              — needed for news / fresh facts
+              ,
+              needed for news / fresh facts
             </span>
           </span>
         </label>
@@ -344,11 +344,11 @@ export function TaskFormModal({
           <div>
             <div className="mb-1 flex items-center justify-between">
               <label className={labelCls}>Connectors</label>
-              <span className="text-[11px] text-[var(--text-muted)]">
+              <span className="text-xs text-[var(--text-muted)]">
                 {connectorIds.size} selected
               </span>
             </div>
-            <p className="mb-2 text-[11px] text-[var(--text-muted)]">
+            <p className="mb-2 text-xs text-[var(--text-muted)]">
               Let this run call read-only tools from these connectors
               (e.g. list devices, fetch issues) and analyse what it finds.
             </p>
@@ -373,7 +373,7 @@ export function TaskFormModal({
                   />
                   <span className="text-[var(--text)]">{c.name}</span>
                   {c.kind !== "mcp" && (
-                    <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">
+                    <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-muted)]">
                       {c.kind}
                     </span>
                   )}
@@ -388,7 +388,7 @@ export function TaskFormModal({
 
         {/* ---- Schedule ---- */}
         <div className="rounded-card border border-[var(--border)] p-3">
-          <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <div className="mb-3 text-xs font-semibold text-[var(--text-muted)]">
             Schedule
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -472,7 +472,7 @@ export function TaskFormModal({
                         className={cn(
                           "rounded-md border px-2.5 py-1.5 text-xs font-medium transition",
                           on
-                            ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                            ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                             : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
                         )}
                       >
@@ -526,7 +526,7 @@ export function TaskFormModal({
             onChange={(e) => setEnabled(e.target.checked)}
             className="h-4 w-4 accent-[var(--accent)]"
           />
-          <span>Enabled — run on schedule</span>
+          <span>Enabled. Run on schedule</span>
         </label>
 
         <div>
@@ -553,9 +553,9 @@ export function TaskFormModal({
             }
           >
             <option value="allow">Start it anyway (runs may overlap)</option>
-            <option value="skip">Skip this fire — wait for the next slot</option>
+            <option value="skip">Skip this fire. Wait for the next slot</option>
           </select>
-          <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             Use “skip” for long automations so a slow run can’t stack up.
           </p>
         </div>

@@ -1,9 +1,10 @@
+import { useMain } from "@/items/main";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { BookOpen, PenLine, Search, SlidersHorizontal, Star, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ItemViewProps } from "@/items/types";
-import { Chip, EmptyState, Fab, ItemButton } from "@/items/ui";
+import { Chip, EmptyState, ItemButton } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
 import { MOODS } from "./constants";
@@ -135,7 +136,7 @@ export function TimelineView({ item, isPhone, ask }: ItemViewProps<JournalData>)
         >
           <SlidersHorizontal className="h-4 w-4" />
           {nFilters > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--item-accent-fill)] px-1 text-[10px] font-semibold text-white">
+            <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--item-accent-fill)] px-1 text-[11px] font-semibold text-white">
               {nFilters}
             </span>
           )}
@@ -180,7 +181,7 @@ export function TimelineView({ item, isPhone, ask }: ItemViewProps<JournalData>)
           <span className="tabular-nums">
             {shown.length.toLocaleString()} of {data.entries.length.toLocaleString()} entries
           </span>
-          <button type="button" onClick={() => setF(NO_FILTERS)} className="font-medium text-[var(--item-accent)]">
+          <button type="button" onClick={() => setF(NO_FILTERS)} className="font-medium text-[var(--text)]">
             Clear all
           </button>
         </div>
@@ -188,6 +189,7 @@ export function TimelineView({ item, isPhone, ask }: ItemViewProps<JournalData>)
     </div>
   );
 
+  useMain(item.canEdit && { label: "Write", icon: PenLine, run: () => editor.open() });
   const open = (id: string) => (isPhone ? setReading(id) : setSelected(id));
 
   const list = (
@@ -197,8 +199,8 @@ export function TimelineView({ item, isPhone, ask }: ItemViewProps<JournalData>)
           <EmptyState
             icon={BookOpen}
             title="Your timeline starts with one entry"
-            text="Everything you write appears here, month by month — searchable and filterable."
-            action={item.canEdit ? <ItemButton variant="primary" onClick={() => editor.open()}>Write an entry</ItemButton> : undefined}
+            text="Everything you write appears here, month by month, searchable and filterable."
+            action={item.canEdit ? <ItemButton variant="secondary" onClick={() => editor.open()}>Write an entry</ItemButton> : undefined}
           />
         </div>
       ) : shown.length === 0 ? (
@@ -221,7 +223,7 @@ export function TimelineView({ item, isPhone, ask }: ItemViewProps<JournalData>)
                   <div className="flex items-baseline justify-between px-2 pb-1 pt-5">
                     <h3 className="text-base font-semibold tracking-tight text-[var(--text)]">{fmtMonth(r.ym)}</h3>
                     <span className="text-xs tabular-nums text-[var(--text-muted)]">
-                      {r.n} {r.n === 1 ? "entry" : "entries"} · {r.words.toLocaleString()} words
+                      {r.n} {r.n === 1 ? "entry" : "entries"}, {r.words.toLocaleString()} words
                     </span>
                   </div>
                 ) : (
@@ -251,7 +253,6 @@ export function TimelineView({ item, isPhone, ask }: ItemViewProps<JournalData>)
       <div className="flex h-full min-h-0 flex-col">
         {filterBar}
         {list}
-        {item.canEdit && <Fab label="Write" icon={PenLine} onClick={() => editor.open()} />}
         <ReaderSheet entryId={reading} onClose={() => setReading(null)} item={item} ask={ask} />
       </div>
     );
@@ -270,8 +271,8 @@ export function TimelineView({ item, isPhone, ask }: ItemViewProps<JournalData>)
           <div className="flex h-full items-center justify-center p-8 text-sm text-[var(--text-muted)]">Pick an entry to read it here.</div>
         )}
         {sel && (
-          <p className="pb-6 text-center text-[11px] text-[var(--text-muted)]">
-            <kbd>j</kbd>/<kbd>k</kbd> to move · <kbd>e</kbd> to edit · <kbd>/</kbd> to search
+          <p className="pb-6 text-center text-xs text-[var(--text-muted)]">
+            <kbd>j</kbd>/<kbd>k</kbd> to move, <kbd>e</kbd> to edit, <kbd>/</kbd> to search
           </p>
         )}
       </div>

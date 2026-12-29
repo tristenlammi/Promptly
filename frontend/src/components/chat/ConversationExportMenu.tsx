@@ -38,7 +38,7 @@ const FORMATS: FormatRow[] = [
   {
     fmt: "json",
     label: "JSON",
-    hint: "Full fidelity — re-importable",
+    hint: "Full fidelity, re-importable",
     icon: FileCode,
   },
   {
@@ -152,13 +152,12 @@ export function ConversationExportMenu({
         <div
           role="menu"
           className={cn(
-            "absolute right-0 top-full z-30 mt-1 min-w-[260px] overflow-hidden rounded-md border shadow-lg",
-            "border-[var(--border)] bg-[var(--surface)] py-1"
+            "ui-pop ui-menu motion-pop-in absolute right-0 top-full z-30 mt-1 min-w-[260px]",
           )}
         >
           <div
             className={cn(
-              "px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide",
+              "px-3 pb-1 pt-2 text-xs font-semibold",
               "text-[var(--text-muted)]"
             )}
           >
@@ -176,9 +175,8 @@ export function ConversationExportMenu({
                     disabled={busyFmt !== null}
                     onClick={() => void doExport(row.fmt)}
                     className={cn(
-                      "flex w-full items-start gap-2 px-3 py-2 text-left text-xs transition",
+                      "ui-menu-row items-start",
                       "text-[var(--text)]",
-                      "hover:bg-[var(--accent)]/[0.08]",
                       "disabled:cursor-not-allowed disabled:opacity-60"
                     )}
                     role="menuitem"
@@ -186,7 +184,7 @@ export function ConversationExportMenu({
                     <span
                       className={cn(
                         "mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded",
-                        "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
+                        "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)]"
                       )}
                     >
                       {isBusy ? (
@@ -199,7 +197,7 @@ export function ConversationExportMenu({
                     </span>
                     <span className="flex min-w-0 flex-col">
                       <span className="font-medium">{row.label}</span>
-                      <span className="text-[11px] text-[var(--text-muted)]">
+                      <span className="text-xs text-[var(--text-muted)]">
                         {row.hint}
                       </span>
                     </span>
@@ -211,7 +209,7 @@ export function ConversationExportMenu({
           {error && (
             <div
               className={cn(
-                "mx-2 mb-2 mt-1 rounded border px-2 py-1.5 text-[11px]",
+                "mx-2 mb-2 mt-1 rounded border px-2 py-1.5 text-xs",
                 "border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400"
               )}
               role="alert"

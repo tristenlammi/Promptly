@@ -272,7 +272,7 @@ export function CommandEditorModal({
           label="Phrases"
           hint={
             actionType === "prompt"
-              ? "Optional. Leave empty and it's menu-only — never triggered by speech."
+              ? "Optional. Leave empty and it's menu-only, never triggered by speech."
               : "How you'd say it. Wrap a variable part in braces: turn off the {room} lights"
           }
         >
@@ -321,9 +321,9 @@ export function CommandEditorModal({
               Add
             </Button>
           </div>
-          <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+          <p className="mt-1.5 text-xs text-[var(--text-muted)]">
             Matching is exact once wording like &ldquo;Promptly&rdquo;,
-            &ldquo;please&rdquo; and punctuation are ignored — so add every
+            &ldquo;please&rdquo; and punctuation are ignored, so add every
             way you'd actually say it. Nothing is guessed.
           </p>
         </Field>
@@ -343,7 +343,7 @@ export function CommandEditorModal({
                 Ask before running this one
               </span>
               <span className="mt-0.5 block text-xs text-[var(--text-muted)]">
-                Off by default — a command you picked from a menu or said
+                Off by default. A command you picked from a menu or said
                 out loud is already deliberate. Turn it on for anything
                 you'd hate to trigger by accident, like a garage door.
               </span>
@@ -364,14 +364,14 @@ export function CommandEditorModal({
             </span>
             <span className="mt-0.5 block text-xs text-[var(--text-muted)]">
               Everyone on this instance can say it and run it; only you can
-              change it. It shares the phrasing, not access — whatever it
+              change it. It shares the phrasing, not access. Whatever it
               points at is still checked against whoever runs it.
             </span>
           </span>
         </label>
 
         {isSideEffecting(actionType) && (
-          <Field label="Spoken reply" hint="Optional — keeps it model-free and instant">
+          <Field label="Spoken reply" hint="Optional, keeps it model-free and instant">
             <input
               value={form.response_template ?? ""}
               onChange={(e) =>
@@ -442,7 +442,7 @@ function ToolPicker({
   return (
     <Field
       label="Tool"
-      hint="From your connected services — Home Assistant, UniFi, anything else an admin has added."
+      hint="From your connected services, Home Assistant, UniFi, anything else an admin has added."
     >
       {isLoading ? (
         <p className="text-xs text-[var(--text-muted)]">Loading tools…</p>
@@ -452,7 +452,7 @@ function ToolPicker({
         <p className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text-muted)]">
           No tools available.{" "}
           {(sources?.length ?? 0) > 0
-            ? "Your connectors haven't reported any tools yet — an admin can refresh their catalogs in Settings → Connectors."
+            ? "Your connectors haven't reported any tools yet. An admin can refresh their catalogs in Settings → Connectors."
             : "An admin needs to add a connector first (Settings → Connectors)."}
         </p>
       ) : (
@@ -524,7 +524,7 @@ function ToolPicker({
               {active.tools.map((t) => (
                 <option key={t.name} value={t.name}>
                   {t.name}
-                  {t.destructive ? " — changes something" : ""}
+                  {t.destructive ? ", changes something" : ""}
                 </option>
               ))}
             </select>
@@ -532,7 +532,7 @@ function ToolPicker({
 
           {active && toolName && (
             <>
-              <p className="text-[11px] text-[var(--text-muted)]">
+              <p className="text-xs text-[var(--text-muted)]">
                 {active.tools.find((t) => t.name === toolName)?.description ||
                   "No description provided by the connector."}
               </p>
@@ -554,7 +554,7 @@ function ToolPicker({
         type="button"
         onClick={() => void refetch()}
         disabled={isFetching}
-        className="mt-2 inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] transition hover:text-[var(--text)] disabled:opacity-50"
+        className="mt-2 inline-flex items-center gap-1 text-xs text-[var(--text-muted)] transition hover:text-[var(--text)] disabled:opacity-50"
       >
         <RefreshCw
           className={cn("h-3 w-3", isFetching && "animate-spin")}
@@ -624,8 +624,8 @@ function DevicePicker({
   }
   if (error) {
     return (
-      <p className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[11px] text-[var(--text-muted)]">
-        Couldn't reach the connector for its device list —{" "}
+      <p className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text-muted)]">
+        Couldn't reach the connector for its device list, {" "}
         {apiErrorMessage(error, "unknown error")}. Pick a tool below
         instead.
       </p>
@@ -644,7 +644,7 @@ function DevicePicker({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="mb-1.5 flex w-full items-center justify-between text-[11px] font-medium text-[var(--text)]"
+        className="mb-1.5 flex w-full items-center justify-between text-xs font-medium text-[var(--text)]"
       >
         <span>Pick a device {devices.length ? `(${devices.length})` : ""}</span>
         <span className="text-[var(--text-muted)]">{open ? "hide" : "show"}</span>
@@ -655,11 +655,11 @@ function DevicePicker({
           {devices.length === 0 ? (
             // Says which of the two it is: nothing exposed, versus a
             // response we couldn't read. They need opposite fixes.
-            <div className="text-[11px] text-[var(--text-muted)]">
+            <div className="text-xs text-[var(--text-muted)]">
               {data.raw ? (
                 <>
                   <p>{data.detail}</p>
-                  <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap rounded bg-[var(--surface-2)] p-1.5 text-[10px]">
+                  <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap rounded bg-[var(--surface-2)] p-1.5 text-xs">
                     {data.raw.slice(0, 600)}
                   </pre>
                 </>
@@ -684,7 +684,7 @@ function DevicePicker({
                 {devices.map((d) => (
                   <option key={keyOf(d)} value={keyOf(d)}>
                     {d.name}
-                    {d.area ? ` — ${d.area}` : ""}
+                    {d.area ? `, ${d.area}` : ""}
                     {d.domain ? ` (${d.domain})` : ""}
                   </option>
                 ))}
@@ -693,7 +693,7 @@ function DevicePicker({
               {selected && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   {!toolName && (
-                    <span className="text-[11px] text-[var(--text-muted)]">
+                    <span className="text-xs text-[var(--text-muted)]">
                       What should it do?
                     </span>
                   )}
@@ -703,7 +703,7 @@ function DevicePicker({
                       type="button"
                       onClick={() => onPick(selected, action)}
                       className={cn(
-                        "rounded-full border px-2.5 py-1 text-[11px] transition",
+                        "rounded-full border px-2.5 py-1 text-xs transition",
                         toolName === action
                           ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                           : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
@@ -721,7 +721,7 @@ function DevicePicker({
             type="button"
             onClick={() => void refetch()}
             disabled={isFetching}
-            className="mt-2 inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] transition hover:text-[var(--text)] disabled:opacity-50"
+            className="mt-2 inline-flex items-center gap-1 text-xs text-[var(--text-muted)] transition hover:text-[var(--text)] disabled:opacity-50"
           >
             <RefreshCw className={cn("h-3 w-3", isFetching && "animate-spin")} />
             {isFetching ? "Refreshing…" : "Refresh devices"}
@@ -806,7 +806,7 @@ function ToolArgs({
 
   if (allNames.length === 0) {
     return (
-      <p className="text-[11px] text-[var(--text-muted)]">
+      <p className="text-xs text-[var(--text-muted)]">
         This tool takes no arguments.
       </p>
     );
@@ -816,7 +816,7 @@ function ToolArgs({
     // Everything this tool takes is targeting, and the device picker
     // already answered it. Say so in one line instead of a form.
     return (
-      <p className="text-[11px] text-[var(--text-muted)]">
+      <p className="text-xs text-[var(--text-muted)]">
         Targeting <span className="text-[var(--text)]">{args.name}</span>.{" "}
         <button
           type="button"
@@ -831,7 +831,7 @@ function ToolArgs({
 
   return (
     <div className="mt-1 flex flex-col gap-2 rounded-md border border-[var(--border)] bg-[var(--bg)] p-2.5">
-      <p className="text-[11px] font-medium text-[var(--text)]">
+      <p className="text-xs font-medium text-[var(--text)]">
         Arguments
       </p>
       {[...names, ...(showTargeting ? targeting : [])].map((name) => {
@@ -839,13 +839,13 @@ function ToolArgs({
         const filledBySlot = slotNames.includes(name.toLowerCase());
         return (
           <label key={name} className="block">
-            <span className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+            <span className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
               <code className="font-mono text-[var(--text)]">{name}</code>
               {required.has(name) && (
-                <span className="text-[var(--accent-text)]">required</span>
+                <span className="text-[var(--text)]">required</span>
               )}
               {filledBySlot && (
-                <span className="rounded-full bg-[var(--surface-2)] px-1.5 text-[10px]">
+                <span className="rounded-full bg-[var(--surface-2)] px-1.5 text-xs">
                   from “{"{"}
                   {name}
                   {"}"}” when spoken
@@ -888,15 +888,15 @@ function ToolArgs({
         <button
           type="button"
           onClick={() => setShowTargeting(true)}
-          className="self-start text-[10px] text-[var(--text-muted)] underline underline-offset-2 hover:text-[var(--text)]"
+          className="self-start text-xs text-[var(--text-muted)] underline underline-offset-2 hover:text-[var(--text)]"
         >
           Target it another way ({targeting.length} more)
         </button>
       )}
       {!deviceChosen && (
-        <p className="text-[10px] text-[var(--text-muted)]">
+        <p className="text-xs text-[var(--text-muted)]">
           For Home Assistant, <code className="font-mono">name</code> is the
-          device as it's named there — e.g. “Kitchen Lamp”.
+          device as it's named there, e.g. “Kitchen Lamp”.
         </p>
       )}
     </div>

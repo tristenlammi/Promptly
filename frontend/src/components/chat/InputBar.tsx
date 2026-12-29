@@ -956,10 +956,7 @@ export function InputBar({
   const sendOrStop = streaming ? (
     <button
       onClick={onCancel}
-      className={cn(
-        "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
-        "bg-[var(--text)] text-[var(--bg)] transition hover:opacity-90"
-      )}
+      className="ui-ib !bg-[var(--text)] !text-[var(--bg)]"
       aria-label="Stop generating"
       title="Stop generating"
     >
@@ -972,12 +969,8 @@ export function InputBar({
         submit();
       }}
       disabled={sendDisabled}
-      className={cn(
-        "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition",
-        // Not ready: a neutral chip, not a washed-out accent (V14).
-        "bg-[var(--accent-strong)] text-white hover:opacity-90",
-        "disabled:cursor-not-allowed disabled:bg-[var(--surface-2)] disabled:text-[var(--text-muted)] disabled:hover:opacity-100"
-      )}
+      // Not ready: a neutral square, not a washed-out accent (V14).
+      className={cn("ui-ib", sendDisabled ? "!bg-[var(--well)]" : "!bg-[var(--accent)] !text-[var(--on-accent)]")}
       aria-label="Send message"
       title={
         uploadingCount > 0
@@ -1001,8 +994,8 @@ export function InputBar({
       onClick={onVoiceMode}
       disabled={disabled || streaming}
       className={cn(
-        "promptly-voice-orb inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white",
-        "transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+        "ui-ib",
+        isMobile && "!bg-[var(--accent)] !text-[var(--on-accent)]"
       )}
       aria-label="Talk to Promptly"
       title="Talk to Promptly"
@@ -1018,10 +1011,7 @@ export function InputBar({
         type="button"
         onClick={onVoiceMode}
         disabled={disabled || streaming}
-        className={cn(
-          "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text-muted)]",
-          "transition hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-40"
-        )}
+        className="ui-ib"
         aria-label="Voice mode (tap to talk)"
         title="Voice mode (tap to talk)"
       >
@@ -1037,18 +1027,8 @@ export function InputBar({
       // toggle then). Recording stays tappable so the user can
       // stop it.
       disabled={disabled || streaming || dictation.status === "transcribing"}
-      className={cn(
-        "inline-flex items-center rounded-full border transition",
-        "disabled:cursor-not-allowed disabled:opacity-50",
-        dictation.isRecording
-          ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
-          : "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--highlight)] hover:text-[var(--text)]",
-        isMobile
-          ? "h-9 w-9 shrink-0 justify-center"
-          : dictation.isRecording || dictation.status === "transcribing"
-            ? "h-8 gap-1.5 px-2.5 text-xs"
-            : "h-8 w-8 shrink-0 justify-center"
-      )}
+      data-on={dictation.isRecording || undefined}
+      className="ui-ib"
       aria-label={dictation.isRecording ? "Stop dictation" : "Dictate message"}
       aria-pressed={dictation.isRecording}
       title={
@@ -1056,7 +1036,7 @@ export function InputBar({
           ? "Stop & transcribe"
           : dictation.status === "transcribing"
             ? "Transcribing…"
-            : "Dictate — speak to type"
+            : "Dictate, speak to type"
       }
     >
       {dictation.status === "transcribing" ? (
@@ -1126,10 +1106,8 @@ export function InputBar({
       >
         <div
           className={cn(
-            "flex flex-col gap-2 border px-3 py-2 transition",
-            isMobile ? "rounded-[28px] shadow-[var(--shadow-lg)]" : "rounded-card shadow-sm",
-            "border-[var(--border)] bg-[var(--surface)]",
-            "focus-within:border-[var(--highlight)]",
+            "flex flex-col gap-1.5 rounded-[var(--r-box)] border border-[var(--border)] bg-[var(--card)] p-1.5 transition focus-within:border-[var(--highlight)]",
+            isMobile ? "shadow-[var(--shadow-md)]" : "shadow-[var(--shadow-sm)]",
             isDragging && dropAllowed && "border-[var(--highlight)]"
           )}
         >
@@ -1162,7 +1140,7 @@ export function InputBar({
           {showVisionDrop && (
             <div
               className={cn(
-                "flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px]",
+                "flex items-center gap-1.5 rounded-md px-2 py-1 text-xs",
                 "bg-amber-500/10 text-amber-700 dark:text-amber-300"
               )}
               role="status"
@@ -1178,7 +1156,7 @@ export function InputBar({
           {attachmentOverflow && (
             <div
               className={cn(
-                "flex flex-col gap-1.5 rounded-md px-2.5 py-1.5 text-[11px]",
+                "flex flex-col gap-1.5 rounded-md px-2.5 py-1.5 text-xs",
                 "bg-amber-500/10 text-amber-700 dark:text-amber-300"
               )}
               role="status"
@@ -1200,19 +1178,17 @@ export function InputBar({
                           {attachmentOverflow.truncated.length} attachments are
                           bigger than the 64 KB inline limit
                         </>
-                      )}{" "}
-                      — everything past that is cut off before the model sees
+                      )},
+                      everything past that is cut off before the model sees
                       it.
                       {attachmentOverflow.crowded &&
                         ` They also fill ~${attachmentOverflow.pct}% of ${selectedModel?.display_name ?? "the model"}'s context.`}
                     </>
                   ) : (
                     <>
-                      These attachments are large (~
-                      {Math.round(attachmentOverflow.estTokens / 1000)}k tokens
-                      — about {attachmentOverflow.pct}% of{" "}
-                      {selectedModel?.display_name ?? "the model"}'s context).
-                      Inlining them all would crowd out the conversation.
+                      These files are long, about {attachmentOverflow.pct}% of what{" "}
+                      {selectedModel?.display_name ?? "the model"} can read at once.
+                      Little room would be left for the conversation.
                     </>
                   )}
                 </span>
@@ -1225,11 +1201,10 @@ export function InputBar({
                   className="h-3 w-3 accent-[var(--accent)]"
                 />
                 <span className="font-medium text-[var(--text)]">
-                  Index for this chat
+                  Search in them
                 </span>
                 <span className="text-[var(--text-muted)]">
-                  — search them instead of pasting everything (recommended), or
-                  remove some above.
+                  instead of reading everything at once (best), or take some out above.
                 </span>
               </label>
             </div>
@@ -1237,11 +1212,8 @@ export function InputBar({
           {showVisionRelay && (
             <div
               className={cn(
-                "flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px]",
-                // Indigo + Eye glyph mirrors the in-stream relay chip
-                // so users can visually link the pre-send heads-up
-                // with the chip that lights up during the turn.
-                "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
+                "flex items-center gap-1.5 rounded-md px-2 py-1 text-xs",
+                "bg-[var(--well)] text-[var(--text-muted)]"
               )}
               role="status"
               title={`Image will be described by ${relayLabel} before ${selectedModel?.display_name ?? "the model"} responds.`}
@@ -1257,8 +1229,8 @@ export function InputBar({
           {dictation.isRecording && (
             <div
               className={cn(
-                "flex items-center gap-2 rounded-md px-2 py-1 text-[11px]",
-                "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
+                "flex items-center gap-2 rounded-md px-2 py-1 text-xs",
+                "bg-[var(--well)]"
               )}
               role="status"
             >
@@ -1277,8 +1249,8 @@ export function InputBar({
           {dictation.status === "transcribing" && (
             <div
               className={cn(
-                "flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px]",
-                "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
+                "flex items-center gap-1.5 rounded-md px-2 py-1 text-xs",
+                "bg-[var(--well)]"
               )}
               role="status"
             >
@@ -1289,7 +1261,7 @@ export function InputBar({
           {dictation.error && !dictation.busy && (
             <div
               className={cn(
-                "flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px]",
+                "flex items-center gap-1.5 rounded-md px-2 py-1 text-xs",
                 "bg-red-500/10 text-red-600 dark:text-red-400"
               )}
               role="status"
@@ -1301,8 +1273,8 @@ export function InputBar({
           {enhanceStatus === "loading" && (
             <div
               className={cn(
-                "flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px]",
-                "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
+                "flex items-center gap-1.5 rounded-md px-2 py-1 text-xs",
+                "bg-[var(--well)]"
               )}
               role="status"
             >
@@ -1313,7 +1285,7 @@ export function InputBar({
           {enhanceStatus === "error" && enhanceError && (
             <div
               className={cn(
-                "flex items-center justify-between gap-2 rounded-md px-2 py-1 text-[11px]",
+                "flex items-center justify-between gap-2 rounded-md px-2 py-1 text-xs",
                 "bg-amber-500/10 text-amber-700 dark:text-amber-300"
               )}
               role="alert"
@@ -1337,7 +1309,7 @@ export function InputBar({
                 "border-[var(--highlight)] bg-[var(--highlight-soft)]"
               )}
             >
-              <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-[var(--accent-text)]">
+              <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium">
                 <Sparkles className="h-3 w-3" />
                 Enhanced prompt
               </div>
@@ -1347,13 +1319,13 @@ export function InputBar({
               <div className="mt-2 flex items-center gap-2">
                 <button
                   onClick={acceptEnhance}
-                  className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90"
+                  className="ui-btn" data-variant="primary" data-size="sm"
                 >
                   <Check className="h-3 w-3" /> Use this
                 </button>
                 <button
                   onClick={dismissEnhance}
-                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2.5 py-1 text-[11px] hover:bg-[var(--hover)]"
+                  className="ui-btn" data-size="sm"
                 >
                   Keep mine
                 </button>
@@ -1364,9 +1336,9 @@ export function InputBar({
               row to load it back into the composer; ✕ discards it. */}
           {queue.length > 0 && (
             <div className="flex flex-col gap-1 pb-1">
-              <div className="flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              <div className="flex items-center gap-1.5 px-0.5 text-xs font-semibold text-[var(--text-muted)]">
                 <ListPlus className="h-3 w-3" />
-                Queued · {queue.length}
+                Queued {queue.length}
               </div>
               {queue.map((q) => (
                 <QueuedPromptRow
@@ -1380,17 +1352,13 @@ export function InputBar({
           )}
           {/* Mobile: single WhatsApp-style row — [+] [input] [mic] [send].
               Desktop: full-width textarea with the action row below. */}
-          <div className={cn(isMobile && "flex items-end gap-1.5")}>
+          <div className={cn(isMobile && "flex items-end gap-0.5")}>
             {isMobile && (
               <button
                 type="button"
                 onClick={() => setMobileActionsOpen((o) => !o)}
-                className={cn(
-                  "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition",
-                  mobileActionsOpen
-                    ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
-                    : "border-[var(--border)] text-[var(--text-muted)]"
-                )}
+                data-on={mobileActionsOpen || undefined}
+                className="ui-ib"
                 aria-label={
                   mobileActionsOpen
                     ? "Hide composer actions"
@@ -1427,11 +1395,10 @@ export function InputBar({
               rows={1}
               disabled={disabled}
               className={cn(
-                "promptly-scroll max-h-[220px] min-h-[28px] w-full resize-none bg-transparent px-1 py-1",
-                "text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]",
+                "promptly-scroll max-h-[220px] min-h-[34px] w-full resize-none bg-transparent px-2 py-1.5",
+                "text-[15px] leading-[1.45] text-[var(--text)] placeholder:text-[var(--text-muted)]",
                 "focus:outline-none disabled:opacity-60",
-                // Centre single-line text against the 36px buttons.
-                isMobile && "min-h-[36px] min-w-0 flex-1 py-[8px]"
+                isMobile && "min-h-[44px] min-w-0 flex-1 py-[10px] text-base"
               )}
             />
             {isMobile && dictateButton}
@@ -1457,13 +1424,8 @@ export function InputBar({
                       aria-haspopup="menu"
                       aria-expanded={plusOpen}
                       title="Attach files, talk, or open a subchat"
-                      className={cn(
-                        "inline-flex h-8 w-8 items-center justify-center rounded-full border transition",
-                        "disabled:cursor-not-allowed disabled:opacity-50",
-                        plusOpen
-                          ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
-                          : "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--highlight)] hover:text-[var(--text)]"
-                      )}
+                      data-on={plusOpen || undefined}
+                      className="ui-ib"
                     >
                       <Plus className={cn("h-4 w-4 transition-transform duration-200", plusOpen && "rotate-45")} />
                     </button>
@@ -1471,7 +1433,7 @@ export function InputBar({
                       <div
                         role="menu"
                         aria-label="Add to message"
-                        className="absolute bottom-full left-0 z-30 mb-1.5 w-60 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-xl"
+                        className="ui-pop ui-menu motion-pop-in absolute bottom-full left-0 z-30 mb-1.5 w-60"
                       >
                         {allowAttachments && (
                           <button
@@ -1482,7 +1444,7 @@ export function InputBar({
                               setPlusOpen(false);
                               setPickerOpen(true);
                             }}
-                            className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-[var(--text)] transition hover:bg-[var(--hover)] focus:bg-[var(--hover)] focus:outline-none disabled:opacity-50"
+                            className="ui-menu-row"
                           >
                             <Paperclip className="h-4 w-4 text-[var(--text-muted)]" />
                             Attach files
@@ -1497,7 +1459,7 @@ export function InputBar({
                               setPlusOpen(false);
                               onVoiceMode();
                             }}
-                            className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-[var(--text)] transition hover:bg-[var(--hover)] focus:bg-[var(--hover)] focus:outline-none disabled:opacity-50"
+                            className="ui-menu-row"
                           >
                             <AudioLines className="h-4 w-4 text-[var(--text-muted)]" />
                             {talkAvailable ? "Talk to Promptly" : "Voice mode (tap to talk)"}
@@ -1512,10 +1474,10 @@ export function InputBar({
                               setPlusOpen(false);
                               onSubchat();
                             }}
-                            className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-[var(--text)] transition hover:bg-[var(--hover)] focus:bg-[var(--hover)] focus:outline-none disabled:opacity-50"
+                            className="ui-menu-row"
                           >
                             <MessagesSquare className="h-4 w-4 text-[var(--text-muted)]" />
-                            Subchat — ask a tangent
+                            Ask something on the side
                           </button>
                         )}
                       </div>
@@ -1543,14 +1505,10 @@ export function InputBar({
                       type="button"
                       onClick={() => void handleEnhance()}
                       disabled={disabled || enhanceStatus === "loading"}
-                      title="Enhance prompt — rewrite for a sharper answer"
-                      className={cn(
-                        "inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs transition",
-                        "disabled:cursor-not-allowed disabled:opacity-50",
-                        enhanceStatus === "loading"
-                          ? "border-[var(--highlight)] text-[var(--accent-text)]"
-                          : "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--highlight)] hover:text-[var(--accent-text)]"
-                      )}
+                      title="Enhance prompt, rewrite for a sharper answer"
+                      className="ui-btn"
+                    data-variant="ghost"
+                    data-size="sm"
                     >
                       {enhanceStatus === "loading" ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1568,15 +1526,12 @@ export function InputBar({
                     aria-label="Queue this prompt for later"
                     title={
                       value.trim().length === 0
-                        ? "Queue — type a message to send when this reply finishes"
-                        : "Queue — send this when the reply finishes"
+                        ? "Queue. Type a message to send when this reply finishes"
+                        : "Queue, send this when the reply finishes"
                     }
-                    className={cn(
-                      "inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs transition",
-                      "border-[var(--border)] text-[var(--text-muted)]",
-                      "hover:border-[var(--highlight)] hover:text-[var(--accent-text)]",
-                      "disabled:cursor-not-allowed disabled:opacity-50"
-                    )}
+                    className="ui-btn"
+                    data-variant="ghost"
+                    data-size="sm"
                   >
                     <ListPlus className="h-3.5 w-3.5" />
                     <span className="font-medium">Queue</span>
@@ -1595,24 +1550,13 @@ export function InputBar({
                 <button
                   onClick={() => setPickerOpen(true)}
                   disabled={disabled || streaming}
-                  className={cn(
-                    "inline-flex items-center rounded-full border transition",
-                    "border-[var(--border)] text-[var(--text-muted)]",
-                    "hover:border-[var(--highlight)] hover:text-[var(--text)]",
-                    "disabled:cursor-not-allowed disabled:opacity-50",
-                    // Mobile: icon-only circle, matching Web/Tools
-                    // toggles for a consistent four-pill row.
-                    isMobile
-                      ? "h-9 w-9 justify-center"
-                      : "h-8 gap-1.5 px-2.5 text-xs"
-                  )}
+                  className="ui-ib"
                   aria-label="Attach files"
                   title="Attach files"
                 >
                   <Paperclip
                     className={isMobile ? "h-4 w-4" : "h-3.5 w-3.5"}
                   />
-                  {!isMobile && <span className="font-medium">Attach</span>}
                 </button>
               )}
               {/* Phase 10 — Enhance visible in the main bar. */}
@@ -1627,46 +1571,29 @@ export function InputBar({
                 }
                 title={
                   value.trim().length === 0
-                    ? "Enhance prompt — type a message first"
-                    : "Enhance prompt — rewrite for a sharper answer"
+                    ? "Enhance prompt. Type a message first"
+                    : "Enhance prompt, rewrite for a sharper answer"
                 }
-                className={cn(
-                  "inline-flex items-center rounded-full border transition",
-                  "disabled:cursor-not-allowed disabled:opacity-50",
-                  isMobile ? "h-9 w-9 justify-center" : "h-8 gap-1.5 px-2.5 text-xs",
-                  enhanceStatus === "loading"
-                    ? "border-[var(--highlight)] text-[var(--accent-text)]"
-                    : "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--highlight)] hover:text-[var(--accent-text)]"
-                )}
+                className="ui-ib"
               >
                 {enhanceStatus === "loading" ? (
                   <Loader2 className={cn(isMobile ? "h-4 w-4" : "h-3.5 w-3.5", "animate-spin")} />
                 ) : (
                   <Sparkles className={isMobile ? "h-4 w-4" : "h-3.5 w-3.5"} />
                 )}
-                {!isMobile && <span className="font-medium">Enhance</span>}
               </button>}
               {onSubchat && (
                 <button
                   type="button"
                   onClick={onSubchat}
                   disabled={disabled || streaming}
-                  className={cn(
-                    "inline-flex items-center rounded-full border transition",
-                    "disabled:cursor-not-allowed disabled:opacity-50",
-                    "border-[var(--border)] text-[var(--text-muted)]",
-                    "hover:border-[var(--highlight)] hover:text-[var(--accent-text)]",
-                    isMobile
-                      ? "h-9 w-9 justify-center"
-                      : "h-8 gap-1.5 px-2.5 text-xs"
-                  )}
-                  aria-label="Subchat — ask a tangent without touching this thread"
-                  title="Subchat — ask a tangent without touching this thread"
+                  className="ui-ib"
+                  aria-label="Ask something on the side without touching this thread"
+                  title="Ask something on the side without touching this thread"
                 >
                   <MessagesSquare
                     className={isMobile ? "h-4 w-4" : "h-3.5 w-3.5"}
                   />
-                  {!isMobile && <span className="font-medium">Subchat</span>}
                 </button>
               )}
               {/* Queue for later — stash this prompt (+ attachments) to fire
@@ -1679,23 +1606,16 @@ export function InputBar({
                   value.trim().length === 0 ||
                   uploadingCount > 0
                 }
-                className={cn(
-                  "inline-flex items-center rounded-full border transition",
-                  "border-[var(--border)] text-[var(--text-muted)]",
-                  "hover:border-[var(--highlight)] hover:text-[var(--accent-text)]",
-                  "disabled:cursor-not-allowed disabled:opacity-50",
-                  isMobile ? "h-9 w-9 justify-center" : "h-8 gap-1.5 px-2.5 text-xs"
-                )}
+                className="ui-ib"
                 aria-label="Queue this prompt for later"
                 title={
                   value.trim().length === 0
-                    ? "Queue for later — type a message first"
-                    : "Queue for later — stash this prompt and keep chatting"
+                    ? "Queue for later. Type a message first"
+                    : "Queue for later, stash this prompt and keep chatting"
                 }
               >
                 <ListPlus className={isMobile ? "h-4 w-4" : "h-3.5 w-3.5"} />
-                {!isMobile && <span className="font-medium">Queue</span>}
-              </button>
+                </button>
               <ComposerMoreMenu
                 reasoningEffort={reasoningEffort}
                 onReasoningEffortChange={onReasoningEffortChange}
@@ -1717,7 +1637,7 @@ export function InputBar({
             on-screen keyboard doesn't fight a redundant strip of
             text. The web-search mode is still discoverable via the
             pill above; the keyboard hint is meaningless on touch. */}
-        <div className="mt-1.5 hidden items-center justify-between gap-3 text-[11px] text-[var(--text-muted)] md:flex">
+        <div className="mt-1.5 hidden items-center justify-between gap-3 text-xs text-[var(--text-muted)] md:flex">
           <span className="truncate">
             {uploadingCount > 0 ? (
               <span className="inline-flex items-center gap-1.5">
@@ -1855,7 +1775,7 @@ function ComposerMoreMenu({
     reasoningActive ? `Effort: ${displayEffort}` : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 
   if (!hasAnySection) return null;
 
@@ -1867,20 +1787,10 @@ function ComposerMoreMenu({
         disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`More options — ${stateSummary}`}
-        title={`More — ${stateSummary}`}
-        className={cn(
-          "inline-flex items-center rounded-full border transition",
-          "disabled:cursor-not-allowed disabled:opacity-40",
-          isMobile
-            ? webNonDefault
-              ? "h-9 justify-center gap-1 px-2"
-              : "h-9 w-9 justify-center"
-            : "h-8 gap-1.5 px-2.5 text-xs",
-          open || nonDefault
-            ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
-            : "border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
-        )}
+        aria-label={`More options, ${stateSummary}`}
+        title={`More, ${stateSummary}`}
+        data-on={open || nonDefault || undefined}
+        className={cn(isMobile && !webNonDefault && !toolsOff ? "ui-ib" : "ui-chip", !isMobile && !(open || nonDefault) && "!bg-transparent")}
       >
         <SlidersHorizontal className={isMobile ? "h-4 w-4" : "h-3.5 w-3.5"} />
         {!isMobile && <span className="font-medium">More</span>}
@@ -1901,15 +1811,13 @@ function ComposerMoreMenu({
         <div
           role="menu"
           className={cn(
-            "absolute bottom-full left-0 z-30 mb-2 w-64 origin-bottom-left",
-            "rounded-card border border-[var(--border)] bg-[var(--surface)] shadow-lg",
-            "p-1 text-sm"
+            "ui-pop ui-menu motion-pop-in absolute bottom-full left-0 z-30 mb-2 w-64 origin-bottom-left",
           )}
         >
           {/* Web search section */}
           {hasWebSection && (
             <>
-              <div className="flex items-center gap-1.5 px-2.5 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              <div className="flex items-center gap-1.5 px-2.5 pb-1 pt-1.5 text-xs font-semibold text-[var(--text-muted)]">
                 {webSearchMode === "off" ? (
                   <GlobeLock className="h-3 w-3" />
                 ) : (
@@ -1926,26 +1834,19 @@ function ComposerMoreMenu({
                     role="menuitemradio"
                     aria-checked={selected}
                     onClick={() => onWebSearchModeChange!(value)}
-                    className={cn(
-                      "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition",
-                      "hover:bg-[var(--accent)]/[0.08]",
-                      selected && "bg-[var(--accent)]/[0.06]"
-                    )}
+                    className="ui-menu-row"
                   >
                     <span
                       className={cn(
                         "inline-flex h-4 w-4 shrink-0 items-center justify-center",
-                        selected ? "text-[var(--accent-text)]" : "text-transparent"
+                        selected ? "" : "invisible"
                       )}
                       aria-hidden
                     >
                       <Check className="h-4 w-4" />
                     </span>
                     <span
-                      className={cn(
-                        "text-sm font-medium",
-                        selected ? "text-[var(--accent-text)]" : "text-[var(--text)]"
-                      )}
+                      className="text-sm"
                     >
                       {WEB_LABELS[value]}
                     </span>
@@ -1964,16 +1865,12 @@ function ComposerMoreMenu({
                 role="menuitemcheckbox"
                 aria-checked={toolsEnabled}
                 onClick={() => onToolsChange!(!toolsEnabled)}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition",
-                  "hover:bg-[var(--accent)]/[0.08]",
-                  toolsEnabled && "bg-[var(--accent)]/[0.06]"
-                )}
+                className="ui-menu-row"
               >
                 <span
                   className={cn(
                     "inline-flex h-4 w-4 shrink-0 items-center justify-center",
-                    toolsEnabled ? "text-[var(--accent-text)]" : "text-transparent"
+                    toolsEnabled ? "" : "invisible"
                   )}
                   aria-hidden
                 >
@@ -1988,17 +1885,12 @@ function ComposerMoreMenu({
                   <span className="flex items-center gap-1.5">
                     <Wrench className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                     <span
-                      className={cn(
-                        "text-sm font-medium",
-                        toolsEnabled
-                          ? "text-[var(--accent-text)]"
-                          : "text-[var(--text)]"
-                      )}
+                      className="text-sm"
                     >
                       AI tools
                     </span>
                   </span>
-                  <span className="mt-0.5 pl-5 text-[11px] leading-snug text-[var(--text-muted)]">
+                  <span className="mt-0.5 pl-5 text-xs leading-snug text-[var(--text-muted)]">
                     Search the web, read pages, run Python, make PDFs and
                     images, run research agents
                   </span>
@@ -2030,12 +1922,11 @@ function ComposerMoreMenu({
                     : undefined
                 }
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left transition",
-                  "hover:bg-[var(--accent)]/[0.08]",
+                  "ui-menu-row",
                   "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                 )}
               >
-                <FlaskConical className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+                <FlaskConical className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium text-[var(--text)]">
                     Deep Research
@@ -2057,11 +1948,11 @@ function ComposerMoreMenu({
               {(hasWebSection || hasToolsSection) && (
                 <div className="my-1 border-t border-[var(--border)]" />
               )}
-              <div className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              <div className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1.5 text-xs font-semibold text-[var(--text-muted)]">
                 <Brain className="h-3 w-3" />
                 Effort
               </div>
-              <div className="px-2.5 pb-1 text-[10px] leading-tight text-[var(--text-muted)]">
+              <div className="px-2.5 pb-1 text-xs leading-tight text-[var(--text-muted)]">
                 Tunes how deeply this model thinks before answering.
               </div>
               {EFFORT_ORDER.map((value) => {
@@ -2075,26 +1966,19 @@ function ComposerMoreMenu({
                     aria-checked={selected}
                     onClick={() => onReasoningEffortChange!(value)}
                     title={m.description}
-                    className={cn(
-                      "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition",
-                      "hover:bg-[var(--accent)]/[0.08]",
-                      selected && "bg-[var(--accent)]/[0.06]"
-                    )}
+                    className="ui-menu-row"
                   >
                     <span
                       className={cn(
                         "inline-flex h-4 w-4 shrink-0 items-center justify-center",
-                        selected ? "text-[var(--accent-text)]" : "text-transparent"
+                        selected ? "" : "invisible"
                       )}
                       aria-hidden
                     >
                       <Check className="h-4 w-4" />
                     </span>
                     <span
-                      className={cn(
-                        "text-sm font-medium",
-                        selected ? "text-[var(--accent-text)]" : "text-[var(--text)]"
-                      )}
+                      className="text-sm"
                     >
                       {m.label}
                     </span>
@@ -2140,12 +2024,12 @@ function QueuedPromptRow({
         className="flex min-w-0 flex-1 items-center gap-2 text-left"
         title="Load this queued prompt into the composer"
       >
-        <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition group-hover:text-[var(--accent-text)]" />
+        <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition group-hover:text-[var(--text)]" />
         <span className="min-w-0 flex-1 truncate text-[var(--text)]">
           {preview || "(empty)"}
         </span>
         {item.attachments.length > 0 && (
-          <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-[var(--text-muted)]">
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs text-[var(--text-muted)]">
             <Paperclip className="h-3 w-3" />
             {item.attachments.length}
           </span>
@@ -2169,7 +2053,7 @@ function DropOverlay() {
     <div
       className={cn(
         "pointer-events-none fixed inset-0 z-50 flex items-center justify-center",
-        "bg-[color-mix(in_srgb,var(--bg)_80%,transparent)] backdrop-blur-sm"
+        "bg-[color-mix(in_srgb,var(--bg)_80%,transparent)]"
       )}
     >
       <div
@@ -2181,7 +2065,7 @@ function DropOverlay() {
         <div
           className={cn(
             "flex h-12 w-12 items-center justify-center rounded-full",
-            "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
+            "bg-[var(--well)]"
           )}
         >
           <Upload className="h-6 w-6" />
@@ -2191,7 +2075,7 @@ function DropOverlay() {
             Drop to attach
           </div>
           <div className="mt-0.5 text-xs text-[var(--text-muted)]">
-            Files will upload to your "My files" pool · up to 40 MB each
+            Files will upload to your "My files" pool, up to 40 MB each
           </div>
         </div>
       </div>
@@ -2210,12 +2094,12 @@ function AttachmentChip({
   return (
     <div
       className={cn(
-        "inline-flex max-w-xs items-center gap-1.5 rounded-full border px-2 py-1 text-xs",
+        "inline-flex max-w-xs items-center gap-1.5 rounded-[10px] border px-2 py-1.5 text-xs",
         "border-[var(--border)] bg-[var(--bg)] text-[var(--text)]"
       )}
-      title={`${file.filename} · ${humanSize(file.size_bytes)}`}
+      title={`${file.filename}, ${humanSize(file.size_bytes)}`}
     >
-      <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+      <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
       <span className="truncate">{file.filename}</span>
       <button
         onClick={onRemove}
@@ -2242,28 +2126,28 @@ function PendingChip({
   return (
     <div
       className={cn(
-        "inline-flex max-w-xs items-center gap-1.5 rounded-full border px-2 py-1 text-xs",
+        "inline-flex max-w-xs items-center gap-1.5 rounded-[10px] border px-2 py-1.5 text-xs",
         errored
           ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]"
           : "border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)]"
       )}
       title={
         errored
-          ? `${pending.filename} — ${pending.error}`
+          ? `${pending.filename}, ${pending.error}`
           : `Uploading ${pending.filename}...`
       }
     >
       {errored ? (
         <X className="h-3.5 w-3.5 shrink-0" />
       ) : (
-        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-text)]" />
+        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
       )}
       <span className="min-w-0">
         <span className="block truncate">{pending.filename}</span>
         {/* The error was hover-only before — invisible on touch and easy
             to miss on desktop. Show it in the chip, truncated. */}
         {errored && (
-          <span className="block truncate text-[10px] opacity-80">
+          <span className="block truncate text-xs opacity-80">
             {pending.error}
           </span>
         )}

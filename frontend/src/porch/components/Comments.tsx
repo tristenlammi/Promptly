@@ -319,7 +319,9 @@ function CommentRow({ c, post, onReply, small = false }: { c: PorchComment; post
   const heart = useLongPress((at) => setPicker(at));
   const [pop, setPop] = useState(false);
   // Long-press: your own comment's Edit / Delete, or Report someone else's.
-  const hold = useLongPress(() => setMenu(true), 550);
+  const [held, setHeld] = useState(false);
+  const words = useRef<HTMLDivElement>(null);
+  const hold = useLongPress(() => actions.length > 0 && setHeld(true), 550);
 
   const set = (next: PorchComment, mode: "replace" | "remove" = "replace") => qc.setQueryData<Thread>(commentsKey(post.id), (t) => placeComment(t, next, mode));
 
@@ -441,7 +443,7 @@ function CommentRow({ c, post, onReply, small = false }: { c: PorchComment; post
             </div>
           </div>
         ) : (
-          <div {...hold.handlers} className="select-text">
+          <div ref={words} {...hold.handlers} className="select-text">
             <p className="whitespace-pre-wrap break-words text-sm leading-snug text-[var(--text)]">
               <PersonLink user={c.author} className="mr-1.5 text-sm" />
               <RichText text={c.body} mentions={c.mentions} />
@@ -499,6 +501,7 @@ function CommentRow({ c, post, onReply, small = false }: { c: PorchComment; post
       )}
       <ReactionPicker open={!!picker} at={picker} current={r.mine} onPick={(e) => void react(e)} onClose={() => setPicker(null)} label={`React to ${name}'s comment`} />
       <ActionSheet open={menu} onClose={() => setMenu(false)} title={c.mine ? "Your comment" : `${name}'s comment`} actions={actions} />
+      <ActionSheet open={held} onClose={() => setHeld(false)} title={c.mine ? "Your comment" : `${name}'s comment`} actions={actions} anchor={words.current} lift />
       {!c.mine && <ReportSheet open={reporting} onClose={() => setReporting(false)} target="comment" id={c.id} who={name} authorId={c.author?.id} groups={post.groups} />}
       {c.mine && <WhoReactedSheet target="comment" id={c.id} open={who} onClose={() => setWho(false)} />}
     </div>

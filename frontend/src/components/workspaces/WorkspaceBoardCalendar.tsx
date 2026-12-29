@@ -145,7 +145,7 @@ export function WorkspaceBoardCalendar({
       </div>
 
       {/* Weekday header */}
-      <div className="grid grid-cols-7 gap-px text-center text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+      <div className="grid grid-cols-7 gap-px text-center text-xs font-semibold text-[var(--text-muted)]">
         {WEEKDAYS.map((d) => (
           <div key={d} className="py-1">
             {d}
@@ -187,7 +187,7 @@ export function WorkspaceBoardCalendar({
                   className={cn(
                     "inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px]",
                     isToday
-                      ? "bg-[var(--accent-strong)] font-semibold text-white"
+                      ? "bg-[var(--accent)] font-semibold text-[var(--on-accent)]"
                       : inMonth
                         ? "text-[var(--text)]"
                         : "text-[var(--text-muted)]"
@@ -221,7 +221,7 @@ export function WorkspaceBoardCalendar({
                       onClick={() => onOpen(t.id)}
                       title={t.title}
                       className={cn(
-                        "flex items-center gap-1 rounded border px-1 py-0.5 text-left text-[11px] transition hover:border-[var(--highlight)]",
+                        "flex items-center gap-1 rounded border px-1 py-0.5 text-left text-xs transition hover:border-[var(--highlight)]",
                         overdue
                           ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]"
                           : soon
@@ -256,8 +256,8 @@ export function WorkspaceBoardCalendar({
       {/* Unscheduled strip */}
       {unscheduled.length > 0 && (
         <div className="mt-3">
-          <div className="mb-1.5 text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
-            Unscheduled · {unscheduled.length}
+          <div className="mb-1.5 text-xs text-[var(--text-muted)]">
+            No day yet {unscheduled.length}
           </div>
           <div className="flex flex-wrap gap-1.5">
             {unscheduled.map((t) => (

@@ -105,7 +105,7 @@ export function ArchivePage() {
 
   return (
     <Column wide>
-      <PageHeader title="Story archive" back />
+      <PageHeader title="Story archive" />
       {body}
       {menu && <ActionSheet open onClose={() => setMenu(null)} title={when(menu)} actions={actions(menu)} />}
       <AddToHighlightSheet story={adding} open={!!adding} onClose={() => setAdding(null)} />
@@ -118,7 +118,7 @@ export function ArchivePage() {
           onDone={() => setPlaying(null)}
           hold={!!adding || !!menu}
           label="Your story archive"
-          subtitle={(s) => [when(s), s.groups.length ? `in ${groupsLine(s.groups)}` : null].filter(Boolean).join(" · ")}
+          subtitle={(s) => [when(s), s.groups.length ? `in ${groupsLine(s.groups)}` : null].filter(Boolean).join(", ")}
           menu={(s) => () => setMenu(s)}
         />
       )}

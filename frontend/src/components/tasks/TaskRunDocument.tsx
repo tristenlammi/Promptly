@@ -63,13 +63,13 @@ export function TaskRunDocument({ run }: { run: TaskRun }) {
       {run.status === "warning" && (
         <div className="mb-4 rounded-card border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm text-amber-600 dark:text-amber-400">
           This run finished, but its report says it came back empty-handed
-          (dead searches or missing data) — worth a look before trusting it.
+          (dead searches or missing data), worth a look before trusting it.
         </div>
       )}
       {body}
       {sources.length > 0 && (
         <div className="mt-6 border-t border-[var(--border)] pt-3">
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <h4 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
             Sources
           </h4>
           <ol className="space-y-1 text-sm">
@@ -80,7 +80,7 @@ export function TaskRunDocument({ run }: { run: TaskRun }) {
                   href={s.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="truncate text-[var(--accent-text)] hover:underline"
+                  className="truncate font-medium underline decoration-[var(--border-strong)] underline-offset-2"
                   title={s.title || s.url}
                 >
                   {s.title || s.url}

@@ -118,7 +118,7 @@ export function NumPad({
         {subtitle && <p className="-mt-1 text-xs text-[var(--text-muted)]">{subtitle}</p>}
         <div className="flex items-end justify-between gap-3 rounded-2xl bg-[var(--surface-2)] px-4 py-3">
           <div className="min-w-0">
-            <div className="text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
+            <div className="text-xs font-medium text-[var(--text-muted)]">
               {mode === "add" ? `Now ${fmtScore(current ?? 0)} +` : current !== null ? `Was ${fmtScore(current)}` : "Score"}
             </div>
             <div aria-live="polite" className="truncate text-4xl font-bold tabular-nums text-[var(--text)]">
@@ -127,7 +127,7 @@ export function NumPad({
           </div>
           {mode === "add" && typed !== null && Number.isFinite(typed) && (
             <div className="text-right text-sm text-[var(--text-muted)]">
-              = <span className="text-xl font-semibold tabular-nums text-[var(--item-accent)]">{fmtScore(result)}</span>
+              = <span className="text-xl font-semibold tabular-nums text-[var(--text)]">{fmtScore(result)}</span>
             </div>
           )}
           <button

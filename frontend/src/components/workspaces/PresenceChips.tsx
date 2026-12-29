@@ -87,7 +87,7 @@ export function PresenceChips({
         />
       ))}
       {peers.length > max && (
-        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border-2 border-[var(--surface)] bg-neutral-500 text-[9px] font-semibold text-white">
+        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border-2 border-[var(--surface)] bg-neutral-500 text-[11px] font-semibold text-white">
           +{peers.length - max}
         </span>
       )}

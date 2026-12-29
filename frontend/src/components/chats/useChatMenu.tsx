@@ -40,14 +40,19 @@ export function useChatMenu(activeId: string | undefined) {
   const update = useUpdateConversation();
   const archive = useArchiveConversation();
   const { data: folders } = useChatFoldersQuery();
-  const [state, set] = useState<{ chat: ConversationSummary; anchor: PopoverAnchor; view: View; open: boolean } | null>(null);
+  const [state, set] = useState<{ chat: ConversationSummary; anchor: PopoverAnchor; view: View; open: boolean; lift?: boolean } | null>(null);
   const { data: workspaces } = useWorkspaces({ archived: false });
   const chat = state?.chat;
 
-  const open = (from: ReactMouseEvent | HTMLElement | { x: number; y: number }, c: ConversationSummary) => {
-    if ("preventDefault" in from) from.preventDefault();
-    const anchor = from instanceof HTMLElement ? from : "clientX" in from ? { x: from.clientX, y: from.clientY } : from;
-    set({ chat: c, anchor, view: "main", open: true });
+  /** ``held``: the row under the finger, which then comes forward. */
+  const open = (from: ReactMouseEvent | HTMLElement, c: ConversationSummary, held = false) => {
+    if ("preventDefault" in from) {
+      from.preventDefault();
+      // Android says "right-click" for a finger that stays down.
+      if ((from.nativeEvent as PointerEvent).pointerType === "touch") return open(from.currentTarget as HTMLElement, c, true);
+    }
+    const anchor = from instanceof HTMLElement ? from : { x: from.clientX, y: from.clientY };
+    set({ chat: c, anchor, view: "main", open: true, lift: held });
   };
   const close = () => set((s) => (s ? { ...s, open: false } : s));
   /** The next menu, in the same place. */
@@ -112,12 +117,12 @@ export function useChatMenu(activeId: string | undefined) {
       { label: "Data (JSON)", onSelect: () => void save(chat.id, "json") },
     ];
 
-  const menu = <Menu key={state?.view} open={!!state?.open} onClose={close} anchor={state?.anchor ?? null} items={items} label={chat?.title?.trim() || "Chat"} />;
+  const menu = <Menu key={state?.view} open={!!state?.open} onClose={close} anchor={state?.anchor ?? null} items={items} lift={state?.lift} label={chat?.title?.trim() || "Chat"} />;
   return { open, pin, putAway, menu };
 }
 
 /** A long press opens the menu; the tap that ends it doesn't open the chat. */
-export function useLongPress(run: (at: { x: number; y: number }) => void) {
+export function useLongPress(run: (held: HTMLElement) => void) {
   const timer = useRef(0);
   const fired = useRef(false);
   const stop = () => window.clearTimeout(timer.current);
@@ -126,11 +131,11 @@ export function useLongPress(run: (at: { x: number; y: number }) => void) {
       fired.current = false;
       const t = e.touches[0];
       if (!t) return;
-      const at = { x: t.clientX, y: t.clientY };
+      const held = e.currentTarget as HTMLElement;
       stop();
       timer.current = window.setTimeout(() => {
         fired.current = true;
-        run(at);
+        run(held);
       }, 500);
     },
     onTouchEnd: stop,

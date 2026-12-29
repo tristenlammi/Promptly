@@ -56,9 +56,9 @@ export function keyWords(item: FormItem): string {
   const q = item.quiz;
   if (!q || !q.points) return "No answer key yet";
   const pts = itemPoints(item);
-  if (item.kind === "paragraph") return `${q.points} ${q.points === 1 ? "point" : "points"} · marked by hand`;
+  if (item.kind === "paragraph") return `${q.points} ${q.points === 1 ? "point" : "points"}, marked by hand`;
   if (!keySet(item)) return "No answer key yet";
-  return `${pts} ${pts === 1 ? "point" : "points"} · key set`;
+  return `${pts} ${pts === 1 ? "point" : "points"}, key set`;
 }
 
 export function AnswerKey({
@@ -79,7 +79,7 @@ export function AnswerKey({
       {q.suggested && (
         <p className="flex items-start gap-2 rounded-md bg-amber-500/10 px-2 py-1.5 text-sm text-amber-800 dark:text-amber-300">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>AI suggested this answer — check it. Change it below, or tap Looks right.</span>
+          <span>AI suggested this answer. Check it. Change it below, or tap Looks right.</span>
         </p>
       )}
       {(item.kind === "multiple_choice" || item.kind === "dropdown" || item.kind === "checkboxes") && (
@@ -139,11 +139,11 @@ export function AnswerKey({
       </div>
       <div className="flex justify-end gap-2">
         {q.suggested && (
-          <button type="button" className="min-h-[40px] rounded-md px-3 text-sm font-medium text-[var(--accent-text)] hover:bg-[var(--hover)]" onClick={() => set({})}>
+          <button type="button" className="min-h-[40px] rounded-md px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)]" onClick={() => set({})}>
             <CheckCircle2 className="mr-1 inline h-4 w-4" aria-hidden="true" /> Looks right
           </button>
         )}
-        <button type="button" className="min-h-[40px] rounded-md bg-[var(--accent-strong)] px-3 text-sm font-medium text-white" onClick={onDone}>
+        <button type="button" className="ui-btn" data-variant="primary" onClick={onDone}>
           Done
         </button>
       </div>
@@ -176,7 +176,7 @@ function OptionsKey({ item, picked, onPick }: { item: FormItem; picked: string[]
               onChange={() => onPick(on ? picked.filter((x) => x !== o.id) : [...picked, o.id])}
             />
             <span className="min-w-0 flex-1 truncate">{o.label || `Option ${i + 1}`}</span>
-            {on && <span className="shrink-0 text-xs text-[var(--accent-text)]">Right</span>}
+            {on && <span className="shrink-0 text-xs text-[var(--text)]">Right</span>}
           </label>
         );
       })}

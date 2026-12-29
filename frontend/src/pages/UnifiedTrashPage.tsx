@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Blocks,
@@ -12,7 +11,6 @@ import {
   Image,
   LayoutGrid,
   ListChecks,
-  RotateCcw,
   Search,
   StickyNote,
   Trash2,
@@ -21,13 +19,16 @@ import {
 
 import { toRef, trashApi, type TrashItem } from "@/api/trash";
 import { extractError, formatRelativeTime } from "@/components/files/helpers";
-import { TopNav } from "@/components/layout/TopNav";
 import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { SearchField } from "@/components/shared/Field";
+import { MenuButton } from "@/components/shared/Menu";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 import { SkeletonRows } from "@/components/shared/Skeleton";
+import { useNavigate } from "react-router-dom";
 
 /** Apps in the order their groups appear, with a label and an icon. */
 const APPS: { key: string; label: string; icon: LucideIcon }[] = [
@@ -86,6 +87,7 @@ function daysLeft(expires: string): number {
  */
 export function UnifiedTrashPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { data, isLoading, isError } = useQuery({ queryKey: ["trash"], queryFn: trashApi.list });
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<Set<string>>(new Set());
@@ -135,10 +137,10 @@ export function UnifiedTrashPage() {
   };
 
   const deleteForever = async (it: TrashItem) => {
-    const more = it.count ? ` and the ${it.count} item${it.count === 1 ? "" : "s"} inside it` : "";
+    const more = it.count ? ` and the ${it.count} inside it` : "";
     const ok = await confirm({
       title: "Delete forever?",
-      message: `“${it.title}”${more} will be permanently deleted. This can't be undone.`,
+      message: `“${it.title}”${more} is deleted for good. This can't be undone.`,
       confirmLabel: "Delete forever",
       danger: true,
     });
@@ -148,7 +150,7 @@ export function UnifiedTrashPage() {
       const r = await trashApi.purge([toRef(it)]);
       const res = r.results[0];
       if (res?.ok) toast.success(`Deleted “${it.title}” for good`);
-      else toast.error(res?.error || "Nothing was deleted — it may already be gone.");
+      else toast.error(res?.error || "Nothing was deleted. It may already be gone.");
     } catch (e) {
       toast.error(extractError(e));
     } finally {
@@ -159,16 +161,16 @@ export function UnifiedTrashPage() {
 
   const emptyAll = async () => {
     const ok = await confirm({
-      title: "Empty trash?",
-      message: `All ${items.length} item${items.length === 1 ? "" : "s"} in your trash, from every app, will be permanently deleted. This can't be undone.`,
-      confirmLabel: "Empty trash",
+      title: "Empty the Trash?",
+      message: `Everything in it, from every app (${items.length}), is deleted for good. This can't be undone.`,
+      confirmLabel: "Empty Trash",
       danger: true,
     });
     if (!ok) return;
     setEmptying(true);
     try {
       const r = await trashApi.empty();
-      toast.success(r.deleted ? `Deleted ${r.deleted} item${r.deleted === 1 ? "" : "s"} for good` : "Trash emptied");
+      toast.success(r.deleted ? `Deleted ${r.deleted} for good` : "Trash emptied");
     } catch (e) {
       toast.error(extractError(e));
     } finally {
@@ -179,45 +181,27 @@ export function UnifiedTrashPage() {
 
   return (
     <>
-      <TopNav
+      <PageHeader
         title="Trash"
-        subtitle={`Deleted things from every app. They're deleted for good after ${days} days.`}
-        actions={
-          <Button
-            size="sm"
-            variant="danger"
-            leftIcon={<Trash2 className="h-3.5 w-3.5" />}
-            onClick={() => void emptyAll()}
-            disabled={!items.length}
-            loading={emptying}
-          >
-            Empty trash
-          </Button>
-        }
+        aside={`Deleted for good after ${days} days`}
+        middle={items.length > 0 ? <SearchField value={query} onChange={setQuery} label="Search the Trash" placeholder="Search the Trash" className="w-full max-w-sm" /> : undefined}
+        more={[
+          { label: "Trash of Files", icon: FolderOpen, onSelect: () => navigate("/files/trash") },
+          { type: "divider" },
+          { label: "Empty Trash", icon: Trash2, danger: true, disabled: !items.length || emptying, onSelect: () => void emptyAll() },
+        ]}
       />
 
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-4 py-6 md:px-6">
-          {items.length > 0 && (
-            <div className="mb-5 flex items-center gap-2 rounded-input border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-              <Search className="h-4 w-4 text-[var(--text-muted)]" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search the trash…"
-                aria-label="Search the trash"
-                className="flex-1 bg-transparent text-sm placeholder:text-[var(--text-muted)] focus:outline-none"
-              />
-            </div>
-          )}
 
           {isLoading && <SkeletonRows count={3} label="Loading" />}
-          {isError && <div className="text-sm text-[var(--danger)]">Couldn't load the trash.</div>}
+          {isError && <div className="text-sm text-[var(--danger)]">Couldn't load the Trash.</div>}
 
           {!isLoading && !isError && items.length === 0 && (
             <EmptyState
               icon={<Trash2 className="h-5 w-5" />}
-              title="Trash is empty"
+              title="The Trash is empty"
               description={`Files, photos, workspace pages, events, albums, tasks, contacts and notes you delete stay here for ${days} days.`}
             />
           )}
@@ -226,7 +210,7 @@ export function UnifiedTrashPage() {
             <EmptyState
               icon={<Search className="h-5 w-5" />}
               title="No matches"
-              description={`Nothing in the trash matches “${query.trim()}”.`}
+              description={`Nothing in the Trash matches “${query.trim()}”.`}
             />
           )}
 
@@ -234,17 +218,12 @@ export function UnifiedTrashPage() {
             const GroupIcon = g.icon;
             return (
               <section key={g.key} className="mb-6" aria-label={g.label}>
-                <h2 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                  <GroupIcon className="h-3.5 w-3.5" />
+                <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-semibold">
+                  <GroupIcon className="h-4 w-4 text-[var(--text-muted)]" />
                   {g.label}
-                  <span className="font-normal normal-case tracking-normal">· {g.items.length}</span>
-                  {g.key === "drive" && (
-                    <Link to="/files/trash" className="ml-auto font-normal normal-case tracking-normal text-[var(--accent-text)] hover:underline">
-                      Open in Files
-                    </Link>
-                  )}
+                  <span className="ui-small font-normal">{g.items.length}</span>
                 </h2>
-                <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-card border border-[var(--border)] bg-[var(--surface)]">
+                <ul className="ui-card divide-y divide-[var(--line)] overflow-hidden">
                   {g.items.map((it) => (
                     <TrashRow
                       key={`${it.type}:${it.id}`}
@@ -279,7 +258,7 @@ function TrashRow({
   const left = daysLeft(it.expires_at);
   return (
     <li className={cn("flex items-center gap-3 px-3 py-2.5 transition", busy ? "opacity-60" : "hover:bg-[var(--hover)]")}>
-      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]">
+      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text-muted)]">
         <Icon className="h-3.5 w-3.5" />
       </span>
       <span className="min-w-0 flex-1">
@@ -289,33 +268,15 @@ function TrashRow({
         </span>
         <span className="block truncate text-xs text-[var(--text-muted)]">
           {kindLabel(it)}
-          {it.location ? ` · from ${it.location}` : ""} · deleted {formatRelativeTime(it.deleted_at)} ·{" "}
+          {it.location ? `, from ${it.location}` : ""}, deleted {formatRelativeTime(it.deleted_at)},{" "}
           {left === 0 ? "goes today" : `${left} day${left === 1 ? "" : "s"} left`}
         </span>
       </span>
       <div className="flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          onClick={onRestore}
-          disabled={busy}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--hover-strong)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-50"
-          title="Restore"
-          aria-label={`Restore ${it.title}`}
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">Restore</span>
-        </button>
-        <button
-          type="button"
-          onClick={onDeleteForever}
-          disabled={busy}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[var(--danger)] transition hover:bg-[var(--danger-bg)] disabled:cursor-not-allowed disabled:opacity-50"
-          title="Delete forever"
-          aria-label={`Delete ${it.title} forever`}
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">Delete forever</span>
-        </button>
+        <Button size="sm" variant="secondary" onClick={onRestore} disabled={busy} aria-label={`Restore ${it.title}`}>
+          Restore
+        </Button>
+        <MenuButton label={`More for ${it.title}`} items={[{ label: "Delete forever", icon: Trash2, danger: true, disabled: busy, onSelect: onDeleteForever }]} />
       </div>
     </li>
   );

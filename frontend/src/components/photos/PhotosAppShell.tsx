@@ -45,7 +45,7 @@ export function PhotosAppShell() {
       <InstallFromLink
         appName="Promptly Photos"
         iconSrc="/pwa-photos-192.png"
-        description="Your photo library as its own app — its own icon and window, no Promptly menus."
+        description="Your photo library as its own app, its own icon and window, no Promptly menus."
       />
       <NetworkStatusToast />
       <UploadQueueWatcher />

@@ -126,7 +126,7 @@ function OwnerShareManager({ workspaceId }: { workspaceId: string }) {
   return (
     <div>
       <p className="mb-3 text-xs text-[var(--text-muted)]">
-        Invite a teammate to the workspace — its pages, boards, sheets, files
+        Invite a teammate to the workspace, its pages, boards, sheets, files
         and instructions, plus any chats people share with it. Chats and
         drafts stay private to whoever made them until they share them.{" "}
         <span className="font-medium text-[var(--text)]">Admins</span>{" "}
@@ -169,7 +169,7 @@ function OwnerShareManager({ workspaceId }: { workspaceId: string }) {
           disabled={!picked || create.isPending}
           className={cn(
             "inline-flex items-center gap-1.5 rounded-input px-3 py-2 text-sm font-medium",
-            "bg-[var(--accent-strong)] text-white transition hover:opacity-90",
+            "bg-[var(--accent)] text-[var(--on-accent)] transition hover:opacity-90",
             "disabled:cursor-not-allowed disabled:opacity-50"
           )}
         >
@@ -189,7 +189,7 @@ function OwnerShareManager({ workspaceId }: { workspaceId: string }) {
       )}
 
       <div className="mt-5">
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+        <h3 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
           People with access
         </h3>
         {isLoading ? (
@@ -352,9 +352,9 @@ function ReadOnlyRoster({
               </div>
               <span
                 className={cn(
-                  "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider",
+                  "shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold",
                   role === "Owner"
-                    ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
+                    ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--text)]"
                     : "bg-[color-mix(in_srgb,var(--border)_40%,transparent)] text-[var(--text-muted)]"
                 )}
               >
@@ -398,7 +398,7 @@ function StatusPill({ status }: { status: "pending" | "accepted" | "declined" })
   return (
     <span
       className={cn(
-        "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider",
+        "shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold",
         meta.cls
       )}
     >

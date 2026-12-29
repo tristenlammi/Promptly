@@ -23,9 +23,9 @@ export function SettingsView({ item }: ItemViewProps<TasksData>) {
             <div className="flex items-center gap-3">
               <BellRing className="h-5 w-5 shrink-0 text-[var(--item-accent)]" />
               <div className="min-w-0 flex-1 text-sm">
-                <p className="font-medium text-[var(--text)]">Push on this device</p>
+                <p className="font-medium text-[var(--text)]">Reminders on this device</p>
                 <p className="text-xs text-[var(--text-muted)]">
-                  {push.subscribed && push.deviceEnabled === false ? "Switched off for this device — reminders only reach your inbox." : push.subscribed ? "On — reminders pop up here." : push.permission === "denied" ? "Blocked in the browser's site settings." : "Off — reminders only reach your inbox."}
+                  {push.subscribed && push.deviceEnabled === false ? "Switched off here: reminders only go to the bell." : push.subscribed ? "On: reminders pop up here." : push.permission === "denied" ? "Blocked in the browser's site settings." : "Off: reminders only go to the bell."}
                 </p>
               </div>
               {!push.subscribed && push.permission !== "denied" && push.serverConfigured !== false && (
@@ -48,7 +48,7 @@ export function SettingsView({ item }: ItemViewProps<TasksData>) {
             <Field label="All-day tasks remind at" hint="When an all-day task has a reminder, this is when it goes off.">
               <TextInput type="time" value={s.default_time} onChange={(e) => e.target.value && set((st) => void (st.default_time = e.target.value))} className="max-w-[10rem]" />
             </Field>
-            <Row label="Morning summary" hint="One push each morning with your day — tasks due and overdue, plus your events, workout and more. Opens Today.">
+            <Row label="Morning summary" hint="One message each morning with your day: what's due, and what else the day holds.">
               <Toggle label="Morning summary" checked={s.digest} onChange={(v) => set((st) => void (st.digest = v))} />
             </Row>
             {s.digest && (

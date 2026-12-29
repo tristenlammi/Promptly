@@ -52,12 +52,12 @@ export function AgendaView({
           return (
             <section key={ymd(day)} aria-label={fmt(day, { weekday: "long", month: "long", day: "numeric" })} className="flex gap-3 border-b border-[var(--border)] py-2.5 last:border-b-0">
               <div className="flex w-12 shrink-0 flex-col items-center pt-0.5">
-                <span className={cn("text-xs font-medium uppercase", isToday ? "text-[var(--item-accent)]" : "text-[var(--text-muted)]")}>{fmt(day, { weekday: "short" })}</span>
+                <span className={cn("text-xs font-medium first-letter:uppercase", isToday ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]")}>{fmt(day, { weekday: "short" })}</span>
                 <span className={cn("flex h-8 w-8 items-center justify-center rounded-full text-base font-semibold tabular-nums", isToday ? "bg-[var(--item-accent-fill)] text-white" : "text-[var(--text)]")}>
                   {day.getDate()}
                 </span>
                 {day.getDate() === 1 || dayDiff(from, day) === 0 ? (
-                  <span className="text-xs uppercase text-[var(--text-muted)]">{fmt(day, { month: "short" })}</span>
+                  <span className="text-xs first-letter:uppercase text-[var(--text-muted)]">{fmt(day, { month: "short" })}</span>
                 ) : null}
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -123,7 +123,7 @@ function AgendaRow({ v, day, onOpen }: { v: ViewEvent; day: Date; onOpen: OpenEv
               <span className="truncate">{v.ev.location}</span>
             </span>
           )}
-          {v.look === "pending" && <span className="shrink-0 font-medium text-[var(--item-accent)]">Invited</span>}
+          {v.look === "pending" && <span className="shrink-0 font-medium text-[var(--accent-text)]">Invited</span>}
         </span>
         {zone && <span className="truncate text-xs text-[var(--text-muted)]">{zone}</span>}
       </span>
@@ -149,7 +149,7 @@ function ExtraRow({ v, onOpen }: { v: ViewEvent; onOpen: OpenEvent }) {
               <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: t.color }} />
               <span className="truncate">{t.list}</span>
             </span>
-            {t.planned && <span className="shrink-0">· Planned {shortDay(new Date(t.planned.start))}, {shortTime(new Date(t.planned.start))}</span>}
+            {t.planned && <span className="shrink-0">Planned {shortDay(new Date(t.planned.start))}, {shortTime(new Date(t.planned.start))}</span>}
           </span>
         </button>
       </div>
@@ -157,11 +157,11 @@ function ExtraRow({ v, onOpen }: { v: ViewEvent; onOpen: OpenEvent }) {
   }
   if (x.kind !== "birthday") {
     let sub: string;
-    if (x.kind === "workout") sub = x.w.kind === "day" ? "Training day · from Workout" : x.w.time ? `${shortTime(v.start)} · Workout` : "Workout";
+    if (x.kind === "workout") sub = x.w.kind === "day" ? "Training day, from Workout" : x.w.time ? `${shortTime(v.start)}, Workout` : "Workout";
     else if (x.kind === "meals") sub = "Meal plan";
-    else if (x.kind === "bill") sub = `${x.bill.kind === "bill" ? "Bill" : "Subscription"} due · from Budget`;
-    else if (x.kind === "appointment") sub = `${shortTime(v.start)} · Health appointment${x.a.location ? ` · ${x.a.location}` : ""}`;
-    else if (x.kind === "trip") sub = `${fmt(v.start, { month: "short", day: "numeric" })} – ${fmt(addDays(v.end, -1), { month: "short", day: "numeric" })} · Trip`;
+    else if (x.kind === "bill") sub = `${x.bill.kind === "bill" ? "Bill" : "Subscription"} due, from Budget`;
+    else if (x.kind === "appointment") sub = `${shortTime(v.start)}, Health appointment${x.a.location ? `, ${x.a.location}` : ""}`;
+    else if (x.kind === "trip") sub = `${fmt(v.start, { month: "short", day: "numeric" })} – ${fmt(addDays(v.end, -1), { month: "short", day: "numeric" })}, Trip`;
     else sub = "Public holiday";
     return (
       <button
@@ -193,7 +193,7 @@ function ExtraRow({ v, onOpen }: { v: ViewEvent; onOpen: OpenEvent }) {
           <span aria-hidden>{x.b.kind === "birthday" ? "🎂 " : "💍 "}</span>
           {birthdayLabel(x.b)}
         </span>
-        <span className="text-xs text-[var(--text-muted)]">{x.b.kind === "birthday" ? "Birthday" : "Anniversary"} · from Contacts</span>
+        <span className="text-xs text-[var(--text-muted)]">{x.b.kind === "birthday" ? "Birthday" : "Anniversary"}, from Contacts</span>
       </span>
     </button>
   );

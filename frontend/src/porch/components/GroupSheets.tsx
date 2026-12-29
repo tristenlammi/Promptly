@@ -74,7 +74,7 @@ function GroupLook({
             type="button"
             aria-expanded={more}
             onClick={() => setMore((v) => !v)}
-            className="flex h-10 items-center justify-center rounded-xl border border-[var(--border)] px-3 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--hover)]"
+            className="ui-btn" data-variant="secondary" data-size="sm"
           >
             {more ? "Fewer" : "More…"}
           </button>

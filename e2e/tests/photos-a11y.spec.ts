@@ -49,7 +49,7 @@ test("Photos screens pass an accessibility scan", async ({ dana: page }) => {
   ] as const) {
     await page.goto(path);
     await ready(page);
-    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(1200); // (Rooms keeps a stream open, so the network is never quiet)
     found.push(...(await scan(page, what, main)));
   }
   await page.getByRole("button", { name: "Next" }).click();
@@ -57,7 +57,8 @@ test("Photos screens pass an accessibility scan", async ({ dana: page }) => {
 
   await page.goto("/files/photos/albums");
   await ready(page);
-  await page.getByRole("button", { name: "New smart album" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New smart album" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.waitForTimeout(600); // the dialog's fade-in, or axe measures half-faded text
   found.push(...(await scan(page, "smart album dialog", "[role=dialog]")));

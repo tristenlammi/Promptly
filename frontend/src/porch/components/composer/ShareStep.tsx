@@ -140,7 +140,7 @@ export function ShareStep({
           <button
             type="button"
             onClick={onEditPhotos}
-            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[var(--accent-text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             <Pencil className="h-4 w-4" aria-hidden /> Edit photos
           </button>
@@ -168,20 +168,20 @@ export function ShareStep({
       )}
 
       {life && meta && (
-        <div className="flex items-center gap-3 rounded-2xl bg-[color-mix(in_srgb,var(--item-accent)_10%,var(--surface))] p-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--item-accent-fill)] text-white">
+        <div className="flex items-center gap-3 rounded-2xl bg-[var(--well)] p-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]">
             <LifeIcon className="h-5 w-5" aria-hidden />
           </span>
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-sm font-semibold text-[var(--text)]">{life.title || meta.label}</span>
             <span className="text-xs text-[var(--text-muted)]">
-              {meta.label} · {dayWords(life.date)}
+              {meta.label}, {dayWords(life.date)}
             </span>
           </span>
           <button
             type="button"
             onClick={onLife}
-            className="inline-flex h-10 items-center rounded-xl px-3 text-sm font-medium text-[var(--accent-text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            className="inline-flex h-10 items-center rounded-xl px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             Change
           </button>
@@ -221,7 +221,7 @@ export function ShareStep({
             <button
               type="button"
               onClick={onPoll}
-              className="inline-flex h-9 items-center rounded-xl px-3 text-sm font-medium text-[var(--accent-text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              className="inline-flex h-9 items-center rounded-xl px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               Change
             </button>

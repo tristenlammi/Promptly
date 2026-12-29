@@ -51,9 +51,9 @@ def to_text(data: dict) -> str:
     now = text_now()
     rows = trips.ordered(data, now.date())
     if not rows:
-        return "Trip Planner: no trips yet."
+        return "Trips: none yet."
     words = {"now": "happening now", "upcoming": "upcoming", "undated": "no dates yet", "past": "past"}
-    lines = [f"Trip Planner — {len(rows)} trip{'s' if len(rows) != 1 else ''}: "
+    lines = [f"Trips — {len(rows)} trip{'s' if len(rows) != 1 else ''}: "
              + "; ".join(f"{trips.title_of(t)} ({words[b]})" for b, t in rows[:30])]
     live = [t for b, t in rows if b != "past"]
     past = [t for b, t in rows if b == "past"]

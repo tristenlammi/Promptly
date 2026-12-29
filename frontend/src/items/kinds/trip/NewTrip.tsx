@@ -233,7 +233,7 @@ export function NewTripSheet({ file, open, onClose, ask }: { file: ItemHandle<Tr
         </>
       }
     >
-      {full ? <p className="text-sm text-[var(--warning)]">This file holds {MAX_TRIPS} trips — archive past trips first.</p> : <NewTripFields f={f} set={set} />}
+      {full ? <p className="text-sm text-[var(--warning)]">This file holds {MAX_TRIPS} trips, archive past trips first.</p> : <NewTripFields f={f} set={set} />}
     </Sheet>
   );
 }
@@ -253,7 +253,7 @@ export function OnboardingView({ item, ask }: { item: ItemHandle<TripFile>; ask:
           {f.emoji}
         </span>
         <h1 className="text-xl font-semibold text-[var(--text)]">Plan your first trip</h1>
-        <p className="text-sm text-[var(--text-muted)]">All your trips live here — add more any time. Everything can be changed later.</p>
+        <p className="text-sm text-[var(--text-muted)]">All your trips live here. Add more any time. Everything can be changed later.</p>
       </div>
       <NewTripFields f={f} set={set} />
       <ItemButton variant="primary" size="lg" block disabled={!(f.where.trim() || f.title.trim())} onClick={() => addTrip(item, buildTrip(f, item.data, user))}>

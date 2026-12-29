@@ -69,7 +69,7 @@ async function probe(zip: JSZip): Promise<string[]> {
   const nComments = count(/<w:comment\b/g, comments);
   if (nComments) notes.push(`${nComments} comment${nComments === 1 ? " wasn't" : "s weren't"} brought over.`);
   if (/<w:(ins|del|moveFrom|moveTo)\b/.test(doc)) {
-    notes.push("Tracked changes were accepted — deletions are gone and insertions kept.");
+    notes.push("Tracked changes were accepted. Deletions are gone and insertions kept.");
   }
   if (/<w:color w:val="(?!auto|000000)[0-9A-Fa-f]{6}"/.test(doc)) notes.push("Text colours aren't kept.");
   if (/<w:jc w:val="(center|right|end|both|distribute)"/.test(doc)) {

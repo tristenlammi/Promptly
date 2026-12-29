@@ -34,7 +34,7 @@ export function TaskSourceBadge({ source, onNavigate }: { source: TaskEventSourc
     qc.setQueryData(key, { ...data, done: !done });
     try {
       await itemsApi.action(source.file_id, "complete_tasks", { tasks: [source.task_id], ...(done ? { done: false } : {}) });
-      if (!done) toast.success(data.repeats ? "Done · next one's scheduled" : "Task done");
+      if (!done) toast.success(data.repeats ? "Done, next one's scheduled" : "Task done");
     } catch (err) {
       qc.setQueryData(key, data);
       toast.error(extractError(err) || "Couldn't update the task.");
@@ -55,7 +55,7 @@ export function TaskSourceBadge({ source, onNavigate }: { source: TaskEventSourc
         }}
         className="min-w-0 flex-1 truncate text-left text-[var(--text-muted)] hover:text-[var(--text)] hover:underline"
       >
-        From Tasks{data?.title ? ` · ${data.title}` : ""}
+        From Tasks{data?.title ? `, ${data.title}` : ""}
       </button>
       <button
         type="button"

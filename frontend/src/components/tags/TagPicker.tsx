@@ -254,7 +254,7 @@ export function EntityTags({ kind, id, readOnly, className }: { kind: TaggableKi
     <div className={className}>
       <TagPicker value={names} onChange={(n) => void save(n)} />
       {data && data.some((t) => t.id) && (
-        <div className="mt-1 flex flex-wrap gap-x-2 text-[11px] text-[var(--text-muted)]">
+        <div className="mt-1 flex flex-wrap gap-x-2 text-xs text-[var(--text-muted)]">
           {data.filter((t) => t.id).map((t) => (
             <Link key={t.id} to={`/tags/${t.id}`} className="hover:underline">
               All “{t.name}” →

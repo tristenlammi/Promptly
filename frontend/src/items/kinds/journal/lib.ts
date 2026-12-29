@@ -63,7 +63,7 @@ export function excerptOf(e: Entry, n = 180): string {
     const first = t.split(/(?<=[.!?])\s/)[0];
     if (first.length <= 70) t = t.slice(first.length).trim();
   }
-  if (!t) t = e.gratitude.join(" · ");
+  if (!t) t = e.gratitude.join(", ");
   return t.length <= n ? t : `${t.slice(0, n - 1).trimEnd()}…`;
 }
 

@@ -126,7 +126,7 @@ export function PresentMode({
           <button type="button" aria-label="Previous slide" onClick={(e) => { e.stopPropagation(); go(-1); }} className="rounded-full p-1.5 hover:bg-white/10"><ChevronLeft className="h-5 w-5" /></button>
           <span className="px-2 text-xs tabular-nums">{index + 1} / {slides.length}</span>
           <button type="button" aria-label="Next slide" onClick={(e) => { e.stopPropagation(); go(1); }} className="rounded-full p-1.5 hover:bg-white/10"><ChevronRight className="h-5 w-5" /></button>
-          <button type="button" aria-label="Presenter view" title="Presenter view — notes, next slide and a clock in a second window" onClick={(e) => { e.stopPropagation(); openPresenter(); }} className="rounded-full p-1.5 hover:bg-white/10"><MonitorSpeaker className="h-5 w-5" /></button>
+          <button type="button" aria-label="Presenter view" title="Presenter view, notes, next slide and a clock in a second window" onClick={(e) => { e.stopPropagation(); openPresenter(); }} className="rounded-full p-1.5 hover:bg-white/10"><MonitorSpeaker className="h-5 w-5" /></button>
           <button type="button" aria-label="Stop presenting" onClick={(e) => { e.stopPropagation(); close(); }} className="rounded-full p-1.5 hover:bg-white/10"><X className="h-5 w-5" /></button>
         </div>
       </div>
@@ -142,7 +142,7 @@ export function PresentMode({
                 {current && pics[current.id] && <img src={pics[current.id]} alt="Current slide" className="max-h-full max-w-full object-contain" />}
               </div>
               <div className="flex min-h-0 flex-col gap-2">
-                <p className="text-xs uppercase tracking-wide text-white/50">Next</p>
+                <p className="text-xs text-white/50">Next</p>
                 <div className="flex aspect-video items-center justify-center rounded bg-black">
                   {next ? (pics[next.id] ? <img src={pics[next.id]} alt="Next slide" className="max-h-full max-w-full object-contain" /> : null) : <span className="text-xs text-white/50">The end</span>}
                 </div>

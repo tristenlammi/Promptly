@@ -5,9 +5,8 @@ import { Link } from "react-router-dom";
 
 import { roomsApi, type MyRoomUpload } from "@/api/rooms";
 import { DriveListSkeleton } from "@/components/files/DriveListSkeleton";
-import { DriveSubNav } from "@/components/files/DriveSubNav";
+import { FilesHead } from "@/components/files/FilesHead";
 import { extractError, formatRelativeTime, humanSize } from "@/components/files/helpers";
-import { TopNav } from "@/components/layout/TopNav";
 import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -62,19 +61,12 @@ export function RoomsUploadsPage() {
 
   return (
     <>
-      <TopNav
-        title="Rooms uploads"
-        subtitle={
-          first && first.count > 0
-            ? `${first.count} file${first.count === 1 ? "" : "s"} you've sent in Rooms, using ${humanSize(first.bytes)} of your storage.`
-            : "Files you've sent in Rooms."
-        }
-      />
-      <DriveSubNav />
+      <FilesHead title="Sent in Rooms" />
 
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="w-full px-4 py-6 sm:px-6">
           <p className="mb-4 max-w-2xl text-sm text-[var(--text-muted)]">
+            {first && first.count > 0 && `${first.count} file${first.count === 1 ? "" : "s"} using ${humanSize(first.bytes)} of your storage. `}
             These stay with Rooms: they aren't part of your other files, AI never reads them, and the people you sent them to open them in
             the conversation. Removing one here takes it away for everyone; its message stays and says "File removed".
           </p>
@@ -90,7 +82,7 @@ export function RoomsUploadsPage() {
           )}
 
           {items.length > 0 && (
-            <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+            <ul className="ui-card divide-y divide-[var(--line)] !p-0">
               {items.map((u) => (
                 <li key={u.id} className="flex items-center gap-3 px-3 py-2.5">
                   <Thumb u={u} />
@@ -109,11 +101,11 @@ export function RoomsUploadsPage() {
                           {u.room}
                         </Link>
                       ) : (
-                        <span>Not sent yet · {u.room}</span>
+                        <span>Not sent yet, {u.room}</span>
                       )}
-                      {" · "}
+                      {", "}
                       {humanSize(u.size)}
-                      {u.created_at ? ` · ${formatRelativeTime(u.created_at)}` : ""}
+                      {u.created_at ? `, ${formatRelativeTime(u.created_at)}` : ""}
                     </div>
                   </div>
                   <a

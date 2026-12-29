@@ -110,7 +110,7 @@ export function MonthView({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="grid shrink-0 grid-cols-7 border-b border-[var(--border)]">
         {heads.map((h, i) => (
-          <div key={i} className="py-1.5 text-center text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">
+          <div key={i} className="py-1.5 text-center text-xs font-medium text-[var(--text-muted)]">
             {compact ? h.narrow : h.short}
           </div>
         ))}
@@ -162,7 +162,7 @@ export function MonthView({
                   setMore(null);
                   goDay(d);
                 }}
-                className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-[var(--accent-text,var(--item-accent))] hover:bg-[var(--hover)]"
+                className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-[var(--text)] hover:bg-[var(--hover)]"
               >
                 Open day
               </button>
@@ -274,8 +274,8 @@ function WeekRow({
               className={cn(
                 "min-w-0 cursor-pointer border-r border-[var(--border)] last:border-r-0 hover:bg-[color-mix(in_srgb,var(--hover)_60%,transparent)]",
                 d.getMonth() !== month && "bg-[color-mix(in_srgb,var(--surface-2)_55%,transparent)]",
-                c === target && "!bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)]",
-                draftDay && sameDay(draftDay, d) && "!bg-[color-mix(in_srgb,var(--item-accent)_16%,transparent)]",
+                c === target && "!bg-[var(--active)]",
+                draftDay && sameDay(draftDay, d) && "!bg-[var(--active)]",
               )}
             >
               <div className="flex justify-center pt-1" style={{ height: HEAD }}>

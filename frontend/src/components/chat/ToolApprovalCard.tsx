@@ -1,10 +1,11 @@
 import { useContext, useState } from "react";
-import { Check, CircleCheckBig, Loader2, Mic, Send, ShieldAlert, X } from "lucide-react";
+import { CircleCheckBig, Mic, Send, ShieldAlert } from "lucide-react";
 
 import { chatApi } from "@/api/chat";
 import type { PersistedToolCall, ToolInvocation } from "@/api/types";
 import { extractError } from "@/components/files/helpers";
 import { ChatStoreContext, useThisChat } from "@/store/chatStore";
+import { Button } from "@/components/shared/Button";
 import { cn } from "@/utils/cn";
 
 type Approval = "pending" | "running" | "approved" | "declined" | "failed" | "expired";
@@ -185,8 +186,8 @@ function ApprovalCard({
             </>
           ) : (
             <div className="text-sm text-[var(--text)]">
-              <span className="font-medium">{connector}</span> · {title}
-              {target && <span className="text-[var(--text-muted)]"> · {target}</span>}
+              <span className="font-medium">{connector}</span>, {title}
+              {target && <span className="text-[var(--text-muted)]">, {target}</span>}
             </div>
           )}
           {why && <div className="mt-0.5 text-xs text-[var(--text-muted)]">{why}</div>}
@@ -208,24 +209,12 @@ function ApprovalCard({
             </div>
           ) : shown === "pending" ? (
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void decide(true)}
-                disabled={busy !== null}
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--accent-strong)] px-3.5 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-60"
-              >
-                {busy === "approve" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+              <Button size="sm" variant="primary" onClick={() => void decide(true)} loading={busy === "approve"} disabled={busy !== null}>
                 {sends ? "Send" : native ? yes : "Approve"}
-              </button>
-              <button
-                type="button"
-                onClick={() => void decide(false)}
-                disabled={busy !== null}
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-muted)] transition hover:text-[var(--text)] disabled:opacity-60"
-              >
-                {busy === "decline" ? <Loader2 className="h-3 w-3 animate-spin" /> : <X className="h-3 w-3" />}
+              </Button>
+              <Button size="sm" onClick={() => void decide(false)} loading={busy === "decline"} disabled={busy !== null}>
                 {sends ? "Don't send" : native ? (offers ? "Not now" : "No") : "Don't run it"}
-              </button>
+              </Button>
               <span className="w-full text-xs text-[var(--text-muted)] sm:w-auto">
                 {spoken
                   ? "Or say yes. Nothing has happened yet."

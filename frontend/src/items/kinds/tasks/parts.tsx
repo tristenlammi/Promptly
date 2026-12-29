@@ -1,8 +1,9 @@
-import { AlignLeft, Bell, CalendarClock, ChevronRight, Flag, Hash, ListChecks, Plus, Repeat as RepeatIcon, SendHorizontal } from "lucide-react";
+import { AlignLeft, ArrowUp, Bell, CalendarClock, ChevronRight, Flag, Hash, ListChecks, Plus, Repeat as RepeatIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
+import { useMain } from "@/items/main";
 import type { ItemHandle } from "@/items/useItem";
-import { Chip, Sheet, fmtDay, todayISO } from "@/items/ui";
+import { Chip, IconButton, Sheet, fmtDay, todayISO } from "@/items/ui";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
@@ -13,32 +14,20 @@ import { ReschedulePopover, RescheduleSheet } from "./reschedule";
 import { SwipeRow } from "./swipe";
 import { INBOX, type Task, type TasksData } from "./types";
 
-/* ------------------------------------------------------------ requests */
+/* ------------------------------------------------------------ new task */
 
-// The header's "New task" (and the "q" shortcut) open the quick add of
-// whichever view is showing.
-const quickListeners = new Set<() => void>();
-let quickPending = false;
-
-export function requestQuickAdd(): boolean {
-  if (quickListeners.size) {
-    quickListeners.forEach((f) => f());
-    return true;
-  }
-  quickPending = true;
-  return false;
-}
-
-export function useQuickAddRequest(open: () => void) {
-  const ref = useRef(open);
-  ref.current = open;
+/** The orange "New task", and Q on a keyboard: the box of the view that is
+ *  open. On a phone that is a sheet (``open``). */
+export function useNewTask(can: boolean, isPhone: boolean, open: () => void) {
+  const run = () => {
+    const box = isPhone ? null : document.querySelector<HTMLInputElement>("input[aria-label='New task']");
+    if (box) box.focus();
+    else open();
+  };
+  useMain(can && { label: "New task", icon: Plus, run });
+  const ref = useRef(run);
+  ref.current = can ? run : () => undefined;
   useEffect(() => {
-    const f = () => ref.current();
-    quickListeners.add(f);
-    if (quickPending) {
-      quickPending = false;
-      f();
-    }
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -52,11 +41,10 @@ export function useQuickAddRequest(open: () => void) {
       }
       if (e.key !== "q") return;
       e.preventDefault();
-      f();
+      ref.current();
     };
     window.addEventListener("keydown", onKey);
     return () => {
-      quickListeners.delete(f);
       window.removeEventListener("keydown", onKey);
     };
   }, []);
@@ -136,7 +124,7 @@ export function useToggle(item: ItemHandle<TasksData>, { instant = false }: { in
       const c = completeChange(t);
       itemRef.current.update(c.apply);
       const when = c.next ? fmtDay(c.next) : "";
-      toast.success(c.next ? `“${t.title}” done — next due ${/^(Today|Tomorrow)$/.test(when) ? when.toLowerCase() : when}` : `Completed “${t.title}”`, {
+      toast.success(c.next ? `“${t.title}” done, next due ${/^(Today|Tomorrow)$/.test(when) ? when.toLowerCase() : when}` : `Completed “${t.title}”`, {
         duration: 4000,
         action: { label: "Undo", onClick: () => itemRef.current.update(c.undo) },
       });
@@ -440,8 +428,8 @@ export function QuickAdd({
   };
   return (
     <div className={cn("flex flex-col gap-2", className)}>
-      <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] pl-3 pr-1.5 focus-within:border-[var(--highlight)] focus-within:ring-2 focus-within:ring-[var(--ring)]">
-        <Plus className="h-4 w-4 shrink-0 text-[var(--item-accent)]" />
+      <div className="ui-composer flex items-center gap-2 !pl-3">
+        <Plus className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
         <input
           ref={ref}
           value={text}
@@ -454,18 +442,10 @@ export function QuickAdd({
           }}
           enterKeyHint="done"
           aria-label="New task"
-          placeholder={placeholder ?? "Add a task — e.g. “Call mum tomorrow 6pm”"}
-          className="h-12 min-w-0 flex-1 bg-transparent text-base text-[var(--text)] !outline-none placeholder:text-[var(--text-muted)] md:h-11 md:text-sm"
+          placeholder={placeholder ?? "Add a task, like “Call mum tomorrow 6pm”"}
+          className="h-[var(--h-control)] min-w-0 flex-1 bg-transparent text-base text-[var(--text)] !outline-none placeholder:text-[var(--text-subtle)] md:text-sm"
         />
-        <button
-          type="button"
-          onClick={add}
-          disabled={!parsed.title}
-          aria-label="Add task"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--item-accent-fill)] text-white transition disabled:opacity-30"
-        >
-          <SendHorizontal className="h-4 w-4" />
-        </button>
+        {text.trim() && <IconButton label="Add task" icon={ArrowUp} disabled={!parsed.title} onClick={add} />}
       </div>
       {text.trim() && <ParsedChips p={parsed} data={data} />}
     </div>
@@ -482,7 +462,7 @@ export function Fold({ title, count, children, open: initial = false, action }: 
       <div className="flex items-center justify-between px-1">
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-[40px] items-center gap-1 text-sm font-semibold text-[var(--text-muted)] hover:text-[var(--text)]">
           <ChevronRight className={cn("h-4 w-4 transition", open && "rotate-90")} />
-          {title} <span className="tabular-nums">({count})</span>
+          {title} <Many n={count} />
         </button>
         {action}
       </div>
@@ -491,11 +471,16 @@ export function Fold({ title, count, children, open: initial = false, action }: 
   );
 }
 
-export function SectionHead({ title, hint, action, tone }: { title: ReactNode; hint?: ReactNode; action?: ReactNode; tone?: "danger" | "accent" }) {
+/** How many, after a heading. */
+export function Many({ n }: { n: number }) {
+  return <span className="ml-0.5 font-normal tabular-nums text-[var(--text-muted)]">{n}</span>;
+}
+
+export function SectionHead({ title, hint, action, tone }: { title: ReactNode; hint?: ReactNode; action?: ReactNode; tone?: "danger" }) {
   return (
     <div className="flex items-end justify-between gap-2 px-1">
       <div className="min-w-0">
-        <h2 className={cn("truncate text-sm font-semibold", tone === "danger" ? "text-[var(--danger)]" : tone === "accent" ? "text-[var(--accent-text)]" : "text-[var(--text)]")}>{title}</h2>
+        <h2 className={cn("truncate text-sm font-semibold", tone === "danger" ? "text-[var(--danger)]" : "text-[var(--text)]")}>{title}</h2>
         {hint && <p className="text-xs text-[var(--text-muted)]">{hint}</p>}
       </div>
       {action && <div className="flex shrink-0 items-center gap-1">{action}</div>}
@@ -517,7 +502,7 @@ export function AddSheet({ item, open, onClose, due, listId }: { item: ItemHandl
       <div className="flex flex-col gap-2 pb-2">
         <QuickAdd item={item} due={due} listId={listId} autoFocus={open} onAdded={() => setN((x) => x + 1)} />
         <p className="px-1 text-xs text-[var(--text-muted)]" aria-live="polite">
-          {n ? `Added ${n} — keep typing, or close when you're done.` : "Try “Bins out every Tue 7pm”, “Rego in March !!!”, “Milk #shopping”."}
+          {n ? `Added ${n}. Keep typing, or close when you're done.` : "Try “Bins out every Tue 7pm”, “Rego in March !!!”, “Milk #shopping”."}
         </p>
       </div>
     </Sheet>

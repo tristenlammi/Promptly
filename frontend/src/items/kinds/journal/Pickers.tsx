@@ -66,14 +66,14 @@ export function MoodPicker({
               "flex min-h-[44px] flex-1 flex-col items-center justify-center gap-1 rounded-2xl transition",
               compact ? "py-1" : "py-1.5",
               " focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-              on ? "bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)]" : "hover:bg-[var(--hover)]",
+              on ? "bg-[var(--active)]" : "hover:bg-[var(--hover)]",
             )}
           >
             <span className={cn("transition", on && "item-pop scale-110")}>
               <MoodFace mood={m.value} size={size === "lg" ? 42 : compact ? 30 : 32} muted={value !== null && !on} />
             </span>
             {showLabels && (
-              <span className={cn("text-[11px] font-medium", on ? "text-[var(--text)]" : "text-[var(--text-muted)]")}>{m.label}</span>
+              <span className={cn("text-xs font-medium", on ? "text-[var(--text)]" : "text-[var(--text-muted)]")}>{m.label}</span>
             )}
           </button>
         );
@@ -253,7 +253,7 @@ export function TagInput({ value, onChange, known }: { value: string[]; onChange
             type="button"
             onClick={() => onChange(value.filter((x) => x !== t))}
             aria-label={`Remove tag ${t}`}
-            className="inline-flex h-8 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] px-2.5 text-xs font-medium text-[var(--text)]"
+            className="inline-flex h-8 items-center gap-1 rounded-full bg-[var(--active)] px-2.5 text-xs font-medium text-[var(--text)]"
           >
             #{t}
             <X className="h-3 w-3 opacity-60" />

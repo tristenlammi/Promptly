@@ -42,7 +42,6 @@ async function scan(page: Page, what: string): Promise<string[]> {
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .include("#porch-scroll")
-    .include("nav[aria-label='Porch']")
     .analyze();
   return seriousFindings(page, what, violations);
 }
@@ -55,7 +54,7 @@ test("a private group: invite, accept, posts in the feed live — and invisible 
 
   // Alice makes a private group (the default) and invites Bob.
   await alice.goto("/porch/groups");
-  await expect(alice.getByRole("heading", { name: "Groups", exact: true })).toBeVisible();
+  await expect(alice.getByRole("tab", { name: "Groups", selected: true })).toBeVisible();
   await alice.getByRole("button", { name: "New group" }).first().click();
   const sheet = alice.getByRole("dialog", { name: "New group" });
   await sheet.getByRole("textbox", { name: "Name", exact: true }).fill(name);
@@ -74,7 +73,7 @@ test("a private group: invite, accept, posts in the feed live — and invisible 
   const invite = bob.locator("#porch-scroll").getByText(new RegExp(`invited you to.*${name}`));
   await expect(invite).toBeVisible();
   // The badge is on Activity (WP-P1.5), counting the invite.
-  await expect(bob.getByRole("link", { name: /Activity\s*\d+ new/ })).toBeVisible();
+  await expect(bob.getByRole("tab", { name: /Activity, \d+/ })).toBeVisible();
   await bob.locator(`#porch-scroll [data-invite="${gid}"]`).getByRole("button", { name: "Join", exact: true }).click();
   await expect(bob.getByText(`You're in ${name}. Its posts are in your feed.`)).toBeVisible();
 
@@ -125,8 +124,8 @@ test("a private group: invite, accept, posts in the feed live — and invisible 
 
   // Tidy: Alice deletes the group.
   await alice.goto(`/porch/g/${gid}`);
-  await alice.getByRole("button", { name: `More for ${name}` }).click();
-  await alice.getByRole("button", { name: "Delete group" }).click();
+  await alice.getByRole("button", { name: "More", exact: true }).click();
+  await alice.getByRole("menuitem", { name: "Delete group" }).click();
   await alice.getByRole("button", { name: "Delete group" }).last().click();
   await expect(alice.getByText(`${name} was deleted.`)).toBeVisible();
 });
@@ -161,8 +160,8 @@ test("a public group: found, joined in one tap, its older posts there at once", 
 
   // Leave it again (and Alice tidies up).
   await dana.goto(`/porch/g/${gid}`);
-  await dana.getByRole("button", { name: `More for ${name}` }).click();
-  await dana.getByRole("button", { name: "Leave group" }).click();
+  await dana.getByRole("button", { name: "More", exact: true }).click();
+  await dana.getByRole("menuitem", { name: "Leave group" }).click();
   await dana.getByRole("button", { name: "Leave group" }).last().click();
   await expect(dana).toHaveURL(/\/porch\/groups$/);
   expect((await api(alice, aAuth).get(`/groups/${gid}`)).ok()).toBe(true);
@@ -221,21 +220,23 @@ test("on a phone: its own app with a bottom bar, and the screens pass an accessi
 
   await alice.setViewportSize({ width: 390, height: 844 });
   await alice.goto("/porch/");
-  const bar = alice.getByRole("navigation", { name: "Porch" });
+  // Its parts are in the page's top, and the round button makes something new.
+  const bar = alice.getByRole("tablist", { name: "Porch: parts" });
   await expect(bar).toBeVisible();
-  for (const label of ["Feed", "Groups", "New post or story", "Profile"]) await expect(bar.getByRole(label === "New post or story" ? "button" : "link", { name: label })).toBeVisible();
+  for (const label of ["Feed", "Groups", "Activity", "You"]) await expect(bar.getByRole("tab", { name: label })).toBeVisible();
+  await expect(alice.getByRole("button", { name: "New post or story" })).toBeVisible();
   await expect(alice.getByRole("heading", { name: "Porch", exact: true })).toBeVisible();
   await expect(alice.locator(`article[data-post="${pid}"]`)).toBeVisible();
   // Nothing wider than the screen.
   expect(await alice.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   found.push(...(await scan(alice, "phone feed")));
 
-  await bar.getByRole("link", { name: "Groups" }).click();
-  await expect(alice.getByRole("heading", { name: "Groups", exact: true })).toBeVisible();
+  await bar.getByRole("tab", { name: "Groups" }).click();
+  await expect(alice.getByRole("tab", { name: "Groups", selected: true })).toBeVisible();
   found.push(...(await scan(alice, "phone groups")));
 
-  await bar.getByRole("link", { name: "Profile" }).click();
-  await expect(alice.getByRole("heading", { name: "Your profile" })).toBeVisible();
+  await bar.getByRole("tab", { name: "You" }).click();
+  await expect(alice.getByRole("tab", { name: "You", selected: true })).toBeVisible();
   // Inside Promptly on a phone: the way back in the header, and Promptly's bar.
   await expect(alice.getByRole("button", { name: "Back to the board" })).toBeVisible();
   await expect(dock(alice)).toBeVisible();

@@ -37,7 +37,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import org.promptly.sync.Brand
+import org.promptly.sync.BrandTextButton as TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -85,7 +86,7 @@ class QuickTaskActivity : ComponentActivity() {
     }
 }
 
-private val Terracotta = Color(0xFFC8613F)
+private val Terracotta = Brand
 
 @Composable
 fun CaptureTheme(content: @Composable () -> Unit) {

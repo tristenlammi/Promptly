@@ -137,7 +137,7 @@ export function GifStep({ onDone, doneLabel = "Continue" }: { onDone: () => void
   return (
     <div className="space-y-3" data-testid="setup-gifs">
       <div className="flex items-start gap-2.5 rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--text-muted)]">
-        <Clapperboard className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" aria-hidden />
+        <Clapperboard className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
         <div className="space-y-1.5 leading-relaxed">
           <p>
             People can already send their own GIFs in Rooms and keep favourites. This adds a{" "}
@@ -188,7 +188,7 @@ export function GifStep({ onDone, doneLabel = "Continue" }: { onDone: () => void
       <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed text-[var(--text-muted)]">
         <li>
           Make a free key at{" "}
-          <a href={where.href} target="_blank" rel="noopener noreferrer" className="text-[var(--accent-text)] underline">
+          <a href={where.href} target="_blank" rel="noopener noreferrer" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             {where.site}
           </a>
           . {where.note}
@@ -211,7 +211,7 @@ export function GifStep({ onDone, doneLabel = "Continue" }: { onDone: () => void
             setError(null);
           }}
         />
-        <span className="mt-1 block text-[11px] text-[var(--text-muted)]">
+        <span className="mt-1 block text-xs text-[var(--text-muted)]">
           Stored encrypted on this server and given to signed-in people's browsers so they can search.
         </span>
       </label>

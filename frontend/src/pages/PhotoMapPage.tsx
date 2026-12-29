@@ -1,9 +1,8 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, List, X, ZoomIn } from "lucide-react";
-import { Link } from "react-router-dom";
+import { X, ZoomIn } from "lucide-react";
 
-import { usePhotosPath } from "@/components/photos/photosPath";
+import { PlacesSwitch } from "./PhotoPlacesPage";
 import { photosApi, type PhotoItem } from "@/api/photos";
 import { ClusterMap, type MapPick } from "@/components/maps/ClusterMap";
 import { PhotoViewer } from "@/components/photos/PhotoViewer";
@@ -16,7 +15,6 @@ import { Skeleton } from "@/components/shared/Skeleton";
  *  Earth, public domain). */
 
 export function PhotoMapPage() {
-  const photosPath = usePhotosPath();
   const { data, error, isLoading } = useQuery({ queryKey: ["photo-map"], queryFn: photosApi.map, staleTime: 5 * 60_000 });
   const [picked, setPicked] = useState<MapPick | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
@@ -31,18 +29,7 @@ export function PhotoMapPage() {
   return (
     // flex-1 as well as h-full: the map's box must have a real height.
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <header className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-2.5">
-        <Link to={photosPath("/places")} aria-label="Back to places" className="rounded p-1 hover:bg-[var(--hover)]">
-          <ArrowLeft className="h-4 w-4" />
-        </Link>
-        <h1 className="flex-1 text-base font-semibold text-[var(--text)]">Map</h1>
-        <span className="text-xs text-[var(--text-muted)]">
-          {data ? `${data.ids.length.toLocaleString()} ${data.ids.length === 1 ? "photo" : "photos"} with a place` : ""}
-        </span>
-        <Link to={photosPath("/places")} className="flex items-center gap-1 rounded-full px-3 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--hover)]">
-          <List className="h-3.5 w-3.5" /> List
-        </Link>
-      </header>
+      <PlacesSwitch on="map" aside={data?.ids.length ? `${data.ids.length.toLocaleString()} ${data.ids.length === 1 ? "photo" : "photos"} with a place` : undefined} />
       <div className="relative min-h-0 flex-1">
         {isLoading && <Skeleton className="absolute inset-0 rounded-none" />}
         {error && <p role="alert" className="p-6 text-sm text-[var(--text-muted)]">{apiErrorMessage(error, "Couldn't load the map.")}</p>}
@@ -81,7 +68,7 @@ export function PhotoMapPage() {
                 </li>
               ))}
             </ul>
-            {picked.total > 200 && <p className="mt-2 text-xs text-[var(--text-muted)]">The first 200 — zoom in for the rest.</p>}
+            {picked.total > 200 && <p className="mt-2 text-xs text-[var(--text-muted)]">The first 200. Zoom in for the rest.</p>}
           </aside>
         )}
       </div>

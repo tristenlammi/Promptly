@@ -5,12 +5,11 @@ import { useState } from "react";
 import { filesApi, type OwnedShareLink } from "@/api/files";
 import { DriveEmptyState } from "@/components/files/DriveSimpleList";
 import { DriveListSkeleton } from "@/components/files/DriveListSkeleton";
-import { DriveSubNav } from "@/components/files/DriveSubNav";
-import { FilesTopNavSearch } from "@/components/files/FilesTopNavSearch";
+import { FilesHead } from "@/components/files/FilesHead";
 import { extractError, formatRelativeTime } from "@/components/files/helpers";
-import { TopNav } from "@/components/layout/TopNav";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { toast } from "@/store/toastStore";
+import { useNavigate } from "react-router-dom";
 
 export const OWNED_LINKS_KEY = ["file-share-links", "mine"] as const;
 
@@ -25,10 +24,12 @@ export function SharedLinksPage() {
   });
   const links = data?.links ?? [];
 
+  const navigate = useNavigate();
+
   const revoke = async (l: OwnedShareLink) => {
     const ok = await confirm({
       title: "Turn off this link?",
-      message: `Anyone using it loses access to “${l.resource_name ?? "this item"}”. You can make a new link later.`,
+      message: `Anyone using it loses access to “${l.resource_name ?? "it"}”. You can make a new link later.`,
       confirmLabel: "Turn off",
       danger: true,
     });
@@ -46,11 +47,17 @@ export function SharedLinksPage() {
 
   return (
     <>
-      <TopNav
-        title="Shared links"
-        actions={<FilesTopNavSearch />}
+      <FilesHead<"with_me" | "by_me" | "links">
+        hideNew
+        title="Shared"
+        sections={[
+          { value: "with_me", label: "With me" },
+          { value: "by_me", label: "By me" },
+          { value: "links", label: "Links" },
+        ]}
+        section="links"
+        onSection={(v) => navigate(v === "by_me" ? "/files/shared?view=by_me" : "/files/shared")}
       />
-      <DriveSubNav />
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
           {isLoading && <DriveListSkeleton rows={4} card />}
@@ -58,7 +65,7 @@ export function SharedLinksPage() {
             <DriveEmptyState
               icon={<Globe className="h-5 w-5" />}
               title="No shared links"
-              description="Make one from Share → Anyone with the link on any file or folder."
+              description="Open any file or folder, choose Share, then Anyone with the link."
             />
           )}
           {links.length > 0 && (
@@ -107,19 +114,19 @@ function LinkRow({ link, onRevoke }: { link: OwnedShareLink; onRevoke: () => voi
               ? "Album"
               : link.resource_type === "form"
                 ? link.access_mode === "public"
-                  ? "Form link · anyone can answer"
-                  : "Form link · people on this server"
+                  ? "Form link, anyone can answer"
+                  : "Form link, people on this server"
                 : "File"}
-          {link.has_password ? " · password" : ""}
-          {link.expires_at ? ` · expires ${formatRelativeTime(link.expires_at)}` : " · no expiry"}
-          {` · opened ${link.access_count} time${link.access_count === 1 ? "" : "s"}`}
+          {link.has_password ? ", password" : ""}
+          {link.expires_at ? `, expires ${formatRelativeTime(link.expires_at)}` : ", no expiry"}
+          {`, opened ${link.access_count} time${link.access_count === 1 ? "" : "s"}`}
           {link.last_accessed_at ? ` (last ${formatRelativeTime(link.last_accessed_at)})` : ""}
         </div>
       </div>
       <button
         type="button"
         onClick={() => void copy()}
-        className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs hover:bg-[var(--hover)]"
+        className="ui-btn" data-variant="secondary" data-size="sm"
       >
         {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
         {copied ? "Copied" : "Copy link"}

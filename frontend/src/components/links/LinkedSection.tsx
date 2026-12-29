@@ -218,7 +218,7 @@ export function ThingSearch({
                     <span className="block truncate text-sm text-[var(--text)]">{t.title || "Untitled"}</span>
                     {t.subtitle && <span className="block truncate text-xs text-[var(--text-muted)]">{t.subtitle}</span>}
                   </span>
-                  <span className="shrink-0 text-[10px] uppercase tracking-wide text-[var(--text-muted)]">{t.label}</span>
+                  <span className="shrink-0 text-xs first-letter:uppercase text-[var(--text-muted)]">{t.label}</span>
                 </button>
               </li>
             );
@@ -292,14 +292,14 @@ export function LinkedSection({
       <div>
         <div className="mb-1 flex items-center gap-1.5">
           <Link2 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-          <h3 className="flex-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <h3 className="flex-1 text-xs font-semibold text-[var(--text-muted)]">
             Linked{linked.length ? ` (${linked.length})` : ""}
           </h3>
           {!readOnly && (
             <button
               type="button"
               onClick={() => setPicking(true)}
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-[var(--accent)] transition hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--hover)]"
             >
               <Plus className="h-3.5 w-3.5" />
               Link…
@@ -331,7 +331,7 @@ export function LinkedSection({
         <div>
           <div className="mb-1 flex items-center gap-1.5">
             <AtSign className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <h3 className="text-xs font-semibold text-[var(--text-muted)]">
               Mentioned in ({mentioned.length})
             </h3>
           </div>

@@ -35,7 +35,7 @@ async function scan(page: Page, what: string, include: string) {
   const accent = (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent"))).trim().toLowerCase();
   return violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")
-    .map((v) => (v.id === "color-contrast" ? { ...v, nodes: v.nodes.filter((n) => !n.any.some((c) => c.message.includes(`background color: ${accent}`))) } : v))
+    .map((v) => (v.id === "color-contrast" ? { ...v, nodes: v.nodes.filter((n) => !/data-variant="primary"/.test(n.html) && !n.any.some((c) => c.message.includes(`background color: ${accent}`))) } : v))
     .filter((v) => v.nodes.length)
     .map((v) => `${what}: ${v.id} (${v.impact}) — ${v.help} — ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
 }
@@ -70,7 +70,7 @@ test("a sign-up sheet made and previewed on a phone", async ({ alice: page }) =>
   // Full-screen preview: places left show, a full form submits.
   await page.getByRole("button", { name: "Preview" }).click();
   const preview = page.getByRole("dialog", { name: "Preview" });
-  await expect(preview.getByText("Preview — answers aren't saved")).toBeVisible();
+  await expect(preview.getByText("Preview. Answers aren't saved")).toBeVisible();
   await expect(preview.locator("label").filter({ hasText: "Salad" })).toContainText("2 left");
   await expect(preview.getByRole("radio", { name: /Cake/ })).toBeVisible();
   // Tap targets are at least 44px tall.

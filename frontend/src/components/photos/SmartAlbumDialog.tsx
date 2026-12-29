@@ -110,14 +110,14 @@ export function SmartAlbumDialog({
         </div>
         <div aria-label="Preview" className="rounded-md bg-[var(--hover)] p-2 text-xs">
           {empty ? (
-            <span className="text-[var(--text-muted)]">Choose who, where, when or what — the photos that match show here.</span>
+            <span className="text-[var(--text-muted)]">Choose who, where, when or what. The photos that match show here.</span>
           ) : preview.isFetching && !preview.data ? (
             <span className="text-[var(--text-muted)]">Looking…</span>
           ) : preview.error ? (
             <span className="text-amber-600 dark:text-amber-400">{apiErrorMessage(preview.error, "That can't be looked for.")}</span>
           ) : preview.data ? (
             <>
-              <p className="mb-1.5 font-medium">{preview.data.count.toLocaleString()} {preview.data.count === 1 ? "photo" : "photos"} now · {preview.data.summary}</p>
+              <p className="mb-1.5 font-medium">{preview.data.count.toLocaleString()} {preview.data.count === 1 ? "photo" : "photos"} now, {preview.data.summary}</p>
               <div className="flex gap-1 overflow-hidden">
                 {preview.data.sample.map((p) => (
                   p.thumb ? <img key={p.id} src={p.thumb} alt="" className="h-12 w-12 rounded object-cover" /> : <span key={p.id} className="h-12 w-12 rounded bg-[var(--surface)]" />
@@ -153,7 +153,7 @@ export function SmartAlbumDialog({
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick}
-      className={cn("rounded-full border px-2.5 py-0.5 text-xs", on ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
+      className={cn("rounded-full border px-2.5 py-0.5 text-xs", on ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
       {children}
     </button>
   );

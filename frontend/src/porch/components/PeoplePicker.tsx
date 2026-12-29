@@ -79,7 +79,7 @@ export function PeoplePicker({
       </div>
       {typed.length >= 2 || rows.length > 0 ? (
         <ul className="flex max-h-64 flex-col overflow-y-auto rounded-xl border border-[var(--border)]" aria-label={typed.length >= 2 ? "People found" : "People you know"}>
-          {typed.length < 2 && <li className="px-3 pt-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">People you know</li>}
+          {typed.length < 2 && <li className="px-3 pt-2 text-xs font-semibold text-[var(--text-muted)]">People you know</li>}
           {rows.map((u) => {
             const on = chosen.has(u.id);
             const rel = labelOf.get(u.id);
@@ -97,14 +97,14 @@ export function PeoplePicker({
                     <span className="block truncate text-sm font-medium text-[var(--text)]">{u.name}</span>
                     <span className="block truncate text-xs text-[var(--text-muted)]">
                       @{u.username}
-                      {rel ? ` · ${rel}` : ""}
+                      {rel ? `, ${rel}` : ""}
                     </span>
                   </span>
                   <span
                     aria-hidden
                     className={cn(
                       "flex h-6 w-6 items-center justify-center rounded-full border",
-                      on ? "border-[var(--item-accent)] bg-[var(--item-accent-fill)] text-white" : "border-[var(--border)]",
+                      on ? "border-transparent bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border)]",
                     )}
                   >
                     {on && <Check className="h-4 w-4" />}

@@ -44,7 +44,7 @@ export function WorkspaceModelField({
   disabled = false,
   label = "Default model",
   labelHint = "(new chats in this workspace start with this)",
-  clearLabel = "No default — use my current model",
+  clearLabel = "No default. Use my current model",
 }: WorkspaceModelFieldProps) {
   const { data: available = NONE } = useAvailableModels();
   const [open, setOpen] = useState(false);
@@ -118,7 +118,7 @@ export function WorkspaceModelField({
         >
           <span className="flex min-w-0 items-center gap-2">
             {selected?.is_custom && (
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
             )}
             <span className={cn("truncate", !selected && "text-[var(--text-muted)]")}>
               {selected ? selected.display_name : staleLabel ?? clearLabel}
@@ -143,7 +143,7 @@ export function WorkspaceModelField({
                     key={m.model_id}
                     active={m.model_id === modelId && m.provider_id === providerId}
                     onClick={() => pick(m)}
-                    icon={<Sparkles className="h-3.5 w-3.5 text-[var(--accent-text)]" />}
+                    icon={<Sparkles className="h-3.5 w-3.5 text-[var(--text-muted)]" />}
                     label={m.display_name}
                     sublabel={m.base_display_name ?? undefined}
                   />
@@ -172,7 +172,7 @@ export function WorkspaceModelField({
 
 function GroupHeader({ label }: { label: string }) {
   return (
-    <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+    <div className="px-3 pb-1 pt-2 text-xs font-semibold text-[var(--text-muted)]">
       {label}
     </div>
   );
@@ -197,7 +197,7 @@ function Option({
       onClick={onClick}
       className={cn(
         "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition hover:bg-[color-mix(in_srgb,var(--text)_4%,transparent)]",
-        active && "text-[var(--accent-text)]"
+        active && "text-[var(--text)]"
       )}
     >
       <span className="flex w-4 shrink-0 justify-center">{icon}</span>

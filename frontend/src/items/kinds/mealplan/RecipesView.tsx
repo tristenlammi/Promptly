@@ -1,10 +1,11 @@
+import { useMain } from "@/items/main";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { BookOpen, ClipboardPaste, Heart, Link2, Plus, Search, Sparkles, Star, UtensilsCrossed } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import type { ItemViewProps } from "@/items/types";
-import { Chip, EmptyState, Fab, ItemButton, Page, ScrollRow, Select, Sheet, TextInput, todayISO } from "@/items/ui";
+import { Chip, EmptyState, ItemButton, Page, ScrollRow, Select, Sheet, TextInput, todayISO } from "@/items/ui";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
@@ -112,7 +113,7 @@ export function RecipesView({ item, isPhone, ask, doc }: ItemViewProps<MealPlanD
     setImporting(null);
     setSelected(r.id);
     const warn = allergenSummary(r, data.preferences.allergies);
-    if (warn) toast.warning(`Saved “${r.title}” — allergy warning: contains ${warn}.`);
+    if (warn) toast.warning(`Saved “${r.title}”, allergy warning: contains ${warn}.`);
     else toast.success(`Saved “${r.title}”`);
   };
 
@@ -127,7 +128,7 @@ export function RecipesView({ item, isPhone, ask, doc }: ItemViewProps<MealPlanD
       <ItemButton block icon={<Plus className="h-4 w-4" />} onClick={() => { setAdding(false); setEditing("new"); }}>
         Write one
       </ItemButton>
-      <ItemButton block icon={<Sparkles className="h-4 w-4 text-[var(--item-accent)]" />} onClick={() => { setAdding(false); ask("Find me a quick, reliable weeknight recipe that fits my preferences and save it to my recipes."); }}>
+      <ItemButton block icon={<Sparkles className="h-4 w-4" />} onClick={() => { setAdding(false); ask("Find me a quick, reliable weeknight recipe that fits my preferences and save it to my recipes."); }}>
         Find one with AI
       </ItemButton>
       {data.recipes.length < 6 && (
@@ -140,7 +141,7 @@ export function RecipesView({ item, isPhone, ask, doc }: ItemViewProps<MealPlanD
             item
               .runAction("add_starter_recipes")
               .then((r) => toast.success(r.summary))
-              .catch((e) => toast.error((e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? (navigator.onLine === false ? "You're offline — try again when you're connected." : "Couldn't add the starter recipes.")));
+              .catch((e) => toast.error((e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? (navigator.onLine === false ? "You're offline. Try again when you're connected." : "Couldn't add the starter recipes.")));
           }}
         >
           Add 6 starter recipes
@@ -241,6 +242,7 @@ export function RecipesView({ item, isPhone, ask, doc }: ItemViewProps<MealPlanD
     </>
   );
 
+  useMain(item.canEdit && (split || !current) && data.recipes.length > 0 && { label: "Add recipe", icon: Plus, run: () => setAdding(true) });
   const detail = current && (
     <RecipeDetail
       key={current.id}
@@ -285,15 +287,9 @@ export function RecipesView({ item, isPhone, ask, doc }: ItemViewProps<MealPlanD
               <p className="text-xl font-semibold text-[var(--text)]">
                 Recipes <span className="text-base font-normal tabular-nums text-[var(--text-muted)]">{list.length === data.recipes.length ? data.recipes.length : `${list.length} of ${data.recipes.length}`}</span>
               </p>
-              {!isPhone && item.canEdit && (
-                <ItemButton size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
-                  Add recipe
-                </ItemButton>
-              )}
             </div>
             {filters}
             <RecipeList recipes={list} selected={null} onSelect={setSelected} />
-            {isPhone && item.canEdit && <Fab label="Add recipe" icon={Plus} onClick={() => setAdding(true)} />}
           </>
         )}
         {overlays}
@@ -313,11 +309,6 @@ export function RecipesView({ item, isPhone, ask, doc }: ItemViewProps<MealPlanD
           <p className="text-sm font-semibold text-[var(--text)]">
             {list.length === data.recipes.length ? `${data.recipes.length} recipes` : `${list.length} of ${data.recipes.length}`}
           </p>
-          {item.canEdit && (
-            <ItemButton size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
-              Add recipe
-            </ItemButton>
-          )}
         </div>
         {filters}
         <div className="min-h-0 flex-1">
@@ -354,7 +345,7 @@ function RecipeList({ recipes, selected, onSelect, fill }: { recipes: Recipe[]; 
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-[var(--text)]">{r.title}</p>
         <p className="flex items-center gap-1.5 truncate text-xs text-[var(--text-muted)]">
-          {[fmtMinutes(recipeTime(r)), r.cuisine].filter(Boolean).join(" · ")}
+          {[fmtMinutes(recipeTime(r)), r.cuisine].filter(Boolean).join(", ")}
           {r.rating > 0 && (
             <span className="inline-flex items-center gap-0.5">
               <Star className="h-3 w-3 fill-[var(--item-accent)] text-[var(--item-accent)]" />

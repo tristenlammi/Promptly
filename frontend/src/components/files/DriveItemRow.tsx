@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useRef, useState, type ReactNode } from "react";
-import { Check, Download, Eye, Minus, MoreVertical, Star } from "lucide-react";
+import { Check, Download, Eye, Minus, MoreHorizontal, Star } from "lucide-react";
 
 import type { FileItem, FolderItem, SystemFolderKind } from "@/api/files";
 import type { ContextMenuItem } from "./ContextMenu";
@@ -282,7 +282,7 @@ function SelectCheckbox({
       type="button"
       role="checkbox"
       aria-checked={checked}
-      aria-label={checked ? "Deselect item" : "Select item"}
+      aria-label={checked ? "Deselect" : "Select"}
       onClick={(e) => {
         e.stopPropagation();
         onToggle(e.shiftKey);
@@ -290,7 +290,7 @@ function SelectCheckbox({
       className={cn(
         "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border transition",
         checked
-          ? "border-[var(--accent)] bg-[var(--accent-strong)] text-white"
+          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
           : "border-[var(--border)] bg-[var(--surface)] text-transparent hover:border-[var(--highlight)]",
         !checked && !active && "opacity-0 group-hover:opacity-100 touch-reveal",
         className
@@ -308,7 +308,7 @@ function QuickAction({ title, onClick, children }: { title: string; onClick: (e:
       title={title}
       aria-label={title}
       onClick={onClick}
-      className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-white/15 text-white backdrop-blur-sm transition hover:bg-white/30"
+      className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-white/15 text-white transition hover:bg-white/30"
     >
       {children}
     </button>
@@ -327,11 +327,11 @@ function MenuButton({ onOpen, className }: { onOpen: (x: number, y: number) => v
       aria-label="More actions"
       title="More"
       className={cn(
-        "rounded-md p-1.5 text-[var(--text-muted)] transition hover:bg-black/[0.04] hover:text-[var(--text)] dark:hover:bg-white/[0.06]",
+        "rounded-md p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]",
         className
       )}
     >
-      <MoreVertical className="h-4 w-4" />
+      <MoreHorizontal className="h-4 w-4" />
     </button>
   );
 }
@@ -358,7 +358,7 @@ function systemFolderTooltip(kind: SystemFolderKind): string | undefined {
 }
 
 const Badge = ({ children }: { children: ReactNode }) => (
-  <span className="rounded bg-[color-mix(in_srgb,var(--text-muted)_10%,transparent)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+  <span className="rounded bg-[color-mix(in_srgb,var(--text-muted)_10%,transparent)] px-1.5 py-0.5 text-xs font-medium first-letter:uppercase text-[var(--text-muted)]">
     {children}
   </span>
 );
@@ -490,7 +490,7 @@ export const DriveItemRow = memo(function DriveItemRow({
         {...rowHandlers}
         className={cn(
           "group relative flex h-full flex-col rounded-card border bg-[var(--surface)] p-3 transition",
-          "hover:border-[var(--highlight)] hover:shadow-sm",
+          "hover:bg-[var(--hover)]",
           selected ? "border-[var(--highlight)] ring-1 ring-inset ring-[var(--highlight)]" : "border-[var(--border)]",
           draggable && "cursor-grab",
           over && "border-[var(--highlight)] bg-[var(--highlight-soft)] ring-1 ring-inset ring-[var(--highlight)]"
@@ -510,7 +510,7 @@ export const DriveItemRow = memo(function DriveItemRow({
           title={systemKind ? systemFolderTooltip(systemKind) : entry.kind === "file" ? displayFileName(entry.file) : undefined}
         >
           {entry.kind === "folder" ? (
-            <div className="flex aspect-square w-full items-center justify-center rounded-md bg-[var(--accent-soft)]">
+            <div className="flex aspect-square w-full items-center justify-center rounded-md bg-[var(--active)]">
               <DriveItemIcon folder={entry.folder} className="h-12 w-12" />
             </div>
           ) : (
@@ -556,24 +556,24 @@ export const DriveItemRow = memo(function DriveItemRow({
           )}
           <span className="line-clamp-2 w-full break-words text-sm font-medium">{nameNode}</span>
           {entry.kind === "file" && (
-            <span className="flex w-full items-center gap-1.5 text-[10px] text-[var(--text-muted)]">
+            <span className="flex w-full items-center gap-1.5 text-xs text-[var(--text-muted)]">
               <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-medium", fileKindTint(entry.file).tile, fileKindTint(entry.file).text)}>
                 {kindLabel(entry.file)}
               </span>
               <span className="truncate">
                 {humanSize(entry.file.size_bytes)}
                 {(entry.file.updated_at ?? entry.file.created_at) &&
-                  ` · ${formatRelativeTime(entry.file.updated_at ?? entry.file.created_at)}`}
+                  `, ${formatRelativeTime(entry.file.updated_at ?? entry.file.created_at)}`}
               </span>
             </span>
           )}
           {extra && (
-            <span className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-[var(--text-muted)]">{extra}</span>
+            <span className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[var(--text-muted)]">{extra}</span>
           )}
         </button>
         <div className="mt-1.5 flex min-h-[18px] items-center justify-center gap-1">
           {starred && <StarMark />}
-          {systemKind && <Badge>system</Badge>}
+          {systemKind && <Badge>Promptly</Badge>}
           {isFolder && c.currentFolderId && c.currentFolderId === entry.folder.id && <Badge>current</Badge>}
           {pill}
         </div>
@@ -624,7 +624,7 @@ export const DriveItemRow = memo(function DriveItemRow({
             <span className={cn("flex min-w-0 items-center gap-1.5 text-sm", isFolder && "font-medium")}>
               <span className="truncate">{nameNode}</span>
               {starred && <StarMark small={!isFolder} />}
-              {systemKind && <Badge>system</Badge>}
+              {systemKind && <Badge>Promptly</Badge>}
               {isFolder && c.currentFolderId && c.currentFolderId === entry.folder.id && <Badge>current</Badge>}
             </span>
             {extra && <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)]">{extra}</span>}
@@ -687,7 +687,7 @@ export function DriveListHeader({
   selectAll?: { state: "none" | "some" | "all"; onToggle: () => void };
 }) {
   return (
-    <div className="sticky top-0 z-10 flex items-center gap-3 rounded-t-card border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
+    <div className="sticky top-0 z-10 flex items-center gap-3 rounded-t-card border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-medium text-[var(--text-muted)]">
       {selectAll ? (
         <button
           type="button"
@@ -700,7 +700,7 @@ export function DriveListHeader({
             "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border transition",
             selectAll.state === "none"
               ? "border-[var(--border)] bg-[var(--surface)] text-transparent hover:border-[var(--highlight)]"
-              : "border-[var(--accent)] bg-[var(--accent-strong)] text-white",
+              : "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]",
           )}
         >
           {selectAll.state === "some" ? <Minus className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}

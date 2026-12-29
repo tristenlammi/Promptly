@@ -26,7 +26,7 @@ const KIND_ICONS: Partial<Record<WorkspaceItemKind, typeof FileText>> = {
 };
 const KIND_LABELS: Partial<Record<WorkspaceItemKind, string>> = {
   note: "Page",
-  canvas: "Canvas",
+  canvas: "Whiteboard",
   board: "Board",
   sheet: "Sheet",
   chat: "Chat",
@@ -114,7 +114,7 @@ export function WorkspaceItemPicker({
                 <span className="min-w-0 flex-1 truncate">
                   {n.title || "Untitled"}
                 </span>
-                <span className="shrink-0 text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+                <span className="shrink-0 text-xs first-letter:uppercase text-[var(--text-muted)]">
                   {KIND_LABELS[n.kind] ?? n.kind}
                 </span>
               </button>

@@ -712,6 +712,8 @@ Every colour, measure and time is in `design/tokens.json`. `node design/generate
 
 The parts every screen is made of are one file each in `frontend/src/components/shared/`, drawn in `shared.css` (Tailwind's components layer, so a class from outside wins). The `README.md` there says which one is for what, and the rules. `/dev/parts` shows them all (dev builds, or `localStorage["promptly.dev"] = "parts"`). `Modal`, both `Sheet`s and most of `@/items/ui` are older names for the same parts.
 
+Every app page starts with `PageHeader` (name, 2–4 parts in a grey switch, one orange action, the rest under More). Files and Photos fill it in one place each (`components/files/FilesHead.tsx`, `components/photos/photosHead.tsx`), the plugin apps through `items/ItemPage.tsx` (`useMain` in `items/main.ts` for the orange button). Documents, the office editor and the form builder still have the thin `TopNav`: the page is the point there. The pages before you are in (`LoginPage`, `PasswordResetPages`, `MfaVerifyPage`, `SetupPage`) share the card `components/account/Door.tsx`. The bar of a running voice talk (`VoicePill`) on a phone comes from the frame's `Page`.
+
 ## The frame: board, dock and box
 
 `frontend/src/components/frame/`. `Frame.tsx` is around every signed-in page. Under everything lies the **board** (`/today`); any other page lies over it as a sheet that grows out of the tile it was opened from and shrinks back into it (`grow.ts`: transform, clip and opacity only; nothing with reduced motion; the phase follows the address, so Back and Forward are right). An app opened from its own icon is `bare`: the same page without board, dock or way back (`useInFrame()` is false there).

@@ -15,11 +15,11 @@ export function UnderstandingStatus() {
   const pct = Math.floor(100 * (understandingProgress(data.stages)?.progress ?? 0));
   const detail = data.stages
     .map((s) => `${s.label} ${s.total ? Math.floor((100 * (s.done + s.failed)) / s.total) : 100}%${s.waiting ? ` (${s.waiting.toLowerCase()})` : ""}`)
-    .join(" · ");
+    .join(", ");
   return (
     <span role="status" title={detail} className="flex items-center gap-1 whitespace-nowrap text-xs text-[var(--text-muted)]">
       <Sparkles className="h-3.5 w-3.5" />
-      <span className="sr-only 2xl:not-sr-only">Understanding your photos · </span>
+      <span className="sr-only 2xl:not-sr-only">Understanding your photos, </span>
       {pct}%
     </span>
   );

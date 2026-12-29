@@ -24,7 +24,7 @@ function whenLine(ev: Live): string {
     const s = parseDay(ev.start);
     const e = parseDay(ev.end);
     const day = s.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" });
-    if (s.getTime() === e.getTime()) return `${day} · All day`;
+    if (s.getTime() === e.getTime()) return `${day}, All day`;
     return `${day} – ${e.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}`;
   }
   const s = new Date(ev.start);
@@ -32,7 +32,7 @@ function whenLine(ev: Live): string {
   const day = s.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" });
   const t = (d: Date) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   const sameDay = s.toDateString() === e.toDateString();
-  return `${day} · ${t(s)} – ${sameDay ? t(e) : `${e.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${t(e)}`}`;
+  return `${day}, ${t(s)} – ${sameDay ? t(e) : `${e.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${t(e)}`}`;
 }
 
 /** "Mum, Sam and 4 others are going". */
@@ -43,7 +43,7 @@ function goingLine(ev: Live): string | null {
   const shown = names.slice(0, 2);
   const others = n - shown.length;
   const who = others > 0 ? `${shown.join(", ")} and ${others} ${others === 1 ? "other" : "others"}` : shown.length === 2 ? `${shown[0]} and ${shown[1]}` : shown[0];
-  return `${who} ${n === 1 ? "is" : "are"} going${ev.maybe_count ? ` · ${ev.maybe_count} maybe` : ""}`;
+  return `${who} ${n === 1 ? "is" : "are"} going${ev.maybe_count ? `, ${ev.maybe_count} maybe` : ""}`;
 }
 
 const ANSWERS = [
@@ -97,10 +97,10 @@ export function EventCard({ post, className }: { post: PorchPost; className?: st
     >
       <div className="flex items-start gap-3">
         <span
-          className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--item-accent)_14%,var(--surface))] text-[var(--text)]"
+          className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl bg-[var(--well)] text-[var(--text)]"
           aria-hidden
         >
-          <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text)]">{start.toLocaleDateString(undefined, { month: "short" })}</span>
+          <span className="text-xs font-semibold first-letter:uppercase text-[var(--text)]">{start.toLocaleDateString(undefined, { month: "short" })}</span>
           <span className="text-xl font-bold leading-none">{start.getDate()}</span>
         </span>
         <div className="min-w-0 flex-1">
@@ -108,7 +108,7 @@ export function EventCard({ post, className }: { post: PorchPost; className?: st
           <p className="text-sm text-[var(--text-muted)]">
             {ev.past ? "Was " : ""}
             {whenLine(ev)}
-            {ev.repeats ? " · repeats" : ""}
+            {ev.repeats ? ", repeats" : ""}
           </p>
           {ev.location && (
             <Link to={`/maps?q=${encodeURIComponent(ev.location)}`} className="mt-0.5 inline-flex max-w-full items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--text)]">
@@ -132,7 +132,7 @@ export function EventCard({ post, className }: { post: PorchPost; className?: st
                 onClick={() => void answer(status)}
                 className={cn(
                   "inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60",
-                  on ? "border-[var(--item-accent)] bg-[var(--item-accent-fill)] text-white" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--hover)]",
+                  on ? "border-transparent bg-[var(--active)] text-[var(--text)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--hover)]",
                 )}
               >
                 <Icon className="h-4 w-4" aria-hidden />
@@ -145,7 +145,7 @@ export function EventCard({ post, className }: { post: PorchPost; className?: st
       {ev.organiser && !ev.past && <p className="text-xs text-[var(--text-muted)]">You're organising this. People answer here or in their calendar.</p>}
       <Link
         to={`/calendar/?event=${ev.event_id}`}
-        className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-[var(--accent-text)] hover:underline"
+        className="inline-flex w-fit items-center gap-1.5 text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2"
       >
         <CalendarDays className="h-4 w-4" aria-hidden /> Open in Calendar
       </Link>

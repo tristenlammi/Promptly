@@ -43,7 +43,7 @@ export function StatsTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
         <EmptyState
           icon={BarChart3}
           title="Stats appear after your first play"
-          text="Win rates, Elo ratings, head-to-head records, streaks, your H-index and more — all from the plays you log."
+          text="Win rates, Elo ratings, head-to-head records, streaks, your H-index and more, all from the plays you log."
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <ItemButton variant="primary" onClick={() => goTo("play")}>
@@ -80,7 +80,7 @@ export function StatsTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
         </Card>
       </Section>
 
-      <Section title="Leaderboard" hint="Multiplayer Elo — everyone starts at 1500">
+      <Section title="Leaderboard" hint="Multiplayer Elo, everyone starts at 1500">
         <Select aria-label="Leaderboard game" value={boardGame} onChange={(e) => setBoardGame(e.target.value)}>
           <option value="">All games</option>
           {playedGames.map((g) => (
@@ -110,14 +110,14 @@ export function StatsTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
                       <span className="block h-full rounded-full bg-[var(--item-accent-fill)]" style={{ width: `${Math.round((r.wins / Math.max(1, r.plays)) * 100)}%` }} />
                     </span>
                     <span className="truncate">
-                      {fmtPct(r.wins / Math.max(1, r.plays))} · {r.wins} of {r.plays}
+                      {fmtPct(r.wins / Math.max(1, r.plays))}, {r.wins} of {r.plays}
                     </span>
                   </span>
                 }
                 trailing={
                   <span className="flex flex-col items-end leading-tight">
                     <span className="text-base font-semibold tabular-nums text-[var(--text)]">{r.elo}</span>
-                    <span className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Elo</span>
+                    <span className="text-xs text-[var(--text-muted)]">Elo</span>
                   </span>
                 }
               />
@@ -135,11 +135,11 @@ export function StatsTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
           <Card padded={false} className={cn("grid divide-[var(--border)]", colW >= 560 ? "grid-cols-2" : "grid-cols-1 divide-y")}>
             {fun.map((f, i) => (
               <div key={f.title} className={cn("flex items-start gap-3 px-4 py-3", colW >= 560 && i >= 2 && "border-t border-[var(--border)]", colW >= 560 && i % 2 === 1 && "border-l border-[var(--border)]")}>
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--item-accent)]">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--well)] text-[var(--text-muted)]">
                   {f.title.includes("fire") ? <Flame className="h-4 w-4" /> : f.title.includes("nemesis") || f.title.includes("victim") ? <Swords className="h-4 w-4" /> : <Crown className="h-4 w-4" />}
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{f.title}</span>
+                  <span className="block text-xs font-semibold first-letter:uppercase text-[var(--text-muted)]">{f.title}</span>
                   <span className="block text-sm leading-snug text-[var(--text)]">{f.text}</span>
                 </span>
               </div>
@@ -207,7 +207,7 @@ export function StatsTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
           {coins.filter((c, i) => c.list.length || i === 0).map((c) => (
             <div key={c.label} className="flex flex-col gap-1">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
-                <Coins className="h-3.5 w-3.5" /> {c.label} <span className="font-normal">({c.hint})</span> · {c.list.length}
+                <Coins className="h-3.5 w-3.5" /> {c.label} <span className="font-normal">({c.hint})</span> {c.list.length}
               </div>
               {c.list.length ? (
                 <div className="flex flex-wrap gap-1.5">
@@ -263,7 +263,7 @@ export function StatsTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
         </Section>
       )}
 
-      <ItemButton variant="secondary" icon={<Sparkles className="h-4 w-4 text-[var(--item-accent)]" />} onClick={() => ask("Review our last month of game nights — highlights, rivalries and what we should play next")}>
+      <ItemButton variant="secondary" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Review our last month of game nights, highlights, rivalries and what we should play next")}>
         Review our month with AI
       </ItemButton>
     </>

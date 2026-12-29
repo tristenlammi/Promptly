@@ -426,7 +426,7 @@ export function PhotoViewer({
           return;
         }
         await filesApi.bulkTrash({ file_ids: [photo.id], folder_ids: [] });
-        goneWithUndo({ ...photo }, "Moved to the trash.", () => filesApi.restoreFile(photo.id));
+        goneWithUndo({ ...photo }, "Moved to the Trash.", () => filesApi.restoreFile(photo.id));
       }
     } catch (e) {
       toast.error(apiErrorMessage(e, "That didn't work."));
@@ -520,7 +520,7 @@ export function PhotoViewer({
                   <button type="button" aria-label={photo.archived ? "Unarchive" : "Archive"} title={photo.archived ? "Unarchive (A)" : "Archive (A)"} onClick={() => void act("archive")} className={wide}>
                     {photo.archived ? <ArchiveRestore className="h-5 w-5" /> : <Archive className="h-5 w-5" />}
                   </button>
-                  <button type="button" aria-label="Move to trash" title="Move to trash (Delete)" onClick={() => void act("trash")} className={btn}>
+                  <button type="button" aria-label="Move to Trash" title="Move to Trash (Delete)" onClick={() => void act("trash")} className={btn}>
                     <Trash2 className="h-5 w-5" />
                   </button>
                 </>
@@ -538,22 +538,21 @@ export function PhotoViewer({
                 <MoreHorizontal className="h-5 w-5" />
               </button>
               <PopMenu open={menu} anchor={menuButton} onClose={() => setMenu(false)} label="More" dark>
-                <PopMenuItem dark icon={<Send className="h-4 w-4" />} onSelect={() => { setMenu(false); setPlaying(false); setSending(true); }}>
+                <PopMenuItem icon={<Send className="h-4 w-4" />} onSelect={() => { setMenu(false); setPlaying(false); setSending(true); }}>
                   Send to…
                 </PopMenuItem>
                 {links?.original && (
-                  <PopMenuItem dark icon={<Download className="h-4 w-4" />} onSelect={() => { setMenu(false); download(); }}>
+                  <PopMenuItem icon={<Download className="h-4 w-4" />} onSelect={() => { setMenu(false); download(); }}>
                     Download
                   </PopMenuItem>
                 )}
                 {photo.edited && (
-                  <PopMenuItem dark icon={<ImageDown className="h-4 w-4" />} onSelect={() => { setMenu(false); downloadEdited(); }}>
+                  <PopMenuItem icon={<ImageDown className="h-4 w-4" />} onSelect={() => { setMenu(false); downloadEdited(); }}>
                     Download edited
                   </PopMenuItem>
                 )}
                 {mine && (
                   <PopMenuItem
-                    dark
                     icon={photo.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
                     onSelect={() => { setMenu(false); void act("archive"); }}
                   >
@@ -600,7 +599,7 @@ export function PhotoViewer({
       <Sheet
         open={!!trashWarn}
         onClose={() => setTrashWarn(null)}
-        title="Move this photo to the trash?"
+        title="Move this photo to the Trash?"
         size="sm"
         footer={
           <>
@@ -614,7 +613,7 @@ export function PhotoViewer({
                 void act("trash", true);
               }}
             >
-              Move to trash
+              Move to Trash
             </ItemButton>
           </>
         }
@@ -928,7 +927,7 @@ function InfoPanel({ photo, onClose }: { photo: PhotoItem; onClose: () => void }
       </div>
       <Link
         to={`/files/f/${photo.id}`}
-        className="mt-4 inline-flex items-center gap-1.5 text-xs text-[var(--accent-text)] hover:underline"
+        className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2"
       >
         <FolderOpen className="h-3.5 w-3.5" /> Show in Files
       </Link>

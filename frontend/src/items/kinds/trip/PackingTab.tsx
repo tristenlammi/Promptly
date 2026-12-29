@@ -1,9 +1,10 @@
+import { useMain } from "@/items/main";
 import { Check, ListRestart, Luggage, Minus, Plus, Sparkles, Star, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
 import { TWO_COL, useTripWidth } from "./layout";
 import type { ItemViewProps } from "@/items/types";
-import { Chip, EmptyState, Fab, Field, IconButton, ItemButton, Page, ProgressRing, ScrollRow, Select, Sheet, TextInput, Toggle, uid } from "@/items/ui";
+import { Chip, EmptyState, Field, IconButton, ItemButton, Page, ProgressRing, ScrollRow, Select, Sheet, TextInput, Toggle, uid } from "@/items/ui";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
@@ -80,6 +81,7 @@ export function PackingTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
     toast.success(fresh.length ? `Added ${fresh.length} item${fresh.length === 1 ? "" : "s"}` : "Everything on that list is already here");
   };
 
+  useMain(item.canEdit && { label: "Add something", icon: Plus, run: () => setAdding({ category: groups[0]?.[0] ?? "Clothes" }) });
   return (
     <Page wide={!narrow}>
       <div className={cn("flex gap-4", narrow ? "flex-col" : "items-center justify-between")}>
@@ -147,7 +149,7 @@ export function PackingTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
           </ScrollRow>
           <label className="flex items-center gap-2 self-end text-xs text-[var(--text-muted)]">
             Hide packed
-            <Toggle checked={hideDone} onChange={setHideDone} label="Hide packed items" />
+            <Toggle checked={hideDone} onChange={setHideDone} label="Hide what is packed" />
           </label>
         </div>
       )}
@@ -156,11 +158,11 @@ export function PackingTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
         <EmptyState
           icon={Luggage}
           title="Pack smarter"
-          text="Pick a template (beach, ski, business, baby…) or let Ask make a list for the weather and your plans — per traveller."
+          text="Pick a template (beach, ski, business, baby…) or let Ask make a list for the weather and your plans, per traveller."
           action={
             item.canEdit && (
               <div className="flex flex-wrap justify-center gap-2">
-                <ItemButton variant="primary" onClick={() => setTemplates(true)}>
+                <ItemButton onClick={() => setTemplates(true)}>
                   Choose a template
                 </ItemButton>
                 <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Make a packing list for each traveller based on the weather and activities on this trip.")}>
@@ -208,7 +210,7 @@ export function PackingTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
                           </span>
                           {(who === "all" || i.notes) && (
                             <span className="block truncate text-xs text-[var(--text-muted)]">
-                              {[who === "all" && t.travellers.length > 1 ? (i.traveller_id ? names[i.traveller_id] : "Shared") : "", i.notes].filter(Boolean).join(" · ")}
+                              {[who === "all" && t.travellers.length > 1 ? (i.traveller_id ? names[i.traveller_id] : "Shared") : "", i.notes].filter(Boolean).join(", ")}
                             </span>
                           )}
                         </span>
@@ -237,12 +239,6 @@ export function PackingTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
           })}
         </div>
       )}
-      {item.canEdit && t.packing.length > 0 && !isPhone && (
-        <ItemButton variant="ghost" className="self-start" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding({ category: "Other" })}>
-          New category or item
-        </ItemButton>
-      )}
-      {isPhone && item.canEdit && <Fab label="Item" icon={Plus} onClick={() => setAdding({ category: groups[0]?.[0] ?? "Clothes" })} />}
 
       <Sheet open={templates} onClose={() => setTemplates(false)} title="Add a packing template" size="lg">
         <p className="mb-3 text-sm text-[var(--text-muted)]">Per-person items are added for each traveller; things you share once. Items already on the list are skipped.</p>
@@ -370,7 +366,7 @@ function ItemEditor({ trip, open, initial, isNew, onClose, onSave, onDelete }: {
     <Sheet
       open={open}
       onClose={onClose}
-      title={isNew ? "Add to the list" : "Packing item"}
+      title={isNew ? "Add to the list" : "On the packing list"}
       footer={
         <>
           {onDelete && (

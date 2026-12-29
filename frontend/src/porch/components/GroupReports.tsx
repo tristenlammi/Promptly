@@ -71,9 +71,9 @@ export function GroupReports({ g }: { g: PorchGroup }) {
             {handled.data.map((h) => (
               <li key={h.id} className="py-1.5 text-xs text-[var(--text-muted)]">
                 <span className="font-medium text-[var(--text)]">{h.status === "removed" ? "Removed" : "Kept"}</span> a {h.target_type}
-                {h.handled_by ? ` · by ${h.handled_by.name}` : ""}
-                {h.handled_at ? ` · ${shortAgo(h.handled_at)}` : ""}
-                {h.note ? ` · “${h.note}”` : ""}
+                {h.handled_by ? `, by ${h.handled_by.name}` : ""}
+                {h.handled_at ? `, ${shortAgo(h.handled_at)}` : ""}
+                {h.note ? `, “${h.note}”` : ""}
               </li>
             ))}
           </ul>
@@ -137,7 +137,7 @@ function ReportCard({ r, g, onDone }: { r: ReportItem; g: PorchGroup; onDone: ()
               <b className="font-semibold">{name}</b>'s {t.type}
               {t.created_at && (
                 <span className="text-[var(--text-muted)]">
-                  {" · "}
+                  {", "}
                   <time dateTime={t.created_at} title={fullTime(t.created_at)}>
                     {shortAgo(t.created_at)}
                   </time>

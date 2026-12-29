@@ -11,7 +11,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
 import { ACTIVITY_KEY, BOOTSTRAP_KEY, refreshPost, updateBootstrap } from "../cache";
-import { Column, LoadError, PageHeader, PorchAvatar, fullTime, shortAgo } from "../components/ui";
+import { Column, LoadError, PorchAvatar, fullTime, shortAgo } from "../components/ui";
 import { InviteRow } from "./GroupsPage";
 
 const ICONS: Record<ActivityItem["kind"], ComponentType<{ className?: string }>> = {
@@ -70,14 +70,14 @@ function RemovedRow({ it }: { it: ActivityItem }) {
           <time dateTime={it.at} title={fullTime(it.at)}>
             {shortAgo(it.at)}
           </time>
-          {it.unseen && <span className="sr-only"> · new</span>}
+          {it.unseen && <span className="sr-only">, new</span>}
         </span>
       </span>
     </>
   );
   const cls = cn(
     "flex min-h-[64px] items-center gap-3 px-3 py-2.5",
-    it.unseen && "bg-[color-mix(in_srgb,var(--item-accent)_7%,transparent)]",
+    it.unseen && "bg-[var(--hover)]",
   );
   if (!it.post) {
     return (
@@ -107,7 +107,7 @@ function ReportsRow({ r }: { r: Activity["reports"][number] }) {
       data-activity="reports"
       className="flex min-h-[64px] items-center gap-3 px-3 py-2.5 transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--item-accent)]" aria-hidden>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--well)] text-[var(--text-muted)]" aria-hidden>
         <Flag className="h-5 w-5" />
       </span>
       <span className="min-w-0 flex-1 text-sm leading-snug text-[var(--text)]">
@@ -129,13 +129,9 @@ function bucket(iso: string, now = new Date()): "Today" | "This week" | "Earlier
   return "Earlier";
 }
 
-function Thumb({ src, text }: { src: string | null; text: string }) {
-  if (src) return <img src={src} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />;
-  return (
-    <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--surface-2)] p-1 text-[9px] leading-tight text-[var(--text-muted)]">
-      {text.slice(0, 40)}
-    </span>
-  );
+/** The photo it is about. A post of words has none: the row quotes it. */
+function Thumb({ src }: { src: string | null }) {
+  return src ? <img src={src} alt="" className="h-12 w-12 shrink-0 rounded-[var(--r-btn)] object-cover" /> : null;
 }
 
 function ItemRow({ it }: { it: ActivityItem }) {
@@ -146,6 +142,7 @@ function ItemRow({ it }: { it: ActivityItem }) {
 function TalkRow({ it, post }: { it: ActivityItem; post: NonNullable<ActivityItem["post"]> }) {
   const Icon = ICONS[it.kind];
   const w = itemWords(it);
+  const about = w.quote ?? (!post.thumb && post.body ? `“${post.body.length > 60 ? `${post.body.slice(0, 60).trimEnd()}…` : post.body}”` : null);
   const to = `/porch/p/${post.id}${it.comment_id ? `#comment-${it.comment_id}` : ""}`;
   return (
     <Link
@@ -153,26 +150,26 @@ function TalkRow({ it, post }: { it: ActivityItem; post: NonNullable<ActivityIte
       data-activity={it.kind}
       className={cn(
         "flex min-h-[64px] items-center gap-3 px-3 py-2.5 transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]",
-        it.unseen && "bg-[color-mix(in_srgb,var(--item-accent)_7%,transparent)]",
+        it.unseen && "bg-[var(--hover)]",
       )}
     >
       <span className="relative shrink-0">
         <PorchAvatar user={it.actors[0]} size={40} />
-        <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--item-accent-fill)] text-white ring-2 ring-[var(--surface)]" aria-hidden>
+        <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] ring-2 ring-[var(--surface)]" aria-hidden>
           <Icon className="h-3 w-3" />
         </span>
       </span>
       <span className="min-w-0 flex-1 text-sm leading-snug text-[var(--text)]">
         <b className="font-semibold">{w.lead}</b> {w.rest}
-        {w.quote && <span className="text-[var(--text-muted)]">: {w.quote}</span>}
+        {about && <span className="text-[var(--text-muted)]">: {about}</span>}
         <span className="mt-0.5 block text-xs text-[var(--text-muted)]">
           <time dateTime={it.at} title={fullTime(it.at)}>
             {shortAgo(it.at)}
           </time>
-          {it.unseen && <span className="sr-only"> · new</span>}
+          {it.unseen && <span className="sr-only">, new</span>}
         </span>
       </span>
-      <Thumb src={post.thumb} text={post.body} />
+      <Thumb src={post.thumb} />
     </Link>
   );
 }
@@ -196,10 +193,10 @@ function TagRequestRow({ t, onDone }: { t: TagRequest; onDone: () => void }) {
   return (
     <div data-tag-request={t.id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
       <Link to={`/porch/p/${t.post.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-        <Thumb src={t.thumb ?? t.post.thumb} text={t.post.body} />
+        <Thumb src={t.thumb ?? t.post.thumb} />
         <span className="min-w-0 text-sm text-[var(--text)]">
           <b className="font-semibold">{t.by?.name ?? "Someone"}</b> tagged you in a photo
-          <span className="block text-xs text-[var(--text-muted)]">It shows once you say yes.{t.created_at ? ` · ${shortAgo(t.created_at)}` : ""}</span>
+          <span className="block text-xs text-[var(--text-muted)]">{t.created_at ? `${shortAgo(t.created_at)}. ` : ""}It shows once you say yes.</span>
         </span>
       </Link>
       <div className="flex shrink-0 gap-2">
@@ -302,7 +299,6 @@ export function ActivityPage() {
 
   return (
     <Column>
-      <PageHeader title="Activity" />
       {body}
     </Column>
   );

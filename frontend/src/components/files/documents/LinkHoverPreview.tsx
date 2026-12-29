@@ -167,7 +167,7 @@ function LinkCard({
         />
       )}
       <div className="p-3">
-        <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+        <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
           {data?.favicon && faviconOk ? (
             <img
               src={data.favicon}

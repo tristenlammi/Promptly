@@ -238,8 +238,8 @@ function ProposalCard({
           onClick={openApplied}
           title={
             appliedContext
-              ? `${appliedLabel} · ${appliedContext} — open`
-              : `${appliedLabel} — open`
+              ? `${appliedLabel}, ${appliedContext}, open`
+              : `${appliedLabel}, open`
           }
           className={cn(
             "group inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
@@ -251,7 +251,7 @@ function ProposalCard({
           <span className="truncate font-medium">{appliedLabel}</span>
           {appliedContext && (
             <span className="truncate text-[var(--success)]">
-              · {appliedContext}
+              {appliedContext}
             </span>
           )}
           <span
@@ -298,7 +298,7 @@ function ProposalCard({
         <Sparkles
           className={cn(
             "h-4 w-4 shrink-0",
-            applied ? "text-[var(--success)]" : "text-[var(--accent-text)]"
+            applied ? "text-[var(--success)]" : "text-[var(--text)]"
           )}
         />
         <span className="min-w-0 flex-1 truncate text-sm text-[var(--text)]">
@@ -308,7 +308,7 @@ function ProposalCard({
           ) : isFiles ? (
             <>
               organise your files{" "}
-              <span className="text-[var(--text-muted)]">· {p.payload.summary}</span>
+              <span className="text-[var(--text-muted)]">{p.payload.summary}</span>
             </>
           ) : isNote ? (
             <>
@@ -324,7 +324,7 @@ function ProposalCard({
                 “{p.payload.board_title ?? "the board"}”
               </span>
               {changeSummary && (
-                <span className="text-[var(--text-muted)]"> · {changeSummary}</span>
+                <span className="text-[var(--text-muted)]">, {changeSummary}</span>
               )}
             </>
           ) : (
@@ -362,7 +362,7 @@ function ProposalCard({
               type="button"
               onClick={onDismiss}
               disabled={busy}
-              title="Clear this from the chat — the change stays applied"
+              title="Clear this from the chat. The change stays applied"
               aria-label="Clear applied proposal"
               className="inline-flex shrink-0 items-center gap-1 rounded-md p-1 text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] disabled:opacity-50"
             >
@@ -384,7 +384,7 @@ function ProposalCard({
               type="button"
               onClick={onApply}
               disabled={busy}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+              className="ui-btn shrink-0" data-variant="primary" data-size="sm"
             >
               {busy ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -411,7 +411,7 @@ function ProposalCard({
             </div>
           ) : isUpdate ? (
             <>
-              <div className="mb-2 inline-flex items-center gap-1.5 rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2 py-1 text-xs font-medium text-[var(--accent-text)]">
+              <div className="mb-2 inline-flex items-center gap-1.5 rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2 py-1 text-xs font-medium text-[var(--text-muted)]">
                 <SquareKanban className="h-3.5 w-3.5" />
                 {changeSummary ?? "update cards"}
               </div>
@@ -446,7 +446,7 @@ function ProposalCard({
                     )}
                   </span>
                   {c.due_date && (
-                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-[var(--text-muted)]">
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-[var(--text-muted)]">
                       <Clock className="h-3 w-3" />
                       {c.due_date}
                     </span>
@@ -455,7 +455,7 @@ function ProposalCard({
               ))}
             </ul>
           )}
-          <p className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
             {isFiles ? (
               <Folder className="h-3 w-3" />
             ) : isNote ? (
@@ -464,7 +464,7 @@ function ProposalCard({
               <SquareKanban className="h-3 w-3" />
             )}
             {isFiles
-              ? "Nothing moves until you hit Apply — and then all of it or none of it."
+              ? "Nothing moves until you hit Apply, and then all of it or none of it."
               : isUpdate
               ? "Nothing changes on the board until you hit Apply."
               : "Nothing is written to the workspace until you hit Apply."}
@@ -485,7 +485,7 @@ function FileChangeList({ steps }: { steps: FileChangeStep[] }) {
         if (s.op === "create_folder") {
           return (
             <li key={i} className="flex items-center gap-2 text-[var(--text)]">
-              <FolderPlus className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+              <FolderPlus className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
               <span className="min-w-0 truncate">
                 New folder <span className="font-medium">{s.path}</span>
                 {s.exists && <span className="text-[var(--text-muted)]"> (already there)</span>}
@@ -513,7 +513,7 @@ function FileChangeList({ steps }: { steps: FileChangeStep[] }) {
             <ArrowRight className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
             <span className="min-w-0 truncate">
               {where(s.to)}
-              {s.to_new && <span className="text-xs text-[var(--accent-text)]"> (new)</span>}
+              {s.to_new && <span className="text-xs text-[var(--text)]"> (new)</span>}
             </span>
           </li>
         );
@@ -537,7 +537,7 @@ function describeChanges(
   if (changes.priority) bits.push(`${changes.priority} priority`);
   if (changes.due_date === null) bits.push("clear due date");
   else if (changes.due_date) bits.push(`due ${changes.due_date}`);
-  return bits.length ? bits.join(" · ") : null;
+  return bits.length ? bits.join(", ") : null;
 }
 
 const PHOTO_DONE: Record<string, string> = {
@@ -574,7 +574,7 @@ function PhotoProposalPreview({ proposal: p }: { proposal: WorkspaceProposal }) 
     <div>
       <p className="mb-2 text-xs text-[var(--text-muted)]">
         {p.payload.count ?? ids.length} photo{(p.payload.count ?? ids.length) === 1 ? "" : "s"}
-        {p.payload.smart_rules ? " now — new ones that match join by themselves" : ""}
+        {p.payload.smart_rules ? " now, new ones that match join by themselves" : ""}
       </p>
       <div className="flex flex-wrap gap-1" aria-label="Photos in the proposal">
         {(photos ?? []).map((ph) =>

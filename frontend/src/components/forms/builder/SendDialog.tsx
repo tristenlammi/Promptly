@@ -158,7 +158,7 @@ export function SendDialog({
                 see who answered.
               </>
             )}{" "}
-            <button type="button" className="font-medium text-[var(--accent-text)] underline" onClick={onOpenSettings}>
+            <button type="button" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2" onClick={onOpenSettings}>
               Change
             </button>
           </p>

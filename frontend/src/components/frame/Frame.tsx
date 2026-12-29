@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { Route, Routes, useLocation, useNavigate, useSearchParams, type Location } from "react-router-dom";
 
 import { UploadProgressPanel } from "@/components/files/UploadProgressPanel";
+import { VoicePill } from "@/rtc/ui/VoicePill";
 import { UploadQueueWatcher } from "@/components/files/UploadQueueWatcher";
 import { AdminNoticeBanner } from "@/components/layout/AdminNoticeBanner";
 import { NetworkStatusToast } from "@/components/layout/NetworkStatusToast";
@@ -194,9 +195,12 @@ function Chats() {
 function Page({ pages }: { pages: ReactNode }) {
   // (Projects lies on this place and shows it itself.)
   const { pathname } = useLocation();
+  const phone = useIsMobile();
   return (
     <>
       {pathname !== "/projects" && <AdminNoticeBanner />}
+      {/* On a phone, while you're in voice. */}
+      {phone && <VoicePill />}
       {/* Pages are loaded when they are first opened. The boundary is here, so
           that the dock stays while one comes, or when one breaks. */}
       <RouteBoundary>

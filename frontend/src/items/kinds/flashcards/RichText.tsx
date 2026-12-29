@@ -27,7 +27,7 @@ const components: Components = {
   a({ href, children }) {
     if (href === "#cloze-hidden")
       return (
-        <span className="mx-0.5 inline-block min-w-[2.5em] rounded-md border-b-2 border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] px-1.5 text-center font-semibold text-[var(--item-accent)]">
+        <span className="mx-0.5 inline-block min-w-[2.5em] rounded-md border-b-2 border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] px-1.5 text-center font-semibold text-[var(--text)]">
           {children}
         </span>
       );

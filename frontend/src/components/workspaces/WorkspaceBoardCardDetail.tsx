@@ -216,7 +216,7 @@ export function WorkspaceBoardCardDetail({
         <div className="space-y-4 p-4">
           {/* Status / priority / due */}
           <div className="flex flex-wrap gap-3">
-            <label className="flex flex-col gap-1 text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
+            <label className="flex flex-col gap-1 text-xs text-[var(--text-muted)]">
               Column
               <select
                 disabled={!canEdit}
@@ -235,7 +235,7 @@ export function WorkspaceBoardCardDetail({
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
+            <label className="flex flex-col gap-1 text-xs text-[var(--text-muted)]">
               Priority
               <select
                 disabled={!canEdit}
@@ -252,7 +252,7 @@ export function WorkspaceBoardCardDetail({
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
+            <label className="flex flex-col gap-1 text-xs text-[var(--text-muted)]">
               Due
               <input
                 type="datetime-local"
@@ -269,7 +269,7 @@ export function WorkspaceBoardCardDetail({
               />
             </label>
             {members.length > 0 && (
-              <label className="flex flex-col gap-1 text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
+              <label className="flex flex-col gap-1 text-xs text-[var(--text-muted)]">
                 Assignee
                 <select
                   disabled={!canEdit}
@@ -292,7 +292,7 @@ export function WorkspaceBoardCardDetail({
 
           {/* Description */}
           <div>
-            <div className="mb-1 text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
+            <div className="mb-1 text-xs text-[var(--text-muted)]">
               Description
             </div>
             <textarea
@@ -326,7 +326,7 @@ export function WorkspaceBoardCardDetail({
                 return (
                   <label
                     key={f.id}
-                    className="flex flex-col gap-1 text-[11px] uppercase tracking-wide text-[var(--text-muted)]"
+                    className="flex flex-col gap-1 text-xs text-[var(--text-muted)]"
                   >
                     {f.name}
                     {f.type === "select" ? (
@@ -399,7 +399,7 @@ export function WorkspaceBoardCardDetail({
 
           {/* Subtasks */}
           <div>
-            <div className="mb-1 flex items-center justify-between text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
+            <div className="mb-1 flex items-center justify-between text-xs text-[var(--text-muted)]">
               <span>Checklist</span>
               {subtasks.length > 0 && (
                 <span>
@@ -551,7 +551,7 @@ function LabelsSection({
 
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
+      <div className="mb-1 flex items-center justify-between text-xs text-[var(--text-muted)]">
         <span className="inline-flex items-center gap-1">
           <Tag className="h-3 w-3" /> Labels
         </span>
@@ -571,7 +571,7 @@ function LabelsSection({
         <div className="flex flex-wrap gap-1.5">
           {labels.length === 0 && (
             <span className="text-xs text-[var(--text-muted)]">
-              No labels yet{canEdit ? " — click Edit to add some." : "."}
+              No labels yet{canEdit ? ". Click Edit to add some." : "."}
             </span>
           )}
           {/* Assigned labels first; unassigned ones read as faint "add me"
@@ -655,7 +655,7 @@ function LabelsSection({
             <button
               type="button"
               onClick={add}
-              className="shrink-0 rounded-md border border-[var(--border)] px-2 py-0.5 text-xs text-[var(--text)] hover:bg-[var(--hover)]"
+              className="ui-btn shrink-0" data-variant="secondary" data-size="sm"
             >
               Add
             </button>
@@ -686,7 +686,7 @@ function rel(iso: string): string {
 function Initials({ name }: { name: string }) {
   const txt = (name || "?").trim().slice(0, 2).toUpperCase();
   return (
-    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-[10px] font-semibold text-white">
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-semibold text-[var(--on-accent)]">
       {txt}
     </span>
   );
@@ -721,7 +721,7 @@ function ActivitySection({
 
   return (
     <div>
-      <div className="mb-2 text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
+      <div className="mb-2 text-xs text-[var(--text-muted)]">
         Activity
       </div>
 
@@ -742,7 +742,6 @@ function ActivitySection({
                   {e.author_username ?? "Someone"}
                 </span>
                 <span>{e.text}</span>
-                <span aria-hidden>·</span>
                 <span>{rel(e.created_at)}</span>
               </div>
             ) : (
@@ -802,7 +801,7 @@ function ActivitySection({
             type="button"
             onClick={submit}
             disabled={!draft.trim() || add.isPending}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 text-sm font-medium text-white disabled:opacity-50"
+            className="ui-btn shrink-0" data-variant="primary"
           >
             {add.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -822,7 +821,7 @@ function kindMeta(kind: string): { Icon: typeof FileText; label: string } {
     case "note":
       return { Icon: FileText, label: "Page" };
     case "canvas":
-      return { Icon: Layers, label: "Canvas" };
+      return { Icon: Layers, label: "Whiteboard" };
     case "chat":
       return { Icon: MessageSquare, label: "Chat" };
     case "board":
@@ -940,7 +939,7 @@ function LinksSection({
 
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
+      <div className="mb-1 flex items-center justify-between text-xs text-[var(--text-muted)]">
         <span className="inline-flex items-center gap-1">
           <Link2 className="h-3 w-3" /> Links
         </span>
@@ -958,7 +957,7 @@ function LinksSection({
 
       {links.length === 0 && !adding && (
         <span className="text-xs text-[var(--text-muted)]">
-          No links yet{canEdit ? " — link a page, chat, board, or a URL." : "."}
+          No links yet{canEdit ? ", link a page, chat, board, or a URL." : "."}
         </span>
       )}
 
@@ -1038,7 +1037,7 @@ function LinksSection({
                 <span className="min-w-0 flex-1 truncate">
                   Link to {normalizeUrl(query)}
                 </span>
-                <span className="shrink-0 text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+                <span className="shrink-0 text-xs first-letter:uppercase text-[var(--text-muted)]">
                   URL
                 </span>
               </button>
@@ -1046,8 +1045,8 @@ function LinksSection({
             {options.length === 0 && !looksLikeUrl(query) ? (
               <p className="px-1 py-1.5 text-xs text-[var(--text-muted)]">
                 {linkables.length === 0
-                  ? "Nothing to link yet — or paste a URL."
-                  : "No matches — paste a URL to link it."}
+                  ? "Nothing to link yet, or paste a URL."
+                  : "No matches. Paste a URL to link it."}
               </p>
             ) : (
               options.map((n) => {
@@ -1063,7 +1062,7 @@ function LinksSection({
                     <span className="min-w-0 flex-1 truncate">
                       {n.title || "Untitled"}
                     </span>
-                    <span className="shrink-0 text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+                    <span className="shrink-0 text-xs first-letter:uppercase text-[var(--text-muted)]">
                       {label}
                     </span>
                   </button>
@@ -1119,7 +1118,7 @@ function AttachmentsSection({
         await add.mutateAsync(uploaded.id);
       }
     } catch {
-      setError("Upload failed — try a smaller file.");
+      setError("Upload failed. Try a smaller file.");
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -1128,7 +1127,7 @@ function AttachmentsSection({
 
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
+      <div className="mb-1 flex items-center justify-between text-xs text-[var(--text-muted)]">
         <span className="inline-flex items-center gap-1">
           <Paperclip className="h-3 w-3" /> Attachments
         </span>
@@ -1160,7 +1159,7 @@ function AttachmentsSection({
 
       {attachments.length === 0 && !uploading ? (
         <span className="text-xs text-[var(--text-muted)]">
-          No attachments{canEdit ? " — add files for reference + context." : "."}
+          No attachments{canEdit ? ". Add files for reference + context." : "."}
         </span>
       ) : (
         <div className="flex flex-col gap-1.5">
@@ -1189,12 +1188,12 @@ function AttachmentsSection({
                       {a.filename || "File"}
                     </span>
                     {a.is_cover && (
-                      <span className="shrink-0 rounded bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1 text-[10px] font-medium text-[var(--accent-text)]">
+                      <span className="shrink-0 rounded bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1 text-xs font-medium text-[var(--text)]">
                         Cover
                       </span>
                     )}
                   </div>
-                  <span className="text-[11px] text-[var(--text-muted)]">
+                  <span className="text-xs text-[var(--text-muted)]">
                     {fmtBytes(a.size_bytes)}
                   </span>
                 </div>
@@ -1213,7 +1212,7 @@ function AttachmentsSection({
                     className={cn(
                       "shrink-0 rounded p-1 transition",
                       a.is_cover
-                        ? "text-[var(--accent-text)]"
+                        ? "text-[var(--text)]"
                         : "text-[var(--text-muted)] opacity-0 hover:text-[var(--text)] group-hover:opacity-100"
                     )}
                   >

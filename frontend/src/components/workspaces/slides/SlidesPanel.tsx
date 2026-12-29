@@ -222,7 +222,7 @@ export function SlidesPanel({
       <aside aria-label="Slides" className="flex w-44 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] sm:w-52">
         <div className="flex items-center gap-1 border-b border-[var(--border)] p-2">
           <button type="button" disabled={!slides.length} onClick={() => setPresenting(currentIndex)}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-2 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+            className="ui-btn flex-1" data-variant="primary" data-size="sm">
             <Play className="h-3.5 w-3.5" /> Present
           </button>
           <div className="relative">
@@ -231,18 +231,18 @@ export function SlidesPanel({
               <Download className="h-4 w-4" />
             </button>
             {menu && (
-              <div role="menu" className="absolute right-0 z-30 mt-1 w-48 rounded-md border border-[var(--border)] bg-[var(--surface)] py-1 text-sm shadow-lg">
+              <div role="menu" className="ui-pop ui-menu motion-pop-in absolute right-0 z-30 mt-1 w-48">
                 <button type="button" role="menuitem" onClick={() => void doExport("pptx")} className="block w-full px-3 py-1.5 text-left hover:bg-[var(--hover)]">PowerPoint (.pptx)</button>
                 <button type="button" role="menuitem" onClick={() => void doExport("pdf")} className="block w-full px-3 py-1.5 text-left hover:bg-[var(--hover)]">PDF</button>
               </div>
             )}
           </div>
         </div>
-        {busy && <p className="px-2 py-1 text-[11px] text-[var(--text-muted)]" role="status">{busy}</p>}
+        {busy && <p className="px-2 py-1 text-xs text-[var(--text-muted)]" role="status">{busy}</p>}
         {!readOnly && fileId && (
           <button type="button" onClick={() => setGenerating(true)}
             className="mx-2 mt-2 flex items-center justify-center gap-1 rounded-md border border-[var(--border)] py-1 text-xs text-[var(--text)] hover:bg-[var(--hover)]">
-            <Sparkles className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Generate slides from files
+            <Sparkles className="h-3.5 w-3.5 text-[var(--text-muted)]" /> Generate slides from files
           </button>
         )}
         <ol aria-label="Slide order" className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
@@ -258,7 +258,7 @@ export function SlidesPanel({
               }}
               className="group relative flex gap-1.5"
             >
-              <span className="w-4 shrink-0 pt-1 text-right text-[11px] tabular-nums text-[var(--text-muted)]">{i + 1}</span>
+              <span className="w-4 shrink-0 pt-1 text-right text-xs tabular-nums text-[var(--text-muted)]">{i + 1}</span>
               <button
                 type="button"
                 aria-label={`Slide ${i + 1}${s.name ? `: ${s.name}` : ""}`}
@@ -296,14 +296,14 @@ export function SlidesPanel({
       <div className="relative min-h-0 flex-1">{children}</div>
       {currentSlide && (
         <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-          <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-            Speaker notes · slide {currentIndex + 1}
+          <label className="block text-xs font-medium text-[var(--text-muted)]">
+            Speaker notes, slide {currentIndex + 1}
             <textarea
               value={noteOf(currentSlide.id)}
               readOnly={readOnly}
               onChange={(e) => setNote(currentSlide.id, e.target.value)}
               rows={2}
-              placeholder={readOnly ? "" : "What to say on this slide — only you see these while presenting."}
+              placeholder={readOnly ? "" : "What to say on this slide, only you see these while presenting."}
               className="mt-1 block w-full resize-y rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-sm text-[var(--text)]"
             />
           </label>

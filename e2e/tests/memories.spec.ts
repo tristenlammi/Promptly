@@ -66,7 +66,8 @@ test("on this day comes back, plays, and can be put away", async ({ bob: page })
   await page.getByRole("button", { name: "Close", exact: true }).click();
 
   // Kept as an album.
-  await page.getByRole("button", { name: "Save as album" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Save as album" }).click();
   await expect(page).toHaveURL(/\/files\/photos\/albums\//);
   await expect(page.locator("[data-photo]").first()).toBeVisible();
 

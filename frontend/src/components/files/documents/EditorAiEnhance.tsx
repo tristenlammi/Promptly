@@ -109,7 +109,7 @@ export function EditorAiEnhance({
     const plain = editor.state.doc.textBetween(from, to, "\n").trim();
     if (!plain) return;
     if (!providerId || !modelId) {
-      toast.error("No AI model is available to you yet — ask an admin to add one.");
+      toast.error("No AI model is available to you yet. Ask an admin to add one.");
       return;
     }
     // HTML keeps the structure; when that's over the limit, plain text
@@ -118,7 +118,7 @@ export function EditorAiEnhance({
     if (payload.length > MAX_ENHANCE_CHARS) payload = plain;
     if (payload.length > MAX_ENHANCE_CHARS) {
       toast.info(
-        `That selection is too long to enhance in one go — select up to about ${MAX_ENHANCE_CHARS.toLocaleString()} characters.`
+        `That selection is too long to enhance in one go. Select up to about ${MAX_ENHANCE_CHARS.toLocaleString()} characters.`
       );
       return;
     }
@@ -130,7 +130,7 @@ export function EditorAiEnhance({
       ).trim();
       if (!improved) {
         pendingRef.current = null;
-        toast.info("Nothing to improve — it already reads well.");
+        toast.info("Nothing to improve. It already reads well.");
         return;
       }
       setProposal({ html: improved });
@@ -190,9 +190,9 @@ export function EditorAiEnhance({
             )}
           >
             {busy ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-text)]" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--text-muted)]" />
             ) : (
-              <Sparkles className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+              <Sparkles className="h-3.5 w-3.5 text-[var(--text-muted)]" />
             )}
             {busy ? "Enhancing…" : "Enhance"}
           </button>
@@ -201,10 +201,10 @@ export function EditorAiEnhance({
 
       {proposal && (
         <div className="absolute bottom-3 left-1/2 z-30 w-[min(40rem,92%)] -translate-x-1/2 overflow-hidden rounded-xl border border-[var(--highlight)] bg-[var(--surface)] shadow-2xl print:hidden">
-          <div className="flex items-center gap-1.5 border-b border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--accent-text)]">
+          <div className="flex items-center gap-1.5 border-b border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--text)]">
             <Sparkles className="h-3.5 w-3.5" />
             Proposed rewrite
-            <span className="ml-auto text-[10px] font-normal text-[var(--text-muted)]">
+            <span className="ml-auto text-xs font-normal text-[var(--text-muted)]">
               {proposal.stale ? "The original text changed" : "Replaces your selection"}
             </span>
           </div>
@@ -236,7 +236,7 @@ export function EditorAiEnhance({
               className={cn(
                 "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs transition",
                 proposal.stale
-                  ? "bg-[var(--accent-strong)] font-medium text-white hover:opacity-90"
+                  ? "bg-[var(--accent)] font-medium text-[var(--on-accent)] hover:opacity-90"
                   : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
               )}
             >
@@ -246,7 +246,7 @@ export function EditorAiEnhance({
               <button
                 type="button"
                 onClick={() => void accept()}
-                className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white transition hover:opacity-90"
+                className="ui-btn" data-variant="primary" data-size="sm"
               >
                 <Check className="h-3.5 w-3.5" />
                 Replace

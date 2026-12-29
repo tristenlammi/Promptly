@@ -38,7 +38,7 @@ test("a photo is found by what's in it", async ({ dana: page }) => {
 
   await page.goto("/files/photos");
   await ready(page);
-  await page.getByRole("link", { name: "Search photos" }).click();
+  await page.getByRole("button", { name: "Search photos" }).click();
   await page.getByRole("searchbox", { name: "Search your photos" }).or(page.getByLabel("Search your photos")).fill("pancakes");
   await page.keyboard.press("Enter");
   const results = page.getByLabel("Search results");

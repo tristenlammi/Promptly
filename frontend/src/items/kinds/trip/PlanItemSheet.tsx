@@ -180,7 +180,7 @@ export function PlanItemSheet({
               </Field>
             </FieldRow>
             {d.time && (
-              <button type="button" className="-mt-2 self-start text-xs font-medium text-[var(--item-accent)]" onClick={() => set("time", null)}>
+              <button type="button" className="-mt-2 self-start text-xs font-medium text-[var(--text)]" onClick={() => set("time", null)}>
                 Make it “anytime”
               </button>
             )}
@@ -210,7 +210,7 @@ export function PlanItemSheet({
           <Field label="Place">
             <TextInput value={d.place} onChange={(e) => set("place", e.target.value)} placeholder="Name of the place" />
           </Field>
-          <Field label="Area" hint="Neighbourhood — groups ideas">
+          <Field label="Area" hint="Neighbourhood, groups ideas">
             <TextInput value={d.area} onChange={(e) => set("area", e.target.value)} placeholder="Gion" />
           </Field>
         </FieldRow>
@@ -271,12 +271,12 @@ export function PlanItemSheet({
             </FieldRow>
           </>
         ) : (
-          <button type="button" className="self-start text-sm font-medium text-[var(--item-accent)]" onClick={() => setMore(true)}>
+          <button type="button" className="self-start text-sm font-medium text-[var(--text)]" onClick={() => setMore(true)}>
             Address, link & map position…
           </button>
         )}
         {maps && (
-          <a href={maps} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 self-start text-sm font-medium text-[var(--item-accent)]">
+          <a href={maps} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 self-start text-sm font-medium text-[var(--text)]">
             <ExternalLink className="h-4 w-4" /> Open in Maps
           </a>
         )}
@@ -289,7 +289,7 @@ export function PlanItemSheet({
 export function homeHint(trip: Trip, amount: number | null, currency: string): string | undefined {
   if (amount === null || currency === trip.settings.home_currency) return undefined;
   const v = toHome(trip, toMinor(amount, currency), currency);
-  return v === null ? `No ${currency} rate yet — set one in Money` : `≈ ${money(v, trip.settings.home_currency)}`;
+  return v === null ? `No ${currency} rate yet. Set one in Money` : `≈ ${money(v, trip.settings.home_currency)}`;
 }
 
 export function CoordInput({ value, limit, onChange, label }: { value: number | null; limit: number; onChange: (v: number | null) => void; label: string }) {

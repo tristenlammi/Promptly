@@ -498,7 +498,7 @@ export function VoiceModeOverlay({
   const shownReply = thinking ? streamingContent : replyText;
 
   return createPortal(
-    <div className="fixed inset-0 z-[120] flex flex-col bg-[color-mix(in_srgb,var(--bg)_95%,transparent)] backdrop-blur-md">
+    <div className="fixed inset-0 z-[120] flex flex-col bg-[color-mix(in_srgb,var(--bg)_95%,transparent)]">
       {/* Header */}
       <div className="flex shrink-0 items-center justify-between px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-medium text-[var(--text-muted)]">

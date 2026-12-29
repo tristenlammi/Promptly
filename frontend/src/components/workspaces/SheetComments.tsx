@@ -164,7 +164,7 @@ export function SheetComments({
               type="button"
               onClick={startDraft}
               disabled={!here}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--text)] hover:bg-[var(--hover)] disabled:opacity-50"
+              className="ui-btn" data-variant="secondary" data-size="sm"
             >
               <MessageSquarePlus className="h-3.5 w-3.5" />
               {here ? `Comment on ${colName(here.c)}${here.r + 1}` : "Select a cell to comment on"}

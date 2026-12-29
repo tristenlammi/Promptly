@@ -78,11 +78,13 @@ export function ContextMenu({ open, x, y, onClose, items }: ContextMenuProps) {
         style={{ top: pos.y, left: pos.x, minWidth: MENU_MIN_WIDTH }}
         onMouseDown={(e) => e.stopPropagation()}
         onContextMenu={(e) => e.preventDefault()}
-        className="absolute overflow-hidden rounded-card border border-[var(--border)] bg-[var(--surface)] py-1 text-sm shadow-xl"
+        className="ui-pop ui-menu motion-pop-in absolute"
       >
         {items.map((it, i) => (
           <button
             key={`${it.label}-${i}`}
+            type="button"
+            role="menuitem"
             disabled={it.disabled}
             onClick={() => {
               if (it.disabled) return;
@@ -90,15 +92,11 @@ export function ContextMenu({ open, x, y, onClose, items }: ContextMenuProps) {
               it.onClick();
             }}
             className={cn(
-              "flex w-full items-center gap-2 px-3 py-1.5 text-left transition",
-              it.disabled
-                ? "cursor-not-allowed text-[var(--text-muted)] opacity-60"
-                : it.destructive
-                  ? "text-red-600 hover:bg-red-500/10 dark:text-red-400"
-                  : "hover:bg-[var(--hover)]"
+              "ui-menu-row",
+              it.destructive && "text-[var(--danger-ink)]"
             )}
           >
-            {it.icon && <span className="shrink-0">{it.icon}</span>}
+            {it.icon && <span className="shrink-0 text-[var(--text-muted)] [&>svg]:h-[17px] [&>svg]:w-[17px]">{it.icon}</span>}
             <span className="truncate">{it.label}</span>
           </button>
         ))}

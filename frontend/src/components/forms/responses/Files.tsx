@@ -58,12 +58,12 @@ export function FileStrip({
               type="button"
               onClick={() => onAnswer(f.number)}
               className="flex w-24 flex-col gap-1 rounded-md p-1 text-left hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-              title={`${f.name} · answer #${f.number}`}
+              title={`${f.name}, answer #${f.number}`}
               aria-label={`${f.name}, from answer #${f.number}`}
             >
               <Tile f={f} className="h-20 w-full" />
               <span className="truncate text-xs text-[var(--text)]">{f.name}</span>
-              <span className="flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+              <span className="flex items-center gap-1 text-xs text-[var(--text-muted)]">
                 #{f.number}
                 {f.outside && <AlertTriangle className="h-3 w-3 text-[var(--warning-text,#b45309)]" aria-label="From someone outside the server" />}
               </span>
@@ -72,7 +72,7 @@ export function FileStrip({
         ))}
       </ul>
       {answered > 0 && (
-        <button type="button" onClick={onQuestion} className="mt-2 text-sm font-medium text-[var(--accent-text)] hover:underline">
+        <button type="button" onClick={onQuestion} className="mt-2 text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2">
           See every answer with files ({answered.toLocaleString()})
         </button>
       )}

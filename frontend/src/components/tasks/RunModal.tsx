@@ -47,7 +47,7 @@ export function RunModal({
               <button
                 type="button"
                 onClick={onOpenRuns}
-                className="text-xs font-medium text-[var(--accent-text)] hover:underline"
+                className="text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2"
               >
                 Open in Runs →
               </button>
@@ -57,7 +57,7 @@ export function RunModal({
           <DiagnoseRun run={run} />
           {steps.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <div className="text-xs font-semibold text-[var(--text-muted)]">
                 Steps
               </div>
               <RunSteps steps={steps} />
@@ -65,7 +65,7 @@ export function RunModal({
           )}
 
           <div className="border-t border-[var(--border)] pt-3">
-            <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <div className="mb-1.5 text-xs font-semibold text-[var(--text-muted)]">
               Report
             </div>
             <div className="promptly-scroll max-h-[50vh] overflow-y-auto">

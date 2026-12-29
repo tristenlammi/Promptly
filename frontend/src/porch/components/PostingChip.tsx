@@ -25,7 +25,7 @@ export function PostingChip({ floating }: { floating: boolean }) {
   const pct = Math.round(job.progress * 100);
   const uploadsLeft = job.draft.picks.some((p) => !p.fileId && !p.mediaId);
   const link =
-    "inline-flex h-10 shrink-0 items-center rounded-lg px-2.5 text-sm font-semibold text-[var(--accent-text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
+    "inline-flex h-10 shrink-0 items-center rounded-lg px-2.5 text-sm font-semibold text-[var(--text)] hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
   const close = (
     <button
       type="button"
@@ -46,18 +46,18 @@ export function PostingChip({ floating }: { floating: boolean }) {
       >
         {job.state === "sending" && (
           <>
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--accent-text)] motion-reduce:animate-none" aria-hidden />
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--text-muted)] motion-reduce:animate-none" aria-hidden />
             <span className="min-w-0 flex-1 py-2 pr-2.5 font-medium">
               Posting… <span className="tabular-nums text-[var(--text-muted)]">{pct}%</span>
             </span>
             <span aria-hidden className="absolute inset-x-0 bottom-0 h-[3px] bg-[var(--surface-2)]">
-              <span className="block h-full bg-[var(--item-accent-fill)] transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${Math.max(4, pct)}%` }} />
+              <span className="block h-full bg-[var(--accent)] transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${Math.max(4, pct)}%` }} />
             </span>
           </>
         )}
         {job.state === "done" && (
           <>
-            <Check className="h-4 w-4 shrink-0 text-[var(--accent-text)]" aria-hidden />
+            <Check className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
             <span className="min-w-0 flex-1 truncate font-medium">{job.where ? `Posted to ${job.where}.` : "Posted."}</span>
             {job.postId && (
               <button

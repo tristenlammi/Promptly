@@ -23,7 +23,7 @@ export const MemoriesStrip = forwardRef<HTMLDivElement>(function MemoriesStrip(_
               {m.cover?.thumb && <img src={m.cover.thumb} alt="" className="h-full w-full object-cover" loading="lazy" />}
               <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 pt-8 text-white">
                 <span className="block text-sm font-semibold leading-tight">{m.title}</span>
-                <span className="block truncate text-[11px] opacity-90">{m.subtitle}</span>
+                <span className="block truncate text-xs opacity-90">{m.subtitle}</span>
               </span>
             </Link>
           </li>

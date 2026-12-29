@@ -365,7 +365,7 @@ export function TimeGridView({
       {/* Day headers + all-day row */}
       <div className="shrink-0 border-b border-[var(--border)]" style={{ paddingRight: sbw }}>
         <div className="flex">
-          <div style={{ width: gutter }} className="flex shrink-0 items-end justify-end pb-1 text-xs font-medium uppercase leading-none text-[var(--text-muted)]">
+          <div style={{ width: gutter }} className="flex shrink-0 items-end justify-end pb-1 text-xs font-medium leading-none text-[var(--text-muted)]">
             {tz2 && (
               <>
                 <span style={{ width: GUTTER2 }} className="truncate pr-1 text-right" title={`${zoneCity(tz2)} time`}>
@@ -388,7 +388,7 @@ export function TimeGridView({
                   disabled={days === 1}
                   className="flex flex-col items-center gap-0.5 py-1.5 disabled:cursor-default"
                 >
-                  <span className={cn("text-xs font-medium uppercase", isToday ? "text-[var(--item-accent)]" : "text-[var(--text-muted)]")}>
+                  <span className={cn("text-xs font-medium first-letter:uppercase", isToday ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]")}>
                     {fmt(d, { weekday: tightCols ? "narrow" : "short" })}
                   </span>
                   <span
@@ -422,8 +422,8 @@ export function TimeGridView({
                   onClick={(e) => onCreate(startOfDay(d), true, undefined, e.currentTarget.getBoundingClientRect())}
                   className={cn(
                     "cursor-pointer border-l border-[var(--border)] hover:bg-[var(--hover)]",
-                    dayDrag && !dayDrag.edge && i === clamp(dayDrag.origin + dayDrag.shift, 0, days - 1) && "bg-[color-mix(in_srgb,var(--item-accent)_10%,transparent)]",
-                    pending?.allDay && sameDay(pending.start, d) && "bg-[color-mix(in_srgb,var(--item-accent)_22%,transparent)]",
+                    dayDrag && !dayDrag.edge && i === clamp(dayDrag.origin + dayDrag.shift, 0, days - 1) && "bg-[var(--hover)]",
+                    pending?.allDay && sameDay(pending.start, d) && "bg-[var(--active)]",
                   )}
                 />
               ))}
@@ -607,7 +607,7 @@ function DayColumn({
             aria-label={`${v.ev.title}, ${shortTime(v.start)} – ${shortTime(v.end)}`}
             title={(() => {
               const z = zoneNote(v.start, v.ev.tz, v.allDay);
-              return z ? `${v.ev.title} · ${z}` : undefined;
+              return z ? `${v.ev.title}, ${z}` : undefined;
             })()}
             className={cn(
               "group/block absolute select-none overflow-hidden rounded-md px-1.5 text-left text-xs leading-tight shadow-[0_0_0_1px_var(--bg)] transition-opacity [-webkit-touch-callout:none] hover:z-10 hover:brightness-95",
@@ -677,7 +677,7 @@ function DayColumn({
       {fresh && pending && (
         <div
           aria-hidden
-          className="pointer-events-none absolute left-[1px] right-[3px] z-30 overflow-hidden rounded-md border border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_22%,var(--bg))] px-1.5 py-0.5 text-xs leading-tight text-[var(--text)] shadow-[0_4px_14px_rgba(0,0,0,0.18)]"
+          className="pointer-events-none absolute left-[1px] right-[3px] z-30 overflow-hidden rounded-md border border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_12%,var(--bg))] px-1.5 py-0.5 text-xs leading-tight text-[var(--text)] shadow-[0_4px_14px_rgba(0,0,0,0.18)]"
           style={{ top: fresh.top + 1, height: fresh.height - 2 }}
         >
           <span className="block truncate font-semibold tabular-nums">{timeRange(pending.start, pending.end)}</span>

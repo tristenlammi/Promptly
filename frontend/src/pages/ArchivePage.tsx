@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Archive, MessageSquare, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Archive, MessageSquare, Search, Trash2 } from "lucide-react";
 
 import type { ConversationSummary } from "@/api/types";
-import { TopNav } from "@/components/layout/TopNav";
+import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { SearchField } from "@/components/shared/Field";
+import { MenuButton } from "@/components/shared/Menu";
+import { PageHeader } from "@/components/shared/PageHeader";
 import {
   useArchivedConversationsQuery,
   useDeleteConversation,
@@ -58,7 +61,7 @@ export function ArchivePage() {
     const title = conv.title?.trim() || "Untitled chat";
     const ok = await confirm({
       title: "Delete forever?",
-      message: `"${title}" and all of its messages will be permanently deleted. This can't be undone.`,
+      message: `“${title}” and everything said in it goes for good.`,
       confirmLabel: "Delete forever",
       danger: true,
     });
@@ -66,7 +69,7 @@ export function ArchivePage() {
     setBusyId(conv.id);
     try {
       await remove.mutateAsync(conv.id);
-      toast.success("Chat permanently deleted");
+      toast.success("Deleted");
     } catch {
       toast.error("Couldn't delete this chat. Try again.");
     } finally {
@@ -76,26 +79,15 @@ export function ArchivePage() {
 
   return (
     <>
-      <TopNav
-        title="Archive"
+      <PageHeader
+        title="Archived chats"
+        onBack={() => navigate("/chat")}
+        backLabel="Back to Chats"
+        end={(filtered.length > 0 || !!query) && <SearchField value={query} onChange={setQuery} label="Search archived chats" placeholder="Search" className="w-44 sm:w-64" />}
       />
 
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-6 py-6">
-          {/* Search filter — client-side over the archived list (archived
-              chats are deliberately excluded from the global palette). */}
-          {(filtered.length > 0 || !!query) && (
-            <div className="mb-4 flex items-center gap-2 rounded-input border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-              <Search className="h-4 w-4 text-[var(--text-muted)]" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search archived chats…"
-                className="flex-1 bg-transparent text-sm focus:outline-none placeholder:text-[var(--text-muted)]"
-              />
-            </div>
-          )}
-
           {isLoading && (
             <SkeletonRows count={3} label="Loading" />
           )}
@@ -117,7 +109,7 @@ export function ArchivePage() {
           )}
 
           {filtered.length > 0 && (
-            <ul className="overflow-hidden rounded-card border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
+            <ul className="ui-card divide-y divide-[var(--line)] overflow-hidden !p-0">
               {filtered.map((conv) => (
                 <ArchiveRow
                   key={conv.id}
@@ -137,7 +129,7 @@ export function ArchivePage() {
                 type="button"
                 onClick={() => void fetchNextPage()}
                 disabled={isFetchingNextPage}
-                className="rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] disabled:opacity-60"
+                className="ui-btn" data-variant="secondary"
               >
                 {isFetchingNextPage ? "Loading…" : "Show more"}
               </button>
@@ -176,7 +168,7 @@ function ArchiveRow({
         className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
         title="Open chat"
       >
-        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]">
+        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text-muted)]">
           <MessageSquare className="h-3.5 w-3.5" />
         </span>
         <span className="min-w-0 flex-1">
@@ -190,30 +182,10 @@ function ArchiveRow({
       </button>
 
       <div className="flex shrink-0 items-center gap-1">
-        {/* Icon-only below md — the text labels ate most of a phone row's
-            width and crushed titles down to a few characters. */}
-        <button
-          type="button"
-          onClick={onRestore}
-          disabled={busy}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--hover-strong)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-50"
-          title="Bring back"
-          aria-label="Bring back"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">Restore</span>
-        </button>
-        <button
-          type="button"
-          onClick={onDeleteForever}
-          disabled={busy}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[var(--danger)] transition hover:bg-[var(--danger-bg)] disabled:cursor-not-allowed disabled:opacity-50"
-          title="Delete forever"
-          aria-label="Delete forever"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">Delete</span>
-        </button>
+        <Button size="sm" onClick={onRestore} disabled={busy}>
+          Restore
+        </Button>
+        <MenuButton label={`More for ${title}`} items={[{ label: "Delete forever", icon: Trash2, danger: true, disabled: busy, onSelect: onDeleteForever }]} />
       </div>
     </li>
   );

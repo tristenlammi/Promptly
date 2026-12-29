@@ -35,7 +35,7 @@ export function PorchSourceBadge({ postId, onNavigate }: { postId: string; onNav
       )}
       <span className="min-w-0 flex-1 truncate text-[var(--text-muted)]">
         {/* Porch WP-P3.2: "Posted in Family" (only ever your own groups). */}
-        {data.where ? `Posted in ${data.where}` : "From a Porch post"} · <span className="text-[var(--text)]">{data.title}</span>
+        {data.where ? `Posted in ${data.where}` : "From a Porch post"}, <span className="text-[var(--text)]">{data.title}</span>
       </span>
       <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
     </button>

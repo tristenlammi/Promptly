@@ -510,9 +510,9 @@ export function ChatWindow({
                 <button
                   type="button"
                   onClick={onRetry}
-                  className="rounded-md border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
+                  className="ui-btn" data-variant="secondary" data-size="sm"
                 >
-                  No reply yet — send again
+                  No reply yet, send again
                 </button>
               </div>
             )}
@@ -557,8 +557,8 @@ export function ChatWindow({
           className={cn(
             "sticky bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5",
             "rounded-full border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_95%,transparent)] px-3 py-1.5",
-            "text-xs font-medium text-[var(--text)] shadow-lg backdrop-blur",
-            "transition-colors hover:border-[var(--highlight)] hover:text-[var(--accent-text)]"
+            "text-xs font-medium text-[var(--text)] shadow-lg",
+            "transition-colors hover:border-[var(--highlight)] hover:text-[var(--text)]"
           )}
           aria-label="Jump to latest message"
         >

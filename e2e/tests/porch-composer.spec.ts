@@ -264,7 +264,7 @@ test("a life event with a new upload (in Photos once), then its photos and place
   expect(out.edited_at).toBeTruthy();
   await expect(alice).toHaveURL(new RegExp(`/porch/p/${post.id}$`));
   await expect(alice.getByText("Council chambers")).toBeVisible();
-  await expect(alice.getByText("· edited")).toBeVisible();
+  await expect(alice.getByText(", edited")).toBeVisible();
   // Taking a photo out of a post leaves it in the library.
   expect((await (await porch(alice, auth).get(`/files/${newId}/signed-urls`)).json()).state).toBe("ready");
 
@@ -290,10 +290,10 @@ test("on a phone: the composer is full screen and passes an accessibility scan; 
   found.push(...(await scan(alice, "phone feed chips")));
 
   // ＋ offers a post or a story (WP-P2.2).
-  await alice.getByRole("navigation", { name: "Porch" }).getByRole("button", { name: "New post or story" }).click();
+  await alice.getByRole("button", { name: "New post or story" }).click();
   await alice.getByRole("dialog", { name: "New" }).getByRole("button", { name: /^Post/ }).click();
   await expect(alice).toHaveURL(/\/porch\/new$/);
-  await expect(alice.getByRole("navigation", { name: "Porch" })).toHaveCount(0);
+  await expect(alice.getByRole("tablist", { name: "Porch: parts" })).toHaveCount(0);
   await expect(alice.getByRole("heading", { name: "New post" })).toBeVisible();
   await alice.getByRole("button", { name: "Add photos or videos" }).click();
   await expect(alice.getByRole("heading", { name: "Pick photos" })).toBeVisible();

@@ -164,7 +164,7 @@ export function PersonInput({ value, onChange, onPick, onEnter, contactsOnly, ac
             const c = p.contact;
             const sub = [p.user && p.name !== p.user.username ? `@${p.user.username}` : null, c ? c.phone || c.email || "In your Contacts" : !p.user ? "In your Photos" : null]
               .filter(Boolean)
-              .join(" · ");
+              .join(", ");
             return (
               <li key={p.key} id={`${listId}-${i}`} role="option" aria-selected={i === active}>
                 <button
@@ -181,7 +181,7 @@ export function PersonInput({ value, onChange, onPick, onEnter, contactsOnly, ac
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm text-[var(--text)]">
                       {p.name}
-                      {p.label && <span className="text-[var(--text-muted)]"> · {p.label}</span>}
+                      {p.label && <span className="text-[var(--text-muted)]">, {p.label}</span>}
                     </span>
                     {sub && <span className="block truncate text-xs text-[var(--text-muted)]">{sub}</span>}
                   </span>

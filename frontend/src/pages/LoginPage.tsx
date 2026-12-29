@@ -1,8 +1,9 @@
+import { Door, DoorNote } from "@/components/account/Door";
+import { TextInput, Field } from "@/components/shared/Field";
 import { peekReturnTo, rememberReturnTo } from "@/lib/returnTo";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Sparkles } from "lucide-react";
 
 import { authApi } from "@/api/auth";
 import type { AuthResponse } from "@/api/types";
@@ -17,7 +18,7 @@ const SSO_ERROR_MESSAGES: Record<string, string> = {
     "No Promptly account matches that sign-in. Ask your administrator for an invite.",
   no_verified_email:
     "Your identity provider didn't share a verified email, so we couldn't match your account.",
-  bad_state: "That sign-in link expired or was invalid — please try again.",
+  bad_state: "That sign-in link expired or was invalid. Please try again.",
   verify_failed:
     "We couldn't verify the sign-in with your identity provider. Please try again.",
   provider_unreachable:
@@ -113,7 +114,7 @@ export function LoginPage() {
     authApi
       .oidcPending()
       .then(applyAuthResponse)
-      .catch((err) => setError(apiErrorMessage(err, "That sign-in expired — try again.")));
+      .catch((err) => setError(apiErrorMessage(err, "That sign-in expired. Try again.")));
     // Once per arrival; the cookie it reads is single-use.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ssoContinue]);
@@ -136,19 +137,7 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-4 text-[var(--text)]">
-      <div className="w-full max-w-md rounded-card border border-[var(--border)] bg-[var(--surface)] p-8 shadow-sm">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-strong)] text-white">
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight">Promptly</h1>
-            <p className="text-xs text-[var(--text-muted)]">
-              Your family&apos;s private space
-            </p>
-          </div>
-        </div>
+    <Door title="Promptly" say="Your family's private space">
 
         <form onSubmit={onSubmit} className="space-y-3">
           <LabeledInput
@@ -170,27 +159,17 @@ export function LoginPage() {
           />
 
           {signedOutNote && !error && (
-            <div
-              role="status"
-              className="rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text-muted)]"
-            >
-              {signedOutNote}
-            </div>
+            <DoorNote tone="quiet">{signedOutNote}</DoorNote>
           )}
           {error && (
-            <div
-              role="alert"
-              className="rounded-card border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400"
-            >
-              {error}
-            </div>
+            <DoorNote>{error}</DoorNote>
           )}
 
           <Button type="submit" variant="primary" className="w-full" loading={loading}>
             Sign in
           </Button>
-          <p className="text-right text-xs">
-            <Link to="/forgot-password" className="text-[var(--accent-text)] underline-offset-2 hover:underline">
+          <p className="ui-small text-right">
+            <Link to="/forgot-password" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
               Forgot password?
             </Link>
           </p>
@@ -198,7 +177,7 @@ export function LoginPage() {
 
         {sso?.enabled && (
           <>
-            <div className="my-4 flex items-center gap-3 text-[10px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
+            <div className="my-4 flex items-center gap-3 text-xs font-medium text-[var(--text-muted)]">
               <span className="h-px flex-1 bg-[var(--border)]" />
               or
               <span className="h-px flex-1 bg-[var(--border)]" />
@@ -210,18 +189,17 @@ export function LoginPage() {
                 const next = peekReturnTo("/");
                 window.location.href = `/api/auth/oidc/login?next=${encodeURIComponent(next)}`;
               }}
-              className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)]"
+              className="ui-btn w-full" data-variant="secondary"
             >
-              {sso.button_label || "Sign in with SSO"}
+              {sso.button_label || "Sign in with your other account"}
             </button>
           </>
         )}
 
-        <p className="mt-4 text-center text-xs text-[var(--text-muted)]">
+        <p className="ui-small mt-4 text-center">
           No account yet? Ask the person who set up Promptly for one.
         </p>
-      </div>
-    </div>
+    </Door>
   );
 }
 
@@ -236,16 +214,12 @@ function LabeledInput({
   onChange: (v: string) => void;
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
   return (
-    <label className="block">
-      <span className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
-        {label}
-      </span>
-      <input
+    <Field label={label}>
+      <TextInput
         {...rest}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
       />
-    </label>
+    </Field>
   );
 }

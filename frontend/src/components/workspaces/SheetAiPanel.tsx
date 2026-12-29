@@ -278,7 +278,7 @@ export function SheetAiPanel({
       }}
       className={cn(
         "rounded-md px-2 py-1 text-xs",
-        mode === m ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] font-medium text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"
+        mode === m ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"
       )}
     >
       {label}
@@ -294,7 +294,7 @@ export function SheetAiPanel({
       className="absolute right-2 top-2 z-30 flex max-h-[calc(100%-1rem)] w-[min(24rem,calc(100%-1rem))] flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl"
     >
       <div className="flex items-center gap-1.5 border-b border-[var(--border)] px-3 py-2">
-        <Sparkles className="h-4 w-4 text-[var(--accent-text)]" />
+        <Sparkles className="h-4 w-4 text-[var(--text-muted)]" />
         <span className="text-sm font-medium">Sheet AI</span>
         <button type="button" onClick={onClose} aria-label="Close Sheet AI" className="ml-auto rounded p-1 text-[var(--text-muted)] hover:bg-[var(--hover)]">
           <X className="h-4 w-4" />
@@ -316,7 +316,7 @@ export function SheetAiPanel({
                 <option value="">New column ({colName(newCol)})</option>
                 {headers.map((h) => (
                   <option key={h.col} value={String(h.col)}>
-                    {colName(h.col)} · {h.name}
+                    {colName(h.col)}, {h.name}
                   </option>
                 ))}
               </select>
@@ -332,8 +332,8 @@ export function SheetAiPanel({
               placeholder="e.g. the spending category of each item"
               className={field}
             />
-            <p className="text-[11px] text-[var(--text-muted)]">
-              Uses the other columns of each row (row 1 is read as headers) — the selected rows, or every row with data.
+            <p className="text-xs text-[var(--text-muted)]">
+              Uses the other columns of each row (row 1 is read as headers). The selected rows, or every row with data.
             </p>
             <RunButton busy={busy} onClick={runFill} label="Suggest values" />
           </>
@@ -345,10 +345,10 @@ export function SheetAiPanel({
               value={instruction}
               onChange={(e) => setInstruction(e.target.value)}
               rows={2}
-              placeholder="Optional — e.g. Title Case names, dates as YYYY-MM-DD"
+              placeholder="Optional, e.g. Title Case names, dates as YYYY-MM-DD"
               className={field}
             />
-            <p className="text-[11px] text-[var(--text-muted)]">Select the cells first. Formulas are left alone.</p>
+            <p className="text-xs text-[var(--text-muted)]">Select the cells first. Formulas are left alone.</p>
             <RunButton busy={busy} onClick={runClean} label="Suggest a clean-up" />
           </>
         )}
@@ -376,7 +376,7 @@ export function SheetAiPanel({
                   type="button"
                   disabled={!onExplain}
                   onClick={() => onExplain?.(`Explain the formula in ${activeRef}: ${activeFormula}`)}
-                  className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                  className="ui-btn" data-variant="primary" data-size="sm"
                 >
                   <Sparkles className="h-3.5 w-3.5" /> Explain it
                 </button>
@@ -399,7 +399,7 @@ export function SheetAiPanel({
             type="button"
             onClick={() => void apply()}
             disabled={applying}
-            className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+            className="ui-btn" data-variant="primary" data-size="sm"
           >
             {applying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Apply
           </button>
@@ -420,7 +420,7 @@ function RunButton({ busy, onClick, label }: { busy: boolean; onClick: () => voi
       type="button"
       onClick={onClick}
       disabled={busy}
-      className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+      className="ui-btn" data-variant="primary" data-size="sm"
     >
       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
       {busy ? "Thinking…" : label}
@@ -438,14 +438,14 @@ function Preview({
 }) {
   const { mode, data, meta } = result;
   const box = "max-h-64 overflow-auto rounded-md border border-[var(--border)]";
-  const th = "border-b border-[var(--border)] bg-[var(--hover)] px-2 py-1 text-left text-[11px] font-medium text-[var(--text-muted)]";
+  const th = "border-b border-[var(--border)] bg-[var(--hover)] px-2 py-1 text-left text-xs font-medium text-[var(--text-muted)]";
   const td = "border-b border-[var(--border)] px-2 py-1 text-xs";
   if (mode === "fill") {
     const col = meta.col as number;
     return (
       <div className="space-y-1" aria-label="Preview">
         <p className="text-xs font-medium">
-          {data.values.length} value{data.values.length === 1 ? "" : "s"} for “{String(meta.targetName)}” — check, then Apply.
+          {data.values.length} value{data.values.length === 1 ? "" : "s"} for “{String(meta.targetName)}”. Check, then Apply.
         </p>
         <div className={box}>
           <table className="w-full">
@@ -462,7 +462,7 @@ function Preview({
                   <td className={td}>
                     {String(v.value)}
                     {grid.cells.get(`${v.row - 1}:${col}`)?.text && (
-                      <span className="ml-1 text-[10px] text-amber-600">replaces “{grid.cells.get(`${v.row - 1}:${col}`)?.text}”</span>
+                      <span className="ml-1 text-xs text-amber-600">replaces “{grid.cells.get(`${v.row - 1}:${col}`)?.text}”</span>
                     )}
                   </td>
                 </tr>
@@ -504,7 +504,7 @@ function Preview({
   }
   return (
     <div className="space-y-1" aria-label="Preview">
-      <p className="text-xs font-medium">“{data.title || "AI sheet"}” — added as a new tab.</p>
+      <p className="text-xs font-medium">“{data.title || "AI sheet"}”, added as a new tab.</p>
       <div className={box}>
         <table className="w-full">
           <thead>
@@ -520,7 +520,7 @@ function Preview({
             {data.table.slice(0, 30).map((row, i) => (
               <tr key={i}>
                 {row.map((v, j) => (
-                  <td key={j} className={cn(td, String(v).startsWith("=") && "font-mono text-[var(--accent-text)]")}>
+                  <td key={j} className={cn(td, String(v).startsWith("=") && "font-mono text-[var(--text)]")}>
                     {String(v)}
                   </td>
                 ))}
@@ -529,7 +529,7 @@ function Preview({
           </tbody>
         </table>
       </div>
-      {data.table.length > 30 && <p className="text-[11px] text-[var(--text-muted)]">…and {data.table.length - 30} more rows.</p>}
+      {data.table.length > 30 && <p className="text-xs text-[var(--text-muted)]">…and {data.table.length - 30} more rows.</p>}
     </div>
   );
 }

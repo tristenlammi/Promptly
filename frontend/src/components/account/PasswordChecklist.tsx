@@ -37,7 +37,7 @@ export function PasswordChecklist({ password, minLength, id }: { password: strin
           {c.ok ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <Circle className="h-3 w-3 shrink-0" aria-hidden />}
           <span>
             {c.label}
-            <span className="sr-only">{c.ok ? " — done" : " — not yet"}</span>
+            <span className="sr-only">{c.ok ? ", done" : ", not yet"}</span>
           </span>
         </li>
       ))}

@@ -42,14 +42,14 @@ export function InstallPromptCard({ appName, iconSrc, description, onClose, clas
   } else if (standalone) {
     body = (
       <p className="flex items-center gap-1.5 text-sm text-[var(--text)]">
-        <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+        <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
         You're using {appName} as an app.
       </p>
     );
   } else if (installed || outcome === "accepted") {
     body = (
       <p className="flex items-center gap-1.5 text-sm text-[var(--text)]">
-        <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+        <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
         Installed. Open {appName} from your home screen or app list.
       </p>
     );
@@ -61,7 +61,7 @@ export function InstallPromptCard({ appName, iconSrc, description, onClose, clas
           const r = await prompt();
           if (r !== "unavailable") setOutcome(r);
         }}
-        className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-semibold text-white hover:opacity-90"
+        className="ui-btn" data-variant="primary"
       >
         <Download className="h-4 w-4" /> Install {appName}
       </button>
@@ -82,7 +82,7 @@ export function InstallPromptCard({ appName, iconSrc, description, onClose, clas
       <div className="flex flex-col gap-1.5 text-sm text-[var(--text-muted)]">
         <p>
           {outcome === "dismissed" ? "Changed your mind? " : ""}
-          If {appName} is already installed, open it from your home screen or app list — or use your
+          If {appName} is already installed, open it from your home screen or app list, or use your
           browser's <q>Open in app</q> button in the address bar.
         </p>
         <p className="flex flex-wrap items-center gap-1">

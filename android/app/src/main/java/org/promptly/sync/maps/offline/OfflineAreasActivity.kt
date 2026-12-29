@@ -31,12 +31,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import org.promptly.sync.Brand
+import org.promptly.sync.brandText
+import org.promptly.sync.BrandOutlinedButton as OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import org.promptly.sync.BrandTextButton as TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -117,7 +119,7 @@ fun OfflineTheme(content: @Composable () -> Unit) {
     val scheme = if (isSystemInDarkTheme()) {
         darkColorScheme(primary = Color(0xFFE38B6D), secondary = Color(0xFFE38B6D), onPrimary = Color(0xFF3A1A0E))
     } else {
-        lightColorScheme(primary = Color(0xFFC8613F), secondary = Color(0xFFC8613F), onPrimary = Color.White)
+        lightColorScheme(primary = Brand, secondary = Brand, onPrimary = Color.White)
     }
     MaterialTheme(colorScheme = scheme) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
@@ -489,7 +491,7 @@ private fun AreaRow(area: OfflineApi.Area, status: AreaStatus, onClick: () -> Un
             style = MaterialTheme.typography.bodySmall,
             color = when {
                 status.text.startsWith("Not enough") -> MaterialTheme.colorScheme.error
-                status.update -> MaterialTheme.colorScheme.primary
+                status.update -> brandText()
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
             },
         )

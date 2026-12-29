@@ -181,7 +181,7 @@ export function ItemCommentsPanel({
 
   return (
     <details className="border-t border-[var(--border)]" open={defaultOpen || undefined}>
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)] hover:text-[var(--text)]">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text)]">
         <MessageSquare className="h-3.5 w-3.5" />
         Comments
         {comments.length > 0 && (
@@ -222,7 +222,7 @@ export function ItemCommentsPanel({
             </ul>
             {resolved.length > 0 && (
               <details className="mt-1">
-                <summary className="cursor-pointer list-none py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)] hover:text-[var(--text)]">
+                <summary className="cursor-pointer list-none py-1 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text)]">
                   Resolved ({resolved.length})
                 </summary>
                 <ul className="space-y-2.5 py-1 opacity-60">
@@ -246,8 +246,8 @@ export function ItemCommentsPanel({
         )}
 
         {canEdit && quote && (
-          <div className="mt-2 flex items-start gap-2 rounded-md border-l-2 border-[var(--accent)] bg-[color-mix(in_srgb,var(--text)_4%,transparent)] px-2.5 py-1.5">
-            <Quote className="mt-0.5 h-3 w-3 shrink-0 text-[var(--accent-text)]" />
+          <div className="mt-2 flex items-start gap-2 rounded-md border-l-2 border-[var(--border-strong)] bg-[color-mix(in_srgb,var(--text)_4%,transparent)] px-2.5 py-1.5">
+            <Quote className="mt-0.5 h-3 w-3 shrink-0 text-[var(--text-muted)]" />
             <span className="min-w-0 flex-1 text-xs italic text-[var(--text-muted)] line-clamp-2">
               {quote}
             </span>
@@ -288,7 +288,7 @@ export function ItemCommentsPanel({
               onMouseDown={(e) => e.preventDefault()}
               onClick={captureQuote}
               title="Anchor the next comment to the text selected in the page"
-              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border border-[var(--border)] px-2 text-xs text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
+              className="ui-btn shrink-0" data-variant="secondary" data-size="sm"
             >
               <Quote className="h-3.5 w-3.5" />
               Quote
@@ -299,7 +299,7 @@ export function ItemCommentsPanel({
               disabled={!draft.trim() || posting}
               className={cn(
                 "inline-flex shrink-0 items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium",
-                "bg-[var(--accent-strong)] text-white hover:opacity-90",
+                "bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90",
                 "disabled:cursor-not-allowed disabled:opacity-50"
               )}
             >
@@ -383,7 +383,7 @@ function CommentRow({
             <div className="flex gap-2 text-xs">
               <button
                 type="button"
-                className="font-medium text-[var(--accent-text)]"
+                className="font-medium text-[var(--text)]"
                 onClick={() => {
                   if (text.trim() && text.trim() !== c.body) onEdit?.(text.trim());
                   setEditing(false);

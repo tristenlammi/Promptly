@@ -8,9 +8,7 @@ import { FilePreviewModal } from "@/components/files/FilePreviewModal";
 import { DriveEmptyState, DriveSimpleList } from "@/components/files/DriveSimpleList";
 import { DriveSelectionBar } from "@/components/files/DriveSelectionBar";
 import { DriveListSkeleton } from "@/components/files/DriveListSkeleton";
-import { DriveSubNav } from "@/components/files/DriveSubNav";
-import { FilesTopNavSearch } from "@/components/files/FilesTopNavSearch";
-import { TopNav } from "@/components/layout/TopNav";
+import { FilesHead } from "@/components/files/FilesHead";
 import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { Modal } from "@/components/shared/Modal";
@@ -68,7 +66,7 @@ export function TrashPage() {
         file_ids: [...sel.files],
         folder_ids: [...sel.folders],
       });
-      toast.success(`Restored ${sel.count} item${sel.count === 1 ? "" : "s"}`);
+      toast.success(`Restored ${sel.count}`);
       sel.clear();
     } catch (e) {
       toast.error(extractError(e));
@@ -86,7 +84,7 @@ export function TrashPage() {
   ) => {
     const ok = await confirm({
       title: "Delete forever?",
-      message: `${count} item${count === 1 ? "" : "s"} will be permanently deleted.`,
+      message: `${count === 1 ? "It goes" : `All ${count} go`} for good. This can't be undone.`,
       confirmLabel: "Delete forever",
       danger: true,
     });
@@ -94,8 +92,8 @@ export function TrashPage() {
     try {
       const res = await bulkPurge.mutateAsync(ids);
       const n = res.files + res.folders;
-      if (n === 0) toast.error("Nothing was deleted — it may already be gone.");
-      else toast.success(`Deleted ${n} item${n === 1 ? "" : "s"} for good`);
+      if (n === 0) toast.error("Nothing was deleted. It may already be gone.");
+      else toast.success(`Deleted ${n} for good`);
       return true;
     } catch (e) {
       toast.error(extractError(e));
@@ -128,32 +126,14 @@ export function TrashPage() {
 
   return (
     <>
-      <TopNav
-        title="Trash"
-        subtitle="Things here are deleted for good after 30 days. They still take up space until then."
-        actions={
-          <>
-            <FilesTopNavSearch />
-            <Button
-              size="sm"
-              variant="danger"
-              leftIcon={<Trash2 className="h-3.5 w-3.5" />}
-              onClick={() => setEmptyOpen(true)}
-              disabled={empty}
-            >
-              Empty trash
-            </Button>
-          </>
-        }
-      />
-      <DriveSubNav />
+      <FilesHead hideNew title="Trash" more={empty ? undefined : [{ label: "Empty Trash", icon: Trash2, danger: true, onSelect: () => setEmptyOpen(true) }]} />
 
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="w-full px-6 py-6">
           <RestoreDeviceBanner />
-          <p className="mb-4 text-xs text-[var(--text-muted)]">
-            This is Files' trash. Events, albums, tasks, contacts and workspace pages you delete are in{" "}
-            <Link to="/trash" className="text-[var(--accent-text)] hover:underline">
+          <p className="mb-4 text-sm text-[var(--text-muted)]">
+            Files are deleted for good after 30 days, and take up space until then. Everything else is in{" "}
+            <Link to="/trash" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
               Trash for all apps
             </Link>
             .
@@ -164,7 +144,7 @@ export function TrashPage() {
             <DriveEmptyState
               icon={<Trash2 className="h-5 w-5" />}
               title="Trash is empty"
-              description="Items you trash stay here for 30 days, then they’re deleted for good."
+              description="What you delete stays here for 30 days."
             />
           )}
 
@@ -235,8 +215,8 @@ export function TrashPage() {
       <Modal
         open={emptyOpen}
         onClose={() => setEmptyOpen(false)}
-        title="Empty trash?"
-        description="Every file and folder currently in the trash will be permanently deleted. This action cannot be undone."
+        title="Empty Trash?"
+        description="Everything in it is deleted for good."
         footer={
           <>
             <Button
@@ -252,7 +232,7 @@ export function TrashPage() {
               onClick={onEmpty}
               loading={emptyTrash.isPending}
             >
-              Empty trash
+              Empty Trash
             </Button>
           </>
         }
@@ -271,7 +251,7 @@ function trashedFrom(location?: string | null, trashedAt?: string | null) {
   return (
     <span className="truncate">
       {location ? `From ${location}` : ""}
-      {location && trashedAt ? " · " : ""}
+      {location && trashedAt ? ", " : ""}
       {trashedAt ? `deleted ${formatRelativeTime(trashedAt)}` : ""}
     </span>
   );
@@ -304,9 +284,9 @@ function RestoreDeviceBanner() {
     <div
       role="region"
       aria-label="Restore deleted files"
-      className="mb-4 flex flex-wrap items-center gap-3 rounded-card border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
+      className="mb-4 flex flex-wrap items-center gap-3 rounded-card border border-[var(--warning-border)] bg-[var(--warning-soft)] px-4 py-3 text-sm"
     >
-      <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+      <ShieldAlert className="h-5 w-5 shrink-0 text-[var(--warning-ink)]" />
       <div className="min-w-0 flex-1">
         {total ? (
           <>
@@ -314,11 +294,11 @@ function RestoreDeviceBanner() {
               {data.files} file{data.files === 1 ? "" : "s"}
               {data.folders ? ` and ${data.folders} folder${data.folders === 1 ? "" : "s"}` : ""}
             </strong>{" "}
-            were sent to the trash from {data.this_device ? "this device" : "one device"} in the last two days.
+            were sent to the Trash from {data.this_device ? "this device" : "one device"} in the last two days.
             {!data.this_device && " If that wasn't you, restore them and change your password."}
           </>
         ) : (
-          "Nothing from that device is in the trash any more."
+          "Nothing from that device is in the Trash any more."
         )}
       </div>
       {total > 0 && (

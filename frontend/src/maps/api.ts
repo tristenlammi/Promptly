@@ -380,7 +380,7 @@ export function routeSeconds(route: Route): number {
 export function trafficLine(route: Route): string | null {
   if (!route.traffic) return null;
   const minutes = Math.round(route.traffic.adds_seconds / 60);
-  const closed = route.traffic.closures > 0 ? " · Road closure on route" : "";
+  const closed = route.traffic.closures > 0 ? ", Road closure on route" : "";
   return (minutes >= 1 ? `Traffic adds ${formatDuration(route.traffic.adds_seconds)}` : "No traffic delays") + closed;
 }
 

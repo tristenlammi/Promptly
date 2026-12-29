@@ -9,7 +9,7 @@ import { cn } from "@/utils/cn";
 
 import { useGroupActions } from "../actions";
 import { discoverKey } from "../cache";
-import { Column, GroupTile, LoadError, PageHeader, VisibilityTag, peopleCount } from "../components/ui";
+import { Column, GroupTile, LoadError, VisibilityTag, peopleCount } from "../components/ui";
 import { usePorch } from "../context";
 import { GroupBell } from "../notify";
 import { usePorchStore } from "../store";
@@ -42,7 +42,7 @@ export function InviteRow({ g, compact = false }: { g: PorchGroup; compact?: boo
             </b>
           </span>
           <span className="block text-xs text-[var(--text-muted)]">
-            {peopleCount(g.member_count)} · {g.visibility === "private" ? "Private" : "Public"}
+            {peopleCount(g.member_count)}, {g.visibility === "private" ? "Private" : "Public"}
           </span>
         </span>
       </Link>
@@ -68,7 +68,7 @@ export function DiscoverRow({ g, compact }: { g: PorchGroup; compact?: boolean }
         <GroupTile group={g} size={compact ? 36 : 44} />
         <span className="min-w-0">
           <span className="block truncate text-sm font-semibold text-[var(--text)]">{g.name}</span>
-          <span className="block truncate text-xs text-[var(--text-muted)]">{g.about ? `${peopleCount(g.member_count)} · ${g.about}` : peopleCount(g.member_count)}</span>
+          <span className="block truncate text-xs text-[var(--text-muted)]">{g.about ? `${peopleCount(g.member_count)}, ${g.about}` : peopleCount(g.member_count)}</span>
         </span>
       </Link>
       <ItemButton
@@ -111,14 +111,6 @@ export function GroupsPage() {
 
   return (
     <Column>
-      <PageHeader
-        title="Groups"
-        actions={
-          <ItemButton variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setNewGroup(true)}>
-            New group
-          </ItemButton>
-        }
-      />
       <div className="flex flex-col gap-6 px-4 pt-2 md:px-0">
         {b.invites.length > 0 && (
           <Section title="Invites" hint="Nobody is added to a group without saying yes.">
@@ -139,7 +131,7 @@ export function GroupsPage() {
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-[var(--text)]">{g.name}</span>
                     <span className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-                      <VisibilityTag visibility={g.visibility} />· {peopleCount(g.member_count)}
+                      <VisibilityTag visibility={g.visibility} /> {peopleCount(g.member_count)}
                     </span>
                   </span>
                 </Link>
@@ -155,7 +147,7 @@ export function GroupsPage() {
                     aria-hidden
                     className={cn(
                       "flex h-6 w-6 items-center justify-center rounded-md border",
-                      g.in_feed ? "border-[var(--item-accent)] bg-[var(--item-accent-fill)] text-white" : "border-[var(--border)] bg-[var(--surface)]",
+                      g.in_feed ? "border-transparent bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border)] bg-[var(--surface)]",
                     )}
                   >
                     {g.in_feed && <Check className="h-4 w-4" />}
@@ -169,7 +161,7 @@ export function GroupsPage() {
           {b.groups.length === 1 && (
             <p className="px-1 text-sm text-[var(--text-muted)]">
               Only Everyone so far.{" "}
-              <button type="button" onClick={() => setNewGroup(true)} className="font-medium text-[var(--accent-text)] hover:underline">
+              <button type="button" onClick={() => setNewGroup(true)} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
                 Make a group
               </button>{" "}
               for your family or friends.

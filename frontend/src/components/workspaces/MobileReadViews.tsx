@@ -40,7 +40,7 @@ function Loading() {
 function ReadOnlyNote() {
   return (
     <p className="px-4 pb-6 pt-2 text-center text-xs text-[var(--text-muted)]">
-      Read-only on a phone — open on a computer to edit.
+      Read-only on a phone. Open on a computer to edit.
     </p>
   );
 }
@@ -79,7 +79,7 @@ export function MobileBoardView({
           const cards = (byCol.get(col.id) ?? []).sort((a, b) => a.position - b.position);
           return (
             <section key={col.id} className="border-b border-[var(--border)]">
-              <h2 className="sticky top-0 z-[1] flex items-center justify-between bg-[var(--bg)] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <h2 className="sticky top-0 z-[1] flex items-center justify-between bg-[var(--bg)] px-4 py-2 text-xs font-semibold text-[var(--text-muted)]">
                 {col.name}
                 <span className="font-normal normal-case">{cards.length}</span>
               </h2>
@@ -125,7 +125,7 @@ export function MobileBoardView({
         <button
           type="button"
           onClick={() => setShowDone((v) => !v)}
-          className="w-full px-4 py-3 text-left text-xs font-medium text-[var(--accent-text)]"
+          className="w-full px-4 py-3 text-left text-xs font-medium text-[var(--text)]"
         >
           {showDone ? "Hide done" : "Show done"}
         </button>
@@ -178,7 +178,7 @@ export function MobileRosterView({
                 month: "short",
               })}
               {day === today && (
-                <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 text-[10px] text-[var(--accent-text)]">
+                <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 text-xs text-[var(--text-muted)]">
                   Today
                 </span>
               )}
@@ -201,7 +201,7 @@ export function MobileRosterView({
       <button
         type="button"
         onClick={() => setShowPast((v) => !v)}
-        className="w-full px-4 py-3 text-left text-xs font-medium text-[var(--accent-text)]"
+        className="w-full px-4 py-3 text-left text-xs font-medium text-[var(--text)]"
       >
         {showPast ? "Hide past shifts" : "Show past shifts"}
       </button>
@@ -257,7 +257,7 @@ export function MobileSheetView({
               className={cn(
                 "shrink-0 rounded-full px-2.5 py-1 text-xs",
                 i === tab
-                  ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
+                  ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--text)]"
                   : "text-[var(--text-muted)]"
               )}
             >

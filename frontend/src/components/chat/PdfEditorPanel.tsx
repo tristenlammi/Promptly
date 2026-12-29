@@ -27,6 +27,7 @@ import type { MessageAttachmentSnapshot } from "@/api/types";
 import { useEditorStore } from "@/store/editorStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
+import { confirm } from "@/components/shared/ConfirmDialog";
 
 // Rendered with pdf.js rather than an <object>/<iframe> embed: browsers
 // that decline to render a blob: PDF inline download it instead and
@@ -220,23 +221,19 @@ function PdfEditorPanelInner({ attachment, onClose }: InnerProps) {
     }
   }, [editor, source, savedMarkdown, saving]);
 
-  const handleDiscard = useCallback(() => {
+  const handleDiscard = useCallback(async () => {
     if (!editor || !source) return;
     if (isDirty) {
-      const ok = window.confirm(
-        "Discard your unsaved changes?"
-      );
+      const ok = await confirm({ message: "Throw away what you changed?", confirmLabel: "Throw away", danger: true });
       if (!ok) return;
     }
     editor.commands.setContent(savedMarkdown, { emitUpdate: false });
     setIsDirty(false);
   }, [editor, source, isDirty, savedMarkdown]);
 
-  const requestClose = useCallback(() => {
+  const requestClose = useCallback(async () => {
     if (isDirty) {
-      const ok = window.confirm(
-        "You have unsaved changes. Close anyway?"
-      );
+      const ok = await confirm({ title: "Close without saving?", message: "What you changed isn't saved yet.", confirmLabel: "Close", danger: true });
       if (!ok) return;
     }
     onClose();
@@ -298,7 +295,7 @@ function PdfEditorPanelInner({ attachment, onClose }: InnerProps) {
         type="button"
         aria-label="Close editor"
         onClick={requestClose}
-        className="flex-1 cursor-default bg-black/40 backdrop-blur-[1px]"
+        className="flex-1 cursor-default bg-black/40"
       />
       <aside
         ref={panelRef}
@@ -461,7 +458,7 @@ function PdfPreviewPanelInner({
         type="button"
         aria-label="Close preview"
         onClick={onClose}
-        className="flex-1 cursor-default bg-black/40 backdrop-blur-[1px]"
+        className="flex-1 cursor-default bg-black/40"
       />
       <aside
         ref={panelRef}
@@ -543,7 +540,7 @@ function PreviewHeader({
       <div
         className={cn(
           "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-          "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
+          "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--text)]"
         )}
       >
         <FileText className="h-5 w-5" />
@@ -552,8 +549,8 @@ function PreviewHeader({
         <div className="truncate text-sm font-semibold text-[var(--text)]">
           {attachment.filename}
         </div>
-        <div className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
-          PDF · read-only preview · {humanSize(attachment.size_bytes)}
+        <div className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
+          PDF, read-only preview, {humanSize(attachment.size_bytes)}
         </div>
       </div>
       <button
@@ -665,7 +662,7 @@ function Header({
       <div
         className={cn(
           "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-          "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
+          "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--text)]"
         )}
       >
         <FileText className="h-5 w-5" />
@@ -678,7 +675,7 @@ function Header({
           {isDirty && (
             <span
               className={cn(
-                "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+                "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-xs font-semibold",
                 "bg-amber-500/15 text-amber-600 dark:text-amber-400"
               )}
               title="Unsaved changes"
@@ -687,10 +684,10 @@ function Header({
             </span>
           )}
         </div>
-        <div className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
+        <div className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
           {source ? (
             <>
-              Source: {source.source_filename} ·{" "}
+              Source: {source.source_filename},{" "}
               {humanSize(source.source_size_bytes)}
             </>
           ) : (
@@ -790,7 +787,7 @@ function Toolbar({ editor }: { editor: Editor }) {
         "inline-flex h-8 w-8 items-center justify-center rounded-md text-sm transition",
         "disabled:cursor-not-allowed disabled:opacity-40",
         active
-          ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
+          ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--text)]"
           : "text-[var(--text-muted)] hover:bg-black/[0.05] hover:text-[var(--text)] dark:hover:bg-white/[0.06]"
       )}
     >
@@ -962,11 +959,11 @@ function Footer({
           )}
         >
           <Save className="h-3 w-3" />
-          Saved · PDF re-rendered
+          Saved, PDF re-rendered
         </span>
       ) : (
         <span className="flex-1 truncate text-xs text-[var(--text-muted)]">
-          Ctrl+S to save · Esc to close
+          Ctrl+S to save, Esc to close
         </span>
       )}
       <button

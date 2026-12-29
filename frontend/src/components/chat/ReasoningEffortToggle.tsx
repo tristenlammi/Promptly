@@ -42,7 +42,7 @@ export const EFFORT_META: Record<ReasoningEffort, EffortMeta> = {
   },
   medium: {
     label: "Medium",
-    description: "Balanced thinking — DeepSeek's own default.",
+    description: "Balanced thinking, DeepSeek's own default.",
   },
   high: {
     label: "High",
@@ -99,7 +99,7 @@ export function ReasoningEffortToggle({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Reasoning: ${meta.label}. ${meta.description}`}
-        title={`Reasoning: ${meta.label} — ${meta.description}`}
+        title={`Reasoning: ${meta.label}, ${meta.description}`}
         className={cn(
           "inline-flex items-center rounded-full border transition",
           "disabled:cursor-not-allowed disabled:opacity-40",
@@ -107,9 +107,9 @@ export function ReasoningEffortToggle({
             ? "h-9 w-9 justify-center"
             : "h-8 gap-1.5 px-2.5 text-xs",
           displayEffort === "high"
-            ? "border-[var(--ring)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+            ? "border-[var(--ring)] bg-[var(--highlight-soft)] text-[var(--text)]"
             : active
-              ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+              ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
               : "border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
         )}
       >
@@ -119,9 +119,9 @@ export function ReasoningEffortToggle({
             <span className="font-medium">Reason</span>
             <span
               className={cn(
-                "rounded-full px-1.5 py-px text-[10px] uppercase tracking-wide",
+                "rounded-full px-1.5 py-px text-xs",
                 active
-                  ? "bg-[color-mix(in_srgb,var(--text)_11%,transparent)] text-[var(--accent-text)]"
+                  ? "bg-[color-mix(in_srgb,var(--text)_11%,transparent)] text-[var(--text)]"
                   : "bg-black/[0.04] text-[var(--text-muted)] dark:bg-white/[0.06]"
               )}
             >
@@ -135,9 +135,7 @@ export function ReasoningEffortToggle({
         <div
           role="menu"
           className={cn(
-            "absolute bottom-full left-0 z-30 mb-2 w-72 origin-bottom-left",
-            "rounded-card border border-[var(--border)] bg-[var(--surface)] shadow-lg",
-            "p-1 text-sm"
+            "ui-pop ui-menu motion-pop-in absolute bottom-full left-0 z-30 mb-2 w-72 origin-bottom-left",
           )}
         >
           {EFFORT_ORDER.map((value) => {
@@ -153,16 +151,12 @@ export function ReasoningEffortToggle({
                   onChange(value);
                   setOpen(false);
                 }}
-                className={cn(
-                  "flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left transition",
-                  "hover:bg-[var(--accent)]/[0.08]",
-                  selected && "bg-[var(--accent)]/[0.06]"
-                )}
+                className="ui-menu-row items-start"
               >
                 <span
                   className={cn(
                     "mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center",
-                    selected ? "text-[var(--accent-text)]" : "text-transparent"
+                    selected ? "text-[var(--text)]" : "text-transparent"
                   )}
                   aria-hidden
                 >
@@ -173,7 +167,7 @@ export function ReasoningEffortToggle({
                     className={cn(
                       "block text-sm font-semibold",
                       selected
-                        ? "text-[var(--accent-text)]"
+                        ? "text-[var(--text)]"
                         : "text-[var(--text)]"
                     )}
                   >

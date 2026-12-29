@@ -66,7 +66,7 @@ export function FilesShell() {
       <div className="flex min-h-0 flex-1">
         <aside
           aria-label="Files"
-          className="promptly-scroll hidden w-60 shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_30%,transparent)] lg:block"
+          className="promptly-scroll hidden w-60 shrink-0 overflow-y-auto border-r border-[var(--line)] lg:block"
         >
           <FilesRail />
         </aside>
@@ -95,14 +95,14 @@ export function FilesShell() {
             className="absolute inset-0 bg-black/40"
             onClick={() => setDrawerOpen(false)}
           />
-          <div className="promptly-scroll absolute inset-y-0 left-0 w-72 max-w-[85vw] overflow-y-auto bg-[var(--surface)] shadow-xl">
-            <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2">
-              <span className="text-sm font-semibold">Files</span>
+          <div className="promptly-scroll absolute inset-y-0 left-0 w-72 max-w-[85vw] overflow-y-auto bg-[var(--over)] pt-safe shadow-[var(--shadow-lg)] motion-panel-left-in">
+            <div className="flex items-center justify-between px-3 pt-2">
+              <span className="sr-only">Files</span>
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Close"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-[var(--hover)]"
+                className="ui-ib"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -125,8 +125,9 @@ export function FilesMenuButton({ className }: { className?: string }) {
       type="button"
       onClick={() => setDrawerOpen(true)}
       aria-label="Files menu"
+      data-size="sm"
       className={cn(
-        "inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 text-sm hover:bg-[var(--hover)] lg:hidden",
+        "ui-btn lg:hidden",
         className
       )}
     >
@@ -158,12 +159,11 @@ function FilesRail() {
 
   return (
     <div className="flex flex-col gap-3 p-3">
-      <div className="flex items-center gap-1">
+      <div className="-mt-1 flex h-10 items-center gap-1">
         <BoardButton className="-ml-1.5" />
-        <div className="min-w-0 flex-1">
-          <NewMenu variant="rail" folderId={currentFolderId} onChanged={bumpTree} />
-        </div>
+        <span className="text-[length:var(--t-title)] font-semibold">Files</span>
       </div>
+      <NewMenu variant="rail" folderId={currentFolderId} onChanged={bumpTree} />
 
       <nav aria-label="Files sections" className="flex flex-col gap-0.5 text-sm">
         <RailHeading first>Browse</RailHeading>
@@ -216,7 +216,7 @@ function FilesRail() {
         )}
 
 
-        <RailLink to="/files/rooms-uploads" icon={MessagesSquare} label="Rooms uploads" hint="Files you've sent in Rooms. They use your storage; AI never reads them" />
+        <RailLink to="/files/rooms-uploads" icon={MessagesSquare} label="Sent in Rooms" hint="Files you've sent in Rooms. AI never reads them" />
         {(chatUploads || generated) && (
           <>
             <button
@@ -264,10 +264,10 @@ function AiSearchRow() {
         onClick={() => setOpen(true)}
         className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
       >
-        <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+        <Sparkles className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
         <span className="flex-1 truncate">AI search</span>
         <span className="text-xs tabular-nums">
-          {!data ? "" : !data.enabled ? "Off" : data.pending > 0 ? "Indexing…" : `On · ${data.indexed}`}
+          {!data ? "" : !data.enabled ? "Off" : data.pending > 0 ? "Reading…" : `On, ${data.indexed}`}
         </span>
       </button>
       <DriveAiDialog open={open} onClose={() => setOpen(false)} />
@@ -313,10 +313,10 @@ function RailLink({
       title={hint}
       className={({ isActive }) =>
         cn(
-          "flex items-center gap-2 rounded-md px-2 text-left transition",
+          "flex items-center gap-2 rounded-[var(--r-row,8px)] px-2 text-left transition",
           small ? "py-1 text-[13px]" : "py-1.5",
           (active ?? isActive)
-            ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] font-medium text-[var(--text)]"
+            ? "bg-[var(--active)] font-medium text-[var(--text)]"
             : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
         )
       }
@@ -346,12 +346,12 @@ function StorageMeter() {
     <span
       className={cn(
         "flex items-center gap-1.5 text-xs",
-        stale ? "text-[var(--warning)]" : "text-[var(--text-muted)]"
+        stale ? "text-[var(--warning-ink)]" : "text-[var(--text-muted)]"
       )}
     >
-      {stale ? <ShieldAlert className="h-3.5 w-3.5" /> : <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />}
+      {stale ? <ShieldAlert className="h-3.5 w-3.5" /> : <ShieldCheck className="h-3.5 w-3.5 " />}
       {backedUp ? `Backed up ${formatRelativeTime(backedUp)}` : "Not backed up yet"}
-      {data.last_offsite_at ? " · off-site" : ""}
+      {data.last_offsite_at ? ", off-site" : ""}
     </span>
   );
   return (
@@ -368,7 +368,7 @@ function StorageMeter() {
         <span className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1.5">
             Storage
-            {stale && <ShieldAlert className="h-3.5 w-3.5 text-[var(--warning)]" aria-label="Backup needs a look" />}
+            {stale && <ShieldAlert className="h-3.5 w-3.5 text-[var(--warning-ink)]" aria-label="Backup needs a look" />}
           </span>
           <span className="flex items-center gap-1 tabular-nums">
             {humanSize(data.used_bytes)}
@@ -381,7 +381,7 @@ function StorageMeter() {
             <span
               className={cn(
                 "block h-full rounded-full",
-                pct >= 0.95 ? "bg-red-500" : pct >= 0.8 ? "bg-amber-500" : "bg-[var(--accent-strong)]"
+                pct >= 0.95 ? "bg-[var(--danger)]" : pct >= 0.8 ? "bg-[var(--warning-fill)]" : "bg-[var(--text-muted)]"
               )}
               style={{ width: `${Math.max(2, Math.round(pct * 100))}%` }}
             />
@@ -410,7 +410,7 @@ function StorageMeter() {
             <div className="flex justify-between" title="Files you've sent in Rooms">
               <dt>
                 <Link to="/files/rooms-uploads" className="hover:underline">
-                  Rooms uploads
+                  Sent in Rooms
                 </Link>
               </dt>
               <dd className="tabular-nums">{humanSize(data.rooms_bytes ?? 0)}</dd>
@@ -435,7 +435,7 @@ function StorageMeter() {
             title={
               data.versions_counted
                 ? "Earlier versions of your documents, sheets and whiteboards"
-                : "Earlier versions of your documents, sheets and whiteboards — they start counting toward your storage on the date shown"
+                : "Earlier versions of your documents, sheets and whiteboards. They start counting on the date shown"
             }
           >
             <dt>
@@ -467,21 +467,26 @@ function StorageMeter() {
 // ---------------------------------------------------------------------
 /** The parts of Files, under the page's name (``DriveSubNav`` puts them there). */
 export function FilesPhoneTabs() {
+  // The links are a part of Shared, at an address of their own.
+  const onLinks = !!useMatch("/files/links");
   const setDrawerOpen = useFilesShellStore((s) => s.setDrawerOpen);
-  const tab = "inline-flex h-10 flex-none items-center rounded-[10px] px-3 text-sm transition";
-  const tone = ({ isActive }: { isActive: boolean }) => cn(tab, isActive ? "bg-[var(--active)] font-medium text-[var(--text)]" : "text-[var(--text-muted)]");
+  const one = ({ isActive }: { isActive: boolean }) =>
+    cn(
+      "inline-flex h-[calc(var(--h-control)-4px)] flex-1 items-center justify-center rounded-[var(--r-row)] px-2 text-[length:var(--t-body)] font-medium",
+      isActive ? "bg-[var(--thumb)] text-[var(--text)] shadow-[var(--shadow-thumb)]" : "text-[var(--text-muted)]"
+    );
   return (
-    <nav aria-label="Files" className="-ml-1 flex min-w-0 flex-1 gap-0.5 overflow-x-auto [scrollbar-width:none]">
-      <NavLink to="/files/home" className={tone}>
+    <nav aria-label="Files" className="flex h-[var(--h-control)] min-w-0 flex-1 items-center rounded-[var(--r-btn)] bg-[var(--well)] p-[2px]">
+      <NavLink to="/files/home" className={one}>
         Home
       </NavLink>
-      <NavLink to="/files" end className={tone}>
+      <NavLink to="/files" end className={one}>
         My files
       </NavLink>
-      <NavLink to="/files/shared" className={tone}>
+      <NavLink to="/files/shared" className={({ isActive }) => one({ isActive: isActive || onLinks })} aria-current={onLinks ? "page" : undefined}>
         Shared
       </NavLink>
-      <button type="button" onClick={() => setDrawerOpen(true)} aria-haspopup="dialog" className={tone({ isActive: false })}>
+      <button type="button" onClick={() => setDrawerOpen(true)} aria-haspopup="dialog" className={one({ isActive: false })}>
         More
       </button>
     </nav>
@@ -494,6 +499,9 @@ function FilesPhoneNew() {
   const [params] = useSearchParams();
   const folderId = folderMatch && params.get("scope") !== "shared" ? folderMatch.params.folderId ?? null : null;
   const bumpTree = useFilesShellStore((s) => s.bumpTree);
+  const { pathname } = useLocation();
+  // Pages that are about something else: nothing new begins there.
+  if (/^\/files\/(trash|devices|links|import)/.test(pathname)) return null;
   return (
     <div className="fixed bottom-[calc(16px+var(--dock-room,env(safe-area-inset-bottom,0px))+var(--selection-bar-lift,0px))] right-4 z-30">
       <NewMenu variant="fab" folderId={folderId} onChanged={bumpTree} />

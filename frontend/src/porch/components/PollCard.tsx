@@ -73,12 +73,12 @@ export function PollCard({ post }: { post: PorchPost }) {
                 {poll.show_results && (
                   <span
                     aria-hidden
-                    className={cn("absolute inset-y-0 left-0 transition-[width] duration-300", mine ? "bg-[color-mix(in_srgb,var(--item-accent)_22%,transparent)]" : "bg-[var(--surface-2)]")}
+                    className={cn("absolute inset-y-0 left-0 transition-[width] duration-300", mine ? "bg-[var(--active)]" : "bg-[var(--surface-2)]")}
                     style={{ width: `${pct}%` }}
                   />
                 )}
                 <span className="relative flex min-w-0 flex-1 items-center gap-2 font-medium text-[var(--text)]">
-                  {mine && <Check className="h-4 w-4 shrink-0 text-[var(--accent-text)]" aria-hidden />}
+                  {mine && <Check className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />}
                   <span className="break-words">{o.label}</span>
                 </span>
                 {poll.show_results && (
@@ -114,12 +114,12 @@ export function PollCard({ post }: { post: PorchPost }) {
           {closesWords(poll.closes_at, poll.closed)}
         </span>
         {poll.show_results ? (
-          <span>· {total === 1 ? "1 vote" : `${total} votes`}</span>
+          <span>{total === 1 ? "1 vote" : `${total} votes`}</span>
         ) : (
-          can && <span>· Vote to see the results</span>
+          can && <span>Vote to see the results</span>
         )}
         {poll.my_vote && can && (
-          <button type="button" disabled={busy} onClick={() => void go(null)} className="font-medium text-[var(--accent-text)] hover:underline">
+          <button type="button" disabled={busy} onClick={() => void go(null)} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             Take my vote back
           </button>
         )}

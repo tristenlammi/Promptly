@@ -272,8 +272,8 @@ test("a quiz: answered on a phone, marked by hand, released, and seen from the s
 
   // The builder shows it's a quiz, and each question's key.
   await alice.goto(`/files/form/${fileId}`);
-  await expect(alice.getByTestId("quiz-badge")).toHaveText(/Quiz · 5 points/, { timeout: 20_000 });
-  await expect(alice.getByText("2 points · key set").first()).toBeVisible();
+  await expect(alice.getByTestId("quiz-badge")).toHaveText(/Quiz, 5 points/, { timeout: 20_000 });
+  await expect(alice.getByText("2 points, key set").first()).toBeVisible();
 
   // Someone with the link, on a phone: no key ever reaches the page.
   const { context, page } = await stranger(browser);

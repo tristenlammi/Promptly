@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Cake, Check, CircleCheck, Dumbbell, Globe, Mail, MoreHorizontal, PartyPopper, Plane, Plus, Receipt, Rss, Share2, Stethoscope, UtensilsCrossed } from "lucide-react";
+import { ArrowLeft, Cake, Check, CircleCheck, Dumbbell, Globe, Mail, MoreHorizontal, PartyPopper, Plane, Plus, Receipt, Share2, Stethoscope, UtensilsCrossed } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { calendarApi, type CalEvent, type Calendar, type CalendarBootstrap, type CalendarPrefs, type RsvpStatus } from "@/api/calendar";
@@ -21,7 +21,6 @@ export function SidePanel({
   onPick,
   onNewCalendar,
   onSettings,
-  onSubscribe,
   onOpenInvite,
   standalone,
 }: {
@@ -30,7 +29,6 @@ export function SidePanel({
   onPick: (d: Date) => void;
   onNewCalendar: () => void;
   onSettings: (c: Calendar) => void;
-  onSubscribe: () => void;
   onOpenInvite: (ev: CalEvent) => void;
   standalone: boolean;
 }) {
@@ -44,16 +42,7 @@ export function SidePanel({
       <MiniMonth selected={cursor} onPick={onPick} />
       <section className="flex flex-col gap-0.5">
         <div className="flex items-center justify-between pl-1">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">My calendars</h3>
-          <button
-            type="button"
-            onClick={onNewCalendar}
-            aria-label="New shared calendar"
-            title="New shared calendar"
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
+          <h3 className="text-xs font-semibold text-[var(--text-muted)]">My calendars</h3>
         </div>
         {mine.map((c) => (
           <CalendarRow key={c.id} cal={c} onSettings={() => onSettings(c)} />
@@ -71,7 +60,7 @@ export function SidePanel({
       </section>
       {others.length > 0 && (
         <section className="flex flex-col gap-0.5">
-          <h3 className="pl-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Other people's</h3>
+          <h3 className="pl-1 text-xs font-semibold text-[var(--text-muted)]">Other people's</h3>
           {others.map((c) => (
             <CalendarRow key={c.id} cal={c} onSettings={() => onSettings(c)} />
           ))}
@@ -80,18 +69,12 @@ export function SidePanel({
       <LabelsSection b={b} />
       <AlsoShow b={b} />
       <Invitations onOpen={onOpenInvite} />
-      <section className="flex flex-col gap-0.5">
-        <button type="button" onClick={onSubscribe} className="flex h-9 items-center gap-2 rounded-lg px-2 text-left text-sm text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]">
-          <Rss className="h-4 w-4" />
-          Subscribe in your phone's calendar
-        </button>
-        {standalone && (
+      {standalone && (
           <a href="/today" className="flex h-9 items-center gap-2 rounded-lg px-2 text-sm text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]">
             <ArrowLeft className="h-4 w-4" />
             Back to Promptly
           </a>
         )}
-      </section>
     </div>
   );
 }
@@ -154,7 +137,7 @@ function CalendarRow({ cal, onSettings }: { cal: Calendar; onSettings: () => voi
               ))}
             </div>
             {cal.color.toLowerCase() !== cal.base_color.toLowerCase() && (
-              <button type="button" onClick={() => void me({ reset_color: true })} className="self-start text-xs text-[var(--item-accent)] hover:underline">
+              <button type="button" onClick={() => void me({ reset_color: true })} className="self-start text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2">
                 Use the calendar's colour
               </button>
             )}
@@ -166,7 +149,7 @@ function CalendarRow({ cal, onSettings }: { cal: Calendar; onSettings: () => voi
               }}
               className="-mx-1 mt-1 flex h-9 items-center rounded-lg px-2 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)]"
             >
-              {cal.personal ? (cal.role === "owner" ? "Share my calendar…" : "Sharing · remove") : cal.role === "owner" ? "Settings and people" : "People · leave"}
+              {cal.personal ? (cal.role === "owner" ? "Share my calendar…" : "Sharing, remove") : cal.role === "owner" ? "Settings and people" : "People, leave"}
             </button>
           </div>
         </Popover>
@@ -198,7 +181,7 @@ function Invitations({ onOpen }: { onOpen: (ev: CalEvent) => void }) {
 
   return (
     <section className="flex flex-col gap-1.5">
-      <h3 className="flex items-center gap-1.5 pl-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+      <h3 className="flex items-center gap-1.5 pl-1 text-xs font-semibold text-[var(--text-muted)]">
         <Mail className="h-3.5 w-3.5" />
         Invitations
         <span className="rounded-full bg-[var(--item-accent-fill)] px-1.5 text-xs font-bold text-white">{invites.length}</span>
@@ -212,8 +195,8 @@ function Invitations({ onOpen }: { onOpen: (ev: CalEvent) => void }) {
               <span className="truncate text-sm font-medium text-[var(--text)]">{ev.title}</span>
               <span className="truncate text-xs text-[var(--text-muted)]">
                 {fmt(start, { weekday: "short", month: "short", day: "numeric" })}
-                {ev.all_day ? "" : ` · ${shortTime(start)}`}
-                {from ? ` · from ${from}` : ""}
+                {ev.all_day ? "" : `, ${shortTime(start)}`}
+                {from ? `, from ${from}` : ""}
               </span>
             </button>
             <RsvpButtons size="sm" value={null} busy={busy === ev.event_id} onAnswer={(s) => void answer(ev, s)} />
@@ -261,7 +244,7 @@ function AlsoShow({ b }: { b: CalendarBootstrap }) {
   const selectCls = "h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)]";
   return (
     <section className="flex flex-col gap-0.5">
-      <h3 className="pl-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Also show</h3>
+      <h3 className="pl-1 text-xs font-semibold text-[var(--text-muted)]">Also show</h3>
       {b.apps.tasks && row(<CircleCheck className="h-4 w-4" />, "Tasks", p.tasks, (v) => flip({ tasks: v }))}
       {b.apps.contacts && row(<Cake className="h-4 w-4" />, "Birthdays", p.birthdays, (v) => flip({ birthdays: v }))}
       {b.apps.workout && row(<Dumbbell className="h-4 w-4" />, "Workouts", p.workouts, (v) => flip({ workouts: v }))}

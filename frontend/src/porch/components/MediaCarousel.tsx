@@ -215,7 +215,7 @@ function TagLabels({ m }: { m: PorchMedia }) {
             )}
           >
             {t.user.name}
-            {t.status === "pending" && <span className="font-normal"> · waiting for their OK</span>}
+            {t.status === "pending" && <span className="font-normal">, waiting for their OK</span>}
           </Link>
         </li>
       ))}

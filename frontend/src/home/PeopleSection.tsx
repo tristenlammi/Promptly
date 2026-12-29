@@ -8,6 +8,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
 import { leavingChoices, ROLE_WORDS, whoRuns } from "./roles";
+import { confirm } from "@/components/shared/ConfirmDialog";
 
 /**
  * Who's in a home, and who runs it.
@@ -21,7 +22,7 @@ import { leavingChoices, ROLE_WORDS, whoRuns } from "./roles";
 const btn =
   "inline-flex h-10 items-center justify-center rounded-xl border border-[var(--border)] px-3 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--hover)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 const strong =
-  "inline-flex h-10 items-center justify-center rounded-xl bg-[var(--accent-strong)] px-3 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1";
+  "inline-flex h-10 items-center justify-center rounded-xl bg-[var(--accent)] px-3 text-sm font-medium text-[var(--on-accent)] transition hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1";
 const danger =
   "inline-flex h-10 items-center justify-center rounded-xl border border-[color-mix(in_srgb,var(--danger)_60%,transparent)] px-3 text-sm font-medium text-[var(--danger)] transition hover:bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--danger)]";
 const field =
@@ -75,7 +76,7 @@ export function PeopleSection({ open, home, onLeft }: { open: boolean; home: Hom
                 </button>
               )}
               {canRemove && (
-                <button type="button" className={btn} disabled={remove.isPending} aria-label={`Remove ${m.name}`} onClick={() => { if (window.confirm(`Take ${m.name} out of ${home.name}?`)) remove.mutate(m.id); }}>Remove</button>
+                <button type="button" className={btn} disabled={remove.isPending} aria-label={`Remove ${m.name}`} onClick={async () => { if (await confirm({ message: `Take ${m.name} out of ${home.name}?`, confirmLabel: "Take out", danger: true })) remove.mutate(m.id); }}>Remove</button>
               )}
             </li>
           );
@@ -89,7 +90,7 @@ export function PeopleSection({ open, home, onLeft }: { open: boolean; home: Hom
         </form>
       )}
       {!owner && (
-        <button type="button" className={cn(btn, "mt-3")} disabled={leave.isPending} onClick={() => { if (window.confirm(`Leave ${home.name}? You won't see its devices any more.`)) leave.mutate(); }}>Leave this home</button>
+        <button type="button" className={cn(btn, "mt-3")} disabled={leave.isPending} onClick={async () => { if (await confirm({ title: `Leave ${home.name}?`, message: "You won't see its devices any more.", confirmLabel: "Leave", danger: true })) leave.mutate(); }}>Leave this home</button>
       )}
       {owner && !going && (
         <button type="button" className={cn(btn, "mt-3")} onClick={() => setGoing(true)}>Leave or delete this home…</button>

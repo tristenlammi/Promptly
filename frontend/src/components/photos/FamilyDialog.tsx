@@ -53,8 +53,8 @@ function Start({ onStart }: { onStart: (name: string) => void }) {
   return (
     <div className="space-y-3 text-sm">
       <p className="text-[var(--text-muted)]">
-        A family library pools photos with people on this server. Each person chooses what of theirs goes in — all of it, from a
-        date, or photos with certain people — and everyone sees what the others share. Nobody's photos are shared until they say so.
+        A family library pools photos with people on this server. Each person chooses what of theirs goes in, all of it, from a
+        date, or photos with certain people, and everyone sees what the others share. Nobody's photos are shared until they say so.
       </p>
       <label className="block">
         <span className="text-xs font-medium text-[var(--text-muted)]">Name</span>
@@ -73,7 +73,7 @@ function Members({ family, run }: { family: Family; run: (what: () => Promise<Fa
   const shares: Record<FamilyShareMode, string> = { none: "not sharing yet", all: "sharing everything", since: "sharing from a date", people: "sharing photos of some people" };
   return (
     <section aria-label="People in the family">
-      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">People</h3>
+      <h3 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">People</h3>
       <ul className="space-y-1">
         {family.members.map((m) => (
           <li key={m.user_id} className="flex items-center gap-2 rounded px-2 py-1 hover:bg-[var(--hover)]">
@@ -82,11 +82,11 @@ function Members({ family, run }: { family: Family; run: (what: () => Promise<Fa
               {m.you && <span className="text-[var(--text-muted)]"> (you)</span>}
               {m.owner && <Crown className="ml-1 inline h-3 w-3 text-amber-500" aria-label="Owner" />}
               <span className="block text-xs text-[var(--text-muted)]">
-                {shares[m.sharing]}{m.photos ? ` · ${m.photos.toLocaleString()} ${m.photos === 1 ? "photo" : "photos"}` : ""}
+                {shares[m.sharing]}{m.photos ? `, ${m.photos.toLocaleString()} ${m.photos === 1 ? "photo" : "photos"}` : ""}
               </span>
             </span>
             {family.owner && !m.you && (
-              <button type="button" aria-label={`Remove ${m.username}`} title="Remove — their photos leave the family"
+              <button type="button" aria-label={`Remove ${m.username}`} title="Remove, their photos leave the family"
                 onClick={async () => {
                   if (await confirm({ title: `Remove ${m.username}?`, message: "Their photos leave the family library; they keep them.", confirmLabel: "Remove", danger: true })) {
                     void run(() => familyApi.removeMember(m.user_id));
@@ -98,7 +98,7 @@ function Members({ family, run }: { family: Family; run: (what: () => Promise<Fa
             )}
             {m.you && (
               <button type="button" aria-label={family.owner ? "End the family library" : "Leave the family"}
-                title={family.owner ? "End the family library for everyone" : "Leave — your photos leave with you"}
+                title={family.owner ? "End the family library for everyone" : "Leave. Your photos leave with you"}
                 onClick={async () => {
                   const ok = await confirm(family.owner
                     ? { title: "End the family library?", message: "Everyone's shared photos leave it; nobody loses a photo.", confirmLabel: "End it", danger: true }
@@ -115,10 +115,10 @@ function Members({ family, run }: { family: Family; run: (what: () => Promise<Fa
       {family.owner && (
         <div className="mt-2">
           <UserPicker value={who} onChange={setWho} excludeUserIds={family.members.map((m) => m.user_id)} placeholder="Add someone by name or email"
-            onSubmit={() => who?.kind === "user" && void run(() => familyApi.addMember(who.user.user_id), "Added — they choose what of theirs to share.").then(() => setWho(null))} />
+            onSubmit={() => who?.kind === "user" && void run(() => familyApi.addMember(who.user.user_id), "Added. They choose what of theirs to share.").then(() => setWho(null))} />
           <div className="mt-1.5 flex justify-end">
             <Button size="sm" variant="secondary" disabled={who?.kind !== "user"}
-              onClick={() => who?.kind === "user" && void run(() => familyApi.addMember(who.user.user_id), "Added — they choose what of theirs to share.").then(() => setWho(null))}>
+              onClick={() => who?.kind === "user" && void run(() => familyApi.addMember(who.user.user_id), "Added. They choose what of theirs to share.").then(() => setWho(null))}>
               Add to family
             </Button>
           </div>
@@ -148,7 +148,7 @@ function Share({ family, run }: { family: Family; run: (what: () => Promise<Fami
     || (mode === "people" && people.join() !== family.share.people.map((p) => p.id).join());
   return (
     <section aria-label="What you share">
-      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">What you share</h3>
+      <h3 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">What you share</h3>
       <div role="radiogroup" aria-label="What you share" className="space-y-1">
         {options.map((o) => (
           <label key={o.id} className="flex items-center gap-2">
@@ -166,7 +166,7 @@ function Share({ family, run }: { family: Family; run: (what: () => Promise<Fami
             <button key={p.id} type="button" aria-pressed={people.includes(p.id!)}
               onClick={() => setPeople((cur) => (cur.includes(p.id!) ? cur.filter((x) => x !== p.id) : [...cur, p.id!]))}
               className={cn("rounded-full border px-2.5 py-0.5 text-xs",
-                people.includes(p.id!) ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
+                people.includes(p.id!) ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
               {p.name}
             </button>
           ))}

@@ -38,7 +38,6 @@ import {
   FileText,
   Folder,
   FolderOpen,
-  HardDrive,
   Search as SearchIcon,
   Home,
   Layers,
@@ -608,78 +607,14 @@ export function WorkspaceNavigatorTree({
 
   return (
     <div className="flex h-full flex-col">
-      {(onHome || onSettings) && (
-        <div className="flex items-center gap-2 px-3 pt-3 pb-1">
-          {onSettings && (
-            <button
-              type="button"
-              onClick={onSettings}
-              className={cn(
-                "flex shrink-0 items-center justify-center rounded-md border p-2 transition",
-                atSettings
-                  ? "border-[var(--border)] bg-[var(--hover)] text-[var(--text)]"
-                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
-              )}
-              title="Workspace settings — instructions, model, members, files, usage"
-              aria-label="Workspace settings"
-            >
-              <Settings className="h-4 w-4" />
-            </button>
-          )}
-          {onHome && (
-            <button
-              type="button"
-              onClick={onHome}
-              className={cn(
-                "flex flex-1 items-center justify-center gap-2 rounded-md bg-[var(--accent-strong)] px-3 py-2 text-sm font-medium text-white transition hover:bg-[var(--accent-strong-hover)]",
-                // Always solid orange — a constant anchor users can fall back
-                // to when they lose their place in the tree.
-                atHome && "ring-2 ring-[var(--highlight)]"
-              )}
-              title="Workspace home — overview, board, and recent items"
-            >
-              <Home className="h-4 w-4" />
-              Home
-            </button>
-          )}
-          {onDrive && (
-            <button
-              type="button"
-              onClick={onDrive}
-              className={cn(
-                "flex shrink-0 items-center justify-center rounded-md border p-2 transition",
-                atDrive
-                  ? "border-[var(--border)] bg-[var(--hover)] text-[var(--text)]"
-                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
-              )}
-              title="Workspace drive — the shared files chats can draw on"
-              aria-label="Workspace drive"
-            >
-              <HardDrive className="h-4 w-4" />
-            </button>
-          )}
-          {onSearch && (
-            <button
-              type="button"
-              onClick={onSearch}
-              className={cn(
-                "flex shrink-0 items-center justify-center rounded-md border p-2 transition",
-                atSearch
-                  ? "border-[var(--border)] bg-[var(--hover)] text-[var(--text)]"
-                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
-              )}
-              title="Search this workspace — titles, content, and meaning"
-              aria-label="Search workspace"
-            >
-              <SearchIcon className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-      )}
+      <nav aria-label="Workspace" className="px-2 pt-2">
+        <Place icon={Home} label="Home" on={atHome} onClick={onHome} />
+        <Place icon={FolderOpen} label="Files" name="Workspace drive" on={atDrive} onClick={onDrive} />
+        <Place icon={SearchIcon} label="Search" name="Search workspace" on={atSearch} onClick={onSearch} />
+        <Place icon={Settings} label="Settings" name="Workspace settings" on={atSettings} onClick={onSettings} />
+      </nav>
       <div className="flex items-center justify-between gap-2 px-3 py-2">
-        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-          Content
-        </span>
+        <span className="ui-small px-1.5 font-medium">In it</span>
         {canEdit && (
           <NewMenu
             disabled={create.isPending || creatingChat}
@@ -729,7 +664,7 @@ export function WorkspaceNavigatorTree({
                 lighting up as a drop target while dragging. */}
             {(pinnedNodes.length > 0 || activeId || tree.length > 0) && (
               <div className="mb-2 border-b border-[var(--border)] pb-2">
-                <div className="flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                <div className="flex items-center gap-1.5 px-2 py-1 text-xs font-semibold text-[var(--text-muted)]">
                   <Pin className="h-3 w-3 fill-current" />
                   Pinned
                 </div>
@@ -772,9 +707,7 @@ export function WorkspaceNavigatorTree({
             )}
             {tree.length === 0 ? (
               <div className="px-3 py-6 text-center text-xs text-[var(--text-muted)]">
-                Nothing here yet. Use{" "}
-                <span className="font-medium text-[var(--text)]">+ New</span> to
-                add a chat, page, canvas, or folder.
+                Nothing here yet. New adds a page, a chat or a board.
               </div>
             ) : (
               <ul>
@@ -971,21 +904,32 @@ function getProjection(
 }
 
 /** The "Drop here to pin" target (a dnd-kit droppable) shown while dragging. */
+/** A fixed place of the workspace, above what is in it. */
+function Place({ icon: Icon, label, name, on, onClick }: { icon: typeof Home; label: string; name?: string; on?: boolean; onClick?: () => void }) {
+  if (!onClick) return null;
+  return (
+    <button type="button" onClick={onClick} aria-label={name} aria-current={on ? "true" : undefined} data-selected={on ? "" : undefined} className="ui-row">
+      <Icon className="h-[18px] w-[18px] flex-none text-[var(--text-muted)]" aria-hidden />
+      <span className="min-w-0 flex-1 truncate text-sm">{label}</span>
+    </button>
+  );
+}
+
 function PinDropZone({ active }: { active: boolean }) {
   const { setNodeRef } = useDroppable({ id: PIN_ZONE_ID });
   return (
     <div
       ref={setNodeRef}
       className={cn(
-        "mb-2 flex items-center justify-center gap-1.5 rounded-md border border-dashed py-2 text-[11px] font-medium transition",
+        "mb-2 flex items-center justify-center gap-1.5 rounded-md border border-dashed py-2 text-xs font-medium transition",
         active
-          ? "scale-[1.01] border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+          ? "scale-[1.01] border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
           : "border-[var(--border)] text-[var(--text-muted)]"
       )}
     >
       <Pin className={cn("h-3.5 w-3.5", active && "fill-current")} />
       {/* Standing copy teaches the gesture; the active copy confirms it. */}
-      {active ? "Drop here to pin" : "Drag items here to pin"}
+      {active ? "Drop here to pin" : "Drag here to pin"}
     </div>
   );
 }
@@ -1116,7 +1060,7 @@ function WorkspaceArchiveSection({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-1.5 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)] transition hover:text-[var(--text)]"
+        className="flex w-full items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[var(--text-muted)] transition hover:text-[var(--text)]"
       >
         {open ? (
           <ChevronDown className="h-3.5 w-3.5" />
@@ -1238,7 +1182,7 @@ function WorkspaceTrashSection({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-1.5 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)] transition hover:text-[var(--text)]"
+        className="flex w-full items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[var(--text-muted)] transition hover:text-[var(--text)]"
       >
         {open ? (
           <ChevronDown className="h-3.5 w-3.5" />
@@ -1251,7 +1195,7 @@ function WorkspaceTrashSection({
       </button>
       {open && (
         <>
-          <p className="px-3 pb-1 text-[10px] leading-snug text-[var(--text-muted)]">
+          <p className="px-3 pb-1 text-xs leading-snug text-[var(--text-muted)]">
             Deleted items stay here for 30 days, hidden from the AI.
           </p>
           <ul className="max-h-48 overflow-y-auto px-1.5 pb-2">
@@ -1263,7 +1207,7 @@ function WorkspaceTrashSection({
                 <span className="min-w-0 flex-1 truncate" title={e.title}>
                   {e.title || "Untitled"}
                   {e.subtree_count > 0 && (
-                    <span className="ml-1 text-[10px]">
+                    <span className="ml-1 text-xs">
                       (+{e.subtree_count})
                     </span>
                   )}
@@ -1588,12 +1532,11 @@ function TreeRow({
           // the dnd-kit drag handle spreads a ``tabIndex`` onto this row, so a
           // click focuses it and Chromium would otherwise draw its default
           // outline. Selection + keyboard focus get their own styles below.
-          // ``relative`` anchors the selected-row accent bar (below).
-          "group relative flex items-center gap-1 rounded-md pr-1 text-sm outline-none transition-colors",
+          "group relative flex min-h-[32px] items-center gap-1 rounded-[10px] pr-1 text-sm outline-none transition-colors",
           // Match the chat sidebar's selected row: a neutral filled background
           // (not an outline), with the accent reserved for the icon (P1).
           isSelected
-            ? "bg-[var(--hover-strong)] text-[var(--text)]"
+            ? "bg-[var(--active)] text-[var(--text)]"
             : "text-[var(--text)] hover:bg-[var(--hover)]",
           // Keyboard-nav focus keeps a subtle accent (not blue) ring — but
           // only when the row isn't the selected one (whose fill already marks
@@ -1613,14 +1556,6 @@ function TreeRow({
         )}
         style={{ paddingLeft: depth * INDENT + 2 }}
       >
-        {/* Selected-row accent bar — the little terracotta module pinned to
-            the row's left edge, independent of indent depth. */}
-        {isSelected && !overlay && (
-          <span
-            aria-hidden
-            className="pointer-events-none absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--accent-strong)]"
-          />
-        )}
         <button
           type="button"
           onClick={handleClick}
@@ -1681,14 +1616,14 @@ function TreeRow({
           {node.visibility === "private" && !renaming && (
             <Lock
               className="h-3 w-3 shrink-0 text-[var(--text-muted)]"
-              aria-label="Private — only you can see this"
+              aria-label="Private, only you can see this"
             />
           )}
 
           {indexing && !renaming && (
             <span
               title="Indexing for semantic search…"
-              className="inline-flex shrink-0 items-center gap-1 text-[10px] text-[var(--text-muted)]"
+              className="inline-flex shrink-0 items-center gap-1 text-xs text-[var(--text-muted)]"
             >
               <Loader2 className="h-3 w-3 animate-spin" />
             </span>
@@ -1815,7 +1750,7 @@ function TreeRow({
 // both grounds. (Reinstated after the P1 monochrome pass; the tinted tiles
 // tested better in the marketing mock and the user asked to try them live.)
 const KIND_TILE: Record<string, { tile: string; ink: string }> = {
-  folder: { tile: "bg-[var(--accent-soft)]", ink: "text-[var(--accent-text)]" },
+  folder: { tile: "bg-[var(--well)]", ink: "text-[var(--text-muted)]" },
   chat: { tile: "bg-[rgba(217,119,87,0.16)]", ink: "text-[#D97757]" },
   note: { tile: "bg-[rgba(245,158,11,0.16)]", ink: "text-[#F59E0B]" },
   canvas: { tile: "bg-[rgba(59,130,246,0.16)]", ink: "text-[#3B82F6]" },
@@ -1953,18 +1888,18 @@ function NodeActions({
         <span
           title={
             contextState === "on"
-              ? "In this workspace's chat context — toggle in the ⋯ menu"
-              : "Excluded from chat context — toggle in the ⋯ menu"
+              ? "This workspace's chats can read it. Change that in its menu"
+              : "Chats can't read it. Change that in its menu"
           }
           aria-label={
             contextState === "on"
-              ? "In workspace context"
-              : "Excluded from workspace context"
+              ? "Chats can read it"
+              : "Chats can't read it"
           }
           className={cn(
             "inline-flex items-center p-1",
             contextState === "on"
-              ? "text-[var(--accent-text)] opacity-0 group-hover:opacity-100"
+              ? "text-[var(--text)] opacity-0 group-hover:opacity-100"
               : "text-[var(--text-muted)]"
           )}
         >
@@ -2002,7 +1937,7 @@ function NodeActions({
             />
             <div
               role="menu"
-              className="absolute right-0 top-full z-20 mt-1 w-40 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1 shadow-lg"
+              className="ui-pop ui-menu motion-pop-in absolute right-0 top-full z-20 mt-1 w-40"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Creation-in-place for folders — drag-first stays the
@@ -2013,7 +1948,7 @@ function NodeActions({
                   {(
                     [
                       { kind: "note", label: "New page here", icon: FileText },
-                      { kind: "canvas", label: "New canvas here", icon: Shapes },
+                      { kind: "canvas", label: "New whiteboard here", icon: Shapes },
                       { kind: "board", label: "New board here", icon: Columns3 },
                       { kind: "sheet", label: "New sheet here", icon: Table2 },
                     ] as const
@@ -2137,8 +2072,8 @@ function NodeActions({
                   }
                   label={
                     contextState === "on"
-                      ? "Remove from context"
-                      : "Use as context"
+                      ? "Keep chats out of it"
+                      : "Let chats read it"
                   }
                   onClick={() => {
                     setMenuOpen(false);
@@ -2232,10 +2167,8 @@ function MenuItem({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition disabled:opacity-50",
-        destructive
-          ? "text-[var(--danger)] hover:bg-[var(--danger-bg)]"
-          : "text-[var(--text)] hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
+        "ui-menu-row",
+        destructive && "text-[var(--danger-ink)]"
       )}
     >
       {icon}
@@ -2247,7 +2180,7 @@ function MenuItem({
 /** A tiny uppercase divider label inside a dropdown menu. */
 function MenuSection({ label }: { label: string }) {
   return (
-    <div className="px-3 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+    <div className="px-3 pb-0.5 pt-1.5 text-xs font-semibold text-[var(--text-muted)]">
       {label}
     </div>
   );
@@ -2289,10 +2222,11 @@ function NewMenu({
         type="button"
         onClick={() => setOpen((o) => !o)}
         disabled={disabled}
-        className={cn(
-          "inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs font-medium text-[var(--text)] transition",
-          "hover:bg-[var(--hover)] disabled:opacity-50"
-        )}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-variant="primary"
+        data-size="sm"
+        className="ui-btn ui-reach"
       >
         {disabled ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2311,7 +2245,7 @@ function NewMenu({
           />
           <div
             role="menu"
-            className="absolute right-0 top-full z-20 mt-1 w-44 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1 shadow-lg"
+            className="ui-pop ui-menu motion-pop-in absolute right-0 top-full z-20 mt-1 w-44"
           >
             {onNewChat && (
               <>
@@ -2337,7 +2271,7 @@ function NewMenu({
             />
             <MenuItem
               icon={<PenTool className="h-3.5 w-3.5" />}
-              label="New canvas"
+              label="New whiteboard"
               onClick={() => {
                 setOpen(false);
                 onNewCanvas();

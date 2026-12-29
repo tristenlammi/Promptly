@@ -530,7 +530,7 @@ function stepArg(step: ActivityStep): string | null {
   if (!meta) return null;
   if (connectorOf(step)) {
     const title = typeof meta.title === "string" ? meta.title : String(meta.tool ?? "");
-    return typeof meta.target === "string" ? `${title} · ${meta.target}` : title;
+    return typeof meta.target === "string" ? `${title}, ${meta.target}` : title;
   }
   if (step.name === "web_search" && typeof meta.query === "string") {
     return meta.query;
@@ -598,7 +598,7 @@ function stepDetail(step: ActivityStep): string | null {
   }
   const t = formatElapsed(step.elapsedMs);
   if (t) bits.push(t);
-  return bits.length ? bits.join(" · ") : null;
+  return bits.length ? bits.join(", ") : null;
 }
 
 function formatElapsed(ms?: number | null): string | null {
@@ -670,8 +670,8 @@ function failureSummary(steps: ActivityStep[]): string {
     const only = [...names][0];
     if (only === "web_search") {
       return steps.some(isEmptySearch)
-        ? "Web search found nothing — answered without it"
-        : "Web search failed — answered without it";
+        ? "Web search found nothing, answered without it"
+        : "Web search failed, answered without it";
     }
     if (only === "fetch_url") return "Couldn't read the page";
     if (only === "run_agents") return "Agents couldn't complete";
@@ -764,16 +764,16 @@ function AgentRow({ agent }: { agent: AgentProgress }) {
   const failed = agent.status === "failed";
   const width = useAgentFill(running, agent.activity);
   return (
-    <div className="rounded-md border border-[var(--border)] border-l-2 border-l-[var(--accent)] bg-[var(--bg)] px-3 py-2">
+    <div className="rounded-md border border-[var(--border)] border-l-2 border-l-[var(--border-strong)] bg-[var(--bg)] px-3 py-2">
       <div className="flex items-center gap-2">
-        <span className="shrink-0 text-[11px] font-medium text-[var(--accent-text)]">
+        <span className="shrink-0 text-xs font-medium text-[var(--text)]">
           {agent.label}
         </span>
         <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--text)]">
           {agent.task}
         </span>
         {running ? (
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-text)]" />
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--text-muted)]" />
         ) : failed ? (
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--warning)]" />
         ) : (
@@ -793,7 +793,7 @@ function AgentRow({ agent }: { agent: AgentProgress }) {
           style={{ width: `${width}%` }}
         />
       </div>
-      <div className="mt-1 truncate font-mono text-[11px] text-[var(--text-muted)]">
+      <div className="mt-1 truncate font-mono text-xs text-[var(--text-muted)]">
         {agent.detail}
         {running && "…"}
       </div>
@@ -808,7 +808,7 @@ function AgentFanout({ agents }: { agents: AgentProgress[] }) {
   return (
     <div className="mt-2 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
       <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2.5">
-        <span className="shrink-0 rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2 py-0.5 font-mono text-[11px] text-[var(--accent-text)]">
+        <span className="shrink-0 rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2 py-0.5 font-mono text-xs text-[var(--text-muted)]">
           run_agents
         </span>
         <span className="text-[13px] text-[var(--text-muted)]">
@@ -817,7 +817,7 @@ function AgentFanout({ agents }: { agents: AgentProgress[] }) {
             : `Fanning out ${agents.length} research agents…`}
         </span>
         {!allDone && (
-          <span className="ml-auto shrink-0 text-[11px] tabular-nums text-[var(--text-muted)]">
+          <span className="ml-auto shrink-0 text-xs tabular-nums text-[var(--text-muted)]">
             {done}/{agents.length}
           </span>
         )}
@@ -916,7 +916,7 @@ export function ToolActivityCard({
       <>
       <div className="mt-2 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
         <div className="flex items-center gap-2 px-3 py-2 text-[13px] text-[var(--text-muted)]">
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-text)]" />
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--text-muted)]" />
           <span className="truncate">
             {info ? (
               <>
@@ -930,7 +930,7 @@ export function ToolActivityCard({
                 …
                 {current?.progressMessage && (
                   <span className="text-[var(--text-muted)]">
-                    {" · "}
+                    {", "}
                     {current.progressMessage}
                   </span>
                 )}
@@ -1006,7 +1006,7 @@ export function ToolActivityCard({
         <span className="truncate text-[var(--text)]">{summary}</span>
         {metaBits.length > 0 && (
           <span className="shrink-0 text-[var(--text-muted)]">
-            · {metaBits.join(" · ")}
+            {metaBits.join(", ")}
           </span>
         )}
       </button>
@@ -1134,7 +1134,7 @@ function ItemPillRow({
             title={`Open "${item.title}"`}
             className={cn(
               "inline-flex max-w-[16rem] items-center gap-1.5 rounded-full border px-2.5 py-1",
-              "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[12px] font-medium text-[var(--accent-text)]",
+              "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[12px] font-medium text-[var(--text)]",
               "transition hover:border-[var(--highlight)] hover:bg-[var(--highlight-soft)]",
             )}
           >
@@ -1185,8 +1185,8 @@ function AgentsExpanded({
         <span className="truncate">
           Merged {okCount} brief{okCount === 1 ? "" : "s"}
           {sourceCount > 0 &&
-            ` · ${sourceCount} source${sourceCount === 1 ? "" : "s"}`}{" "}
-          · citations de-duplicated
+            `, ${sourceCount} source${sourceCount === 1 ? "" : "s"}`}
+          , doubles taken out
         </span>
       </div>
     </div>
@@ -1209,7 +1209,7 @@ function StepRow({ step }: { step: ActivityStep }) {
     <div
       className={cn(
         "rounded-md border border-[var(--border)] border-l-2 bg-[var(--bg)] px-2.5 py-1.5",
-        hardError ? "border-l-[var(--warning)]" : "border-l-[var(--accent)]",
+        hardError ? "border-l-[var(--warning)]" : "border-l-[var(--border-strong)]",
       )}
     >
       <div className="flex items-center gap-2 text-xs">
@@ -1250,7 +1250,7 @@ function StepRow({ step }: { step: ActivityStep }) {
           failures: a per-turn-cap notice is budget noise, not a problem the
           user can act on. */}
       {isError && step.error && step.errorKind !== "per_turn_cap" && (
-        <p className="mt-1 pl-5 text-[11px] leading-snug text-[var(--text-muted)]">
+        <p className="mt-1 pl-5 text-xs leading-snug text-[var(--text-muted)]">
           {step.error}
         </p>
       )}

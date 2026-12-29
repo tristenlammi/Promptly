@@ -7,11 +7,9 @@ import { type FileItem, supportsEditGrant, shareRolesFor, shareLinksAllowed } fr
 import { FilePreviewModal } from "@/components/files/FilePreviewModal";
 import { DriveEmptyState, DriveSimpleList } from "@/components/files/DriveSimpleList";
 import { DriveListSkeleton } from "@/components/files/DriveListSkeleton";
-import { DriveSubNav } from "@/components/files/DriveSubNav";
+import { FilesHead } from "@/components/files/FilesHead";
 import { MoveItemModal } from "@/components/files/MoveItemModal";
 import { ShareGrantsModal } from "@/components/files/ShareGrantsModal";
-import { TopNav } from "@/components/layout/TopNav";
-import { FilesTopNavSearch } from "@/components/files/FilesTopNavSearch";
 import { downloadAuthed, openFile as openInEditor } from "@/components/files/helpers";
 import {
   useMoveFile,
@@ -51,11 +49,7 @@ export function RecentFilesPage() {
 
   return (
     <>
-      <TopNav
-        title="Recent"
-        actions={<FilesTopNavSearch />}
-      />
-      <DriveSubNav />
+      <FilesHead title="Recent" />
 
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="w-full px-6 py-6">

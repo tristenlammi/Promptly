@@ -23,12 +23,12 @@ const SAMPLE: { type: "basic" | "reversed" | "cloze" | "typein"; front: string; 
   {
     type: "basic",
     front: "What do the four buttons mean?",
-    back: "**Again** — forgot · **Hard** — remembered with effort · **Good** — remembered · **Easy** — instant",
+    back: "**Again** — forgot, **Hard** — remembered with effort, **Good** — remembered, **Easy** — instant",
     note: "The small label over each button is when you'll see the card next. Swipe left for Again, right for Good.",
     tags: ["tour"],
   },
   { type: "cloze", front: "Flashcards schedules reviews with {{c1::FSRS}}, the algorithm modern {{c2::Anki}} uses.", back: "", tags: ["tour"] },
-  { type: "reversed", front: "Minimum information principle", back: "One small, atomic fact per card", note: "Rule 4 of SuperMemo's 20 rules — Ask follows them when it writes cards for you.", tags: ["tour"] },
+  { type: "reversed", front: "Minimum information principle", back: "One small, atomic fact per card", note: "Rule 4 of SuperMemo's 20 rules. Ask follows them when it writes cards for you.", tags: ["tour"] },
   { type: "basic", front: "Euler's identity", back: "$$e^{i\\pi} + 1 = 0$$", note: "Math works anywhere: $…$ inline, $$…$$ on its own line.", tags: ["tour", "math"] },
   { type: "typein", front: "Type the word: the French for *thank you*", back: "merci", tags: ["tour"] },
 ];
@@ -46,7 +46,7 @@ function Onboarding({ item, ask, isPhone }: ItemViewProps<Data>) {
       d.settings.new_per_day = perDay;
       if (opts.deck?.trim()) ensureDeck(d, opts.deck.trim(), seed);
       if (tour.length) {
-        const id = ensureDeck(d, "Getting started", tourSeed, "#5B6DD9", "A one-minute tour — delete it whenever you like.");
+        const id = ensureDeck(d, "Getting started", tourSeed, "#5B6DD9", "A one-minute tour. Delete it whenever you like.");
         for (const c of tour) if (!d.cards.some((x) => x.id === c.id)) d.cards.push({ ...JSON.parse(JSON.stringify(c)), deck_id: id });
       }
     });
@@ -55,12 +55,12 @@ function Onboarding({ item, ask, isPhone }: ItemViewProps<Data>) {
     <Page className="justify-center">
       <div className="mx-auto flex w-full max-w-md flex-col gap-5 py-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--item-accent)_16%,transparent)] text-[var(--item-accent)]">
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--well)] text-[var(--text-muted)]">
             <Layers className="h-7 w-7" />
           </span>
           <h1 className="text-xl font-semibold text-[var(--text)]">Remember anything</h1>
           <p className="text-sm text-[var(--text-muted)]">
-            Flashcards shows each card right before you'd forget it (FSRS — the scheduler in modern Anki), so a few minutes a day goes a long way.
+            Flashcards shows each card right before you'd forget it (FSRS, the scheduler in modern Anki), so a few minutes a day goes a long way.
           </p>
         </div>
         <Panel className="flex flex-col gap-4">
@@ -81,7 +81,7 @@ function Onboarding({ item, ask, isPhone }: ItemViewProps<Data>) {
             icon={<Sparkles className="h-4 w-4" />}
             onClick={() => {
               finish({});
-              ask("Build me a first deck — ask me what I'm learning, or which of my notes to use.");
+              ask("Build me a first deck. Ask me what I'm learning, or which of my notes to use.");
             }}
           >
             Ask
@@ -117,16 +117,19 @@ const module: ItemModule<Data> = {
   ],
   // Every tab has the add sheet; when none is showing (the phone's Ask tab)
   // the intent waits for the Study tab.
-  primaryAction: (h, { goTo }) =>
-    h.canEdit
-      ? {
-          label: "Add card",
-          icon: <Plus className="h-4 w-4" />,
-          onClick: () => {
-            if (!request("add", {})) goTo("study");
+  // On Study the main thing is studying; adding a card is in the menu there.
+  more: (h, { goTo, tab }) =>
+    h.canEdit && (tab === "study" || tab === "stats")
+      ? [
+          {
+            label: "Add card",
+            icon: Plus,
+            onSelect: () => {
+              if (!request("add", {})) goTo("study");
+            },
           },
-        }
-      : null,
+        ]
+      : [],
   needsOnboarding: (d) => !d.settings?.onboarded && !(d.cards?.length) && !(d.decks?.length),
   Onboarding,
 };

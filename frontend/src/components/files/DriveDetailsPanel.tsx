@@ -103,7 +103,7 @@ export function DriveDetailsPanel({
     <div className={cn("flex flex-col", !bare && "h-full")}>
       {/* Header */}
       <div className={cn("flex items-center justify-between border-b border-[var(--border)] px-3 py-2", bare && "hidden")}>
-        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+        <span className="text-xs font-semibold first-letter:uppercase text-[var(--text-muted)]">
           Details
         </span>
         <button
@@ -209,7 +209,7 @@ export function DriveDetailsPanel({
           {canMutate && (
             <PanelAction
               icon={<Trash2 className="h-4 w-4" />}
-              label="Move to trash"
+              label="Move to Trash"
               onClick={onTrash}
               destructive
             />

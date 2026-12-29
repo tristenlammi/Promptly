@@ -42,9 +42,9 @@ export function SpellCheckControl() {
         )}
       >
         <SpellCheck
-          className={cn("h-4 w-4", enabled && "text-[var(--accent-text)]")}
+          className={cn("h-4 w-4", enabled && "text-[var(--text)]")}
         />
-        <span className="text-[10px] font-semibold tabular-nums">
+        <span className="text-xs font-semibold tabular-nums">
           {enabled ? spellLangShort(lang) : "off"}
         </span>
       </button>
@@ -81,7 +81,7 @@ export function SpellCheckControl() {
 
               <div className="my-1 h-px bg-[var(--border)]" />
 
-              <div className="px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              <div className="px-3 pb-1 pt-1 text-xs font-semibold text-[var(--text-muted)]">
                 Language
               </div>
               {SPELL_LANGUAGES.map((l) => (
@@ -103,7 +103,7 @@ export function SpellCheckControl() {
                 >
                   <span>{l.label}</span>
                   {l.code === lang && (
-                    <Check className="h-4 w-4 text-[var(--accent-text)]" />
+                    <Check className="h-4 w-4 text-[var(--text-muted)]" />
                   )}
                 </button>
               ))}
@@ -128,7 +128,7 @@ export function AutocorrectToggle() {
       type="button"
       title={
         autocorrect
-          ? "Autocorrect while typing: on — misspelled words fix on space. Click to turn off."
+          ? "Autocorrect while typing: on. Misspelled words fix on space. Click to turn off."
           : "Autocorrect while typing: off. Click to turn on."
       }
       aria-label="Autocorrect while typing"
@@ -142,7 +142,7 @@ export function AutocorrectToggle() {
       )}
     >
       <WandSparkles
-        className={cn("h-4 w-4", autocorrect && "text-[var(--accent-text)]")}
+        className={cn("h-4 w-4", autocorrect && "text-[var(--text)]")}
       />
     </button>
   );

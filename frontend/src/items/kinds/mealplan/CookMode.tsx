@@ -158,7 +158,7 @@ export function CookMode({
         const header = i.group && i.group !== ingredients[n - 1]?.group;
         return (
           <li key={i.id}>
-            {header && <p className="px-1 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{i.group}</p>}
+            {header && <p className="px-1 pb-1 pt-3 text-xs font-semibold text-[var(--text-muted)]">{i.group}</p>}
             <button
               type="button"
               aria-pressed={on}
@@ -234,7 +234,7 @@ export function CookMode({
 
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-[340px] shrink-0 overflow-y-auto border-r border-[var(--border)] p-4 md:block lg:w-[400px]">
-          <h2 className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Ingredients</h2>
+          <h2 className="mb-1 px-1 text-xs font-semibold text-[var(--text-muted)]">Ingredients</h2>
           {ingredientList}
         </aside>
         <main ref={page} className="relative min-w-0 flex-1 overflow-y-auto">
@@ -259,9 +259,9 @@ export function CookMode({
           ) : (
             <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-5 px-5 py-6 md:gap-6 md:px-10 md:py-12">
               <div aria-live="polite" aria-atomic="true" className="flex flex-col gap-3">
-                <h2 className="text-base font-semibold text-[var(--accent-text)]">
+                <h2 className="text-base font-semibold text-[var(--text)]">
                   Step {step + 1}
-                  {section && <span className="text-[var(--text-muted)]"> · {say(section)}</span>}
+                  {section && <span className="text-[var(--text-muted)]">, {say(section)}</span>}
                 </h2>
                 <p className="text-2xl font-medium leading-normal text-[var(--text)] [overflow-wrap:anywhere] md:text-3xl md:leading-relaxed">{say(now.text)}</p>
               </div>

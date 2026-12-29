@@ -45,7 +45,7 @@ function RecipePicker({ data, onPick }: { data: MealPlanData; onPick: (r: Recipe
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-[var(--text)]">{r.title}</p>
                     <p className="truncate text-xs text-[var(--text-muted)]">
-                      {[fmtMinutes(recipeTime(r)), r.cuisine, r.times_cooked ? `cooked ${r.times_cooked}×` : ""].filter(Boolean).join(" · ")}
+                      {[fmtMinutes(recipeTime(r)), r.cuisine, r.times_cooked ? `cooked ${r.times_cooked}×` : ""].filter(Boolean).join(", ")}
                     </p>
                   </div>
                   {warn.length > 0 && (
@@ -84,9 +84,9 @@ export function AssignSheet({
     .filter((e) => e.recipe_id && !e.leftovers_of && e.date < target.date && e.date >= addDays(target.date, -4))
     .slice(-6)
     .reverse();
-  const put = (e: Partial<PlanEntry>) => {
+  const put = async (e: Partial<PlanEntry>) => {
     const recipe = e.recipe_id ? data.recipes.find((r) => r.id === e.recipe_id) : undefined;
-    if (recipe && !confirmAllergens(recipe, data.preferences.allergies)) return;
+    if (recipe && !(await confirmAllergens(recipe, data.preferences.allergies))) return;
     const id = uid("m");
     item.update((d) => {
       addEntry(d, { id, date: target.date, slot: target.slot, recipe_id: null, title: "", servings: servings === d.preferences.household_size ? null : servings, leftovers_of: null, note: "", cooked: false, ...e });
@@ -95,7 +95,7 @@ export function AssignSheet({
     onClose();
   };
   return (
-    <Sheet open onClose={onClose} size="lg" title={`${SLOT_LABEL[target.slot]} · ${fmtDay(target.date)}`}>
+    <Sheet open onClose={onClose} size="lg" title={`${SLOT_LABEL[target.slot]}, ${fmtDay(target.date)}`}>
       <div className="flex flex-col gap-3">
         <div className="flex items-end gap-3">
           <Segmented
@@ -119,7 +119,7 @@ export function AssignSheet({
                 <div className="flex flex-wrap gap-2">
                   {cooks.map((c) => (
                     <Chip key={c.id} onClick={() => put({ leftovers_of: c.id, recipe_id: c.recipe_id, title: c.title })} icon={<Repeat2 className="h-3.5 w-3.5" />} className="h-10">
-                      {c.title} · {fmtWeekday(c.date)}
+                      {c.title}, {fmtWeekday(c.date)}
                     </Chip>
                   ))}
                 </div>
@@ -196,9 +196,9 @@ export function MealSheet({
     <Sheet open onClose={onClose} title={e.title || recipe?.title || "Meal"} size="md">
       <div className="flex flex-col gap-4">
         <p className="text-sm text-[var(--text-muted)]">
-          {SLOT_LABEL[e.slot]} · {fmtDay(e.date, { long: true })}
-          {source && <> · leftovers of {fmtWeekday(source.date)}'s cook</>}
-          {riders.length > 0 && <> · also feeds {riders.map((r) => fmtWeekday(r.date)).join(", ")}</>}
+          {SLOT_LABEL[e.slot]}, {fmtDay(e.date, { long: true })}
+          {source && <>, leftovers of {fmtWeekday(source.date)}'s cook</>}
+          {riders.length > 0 && <>, also feeds {riders.map((r) => fmtWeekday(r.date)).join(", ")}</>}
         </p>
         {warn && (
           <Callout tone="danger" icon={<TriangleAlert className="h-4 w-4" />}>
@@ -227,7 +227,7 @@ export function MealSheet({
             </div>
             {recipe && !e.leftovers_of && (
               <div className="flex flex-col gap-1.5">
-                <p className="text-xs font-medium text-[var(--text-muted)]">Cook once, eat twice — leftovers on</p>
+                <p className="text-xs font-medium text-[var(--text-muted)]">Cook once, eat twice, leftovers on</p>
                 <div className="flex flex-wrap gap-2">
                   {days.slice(0, 3).flatMap((day) =>
                     (["lunch", "dinner"] as Slot[]).map((slot) => (
@@ -346,8 +346,8 @@ export function AddToPlanSheet({
         <ItemButton
           variant="primary"
           block
-          onClick={() => {
-            if (!confirmAllergens(recipe, prefs.allergies)) return;
+          onClick={async () => {
+            if (!(await confirmAllergens(recipe, prefs.allergies))) return;
             const id = uid("m");
             item.update((d) => {
               addEntry(d, { id, date: day, slot, recipe_id: recipe.id, title: recipe.title, servings: n === d.preferences.household_size ? null : n, leftovers_of: null, note: "", cooked: false });
@@ -380,14 +380,14 @@ export function AddToPlanSheet({
                   d === day ? "border-[var(--highlight)] bg-[var(--highlight-soft)]" : "border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--hover)]",
                 )}
               >
-                <span className="text-[11px] text-[var(--text-muted)]">{fmtWeekday(d)}</span>
+                <span className="text-xs text-[var(--text-muted)]">{fmtWeekday(d)}</span>
                 <span className="text-base font-semibold tabular-nums text-[var(--text)]">{fmtDayNum(d)}</span>
                 {t.length > 0 && <span className="h-1.5 w-1.5 rounded-full bg-[var(--item-accent-fill)]" title={t.map((x) => x.title).join(", ")} />}
               </button>
             );
           })}
         </div>
-        {taken(day).length > 0 && <p className="text-xs text-[var(--text-muted)]">Already planned: {taken(day).map((x) => x.title).join(", ")} — this adds another.</p>}
+        {taken(day).length > 0 && <p className="text-xs text-[var(--text-muted)]">Already planned: {taken(day).map((x) => x.title).join(", ")}. This adds another.</p>}
         <Stepper label="Servings" value={n} min={1} max={40} onChange={setN} className="w-40" />
       </div>
     </Sheet>

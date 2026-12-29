@@ -190,14 +190,14 @@ export function WorkspaceDiscussionPane({
           )}
         >
           <div className="flex items-center justify-between gap-2 px-3 py-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <span className="text-xs font-semibold first-letter:uppercase text-[var(--text-muted)]">
               Threads
             </span>
             {canEdit && (
               <button
                 type="button"
                 onClick={() => setComposing((o) => !o)}
-                className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--hover)]"
+                className="ui-btn" data-variant="secondary" data-size="sm"
                 title="Start a new thread"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -228,7 +228,7 @@ export function WorkspaceDiscussionPane({
             ) : (threads.data ?? []).length === 0 ? (
               <p className="px-3 py-3 text-xs text-[var(--text-muted)]">
                 {canEdit
-                  ? "No threads yet — hit New to start one."
+                  ? "No threads yet. Hit New to start one."
                   : "No threads yet."}
               </p>
             ) : (
@@ -270,7 +270,7 @@ export function WorkspaceDiscussionPane({
                           </span>
                         )}
                       </span>
-                      <span className="flex items-center gap-1.5 truncate text-[10px] text-[var(--text-muted)]">
+                      <span className="flex items-center gap-1.5 truncate text-xs text-[var(--text-muted)]">
                         <UserAvatar
                           name={t.created_by_name}
                           userId={t.created_by}
@@ -279,9 +279,9 @@ export function WorkspaceDiscussionPane({
                           size={14}
                         />
                         <span className="truncate">
-                          {t.created_by_name} · {t.message_count} msg
+                          {t.created_by_name}, {t.message_count} msg
                           {t.message_count === 1 ? "" : "s"}
-                          {" · "}
+                          {", "}
                           {formatRelativeTime(t.last_message_at ?? t.created_at)}
                         </span>
                       </span>
@@ -364,7 +364,7 @@ function ContextHint({
   const contextOn = live?.context_enabled === true;
   if (contextOn) return null;
   return (
-    <div className="shrink-0 border-b border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--text-muted)]">
+    <div className="shrink-0 border-b border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text-muted)]">
       This discussion is <span className="font-medium">not</span> part of the
       workspace's AI context. Turn on the ⚡ above to let chats in this
       workspace read the conversation.
@@ -438,7 +438,7 @@ function NewThreadForm({
           type="button"
           onClick={submit}
           disabled={!title.trim() || pending}
-          className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          className="ui-btn" data-variant="primary" data-size="sm"
         >
           {pending && <Loader2 className="h-3 w-3 animate-spin" />}
           Create
@@ -569,7 +569,7 @@ function ThreadView({
         <h3 className="truncate text-sm font-semibold text-[var(--text)]">
           {thread.title}
         </h3>
-        <p className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+        <p className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
           <UserAvatar
             name={thread.created_by_name}
             userId={thread.created_by}
@@ -578,7 +578,7 @@ function ThreadView({
             size={16}
           />
           <span>
-            Started by {thread.created_by_name} ·{" "}
+            Started by {thread.created_by_name},{" "}
             {formatRelativeTime(thread.created_at)}
           </span>
         </p>
@@ -597,7 +597,7 @@ function ThreadView({
         ) : (list ?? []).length === 0 ? (
           <p className="text-sm text-[var(--text-muted)]">
             {canEdit
-              ? "No messages yet — say something."
+              ? "No messages yet. Say something."
               : "No messages in this thread yet."}
           </p>
         ) : (
@@ -608,7 +608,7 @@ function ThreadView({
                   type="button"
                   onClick={() => void loadOlder()}
                   disabled={loadingOlder}
-                  className="text-xs font-medium text-[var(--accent-text)] disabled:opacity-50"
+                  className="text-xs font-medium text-[var(--text)] disabled:opacity-50"
                 >
                   {loadingOlder ? "Loading…" : "Load earlier messages"}
                 </button>
@@ -649,7 +649,7 @@ function ThreadView({
               type="button"
               onClick={submit}
               disabled={!draft.trim() || post.isPending}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              className="ui-btn shrink-0" data-variant="primary"
             >
               {post.isPending ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -731,7 +731,7 @@ function MessageRow({
               className="w-full resize-y rounded-input border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             />
             <div className="flex gap-2 text-xs">
-              <button type="button" onClick={save} className="font-medium text-[var(--accent-text)]">
+              <button type="button" onClick={save} className="font-medium text-[var(--text)]">
                 Save
               </button>
               <button

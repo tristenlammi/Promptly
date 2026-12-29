@@ -571,7 +571,7 @@ export function WorkspaceSheetPane({
   const restoreVersion = async (v: SheetVersion) => {
     const ok = await confirm({
       title: "Restore this version?",
-      message: `The sheet goes back to how it was ${formatRelativeTime(v.created_at)} — for everyone. What's there now is kept as a version too.`,
+      message: `The sheet goes back to how it was ${formatRelativeTime(v.created_at)}, for everyone. What's there now is kept as a version too.`,
       confirmLabel: "Restore",
     });
     if (!ok) return;
@@ -619,7 +619,7 @@ export function WorkspaceSheetPane({
   const clearButton = (
     <span className="inline-flex items-center gap-0.5">
       {busy && (
-        <span className="inline-flex items-center gap-1 px-1 text-[11px] text-[var(--text-muted)]">
+        <span className="inline-flex items-center gap-1 px-1 text-xs text-[var(--text-muted)]">
           <Loader2 className="h-3 w-3 animate-spin" />
           {busy}
         </span>
@@ -785,11 +785,11 @@ function CollabStatus({
   if (status === "connected") {
     return (
       <span
-        className="inline-flex items-center gap-1 px-1 text-[11px] text-[var(--text-muted)]"
+        className="inline-flex items-center gap-1 px-1 text-xs text-[var(--text-muted)]"
         title={
           peers > 0
-            ? `Live — ${peers} other ${peers === 1 ? "person" : "people"} editing`
-            : "Live — changes sync in real time"
+            ? `Live, ${peers} other ${peers === 1 ? "person" : "people"} editing`
+            : "Live. Changes sync in real time"
         }
       >
         {peers > 0 ? (
@@ -805,11 +805,11 @@ function CollabStatus({
   }
   return (
     <span
-      className="inline-flex items-center gap-1 px-1 text-[11px] text-[var(--text-muted)]"
+      className="inline-flex items-center gap-1 px-1 text-xs text-[var(--text-muted)]"
       title={
         status === "connecting"
           ? "Connecting to live collaboration…"
-          : "Offline — your edits save but won't sync live"
+          : "Offline. Your edits save but won't sync live"
       }
     >
       {status === "connecting" ? (
@@ -824,7 +824,7 @@ function CollabStatus({
 function SaveStatus({ state }: { state: SaveState }) {
   if (state === "saving") {
     return (
-      <span className="inline-flex items-center gap-1 px-1 text-[11px] text-[var(--text-muted)]">
+      <span className="inline-flex items-center gap-1 px-1 text-xs text-[var(--text-muted)]">
         <Loader2 className="h-3 w-3 animate-spin" />
         Saving…
       </span>
@@ -832,7 +832,7 @@ function SaveStatus({ state }: { state: SaveState }) {
   }
   if (state === "saved") {
     return (
-      <span className="inline-flex items-center gap-1 px-1 text-[11px] text-[var(--success)]">
+      <span className="inline-flex items-center gap-1 px-1 text-xs text-[var(--success)]">
         <Check className="h-3 w-3" />
         Saved
       </span>
@@ -840,7 +840,7 @@ function SaveStatus({ state }: { state: SaveState }) {
   }
   if (state === "error") {
     return (
-      <span className="inline-flex items-center gap-1 px-1 text-[11px] text-[var(--danger)]">
+      <span className="inline-flex items-center gap-1 px-1 text-xs text-[var(--danger)]">
         <CircleAlert className="h-3 w-3" />
         Save failed
       </span>
@@ -894,7 +894,7 @@ function SheetHistory({
           <SkeletonRows count={3} className="p-3" label="Loading" />
         ) : rows.length === 0 ? (
           <p className="p-3 text-xs text-[var(--text-muted)]">
-            No earlier versions yet — they're kept as the sheet is edited.
+            No earlier versions yet. They're kept as the sheet is edited.
           </p>
         ) : (
           <ul className="divide-y divide-[var(--border)]">
@@ -904,16 +904,16 @@ function SheetHistory({
                   <div className="text-xs font-medium text-[var(--text)]" title={new Date(v.created_at).toLocaleString()}>
                     {formatRelativeTime(v.created_at)}
                   </div>
-                  <div className="truncate text-[11px] text-[var(--text-muted)]">
+                  <div className="truncate text-xs text-[var(--text-muted)]">
                     {REASON[v.reason] ?? v.reason}
-                    {v.author ? ` · ${v.author}` : ""} · {v.cell_count} cells
+                    {v.author ? `, ${v.author}` : ""}, {v.cell_count} cells
                   </div>
                 </div>
                 {canRestore && (
                   <button
                     type="button"
                     onClick={() => onRestore(v)}
-                    className="shrink-0 text-xs font-medium text-[var(--accent-text)]"
+                    className="shrink-0 text-xs font-medium text-[var(--text)]"
                   >
                     Restore
                   </button>

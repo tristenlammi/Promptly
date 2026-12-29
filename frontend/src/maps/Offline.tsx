@@ -55,10 +55,10 @@ const day = (iso: string) => new Date(iso).toLocaleDateString([], { day: "numeri
 export function phoneLine(phone: OfflinePhone, area: Pick<OfflineArea, "bytes">): string {
   switch (phone.state) {
     case "ready":
-      return `Ready on ${phone.name} · ${day(phone.at)}`;
+      return `Ready on ${phone.name}, ${day(phone.at)}`;
     case "downloading": {
       const part = area.bytes && phone.bytes > 0 ? Math.min(99, Math.floor((phone.bytes / area.bytes) * 100)) : null;
-      return `Downloading on ${phone.name}${part !== null ? ` · ${part}%` : ""}`;
+      return `Downloading on ${phone.name}${part !== null ? `, ${part}%` : ""}`;
     }
     case "waiting":
       return `Waiting to download on ${phone.name}`;
@@ -67,7 +67,7 @@ export function phoneLine(phone: OfflinePhone, area: Pick<OfflineArea, "bytes">)
     case "no_space":
       return `Not enough space on ${phone.name}`;
     default:
-      return `Download stopped on ${phone.name} · it tries again by itself`;
+      return `Download stopped on ${phone.name}, it tries again by itself`;
   }
 }
 
@@ -296,10 +296,10 @@ export function OfflinePanel({ view, moves, onClose, onSquares, onShowArea }: {
             ) : empty ? (
               <span className="text-[var(--text-muted)]">There&apos;s no map here to keep. Move the map over land.</span>
             ) : estimate.bytes === null ? (
-              <span className="text-[var(--text-muted)]">{estimate.squares} {estimate.squares === 1 ? "square" : "squares"} · the size shows once your server has made its offline maps.</span>
+              <span className="text-[var(--text-muted)]">{estimate.squares} {estimate.squares === 1 ? "square" : "squares"}, the size shows once your server has made its offline maps.</span>
             ) : (
               <span className="text-[var(--text)]">
-                About {formatSize(estimate.bytes)} <span className="text-[var(--text-muted)]">· {estimate.squares} {estimate.squares === 1 ? "square" : "squares"}</span>
+                About {formatSize(estimate.bytes)} <span className="text-[var(--text-muted)]">{estimate.squares} {estimate.squares === 1 ? "square" : "squares"}</span>
                 {estimating && <Loader2 className="ml-2 inline h-3.5 w-3.5 animate-spin text-[var(--text-muted)]" aria-hidden="true" />}
               </span>
             )}
@@ -310,7 +310,7 @@ export function OfflinePanel({ view, moves, onClose, onSquares, onShowArea }: {
             type="button"
             onClick={() => void saveView()}
             disabled={saving || !estimate || tooBig || empty || full}
-            className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+            className="ui-btn mt-3 w-full" data-variant="primary"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CloudDownload className="h-4 w-4" />}
             Save for offline
@@ -321,9 +321,9 @@ export function OfflinePanel({ view, moves, onClose, onSquares, onShowArea }: {
       {data && (
         <section aria-label="Your offline areas" className="pt-3">
           <div className="flex items-center justify-between px-4 pb-1">
-            <h2 className="text-xs font-medium text-[var(--text-muted)]">Your areas{data.areas.length ? ` · ${data.areas.length} of ${data.max_areas}` : ""}</h2>
+            <h2 className="text-xs font-medium text-[var(--text-muted)]">Your areas{data.areas.length ? `, ${data.areas.length} of ${data.max_areas}` : ""}</h2>
             {android && (
-              <button type="button" onClick={() => void openOnPhone().catch((e) => toast.error(apiErrorMessage(e, "Couldn't open the Promptly app.")))} className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)]">
+              <button type="button" onClick={() => void openOnPhone().catch((e) => toast.error(apiErrorMessage(e, "Couldn't open the Promptly app.")))} className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text)]">
                 <Smartphone className="h-3.5 w-3.5" />Open on this phone
               </button>
             )}
@@ -357,7 +357,7 @@ export function OfflinePanel({ view, moves, onClose, onSquares, onShowArea }: {
             </ul>
           )}
           {focused && (
-            <button type="button" onClick={() => setFocus(null)} className="mx-4 mt-1 text-xs font-medium text-[var(--accent-text)]">
+            <button type="button" onClick={() => setFocus(null)} className="mx-4 mt-1 text-xs font-medium text-[var(--text)]">
               Back to this view&apos;s squares
             </button>
           )}
@@ -368,7 +368,7 @@ export function OfflinePanel({ view, moves, onClose, onSquares, onShowArea }: {
         <p className="px-4 pt-4 text-xs text-[var(--text-muted)]">
           {android
             ? "Saving here opens the Promptly app to download it (offline areas need the latest Promptly app). Areas update themselves on Wi-Fi after the monthly map update."
-            : "Areas download to your Android phones on Wi-Fi once they have the latest Promptly app, and update themselves after the monthly map update. Get the app from Apps → Install apps."}
+            : "Areas download to your Android phones on Wi-Fi once they have the latest Promptly app, and update themselves after the monthly map update. Get the app from Apps, Install apps."}
           {" "}{data.attribution}
         </p>
       )}
@@ -473,7 +473,7 @@ function AreaRow({ area, focused, onShow, onChanged, onDeleted }: {
               aria-label={`New name for ${area.name}`}
               className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             />
-            <button type="submit" disabled={busy} className="rounded-lg bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50">Save</button>
+            <button type="submit" disabled={busy} className="ui-btn" data-variant="primary">Save</button>
             <button type="button" onClick={() => {
               setDraft(area.name);
               setRenaming(false);
@@ -483,7 +483,7 @@ function AreaRow({ area, focused, onShow, onChanged, onDeleted }: {
           <button type="button" onClick={onShow} className="min-w-0 flex-1 text-left" aria-label={`Show ${area.name} on the map`}>
             <span className="block truncate text-sm font-medium text-[var(--text)]">{area.name}</span>
             <span className="block text-xs text-[var(--text-muted)]">
-              {kind} · {area.bytes !== null ? formatSize(area.bytes) : `${area.squares} ${area.squares === 1 ? "square" : "squares"}`}
+              {kind}, {area.bytes !== null ? formatSize(area.bytes) : `${area.squares} ${area.squares === 1 ? "square" : "squares"}`}
             </span>
           </button>
         )}

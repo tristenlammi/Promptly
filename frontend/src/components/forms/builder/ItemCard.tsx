@@ -9,7 +9,7 @@ import {
   ImagePlus,
   KeyRound,
   Loader2,
-  MoreVertical,
+  MoreHorizontal,
   Plus,
   Sparkles,
   Square,
@@ -266,11 +266,11 @@ export const ItemCard = forwardRef<HTMLDivElement, ItemCardProps>(function ItemC
                   aria-expanded={keyOpen}
                   className={cn(
                     "mr-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-md px-2 text-sm font-medium hover:bg-[var(--hover)]",
-                    item.quiz?.suggested ? "text-amber-700 dark:text-amber-400" : "text-[var(--accent-text)]"
+                    item.quiz?.suggested ? "text-amber-700 dark:text-amber-400" : "text-[var(--text)]"
                   )}
                 >
                   <KeyRound className="h-4 w-4" aria-hidden="true" /> Answer key
-                  <span className="font-normal text-[var(--text-muted)]">· {keyWords(item)}</span>
+                  <span className="font-normal text-[var(--text-muted)]">{keyWords(item)}</span>
                 </button>
               ) : undefined
             }
@@ -365,7 +365,7 @@ function Summary({ item, label, assetUrls }: { item: FormItem; label: string; as
       <span className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
         {label}
-        {item.required && <span className="text-red-600 dark:text-red-400">· Required</span>}
+        {item.required && <span className="text-red-600 dark:text-red-400">Required</span>}
       </span>
       <span className={cn("text-[15px] font-medium [overflow-wrap:anywhere]", !item.title && "italic text-[var(--text-muted)]")}>
         {item.title || (item.kind === "section" ? "Untitled section" : item.kind === "image" ? "Picture" : item.kind === "text" ? "Untitled text" : "Untitled question")}
@@ -389,7 +389,7 @@ function Summary({ item, label, assetUrls }: { item: FormItem; label: string; as
                 <CircleDot className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
               )}
               <span className="truncate">{o.label || "Untitled option"}</span>
-              {o.limit ? <span className="shrink-0 text-xs text-[var(--text-muted)]">· {o.limit} {o.limit === 1 ? "place" : "places"}</span> : null}
+              {o.limit ? <span className="shrink-0 text-xs text-[var(--text-muted)]">{o.limit} {o.limit === 1 ? "place" : "places"}</span> : null}
             </span>
           ))}
           {opts.length > 6 && <span className="text-xs text-[var(--text-muted)]">and {opts.length - 6} more</span>}
@@ -406,11 +406,11 @@ function KeyLine({ item }: { item: FormItem }) {
     <span
       className={cn(
         "mt-1 inline-flex items-center gap-1 text-xs",
-        item.quiz?.suggested ? "font-medium text-amber-700 dark:text-amber-400" : set ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]"
+        item.quiz?.suggested ? "font-medium text-amber-700 dark:text-amber-400" : set ? "text-[var(--text)]" : "text-[var(--text-muted)]"
       )}
     >
       {item.quiz?.suggested ? <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> : <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
-      {item.quiz?.suggested ? "AI suggested this answer — check it" : keyWords(item)}
+      {item.quiz?.suggested ? "AI suggested this answer. Check it" : keyWords(item)}
     </span>
   );
 }
@@ -503,7 +503,7 @@ function Footer(
           />
         </>
       )}
-      <Menu label="More" icon={<MoreVertical className="h-4 w-4" />} up>
+      <Menu label="More" icon={<MoreHorizontal className="h-4 w-4" />} up>
         {(close) => (
           <>
             {item.kind !== "text" && item.kind !== "section" && (
@@ -635,7 +635,7 @@ function KindEditor(p: KindEditorProps) {
             <legend className="mb-1 text-xs text-[var(--text-muted)]">Shape</legend>
             <div className="flex overflow-hidden rounded-md border border-[var(--border)]">
               {(["star", "heart", "thumb"] as const).map((icon) => (
-                <label key={icon} className={cn("flex h-10 cursor-pointer items-center px-3 text-sm", c.icon === icon ? "bg-[var(--accent-strong)] text-white" : "hover:bg-[var(--hover)]")}>
+                <label key={icon} className={cn("flex h-10 cursor-pointer items-center px-3 text-sm", c.icon === icon ? "bg-[var(--active)] text-[var(--text)]" : "hover:bg-[var(--hover)]")}>
                   <input type="radio" className="sr-only" name={`${item.id}-icon`} checked={c.icon === icon} onChange={() => setConfig((x: RatingConfig) => ({ ...x, icon }))} />
                   {icon === "star" ? "Stars" : icon === "heart" ? "Hearts" : "Thumbs"}
                 </label>
@@ -661,7 +661,7 @@ function KindEditor(p: KindEditorProps) {
           <legend className="mb-1 text-xs text-[var(--text-muted)]">Answer</legend>
           <div className="flex w-fit overflow-hidden rounded-md border border-[var(--border)]">
             {(["time", "duration"] as const).map((mode) => (
-              <label key={mode} className={cn("flex h-10 cursor-pointer items-center px-3 text-sm", c.mode === mode ? "bg-[var(--accent-strong)] text-white" : "hover:bg-[var(--hover)]")}>
+              <label key={mode} className={cn("flex h-10 cursor-pointer items-center px-3 text-sm", c.mode === mode ? "bg-[var(--active)] text-[var(--text)]" : "hover:bg-[var(--hover)]")}>
                 <input type="radio" className="sr-only" name={`${item.id}-mode`} checked={c.mode === mode} onChange={() => setConfig((x: TimeConfig) => ({ ...x, mode }))} />
                 {mode === "time" ? "Time of day" : "How long (a duration)"}
               </label>
@@ -743,7 +743,7 @@ function LocationEditor({ item, setConfig }: { item: FormItem<"location">; setCo
         <legend className="mb-1 text-xs text-[var(--text-muted)]">Ask for</legend>
         <div className="flex w-fit flex-wrap overflow-hidden rounded-md border border-[var(--border)]">
           {choices.map((o) => (
-            <label key={o.key} className={cn("flex h-10 cursor-pointer items-center px-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-[var(--ring)]", c.ask === o.key ? "bg-[var(--accent-strong)] text-white" : "hover:bg-[var(--hover)]")}>
+            <label key={o.key} className={cn("flex h-10 cursor-pointer items-center px-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-[var(--ring)]", c.ask === o.key ? "bg-[var(--active)] text-[var(--text)]" : "hover:bg-[var(--hover)]")}>
               <input type="radio" className="sr-only" name={`${item.id}-ask`} checked={c.ask === o.key} onChange={() => setConfig((x: LocationConfig) => ({ ...x, ask: o.key }))} />
               {o.label}
             </label>
@@ -926,7 +926,7 @@ function SuggestOptions({
     <>
       <button
         type="button"
-        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md px-2 font-medium text-[var(--accent-text)] hover:bg-[var(--hover)] disabled:opacity-40"
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md px-2 font-medium text-[var(--text)] hover:bg-[var(--hover)] disabled:opacity-40"
         disabled={busy || room <= 0}
         onClick={() => void run()}
       >
@@ -944,7 +944,7 @@ function SuggestOptions({
           <span className="flex gap-1">
             <button
               type="button"
-              className="min-h-[36px] rounded-md bg-[var(--accent-strong)] px-3 text-xs font-medium text-white"
+              className="ui-btn" data-variant="primary" data-size="sm"
               onClick={() => {
                 onAdd(got);
                 setGot(null);
@@ -1124,7 +1124,7 @@ function ChoiceEditor(p: KindEditorProps) {
       <div className="flex flex-wrap items-center gap-x-1 text-sm">
         <button
           type="button"
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md px-2 font-medium text-[var(--accent-text)] hover:bg-[var(--hover)] disabled:opacity-40"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md px-2 font-medium text-[var(--text)] hover:bg-[var(--hover)] disabled:opacity-40"
           disabled={c.options.length >= 100}
           onClick={() => addAfter(c.options.length - 1)}
         >
@@ -1148,7 +1148,7 @@ function ChoiceEditor(p: KindEditorProps) {
             <span className="text-[var(--text-muted)]">or</span>
             <button
               type="button"
-              className="min-h-[40px] rounded-md px-2 font-medium text-[var(--accent-text)] hover:bg-[var(--hover)]"
+              className="min-h-[40px] rounded-md px-2 font-medium text-[var(--text)] hover:bg-[var(--hover)]"
               onClick={() => setConfig((x: MultipleChoiceConfig) => ({ ...x, other: true }))}
             >
               add “Other”

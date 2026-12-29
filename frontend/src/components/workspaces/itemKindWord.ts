@@ -7,5 +7,6 @@
 export function itemKindWord(kind: string | null | undefined): string {
   if (kind === "note") return "page";
   if (kind === "container") return "notebook";
-  return kind || "item";
+  if (kind === "canvas") return "whiteboard";
+  return kind || "page";
 }

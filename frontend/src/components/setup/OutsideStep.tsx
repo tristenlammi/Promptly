@@ -28,7 +28,7 @@ function Block({ icon, title, status, children, testid }: { icon: ReactNode; tit
   return (
     <section className="rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-3" data-testid={testid}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="text-[var(--accent-text)]">{icon}</span>
+        <span className="text-[var(--text)]">{icon}</span>
         <h3 className="text-sm font-medium text-[var(--text)]">{title}</h3>
         <span className="ml-auto">{status}</span>
       </div>
@@ -38,7 +38,7 @@ function Block({ icon, title, status, children, testid }: { icon: ReactNode; tit
 }
 
 function Mono({ children }: { children: ReactNode }) {
-  return <span className="rounded bg-[var(--surface)] px-1 py-0.5 font-mono text-[11px] text-[var(--text)]">{children}</span>;
+  return <span className="rounded bg-[var(--surface)] px-1 py-0.5 font-mono text-xs text-[var(--text)]">{children}</span>;
 }
 
 /**
@@ -133,7 +133,7 @@ export function OutsideStep({ onDone, inApp, doneLabel = "Continue" }: { onDone:
   const port = window.location.port ? `:${window.location.port}` : "";
   const machine = info.lan_address ? <Mono>{info.lan_address}</Mono> : "this computer";
   const page = (to: string, words: string) =>
-    inApp ? <Link to={to} className="font-medium text-[var(--accent-text)] hover:underline">{words}</Link> : <span className="font-medium text-[var(--text)]">{words}</span>;
+    inApp ? <Link to={to} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">{words}</Link> : <span className="font-medium text-[var(--text)]">{words}</span>;
 
   return (
     <div className="space-y-3" data-testid="outside-step">
@@ -163,7 +163,7 @@ export function OutsideStep({ onDone, inApp, doneLabel = "Continue" }: { onDone:
           To use Promptly anywhere, it needs a web address that starts with <Mono>https://</Mono>. The easy way is a
           free Cloudflare Tunnel: it gives you the address and keeps the connection private, with nothing to open on
           your router.{" "}
-          <a href={README} target="_blank" rel="noopener noreferrer" className="font-medium text-[var(--accent-text)] hover:underline">
+          <a href={README} target="_blank" rel="noopener noreferrer" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             How to set one up
           </a>
         </p>

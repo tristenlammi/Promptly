@@ -29,7 +29,8 @@ test("a photo is described and found by its description", async ({ dana: page })
   try {
     await page.goto("/files/photos");
     await ready(page);
-    await page.getByRole("button", { name: "Photos settings" }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
     const dialog = page.getByRole("dialog", { name: "Photos settings" });
     await expect(dialog).toContainText("written by e2e-mock-vision");
     const describe = dialog.getByRole("checkbox", { name: /Describe my photos/ });

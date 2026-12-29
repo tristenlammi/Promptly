@@ -41,12 +41,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import org.promptly.sync.BrandOutlinedButton as OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import org.promptly.sync.BrandTextButton as TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val Terracotta = Color(0xFFC8613F)
+private val Terracotta = Brand
 
 @Composable
 private fun Theme(content: @Composable () -> Unit) {
@@ -520,7 +520,7 @@ private fun StatusScreen(store: Store, account: Store.Account, onChooseFolders: 
                         Text("${store.buckets?.size ?: 0} chosen", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text("Change", color = MaterialTheme.colorScheme.primary)
+                    Text("Change", color = brandText())
                 }
             }
         }

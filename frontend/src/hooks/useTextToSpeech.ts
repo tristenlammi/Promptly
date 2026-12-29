@@ -143,7 +143,7 @@ function playClip(
 }
 
 const BLOCKED_MESSAGE =
-  "Your browser blocked the spoken reply — tap the orb (or anywhere) to let it play.";
+  "Your browser blocked the spoken reply. Tap the orb (or anywhere) to let it play.";
 
 export function useTextToSpeech(): UseTextToSpeechReturn {
   const [supported] = useState<boolean>(detectSupported);

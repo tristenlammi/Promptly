@@ -83,7 +83,7 @@ async def main() -> None:
         account = MailAccount(
             user_id=user.id, email=EMAIL, display_name="Alex Morgan", imap_host="mail.invalid", imap_port=993, imap_security="ssl",
             smtp_host="mail.invalid", smtp_port=465, smtp_security="ssl", username=EMAIL, secret_encrypted=encrypt_secret("not-a-real-password"),
-            status="ok", last_sync_at=datetime.now(timezone.utc), notify=False,
+            status="ok", last_sync_at=datetime.now(timezone.utc), notify_about="none",
         )
         db.add(account)
         await db.flush()

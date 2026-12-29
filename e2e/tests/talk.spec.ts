@@ -152,7 +152,7 @@ test.describe("talk", () => {
       const reply = [...conv.messages].reverse().find((m: any) => m.role === "assistant");
       expect(reply.content).not.toContain("never once let the lamp go out");
       // The chat shows it was cut off, and only what was heard.
-      await expect(page.getByText("Spoken · interrupted")).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText("Spoken, interrupted")).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText(/never once let the lamp go out/)).toHaveCount(0);
       // "Okay, stop" isn't a new question: nothing answered it.
       expect(conv.messages.filter((m: any) => m.role === "user")).toHaveLength(1);

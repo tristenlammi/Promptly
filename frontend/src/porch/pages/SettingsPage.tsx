@@ -128,7 +128,7 @@ export function SettingsPage() {
   if (q.isPending) {
     return (
       <Column>
-        <PageHeader title="Notifications" back />
+        <PageHeader title="Notifications" />
         <RowsSkeleton rows={5} className="px-4 md:px-0" />
       </Column>
     );
@@ -136,7 +136,7 @@ export function SettingsPage() {
   if (q.isError || !s) {
     return (
       <Column>
-        <PageHeader title="Notifications" back />
+        <PageHeader title="Notifications" />
         <LoadError what="Couldn't load your notification settings." onRetry={() => void q.refetch()} />
       </Column>
     );
@@ -146,7 +146,7 @@ export function SettingsPage() {
 
   return (
     <Column>
-      <PageHeader title="Notifications" back />
+      <PageHeader title="Notifications" />
       <div className="flex flex-col gap-6 px-4 pt-2 md:px-0">
         {off ? (
           <div role="status" className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3 sm:flex-row sm:items-center sm:justify-between">

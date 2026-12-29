@@ -6,6 +6,7 @@ import { IconButton } from "@/components/shared/IconButton";
 import { BackContext } from "@/components/shared/PageHeader";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { VoicePill } from "@/rtc/ui/VoicePill";
+import { useInFrame } from "@/components/frame/dockState";
 import { cn } from "@/utils/cn";
 
 /**
@@ -27,13 +28,14 @@ export function TopNav({
   className?: string;
 }) {
   const phone = useIsMobile();
+  const framed = useInFrame();
   // On a phone, over a list: back to the list. Elsewhere to the board.
   const back = useContext(BackContext);
   const toBoard = useHasBoardButton() && !back;
   return (
     <>
-      {/* Calls: on a phone, the "you're in voice" bar above every page. */}
-      {phone && <VoicePill />}
+      {/* Calls: on a phone, the "you're in voice" bar above every page (in the frame it is there already). */}
+      {phone && !framed && <VoicePill />}
       <header className={cn("ui-head pl-safe pr-safe", className)}>
         <div className="ui-head-line" data-back={back || toBoard ? "" : undefined}>
           {toBoard && <BoardButton />}

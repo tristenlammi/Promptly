@@ -1,7 +1,7 @@
 import { RowsSkeleton, TilesSkeleton } from "../components/ui";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { CalendarPlus, Check, Crown, ImageIcon, LogOut, MoreHorizontal, PenSquare, Pencil, Pin as PinIcon, Shield, ShieldOff, Trash2, UserMinus, UserPlus, UserRound } from "lucide-react";
+import { CalendarPlus, Check, Crown, ImageIcon, LogOut, PenSquare, Pencil, Pin as PinIcon, Shield, ShieldOff, Trash2, UserMinus, UserPlus, UserRound } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -40,7 +40,7 @@ export function GroupPage({ groupId }: { groupId: string }) {
   if (q.isPending) {
     return (
       <Column>
-        <PageHeader title="Group" back />
+        <PageHeader title="Group" />
         <PostSkeleton />
       </Column>
     );
@@ -48,7 +48,7 @@ export function GroupPage({ groupId }: { groupId: string }) {
   if (q.isError || !g) {
     return (
       <Column>
-        <PageHeader title="Group" back />
+        <PageHeader title="Group" />
         {isAxiosError(q.error) && q.error.response?.status === 404 ? (
           <Unavailable title="This group isn't available" text="It may have been deleted, or it's a private group you're not in." />
         ) : (
@@ -67,7 +67,7 @@ function Band({ g }: { g: PorchGroup }) {
   return g.cover_url ? (
     <img src={g.cover_url} alt="" className="h-36 w-full object-cover md:h-44 md:rounded-2xl" />
   ) : (
-    <div className="flex h-28 w-full items-center justify-center bg-[color-mix(in_srgb,var(--item-accent)_14%,var(--surface))] text-5xl md:rounded-2xl" aria-hidden>
+    <div className="flex h-28 w-full items-center justify-center bg-[var(--well)] text-5xl md:rounded-2xl" aria-hidden>
       {g.emoji || g.name.slice(0, 1).toUpperCase()}
     </div>
   );
@@ -94,7 +94,7 @@ function Heading({ g, faces }: { g: PorchGroup; faces?: Member[] }) {
             ))}
           </span>
         )}
-        <span>{g.kind === "everyone" ? `Everyone on this Promptly is here · ${peopleCount(g.member_count)}` : peopleCount(g.member_count)}</span>
+        <span>{g.kind === "everyone" ? `Everyone on this Promptly is here, ${peopleCount(g.member_count)}` : peopleCount(g.member_count)}</span>
       </div>
     </div>
   );
@@ -113,7 +113,7 @@ function OutlineView({ g }: { g: PorchGroup }) {
   };
   return (
     <Column>
-      <PageHeader title={g.name} back />
+      <PageHeader title={g.name} />
       <Band g={g} />
       <Heading g={g} />
       <div className="flex flex-col gap-4 px-4 pt-4 md:px-0">
@@ -175,7 +175,6 @@ function MemberView({ g }: { g: PorchGroup }) {
       setParams(next, { replace: true });
     }
   };
-  const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [planning, setPlanning] = useState(false);
@@ -186,7 +185,7 @@ function MemberView({ g }: { g: PorchGroup }) {
   if (g.is_admin) actions.push({ label: "Edit group", icon: Pencil, onClick: () => setEditing(true) });
   if (g.kind === "custom" && !g.is_owner) actions.push({ label: "Leave group", icon: LogOut, danger: true, onClick: () => void leave(g, b.me.id) });
   if (g.is_owner) {
-    actions.push({ label: "Leave group", icon: LogOut, hint: "Make someone else the owner before you leave", onClick: () => toast.info("Make someone else the owner before you leave: People → their name → Make owner.") });
+    actions.push({ label: "Leave group", icon: LogOut, hint: "Make someone else the owner before you leave", onClick: () => toast.info("Make someone else the owner before you leave: People, their name, Make owner.") });
     actions.push({ label: "Delete group", icon: Trash2, danger: true, onClick: () => void remove(g) });
   }
 
@@ -205,7 +204,7 @@ function MemberView({ g }: { g: PorchGroup }) {
         <span className="inline-flex items-center gap-1.5">
           Reports
           {n > 0 && (
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-strong)] px-1.5 text-xs font-semibold text-white">
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent)] px-1.5 text-[11px] font-semibold text-[var(--on-accent)]">
               {n}
               <span className="sr-only"> waiting</span>
             </span>
@@ -217,23 +216,7 @@ function MemberView({ g }: { g: PorchGroup }) {
 
   return (
     <Column>
-      <PageHeader
-        title={g.name}
-        back
-        actions={
-          actions.length > 0 ? (
-            <button
-              type="button"
-              aria-label={`More for ${g.name}`}
-              aria-haspopup="dialog"
-              onClick={() => setMenu(true)}
-              className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-            >
-              <MoreHorizontal className="h-5 w-5" />
-            </button>
-          ) : undefined
-        }
-      />
+      <PageHeader title={g.name} menu={actions} />
       <Band g={g} />
       <Heading g={g} faces={members.data} />
       <div className="flex flex-wrap gap-2 px-4 pt-3 md:px-0">
@@ -244,7 +227,7 @@ function MemberView({ g }: { g: PorchGroup }) {
           onClick={() => setTicks({ [g.id]: !g.in_feed })}
           className={cn(
             "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-            g.in_feed ? "border-[var(--item-accent)] bg-[var(--item-accent-fill)] text-white" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--hover)]",
+            g.in_feed ? "border-transparent bg-[var(--active)] text-[var(--text)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--hover)]",
           )}
         >
           {g.in_feed && <Check className="h-4 w-4" aria-hidden />}
@@ -277,7 +260,6 @@ function MemberView({ g }: { g: PorchGroup }) {
         {tab === "reports" && showReports && <GroupReports g={g} />}
       </div>
 
-      <ActionSheet open={menu} onClose={() => setMenu(false)} title={g.name} actions={actions} />
       <EditGroupSheet group={g} open={editing} onClose={() => setEditing(false)} />
       <InviteSheet group={g} open={inviting} onClose={() => setInviting(false)} exclude={(members.data ?? []).map((m) => m.id)} />
       <PlanGroupEventSheet group={g} open={planning} onClose={() => setPlanning(false)} onPosted={() => setTab("events")} />
@@ -355,17 +337,17 @@ function Pinned({ g }: { g: PorchGroup }) {
                 {pic ? (
                   <img src={pic} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
                 ) : (
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--item-accent)_12%,var(--surface))] text-lg" aria-hidden>
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[var(--well)] text-lg" aria-hidden>
                     {p.event ? "📅" : "📝"}
                   </span>
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1 text-xs font-medium text-[var(--accent-text)]">
+                  <span className="flex items-center gap-1 text-xs font-medium text-[var(--text)]">
                     <PinIcon className="h-3 w-3" aria-hidden /> Pinned
                   </span>
                   <span className="block truncate text-sm font-medium text-[var(--text)]">{words}</span>
                   <span className="block truncate text-xs text-[var(--text-muted)]">
-                    {p.author?.name ?? "Someone"} · {shortAgo(p.created_at)}
+                    {p.author?.name ?? "Someone"}, {shortAgo(p.created_at)}
                   </span>
                 </span>
               </Link>

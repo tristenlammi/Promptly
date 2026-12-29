@@ -97,7 +97,7 @@ export function SheetCard({
   return (
     <section aria-label="Linked sheet" data-testid="sheet-card" className="mt-3 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <FileSpreadsheet className="h-5 w-5 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
+        <FileSpreadsheet className="h-5 w-5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-[var(--text)]">
             {sheet.file_id && sheet.can_open && sheet.problem !== "deleted" ? (
@@ -170,7 +170,7 @@ function statusLine(s: LinkedSheet): string {
   if (s.problem === "deleted" || s.problem === "trashed" || s.problem === "tab_deleted") return parts[0];
   if (s.pending > 0) parts.push(s.pending === 1 ? "1 answer waiting" : `${s.pending} answers waiting`);
   else if (!s.problem) parts.push("up to date");
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 // ------------------------------------------------------------------ link dialog
@@ -313,9 +313,9 @@ function LinkSheetDialog({
                       picked?.id === f.id ? "bg-[var(--hover)] font-medium text-[var(--text)]" : "text-[var(--text)] hover:bg-[var(--hover)]"
                     )}
                   >
-                    <FileSpreadsheet className="h-4 w-4 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
+                    <FileSpreadsheet className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">{displayFileName(f)}</span>
-                    {picked?.id === f.id && <span className="text-xs text-[var(--accent-text)]">Selected</span>}
+                    {picked?.id === f.id && <span className="text-xs text-[var(--text)]">Selected</span>}
                   </button>
                 ))
               )}

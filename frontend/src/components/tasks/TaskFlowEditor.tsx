@@ -122,6 +122,7 @@ import { useAuthStore } from "@/store/authStore";
 import { cn } from "@/utils/cn";
 import { apiErrorMessage } from "@/utils/apiError";
 import { itemKindWord } from "@/components/workspaces/itemKindWord";
+import { confirm } from "@/components/shared/ConfirmDialog";
 
 // Shared by the custom node renderers so "Detailed" mode can show each node's
 // full settings on its face (the same inspector, rendered inline). Provided by
@@ -361,7 +362,7 @@ function VariableField({
           e.preventDefault();
           openPicker();
         }}
-        className="mt-1 inline-flex items-center gap-1 text-[10px] text-[var(--text-muted)] transition hover:text-[var(--accent-text)]"
+        className="mt-1 inline-flex items-center gap-1 text-xs text-[var(--text-muted)] transition hover:text-[var(--text)]"
         title="Insert a variable (or just type {)"
       >
         <Braces className="h-3 w-3" /> Insert variable
@@ -378,8 +379,8 @@ function VariableField({
                 }}
                 className="flex w-full flex-col items-start px-2.5 py-1 text-left transition hover:bg-[var(--hover)]"
               >
-                <code className="text-[11px] text-[var(--accent-text)]">{`{{${v.token}}}`}</code>
-                <span className="text-[10px] text-[var(--text-muted)]">
+                <code className="text-xs text-[var(--text)]">{`{{${v.token}}}`}</code>
+                <span className="text-xs text-[var(--text-muted)]">
                   {v.label}
                 </span>
               </button>
@@ -481,7 +482,7 @@ const BEFORE_OPTIONS: { value: number; label: string }[] = [
 ];
 const ITEM_KINDS = ["note", "canvas", "board", "sheet", "chat"];
 /** What each kind is called (the workspace "note" is a Page in the UI; N1.7). */
-const ITEM_KIND_LABEL: Record<string, string> = { note: "Page", canvas: "Canvas", board: "Board", sheet: "Sheet", chat: "Chat" };
+const ITEM_KIND_LABEL: Record<string, string> = { note: "Page", canvas: "Whiteboard", board: "Board", sheet: "Sheet", chat: "Chat" };
 // AU-only for now (matches the Simple form), plus whatever the task already has.
 const TIMEZONES = [
   "Australia/Sydney",
@@ -512,10 +513,10 @@ function scheduleSummary(d: ScheduleTriggerData): string {
         d.weekdays && d.weekdays.length
           ? d.weekdays.map((i) => DAYS[i]).join("/")
           : DAYS[d.weekday ?? 0];
-      return `Weekly · ${days} ${t}`;
+      return `Weekly, ${days} ${t}`;
     }
     case "monthly":
-      return `Monthly · day ${d.day_of_month ?? 1} ${t}`;
+      return `Monthly, day ${d.day_of_month ?? 1} ${t}`;
     default:
       return d.frequency;
   }
@@ -671,16 +672,16 @@ function AINode({ id, type, data, selected }: NodeProps) {
             {d.prompt || <span className="italic text-[var(--text-muted)]">No prompt yet</span>}
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-1">
-            <span className="truncate rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px]">
+            <span className="truncate rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs">
               {d.model_id || "no model"}
             </span>
             {d.use_web_search && (
-              <span className="inline-flex items-center gap-0.5 rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px]">
+              <span className="inline-flex items-center gap-0.5 rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs">
                 <Globe className="h-2.5 w-2.5" /> web
               </span>
             )}
             {d.connector_ids.length > 0 && (
-              <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px]">
+              <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs">
                 {d.connector_ids.length} tool{d.connector_ids.length > 1 ? "s" : ""}
               </span>
             )}
@@ -707,7 +708,7 @@ function SummariseNode({ id, type, data, selected }: NodeProps) {
         <>
           <div className="text-[var(--text)]">Condenses the upstream text</div>
           <div className="mt-1">
-            <span className="truncate rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px]">
+            <span className="truncate rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs">
               {d.model_id || "no model"}
             </span>
           </div>
@@ -739,7 +740,7 @@ function ExtractNode({ id, type, data, selected }: NodeProps) {
             )}
           </div>
           <div className="mt-1">
-            <span className="truncate rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px]">
+            <span className="truncate rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs">
               {d.model_id || "no model"}
             </span>
           </div>
@@ -771,7 +772,7 @@ function SearchNode({ id, type, data, selected }: NodeProps) {
             )}
           </div>
           <div className="mt-1">
-            <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px]">
+            <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs">
               {d.count || 5} results
             </span>
           </div>
@@ -803,7 +804,7 @@ function FetchNode({ id, type, data, selected }: NodeProps) {
             )}
           </div>
           <div className="mt-1">
-            <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px]">
+            <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs">
               reader text
             </span>
           </div>
@@ -857,7 +858,7 @@ function HttpNode({ id, type, data, selected }: NodeProps) {
       {detail ?? (
         <>
           <div className="flex items-center gap-1.5">
-            <span className="shrink-0 rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px] font-semibold">
+            <span className="shrink-0 rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs font-semibold">
               {d.method || "GET"}
             </span>
             <span className="truncate text-[var(--text)]">
@@ -866,7 +867,7 @@ function HttpNode({ id, type, data, selected }: NodeProps) {
               )}
             </span>
           </div>
-          <div className="mt-1 truncate text-[10px] text-[var(--text-muted)]">
+          <div className="mt-1 truncate text-xs text-[var(--text-muted)]">
             {(d.headers?.length ?? 0) > 0
               ? `${d.headers.length} header${d.headers.length === 1 ? "" : "s"}`
               : "JSON response → {{json.*}}"}
@@ -924,10 +925,10 @@ function DeepResearchNode({ id, type, data, selected }: NodeProps) {
             )}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1">
-            <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px]">
+            <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs">
               {d.max_pages || 5} pages
             </span>
-            <span className="truncate rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px]">
+            <span className="truncate rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs">
               {d.model_id || "no model"}
             </span>
           </div>
@@ -959,10 +960,10 @@ function LoopNode({ id, type, data, selected }: NodeProps) {
             )}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1">
-            <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px]">
+            <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs">
               per {d.split_mode === "json" ? "JSON item" : "line"}
             </span>
-            <span className="truncate rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px]">
+            <span className="truncate rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs">
               {d.model_id || "no model"}
             </span>
           </div>
@@ -990,7 +991,7 @@ function MemoryNode({ id, type, data, selected }: NodeProps) {
       {detail ?? (
         <>
           {/* Sticky-note face: the last remembered value, or a hint. */}
-          <div className="line-clamp-3 whitespace-pre-wrap rounded bg-[#eab308]/10 px-1.5 py-1 text-[11px] text-[var(--text)]">
+          <div className="line-clamp-3 whitespace-pre-wrap rounded bg-[#eab308]/10 px-1.5 py-1 text-xs text-[var(--text)]">
             {latest || (
               <span className="italic text-[var(--text-muted)]">
                 Captures the previous step's output
@@ -998,7 +999,7 @@ function MemoryNode({ id, type, data, selected }: NodeProps) {
             )}
           </div>
           <div className="mt-1">
-            <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px]">
+            <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs">
               {d.remember ? `remembers ${d.max_runs || 5} runs` : "sticky note"}
             </span>
           </div>
@@ -1104,14 +1105,14 @@ function BranchNode({
       {body && <div className="px-3 pb-1">{body}</div>}
       <div className="pb-2">
         {branches.length === 0 ? (
-          <div className="px-3 py-1 text-[11px] italic text-[var(--text-muted)]">
+          <div className="px-3 py-1 text-xs italic text-[var(--text-muted)]">
             No branches yet
           </div>
         ) : (
           branches.map((b) => (
             <div
               key={b.id}
-              className="relative flex items-center justify-end py-1 pr-4 text-[11px] font-medium"
+              className="relative flex items-center justify-end py-1 pr-4 text-xs font-medium"
               style={{ color: b.color }}
             >
               <span className="truncate">{b.label}</span>
@@ -1226,7 +1227,7 @@ function BoardCardNode({ id, type, data, selected }: NodeProps) {
             )}
           </div>
           <div className="mt-0.5">
-            {d.column} · {d.priority} priority
+            {d.column}, {d.priority} priority
           </div>
         </>
       )}
@@ -1319,7 +1320,7 @@ function OutputView({ text, nodeId }: { text: string; nodeId: string }) {
 
   if (parsed === undefined) {
     return (
-      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words text-[11px] text-[var(--text)]">
+      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs text-[var(--text)]">
         {text || "(empty)"}
       </pre>
     );
@@ -1342,9 +1343,9 @@ function OutputView({ text, nodeId }: { text: string; nodeId: string }) {
               type="button"
               onClick={() => setTab(k)}
               className={cn(
-                "px-1.5 py-0.5 text-[10px] capitalize transition",
+                "px-1.5 py-0.5 text-xs capitalize transition",
                 tab === k
-                  ? "bg-[var(--accent-strong)] text-white"
+                  ? "bg-[var(--active)] text-[var(--text)]"
                   : "bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
               )}
             >
@@ -1352,16 +1353,16 @@ function OutputView({ text, nodeId }: { text: string; nodeId: string }) {
             </button>
           ))}
         </div>
-        <span className="text-[10px] text-[var(--text-muted)]">
+        <span className="text-xs text-[var(--text-muted)]">
           click a field to copy its variable
         </span>
       </div>
       {tab === "raw" ? (
-        <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-[11px] text-[var(--text)]">
+        <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs text-[var(--text)]">
           {text}
         </pre>
       ) : (
-        <div className="max-h-48 overflow-auto rounded bg-[var(--bg)] p-1.5 font-mono text-[11px]">
+        <div className="max-h-48 overflow-auto rounded bg-[var(--bg)] p-1.5 font-mono text-xs">
           <JsonTree value={parsed} path="" onCopy={copyToken} copied={copied} />
         </div>
       )}
@@ -1387,7 +1388,7 @@ function JsonTree({
   const [open, setOpen] = useState(depth < 2);
   const isObj = value !== null && typeof value === "object";
   const label = keyName !== undefined && (
-    <span className="text-[var(--accent-text)]">{keyName}: </span>
+    <span className="text-[var(--text)]">{keyName}: </span>
   );
 
   if (!isObj) {
@@ -1406,7 +1407,7 @@ function JsonTree({
         {label}
         <span className="truncate text-[var(--text)]">{display}</span>
         {copied === path && (
-          <span className="ml-auto shrink-0 text-[9px] text-[var(--success)]">
+          <span className="ml-auto shrink-0 text-xs text-[var(--success)]">
             copied
           </span>
         )}
@@ -1480,7 +1481,7 @@ function McpActionConfig({
 
   if (connectors.length === 0) {
     return (
-      <p className="text-[11px] text-[var(--text-muted)]">
+      <p className="text-xs text-[var(--text-muted)]">
         No connectors are available. An admin adds MCP servers under
         Admin ▸ Connectors; this step then calls one of their tools directly.
       </p>
@@ -1489,8 +1490,8 @@ function McpActionConfig({
 
   return (
     <>
-      <p className="text-[11px] text-[var(--text-muted)]">
-        Calls a connector tool directly — no model decides whether to run it
+      <p className="text-xs text-[var(--text-muted)]">
+        Calls a connector tool directly. No model decides whether to run it
         (that's the AI step's job). The result flows downstream as text and,
         if it's JSON, as {"{{json.*}}"}.
       </p>
@@ -1528,7 +1529,7 @@ function McpActionConfig({
           </select>
           {d.tool_name &&
             tools.find((t) => t.name === d.tool_name)?.description && (
-              <span className="mt-1 block text-[10px] leading-snug text-[var(--text-muted)]">
+              <span className="mt-1 block text-xs leading-snug text-[var(--text-muted)]">
                 {tools.find((t) => t.name === d.tool_name)?.description}
               </span>
             )}
@@ -1546,7 +1547,7 @@ function McpActionConfig({
             placeholder={'{"site_id": "{{json.id}}"}'}
           />
         </div>
-        <span className="mt-1 block text-[11px] text-[var(--text-muted)]">
+        <span className="mt-1 block text-xs text-[var(--text-muted)]">
           Must render to a JSON object. Reference upstream data with{" "}
           <code className="rounded bg-[var(--surface-2)] px-1">
             {"{{json.field}}"}
@@ -1631,13 +1632,13 @@ function HttpRequestConfig({
             onClick={() =>
               onPatch({ headers: [...headers, { name: "", value: "" }] })
             }
-            className="inline-flex items-center gap-1 text-xs text-[var(--accent-text)] hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2"
           >
             <Plus className="h-3 w-3" /> Add
           </button>
         </div>
         {headers.length === 0 ? (
-          <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             e.g. <code className="rounded bg-[var(--surface-2)] px-1">
               Authorization
             </code>{" "}
@@ -1691,7 +1692,7 @@ function HttpRequestConfig({
               placeholder={'{"key": "{{upstream_output}}"}'}
             />
           </div>
-          <span className="mt-1 block text-[11px] text-[var(--text-muted)]">
+          <span className="mt-1 block text-xs text-[var(--text-muted)]">
             Valid JSON is sent as <code>application/json</code>; anything else
             as plain text.
           </span>
@@ -1699,7 +1700,7 @@ function HttpRequestConfig({
       )}
 
       <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2">
-        <div className="text-[11px] font-medium text-[var(--text-muted)]">
+        <div className="text-xs font-medium text-[var(--text-muted)]">
           Credentials
         </div>
         {secrets && secrets.length > 0 ? (
@@ -1708,19 +1709,19 @@ function HttpRequestConfig({
               <code
                 key={s.id}
                 title="Reference this in the URL, a header, or the body"
-                className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px] text-[var(--text)]"
+                className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs text-[var(--text)]"
               >
                 {`{{secret.${s.name}}}`}
               </code>
             ))}
           </div>
         ) : (
-          <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             Add API keys under{" "}
             <span className="font-medium text-[var(--text)]">
               Automations ▸ Credentials
             </span>
-            , then reference them as {"{{secret.NAME}}"} — the value is
+            , then reference them as {"{{secret.NAME}}"}. The value is
             resolved at run time and never shown in logs.
           </p>
         )}
@@ -1758,7 +1759,7 @@ function HttpRequestConfig({
           <span className="font-medium text-[var(--text)]">
             Fail on error status
           </span>
-          <span className="mt-0.5 block text-[10px] leading-snug">
+          <span className="mt-0.5 block text-xs leading-snug">
             Treat a 4xx/5xx response as a step failure (pairs with “If this step
             errors” to branch on it). Off = the flow continues with the error
             body as output.
@@ -1784,7 +1785,7 @@ function HttpRequestConfig({
           <span className="font-medium text-[var(--text)]">
             Allow private network
           </span>
-          <span className="mt-0.5 block text-[10px] leading-snug">
+          <span className="mt-0.5 block text-xs leading-snug">
             {canReachPrivate
               ? "Permit reaching an address on your own network (LAN, Tailscale, this server). Promptly's own services and cloud metadata endpoints stay blocked."
               : "Reaching your own network needs an admin to allow it for your account."}
@@ -1877,7 +1878,7 @@ const NODE_CATALOG: {
   {
     type: "ai.prompt",
     label: "AI step",
-    desc: "Run a prompt with a model — the core building block.",
+    desc: "Run a prompt with a model. The core building block.",
     icon: Brain,
     color: "var(--accent)",
     group: "AI",
@@ -1940,7 +1941,7 @@ const NODE_CATALOG: {
   {
     type: "http.request",
     label: "HTTP request",
-    desc: "Call any API — method, headers, body, secrets.",
+    desc: "Call any API, method, headers, body, secrets.",
     icon: Globe,
     color: "#3b82f6",
     group: "Data & web",
@@ -2003,7 +2004,7 @@ const NODE_CATALOG: {
   {
     type: "memory.store",
     label: "Memory",
-    desc: "Remember values across runs — compare with last time.",
+    desc: "Remember values across runs, compare with last time.",
     icon: StickyNote,
     color: "#eab308",
     group: "Control & flow",
@@ -2054,7 +2055,7 @@ function NodePalette({
       <div className="fixed inset-0 z-20" onClick={onClose} />
       <div
         role="menu"
-        className="fixed z-30 flex w-72 flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-xl"
+        className="ui-pop ui-menu motion-pop-in fixed z-30 w-72"
         style={{ left, top }}
       >
         <div className="border-b border-[var(--border)] p-1.5">
@@ -2071,7 +2072,7 @@ function NodePalette({
           />
         </div>
         {connecting && (
-          <p className="border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--text)_4%,transparent)] px-2.5 py-1 text-[10px] text-[var(--text-muted)]">
+          <p className="border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--text)_4%,transparent)] px-2.5 py-1 text-xs text-[var(--text-muted)]">
             The new step will be wired to the one you dragged from.
           </p>
         )}
@@ -2086,7 +2087,7 @@ function NodePalette({
             if (group.length === 0) return null;
             return (
               <div key={g}>
-                <p className="px-2.5 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                <p className="px-2.5 pb-0.5 pt-1.5 text-xs font-semibold text-[var(--text-muted)]">
                   {g}
                 </p>
                 {group.map((e) => (
@@ -2104,7 +2105,7 @@ function NodePalette({
                       <span className="block text-xs font-medium text-[var(--text)]">
                         {e.label}
                       </span>
-                      <span className="block text-[11px] leading-tight text-[var(--text-muted)]">
+                      <span className="block text-xs leading-tight text-[var(--text-muted)]">
                         {e.desc}
                       </span>
                     </span>
@@ -2336,8 +2337,8 @@ export function TaskFlowEditor({
       const name =
         String((n.data as Record<string, unknown>)?.label ?? "").trim() ||
         (t === "ai.prompt" ? `AI step ${ai}` : nodeModalTitle(t));
-      out.push({ token: `node_${n.id}.output`, label: `${name} — its output` });
-      out.push({ token: `node_${n.id}.json.field`, label: `${name} — a JSON field (rename 'field')` });
+      out.push({ token: `node_${n.id}.output`, label: `${name}, its output` });
+      out.push({ token: `node_${n.id}.json.field`, label: `${name}, a JSON field (rename 'field')` });
     }
     const trig = nodes.find((n) => (n.type ?? "").startsWith("trigger."));
     if (trig?.type === "trigger.webhook") {
@@ -2497,9 +2498,7 @@ export function TaskFlowEditor({
     async (versionId: string) => {
       if (restoringId) return;
       if (dirty) {
-        const ok = window.confirm(
-          "Restore this saved version? Any unsaved edits on the canvas will be replaced."
-        );
+        const ok = await confirm({ title: "Go back to this version?", message: "What you changed since and didn't save is replaced.", confirmLabel: "Go back" });
         if (!ok) return;
       }
       setRestoringId(versionId);
@@ -2530,9 +2529,7 @@ export function TaskFlowEditor({
     if (!desc || copilotBusy) return;
     // Replacing a non-trivial graph is destructive — confirm first.
     if (nodes.length > 3) {
-      const ok = window.confirm(
-        "Replace the current flow with an AI-drafted one? Your current steps will be discarded (unless you've saved them)."
-      );
+      const ok = await confirm({ title: "Replace these steps?", message: "The new ones take their place. Steps you haven't saved are gone.", confirmLabel: "Replace" });
       if (!ok) return;
     }
     setCopilotBusy(true);
@@ -3066,7 +3063,7 @@ export function TaskFlowEditor({
       setDirty(false);
       save.reset();
       setDraftInfo({ saved_at: r.saved_at, graph: null });
-      toast.success("Saved as a draft — it won't run until the flow is complete and saved.");
+      toast.success("Saved as a draft. It won't run until the flow is complete and saved.");
     } catch (err) {
       toast.error(apiErrorMessage(err, "Couldn't save the draft."));
     }
@@ -3174,9 +3171,9 @@ export function TaskFlowEditor({
           />
           <span
             className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-medium",
+              "inline-flex items-center gap-1 rounded-full border px-2 py-1 text-xs font-medium",
               graph.mode === "advanced"
-                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                 : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]"
             )}
           >
@@ -3195,13 +3192,13 @@ export function TaskFlowEditor({
                 y: r ? r.top + 60 : 160,
               });
             }}
-            className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text)] hover:bg-[var(--hover)]"
+            className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--text)] hover:bg-[var(--hover)]"
           >
             <Plus className="h-3 w-3" />
             Add step
           </button>
-          <span className="hidden text-[11px] text-[var(--text-muted)] xl:inline">
-            or right-click the canvas · drag off a handle to chain
+          <span className="hidden text-xs text-[var(--text-muted)] xl:inline">
+            or right-click the canvas, drag off a handle to chain
           </span>
           <button
             type="button"
@@ -3210,7 +3207,7 @@ export function TaskFlowEditor({
               setCopilotOpen(true);
             }}
             title="Describe an automation and let AI draft the flow"
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--highlight)] bg-[var(--highlight-soft)] px-2 py-1 text-xs font-medium text-[var(--accent-text)] transition hover:bg-[var(--highlight-soft)]"
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--highlight)] bg-[var(--highlight-soft)] px-2 py-1 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--highlight-soft)]"
           >
             <Sparkles className="h-3.5 w-3.5" />
             Draft with AI
@@ -3220,7 +3217,7 @@ export function TaskFlowEditor({
             onClick={() => void handleExplain()}
             disabled={explainBusy || nodes.length < 2}
             title="Explain what this flow does in plain language"
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] transition hover:bg-[var(--surface-hover)] disabled:opacity-50"
+            className="ui-btn" data-variant="secondary" data-size="sm"
           >
             {explainBusy ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -3233,7 +3230,7 @@ export function TaskFlowEditor({
             type="button"
             onClick={() => void openHistory()}
             title="Browse and restore saved versions of this flow"
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] transition hover:bg-[var(--surface-hover)]"
+            className="ui-btn" data-variant="secondary" data-size="sm"
           >
             <History className="h-3.5 w-3.5" />
             History
@@ -3267,7 +3264,7 @@ export function TaskFlowEditor({
             className={cn(
               "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition",
               detailed
-                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                 : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-hover)]"
             )}
           >
@@ -3282,7 +3279,7 @@ export function TaskFlowEditor({
             type="button"
             onClick={onSave}
             disabled={!dirty || save.isPending}
-            className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white transition hover:bg-[var(--accent-strong-hover)] disabled:opacity-50"
+            className="ui-btn" data-variant="primary" data-size="sm"
           >
             {save.isPending ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -3293,18 +3290,18 @@ export function TaskFlowEditor({
           </button>
 
           {runActive && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--highlight)] bg-[var(--highlight-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-text)]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--highlight)] bg-[var(--highlight-soft)] px-2.5 py-1 text-xs font-medium text-[var(--text)]">
               <Loader2 className="h-3 w-3 animate-spin" /> Running…
             </span>
           )}
           {runDone && activeRun?.status === "success" && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-[color-mix(in_srgb,var(--success)_40%,transparent)] bg-[color-mix(in_srgb,var(--success)_10%,transparent)] px-2.5 py-1 text-[11px] font-medium text-[var(--success)]">
+            <span className="inline-flex items-center gap-1 rounded-full border border-[color-mix(in_srgb,var(--success)_40%,transparent)] bg-[color-mix(in_srgb,var(--success)_10%,transparent)] px-2.5 py-1 text-xs font-medium text-[var(--success)]">
               ✓ Ran successfully
             </span>
           )}
           {runDone && activeRun?.status === "failed" && (
             <span
-              className="inline-flex max-w-xs items-center gap-1 truncate rounded-full border border-[color-mix(in_srgb,var(--danger)_40%,transparent)] bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-2.5 py-1 text-[11px] font-medium text-[var(--danger)]"
+              className="inline-flex max-w-xs items-center gap-1 truncate rounded-full border border-[color-mix(in_srgb,var(--danger)_40%,transparent)] bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-2.5 py-1 text-xs font-medium text-[var(--danger)]"
               title={activeRun.error ?? "Run failed"}
             >
               ✗ {activeRun.error ?? "Run failed"}
@@ -3312,7 +3309,7 @@ export function TaskFlowEditor({
           )}
           {testError && (
             <span
-              className="inline-flex max-w-xs items-center gap-1 truncate rounded-full border border-[color-mix(in_srgb,var(--danger)_40%,transparent)] bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-2.5 py-1 text-[11px] font-medium text-[var(--danger)]"
+              className="inline-flex max-w-xs items-center gap-1 truncate rounded-full border border-[color-mix(in_srgb,var(--danger)_40%,transparent)] bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-2.5 py-1 text-xs font-medium text-[var(--danger)]"
               title={testError}
             >
               ✗ {testError}
@@ -3321,7 +3318,7 @@ export function TaskFlowEditor({
         </div>
 
         {save.isError && (
-          <div className="absolute left-3 top-12 z-10 max-w-md rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2.5 py-1.5 text-[11px] text-[var(--danger)]">
+          <div className="absolute left-3 top-12 z-10 max-w-md rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2.5 py-1.5 text-xs text-[var(--danger)]">
             {saveErrorMessage(save.error)}
             <button
               type="button"
@@ -3333,13 +3330,13 @@ export function TaskFlowEditor({
           </div>
         )}
         {!save.isError && draftInfo && (
-          <div className="absolute left-3 top-12 z-10 flex max-w-md flex-wrap items-center gap-2 rounded-md border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] px-2.5 py-1.5 text-[11px] text-[var(--text)]">
+          <div className="absolute left-3 top-12 z-10 flex max-w-md flex-wrap items-center gap-2 rounded-md border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] px-2.5 py-1.5 text-xs text-[var(--text)]">
             <span>
               {draftInfo.graph
                 ? "There's an unfinished draft of this flow"
                 : "Draft saved"}
-              {draftInfo.saved_at ? ` (${new Date(draftInfo.saved_at).toLocaleString()})` : ""} —
-              it doesn't run until it's complete and saved.
+              {draftInfo.saved_at ? ` (${new Date(draftInfo.saved_at).toLocaleString()})` : ""}.
+              It doesn't run until it's complete and saved.
             </span>
             {draftInfo.graph && (
               <button type="button" onClick={loadDraft} className="font-semibold underline">
@@ -3357,7 +3354,7 @@ export function TaskFlowEditor({
           open={copilotOpen}
           onClose={() => setCopilotOpen(false)}
           title="Draft with AI"
-          description="Describe the automation in plain language — AI builds the flow, then you review and tweak it."
+          description="Describe the automation in plain language, AI builds the flow, then you review and tweak it."
           widthClass="max-w-lg"
         >
           <div className="space-y-2">
@@ -3383,7 +3380,7 @@ export function TaskFlowEditor({
                   key={ex}
                   type="button"
                   onClick={() => setCopilotPrompt(ex)}
-                  className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)]"
+                  className="rounded-full border border-[var(--border)] px-2 py-0.5 text-xs text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)]"
                 >
                   {ex.length > 46 ? ex.slice(0, 46) + "…" : ex}
                 </button>
@@ -3393,14 +3390,14 @@ export function TaskFlowEditor({
               <p className="text-xs text-[var(--danger)]">{copilotError}</p>
             )}
             <div className="flex items-center justify-between">
-              <span className="text-[10px] text-[var(--text-muted)]">
+              <span className="text-xs text-[var(--text-muted)]">
                 ⌘/Ctrl + Enter to draft
               </span>
               <button
                 type="button"
                 disabled={copilotBusy || !copilotPrompt.trim()}
                 onClick={() => void handleDraft()}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                className="ui-btn" data-variant="primary"
               >
                 {copilotBusy ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -3418,7 +3415,7 @@ export function TaskFlowEditor({
           <div className="absolute right-3 top-12 z-10 max-w-sm rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 shadow-lg">
             <div className="mb-1 flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text)]">
-                <HelpCircle className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+                <HelpCircle className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                 What this flow does
               </span>
               <button
@@ -3440,7 +3437,7 @@ export function TaskFlowEditor({
           <div className="absolute right-3 top-12 z-10 flex max-h-[70vh] w-80 flex-col rounded-lg border border-[var(--border)] bg-[var(--bg)] shadow-lg">
             <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text)]">
-                <History className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+                <History className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                 Version history
               </span>
               <button
@@ -3473,16 +3470,16 @@ export function TaskFlowEditor({
                         <p className="truncate text-xs text-[var(--text)]">
                           {i === 0 ? "Latest save" : v.summary || "Saved flow"}
                         </p>
-                        <p className="text-[11px] text-[var(--text-muted)]">
+                        <p className="text-xs text-[var(--text-muted)]">
                           {new Date(v.created_at).toLocaleString()}
-                          {i !== 0 && v.summary ? ` · ${v.summary}` : ""}
+                          {i !== 0 && v.summary ? `, ${v.summary}` : ""}
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => void handleRestore(v.id)}
                         disabled={restoringId !== null}
-                        className="shrink-0 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[11px] text-[var(--text)] transition hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                        className="ui-btn shrink-0" data-variant="secondary" data-size="sm"
                       >
                         {restoringId === v.id ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -3589,7 +3586,7 @@ export function TaskFlowEditor({
             <div className="fixed inset-0 z-20" onClick={() => setNodeMenu(null)} />
             <div
               role="menu"
-              className="fixed z-30 min-w-[10rem] overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)] py-1 shadow-lg"
+              className="ui-pop ui-menu motion-pop-in fixed z-30 min-w-[10rem]"
               style={{ left: nodeMenu.x, top: nodeMenu.y }}
             >
               {!nodeMenu.type.startsWith("trigger.") && (
@@ -3620,7 +3617,7 @@ export function TaskFlowEditor({
                 </button>
               )}
               {nodeMenu.type.startsWith("trigger.") && (
-                <p className="px-3 py-1.5 text-[11px] text-[var(--text-muted)]">
+                <p className="px-3 py-1.5 text-xs text-[var(--text-muted)]">
                   The trigger is part of every flow.
                 </p>
               )}
@@ -3687,7 +3684,7 @@ export function TaskFlowEditor({
                 const ok = await confirmDialog({
                   title: "Regenerate the webhook URL?",
                   message:
-                    "The current URL stops working straight away — anything posting to it needs the new one.",
+                    "The current URL stops working straight away. Anything posting to it needs the new one.",
                   confirmLabel: "Regenerate",
                   danger: true,
                 });
@@ -3725,7 +3722,7 @@ export function TaskFlowEditor({
                 setSelectedId(null);
               }}
               disabled={save.isPending}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 py-1.5 text-sm font-medium text-white transition hover:bg-[var(--accent-strong-hover)] disabled:opacity-50"
+              className="ui-btn" data-variant="primary"
             >
               {save.isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -3826,7 +3823,7 @@ function NodeInspector({
               type="button"
               onClick={onRunToHere}
               disabled={running}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white transition hover:bg-[var(--accent-strong-hover)] disabled:opacity-50"
+              className="ui-btn" data-variant="primary" data-size="sm"
             >
               {running ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -3837,7 +3834,7 @@ function NodeInspector({
             </button>
             {onExecuteActions && (
               <label
-                className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]"
+                className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]"
                 title="Test runs skip steps that change things elsewhere (HTTP POST/PUT/DELETE, MCP tools). Tick to run them for real."
               >
                 <input
@@ -3857,7 +3854,7 @@ function NodeInspector({
                 className={cn(
                   "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition disabled:opacity-40",
                   pinned
-                    ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                    ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                     : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]"
                 )}
               >
@@ -3870,16 +3867,16 @@ function NodeInspector({
             <div className="mt-2 space-y-1.5">
               {nodeData.input ? (
                 <details className="rounded bg-[var(--surface)] px-2 py-1">
-                  <summary className="cursor-pointer text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  <summary className="cursor-pointer text-xs font-semibold text-[var(--text-muted)]">
                     Input
                   </summary>
-                  <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words text-[11px] text-[var(--text)]">
+                  <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words text-xs text-[var(--text)]">
                     {nodeData.input}
                   </pre>
                 </details>
               ) : null}
               <div className="rounded bg-[var(--surface)] px-2 py-1">
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                <div className="text-xs font-semibold text-[var(--text-muted)]">
                   Output {pinned && "(pinned)"}
                 </div>
                 <OutputView
@@ -3907,7 +3904,7 @@ function NodeInspector({
               />
             </div>
           </label>
-          <p className="text-[11px] text-[var(--text-muted)]">
+          <p className="text-xs text-[var(--text-muted)]">
             Type{" "}
             <code className="rounded bg-[var(--surface-2)] px-1">{"{{"}</code> to
             insert a variable (like the previous step's output).
@@ -3922,13 +3919,13 @@ function NodeInspector({
               }}
               className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             >
-              <option value="">No model — set one</option>
+              <option value="">No model. Set one</option>
               {(models ?? []).map((m) => (
                 <option
                   key={`${m.provider_id}::${m.model_id}`}
                   value={`${m.provider_id}::${m.model_id}`}
                 >
-                  {m.display_name} · {m.provider_name}
+                  {m.display_name}, {m.provider_name}
                 </option>
               ))}
             </select>
@@ -3950,7 +3947,7 @@ function NodeInspector({
                 <span className="text-xs font-medium text-[var(--text-muted)]">
                   Connectors
                 </span>
-                <span className="text-[10px] text-[var(--text-muted)]">
+                <span className="text-xs text-[var(--text-muted)]">
                   {ai.connector_ids.length} selected
                 </span>
               </div>
@@ -3975,14 +3972,14 @@ function NodeInspector({
                         className="h-3.5 w-3.5 accent-[var(--accent)]"
                       />
                       <span className="truncate text-[var(--text)]">{c.name}</span>
-                      <span className="ml-auto shrink-0 text-[10px] text-[var(--text-muted)]">
+                      <span className="ml-auto shrink-0 text-xs text-[var(--text-muted)]">
                         {c.tool_count} tools
                       </span>
                     </label>
                   );
                 })}
               </div>
-              <p className="mt-1 text-[10px] text-[var(--text-muted)]">
+              <p className="mt-1 text-xs text-[var(--text-muted)]">
                 Read-only tools this step can call.
               </p>
             </div>
@@ -4000,9 +3997,9 @@ function NodeInspector({
               : "";
           return (
             <>
-              <p className="text-[11px] text-[var(--text-muted)]">
+              <p className="text-xs text-[var(--text-muted)]">
                 {isSummarise
-                  ? "Condenses the previous step's output into a summary — no prompt-writing needed."
+                  ? "Condenses the previous step's output into a summary. No prompt-writing needed."
                   : "Pulls structured JSON out of the previous step's output. Describe the fields you want below."}
               </p>
               {isSummarise ? (
@@ -4040,13 +4037,13 @@ function NodeInspector({
                   }}
                   className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                 >
-                  <option value="">No model — set one</option>
+                  <option value="">No model. Set one</option>
                   {(models ?? []).map((m) => (
                     <option
                       key={`${m.provider_id}::${m.model_id}`}
                       value={`${m.provider_id}::${m.model_id}`}
                     >
-                      {m.display_name} · {m.provider_name}
+                      {m.display_name}, {m.provider_name}
                     </option>
                   ))}
                 </select>
@@ -4070,7 +4067,7 @@ function NodeInspector({
               />
             </div>
           </label>
-          <p className="text-[11px] text-[var(--text-muted)]">
+          <p className="text-xs text-[var(--text-muted)]">
             Runs against your configured search provider (SearXNG). Insert{" "}
             <code className="rounded bg-[var(--surface-2)] px-1">
               {"{{upstream_output}}"}
@@ -4117,7 +4114,7 @@ function NodeInspector({
               />
             </div>
           </label>
-          <p className="text-[11px] text-[var(--text-muted)]">
+          <p className="text-xs text-[var(--text-muted)]">
             Fetches the page (SSRF-guarded) and extracts its readable article
             text. Blank + a Web search step above = "fetch the top result".
             Supports{" "}
@@ -4175,7 +4172,7 @@ function NodeInspector({
               />
             </div>
           </label>
-          <p className="text-[11px] text-[var(--text-muted)]">
+          <p className="text-xs text-[var(--text-muted)]">
             Searches the web (SearXNG), reads the top pages, and writes one cited
             report answering the question. Supports{" "}
             <code className="rounded bg-[var(--surface-2)] px-1">
@@ -4218,13 +4215,13 @@ function NodeInspector({
               }}
               className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             >
-              <option value="">No model — set one</option>
+              <option value="">No model. Set one</option>
               {(models ?? []).map((m) => (
                 <option
                   key={`${m.provider_id}::${m.model_id}`}
                   value={`${m.provider_id}::${m.model_id}`}
                 >
-                  {m.display_name} · {m.provider_name}
+                  {m.display_name}, {m.provider_name}
                 </option>
               ))}
             </select>
@@ -4237,12 +4234,12 @@ function NodeInspector({
           const m = node.data as unknown as MemoryData;
           return (
             <>
-              <p className="text-[11px] text-[var(--text-muted)]">
+              <p className="text-xs text-[var(--text-muted)]">
                 Remembers the previous step's output <em>across runs</em>, so a
                 later run can compare to last time ("what changed") or feed the
                 history back in. Wire it into a later step to inject it as
                 context. To pass data <em>within</em> one run, just wire nodes
-                together — you don't need Memory for that.
+                together. You don't need Memory for that.
               </p>
               <label className="text-xs font-medium text-[var(--text-muted)]">
                 Name
@@ -4256,7 +4253,7 @@ function NodeInspector({
               <label className="flex items-center justify-between text-xs text-[var(--text)]">
                 <span>
                   Remember across runs
-                  <span className="block text-[10px] font-normal text-[var(--text-muted)]">
+                  <span className="block text-xs font-normal text-[var(--text-muted)]">
                     Persist so a run can compare to previous runs
                   </span>
                 </span>
@@ -4290,13 +4287,13 @@ function NodeInspector({
               {memory.length > 0 && (
                 <div className="rounded-md border border-[var(--border)] p-2">
                   <div className="mb-1 flex items-center justify-between">
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    <span className="text-xs font-semibold first-letter:uppercase text-[var(--text-muted)]">
                       Stored ({memory.length})
                     </span>
                     <button
                       type="button"
                       onClick={onClearMemory}
-                      className="inline-flex items-center gap-1 text-[10px] text-[var(--danger)] transition hover:underline"
+                      className="inline-flex items-center gap-1 text-xs text-[var(--danger)] transition hover:underline"
                     >
                       <Trash2 className="h-3 w-3" /> Clear
                     </button>
@@ -4305,9 +4302,9 @@ function NodeInspector({
                     {[...memory].reverse().map((e, i) => (
                       <div
                         key={i}
-                        className="rounded bg-[var(--surface-2)] px-1.5 py-1 text-[11px]"
+                        className="rounded bg-[var(--surface-2)] px-1.5 py-1 text-xs"
                       >
-                        <div className="text-[9px] text-[var(--text-muted)]">
+                        <div className="text-xs text-[var(--text-muted)]">
                           {e.at}
                         </div>
                         <div className="line-clamp-3 whitespace-pre-wrap text-[var(--text)]">
@@ -4331,7 +4328,7 @@ function NodeInspector({
               : "";
           return (
             <>
-              <p className="text-[11px] text-[var(--text-muted)]">
+              <p className="text-xs text-[var(--text-muted)]">
                 Splits the upstream text into items and runs the step below once
                 per item, then joins the results. Use{" "}
                 <code className="rounded bg-[var(--surface-2)] px-1">
@@ -4377,13 +4374,13 @@ function NodeInspector({
                   }}
                   className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                 >
-                  <option value="">No model — set one</option>
+                  <option value="">No model. Set one</option>
                   {(models ?? []).map((m) => (
                     <option
                       key={`${m.provider_id}::${m.model_id}`}
                       value={`${m.provider_id}::${m.model_id}`}
                     >
-                      {m.display_name} · {m.provider_name}
+                      {m.display_name}, {m.provider_name}
                     </option>
                   ))}
                 </select>
@@ -4437,7 +4434,7 @@ function NodeInspector({
                     <span className="text-xs font-medium text-[var(--text-muted)]">
                       Connectors
                     </span>
-                    <span className="text-[10px] text-[var(--text-muted)]">
+                    <span className="text-xs text-[var(--text-muted)]">
                       {l.connector_ids.length} selected
                     </span>
                   </div>
@@ -4476,7 +4473,7 @@ function NodeInspector({
 
       {node.type === "flow.merge" && (
         <>
-          <p className="text-[11px] text-[var(--text-muted)]">
+          <p className="text-xs text-[var(--text-muted)]">
             Joins several branches back into one. Wire multiple steps into this
             node's input.
           </p>
@@ -4491,8 +4488,8 @@ function NodeInspector({
               <option value="any">Proceed with any branch</option>
             </select>
           </label>
-          <p className="text-[10px] text-[var(--text-muted)]">
-            “Wait for all” only fires when every incoming branch ran — use it for
+          <p className="text-xs text-[var(--text-muted)]">
+            “Wait for all” only fires when every incoming branch ran. Use it for
             parallel branches, not the two sides of a condition (only one of
             those ever runs).
           </p>
@@ -4522,8 +4519,8 @@ function NodeInspector({
           };
           return (
             <>
-              <p className="text-[11px] text-[var(--text-muted)]">
-                Pauses the run before continuing — handy for rate-limiting or
+              <p className="text-xs text-[var(--text-muted)]">
+                Pauses the run before continuing, handy for rate-limiting or
                 letting an external process settle. Capped at 10 minutes (longer
                 waits would tie up a worker).
               </p>
@@ -4562,11 +4559,11 @@ function NodeInspector({
           const op = CONDITION_OPERATORS.find((o) => o.value === c.operator);
           return (
             <>
-              <p className="text-[11px] text-[var(--text-muted)]">
+              <p className="text-xs text-[var(--text-muted)]">
                 Tests a value and sends the run down its{" "}
                 <b className="text-[var(--success)]">true</b> or{" "}
                 <b className="text-[var(--danger)]">false</b> branch. Wire each
-                handle to what should happen next — only the matching branch
+                handle to what should happen next, only the matching branch
                 runs.
               </p>
               <label className="text-xs font-medium text-[var(--text-muted)]">
@@ -4636,10 +4633,10 @@ function NodeInspector({
             onPatch({ categories: next });
           return (
             <>
-              <p className="text-[11px] text-[var(--text-muted)]">
+              <p className="text-xs text-[var(--text-muted)]">
                 The AI reads the upstream text and picks the single best-matching
                 category; that category's branch runs and the others are skipped.
-                Give each a clear description — that's what the classifier reads.
+                Give each a clear description. That's what the classifier reads.
               </p>
               <label className="text-xs font-medium text-[var(--text-muted)]">
                 Classifier model
@@ -4651,13 +4648,13 @@ function NodeInspector({
                   }}
                   className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                 >
-                  <option value="">No model — set one</option>
+                  <option value="">No model. Set one</option>
                   {(models ?? []).map((m) => (
                     <option
                       key={`${m.provider_id}::${m.model_id}`}
                       value={`${m.provider_id}::${m.model_id}`}
                     >
-                      {m.display_name} · {m.provider_name}
+                      {m.display_name}, {m.provider_name}
                     </option>
                   ))}
                 </select>
@@ -4704,7 +4701,7 @@ function NodeInspector({
                         )
                       }
                       placeholder="When should the AI pick this?"
-                      className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[11px] text-[var(--text-muted)] outline-none focus:border-[var(--highlight)]"
+                      className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-1.5 text-xs text-[var(--text-muted)] outline-none focus:border-[var(--highlight)]"
                     />
                   </div>
                 ))}
@@ -4716,13 +4713,13 @@ function NodeInspector({
                       { id: genCategoryId(), name: "", description: "" },
                     ])
                   }
-                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs text-[var(--text)] transition hover:bg-[var(--hover)]"
+                  className="ui-btn" data-variant="secondary" data-size="sm"
                 >
                   <Plus className="h-3.5 w-3.5" /> Add category
                 </button>
               </div>
-              <p className="text-[10px] text-[var(--text-muted)]">
-                Each category is a branch handle on the node — connect it to the
+              <p className="text-xs text-[var(--text-muted)]">
+                Each category is a branch handle on the node. Connect it to the
                 steps for that case. Removing one drops its wire.
               </p>
             </>
@@ -4754,7 +4751,7 @@ function NodeInspector({
                 className={cn(
                   "rounded px-2 py-1 transition",
                   node.type === o.t
-                    ? "bg-[var(--accent-strong)] text-white"
+                    ? "bg-[var(--active)] text-[var(--text)]"
                     : "text-[var(--text-muted)] hover:bg-[var(--hover)]"
                 )}
               >
@@ -4777,46 +4774,46 @@ function NodeInspector({
 
           {node.type === "output.board_card" &&
             (boards.length === 0 ? (
-              <p className="text-[11px] text-[var(--text-muted)]">
-                This workspace has no board yet — create a board in it, then pick
+              <p className="text-xs text-[var(--text-muted)]">
+                This workspace has no board yet. Create a board in it, then pick
                 it here.
               </p>
             ) : (
               <>
-                <p className="text-[11px] text-[var(--text-muted)]">
+                <p className="text-xs text-[var(--text-muted)]">
                   The AI result becomes a card on this board. Beyond a title and
                   description, the AI can fill in a due date, labels, a
-                  checklist, and links — just ask for them in this step's
+                  checklist, and links. Just ask for them in this step's
                   prompt. The Column and Priority below are defaults the AI can
                   override.
                 </p>
                 <details className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5">
-                  <summary className="cursor-pointer text-[11px] font-medium text-[var(--text-muted)]">
+                  <summary className="cursor-pointer text-xs font-medium text-[var(--text-muted)]">
                     How to ask the AI for these
                   </summary>
-                  <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                  <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs leading-relaxed text-[var(--text-muted)]">
                     <li>
-                      <b>Due date</b> — “…due next Friday”, “…set the deadline to
+                      <b>Due date</b>: “…due next Friday”, “…set the deadline to
                       the 15th”. Relative dates are resolved to the run date.
                     </li>
                     <li>
-                      <b>Labels</b> — “tag it Errand and Home”. New labels are
+                      <b>Labels</b>: “tag it Errand and Home”. New labels are
                       created on the board automatically.
                     </li>
                     <li>
-                      <b>Checklist</b> — “add a checklist: buy paint, tape
+                      <b>Checklist</b>: “add a checklist: buy paint, tape
                       edges, apply first coat”.
                     </li>
                     <li>
-                      <b>Links</b> — include real URLs, e.g. “link to
+                      <b>Links</b>: include real URLs, e.g. “link to
                       https://example.com/spec”.
                     </li>
                     <li>
-                      <b>Priority</b> — “make it high priority” overrides the
+                      <b>Priority</b>: “make it high priority” overrides the
                       default below.
                     </li>
                   </ul>
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                  <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
                     Example prompt: “Create a card to repaint the fence, high
                     priority, due next Saturday, tagged Home. Checklist: buy
                     paint, sand the fence, apply two coats.”
@@ -4887,10 +4884,10 @@ function NodeInspector({
                   />
                   <span>
                     Update the existing card with the same title
-                    <span className="mt-0.5 block font-normal text-[10px] leading-snug">
+                    <span className="mt-0.5 block font-normal text-xs leading-snug">
                       If a live (not-done) card on this board already has the
                       same title, refresh its description, priority, column and
-                      details instead of filing a duplicate — good for recurring
+                      details instead of filing a duplicate, good for recurring
                       status cards.
                     </span>
                   </span>
@@ -4900,14 +4897,14 @@ function NodeInspector({
 
           {node.type === "output.chat_message" &&
             (chats.length === 0 ? (
-              <p className="text-[11px] text-[var(--text-muted)]">
-                This workspace has no chat yet — create a chat in it, then pick
+              <p className="text-xs text-[var(--text-muted)]">
+                This workspace has no chat yet. Create a chat in it, then pick
                 it here.
               </p>
             ) : (
               <>
-                <p className="text-[11px] text-[var(--text-muted)]">
-                  Posts the result as a message in a workspace chat — handy for
+                <p className="text-xs text-[var(--text-muted)]">
+                  Posts the result as a message in a workspace chat, handy for
                   alerts and digests.
                 </p>
                 <label className="text-xs font-medium text-[var(--text-muted)]">
@@ -4944,10 +4941,10 @@ function NodeInspector({
               const d = node.data as unknown as NoteOutputData & SheetOutputData;
               return (
                 <>
-                  <p className="text-[11px] text-[var(--text-muted)]">
+                  <p className="text-xs text-[var(--text-muted)]">
                     {isNote
                       ? "Creates a new page from the result (Markdown becomes rich text) each run."
-                      : "Creates a new spreadsheet from the result each run — JSON, a Markdown table, or CSV/TSV rows are parsed into cells."}
+                      : "Creates a new spreadsheet from the result each run. JSON, a Markdown table, or CSV/TSV rows are parsed into cells."}
                   </p>
                   <label className="text-xs font-medium text-[var(--text-muted)]">
                     Title
@@ -4962,7 +4959,7 @@ function NodeInspector({
                   </label>
                   <label className="text-xs font-medium text-[var(--text-muted)]">
                     Folder{" "}
-                    <span className="font-normal text-[10px]">(optional)</span>
+                    <span className="font-normal text-xs">(optional)</span>
                     <select
                       value={d.folder_item_id ?? ""}
                       onChange={(e) =>
@@ -4978,7 +4975,7 @@ function NodeInspector({
                       ))}
                     </select>
                   </label>
-                  <p className="text-[10px] text-[var(--text-muted)]">
+                  <p className="text-xs text-[var(--text-muted)]">
                     Tip: point scheduled runs at a dedicated folder to keep the
                     workspace tidy.
                   </p>
@@ -5075,8 +5072,8 @@ function NodeInspector({
                         </option>
                       ))}
                     </select>
-                    <span className="mt-0.5 block text-[10px] font-normal leading-snug">
-                      Subfolders count — a filter on a folder also catches
+                    <span className="mt-0.5 block text-xs font-normal leading-snug">
+                      Subfolders count. A filter on a folder also catches
                       files dropped anywhere beneath it.
                     </span>
                   </label>
@@ -5104,7 +5101,7 @@ function NodeInspector({
                         </option>
                       ))}
                     </select>
-                    <span className="mt-0.5 block text-[10px] font-normal leading-snug">An all-day event counts from 9:00 in the morning.</span>
+                    <span className="mt-0.5 block text-xs font-normal leading-snug">An all-day event counts from 9:00 in the morning.</span>
                   </label>
                 )}
                 {(ev.event === "email_received" || ev.event === "calendar_event") && (
@@ -5145,7 +5142,7 @@ function NodeInspector({
                     <input
                       type="text"
                       value={ev.column ?? ""}
-                      placeholder="Any column — e.g. Done"
+                      placeholder="Any column, e.g. Done"
                       onChange={(e) =>
                         onPatch({ column: e.target.value || null })
                       }
@@ -5172,7 +5169,7 @@ function NodeInspector({
                     </select>
                   </label>
                 )}
-                <p className="text-[10px] leading-snug text-[var(--text-muted)]">
+                <p className="text-xs leading-snug text-[var(--text-muted)]">
                   {inWorkspace
                     ? "Fires when this happens in the automation's home workspace."
                     : ev.event === "email_received"
@@ -5181,7 +5178,7 @@ function NodeInspector({
                         ? "Fires for events you can see and haven't declined. Other people can put events in your calendar, so AI steps read them but can't use connectors: add a Connector step for that."
                         : "Fires when a file is uploaded to your personal Drive (chat uploads included)."}{" "}
                   The event's details reach the flow as{" "}
-                  <code>{"{{trigger.json.<field>}}"}</code> — e.g.{" "}
+                  <code>{"{{trigger.json.<field>}}"}</code>, for example{" "}
                   <code>{ev.event === "email_received" ? "{{trigger.json.text}}" : ev.event === "calendar_event" ? "{{trigger.json.title}}" : "{{trigger.json.filename}}"}</code>
                   {inWorkspace && (
                     <>
@@ -5203,7 +5200,7 @@ function NodeInspector({
                       Webhook URL
                     </div>
                     <div className="mt-1 flex items-center gap-1.5">
-                      <code className="min-w-0 flex-1 truncate rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-[11px] text-[var(--text)]">
+                      <code className="min-w-0 flex-1 truncate rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-xs text-[var(--text)]">
                         {webhookUrl}
                       </code>
                       <button
@@ -5211,25 +5208,25 @@ function NodeInspector({
                         onClick={() =>
                           void navigator.clipboard.writeText(webhookUrl)
                         }
-                        className="shrink-0 rounded-md border border-[var(--border)] px-2 py-1.5 text-xs text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
+                        className="ui-btn shrink-0" data-variant="secondary" data-size="sm"
                       >
                         Copy
                       </button>
                     </div>
-                    <p className="mt-1.5 text-[10px] leading-snug text-[var(--text-muted)]">
+                    <p className="mt-1.5 text-xs leading-snug text-[var(--text-muted)]">
                       POST anything to this URL to start a run. The request
                       body reaches the flow as{" "}
                       <code>{"{{trigger.payload}}"}</code> (JSON fields as{" "}
                       <code>{"{{trigger.json.<field>}}"}</code>), headers as{" "}
                       <code>{"{{trigger.headers.x_github_event}}"}</code> and the
                       query string as <code>{"{{trigger.query.<name>}}"}</code>.
-                      Anyone with the URL can fire it — treat it like a password.
+                      Anyone with the URL can fire it. Treat it like a password.
                     </p>
                     {onRotateWebhook && (
                       <button
                         type="button"
                         onClick={onRotateWebhook}
-                        className="mt-1.5 text-[11px] font-medium text-[var(--accent-text)] hover:underline"
+                        className="mt-1.5 text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2"
                       >
                         Regenerate URL
                       </button>
@@ -5252,7 +5249,7 @@ function NodeInspector({
                         aria-label="Signature credential"
                         className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-xs"
                       />
-                      <p className="text-[10px] leading-snug text-[var(--text-muted)]">
+                      <p className="text-xs leading-snug text-[var(--text-muted)]">
                         Requests without a valid HMAC-SHA256 of the body in
                         that header are refused.
                       </p>
@@ -5369,9 +5366,9 @@ function NodeInspector({
                             if (!next.length) return;
                             onPatch({ weekdays: next, weekday: next[0] });
                           }}
-                          className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                          className={`rounded-md border px-2 py-1 text-xs font-medium transition ${
                             on
-                              ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                              ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                               : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
                           }`}
                         >
@@ -5417,7 +5414,7 @@ function NodeInspector({
                 </select>
               </label>
 
-              <p className="text-[11px] text-[var(--text-muted)]">
+              <p className="text-xs text-[var(--text-muted)]">
                 Schedule changes take effect on Save.
               </p>
             </>
@@ -5448,7 +5445,7 @@ function NodeInspector({
           {Number(
             ((node.data as Record<string, unknown>).retries as number) ?? 0,
           ) > 0 && (
-            <p className="-mt-0.5 text-[11px] text-[var(--text-muted)]">
+            <p className="-mt-0.5 text-xs text-[var(--text-muted)]">
               Waits 2s, then 4s, 8s… between attempts before giving up.
             </p>
           )}
@@ -5523,7 +5520,7 @@ function WorkspaceReadFields({
     "mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
   if (!workspaceId) {
     return (
-      <p className="text-[11px] text-[var(--warning)]">
+      <p className="text-xs text-[var(--warning)]">
         This step reads a workspace, so it only runs in a workspace&apos;s
         automations.
       </p>
@@ -5596,12 +5593,12 @@ function WorkspaceReadFields({
               value={data.file_id}
               onChange={(v) => onPatch({ file_id: v })}
               variables={DEFAULT_VARS}
-              placeholder="{{trigger.json.file_id}} — from a “file added” trigger"
+              placeholder="{{trigger.json.file_id}}, from a “file added” trigger"
             />
           </div>
         </label>
       )}
-      <p className="text-[11px] text-[var(--text-muted)]">
+      <p className="text-xs text-[var(--text-muted)]">
         Reads only what this automation&apos;s owner can see. The text flows on
         as <code className="rounded bg-[var(--surface-2)] px-1">{"{{upstream_output}}"}</code>.
       </p>

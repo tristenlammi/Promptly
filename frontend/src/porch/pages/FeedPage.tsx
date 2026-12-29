@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, CheckCircle2, Image as ImageIcon, PenSquare, Plus, Search, Users } from "lucide-react";
+import { ArrowUp, CheckCircle2, Image as ImageIcon, PenSquare, Plus, Users } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -11,7 +11,7 @@ import { BOOTSTRAP_KEY, STORIES_ROW_KEY, feedKey, listPosts } from "../cache";
 import { GroupChips } from "../components/GroupChips";
 import { PostCard, PostList } from "../components/PostCard";
 import { StoriesRow } from "../components/stories/StoriesRow";
-import { Column, LoadError, PageHeader, PostSkeleton } from "../components/ui";
+import { Column, LoadError, PostSkeleton } from "../components/ui";
 import { Welcome } from "../components/WelcomeSheet";
 import { usePorch } from "../context";
 import { PullIndicator, usePullToRefresh } from "../pull";
@@ -28,7 +28,6 @@ export function FeedPage() {
   const fresh = usePorchStore((s) => s.fresh);
   const clearFresh = usePorchStore((s) => s.clearFresh);
   const setNewGroup = usePorchStore((s) => s.setNewGroupOpen);
-  const setSearch = usePorchStore((s) => s.setSearchOpen);
 
   const q = useInfiniteQuery({
     queryKey: feedKey(photos),
@@ -206,7 +205,7 @@ export function FeedPage() {
                 <div role="separator" aria-label="You're all caught up" className="flex items-center gap-3 px-4 py-4 text-sm text-[var(--text-muted)] md:px-0">
                   <span className="h-px flex-1 bg-[var(--border)]" />
                   <span className="flex items-center gap-1.5 font-medium">
-                    <CheckCircle2 className="h-4 w-4 text-[var(--accent-text)]" aria-hidden /> You're all caught up
+                    <CheckCircle2 className="h-4 w-4 text-[var(--text-muted)]" aria-hidden /> You're all caught up
                   </span>
                   <span className="h-px flex-1 bg-[var(--border)]" />
                 </div>
@@ -232,46 +231,17 @@ export function FeedPage() {
 
   return (
     <Column>
-      <PageHeader
-        title={isPhone ? "Porch" : "Feed"}
-        actions={
-          <>
-          <button
-            type="button"
-            aria-pressed={photos}
-            title="Photos only"
-            onClick={() => setPhotos(!photos)}
-            className={cn(
-              "inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-              photos ? "bg-[var(--item-accent-fill)] text-white" : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
-            )}
-          >
-            <ImageIcon className="h-[18px] w-[18px]" aria-hidden />
-            <span className={cn(isPhone && "sr-only")}>Photos only</span>
-          </button>
-          <button
-            type="button"
-            title="Search posts"
-            aria-label="Search posts"
-            onClick={() => setSearch(true)}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-          >
-            <Search className="h-[18px] w-[18px]" aria-hidden />
-          </button>
-          </>
-        }
-      />
       {isPhone && <PullIndicator pull={pulled.pull} refreshing={pulled.refreshing} />}
       {/* Phones and tablets: the chips. Wide screens tick groups in the left column instead. */}
-      <div className={cn("sticky top-0 z-10 bg-[var(--bg)] lg:hidden", isPhone && "border-b border-[var(--border)]")}>
+      <div className={cn("sticky top-0 z-10 bg-[var(--bg)] lg:hidden")}>
         <GroupChips groups={b.groups} />
       </div>
       {fresh.length > 0 && (
-        <div className="pointer-events-none sticky top-14 z-20 flex justify-center">
+        <div className="pointer-events-none sticky top-12 z-20 lg:top-0 flex justify-center">
           <button
             type="button"
             onClick={() => void showFresh()}
-            className="porch-drop pointer-events-auto mt-2 inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--item-accent-fill)] px-4 text-sm font-semibold text-white shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2"
+            className="porch-drop pointer-events-auto mt-2 inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--on-accent)] shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2"
           >
             <ArrowUp className="h-4 w-4" aria-hidden />
             {fresh.length === 1 ? "1 new post" : `${fresh.length} new posts`}

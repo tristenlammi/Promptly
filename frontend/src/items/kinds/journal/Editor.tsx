@@ -727,13 +727,13 @@ ${text}
   const isNewEmpty = !stored && !draft.body.trim() && !draft.title.trim();
   const mood = moodInfo(draft.mood);
   const status = failed
-    ? "Not saved yet — kept on this device"
+    ? "Not saved yet, kept on this device"
     : dirty
       ? "Writing…"
       : item.status === "saving"
         ? "Saving…"
         : item.status === "offline"
-          ? "Offline — kept on this device"
+          ? "Offline, kept on this device"
           : stored
             ? "Saved"
             : "";
@@ -775,15 +775,15 @@ ${text}
           type="button"
           onClick={() => setDetails(true)}
           className="min-w-0 flex-1 rounded-lg px-2 py-1 text-left hover:bg-[var(--hover)] md:flex-none"
-          aria-label={`${fmtFullDay(draft.date)}, ${fmtClock(draft.time)} — change date, time and details`}
+          aria-label={`${fmtFullDay(draft.date)}, ${fmtClock(draft.time)}, change date, time and details`}
         >
           <span className="block truncate text-sm font-semibold text-[var(--text)]">
             {isPhone ? fmtShortDay(draft.date) : fmtFullDay(draft.date)}
             <span className="ml-1.5 font-normal tabular-nums text-[var(--text-muted)]">{fmtClock(draft.time)}</span>
           </span>
           {isPhone && (
-            <span className="block truncate text-[11px] tabular-nums text-[var(--text-muted)]" aria-live="polite">
-              {status || (existing ? "Saved" : "New entry")} · {words.toLocaleString()} {words === 1 ? "word" : "words"}
+            <span className="block truncate text-xs tabular-nums text-[var(--text-muted)]" aria-live="polite">
+              {status || (existing ? "Saved" : "New entry")}, {words.toLocaleString()} {words === 1 ? "word" : "words"}
             </span>
           )}
         </button>
@@ -856,10 +856,10 @@ ${text}
                 {notice.kind === "restored"
                   ? "Restored your unsaved text from this device."
                   : notice.kind === "limit"
-                    ? `An entry holds up to ${MAX_BODY.toLocaleString()} characters, so that wasn't added. Nothing was cut — split it across two entries.`
+                    ? `An entry holds up to ${MAX_BODY.toLocaleString()} characters, so that wasn't added. Nothing was cut, split it across two entries.`
                     : notice.separate
                       ? "This entry changed somewhere else while you were writing. Both are kept: yours is saved as a separate “Conflict copy” entry."
-                      : "This entry changed somewhere else while you were writing. Both versions are kept — yours is under “Conflict copy” below."}
+                      : "This entry changed somewhere else while you were writing. Both versions are kept, yours is under “Conflict copy” below."}
               </span>
               <IconBtnClose onClick={() => setNotice(null)} />
             </div>
@@ -867,9 +867,9 @@ ${text}
 
           {(draft.ai_drafted || draft.ai_edited) && (
             <div className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm">
-              <Sparkles className="h-4 w-4 shrink-0 text-[var(--item-accent)]" />
+              <Sparkles className="h-4 w-4 shrink-0" />
               <span className="min-w-0 flex-1 text-[var(--text-muted)]">
-                {draft.ai_drafted ? "Drafted by Ask" : "Edited by Ask"} — edit it into your own words.
+                {draft.ai_drafted ? "Drafted by Ask" : "Edited by Ask"}. Edit it into your own words.
               </span>
               <ItemButton size="sm" variant="ghost" onClick={() => patch({ ai_drafted: false, ai_edited: false }, 200)}>
                 Mark as mine
@@ -878,7 +878,7 @@ ${text}
           )}
 
           {draft.prompt && (
-            <div className="group flex items-start gap-3 rounded-2xl bg-[color-mix(in_srgb,var(--item-accent)_9%,var(--surface))] px-4 py-3">
+            <div className="group flex items-start gap-3 rounded-2xl bg-[var(--well)] px-4 py-3">
               <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[var(--item-accent)]" />
               <p className="min-w-0 flex-1 text-[15px] leading-relaxed text-[var(--text)]">{draft.prompt}</p>
               <button type="button" aria-label="Another prompt" title="Another prompt" onClick={shufflePrompt} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)]">
@@ -916,10 +916,10 @@ ${text}
               ))}
               <button type="button" onClick={() => setDetails(true)} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-dashed border-[var(--border)] px-3 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text)]">
                 <Heart className="h-3.5 w-3.5" />
-                {draft.emotions.length ? "Feelings" : mood ? `${mood.label} — what does it feel like?` : "Add feelings"}
+                {draft.emotions.length ? "Feelings" : mood ? `${mood.label}. What does it feel like?` : "Add feelings"}
               </button>
               {draft.tags.map((t) => (
-                <span key={t} className="inline-flex h-8 items-center rounded-full bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)] px-2.5 text-xs font-medium text-[var(--text)]">
+                <span key={t} className="inline-flex h-8 items-center rounded-full bg-[var(--active)] px-2.5 text-xs font-medium text-[var(--text)]">
                   #{t}
                 </span>
               ))}
@@ -928,7 +928,7 @@ ${text}
               </button>
               {draft.energy && (
                 <span className="inline-flex h-8 items-center rounded-full border border-[var(--border)] px-2.5 text-xs text-[var(--text-muted)]">
-                  Energy · {ENERGY[draft.energy - 1]}
+                  Energy: {ENERGY[draft.energy - 1]}
                 </span>
               )}
               {draft.location && (
@@ -946,10 +946,10 @@ ${text}
 
           {grat.length > 0 && (
             <div className="flex flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3">
-              <p className="px-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Grateful for</p>
+              <p className="px-1 text-xs font-semibold text-[var(--text-muted)]">Grateful for</p>
               {grat.map((g, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <span className="w-5 shrink-0 text-center text-sm font-semibold tabular-nums text-[var(--item-accent)]">{i + 1}</span>
+                  <span className="w-5 shrink-0 text-center text-sm font-semibold tabular-nums text-[var(--text)]">{i + 1}</span>
                   <input
                     value={g}
                     onChange={(e) => {
@@ -992,7 +992,7 @@ ${text}
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => setPickTemplate(true)}
-                className="inline-flex h-9 shrink-0 items-center rounded-full px-2 text-xs font-medium text-[var(--item-accent)]"
+                className="inline-flex h-9 shrink-0 items-center rounded-full px-2 text-xs font-medium text-[var(--text)]"
               >
                 More…
               </button>
@@ -1040,12 +1040,12 @@ ${text}
       </div>
 
       {/* Toolbar — rides above the keyboard on a phone */}
-      <div className="shrink-0 border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_94%,transparent)] pb-safe backdrop-blur">
+      <div className="shrink-0 border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_94%,transparent)] pb-safe">
         {target && (
           <div className="mx-auto flex max-w-[680px] items-center gap-3 px-5 pt-2">
             <ProgressBar value={words / target} className="h-1.5" />
-            <span className="shrink-0 text-[11px] tabular-nums text-[var(--text-muted)]">
-              {words >= target ? "Done — keep going if you like" : `${target - words} to go`}
+            <span className="shrink-0 text-xs tabular-nums text-[var(--text-muted)]">
+              {words >= target ? "Done. Keep going if you like" : `${target - words} to go`}
             </span>
           </div>
         )}
@@ -1075,13 +1075,13 @@ ${text}
             )
           ) : (
             <span className="ml-auto shrink-0 pl-2 pr-1 text-xs tabular-nums text-[var(--text-muted)]" aria-live="polite">
-              {left < 10_000 && <span className={cn("mr-1", left < 1000 && "text-[var(--danger)]")}>{left.toLocaleString()} characters left ·</span>}
+              {left < 10_000 && <span className={cn("mr-1", left < 1000 && "text-[var(--danger)]")}>{left.toLocaleString()} characters left,</span>}
               {words.toLocaleString()} {words === 1 ? "word" : "words"}
             </span>
           )}
         </div>
         {isPhone && left < 10_000 && (
-          <p className={cn("px-4 pb-1 text-[11px] tabular-nums", left < 1000 ? "text-[var(--danger)]" : "text-[var(--text-muted)]")}>{left.toLocaleString()} characters left in this entry</p>
+          <p className={cn("px-4 pb-1 text-xs tabular-nums", left < 1000 ? "text-[var(--danger)]" : "text-[var(--text-muted)]")}>{left.toLocaleString()} characters left in this entry</p>
         )}
       </div>
 
@@ -1093,12 +1093,12 @@ ${text}
               patch({ prompt: promptOfDay(data, todayISO(), Math.floor(Math.random() * 997) + 1) });
               setPickTemplate(false);
             }}
-            className="flex items-center gap-3 rounded-2xl bg-[color-mix(in_srgb,var(--item-accent)_9%,var(--surface))] px-4 py-3 text-left"
+            className="flex items-center gap-3 rounded-2xl bg-[var(--well)] px-4 py-3 text-left"
           >
             <Lightbulb className="h-5 w-5 shrink-0 text-[var(--item-accent)]" />
             <span className="min-w-0 flex-1">
               <span className="block text-[15px] font-semibold text-[var(--text)]">{draft.prompt ? "A different prompt" : "Give me a prompt"}</span>
-              <span className="block text-xs text-[var(--text-muted)]">A question to write about — from the reflective prompt library</span>
+              <span className="block text-xs text-[var(--text-muted)]">A question to write about, from the reflective prompt library</span>
             </span>
           </button>
           <div className="flex flex-col divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
@@ -1120,7 +1120,7 @@ ${text}
               </button>
             ))}
           </div>
-          {draft.body.trim() && <p className="text-xs text-[var(--text-muted)]">A template is added below what you've written — nothing is replaced.</p>}
+          {draft.body.trim() && <p className="text-xs text-[var(--text-muted)]">A template is added below what you've written. Nothing is replaced.</p>}
         </div>
       </Sheet>
 
@@ -1130,7 +1130,7 @@ ${text}
             <MoodPicker value={draft.mood} onChange={(m) => patch({ mood: m }, 300)} />
           </Field>
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-[var(--text-muted)]">Feelings — name them precisely</span>
+            <span className="text-xs font-medium text-[var(--text-muted)]">Feelings, name them precisely</span>
             <EmotionPicker value={draft.emotions} onChange={(v) => patch({ emotions: v }, 300)} mood={draft.mood} />
           </div>
           <div className="flex flex-col gap-1.5">

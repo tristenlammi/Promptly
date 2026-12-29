@@ -116,7 +116,7 @@ export function CodeArtifactPanel() {
         <Header
           title={filename}
           subtitle={`${humanLanguageLabel(language)}${
-            isPreviewableLanguage(language) ? " · live preview" : ""
+            isPreviewableLanguage(language) ? ", live preview" : ""
           }`}
           onClose={closeArtifact}
         />
@@ -257,7 +257,7 @@ function Header({
         <div className="truncate text-sm font-semibold text-[var(--text)]" title={title}>
           {title}
         </div>
-        <div className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
+        <div className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
           {subtitle}
         </div>
       </div>
@@ -334,7 +334,7 @@ function ArtifactEditBar({
   return (
     <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2">
       <div className="flex items-center gap-2">
-        <Wand2 className="h-4 w-4 shrink-0 text-[var(--accent-text)]" aria-hidden />
+        <Wand2 className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
         <input
           type="text"
           value={instruction}
@@ -348,7 +348,7 @@ function ArtifactEditBar({
               void submit();
             }
           }}
-          placeholder="Describe a change — e.g. make the button blue"
+          placeholder="Describe a change, e.g. make the button blue"
           disabled={status === "loading"}
           aria-label="Describe a change for the AI to apply"
           className={cn(
@@ -364,7 +364,7 @@ function ArtifactEditBar({
           title="Ask for a change to this, in place"
           className={cn(
             "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition",
-            "bg-[var(--accent-strong)] text-white hover:bg-[var(--accent-strong-hover)]",
+            "bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90",
             "disabled:cursor-not-allowed disabled:opacity-50"
           )}
         >
@@ -377,7 +377,7 @@ function ArtifactEditBar({
         </button>
       </div>
       {status === "error" && error && (
-        <div className="mt-1 px-1 text-[11px] text-red-500">{error}</div>
+        <div className="mt-1 px-1 text-xs text-red-500">{error}</div>
       )}
     </div>
   );
@@ -439,7 +439,7 @@ function FooterButton({
       className={cn(
         "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition",
         variant === "primary"
-          ? "bg-[var(--accent-strong)] text-white hover:bg-[var(--accent-strong-hover)]"
+          ? "bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90"
           : "border border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:bg-[var(--surface-1)]",
         disabled && "cursor-not-allowed opacity-60"
       )}
@@ -534,7 +534,7 @@ function SaveToDriveButton({
         onClick={() => navigate("/files")}
         icon={<FolderOpen className="h-3.5 w-3.5" />}
         label="Open in Drive"
-        title="Saved — jump to Drive"
+        title="Saved, jump to Drive"
         variant="primary"
       />
     );

@@ -48,9 +48,8 @@ import { DriveDetailsPanel } from "@/components/files/DriveDetailsPanel";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { Sheet } from "@/items/ui";
 import { useFilesShellStore } from "@/store/filesShellStore";
-import { DriveSubNav } from "@/components/files/DriveSubNav";
+import { FilesHead } from "@/components/files/FilesHead";
 import { FilePreviewModal } from "@/components/files/FilePreviewModal";
-import { FilesTopNavSearch } from "@/components/files/FilesTopNavSearch";
 import { MoveItemModal } from "@/components/files/MoveItemModal";
 import { ShareGrantsModal } from "@/components/files/ShareGrantsModal";
 import { SendToSheet } from "@/components/share/SendToSheet";
@@ -87,7 +86,6 @@ import {
   type DriveListController,
   type DropOutcome,
 } from "@/components/files/DriveItemRow";
-import { TopNav } from "@/components/layout/TopNav";
 import { Button } from "@/components/shared/Button";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Modal } from "@/components/shared/Modal";
@@ -537,7 +535,7 @@ export function FilesPage({
       // The folder tree in the rail lists folders too.
       if (res.folders > 0) bumpTree();
       if (moved > 0) {
-        undoToast(`Moved ${moved} item${moved === 1 ? "" : "s"} to trash`, async () => {
+        undoToast(`Moved ${moved} to the Trash`, async () => {
           await filesApi.bulkRestore(ids);
           refreshAll();
         });
@@ -561,7 +559,7 @@ export function FilesPage({
       try {
         const n = selFiles.size + selFolders.size;
         await bulkStar.mutateAsync({ ...bulkIds(), star });
-        toast.success(`${star ? "Starred" : "Unstarred"} ${n} item${n === 1 ? "" : "s"}`);
+        toast.success(`${star ? "Starred" : "Unstarred"} ${n}`);
         clearSelection();
       } catch (e) {
         toast.error(extractError(e));
@@ -599,7 +597,7 @@ export function FilesPage({
         move_to_root: target === null,
       });
       const count = res.files + res.folders;
-      undoToast(`Moved ${count} item${count === 1 ? "" : "s"}`, async () => {
+      undoToast(`Moved ${count}`, async () => {
         for (const [id, parent] of fromFiles) await filesApi.moveFile(id, parent ?? null);
         for (const [id, parent] of fromFolders) await filesApi.moveFolder(id, parent ?? null);
         refreshAll();
@@ -820,45 +818,22 @@ export function FilesPage({
 
   return (
     <>
-      <TopNav
-        title={title}
-        subtitle={subtitle}
-        actions={<FilesTopNavSearch />}
+      <FilesHead<"with_me" | "by_me" | "links">
+        title={crumbs.length ? crumbs[crumbs.length - 1].name : title === "Files" ? (belowLg ? "Files" : "My files") : title}
+        aside={crumbs.length ? undefined : subtitle}
+        hideNew={writable}
+        sections={
+          scope === "shared" && !folderId
+            ? [
+                { value: "with_me", label: "With me" },
+                { value: "by_me", label: "By me" },
+                { value: "links", label: "Links" },
+              ]
+            : undefined
+        }
+        section={sharedView}
+        onSection={(v) => (v === "links" ? navigate("/files/links") : setSearchParams(v === "with_me" ? {} : { view: v }))}
       />
-      <DriveSubNav hideNew={writable} />
-      {scope === "shared" && !folderId && (
-        <div role="tablist" aria-label="Shared" className="flex items-center gap-1.5 border-b border-[var(--border)] px-4 py-2 md:px-6">
-          {(
-            [
-              ["with_me", "With me"],
-              ["by_me", "By me"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={sharedView === key}
-              onClick={() => setSearchParams(key === "with_me" ? {} : { view: key })}
-              className={cn(
-                "rounded-full border px-3 py-1 text-xs font-medium transition",
-                sharedView === key
-                  ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
-                  : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--hover)]"
-              )}
-            >
-              {label}
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => navigate("/files/links")}
-            className="rounded-full border border-[var(--border)] px-3 py-1 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--hover)]"
-          >
-            Links
-          </button>
-        </div>
-      )}
 
       <div className="flex min-h-0 flex-1">
         <div
@@ -870,9 +845,9 @@ export function FilesPage({
           onContextMenu={handleContentContextMenu}
         >
         {externalDragOver && (
-          <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-[color-mix(in_srgb,var(--text)_7%,transparent)] backdrop-blur-[1px]">
-            <div className="flex flex-col items-center gap-2 rounded-card border-2 border-dashed border-[var(--highlight)] bg-[var(--surface)] px-8 py-6 shadow-lg">
-              <Upload className="h-7 w-7 text-[var(--accent-text)]" />
+          <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-[color-mix(in_srgb,var(--text)_7%,transparent)]">
+            <div className="flex flex-col items-center gap-2 rounded-card bg-[var(--over)] px-8 py-6 shadow-[var(--shadow-over,var(--shadow-lg))]">
+              <Upload className="h-7 w-7 text-[var(--text-muted)]" />
               <span className="text-sm font-medium text-[var(--text)]">
                 Drop files to upload
               </span>
@@ -982,7 +957,7 @@ export function FilesPage({
               <button
                 type="button"
                 onClick={() => navigate(`/workspaces/${data.workspace_id}`)}
-                className="font-medium text-[var(--accent-text)] hover:underline"
+                className="font-medium underline decoration-[var(--border-strong)] underline-offset-2"
               >
                 Open workspace
               </button>
@@ -1005,8 +980,8 @@ export function FilesPage({
               <span className="text-[var(--text-muted)]">
                 {humanSize(quota.used_bytes)} of {humanSize(quota.cap_bytes)} used
                 {quotaPct >= 0.95
-                  ? " — uploads may be refused. Free up space in Trash."
-                  : " — consider clearing space soon."}
+                  ? ". New files may not fit. Empty the Trash to make room."
+                  : ". Time to clear something out."}
               </span>
             </div>
           )}
@@ -1228,7 +1203,7 @@ export function FilesPage({
           scope={scope}
           kind="file"
           itemId=""
-          itemName={`${selectionCount} item${selectionCount === 1 ? "" : "s"}`}
+          itemName={selectionCount === 1 ? "this one" : `these ${selectionCount}`}
           currentParentId={folderId}
           onClose={() => setBulkMoveOpen(false)}
           onSubmit={handleBulkMove}
@@ -1329,6 +1304,8 @@ function Breadcrumbs({
   ) => Promise<DropOutcome>;
 }) {
   const rootLabel = scope === "mine" ? "My files" : "Shared";
+  // At the top there is nothing to go back to, and the page's title says where you are.
+  if (!crumbs.length) return <span className="flex-1" />;
   return (
     <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-sm text-[var(--text-muted)]">
       <CrumbButton
@@ -1781,7 +1758,7 @@ function ContentGrid({
           <ChevronRight
             className={cn("h-3 w-3 shrink-0 text-[var(--text-muted)] transition-transform", systemOpen && "rotate-90")}
           />
-          <span className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">System</span>
+          <span className="text-xs font-medium text-[var(--text-muted)]">Promptly's own</span>
           <span className="text-xs tabular-nums text-[var(--text-muted)]">{systemFolders.length}</span>
           {layout === "grid" && <span className="flex-1 border-t border-[var(--border)]" />}
         </button>
@@ -1911,7 +1888,7 @@ function EmptyFolder({ writable, actions }: { writable: boolean; actions: NewIte
                   <div
                     role="menu"
                     aria-label="Create here"
-                    className="promptly-scroll absolute left-1/2 top-11 z-30 max-h-[50vh] w-52 -translate-x-1/2 overflow-y-auto rounded-card border border-[var(--border)] bg-[var(--surface)] py-1 text-left text-sm shadow-lg"
+                    className="ui-pop ui-menu motion-pop-in promptly-scroll absolute left-1/2 top-11 z-30 max-h-[50vh] w-52 overflow-y-auto"
                   >
                     {create.map((a) => (
                       <button
@@ -1922,7 +1899,7 @@ function EmptyFolder({ writable, actions }: { writable: boolean; actions: NewIte
                           setOpen(false);
                           a.onSelect();
                         }}
-                        className="flex min-h-10 w-full items-center gap-2.5 px-3 py-2 text-left transition hover:bg-[var(--hover)]"
+                        className="ui-menu-row"
                       >
                         <span className="text-[var(--text-muted)]">{a.icon}</span>
                         {a.label}
@@ -1968,7 +1945,7 @@ function SortHeader({
         )
       }
       className={cn(
-        "flex items-center gap-1 uppercase tracking-wide transition hover:text-[var(--text)]",
+        "flex items-center gap-1 transition hover:text-[var(--text)]",
         active && "text-[var(--text)]",
         align === "right" && "justify-end text-right",
         className
@@ -2016,7 +1993,7 @@ function SortControl({
         aria-haspopup="menu"
         aria-expanded={open}
         title="Sort"
-        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs text-[var(--text-muted)] transition hover:text-[var(--text)]"
+        className="ui-btn" data-size="sm"
       >
         <ArrowDownUp className="h-3.5 w-3.5" />
         <span className="hidden sm:inline">{SORT_LABELS[sort.key]}</span>
@@ -2024,7 +2001,7 @@ function SortControl({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-9 z-30 w-44 overflow-hidden rounded-card border border-[var(--border)] bg-[var(--surface)] py-1 text-sm shadow-lg"
+          className="ui-pop ui-menu motion-pop-in absolute right-0 top-9 z-30 w-44"
         >
           {(Object.keys(SORT_LABELS) as DriveSortKey[]).map((key) => {
             const active = sort.key === key;
@@ -2042,8 +2019,8 @@ function SortControl({
                   )
                 }
                 className={cn(
-                  "flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left transition hover:bg-[var(--hover)]",
-                  active && "text-[var(--accent-text)]"
+                  "ui-menu-row justify-between",
+                  active && "text-[var(--text)]"
                 )}
               >
                 <span>{SORT_LABELS[key]}</span>
@@ -2073,7 +2050,7 @@ function GridSizeSlider({
 }) {
   return (
     <label
-      className="hidden items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 sm:inline-flex"
+      className="hidden items-center gap-1.5 px-2 sm:inline-flex"
       title="Icon size"
     >
       <LayoutGrid className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
@@ -2213,5 +2190,5 @@ function useSharedFilesPickup() {
 }
 
 function workspaceSkipNote(n: number): string {
-  return `${n} item${n === 1 ? " belongs" : "s belong"} to a workspace and ${n === 1 ? "was" : "were"} left alone — manage ${n === 1 ? "it" : "them"} from the workspace.`;
+  return `${n} ${n === 1 ? "belongs" : "belong"} to a workspace and ${n === 1 ? "was" : "were"} left alone, manage ${n === 1 ? "it" : "them"} from the workspace.`;
 }

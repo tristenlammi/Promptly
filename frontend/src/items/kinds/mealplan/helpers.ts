@@ -1,3 +1,4 @@
+import { confirm } from "@/components/shared/ConfirmDialog";
 import { useEffect, useMemo } from "react";
 
 import { apiClient } from "@/api/client";
@@ -159,12 +160,10 @@ export function allergenSummary(recipe: WithIngredients, allergies: string[]): s
 
 /** Ask before putting a recipe with an allergen on the plan (drag/drop,
  *  tap-to-place, the pickers). True = go ahead. */
-export function confirmAllergens(recipe: WithIngredients & { title: string }, allergies: string[]): boolean {
+export async function confirmAllergens(recipe: WithIngredients & { title: string }, allergies: string[]): Promise<boolean> {
   const s = allergenSummary(recipe, allergies);
   if (!s) return true;
-  return window.confirm(`“${recipe.title}” contains ${s} — on your allergy list.
-
-Plan it anyway?`);
+  return confirm({ title: `Plan “${recipe.title}”?`, message: `It contains ${s}, which is on your allergy list.`, confirmLabel: "Plan it anyway" });
 }
 
 /* --------------------------------------------------------------- timers */

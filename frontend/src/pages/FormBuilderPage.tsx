@@ -10,9 +10,7 @@ import {
   Eye,
   LayoutTemplate,
   Loader2,
-  MoreHorizontal,
   Palette,
-  Send,
   Share2,
   Star,
   Trash2,
@@ -33,13 +31,17 @@ import { QuestionsTab } from "@/components/forms/builder/QuestionsTab";
 import { ResponsesTab } from "@/components/forms/responses/ResponsesTab";
 import { SendDialog } from "@/components/forms/builder/SendDialog";
 import { SettingsTab } from "@/components/forms/builder/SettingsTab";
-import { Menu, MenuItem, Switch, iconBtnCls } from "@/components/forms/builder/ui";
+import { Switch } from "@/components/forms/builder/ui";
 import { useDockAside } from "@/components/frame/dockState";
 import { useFormDoc, type FormDoc, type SaveStatus } from "@/components/forms/builder/useFormDoc";
 import { downloadAuthed, extractError } from "@/components/files/helpers";
 import { ShareGrantsModal } from "@/components/files/ShareGrantsModal";
 import { TopNav } from "@/components/layout/TopNav";
+import { Button } from "@/components/shared/Button";
 import { ErrorState } from "@/components/shared/Callout";
+import { IconButton } from "@/components/shared/IconButton";
+import { MenuButton } from "@/components/shared/Menu";
+import { Segmented } from "@/components/shared/Segmented";
 import { invalidateFileQueries } from "@/hooks/useFiles";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { Sheet } from "@/items/ui/Sheet";
@@ -90,7 +92,7 @@ export function FormBuilderPage() {
         <TopNav title="Not available" />
         <div className="mx-auto w-full max-w-xl px-4 py-10">
           <ErrorState>
-            This form isn&apos;t available. It may have been deleted, moved to the trash, or it&apos;s no longer shared with
+            This form isn&apos;t available. It may have been deleted, moved to the Trash, or it&apos;s no longer shared with
             you.{" "}
             <Link to="/forms" className="font-medium underline">
               Back to Forms
@@ -135,7 +137,7 @@ function Builder({ fileId, initial, info }: { fileId: string; initial: FormView;
   const [sendOpen, setSendOpen] = useState(false);
 
   useEffect(() => {
-    document.title = `${doc.def.title || "Untitled form"} · Forms`;
+    document.title = `${doc.def.title || "Untitled form"}, Forms`;
   }, [doc.def.title]);
   useAskPage({
     app: "forms",
@@ -200,41 +202,18 @@ function Builder({ fileId, initial, info }: { fileId: string; initial: FormView;
           />
         }
       />
-      <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--bg)] px-2 sm:px-4">
-        <div role="tablist" aria-label="Form" className="flex">
-            {tabs.map((t, i) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                id={`form-tab-${t}`}
-                aria-selected={tab === t}
-                aria-controls={tab === t ? `form-panel-${t}` : undefined}
-                onClick={() => setTab(t)}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-                    e.preventDefault();
-                    const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
-                    setTab(next);
-                    document.getElementById(`form-tab-${next}`)?.focus();
-                  }
-                }}
-                tabIndex={tab === t ? 0 : -1}
-                className={cn(
-                  "relative h-11 px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]",
-                  tab === t ? "text-[var(--text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"
-                )}
-              >
-                {t === "questions" ? "Questions" : t === "settings" ? "Settings" : (
-                  <>
-                    Responses
-                    {answerCount > 0 && <span className="tabular-nums text-[var(--text-muted)]">{` (${answerCount.toLocaleString()})`}</span>}
-                  </>
-                )}
-                {tab === t && <span aria-hidden="true" className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[var(--accent-strong)]" />}
-              </button>
-            ))}
-          </div>
+      <div className="flex shrink-0 items-center gap-2 px-3 pb-2 sm:px-4">
+        <Segmented<Tab>
+          tabs
+          label="Form"
+          value={tab}
+          onChange={setTab}
+          options={tabs.map((t) => ({
+            value: t,
+            label: t === "questions" ? "Questions" : t === "settings" ? "Settings" : "Responses",
+            count: t === "responses" ? answerCount || null : null,
+          }))}
+        />
         {!canEdit && (
           <p className="hidden py-2.5 text-xs text-[var(--text-muted)] md:block">
             You can see this form and its answers. Ask its owner if you need to change it, or make a copy.
@@ -244,14 +223,14 @@ function Builder({ fileId, initial, info }: { fileId: string; initial: FormView;
         {view.form.settings.quiz && <QuizBadge def={doc.def} />}
         {canEdit && (
           <div className="flex items-center gap-2 py-1">
-            {closedBy && <span className="hidden text-xs text-amber-700 dark:text-amber-400 sm:inline">{closedBy}</span>}
+            {closedBy && <span className="hidden text-xs text-[var(--warning-ink)] sm:inline">{closedBy}</span>}
             <Switch checked={accepting} onChange={(v) => void setAccepting(v)} label={accepting ? "Taking answers" : "Closed"} className="items-center" />
           </div>
         )}
       </div>
       <SaveBanner status={doc.status} onRetry={() => void doc.saveNow()} />
       {tab === "responses" ? (
-        <div id="form-panel-responses" role="tabpanel" aria-labelledby="form-tab-responses" className="flex min-h-0 flex-1 flex-col">
+        <div id="form-panel-responses" role="tabpanel" aria-label="Responses" className="flex min-h-0 flex-1 flex-col">
           <ResponsesTab
             fileId={fileId}
             canEdit={canEdit}
@@ -263,7 +242,7 @@ function Builder({ fileId, initial, info }: { fileId: string; initial: FormView;
           />
         </div>
       ) : tab === "questions" ? (
-        <div id="form-panel-questions" role="tabpanel" aria-labelledby="form-tab-questions" className="flex min-h-0 flex-1 flex-col">
+        <div id="form-panel-questions" role="tabpanel" aria-label="Questions" className="flex min-h-0 flex-1 flex-col">
           {canEdit ? (
             <QuestionsTab
               doc={doc}
@@ -280,7 +259,7 @@ function Builder({ fileId, initial, info }: { fileId: string; initial: FormView;
                 assetUrls={doc.assetUrls}
                 mode="preview"
                 showRemaining={view.form.settings.show_remaining}
-                notice="Preview — answers aren't saved"
+                notice="This is a preview: answers aren't saved"
                 onSubmit={() => {
                   toast.info("This is a preview, so nothing was sent.");
                 }}
@@ -289,7 +268,7 @@ function Builder({ fileId, initial, info }: { fileId: string; initial: FormView;
           )}
         </div>
       ) : (
-        <div id="form-panel-settings" role="tabpanel" aria-labelledby="form-tab-settings" className="flex min-h-0 flex-1 flex-col">
+        <div id="form-panel-settings" role="tabpanel" aria-label="Settings" className="flex min-h-0 flex-1 flex-col">
           <SettingsTab view={viewForPanels} onView={(v) => setView({ ...v, form: { ...v.form, definition: doc.def } })} doc={doc} fileId={fileId} />
         </div>
       )}
@@ -341,8 +320,8 @@ type Tab = "questions" | "responses" | "settings";
 function QuizBadge({ def }: { def: FormDefinition }) {
   const total = def.items.filter((i) => !i.deleted && keySet(i)).reduce((n, i) => n + itemPoints(i), 0);
   return (
-    <span className="hidden shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2.5 py-1 text-xs font-medium text-[var(--accent-text)] sm:inline-flex" data-testid="quiz-badge">
-      <Award className="h-3.5 w-3.5" aria-hidden="true" /> Quiz · {total} {total === 1 ? "point" : "points"}
+    <span className="hidden shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2.5 py-1 text-xs font-medium text-[var(--text)] sm:inline-flex" data-testid="quiz-badge">
+      <Award className="h-3.5 w-3.5" aria-hidden="true" /> Quiz, {total} {total === 1 ? "point" : "points"}
     </span>
   );
 }
@@ -374,15 +353,15 @@ function SaveBanner({ status, onRetry }: { status: SaveStatus; onRetry: () => vo
         {status.kind === "offline"
           ? "Not saved: you're offline. Your changes are kept on this device and save when you're back."
           : status.kind === "gone"
-            ? "This form was moved to the trash or is no longer shared with you, so changes can't be saved."
+            ? "This form was moved to the Trash or is no longer shared with you, so changes can't be saved."
             : `Not saved: ${status.message} Your changes are kept on this device.`}
       </span>
       {status.kind !== "gone" ? (
-        <button type="button" onClick={onRetry} className="shrink-0 rounded-md px-2 py-1 font-medium text-[var(--accent-text)] hover:bg-[var(--hover)]">
+        <button type="button" onClick={onRetry} className="shrink-0 rounded-md px-2 py-1 font-medium text-[var(--text)] hover:bg-[var(--hover)]">
           Try again
         </button>
       ) : (
-        <Link to="/forms" className="shrink-0 rounded-md px-2 py-1 font-medium text-[var(--accent-text)] hover:bg-[var(--hover)]">
+        <Link to="/forms" className="shrink-0 rounded-md px-2 py-1 font-medium text-[var(--text)] hover:bg-[var(--hover)]">
           Back to Forms
         </Link>
       )}
@@ -437,7 +416,7 @@ function BuilderTitle({ info, file, doc, canEdit }: { info: OfficeEditorInfo | n
         <span
           className={cn(
             "ml-1 inline-flex shrink-0 items-center gap-1 text-xs",
-            words.tone === "bad" ? "text-amber-700 dark:text-amber-400" : "text-[var(--text-muted)]"
+            words.tone === "bad" ? "text-[var(--warning-ink)]" : "text-[var(--text-muted)]"
           )}
           role="status"
           aria-live="polite"
@@ -515,7 +494,7 @@ function BuilderActions({
     try {
       await doc.saveNow();
       await filesApi.trashFile(fileId);
-      toast.info("Form moved to the trash. It stopped taking answers.", {
+      toast.info("Form moved to the Trash. It stopped taking answers.", {
         action: {
           label: "Undo",
           onClick: () =>
@@ -537,88 +516,28 @@ function BuilderActions({
 
   return (
     <div className="flex shrink-0 items-center gap-0.5">
-      {canEdit && !isPhone && (
-        <button type="button" className={iconBtnCls} onClick={doc.undo} disabled={!doc.canUndo} aria-label="Undo" title="Undo (Ctrl+Z)">
-          <Undo2 className="h-4 w-4" />
-        </button>
-      )}
-      <button
-        type="button"
-        className={cn(iconBtnCls, previewOpen && !isPhone && "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]")}
-        aria-pressed={isPhone ? undefined : previewOpen}
-        onClick={onPreview}
-        title="Preview"
-      >
-        <Eye className="h-4 w-4" />
-        <span className="hidden lg:inline">Preview</span>
-      </button>
-      {canEdit && !isPhone && (
-        <button type="button" className={iconBtnCls} onClick={onLook} aria-label="Look" title="Colour, header picture and font">
-          <Palette className="h-4 w-4" />
-        </button>
-      )}
-      {isOwner && !isPhone && (
-        <button type="button" className={iconBtnCls} aria-pressed={starred} title={starred ? "Remove star" : "Star"} aria-label={starred ? "Remove star" : "Star"} onClick={() => void toggleStar()}>
-          <Star className={cn("h-4 w-4", starred && "fill-amber-400 text-amber-400")} />
-        </button>
-      )}
-      {isOwner && !isPhone && (
-        <button type="button" className={iconBtnCls} onClick={onShare} title="Add collaborators" aria-label="Share">
-          <Share2 className="h-4 w-4" />
-        </button>
-      )}
+      {canEdit && !isPhone && <IconButton label="Undo" icon={Undo2} disabled={!doc.canUndo} onClick={doc.undo} shortcut="Ctrl+Z" />}
+      {canEdit && !isPhone && <IconButton label="Look" icon={Palette} onClick={onLook} />}
+      <IconButton label="Preview" icon={Eye} active={previewOpen && !isPhone} onClick={onPreview} />
+      <MenuButton
+        label="More"
+        items={[
+          isPhone && canEdit && { label: "Undo", icon: Undo2, disabled: !doc.canUndo, onSelect: doc.undo },
+          isPhone && canEdit && { label: "Look", icon: Palette, onSelect: onLook },
+          isOwner && { label: "Share", icon: Share2, onSelect: onShare },
+          isOwner && { label: starred ? "Remove star" : "Star", icon: Star, onSelect: () => void toggleStar() },
+          { label: "Make a copy", icon: Copy, onSelect: () => void makeCopy() },
+          canEdit && { label: "Save as template", icon: LayoutTemplate, onSelect: () => void saveAsTemplate() },
+          { label: "Download (.zip)", icon: Download, onSelect: download },
+          isOwner && { type: "divider" },
+          isOwner && { label: "Move to Trash", icon: Trash2, danger: true, onSelect: () => void trash() },
+        ]}
+      />
       {canEdit && (
-        <button
-          type="button"
-          onClick={onSend}
-          className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
-        >
-          <Send className="h-4 w-4" aria-hidden="true" />
+        <Button variant="primary" onClick={onSend} className="ml-1">
           Send
-        </button>
+        </Button>
       )}
-      <Menu label="More" icon={<MoreHorizontal className="h-4 w-4" />}>
-        {(close) => (
-          <>
-            {isPhone && canEdit && (
-              <>
-                <MenuItem onClick={() => { doc.undo(); close(); }} disabled={!doc.canUndo}>
-                  <Undo2 className="h-4 w-4" /> Undo
-                </MenuItem>
-                <MenuItem onClick={() => { onLook(); close(); }}>
-                  <Palette className="h-4 w-4" /> Look
-                </MenuItem>
-              </>
-            )}
-            {isPhone && isOwner && (
-              <>
-                <MenuItem onClick={() => { onShare(); close(); }}>
-                  <Share2 className="h-4 w-4" /> Share
-                </MenuItem>
-                <MenuItem onClick={() => { void toggleStar(); close(); }}>
-                  <Star className="h-4 w-4" /> {starred ? "Remove star" : "Star"}
-                </MenuItem>
-              </>
-            )}
-            <MenuItem onClick={() => { void makeCopy(); close(); }}>
-              <Copy className="h-4 w-4" /> Make a copy
-            </MenuItem>
-            {canEdit && (
-              <MenuItem onClick={() => { void saveAsTemplate(); close(); }}>
-                <LayoutTemplate className="h-4 w-4" /> Save as template
-              </MenuItem>
-            )}
-            <MenuItem onClick={() => { download(); close(); }}>
-              <Download className="h-4 w-4" /> Download (.zip)
-            </MenuItem>
-            {isOwner && (
-              <MenuItem danger onClick={() => { void trash(); close(); }}>
-                <Trash2 className="h-4 w-4" /> Move to trash
-              </MenuItem>
-            )}
-          </>
-        )}
-      </Menu>
     </div>
   );
 }

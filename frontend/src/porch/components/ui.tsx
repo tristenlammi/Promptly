@@ -1,10 +1,12 @@
-import { ArrowLeft, Globe2, Lock } from "lucide-react";
+import { Globe2, Lock } from "lucide-react";
 import { useContext, useState, type ComponentType, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 
 import type { GroupLabel, PorchGroup, PorchUser } from "@/api/porch";
 import { Callout } from "@/components/shared/Callout";
 import { Menu, type MenuItem } from "@/components/shared/Menu";
+import { PageHeader as PageTop } from "@/components/shared/PageHeader";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { defaultColorForUserId } from "@/components/shared/UserAvatar";
 import { ItemButton, Sheet } from "@/items/ui";
@@ -76,7 +78,7 @@ export function GroupTile({
   return (
     <span
       aria-hidden
-      className={cn("inline-flex shrink-0 items-center justify-center bg-[color-mix(in_srgb,var(--item-accent)_16%,var(--surface))] font-semibold text-[var(--text)]", className)}
+      className={cn("inline-flex shrink-0 items-center justify-center bg-[var(--well)] font-semibold text-[var(--text)]", className)}
       style={{ width: size, height: size, borderRadius: radius, fontSize: size * (group.emoji ? 0.5 : 0.4) }}
     >
       {group.emoji || group.name.slice(0, 1).toUpperCase()}
@@ -101,7 +103,7 @@ export function peopleCount(n: number): string {
 
 /** "in Family · The Lads" — only ever your own groups. */
 export function groupsLine(groups: GroupLabel[]): string {
-  return groups.map((g) => `${g.emoji ? `${g.emoji} ` : ""}${g.name}`).join(" · ");
+  return groups.map((g) => `${g.emoji ? `${g.emoji} ` : ""}${g.name}`).join(", ");
 }
 
 const SHORT = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
@@ -131,35 +133,20 @@ export function dayWords(day: string, withYear = true): string {
   return date.toLocaleDateString(undefined, withYear ? { day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: "long" });
 }
 
-/** The top bar of a page: back (phone, or when asked), the title, actions. */
-export function PageHeader({
-  title,
-  back,
-  actions,
-  className,
-}: {
-  title: ReactNode;
-  /** Where back goes; ``true`` = history back. */
-  back?: string | true;
-  actions?: ReactNode;
-  className?: string;
-}) {
+/** The top of a page you came to from another: its name and the way back.
+ *  Drawn above the part that scrolls. The four main pages share PorchApp's. */
+export function PageHeader({ title, back = true, actions, menu }: { title: ReactNode; /** Where back goes; ``true`` = history back. */ back?: string | true; actions?: ReactNode; menu?: MenuAction[] }) {
   const navigate = useNavigate();
-  return (
-    <header className={cn("flex h-14 shrink-0 items-center gap-1 px-2 md:px-0", className)}>
-      {back && (
-        <button
-          type="button"
-          aria-label="Back"
-          onClick={() => (back === true ? (window.history.length > 1 ? navigate(-1) : navigate("/porch/")) : navigate(back))}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-      )}
-      <h1 className={cn("min-w-0 flex-1 truncate text-lg font-bold text-[var(--text)]", !back && "px-2 md:px-0")}>{title}</h1>
-      {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
-    </header>
+  const { top } = useContext(PorchContext);
+  if (!top) return null;
+  return createPortal(
+    <PageTop
+      title={title}
+      onBack={() => (back === true ? (window.history.length > 1 ? navigate(-1) : navigate("/porch/")) : navigate(back))}
+      end={actions}
+      more={menu?.map((a) => ({ label: a.label, icon: a.icon, danger: a.danger, onSelect: a.onClick }))}
+    />,
+    top,
   );
 }
 
@@ -256,12 +243,15 @@ export function ActionSheet({
   title,
   actions,
   anchor,
+  lift,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   actions: MenuAction[];
   anchor?: HTMLElement | null;
+  /** Held with a finger: it comes forward, with the menu beside it. */
+  lift?: boolean;
 }) {
   const { isPhone } = useContext(PorchContext);
   const row = (a: MenuAction) => {
@@ -293,7 +283,7 @@ export function ActionSheet({
     { id: "none", title: "", rows: actions.filter((a) => !a.group) },
     ...MENU_GROUPS.map((g) => ({ id: g.id as string, title: g.title, rows: actions.filter((a) => a.group === g.id) })),
   ].filter((p) => p.rows.length > 0);
-  if (anchor && !isPhone) {
+  if (anchor && (!isPhone || lift)) {
     const items: MenuItem[] = parts.flatMap((p, i) => [
       i > 0 ? ({ type: "divider" } as const) : null,
       p.title && parts.length > 1 ? ({ type: "label", label: p.title } as const) : null,
@@ -315,7 +305,7 @@ export function ActionSheet({
         }),
       ),
     ]);
-    return <Menu open={open} onClose={onClose} anchor={anchor} items={items} label={title} placement="bottom-end" className="max-w-[320px]" />;
+    return <Menu open={open} onClose={onClose} anchor={anchor} items={items} label={title} placement={lift ? "bottom-start" : "bottom-end"} lift={lift} className="max-w-[320px]" />;
   }
   return (
     <Sheet open={open} onClose={onClose} title={title} size="sm">
@@ -323,7 +313,7 @@ export function ActionSheet({
         {parts.map((p, i) => (
           <div key={p.id} role={p.title ? "group" : undefined} aria-label={p.title || undefined} className={cn(i > 0 && "mt-1.5 border-t border-[var(--border)] pt-1.5")}>
             {p.title && parts.length > 1 && (
-              <p aria-hidden className="px-3 pb-0.5 pt-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              <p aria-hidden className="px-3 pb-0.5 pt-1.5 text-xs font-semibold text-[var(--text-muted)]">
                 {p.title}
               </p>
             )}

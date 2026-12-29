@@ -481,7 +481,7 @@ export function StoryComposer() {
   });
 
   const tool =
-    "flex h-11 w-11 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white";
+    "flex h-11 w-11 items-center justify-center rounded-full bg-black/45 text-white hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white";
 
   const startTile =
     "flex min-h-[88px] flex-1 flex-col items-center justify-center gap-2 rounded-2xl bg-white/10 px-3 py-4 text-sm font-semibold text-white hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white";
@@ -599,7 +599,7 @@ export function StoryComposer() {
             </div>
             {sel && (
               <div className="absolute inset-x-0 bottom-2 flex justify-center px-2" data-story-control>
-                <div role="toolbar" aria-label={`Sticker: ${overlayWords(sel)}`} className="flex items-center gap-1 rounded-full bg-black/65 p-1 backdrop-blur">
+                <div role="toolbar" aria-label={`Sticker: ${overlayWords(sel)}`} className="flex items-center gap-1 rounded-full bg-black/65 p-1">
                   {sel.type === "text" && (
                     <>
                       <button type="button" className={cn(tool, "bg-transparent")} aria-label="Change the words" onClick={() => setEditing(sel.key)}>
@@ -669,7 +669,7 @@ export function StoryComposer() {
                 type="button"
                 onClick={share}
                 disabled={!has || busy || waiting}
-                className="inline-flex h-12 shrink-0 items-center gap-2 rounded-full bg-[var(--item-accent-fill)] px-5 text-sm font-bold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+                className="inline-flex h-12 shrink-0 items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-bold text-[var(--on-accent)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
               >
                 {(busy || waiting) && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
                 Share

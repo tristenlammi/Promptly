@@ -44,7 +44,7 @@ DISCOVER = (
     ("mealplan", "Recipes", "What's for dinner"),
     ("contacts", "Contacts", "Birthdays and who to catch up with"),
     ("journal", "Journal", "Today's entry and your streak"),
-    ("trip", "Trip Planner", "Countdown and what's next on your trip"),
+    ("trip", "Trips", "Countdown and what's next on your trip"),
     ("flashcards", "Flashcards", "Cards to review today"),
 )
 

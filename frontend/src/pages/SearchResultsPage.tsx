@@ -14,11 +14,10 @@ import {
 } from "@/api/files";
 import { FilePreviewModal } from "@/components/files/FilePreviewModal";
 import { DriveEmptyState, DriveSimpleList } from "@/components/files/DriveSimpleList";
-import { DriveSubNav } from "@/components/files/DriveSubNav";
-import { FilesTopNavSearch } from "@/components/files/FilesTopNavSearch";
+import { FilesHead } from "@/components/files/FilesHead";
 import { ShareGrantsModal } from "@/components/files/ShareGrantsModal";
-import { TopNav } from "@/components/layout/TopNav";
 import { Button } from "@/components/shared/Button";
+import { Chip } from "@/components/shared/Chip";
 import {
   useSearchFilesPaged,
   useStarFile,
@@ -27,7 +26,6 @@ import {
   invalidateFileQueries,
 } from "@/hooks/useFiles";
 import { downloadAuthed, openFile as openInEditor } from "@/components/files/helpers";
-import { cn } from "@/utils/cn";
 
 // Search covers your own files plus what's shared with you; ``scope``
 // stays "mine" for the cache key and the row actions.
@@ -133,12 +131,7 @@ export function SearchResultsPage() {
 
   return (
     <>
-      <TopNav
-        title="Search"
-        subtitle={q ? `Results for "${q}"` : "Search Files by filename or content."}
-        actions={<FilesTopNavSearch />}
-      />
-      <DriveSubNav />
+      <FilesHead title="Search" aside={q ? `for “${q}”` : undefined} />
 
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
@@ -152,7 +145,7 @@ export function SearchResultsPage() {
 
           {q && (
             <div className="mb-4 space-y-2">
-              <div role="radiogroup" aria-label="Kind" className="flex flex-wrap gap-1.5">
+              <div role="group" aria-label="Kind" className="flex flex-wrap gap-1.5">
                 {TYPE_CHIPS.map((t) => (
                   <Chip
                     key={t.label}
@@ -171,7 +164,7 @@ export function SearchResultsPage() {
               </div>
               <div className="flex flex-wrap gap-2">
               {within && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--highlight)] bg-[var(--highlight-soft)] py-1 pl-2.5 pr-1 text-xs text-[var(--accent-text)]">
+                <span className="ui-chip">
                   <FolderSearch className="h-3 w-3" />
                   In {withinTrail ?? "this folder"}
                   <button
@@ -249,10 +242,10 @@ export function SearchResultsPage() {
 
           {related.length > 0 && (
             <section className="mt-6" aria-label="Related by meaning">
-              <h2 className="mb-2 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">
-                <Sparkles className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-                Related by meaning
-                <span className="normal-case tracking-normal">· from AI search of your files</span>
+              <h2 className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)]">
+                <Sparkles className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                About the same thing
+                
               </h2>
               <DriveSimpleList
                 files={relatedFiles}
@@ -327,33 +320,6 @@ export function SearchResultsPage() {
   );
 }
 
-function Chip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={active}
-      onClick={onClick}
-      className={cn(
-        "rounded-full border px-3 py-1 text-xs transition",
-        active
-          ? "border-[var(--highlight)] bg-[var(--highlight-soft)] font-medium text-[var(--accent-text)]"
-          : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
 function FilterSelect({
   label,
   value,
@@ -366,20 +332,9 @@ function FilterSelect({
   onChange: (v: string) => void;
 }) {
   return (
-    <label
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs",
-        value && value !== "any"
-          ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
-          : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]"
-      )}
-    >
+    <label>
       <span className="sr-only">{label}</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="bg-transparent text-xs outline-none"
-      >
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="ui-field !h-[var(--h-small)] !w-auto text-[length:var(--t-small)]">
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -411,10 +366,9 @@ function Snippet({
       {breadcrumb && (
         <span className="text-[var(--text-muted)]">{breadcrumb}</span>
       )}
-      {safe && breadcrumb && " · "}
       {safe && (
         <span
-          className="italic text-[var(--text-muted)]"
+          className="block text-[var(--text-muted)]"
           dangerouslySetInnerHTML={{ __html: safe }}
         />
       )}

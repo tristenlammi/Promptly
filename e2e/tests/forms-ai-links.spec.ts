@@ -100,7 +100,7 @@ test("an RSVP form from a Calendar event", async ({ alice }) => {
   await expect(alice.getByText(/12 Gum St/).first()).toBeVisible();
   // Back on the event: the form, with its answers.
   await alice.goto(`/calendar?event=${eventId}`);
-  await expect(alice.getByTestId("event-rsvp-form")).toContainText("RSVP form · 0 answers", { timeout: 20_000 });
+  await expect(alice.getByTestId("event-rsvp-form")).toContainText("RSVP form, 0 answers", { timeout: 20_000 });
 });
 
 test("a form sent to a person in Rooms shows Fill in", async ({ alice, bob }) => {

@@ -252,10 +252,10 @@ test("tag someone on a photo; they say yes from Activity; the badge; an outsider
 
   // Bob's Activity badge, then Activity: the invite and the tag request pinned on top.
   await bob.goto("/porch/");
-  const nav = bob.getByRole("navigation", { name: "Porch" });
-  await expect(nav.getByRole("link", { name: /Activity/ })).toContainText(/[0-9]/);
-  await nav.getByRole("link", { name: /Activity/ }).click();
-  await expect(bob.getByRole("heading", { name: "Activity" })).toBeVisible();
+  const nav = bob.getByRole("tablist", { name: "Porch: parts" });
+  await expect(nav.getByRole("tab", { name: /Activity/ })).toContainText(/[0-9]/);
+  await nav.getByRole("tab", { name: /Activity/ }).click();
+  await expect(bob.getByRole("tab", { name: /Activity/, selected: true })).toBeVisible();
   await expect(bob.getByText("Needs your OK")).toBeVisible();
   await expect(bob.locator(`#porch-scroll [data-invite="${ladsId}"]`)).toBeVisible();
   await expect(bob.locator('[data-activity="comment"]').first()).toContainText("commented on your post");
@@ -314,8 +314,8 @@ test("on a phone: the comments sheet, Activity in the bottom bar, and accessibil
 
   await alice.setViewportSize({ width: 390, height: 844 });
   await alice.goto("/porch/");
-  const nav = alice.getByRole("navigation", { name: "Porch" });
-  await expect(nav.getByRole("link", { name: /Activity/ })).toBeVisible();
+  const nav = alice.getByRole("tablist", { name: "Porch: parts" });
+  await expect(nav.getByRole("tab", { name: /Activity/ })).toBeVisible();
   const card = alice.locator(`article[data-post="${post.id}"]`);
   await expect(card.getByRole("button", { name: /View all 5 comments/ })).toBeVisible();
   found.push(...(await scan(alice, "phone feed with talk")));
@@ -343,8 +343,8 @@ test("on a phone: the comments sheet, Activity in the bottom bar, and accessibil
   await menu.getByRole("menuitemradio", { name: "😂" }).click();
   await expect(card.getByRole("button", { name: /Take back your 😂/ })).toBeVisible();
 
-  await nav.getByRole("link", { name: /Activity/ }).click();
-  await expect(alice.getByRole("heading", { name: "Activity" })).toBeVisible();
+  await nav.getByRole("tab", { name: /Activity/ }).click();
+  await expect(alice.getByRole("tab", { name: /Activity/, selected: true })).toBeVisible();
   await expect(alice.locator('[data-activity="comment"]').first()).toBeVisible();
   expect(await alice.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   found.push(...(await scan(alice, "phone activity")));

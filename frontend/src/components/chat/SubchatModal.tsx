@@ -286,15 +286,15 @@ export function SubchatModal({
         style={{ touchAction: "none" }}
         className="flex shrink-0 cursor-grab items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 active:cursor-grabbing"
       >
-        <MessagesSquare className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+        <MessagesSquare className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text)]">
             Subchat
             <GripHorizontal className="h-3 w-3 text-[var(--text-muted)]" />
           </div>
-          <div className="truncate text-[10px] text-[var(--text-muted)]">
+          <div className="truncate text-xs text-[var(--text-muted)]">
             Context from {parentTitle ? `“${parentTitle}”` : "this chat"}
-            {modelName ? ` · ${modelName}` : ""}
+            {modelName ? `, ${modelName}` : ""}
           </div>
         </div>
         <button
@@ -302,14 +302,14 @@ export function SubchatModal({
           onClick={onReset}
           className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--bg)] hover:text-[var(--text)]"
           aria-label="Reset subchat (starts a fresh tangent)"
-          title="Reset — discard this tangent and start fresh"
+          title="Reset, discard this tangent and start fresh"
         >
           <RotateCcw className="h-3.5 w-3.5" />
         </button>
         <button
           type="button"
           onClick={onKeep}
-          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[var(--border)] px-2 text-[11px] font-medium text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--accent-text)]"
+          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[var(--border)] px-2 text-xs font-medium text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)]"
           title="Keep this subchat as a permanent chat"
         >
           <Save className="h-3 w-3" />
@@ -320,7 +320,7 @@ export function SubchatModal({
           onClick={onClose}
           className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--bg)] hover:text-[var(--text)]"
           aria-label="Close subchat (discards it)"
-          title="Close — discards this subchat"
+          title="Close, discards this subchat"
         >
           <X className="h-4 w-4" />
         </button>
@@ -344,7 +344,7 @@ export function SubchatModal({
         {messages.map((m) =>
           m.role === "user" ? (
             <div key={m.id} className="flex min-w-0 justify-end">
-              <div className="max-w-[85%] overflow-hidden whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-[var(--accent-strong)] px-3 py-1.5 text-white [overflow-wrap:anywhere]">
+              <div className="max-w-[85%] overflow-hidden whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-[var(--accent)] px-3 py-1.5 text-[var(--on-accent)] [overflow-wrap:anywhere]">
                 {m.content}
               </div>
             </div>
@@ -358,7 +358,7 @@ export function SubchatModal({
               <button
                 type="button"
                 onClick={() => onInsert(m.content)}
-                className="self-start text-[10px] text-[var(--text-muted)] opacity-0 transition hover:text-[var(--accent-text)] group-hover:opacity-100"
+                className="self-start text-xs text-[var(--text-muted)] opacity-0 transition hover:text-[var(--text)] group-hover:opacity-100"
                 title="Insert this answer into the main composer"
               >
                 <span className="inline-flex items-center gap-1">
@@ -430,7 +430,7 @@ export function SubchatModal({
               disabled={draft.trim().length === 0}
               className={cn(
                 "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition",
-                "bg-[var(--accent-strong)] text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                "bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
               )}
               aria-label="Send"
               title="Send (Enter)"

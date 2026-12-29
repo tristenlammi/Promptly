@@ -61,7 +61,7 @@ export function PhotoSettingsDialog({ onClose }: { onClose: () => void }) {
           <span className="block text-sm font-medium text-[var(--text)]">Recognise faces</span>
           <span className="mt-1 block text-xs text-[var(--text-muted)]">
             Finds the faces in your photos so you can name the people in them and ask for “photos of Mum”. It all happens on
-            this server — no face leaves it — and only in your own photos. Turning it off deletes every face found, at once.
+            this server. No face leaves it, and only in your own photos. Turning it off deletes every face found, at once.
           </span>
           {data?.faces && (
             <span className="mt-1 block text-xs text-[var(--text-muted)]">{data.face_count.toLocaleString()} faces found so far.</span>
@@ -106,26 +106,26 @@ function PhoneBackup() {
               type="button"
               onClick={() => void link()}
               disabled={busy}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--accent-strong)] px-3 text-xs font-semibold text-white disabled:opacity-60"
+              className="ui-btn" data-variant="primary" data-size="sm"
             >
               {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Set up backup on this phone
             </button>
             <a
               href="promptlysync://pair"
-              className="inline-flex h-8 items-center rounded-lg border border-[var(--border)] px-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--hover)]"
+              className="ui-btn" data-variant="secondary" data-size="sm"
             >
               Open backup settings
             </a>
           </div>
-          <p className="mt-2 text-[11px] text-[var(--text-muted)]">
-            Needs the Promptly app — <Link to="/apps/install" className="text-[var(--accent-text)] hover:underline">get it from Install apps</Link>.
+          <p className="mt-2 text-xs text-[var(--text-muted)]">
+            Needs the Promptly app, <Link to="/apps/install" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">get it from Install apps</Link>.
           </p>
         </>
       ) : (
         <p className="mt-1 text-xs text-[var(--text-muted)]">
           Back up a phone's photos and videos here automatically:{" "}
-          <Link to="/files/devices" className="text-[var(--accent-text)] hover:underline">
+          <Link to="/files/devices" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             Files → Devices → Add device
           </Link>
           .
@@ -146,11 +146,11 @@ function PhotosFolder() {
       <p className="mt-1 text-xs text-[var(--text-muted)]">
         Photos shows what's in the <b>{data.folder.name}</b> folder in My files, and the folders inside it. Uploads here,
         phone backups and imports go into it by the month they were taken. Pictures elsewhere in My files aren't in
-        Photos — use “Move to Photos” on one to add it.
+        Photos. Use “Move to Photos” on one to add it.
       </p>
       <Link
         to={`/files/folder/${data.folder.id}`}
-        className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)] hover:underline"
+        className="mt-2 inline-flex items-center gap-1 text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2"
       >
         <FolderOpen className="h-3.5 w-3.5" /> Open it in My files
       </Link>
@@ -195,7 +195,7 @@ function Captions() {
               <>A sentence and a few tags for each photo, written by {model.label}, so you can search for “birthday party” or “sunset on the water”.</>
             ) : (
               <>
-                A sentence and a few tags for each photo, written by {model.label} — a service outside this server: each
+                A sentence and a few tags for each photo, written by {model.label}, a service outside this server: each
                 photo is sent to it, at most 1024 pixels and without its location. Turning it off deletes the descriptions.
               </>
             )

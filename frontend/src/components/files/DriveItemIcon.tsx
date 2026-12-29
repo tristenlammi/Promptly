@@ -128,7 +128,7 @@ function folderTint(kind: SystemFolderKind | null | undefined): Tint {
                   ? StickyNote
                 : FolderIcon;
   // Folders anchor the structure — the accent tile, echoing the navigator.
-  return { Icon, text: "text-[var(--accent-text)]", tile: "bg-[var(--accent-soft)]" };
+  return { Icon, text: "text-[var(--text-muted)]", tile: "bg-[var(--well)]" };
 }
 
 export function DriveItemIcon({

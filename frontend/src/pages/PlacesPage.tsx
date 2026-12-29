@@ -1,13 +1,16 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, ChevronRight, Contact, Images, List, Map as MapIcon, MapPin, Navigation, Plane, X } from "lucide-react";
+import { CalendarDays, ChevronRight, Contact, Images, MapPin, Navigation, Plane, X } from "lucide-react";
 
 import { placesApi, type Place, type PlaceSource } from "@/api/places";
 import { ClusterMap, type MapPick } from "@/components/maps/ClusterMap";
-import { TopNav } from "@/components/layout/TopNav";
+import { Button } from "@/components/shared/Button";
+import { Chip } from "@/components/shared/Chip";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Skeleton } from "@/components/shared/Skeleton";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { mapsPinLink } from "@/maps/links";
 import { useMapsReady } from "@/maps/useMapsReady";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -42,6 +45,7 @@ export function PlacesPage() {
   const [focus, setFocus] = useState<{ lat: number; lon: number } | null>(null);
   const [view, setView] = useState<"list" | "map">("list");
   const mapsReady = useMapsReady();
+  const phone = useIsMobile();
 
   const places = useMemo(
     () => (data?.places ?? []).filter((p) => !only || p.counts[only] > 0),
@@ -61,41 +65,34 @@ export function PlacesPage() {
 
   return (
     <>
-      <TopNav title="Places" />
+      <PageHeader<"list" | "map">
+        title="Places"
+        aside={data ? `${data.places.length} ${data.places.length === 1 ? "place" : "places"}` : undefined}
+        sections={
+          phone
+            ? [
+                { value: "list", label: "List" },
+                { value: "map", label: "Map" },
+              ]
+            : undefined
+        }
+        section={view}
+        onSection={setView}
+      />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <div className={cn("flex min-h-0 flex-col border-[var(--border)] md:w-[26rem] md:shrink-0 md:border-r", view === "map" && "hidden md:flex", "flex-1 md:flex-none")}>
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border)] px-3 py-2">
-            <button
-              type="button"
-              onClick={() => setOnly(null)}
-              className={cn("rounded-full px-2.5 py-1 text-xs", !only ? "bg-[var(--accent-strong)] text-white" : "text-[var(--text-muted)] hover:bg-[var(--hover)]")}
-            >
+        <div className={cn("flex min-h-0 flex-col border-[var(--border)] md:w-[23rem] md:shrink-0", view === "map" && "hidden md:flex", "flex-1 md:flex-none")}>
+          <div role="group" aria-label="What to show" className="flex gap-1.5 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
+            <Chip active={!only} onClick={() => setOnly(null)}>
               All
-            </button>
+            </Chip>
             {SOURCES.map((s) => (
-              <button
-                key={s.key}
-                type="button"
-                aria-pressed={only === s.key}
-                onClick={() => setOnly(only === s.key ? null : s.key)}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs",
-                  only === s.key ? "bg-[var(--accent-strong)] text-white" : "text-[var(--text-muted)] hover:bg-[var(--hover)]",
-                )}
-              >
-                <s.icon className="h-3 w-3" /> {s.label}
-              </button>
+              <Chip key={s.key} active={only === s.key} onClick={() => setOnly(only === s.key ? null : s.key)}>
+                {s.label}
+              </Chip>
             ))}
-            <button
-              type="button"
-              onClick={() => setView("map")}
-              className="ml-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--hover)] md:hidden"
-            >
-              <MapIcon className="h-3.5 w-3.5" /> Map
-            </button>
           </div>
           {picked && (
-            <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs text-[var(--text-muted)]">
+            <div className="flex items-center gap-2 mx-4 mb-2 rounded-[var(--r-box)] bg-[var(--well)] px-3 py-1.5 text-sm text-[var(--text-muted)]">
               <span className="flex-1">
                 {shown.length} {shown.length === 1 ? "place" : "places"} on the map spot you picked
               </span>
@@ -127,16 +124,15 @@ export function PlacesPage() {
                   title={picked ? "Nothing at that spot" : `No places from ${SOURCES.find((s) => s.key === only)?.label ?? "this"} yet`}
                   description={picked ? "Pick another spot on the map, or go back to all of your places." : "Your other places are still here."}
                   action={
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
                       onClick={() => {
                         setOnly(null);
                         setPicked(null);
                       }}
-                      className="inline-flex h-10 items-center rounded-lg bg-[var(--accent-strong)] px-4 text-sm font-medium text-white hover:opacity-90"
                     >
                       Show all places
-                    </button>
+                    </Button>
                   }
                 />
               ) : (
@@ -147,7 +143,7 @@ export function PlacesPage() {
                 />
               )
             ) : (
-              <ul className="divide-y divide-[var(--border)]">
+              <ul className="px-2">
                 {shown.map((p) => (
                   <PlaceRow key={p.key} place={p} open={open === p.key} onToggle={() => choose(p)} mapsReady={mapsReady} />
                 ))}
@@ -155,8 +151,8 @@ export function PlacesPage() {
             )}
             {data && (
               <p className="px-3 py-3 text-xs text-[var(--text-muted)]">
-                {unmapped ? `${unmapped} ${unmapped === 1 ? "place isn't" : "places aren't"} on the map — written as text Promptly couldn't place. ` : ""}
-                {data.attribution ?? (data.gazetteer ? "" : "Town names load the first time Photos needs them; until then only pinned places are on the map.")}
+                {unmapped ? `${unmapped} ${unmapped === 1 ? "place isn't" : "places aren't"} on the map, because Promptly couldn't tell where it is. ` : ""}
+                {data.attribution ?? (data.gazetteer ? "" : "Town names load the first time Photos needs them. Until then only pinned places are on the map.")}
               </p>
             )}
           </div>
@@ -177,13 +173,6 @@ export function PlacesPage() {
               />
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => setView("list")}
-            className="absolute left-3 top-3 z-10 inline-flex items-center gap-1 rounded-full bg-[var(--surface)] px-3 py-1 text-xs shadow md:hidden"
-          >
-            <List className="h-3.5 w-3.5" /> List
-          </button>
         </div>
       </div>
     </>
@@ -193,16 +182,17 @@ export function PlacesPage() {
 function PlaceRow({ place: p, open, onToggle, mapsReady }: { place: Place; open: boolean; onToggle: () => void; mapsReady: boolean }) {
   return (
     <li>
-      <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-[var(--hover)]">
-        <MapPin className={cn("h-4 w-4 shrink-0", p.lat != null ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]")} />
+      <button type="button" aria-expanded={open} onClick={onToggle} className={cn("flex min-h-11 w-full items-center gap-3 rounded-[var(--r-row)] px-3 py-2 text-left hover:bg-[var(--hover)]", open && "bg-[var(--active)]")}>
+        <MapPin className={"h-4 w-4 shrink-0 text-[var(--text-muted)]"} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-[var(--text)]">{p.name}</span>
           {p.sub && <span className="block truncate text-xs text-[var(--text-muted)]">{p.sub}</span>}
         </span>
         <span className="flex shrink-0 items-center gap-2 text-xs text-[var(--text-muted)]">
           {SOURCES.filter((s) => p.counts[s.key] > 0).map((s) => (
-            <span key={s.key} className="inline-flex items-center gap-0.5" title={s.label}>
-              <s.icon className="h-3 w-3" />
+            <span key={s.key} className="inline-flex items-center gap-1" title={`${s.label}: ${p.counts[s.key]}`}>
+              <s.icon className="h-3.5 w-3.5" aria-hidden />
+              <span className="sr-only">{s.label} </span>
               {p.counts[s.key]}
             </span>
           ))}
@@ -213,7 +203,7 @@ function PlaceRow({ place: p, open, onToggle, mapsReady }: { place: Place; open:
           {mapsReady && p.lat != null && p.lon != null && (
             <li>
               <Link to={mapsPinLink(p.lat, p.lon, p.name)} className="flex min-h-10 items-center gap-2.5 px-3 py-1.5 pl-10 hover:bg-[var(--hover)] md:min-h-0">
-                <Navigation className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+                <Navigation className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                 <span className="min-w-0 flex-1 truncate text-sm">Open in Maps</span>
                 <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
               </Link>
@@ -222,7 +212,7 @@ function PlaceRow({ place: p, open, onToggle, mapsReady }: { place: Place; open:
           {p.photos && (
             <li>
               <Link to={p.photos.url} className="flex items-center gap-2.5 px-3 py-1.5 pl-10 hover:bg-[var(--hover)]">
-                <Images className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+                <Images className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                 <span className="min-w-0 flex-1 truncate text-sm">
                   {p.photos.count} {p.photos.count === 1 ? "photo" : "photos"}
                 </span>
@@ -235,11 +225,11 @@ function PlaceRow({ place: p, open, onToggle, mapsReady }: { place: Place; open:
             return (
               <li key={`${m.url}-${i}`}>
                 <Link to={m.url} className="flex items-center gap-2.5 px-3 py-1.5 pl-10 hover:bg-[var(--hover)]">
-                  <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+                  <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm">{m.title}</span>
                     <span className="block truncate text-xs text-[var(--text-muted)]">
-                      {[m.detail, shortDate(m.when), m.place && m.place !== m.title ? m.place : ""].filter(Boolean).join(" · ")}
+                      {[m.detail, shortDate(m.when), m.place && m.place !== m.title ? m.place : ""].filter(Boolean).join(", ")}
                     </span>
                   </span>
                   <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />

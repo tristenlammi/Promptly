@@ -1,23 +1,3 @@
-/* Porch's accent: Promptly's terracotta, deep enough that white words on it
-   are easy to read (WCAG AA) in light and dark. Set on <html> while Porch is
-   open, so sheets drawn in a portal wear it too. Text in the accent colour
-   uses --accent-text, which is tuned per theme already. */
-html[data-porch] {
-  --item-accent: #A84B2A;
-}
-html.dark[data-porch] {
-  --item-accent: #B4532F;
-}
-
-/* A ticked group chip's words: the accent, a touch lighter on dark so it
-   stays above 4.5:1 on the chip's tinted fill. */
-html[data-porch] {
-  --porch-chip-text: var(--accent-text);
-}
-html.dark[data-porch] {
-  --porch-chip-text: #E8977A;
-}
-
 /* Double-tap a photo: a heart pops up and fades. */
 @keyframes porchHeart {
   0% { opacity: 0; transform: scale(0.4); }
@@ -36,7 +16,7 @@ html.dark[data-porch] {
 
 /* A comment opened from Activity: a moment's highlight. */
 @keyframes porchFlash {
-  from { background: color-mix(in srgb, var(--item-accent) 18%, transparent); }
+  from { background: var(--active); }
   to { background: transparent; }
 }
 .porch-flash {

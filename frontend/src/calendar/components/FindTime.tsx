@@ -222,7 +222,7 @@ function FindTimeBody({ onClose, me, people, start, end, ignore, onPick }: FindT
             size="sm"
             onClick={() => void findNext()}
             disabled={searching}
-            icon={searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 text-[var(--item-accent)]" />}
+            icon={searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
             className="max-md:w-full max-md:!h-10"
           >
             Next time everyone's free
@@ -372,10 +372,10 @@ function FindTimeBody({ onClose, me, people, start, end, ignore, onPick }: FindT
                     style={{
                       top: i * ROW_H + 3,
                       height: ROW_H - 6,
-                      borderColor: conflict ? BUSY_COLOR : "var(--item-accent)",
+                      borderColor: conflict ? BUSY_COLOR : "var(--highlight)",
                       background: conflict
                         ? `color-mix(in srgb, ${BUSY_COLOR} 22%, transparent)`
-                        : "color-mix(in srgb, var(--item-accent) 26%, transparent)",
+                        : "color-mix(in srgb, var(--text) 12%, transparent)",
                     }}
                   />
                 );
@@ -400,7 +400,7 @@ function FindTimeBody({ onClose, me, people, start, end, ignore, onPick }: FindT
           </p>
           <div className="flex shrink-0 items-center gap-3 text-xs text-[var(--text-muted)]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-4 rounded border border-[var(--item-accent)] bg-[color-mix(in_srgb,var(--item-accent)_26%,transparent)]" />
+              <span className="h-3 w-4 rounded border border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_12%,transparent)]" />
               Proposed
             </span>
             <span className="inline-flex items-center gap-1.5">

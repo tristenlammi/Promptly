@@ -104,7 +104,7 @@ test("the owner reads, steps through, deletes and downloads answers", async ({ a
   // The Responses tab: total, "new since you last looked", the summary.
   await card.getByRole("link", { name: new RegExp(title) }).click();
   await expect(alice).toHaveURL(new RegExp(`/files/form/${fileId}\\?tab=responses`));
-  await expect(alice.getByRole("tab", { name: /Responses \(3\)/ })).toHaveAttribute("aria-selected", "true");
+  await expect(alice.getByRole("tab", { name: /Responses, 3/ })).toHaveAttribute("aria-selected", "true");
   await expect(alice.getByTestId("responses-total")).toHaveText("3 answers", { timeout: 20_000 });
   await expect(alice.getByText("3 new since you last looked")).toBeVisible();
   const summary = alice.getByTestId("responses-summary");
@@ -141,7 +141,7 @@ test("the owner reads, steps through, deletes and downloads answers", async ({ a
 
   // Question: every answer to one question, searchable.
   await alice.getByRole("button", { name: "Question" }).click();
-  await alice.getByLabel("Question").selectOption({ label: "Anything else? · 1 answer" });
+  await alice.getByLabel("Question").selectOption({ label: "Anything else? (1 answer)" });
   await expect(alice.getByTestId("question-answers").getByText(/HYPERLINK/)).toBeVisible();
   await alice.getByLabel("Search these answers").fill("cousin");
   await expect(alice.getByText("Nothing matches “cousin”.")).toBeVisible();

@@ -99,7 +99,7 @@ const SYSTEM_HINTS: Record<string, string> = {
 const CHAT_MODES: { value: DriveChatMode; label: string; hint: string }[] = [
   { value: "auto", label: "When it's relevant", hint: "Promptly looks in your files when a question is about them." },
   { value: "always", label: "Every reply", hint: "Each answer checks your files first." },
-  { value: "off", label: "Never", hint: "Only Files search uses the index." },
+  { value: "off", label: "Never", hint: "Only search in Files uses it." },
 ];
 
 export function DriveAiDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -136,23 +136,20 @@ export function DriveAiDialog({ open, onClose }: { open: boolean; onClose: () =>
       ) : (
         <div className="space-y-4 text-sm text-[var(--text)]">
           <p className="text-[var(--text-muted)]">
-            Lets chat and search find what's <em>inside</em> your documents, sheets, PDFs and Office files — "when does
-            the car insurance renew?" — not just their names. Files people share with you are included when they've
-            turned this on too.
+            Chat and search can then find what's in your documents, sheets and PDFs, not only their names.
           </p>
           {!data.embedder ? (
-            <p className="rounded-md bg-amber-500/10 px-3 py-2 text-amber-700 dark:text-amber-300">
-              An administrator needs to set up an embedding model first (Admin ▸ Models).
+            <p className="rounded-md bg-[var(--warning-soft)] px-3 py-2 text-[var(--warning-ink)]">
+              An admin sets this up first in Settings, This Promptly, Models.
             </p>
           ) : (
             <p className="text-xs text-[var(--text-muted)]">
-              Your files' text is sent to <span className="font-medium text-[var(--text)]">{data.embedder}</span> to be
-              indexed{/^ollama/i.test(data.embedder) ? " (it runs on this server)" : ""}.
+              Your files' text goes to <span className="font-medium text-[var(--text)]">{data.embedder}</span>{/^ollama/i.test(data.embedder) ? " (it runs on this server)" : ""}.
             </p>
           )}
           <label className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] px-3 py-2.5">
             <span className="flex items-center gap-2 font-medium">
-              <Sparkles className="h-4 w-4 text-[var(--accent-text)]" /> Search inside my files
+              <Sparkles className="h-4 w-4 text-[var(--text-muted)]" /> Search inside my files
             </span>
             <button
               type="button"
@@ -161,17 +158,9 @@ export function DriveAiDialog({ open, onClose }: { open: boolean; onClose: () =>
               aria-label="Search inside my files"
               disabled={busy || !data.embedder}
               onClick={() => toggle(!data.enabled)}
-              className={cn(
-                "relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-50",
-                data.enabled ? "bg-[var(--accent-strong)]" : "bg-[var(--border)]"
-              )}
+              className="ui-toggle ui-reach"
             >
-              <span
-                className={cn(
-                  "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all",
-                  data.enabled ? "left-[22px]" : "left-0.5"
-                )}
-              />
+              <span className="ui-toggle-track" />
             </button>
           </label>
           {data.enabled && (
@@ -179,7 +168,7 @@ export function DriveAiDialog({ open, onClose }: { open: boolean; onClose: () =>
               <div className="flex justify-between text-xs text-[var(--text-muted)]">
                 <span>
                   {data.pending > 0
-                    ? `Indexing… ${done.toLocaleString()} of ${data.eligible.toLocaleString()} files`
+                    ? `Reading… ${done.toLocaleString()} of ${data.eligible.toLocaleString()} files`
                     : `${data.indexed.toLocaleString()} file${data.indexed === 1 ? "" : "s"} searchable`}
                 </span>
                 {data.failed > 0 && <span className="text-[var(--danger)]">{data.failed} couldn't be read</span>}
@@ -194,7 +183,7 @@ export function DriveAiDialog({ open, onClose }: { open: boolean; onClose: () =>
           )}
           {data.enabled && (
             <fieldset>
-              <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">
+              <legend className="mb-1 text-xs font-medium text-[var(--text-muted)]">
                 In chats
               </legend>
               <div role="radiogroup" aria-label="Use my files in chats" className="space-y-1">
@@ -234,7 +223,7 @@ export function DriveAiDialog({ open, onClose }: { open: boolean; onClose: () =>
             </fieldset>
           )}
           <fieldset>
-            <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">
+            <legend className="mb-1 text-xs font-medium text-[var(--text-muted)]">
               Kinds of file
             </legend>
             <div className="grid grid-cols-1 gap-x-3 gap-y-0.5 sm:grid-cols-2">
@@ -252,9 +241,9 @@ export function DriveAiDialog({ open, onClose }: { open: boolean; onClose: () =>
             </div>
           </fieldset>
           <fieldset>
-            <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">Folders</legend>
+            <legend className="mb-1 text-xs font-medium text-[var(--text-muted)]">Folders</legend>
             {data.folders.length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)]">No folders yet — everything at the top of your Drive is included.</p>
+              <p className="text-xs text-[var(--text-muted)]">No folders yet. Everything is included.</p>
             ) : (
               <ul className="max-h-60 space-y-0.5 overflow-y-auto">
                 {data.folders.map((f) => (
@@ -283,7 +272,7 @@ export function DriveAiDialog({ open, onClose }: { open: boolean; onClose: () =>
           </fieldset>
           {nested.length > 0 && (
             <div>
-              <div className="mb-1 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">Also left out</div>
+              <div className="mb-1 text-xs font-medium text-[var(--text-muted)]">Also left out</div>
               <ul className="space-y-1">
                 {nested.map((f) => (
                   <li key={f.id} className="flex items-center justify-between rounded-md bg-[var(--hover)] px-2.5 py-1.5">

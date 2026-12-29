@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Door, DoorNote } from "@/components/account/Door";
+import { TextInput, Field } from "@/components/shared/Field";
 import { usePasswordPolicy } from "@/hooks/usePasswordPolicy";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -9,7 +11,6 @@ import {
   ListChecks,
   Mail,
   ShieldCheck,
-  Sparkles,
   Check,
 } from "lucide-react";
 
@@ -76,7 +77,7 @@ const FULL: Step[] = ["account", "path", "provider", "models", "search", "maps",
 const SINGLE: Step[] = ["provider", "models", "search", "maps", "outside", "email", "gifs", "mfa"];
 
 const SUBTITLE: Record<Step, string> = {
-  account: "Create the first administrator account to get started.",
+  account: "First, an account for yourself.",
   path: "How would you like to start?",
   provider: "Connect an AI service so Promptly can answer.",
   models: "Choose which model does each job.",
@@ -260,31 +261,18 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
   const back = single ? null : before(step);
 
   return (
-    <div className="flex min-h-screen items-start justify-center bg-[var(--bg)] px-4 py-6 text-[var(--text)] sm:items-center sm:py-10">
-      <div
-        className={[
-          "w-full rounded-card border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm sm:p-8",
-          wide ? "max-w-xl" : "max-w-md",
-        ].join(" ")}
-        data-testid="setup-wizard"
-        data-step={step}
-      >
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-strong)] text-white">
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-lg font-semibold tracking-tight">
-              {single ? "Finish setting up" : step === "summary" ? "You're in" : "Welcome to Promptly"}
-            </h1>
-            <p className="text-xs text-[var(--text-muted)]">{SUBTITLE[step]}</p>
-          </div>
-        </div>
+    <Door
+      title={single ? "Finish setting up" : step === "summary" ? "You're in" : "Welcome to Promptly"}
+      say={SUBTITLE[step]}
+      wide={wide}
+      data-testid="setup-wizard"
+      data-step={step}
+    >
 
         {single ? (
           <Link
             to="/settings/server"
-            className="mb-4 inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
+            className="mb-4 inline-flex min-h-[44px] items-center gap-1 text-[length:var(--t-small)] text-[var(--text-muted)] md:min-h-0 hover:text-[var(--text)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
             Back to the list
@@ -297,7 +285,7 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
           <button
             type="button"
             onClick={() => setStep(back)}
-            className="mb-3 inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
+            className="mb-3 inline-flex min-h-[44px] items-center gap-1 text-[length:var(--t-small)] text-[var(--text-muted)] md:min-h-0 hover:text-[var(--text)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
             Back
@@ -348,8 +336,7 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
         {step === "mfa" && <MfaStep email={email || user?.email || ""} onFinish={next("mfa")} />}
 
         {step === "summary" && <SummaryStep onStep={(s) => setStep(s as Step)} onFinish={finish} />}
-      </div>
-    </div>
+    </Door>
   );
 }
 
@@ -359,13 +346,13 @@ export function SetupPage({ resume = false }: { resume?: boolean } = {}) {
 
 function PathStep({ onFull, onLook }: { onFull: () => void; onLook: () => void }) {
   const card =
-    "w-full rounded-card border border-[var(--border)] px-4 py-4 text-left transition hover:border-[var(--highlight)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
+    "ui-card w-full !p-4 text-left transition-colors hover:bg-[var(--hover)]";
   return (
     <div className="space-y-3" data-testid="setup-path">
       <p className="text-sm text-[var(--text)]">Your account is ready. What next?</p>
       <button type="button" className={card} onClick={onFull} data-testid="setup-path-full">
         <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-strong)] text-white">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--on-accent)]">
             <ListChecks className="h-4 w-4" />
           </div>
           <div>
@@ -480,15 +467,14 @@ function AccountStep({
 }) {
   return (
     <>
-      <div className="mb-4 flex items-start gap-2.5 rounded-card border border-[var(--highlight)] bg-[var(--highlight-soft)] px-3 py-2.5 text-xs text-[var(--text)]">
+      <div className="mb-4 flex items-start gap-2.5 rounded-[var(--r-btn)] bg-[var(--well)] px-3 py-2.5 text-[length:var(--t-small)] text-[var(--text)]">
         <ShieldCheck
-          className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]"
+          className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text)]"
           aria-hidden
         />
         <div className="leading-relaxed">
-          This account will have full control over the server — managing users,
-          model providers and everything else. You can create additional users
-          from the admin panel afterwards.
+          This account looks after the server: people, AI models and everything
+          else. You can add the others later, in Settings.
         </div>
       </div>
 
@@ -503,7 +489,7 @@ function AccountStep({
               autoFocus
               autoComplete="off"
             />
-            <p className="text-[11px] text-[var(--text-muted)]">
+            <p className="text-xs text-[var(--text-muted)]">
               Printed when Promptly was installed (it's also in the .env file as
               SETUP_TOKEN). It stops anyone else on the network claiming this
               server first.
@@ -536,7 +522,7 @@ function AccountStep({
           minLength={10}
           autoComplete="new-password"
         />
-        <p className="text-[11px] text-[var(--text-muted)]">
+        <p className="text-xs text-[var(--text-muted)]">
           At least 10 characters, including a number and a symbol.
         </p>
         <LabeledInput
@@ -550,12 +536,7 @@ function AccountStep({
         />
 
         {error && (
-          <div
-            role="alert"
-            className="rounded-card border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400"
-          >
-            {error}
-          </div>
+          <DoorNote>{error}</DoorNote>
         )}
 
         <Button
@@ -636,7 +617,7 @@ function EmbeddingStep({ onDone }: { onDone: () => void }) {
           chat-provider tiles two steps earlier, it read as picking the same
           thing twice. Name the thing, then say how it differs from the chat
           model. */}
-      <div className="rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5">
+      <div className="rounded-[var(--r-btn)] bg-[var(--well)] px-3 py-2.5">
         <div className="text-sm font-medium text-[var(--text)]">
           The reading model
         </div>
@@ -675,7 +656,7 @@ function EmbeddingStep({ onDone }: { onDone: () => void }) {
           local?.ollama_reachable
             ? local.model_installed
               ? `${local.model} is ready`
-              : `Downloads ${local.model} (about 270 MB) — this can take a few minutes`
+              : `Downloads ${local.model} (about 270 MB). This can take a few minutes`
             : "Install Ollama (ollama.com) and re-run the installer to use this"
         }
         selected={choice === "local"}
@@ -710,12 +691,7 @@ function EmbeddingStep({ onDone }: { onDone: () => void }) {
       />
 
       {error && (
-        <div
-          role="alert"
-          className="rounded-card border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400"
-        >
-          {error}
-        </div>
+        <DoorNote>{error}</DoorNote>
       )}
 
       {/* Confirm what actually happened — picking a tile used to do nothing
@@ -726,7 +702,7 @@ function EmbeddingStep({ onDone }: { onDone: () => void }) {
             "rounded-card border px-3 py-2 text-xs",
             choice === "local" || choice === "cloud"
               ? "border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)]"
-              : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+              : "border-transparent bg-[var(--warning-bg)] text-[var(--warning-ink)]",
           ].join(" ")}
         >
           {choice === "local" || choice === "cloud"
@@ -779,7 +755,7 @@ const SETUP_PROVIDERS: {
     name: "Anthropic",
     title: "Anthropic",
     subtitle: "Claude models, direct from Anthropic.",
-    bullet: "console.anthropic.com → API keys",
+    bullet: "console.anthropic.com, API keys",
     keyHint: "sk-ant-...",
   },
   {
@@ -787,7 +763,7 @@ const SETUP_PROVIDERS: {
     name: "OpenAI",
     title: "OpenAI",
     subtitle: "GPT models, direct from OpenAI.",
-    bullet: "platform.openai.com → API keys",
+    bullet: "platform.openai.com, API keys",
     keyHint: "sk-...",
   },
   {
@@ -949,9 +925,9 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
             onChange={(e) => setApiKey(e.target.value)}
             placeholder={choice.keyHint}
             disabled={loading}
-            className="w-full rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-[var(--highlight)]"
+            className="ui-field"
           />
-          <p className="text-[11px] text-[var(--text-muted)]">
+          <p className="text-xs text-[var(--text-muted)]">
             Stored encrypted on this server. It never leaves your instance
             except to call {choice.name}.
           </p>
@@ -959,20 +935,15 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
       )}
 
       {error && (
-        <div
-          role="alert"
-          className="rounded-card border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400"
-        >
-          {error}
-        </div>
+        <DoorNote>{error}</DoorNote>
       )}
 
       {done && !error && (
-        <div className="rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text-muted)]">
+        <div className="rounded-[var(--r-btn)] bg-[var(--well)] px-3 py-2 text-xs text-[var(--text-muted)]">
           {modelCount
-            ? `Connected — ${modelCount} chat model${modelCount === 1 ? "" : "s"} available.`
+            ? `Connected, ${modelCount} chat model${modelCount === 1 ? "" : "s"} available.`
             : picked === "ollama"
-              ? "Ollama is reachable but has no chat models yet — pull one in Settings, This Promptly, Models, On this server."
+              ? "Ollama is reachable but has no chat models yet. Pull one in Settings, This Promptly, Models, On this server."
               : "Provider connected."}
         </div>
       )}
@@ -980,7 +951,7 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
       {skipped && (
         <div
           role="alert"
-          className="rounded-card border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400"
+          className="rounded-card border border-transparent bg-[var(--warning-bg)] px-3 py-2 text-[length:var(--t-small)] text-[var(--warning-ink)]"
         >
           Chats, Ask and Talk won't answer until an AI
           service is connected. Everything else works. You can connect one any
@@ -1067,7 +1038,7 @@ function ProviderCard({
           className={[
             "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
             selected
-              ? "bg-[var(--accent-strong)] text-white"
+              ? "bg-[var(--accent)] text-[var(--on-accent)]"
               : "bg-[var(--bg)] text-[var(--text-muted)]",
           ].join(" ")}
         >
@@ -1082,7 +1053,7 @@ function ProviderCard({
         <div className="min-w-0 flex-1">
           <div className="text-sm font-medium">{title}</div>
           <div className="text-xs text-[var(--text-muted)]">{subtitle}</div>
-          <div className="mt-1 text-[11px] text-[var(--text-muted)]">
+          <div className="mt-1 text-xs text-[var(--text-muted)]">
             {bullet}
           </div>
         </div>
@@ -1193,13 +1164,13 @@ function EmailStep({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-start gap-2.5 rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--text-muted)]">
-        <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" aria-hidden />
+      <div className="flex items-start gap-2.5 rounded-[var(--r-btn)] bg-[var(--well)] px-3 py-2.5 text-xs text-[var(--text-muted)]">
+        <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
         <div className="leading-relaxed">
           Connect an email account so Promptly can send things like sign-in
           codes, <span className="text-[var(--text)]">notifications</span>,{" "}
           <span className="text-[var(--text)]">automations</span>, and{" "}
-          <span className="text-[var(--text)]">feedback</span>. Optional — you
+          <span className="text-[var(--text)]">feedback</span>. Optional. You
           can skip and set this up later in Settings, This Promptly, Address and email.
         </div>
       </div>
@@ -1217,22 +1188,22 @@ function EmailStep({ onDone }: { onDone: () => void }) {
         autoFocus
       />
       {detecting && (
-        <p className="text-[11px] text-[var(--text-muted)]">
+        <p className="text-xs text-[var(--text-muted)]">
           Looking up your provider's settings…
         </p>
       )}
       {isGmail && (
-        <p className="text-[11px] text-[var(--text-muted)]">
+        <p className="text-xs text-[var(--text-muted)]">
           Using Gmail? You'll need an{" "}
           <a
             href="https://myaccount.google.com/apppasswords"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[var(--accent-text)] underline"
+            className="font-medium underline decoration-[var(--border-strong)] underline-offset-2"
           >
             App Password
           </a>{" "}
-          (turn on 2-Step Verification first) — your normal password won't work.
+          (turn on 2-Step Verification first). Your normal password won't work.
         </p>
       )}
 
@@ -1286,21 +1257,16 @@ function EmailStep({ onDone }: { onDone: () => void }) {
             setSaved(false);
           }}
         />
-        Use encryption (TLS / STARTTLS — recommended)
+        Use encryption (TLS / STARTTLS, recommended)
       </label>
 
       {providerNote && (
-        <div className="rounded-card border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+        <div className="rounded-card border border-transparent bg-[var(--warning-bg)] px-3 py-2 text-[length:var(--t-small)] text-[var(--warning-ink)]">
           {providerNote}
         </div>
       )}
       {error && (
-        <div
-          role="alert"
-          className="rounded-card border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400"
-        >
-          {error}
-        </div>
+        <DoorNote>{error}</DoorNote>
       )}
       {testResult && (
         <div
@@ -1309,7 +1275,7 @@ function EmailStep({ onDone }: { onDone: () => void }) {
             "rounded-card border px-3 py-2 text-xs",
             testResult.ok
               ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-              : "border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400",
+              : "border-transparent bg-[var(--danger-bg)] text-[var(--danger-ink)]",
           ].join(" ")}
         >
           {testResult.msg}
@@ -1413,8 +1379,8 @@ function MfaStep({ email, onFinish }: { email: string; onFinish: () => void }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start gap-3 rounded-card border border-[var(--border)] bg-[var(--bg)] p-4">
-        <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent-text)]" />
+      <div className="flex items-start gap-3 rounded-[var(--r-btn)] bg-[var(--well)] p-4">
+        <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--text-muted)]" />
         <div>
           <p className="text-sm font-medium">Two-step verification</p>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
@@ -1448,17 +1414,13 @@ function LabeledInput({
   onChange: (v: string) => void;
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
   return (
-    <label className="block">
-      <span className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
-        {label}
-      </span>
-      <input
+    <Field label={label}>
+      <TextInput
         {...rest}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-input border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
       />
-    </label>
+    </Field>
   );
 }
 

@@ -59,7 +59,7 @@ export function normalizeApiDetail(detail: unknown): string | null {
     const msgs = detail.map(itemToMessage).filter(Boolean) as string[];
     if (msgs.length === 0) return null;
     // Two issues is plenty for one toast; note the rest.
-    const shown = msgs.slice(0, 2).join(" · ");
+    const shown = msgs.slice(0, 2).join(", ");
     return msgs.length > 2 ? `${shown} (+${msgs.length - 2} more)` : shown;
   }
   if (detail && typeof detail === "object") return itemToMessage(detail);
@@ -78,7 +78,7 @@ export function normalizeApiDetail(detail: unknown): string | null {
 const STATUS_MESSAGES: Record<number, string> = {
   401: "Your session has ended. Sign in again.",
   403: "You don't have permission to do that.",
-  404: "That isn't there any more — it may have been deleted.",
+  404: "That isn't there any more. It may have been deleted.",
   408: "That took too long. Try again.",
   409: "Something changed in the meantime. Refresh and try again.",
   413: "That's too large to upload.",
@@ -97,10 +97,10 @@ export function apiErrorMessage(err: unknown, fallback = "Something went wrong. 
     if (resp?.status && STATUS_MESSAGES[resp.status]) return STATUS_MESSAGES[resp.status];
     const code = (err as { code?: string }).code;
     if (code === "ECONNABORTED" || code === "ETIMEDOUT") {
-      return "That took too long — check your connection and try again.";
+      return "That took too long. Check your connection and try again.";
     }
     if (!resp && code === "ERR_NETWORK") {
-      return "Can't reach Promptly — check your connection and try again.";
+      return "Can't reach Promptly. Check your connection and try again.";
     }
     if (!resp && err instanceof Error && err.message) return err.message;
   }

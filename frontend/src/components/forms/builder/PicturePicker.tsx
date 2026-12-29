@@ -85,7 +85,7 @@ export function PicturePicker({
           }}
         />
         <section aria-label="From your Photos" className="flex flex-col gap-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">From your Photos</h3>
+          <h3 className="text-xs font-semibold text-[var(--text-muted)]">From your Photos</h3>
           {isLoading ? (
             <p className="flex items-center gap-2 py-4 text-sm text-[var(--text-muted)]">
               <Loader2 className="h-4 w-4 animate-spin" /> Loading your photos…
@@ -108,7 +108,7 @@ export function PicturePicker({
                     {p.thumb ? (
                       <img src={p.thumb} alt="" className="h-full w-full object-cover" loading="lazy" />
                     ) : (
-                      <span className="flex h-full w-full flex-col items-center justify-center gap-1 p-1 text-[10px] text-[var(--text-muted)]">
+                      <span className="flex h-full w-full flex-col items-center justify-center gap-1 p-1 text-xs text-[var(--text-muted)]">
                         <ImageIcon className="h-5 w-5" />
                         <span className="line-clamp-2 break-all">{p.filename}</span>
                       </span>

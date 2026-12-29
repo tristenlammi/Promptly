@@ -38,7 +38,7 @@ export function EditPostPage({ postId }: { postId: string }) {
   if (q.data && q.data.author?.id === b.me.id) return <Composer key={postId} editing={q.data} />;
   return (
     <Column>
-      <PageHeader title="Edit post" back />
+      <PageHeader title="Edit post" />
       {q.isPending ? (
         <PostSkeleton />
       ) : q.isError && !(isAxiosError(q.error) && q.error.response?.status === 404) ? (

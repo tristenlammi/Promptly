@@ -90,22 +90,22 @@ function Who({ obs, onChange }: { obs: Observation; onChange: () => void }) {
         </form>
       ) : obs.person?.name ? (
         <span className="flex flex-1 items-center gap-1">
-          <Link to={photosPath(`/people/${obs.person.id}`)} className="font-medium text-[var(--accent-text)] hover:underline">
+          <Link to={photosPath(`/people/${obs.person.id}`)} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             {obs.person.name}
           </Link>
           {/* Matched automatically = tagged (it's on their page already);
               "Auto" says who did it. The × takes the tag off either way. */}
           {!obs.confirmed && (
             <span
-              title="Tagged automatically — it's already on their page"
-              className="rounded bg-[var(--hover)] px-1 py-px text-[10px] text-[var(--text-muted)]"
+              title="Tagged automatically. It's already on their page"
+              className="rounded bg-[var(--hover)] px-1 py-px text-xs text-[var(--text-muted)]"
             >
               Auto
             </span>
           )}
           <button
             type="button"
-            title={`Not ${obs.person.name} — take the tag off`}
+            title={`Not ${obs.person.name}, take the tag off`}
             aria-label={`Not ${obs.person.name}`}
             onClick={() => void act(() => peopleApi.notThem(obs.id, obs.person!.id))}
             className="ml-auto rounded p-1 text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
@@ -114,8 +114,8 @@ function Who({ obs, onChange }: { obs: Observation; onChange: () => void }) {
           </button>
         </span>
       ) : (
-        <button type="button" onClick={() => setNaming(true)} className="flex-1 text-left text-[var(--accent-text)] hover:underline">
-          {obs.kind === "pet" ? `A ${obs.species ?? "pet"} — who is this?` : "Who is this?"}
+        <button type="button" onClick={() => setNaming(true)} className="flex-1 text-left font-medium underline decoration-[var(--border-strong)] underline-offset-2">
+          {obs.kind === "pet" ? `A ${obs.species ?? "pet"}, who is this?` : "Who is this?"}
         </button>
       )}
     </li>

@@ -93,7 +93,7 @@ export function VersionHistoryPanel({
         await qc.invalidateQueries({ queryKey: key });
         onRestored();
       } else {
-        reloadForRestore("Restored — reloading…");
+        reloadForRestore("Restored. Reloading…");
       }
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't restore that version."));
@@ -140,7 +140,7 @@ export function VersionHistoryPanel({
             <button
               type="button"
               onClick={() => setSaving("")}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--text)] hover:bg-[var(--hover)]"
+              className="ui-btn" data-variant="secondary" data-size="sm"
             >
               <Plus className="h-3.5 w-3.5" /> Save a version now
             </button>
@@ -160,7 +160,7 @@ export function VersionHistoryPanel({
                 aria-label="Version name"
                 className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs outline-none focus:border-[var(--highlight)]"
               />
-              <button type="submit" className="rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white">
+              <button type="submit" className="ui-btn" data-variant="primary" data-size="sm">
                 Save
               </button>
               <button type="button" onClick={() => setSaving(null)} className="rounded-md px-2 py-1 text-xs text-[var(--text-muted)]">
@@ -179,12 +179,12 @@ export function VersionHistoryPanel({
         )}
         {!isLoading && !groups.length && (
           <p className="px-3 py-6 text-center text-xs text-[var(--text-muted)]">
-            No earlier versions yet — they're kept automatically as the file is edited.
+            No earlier versions yet. They're kept automatically as the file is edited.
           </p>
         )}
         {groups.map((g) => (
           <section key={g.day}>
-            <h3 className="sticky top-0 z-10 bg-[var(--surface)] px-3 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
+            <h3 className="sticky top-0 z-10 bg-[var(--surface)] px-3 pb-1 pt-3 text-xs font-medium text-[var(--text-muted)]">
               {g.day}
             </h3>
             <ul>
@@ -205,14 +205,14 @@ export function VersionHistoryPanel({
                         <span className={cn("block truncate text-sm", v.label ? "font-medium text-[var(--text)]" : "text-[var(--text)]")}>
                           {v.label || SOURCE[v.source] || "Version"}
                         </span>
-                        <span className="block truncate text-[11px] text-[var(--text-muted)]">
+                        <span className="block truncate text-xs text-[var(--text-muted)]">
                           {v.label ? `${SOURCE[v.source] ?? "Version"}` : ""}
                           {v.authors.length
-                            ? `${v.label ? " · " : ""}${v.authors.map((a) => a.username).join(", ")}`
+                            ? `${v.label ? ", " : ""}${v.authors.map((a) => a.username).join(", ")}`
                             : ""}
                         </span>
                       </span>
-                      {v.keep_forever && <BookmarkCheck aria-label="Kept forever" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />}
+                      {v.keep_forever && <BookmarkCheck aria-label="Kept forever" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />}
                     </button>
                     {open && (
                       <div className="space-y-2 px-3 pb-3">
@@ -220,10 +220,10 @@ export function VersionHistoryPanel({
                           <a
                             href={v.download_url}
                             download
-                            className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs text-[var(--text)] hover:bg-[var(--hover)]"
+                            className="ui-btn" data-variant="secondary" data-size="sm"
                           >
                             <Download className="h-3 w-3" /> Download this version
-                            <span className="text-[var(--text-muted)]">· {humanSize(v.size_bytes)}</span>
+                            <span className="text-[var(--text-muted)]">{humanSize(v.size_bytes)}</span>
                           </a>
                         )}
                         {canEdit && (
@@ -231,7 +231,7 @@ export function VersionHistoryPanel({
                             <button
                               type="button"
                               onClick={() => void restore(v)}
-                              className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-strong)] px-2.5 py-1 text-xs font-medium text-white hover:opacity-90"
+                              className="ui-btn" data-variant="primary" data-size="sm"
                             >
                               <RotateCcw className="h-3.5 w-3.5" /> Restore this version
                             </button>
@@ -241,7 +241,7 @@ export function VersionHistoryPanel({
                                 setNaming(v.id);
                                 setName(v.label ?? "");
                               }}
-                              className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs text-[var(--text)] hover:bg-[var(--hover)]"
+                              className="ui-btn" data-variant="secondary" data-size="sm"
                             >
                               <Pencil className="h-3 w-3" /> {v.label ? "Rename" : "Name it"}
                             </button>
@@ -249,7 +249,7 @@ export function VersionHistoryPanel({
                               type="button"
                               aria-pressed={v.keep_forever}
                               onClick={() => update.mutate({ id: v.id, keep_forever: !v.keep_forever })}
-                              className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs text-[var(--text)] hover:bg-[var(--hover)]"
+                              className="ui-btn" data-variant="secondary" data-size="sm"
                             >
                               {v.keep_forever ? <BookmarkCheck className="h-3 w-3" /> : <Bookmark className="h-3 w-3" />}
                               {v.keep_forever ? "Kept forever" : "Keep forever"}
@@ -272,7 +272,7 @@ export function VersionHistoryPanel({
                               aria-label="Name this version"
                               className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs outline-none focus:border-[var(--highlight)]"
                             />
-                            <button type="submit" className="rounded-md bg-[var(--accent-strong)] px-2 py-1 text-xs text-white">
+                            <button type="submit" className="ui-btn" data-variant="primary" data-size="sm">
                               Save
                             </button>
                           </form>
@@ -337,7 +337,7 @@ function Diff({ diff }: { diff: VersionDiff }) {
         <>
           {pages}
           <p className="text-[var(--text-muted)]">
-            {diff.kind === "pdf" ? "Same text as now — form entries, markup or pictures may differ." : "Same text as now."}
+            {diff.kind === "pdf" ? "Same text as now. Form entries, markup or pictures may differ." : "Same text as now."}
           </p>
         </>
       );
@@ -349,7 +349,7 @@ function Diff({ diff }: { diff: VersionDiff }) {
           Restoring brings back <span className="text-red-500">{removed}</span> line{removed === 1 ? "" : "s"} and
           removes <span className="text-emerald-600">{added}</span> added since.
         </p>
-        <div className="max-h-72 space-y-0.5 overflow-y-auto font-mono text-[11px] leading-snug">
+        <div className="max-h-72 space-y-0.5 overflow-y-auto font-mono text-xs leading-snug">
           {lines.map((l, i) =>
             l.op === "skip" ? (
               <div key={i} className="text-center text-[var(--text-muted)]">
@@ -372,7 +372,7 @@ function Diff({ diff }: { diff: VersionDiff }) {
           )}
           {diff.truncated && <div className="text-[var(--text-muted)]">… and more</div>}
         </div>
-        <p className="mt-1 text-[10px] text-[var(--text-muted)]">− in this version · + added since</p>
+        <p className="mt-1 text-xs text-[var(--text-muted)]">− in this version, + added since</p>
       </>
     );
   }
@@ -384,14 +384,14 @@ function Diff({ diff }: { diff: VersionDiff }) {
       <>
         <p className="mb-1 text-[var(--text-muted)]">
           {diff.changed} cell{diff.changed === 1 ? "" : "s"} differ
-          {diff.tabs_added.length ? ` · tabs added since: ${diff.tabs_added.join(", ")}` : ""}
-          {diff.tabs_removed.length ? ` · tabs it brings back: ${diff.tabs_removed.join(", ")}` : ""}
+          {diff.tabs_added.length ? `, tabs added since: ${diff.tabs_added.join(", ")}` : ""}
+          {diff.tabs_removed.length ? `, tabs it brings back: ${diff.tabs_removed.join(", ")}` : ""}
         </p>
         {diff.cells.length > 0 && (
           <div className="max-h-72 overflow-y-auto">
             <table className="w-full">
               <thead>
-                <tr className="text-left text-[10px] uppercase text-[var(--text-muted)]">
+                <tr className="text-left text-xs text-[var(--text-muted)]">
                   <th className="py-0.5 pr-2 font-medium">Cell</th>
                   <th className="py-0.5 pr-2 font-medium">This version</th>
                   <th className="py-0.5 font-medium">Now</th>

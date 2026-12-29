@@ -7,15 +7,6 @@ import { cn } from "@/utils/cn";
 
 import { useGroupActions } from "../actions";
 
-const chip =
-  "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg)]";
-// Ticked: a light tint of the accent with the accent's text colour and a
-// tick (several ticked groups stay calm, not a wall of orange); unticked:
-// an outline. Both read at WCAG AA in light and dark.
-const on =
-  "border-[var(--highlight)] bg-[color-mix(in_srgb,var(--text)_7%,var(--surface))] text-[var(--porch-chip-text)] hover:border-[var(--highlight)]";
-const off = "border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]";
-
 /**
  * The feed's groups, as chips you tick and untick (saved on your account at
  * once, so it's the same on every device). "All" ticks or unticks the lot.
@@ -66,7 +57,8 @@ export function GroupChips({ groups, className }: { groups: PorchGroup[]; classN
         type="button"
         aria-pressed={allOn}
         onClick={() => setTicks(Object.fromEntries(groups.map((g) => [g.id, !allOn])))}
-        className={cn(chip, allOn ? on : off)}
+        data-on={allOn || undefined}
+        className="ui-chip shrink-0"
       >
         {allOn && <Check className="h-4 w-4" aria-hidden />}
         All
@@ -77,7 +69,8 @@ export function GroupChips({ groups, className }: { groups: PorchGroup[]; classN
           type="button"
           aria-pressed={!!g.in_feed}
           title={`${g.in_feed ? "In your feed" : "Not in your feed"}. Hold or right-click to open ${g.name}.`}
-          className={cn(chip, g.in_feed ? on : off, "select-none")}
+          data-on={g.in_feed || undefined}
+          className="ui-chip shrink-0 select-none"
           {...press(g)}
         >
           {g.in_feed && <Check className="h-4 w-4" aria-hidden />}
@@ -85,7 +78,7 @@ export function GroupChips({ groups, className }: { groups: PorchGroup[]; classN
           {g.name}
         </button>
       ))}
-      <Link to="/porch/groups#find" className={cn(chip, off, "border-dashed")}>
+      <Link to="/porch/groups#find" className="ui-chip shrink-0">
         <Plus className="h-4 w-4" aria-hidden /> Find groups
       </Link>
     </div>

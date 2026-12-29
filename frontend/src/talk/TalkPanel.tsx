@@ -141,7 +141,7 @@ export function TalkPanel({ docked, title, temporary, onClose, onFallback }: Tal
       className={cn(
         "flex min-h-0 flex-col bg-[var(--bg)] outline-none",
         fullScreen
-          ? "fixed inset-0 z-[120] bg-[var(--bg)]/[0.97] backdrop-blur-md"
+          ? "fixed inset-0 z-[120] bg-[var(--bg)]/[0.97]"
           : "h-full w-[min(380px,40vw)] shrink-0 border-l border-[var(--border)]"
       )}
     >
@@ -311,9 +311,9 @@ function Header({
           )}
         </div>
         {cloud && cloudShown && (
-          <p className="text-[11px] text-[var(--text-muted)]">{cloud}. Only the text of what you say is sent.</p>
+          <p className="text-xs text-[var(--text-muted)]">{cloud}. Only the text of what you say is sent.</p>
         )}
-        {temporary && <p className="text-[11px] text-[var(--text-muted)]">Temporary · gone in an hour, nothing remembered</p>}
+        {temporary && <p className="text-xs text-[var(--text-muted)]">Temporary, gone in an hour, nothing remembered</p>}
       </div>
       <button
         type="button"
@@ -448,7 +448,7 @@ function ReplyCaption({ x }: { x: Exchange }) {
     return (
       <p className="text-base leading-relaxed text-[var(--text)]" data-caption="reply">
         {said ? `${said}…` : "…"}
-        <span className="ml-2 rounded bg-[var(--hover)] px-1.5 py-px text-[10px] font-medium text-[var(--text-muted)]">
+        <span className="ml-2 rounded bg-[var(--hover)] px-1.5 py-px text-xs font-medium text-[var(--text-muted)]">
           Interrupted
         </span>
       </p>
@@ -601,7 +601,7 @@ function AskCard({ ask }: { ask: NonNullable<TalkUi["ask"]> }) {
           type="button"
           onClick={() => talk.confirm("yes")}
           disabled={left <= 0}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[var(--accent-strong)] px-3 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+          className="ui-btn flex-1" data-variant="primary"
         >
           <Check className="h-4 w-4" /> Yes
         </button>
@@ -646,20 +646,20 @@ function Cards({ cards }: { cards: TalkCard[] }) {
             className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--text)]"
           >
             {m.photos ? (
-              <ImageIcon className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+              <ImageIcon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
             ) : (
-              <Wrench className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+              <Wrench className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
             )}
             <span className="min-w-0 flex-1 truncate">{text}</span>
             {m.url && m.url.startsWith("/") ? (
-              <a href={m.url} className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)] hover:underline">
+              <a href={m.url} className="inline-flex items-center gap-1 text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2">
                 Open <ExternalLink className="h-3 w-3" />
               </a>
             ) : c.messageId ? (
               <button
                 type="button"
                 onClick={() => showInChat(c.messageId)}
-                className="text-xs font-medium text-[var(--accent-text)] hover:underline"
+                className="text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2"
               >
                 Show in chat
               </button>
@@ -727,7 +727,7 @@ function BarButton({
       className={cn(
         "inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition disabled:opacity-50",
         pressed
-          ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+          ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
           : "border-[var(--border)] text-[var(--text)] hover:bg-[var(--hover)]"
       )}
     >
@@ -775,7 +775,7 @@ function TypeInstead({ onDone }: { onDone: () => void }) {
         type="submit"
         disabled={!text.trim()}
         aria-label="Send"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white disabled:opacity-40"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] disabled:opacity-40"
       >
         <Send className="h-4 w-4" />
       </button>
@@ -803,7 +803,7 @@ function Problem({ s, onFallback, onClose }: { s: TalkUi; onFallback: () => void
           <button
             type="button"
             onClick={onFallback}
-            className="rounded-full bg-[var(--accent-strong)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+            className="ui-btn" data-variant="primary"
           >
             Use tap-to-talk voice mode
           </button>
@@ -919,7 +919,7 @@ function VoiceSheet({ onClose }: { onClose: () => void }) {
         <div role="radiogroup" aria-label="Voices" className="space-y-3">
           {VOICE_GROUPS.map((g) => (
             <div key={g.label}>
-              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{g.label}</p>
+              <p className="mb-1.5 text-xs font-semibold text-[var(--text-muted)]">{g.label}</p>
               <div className="flex flex-wrap gap-1.5">
                 {g.voices.map((v) => (
                   <button
@@ -931,7 +931,7 @@ function VoiceSheet({ onClose }: { onClose: () => void }) {
                     className={cn(
                       "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition",
                       voice === v.id
-                        ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+                        ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
                         : "border-[var(--border)] text-[var(--text)] hover:border-[var(--highlight)]"
                     )}
                   >

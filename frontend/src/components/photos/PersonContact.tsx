@@ -137,7 +137,7 @@ export function PersonContact({ personId, person }: { personId: string; person: 
           <div className="min-w-0 flex-1">
             <p className="flex min-w-0 items-baseline gap-1.5">
               <span className="truncate text-sm font-medium text-[var(--text)]">{name}</span>
-              <span className="flex shrink-0 items-center gap-1 text-[11px] text-[var(--text-muted)]">
+              <span className="flex shrink-0 items-center gap-1 text-xs text-[var(--text-muted)]">
                 <ContactIcon className="h-3 w-3" aria-hidden /> Contact
               </span>
             </p>
@@ -151,14 +151,14 @@ export function PersonContact({ personId, person }: { personId: string; person: 
                 )}
                 {phone && (
                   <li>
-                    <a href={telHref(phone, country)} className={cn(detail, "text-[var(--accent-text)] hover:underline")}>
+                    <a href={telHref(phone, country)} className={cn(detail, "font-medium underline decoration-[var(--border-strong)] underline-offset-2")}>
                       <Phone className="h-3.5 w-3.5" aria-hidden /> {phone}
                     </a>
                   </li>
                 )}
                 {email && (
                   <li className="min-w-0 max-w-full">
-                    <a href={`mailto:${email}`} className={cn(detail, "min-w-0 text-[var(--accent-text)] hover:underline")}>
+                    <a href={`mailto:${email}`} className={cn(detail, "min-w-0 font-medium underline decoration-[var(--border-strong)] underline-offset-2")}>
                       <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden /> <span className="truncate">{email}</span>
                     </a>
                   </li>
@@ -292,7 +292,7 @@ function LinkContactSheet({ personId, person, onClose }: { personId: string; per
         <p className="py-8 text-center text-sm text-[var(--text-muted)]">Couldn't reach your apps. Try again in a moment.</p>
       ) : !app.data?.installed ? (
         <div className="flex flex-col items-center gap-3 py-6 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent-text)]">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--well)] text-[var(--text-muted)]">
             <ContactIcon className="h-6 w-6" />
           </span>
           <div className="flex flex-col gap-1">
@@ -348,7 +348,7 @@ function LinkContactSheet({ personId, person, onClose }: { personId: string; per
                   </span>
                 )}
                 {person.cover && (
-                  <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white ring-2 ring-[var(--bg)]">
+                  <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] ring-2 ring-[var(--bg)]">
                     <UserPlus className="h-3 w-3" />
                   </span>
                 )}
@@ -376,13 +376,13 @@ function LinkContactSheet({ personId, person, onClose }: { personId: string; per
             ) : (
               groups.map((g) => (
                 <section key={g.label} aria-label={g.label}>
-                  <h3 className="mb-1.5 px-1 text-xs font-semibold text-[var(--accent-text)]">{g.label}</h3>
+                  <h3 className="mb-1.5 px-1 text-xs font-semibold text-[var(--text)]">{g.label}</h3>
                   <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
                     {g.list.slice(0, 300).map((c) => {
                       const other = links.data?.[c.id];
                       const line = [workLine(c) || c.emails?.[0]?.value || c.phones?.[0]?.value, other && other.person_id !== personId ? `in Photos as ${other.name ?? "someone else"}` : ""]
                         .filter(Boolean)
-                        .join(" · ");
+                        .join(", ");
                       return (
                         <li key={c.id}>
                           <button
