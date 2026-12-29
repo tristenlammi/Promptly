@@ -289,15 +289,9 @@ async def memory_learning(ctx) -> dict[str, int]:
 
 async def rooms_purge_deleted(ctx) -> int:
     """Cron: wipe what deleted Rooms messages held, once Undo has run out."""
-    from app.database import SessionLocal
-    from app.rooms.groups import purge_gone
-    from app.rooms.live import finish
-    from app.rooms.service import purge_deleted, purge_unsent
+    from app.rooms.tidy import run
 
-    async with SessionLocal() as db:
-        # …files that were attached to a message nobody sent, groups and
-        # topics deleted a day ago, and shared locations whose time is up.
-        return await purge_deleted(db) + await purge_unsent(db) + await purge_gone(db) + await finish(db)
+    return await run()
 
 
 # Study: the daily nudge (app/study/reminders.py), at each person's own time.
