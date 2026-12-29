@@ -12,7 +12,8 @@ import { Mark } from "@/components/shared/Mark";
 import { ProgressBar, ProgressRing } from "@/components/shared/Progress";
 import { Tile } from "@/components/shared/Tile";
 import { itemsApi } from "@/items/api";
-import { HabitStrip, toGo } from "@/items/kinds/habits/Strip";
+import { tileHeight } from "@/items/kinds/habits/fit";
+import { HabitTile, toGo } from "@/items/kinds/habits/Strip";
 import { mailApi } from "@/mail/api";
 import { joinVoice } from "@/rtc/ui/uiStore";
 import { namesList } from "@/rtc/ui/words";
@@ -245,21 +246,13 @@ function TasksTile({ tasks, room }: { tasks: Has<"tasks">; room: Room }) {
 // ----------------------------------------------------------------- habits
 
 function HabitsTile({ habits, room }: { habits: Has<"habits">; room: Room }) {
-  const shown = habits.habits.filter((h) => h.in_tasks !== false);
-  const across = habitsAcross(room.w, room.phone);
-  // Each row of circles is 82 px, names and all.
-  const most = room.phone && !room.full ? across : across * Math.max(1, fits(room.h, 82));
-  const cutTo = shown.length > most ? most - 1 : most;
   const left = toGo(habits);
   return (
     <Tile mark={<AppMark app="habits" />} title="Habits" aside={left ? `${left} to go` : "All done"} to={habits.url}>
-      <HabitStrip section={habits} most={cutTo} across={across} />
-      <More n={shown.length - Math.min(shown.length, cutTo)} to={habits.url} />
+      <HabitTile section={habits} columns={room.w} phone={room.phone} />
     </Tile>
   );
 }
-
-const habitsAcross = (w: number, phone?: boolean) => (phone ? 5 : w > 1 ? 7 : 4);
 
 // ----------------------------------------------------- medication, health
 
@@ -958,7 +951,7 @@ export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean): R
     mail: s.mail ? { w: 1, h: listRows(Math.min(s.mail.items.length, 4), 46, s.mail.needs_reply ? 28 : 0), full: true, to: s.mail.url, body: (r) => <MailTile m={s.mail!} room={r} /> } : undefined,
     meds: s.health?.doses.length ? { w: 1, h: rows(Math.min(s.health.doses.length, 6) * 48 + (s.health.doses.filter((d) => d.state === "due").length > 1 ? 44 : 0)), full: true, body: (r) => <MedsTile health={s.health!} room={r} /> } : undefined,
     notes: s.notes ? { w: 1, h: listRows(Math.min(5, s.notes.pinned.length + s.notes.transcribing.length), 46), full: s.notes.pinned.length + s.notes.transcribing.length > 1, to: s.notes.url, body: (r) => <NotesTile n={s.notes!} room={r} /> } : undefined,
-    habits: circles ? { w: circles > 8 ? 2 : 1, h: (w) => rows(Math.min(circles > 8 ? 2 : 3, Math.ceil(circles / habitsAcross(w))) * 82), full: true, to: s.habits!.url, body: (r) => <HabitsTile habits={s.habits!} room={r} /> } : undefined,
+    habits: circles ? { w: circles > 8 ? 2 : 1, h: (w) => rows(tileHeight(circles, w)), full: true, to: s.habits!.url, body: (r) => <HabitsTile habits={s.habits!} room={r} /> } : undefined,
     nutrition: s.nutrition ? { w: 1, h: (w) => (w > 1 ? 3 : 4), full: true, to: s.nutrition.url, body: (r) => <MacrosTile n={s.nutrition!} room={r} /> } : undefined,
     health: s.health ? { w: 1, h: healthRows(s.health), full: true, to: s.health.url, body: (r) => <HealthTile health={s.health!} today={data.date} hideWater={!!s.nutrition} room={r} /> } : undefined,
     workout: s.workout ? { w: 1, h: rows(s.workout.sessions.length > 2 ? s.workout.sessions.length * 46 : 90), full: s.workout.sessions.length > 1, to: s.workout.url, body: () => <WorkoutTile w={s.workout!} /> } : undefined,
