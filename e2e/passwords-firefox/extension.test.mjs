@@ -638,7 +638,7 @@ test("Firefox: a passkey made and used here satisfies an independent WebAuthn li
   // The lock sent the vault page back to its locked screen. A reload picks up the background's unlock, for the tests after this.
   await driver.switchTo().window(extTab);
   await driver.navigate().refresh();
-  await see(driver, By.css('nav[aria-label="Passwords"]'), 30000);
+  await opened(driver);
 });
 
 test("Firefox: a quiet passkey request is answered from the toolbar, and verified by a library", async () => {

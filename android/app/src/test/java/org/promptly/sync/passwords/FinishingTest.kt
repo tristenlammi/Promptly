@@ -325,7 +325,7 @@ class FinishingTest {
         assertTrue(ExportReminder.shouldNotify(0, now - 90 * DAY, 0, now - 14 * DAY, now))
         assertFalse(ExportReminder.shouldNotify(now, now - 90 * DAY, 0, 0, now))
         assertTrue(ExportReminder.text(now - 100 * DAY, now).contains("100 days"))
-        assertTrue(ExportReminder.text(0, now).contains("hasn't made"))
+        assertTrue(ExportReminder.text(0, now).contains("haven't saved"))
     }
 
     // ---- Secure Send ----

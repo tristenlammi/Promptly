@@ -135,9 +135,26 @@ export const button = (text) => By.xpath(`//button[normalize-space(.)=${JSON.str
 export const labelled = (text) => By.xpath(`//label[.//span[normalize-space(.)=${JSON.stringify(text)}]]//*[self::input or self::textarea or self::select] | //*[self::input or self::textarea or self::select][@aria-label=${JSON.stringify(text)}]`);
 
 export async function see(driver, locator, timeout = 30000) {
-  const el = await driver.wait(until.elementLocated(locator), timeout);
-  await driver.wait(until.elementIsVisible(el), timeout);
-  return el;
+  try {
+    const el = await driver.wait(until.elementLocated(locator), timeout);
+    await driver.wait(until.elementIsVisible(el), timeout);
+    return el;
+  } catch (e) {
+    throw await told(driver, locator, e);
+  }
+}
+
+/** What was on the page says more than the timeout does. In the stack too: node's own report
+ *  prints that and not the message. */
+async function told(driver, locator, e) {
+  if (e.told) return e;
+  const seen = await driver.executeScript(`return location.href + " :: " + document.body.innerText.slice(0, 500)`).catch(() => "");
+  const more = `\nLooking for: ${locator}\nOn the page: ${seen}`;
+  e.told = true;
+  e.message += more;
+  e.stack += more;
+  if (process.env.PW_FF_SHOTS) await driver.takeScreenshot().then((s) => fs.writeFileSync(path.join(process.env.PW_FF_SHOTS, `ff-${Date.now()}.png`), Buffer.from(s, "base64"))).catch(() => undefined);
+  return e;
 }
 
 export async function click(driver, locator, timeout = 30000) {
@@ -156,14 +173,7 @@ export async function click(driver, locator, timeout = 30000) {
       }
     }
   } catch (e) {
-    // What was on the page says more than the timeout does.
-    const seen = await driver.executeScript(`return location.href + " :: " + document.body.innerText.slice(0, 500)`).catch(() => "");
-    // In the stack too: node's own report prints that and not the message.
-    const more = `\nLooking for: ${locator}\nOn the page: ${seen}`;
-    e.message += more;
-    e.stack += more;
-    if (process.env.PW_FF_SHOTS) fs.writeFileSync(path.join(process.env.PW_FF_SHOTS, `ff-${Date.now()}.png`), Buffer.from(await driver.takeScreenshot(), "base64"));
-    throw e;
+    throw await told(driver, locator, e);
   }
 }
 

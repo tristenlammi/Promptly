@@ -132,7 +132,7 @@ object Survival {
         if (data != null && !data.offsiteConfigured) {
             out += Warning(
                 "offsite", false,
-                if (data.isAdmin) "No off-site backup is set up. If this server's disk fails, your vault goes with it, unless a device still has its copy." else "Whoever runs this server hasn't set up off-site backups. Keep an encrypted export of your own.",
+                if (data.isAdmin) "No off-site backup is set up. If this server's disk fails, your vault goes with it, unless a device still has its copy." else "Whoever runs this server hasn't set up off-site backups. Keep one of your own.",
                 export = true,
             )
         }

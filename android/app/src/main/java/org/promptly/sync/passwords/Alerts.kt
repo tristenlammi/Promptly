@@ -66,7 +66,7 @@ object AlertsCheck {
         val nm = context.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Passwords", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "A new device, an invitation, or somebody who asks to be let back in is waiting, a browser sent a tab here, or it's time for an encrypted export."
+                description = "A new device, an invitation, or somebody who asks to be let back in is waiting, a browser sent a tab here, or it's time for a backup of your vault."
             })
         }
     }
