@@ -102,7 +102,7 @@ test("swiping emails away on a phone: one notice for the run, Undo for the last,
     // Slim: one line, with Undo on it, and clear of the bar at the bottom.
     const n = (await notice.boundingBox())!;
     expect(n.height).toBeLessThan(64);
-    // Inside Promptly the folders are at the top; at the bottom is Promptly's own bar.
+    // Inside Promptly the folders are at the top; at the bottom is the dock.
     const bar = (await page.getByRole("navigation", { name: "Dock" }).boundingBox())!;
     expect(n.y + n.height).toBeLessThanOrEqual(bar.y + 1);
     const folders = (await page.getByRole("navigation", { name: "Mail folders" }).boundingBox())!;

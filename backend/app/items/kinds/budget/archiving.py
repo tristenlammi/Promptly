@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import copy
 
-from app.items.kinds.budget import logic
+from app.items.kinds.budget import logic, money
 from app.items.spec import ActionError, ItemContext
 
 
@@ -34,6 +34,9 @@ def archive(data: dict, ctx: ItemContext, before_day: str) -> tuple[dict, dict]:
     if not old:
         raise ActionError(f"There are no transactions before {cut} to archive.")
     kept = copy.deepcopy(data)
+    if kept.get("pays"):
+        # The number doesn't change because old purchases moved out.
+        money.freeze(kept, ctx.today)
     kept["transactions"] = [t for t in txns if t["date"] >= cut]
     ci = data.get("carry_in")
     if not ci or ci.get("month", "") < month:

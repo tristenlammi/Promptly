@@ -466,6 +466,14 @@ async def save_data(
         clean, moved = await take_from_tasks(db, user, row.user_id, clean)
     if clean == doc.data:
         return None
+    if spec.on_save is not None:
+        whose = user if user is not None and user.id == row.user_id else await db.get(User, row.user_id)
+        try:
+            spec.on_save(doc.data or {}, clean, str(user.id) if user is not None else None, datetime.now(zone_for(whose)).date())  # type: ignore[arg-type]
+            clean = spec.validate(clean)
+        except Exception:  # noqa: BLE001 — never costs them the save
+            logger.exception("on_save failed for %s %s", doc.kind, row.id)
+            clean = spec.validate(data)
     size = len(_serialised(clean))
     if size > spec.max_bytes:
         raise ItemError(f"That's more than one {spec.name} file can hold.")
@@ -691,7 +699,9 @@ async def refresh_reminders(db: AsyncSession, row: UserFile, doc: ItemDocument, 
     horizon = ctx.now + REMINDER_HORIZON
     wanted = [r for r in wanted if r.due_at.tzinfo is not None and r.due_at <= horizon]
     recipients = [owner.id]
-    if spec.remind_collaborators:
+    if spec.remind_also is not None:
+        recipients += [u for u in await spec.remind_also(db, row.id) if u != owner.id]
+    elif spec.remind_collaborators:
         recipients += [u for u in await _editors(db, row) if u != owner.id]
     sent = set(
         (
@@ -811,8 +821,20 @@ async def list_items(
 
 
 async def primary_file(db: AsyncSession, user: User, kind: str) -> tuple[UserFile, ItemDocument] | None:
-    """The app's one file for this person (not an archive)."""
+    """The app's one file for this person (not an archive): their own, or
+    the household's when they joined one (``ItemSpec.shared_file``)."""
+    spec = get_spec(kind)
+    if spec is not None and spec.shared_file is not None:
+        theirs = await spec.shared_file(db, user)
+        if theirs is not None:
+            try:
+                row, doc, _access = await load(db, user, theirs, need="edit")
+                return row, doc
+            except ItemNotFound:
+                pass  # taken back or in the trash: their own again
     rows = await list_items(db, user, kind, limit=1, archives=False)
+    if rows:
+        await upgrade(db, rows[0][1])
     return rows[0] if rows else None
 
 

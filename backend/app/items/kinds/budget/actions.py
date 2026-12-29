@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.items.kinds.budget import logic, subscriptions
+from app.items.kinds.budget import kinds, logic, money, planning, subscriptions
 from app.items.kinds.budget.models import DAY, MAX_RULES, MAX_TRANSACTIONS, MONTH
 from app.items.spec import ActionError, ActionOutcome, ItemAction, ItemContext
 
@@ -306,40 +306,42 @@ def _dupe_key(day: str, cents: int, text: str) -> tuple:
     return (day, cents, logic.merchant_key(text) or (text or "").strip().lower()[:40])
 
 
-def import_transactions(ctx: ItemContext, data: dict, p: ImportTransactions) -> ActionOutcome:
-    """A bank CSV (parsed in the browser) → transactions. Duplicates (same
-    day, amount and description already on that account — counted, so two
-    identical coffees stay two) are skipped. Rules and learned payees apply."""
-    _acct(data, p.account_id)
-    have = Counter(
-        _dupe_key(t["date"], t["amount_cents"], t.get("description") or t.get("payee") or "")
-        for t in data["transactions"] if (t.get("account_id") == p.account_id)
-    )
-    have_payee = Counter(
-        _dupe_key(t["date"], t["amount_cents"], t.get("payee") or "")
-        for t in data["transactions"] if (t.get("account_id") == p.account_id)
-    )
+def already_here(data: dict, account_id: str | None, rows: list[ImportRow]) -> list[int]:
+    """For each row of a statement: 0 when it's here already (same day, amount
+    and words on that account), else which one of its like it is. Counted, so
+    two identical coffees stay two."""
+    mine = [t for t in data["transactions"] if t.get("account_id") == account_id]
+    have = Counter(_dupe_key(t["date"], t["amount_cents"], t.get("description") or t.get("payee") or "") for t in mine)
+    have_payee = Counter(_dupe_key(t["date"], t["amount_cents"], t.get("payee") or "") for t in mine)
     incoming: Counter = Counter()
+    out = []
+    for r in rows:
+        cents, text = logic.to_cents(r.amount), r.description or r.payee or ""
+        k = _dupe_key(r.date, cents, text)
+        incoming[k] += 1
+        here = cents == 0 or incoming[k] <= max(have[k], have_payee[_dupe_key(r.date, cents, r.payee or logic.clean_payee(text))])
+        out.append(0 if here else incoming[k])
+    return out
+
+
+def import_transactions(ctx: ItemContext, data: dict, p: ImportTransactions) -> ActionOutcome:
+    """A bank CSV (parsed in the browser) → transactions. What's here already
+    is skipped. Rules and learned payees apply."""
+    _acct(data, p.account_id)
     learned = logic.learned_categories(data)
     by_name = {c["name"].lower(): c["id"] for c in data["categories"]}
     ids = {c["id"] for c in data["categories"]}
     taken = {t["id"] for t in data["transactions"]}
     added = skipped = 0
-    for i, r in enumerate(p.rows):
-        cents = logic.to_cents(r.amount)
-        if cents == 0:
+    for r, nth in zip(p.rows, already_here(data, p.account_id, p.rows), strict=True):
+        if not nth:
             skipped += 1
             continue
-        text = r.description or r.payee or ""
-        k = _dupe_key(r.date, cents, text)
-        incoming[k] += 1
-        if incoming[k] <= max(have[k], have_payee[_dupe_key(r.date, cents, r.payee or logic.clean_payee(text))]):
-            skipped += 1
-            continue
+        cents, text = logic.to_cents(r.amount), r.description or r.payee or ""
         if len(data["transactions"]) >= MAX_TRANSACTIONS:
             raise ActionError(f"Imported {added}; this budget is full now.")
         payee = (r.payee or logic.clean_payee(text) or "Unknown")[:120]
-        tid = logic.unique_id("t" + logic.short_hash("csv", p.account_id, r.date, cents, text, incoming[k]), taken)
+        tid = logic.unique_id("t" + logic.short_hash("csv", p.account_id, r.date, cents, text, nth), taken)
         taken.add(tid)
         cat = None
         if r.category:
@@ -354,10 +356,17 @@ def import_transactions(ctx: ItemContext, data: dict, p: ImportTransactions) -> 
         if not cat:
             t["category_id"] = logic.learned_for(learned, payee)
         logic.apply_rules(data, t)
+        if not t["category_id"] and cents < 0 and not t["transfer"]:
+            t["category_id"] = kinds.kind_of(payee, ids)
         data["transactions"].append(t)
         added += 1
     _sort(data)
     subs = subscriptions.merge(data, ctx.today)
+    if not data.get("pays"):
+        from app.items.kinds.budget.upgrade import guess_pays
+
+        data["pays"] = guess_pays(data, ctx.today)
+        data["settings"]["pay_guess"] = bool(data["pays"])
     msg = f"Imported {added} transaction{'s' if added != 1 else ''}"
     if skipped:
         msg += f", skipped {skipped} already there"
@@ -534,7 +543,8 @@ def add_category(ctx: ItemContext, data: dict, p: AddCategory) -> ActionOutcome:
 
 class AddGoal(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    target: Dollars = Field(gt=0)
+    target: Dollars = Field(default=0, ge=0, description="What it takes; 0 = just saving")
+    each_pay: Dollars = Field(default=0, ge=0, description="Goes in from every pay")
     target_date: str | None = Field(default=None, pattern=DAY)
     account_id: str | None = Field(default=None, description="A saver whose balance is the progress (e.g. an Up saver)")
     saved: Dollars = Field(default=0, ge=0, description="Already saved, if not tracked by an account")
@@ -560,29 +570,37 @@ def _goal_brief(data: dict, g: dict, today: date) -> dict:
 def add_goal(ctx: ItemContext, data: dict, p: AddGoal) -> ActionOutcome:
     _acct(data, p.account_id)
     _cat(data, p.category_id)
+    money.settle(data, ctx.today)
     if len(data["goals"]) >= 60:
         raise ActionError("That's the most goals one budget can have.")
     gid = logic.unique_id("g_" + logic.slug(p.name, 24), [g["id"] for g in data["goals"]])
     g = {"id": gid, "name": p.name, "target_cents": logic.to_cents(p.target), "target_date": p.target_date,
          "account_id": p.account_id, "saved_cents": logic.to_cents(p.saved), "category_id": p.category_id,
-         "emoji": p.emoji, "created": ctx.today.isoformat(), "done": False}
+         "emoji": p.emoji, "created": ctx.today.isoformat(), "done": False, "each_pay_cents": 0, "put_cents": 0}
     data["goals"].append(g)
+    if p.each_pay:
+        planning.each_pay(data, g, logic.to_cents(p.each_pay))
     b = _goal_brief(data, g, ctx.today)
     tail = f" — about {b['per_month_needed']} a month" if b.get("per_month_needed") else ""
-    return ActionOutcome(summary=f"New goal: {p.name}, {b['target']}{tail}", result=b)
+    return ActionOutcome(summary=f"New goal: {p.name}{', ' + b['target'] if g['target_cents'] else ''}{tail}", result=b)
 
 
 class UpdateGoal(BaseModel):
     id: str
     name: str | None = Field(default=None, max_length=80)
-    target: Dollars | None = Field(default=None, gt=0)
+    target: Dollars | None = Field(default=None, ge=0)
+    each_pay: Dollars | None = Field(default=None, ge=0, description="What goes in from every pay")
+    account_id: str | None = Field(default=None, description="The saver it's in; \"\" for none")
+    saved: Dollars | None = Field(default=None, ge=0, description="Correct what's in it (no money moves)")
     target_date: str | None = Field(default=None, pattern=DAY)
-    add_saved: Dollars | None = Field(default=None, description="Add (or with a negative, take) dollars to the saved amount")
+    add_saved: Dollars | None = Field(default=None, description="Put dollars in out of what's free to spend (negative takes them back out)")
     done: bool | None = None
     delete: bool = False
 
 
 def update_goal(ctx: ItemContext, data: dict, p: UpdateGoal) -> ActionOutcome:
+    if p.add_saved is not None or p.each_pay is not None:
+        money.settle(data, ctx.today)
     g = next((g for g in data["goals"] if g["id"] == p.id), None)
     if g is None:
         raise ActionError(f"There's no goal {p.id!r}.")
@@ -596,7 +614,14 @@ def update_goal(ctx: ItemContext, data: dict, p: UpdateGoal) -> ActionOutcome:
     if p.target_date is not None:
         g["target_date"] = p.target_date
     if p.add_saved is not None:
-        g["saved_cents"] = max(0, g["saved_cents"] + logic.to_cents(p.add_saved))
+        planning.put_in(data, g, logic.to_cents(p.add_saved))
+    if p.account_id is not None:
+        a = _acct(data, p.account_id or None)
+        g["account_id"] = a["id"] if a else None
+    if p.saved is not None:
+        g["saved_cents"] = logic.to_cents(p.saved)
+    if p.each_pay is not None:
+        planning.each_pay(data, g, logic.to_cents(p.each_pay))
     if p.done is not None:
         g["done"] = p.done
     return ActionOutcome(summary=f"Updated {g['name']}", result=_goal_brief(data, g, ctx.today))
@@ -627,6 +652,7 @@ class UpdateAccount(BaseModel):
     balance: Dollars | None = Field(default=None, description="Set the balance (manual accounts only)")
     archived: bool | None = None
     on_budget: bool | None = None
+    holds: Literal["", "savings", "bills"] | None = Field(default=None, description="What a saver is for: savings, or money waiting for the bills")
 
 
 def update_account(ctx: ItemContext, data: dict, p: UpdateAccount) -> ActionOutcome:
@@ -644,6 +670,8 @@ def update_account(ctx: ItemContext, data: dict, p: UpdateAccount) -> ActionOutc
         a["archived"] = p.archived
     if p.on_budget is not None:
         a["on_budget"] = p.on_budget
+    if p.holds is not None:
+        a["holds"] = p.holds
     return ActionOutcome(summary=f"Updated {a['name']}")
 
 
@@ -683,8 +711,9 @@ class AddSubscription(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     amount: Dollars = Field(gt=0, description="Dollars per charge")
     cadence: Literal["weekly", "fortnightly", "monthly", "quarterly", "yearly"] = "monthly"
-    next_due: str = Field(pattern=DAY)
-    kind: Literal["subscription", "bill"] = "subscription"
+    next_due: str | None = Field(default=None, pattern=DAY, description="Left out when it has no fixed day: every pay then gives a share")
+    kind: Literal["subscription", "bill"] = "bill"
+    variable: bool = Field(default=False, description="The amount moves, like power")
     category_id: str | None = None
     account_id: str | None = None
     remind: bool = True
@@ -693,18 +722,10 @@ class AddSubscription(BaseModel):
 def add_subscription(ctx: ItemContext, data: dict, p: AddSubscription) -> ActionOutcome:
     _cat(data, p.category_id)
     _acct(data, p.account_id)
-    if len(data["subscriptions"]) >= 300:
-        raise ActionError("That's the most subscriptions one budget can track.")
-    cents = logic.to_cents(p.amount)
-    sid = logic.unique_id("m_" + logic.slug(p.name, 24), [s["id"] for s in data["subscriptions"]])
-    data["subscriptions"].append({
-        "id": sid, "name": p.name, "merchant": logic.merchant_key(p.name), "kind": p.kind, "cadence": p.cadence,
-        "amount_cents": cents, "variable": False, "monthly_cents": int(round(cents * logic.PER_MONTH[p.cadence])),
-        "last_date": None, "next_due": p.next_due, "occurrences": 0, "confidence": 1.0, "status": "active",
-        "user_status": "confirmed", "category_id": p.category_id, "account_id": p.account_id,
-        "transaction_ids": [], "source": "manual", "remind": p.remind, "renamed": True,
-    })
-    return ActionOutcome(summary=f"Tracking {p.name}: {_f(data, cents)} {p.cadence}, next {p.next_due}", result={"id": sid})
+    s = planning._bill(data, ctx.today, p.name, logic.to_cents(p.amount), p.cadence, p.next_due,
+                       kind=p.kind, variable=p.variable, category_id=p.category_id, account_id=p.account_id, remind=p.remind)
+    when = f", next {logic.parse_day(p.next_due).strftime('%a %d %b')}" if p.next_due else ""
+    return ActionOutcome(summary=f"{p.name}: {_f(data, s['amount_cents'])} {planning._EVERY[p.cadence]}{when}", result={"id": s["id"]})
 
 
 class NoArgs(BaseModel):
@@ -715,7 +736,7 @@ def detect_subscriptions(ctx: ItemContext, data: dict, p: NoArgs) -> ActionOutco
     r = subscriptions.merge(data, ctx.today)
     live = [s for s in data["subscriptions"] if subscriptions.is_live(s)]
     monthly = sum(s["monthly_cents"] for s in live)
-    msg = f"Found {r['found']} recurring charge{'s' if r['found'] != 1 else ''} ({r['new']} new) — {_f(data, monthly)} a month"
+    msg = f"Found {r['found']} regular charge{'s' if r['found'] != 1 else ''}, {r['new']} new to say yes or no to. The bills that count come to {_f(data, monthly)} a month"
     if r["price_changes"]:
         msg += f"; {len(r['price_changes'])} price change{'s' if len(r['price_changes']) != 1 else ''}"
     return ActionOutcome(summary=msg, result={**r, "monthly_total": _f(data, monthly)})
@@ -729,9 +750,8 @@ class SetSettings(BaseModel):
     month_start_day: int | None = Field(default=None, ge=1, le=28, description="Payday budgeting: months start on this day")
     style: Literal["simple", "envelope"] | None = None
     zero_based: bool | None = None
-    pay_frequency: Literal["weekly", "fortnightly", "monthly", "irregular"] | None = None
-    next_payday: str | None = Field(default=None, pattern=DAY)
     bill_reminders: bool | None = None
+    low_alerts: bool | None = Field(default=None, description="Tell them when money's running low before payday")
     overspend_alerts: bool | None = None
     up_history_days: int | None = Field(default=None, ge=30, le=1825)
     up_category_map: dict[str, str] | None = Field(default=None, description="Up category id → this budget's category id")
@@ -940,6 +960,7 @@ def accounts_overview(ctx: ItemContext, data: dict, p: NoArgs) -> ActionOutcome:
 
 
 ACTIONS = [
+    *planning.ACTIONS,
     ItemAction("add_transactions", "Add one or more manual transactions (cash spends, bills paid from another bank). Amounts in dollars, negative = money out.", AddTransactions, add_transactions),
     ItemAction("edit_transactions", "Change transactions (payee, category, notes, tags, splits, transfer flag; date/amount only for manual ones). Batch.", EditTransactions, edit_transactions),
     ItemAction("delete_transactions", "Delete transactions by id (manual/CSV ones; Up ones come back on sync).", Ids, delete_transactions),
@@ -955,9 +976,9 @@ ACTIONS = [
     ItemAction("add_account", "Add a manual account (cash, another bank, a credit card, a loan).", AddAccount, add_account),
     ItemAction("update_account", "Rename, archive or set the balance of an account (manual balances only).", UpdateAccount, update_account),
     ItemAction("mark_subscription", "Mark a detected subscription/bill as confirmed, ignored (not one), cancelled, or back to automatic; set reminders or rename it.", MarkSubscription, mark_subscription),
-    ItemAction("add_subscription", "Track a subscription or bill by hand (amount, cadence, next due date).", AddSubscription, add_subscription),
+    ItemAction("add_subscription", "Add a bill or subscription (amount, how often, next due day).", AddSubscription, add_subscription),
     ItemAction("detect_subscriptions", "Re-run subscription & bill detection over all transactions now.", NoArgs, detect_subscriptions),
-    ItemAction("set_settings", "Change settings: currency, month start day (payday), budgeting style, zero-based, pay frequency / next payday, reminders, Up history and category map.", SetSettings, set_settings),
+    ItemAction("set_settings", "Change settings: currency, month start day (payday), budgeting style, zero-based, reminders, Up history and category map. (Pay: set_pays.)", SetSettings, set_settings),
     ItemAction("spending_summary", "Spending totals for a month or date range, by category, group or merchant (computed — quote these numbers).", RangeArgs, spending_summary, writes=False),
     ItemAction("cashflow", "Money in vs out per month/week/day over a range, with net and savings rate.", CashflowArgs, cashflow, writes=False),
     ItemAction("budget_status", "A budget month: per category assigned, spent, carried in (rollover), available; overspent categories; to-be-budgeted.", MonthArg, budget_status, writes=False),

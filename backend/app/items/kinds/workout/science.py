@@ -41,6 +41,7 @@ def custom_as_catalog(c: dict) -> dict:
         "custom": True,
         "notes": c.get("notes", ""),
         "archived": bool(c.get("archived")),
+        "tips": [],
     }
 
 
@@ -452,7 +453,7 @@ def records(data: dict, exercise_id: str | None = None) -> dict[str, dict]:
                             rec["max_reps"] = {"value": s.get("reps"), "date": day, "kg": s.get("kg")}
                         elif kg <= least["value"] + 1e-9:
                             bump("max_reps", s.get("reps"), {"kg": s.get("kg")})
-                elif log == "duration":
+                elif log == "duration" and not ex.get("class"):  # a longer class isn't a record
                     bump("longest", s.get("seconds"))
                 elif log == "distance":
                     bump("farthest", s.get("meters"), {"seconds": s.get("seconds")})
@@ -941,6 +942,38 @@ def weekly_volume(data: dict, start: date, *, source: str = "logged") -> dict[st
                     if ex:
                         pairs.append((ex, rx.get("sets", 3) + rx.get("drop_sets", 0)))
     return muscle_sets(pairs)
+
+
+def unplanned(data: dict, start: str, end: str) -> list[dict]:
+    """What was done from ``start`` up to ``end`` (days) that no planned
+    session stands for: a run, a class, a workout made up on the spot. For
+    Today, the calendar and chat, which show the plan beside it."""
+    known = {s.get("workout_id") for s in data.get("planned", []) if s.get("workout_id")}
+    ids = {s.get("id") for s in data.get("planned", [])}
+    return [
+        w for w in data.get("workouts", [])
+        if start <= str(w.get("date") or "") < end and w.get("id") not in known and not (w.get("session_id") and w["session_id"] in ids)
+    ]
+
+
+def began(w: dict) -> str | None:
+    """The time of day a workout started ("17:40"), when it was really timed."""
+    at = str(w.get("started_at") or "")
+    return at[11:16] if len(at) >= 16 and w.get("ended_at") and w["ended_at"] != w.get("started_at") else None
+
+
+def in_short(w: dict, data: dict) -> str:
+    """"52 minutes, 18 sets", "5 km in 28 minutes, easy"."""
+    exs = all_exercises(data)
+    mins = round((w.get("duration_s") or 0) / 60)
+    lifts = [we for we in w.get("exercises", []) if not is_cardio(exs.get(we["exercise_id"], {}))]
+    meters = sum(s.get("meters") or 0 for we in w.get("exercises", []) for s in we.get("sets", []))
+    time = f"{mins} minute{'s' if mins != 1 else ''}" if mins else ""
+    if lifts:
+        n = sum(1 for we in w["exercises"] for s in we.get("sets", []) if is_hard(s))
+        return ", ".join(x for x in (time, f"{n} set{'s' if n != 1 else ''}") if x)
+    far = f"{meters / 1000:.2f}".rstrip("0").rstrip(".") + " km" if meters else ""
+    return ", ".join(x for x in (f"{far} in {time}" if far and time else far or time, w.get("how") or "") if x)
 
 
 def estimate_minutes(exercises: list[dict], data: dict) -> int:

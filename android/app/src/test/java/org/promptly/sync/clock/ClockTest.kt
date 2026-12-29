@@ -161,4 +161,42 @@ class ClockTest {
         // A phone that isn't linked has no day to show.
         assertTrue(!MorningActivity.there(ctx))
     }
+
+    @Test
+    fun a_soft_one_says_it_once_and_is_gone() {
+        val soft = mutableListOf<ClockTimer>()
+        fun at(now: Long, vararg t: ClockTimer) = Clock.settle(ClockState(t.toList()), now, lateA, lateT, soft = soft).timers
+        val rest = ClockTimer("r", "Then bench press", 90_000, 100_000, device = Clock.WEB, soft = true)
+        assertEquals(listOf(rest), at(99_999, rest))
+        assertTrue(at(100_200, rest).isEmpty())
+        assertEquals(listOf("r"), soft.map { it.id })
+        // Long over, or started on another phone: not a word, and nothing was "missed".
+        assertTrue(at(100_000 + Clock.SOFT_LATE_MS + 1, rest).isEmpty())
+        assertTrue(at(100_200, rest.copy(device = "bbbbbbbbbbbb")).isEmpty())
+        assertEquals(1, soft.size)
+        assertTrue(lateT.isEmpty())
+        assertEquals(ClockState(listOf(rest)), Clock.parse(Clock.json(ClockState(listOf(rest)))))
+    }
+
+    @Test
+    fun a_page_without_a_connection_can_only_hand_over_a_short_soft_one() {
+        Clock.change(ctx, fromServer = true) { ClockState() }
+        shadowOf(ctx.getSystemService(android.app.AlarmManager::class.java)).also { org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true) }
+        val id = "0b0f5f0e-3c1a-4c62-9a53-2f8a8f1f6a10"
+        fun take(q: String) = SoftTimerActivity.take(ctx, android.net.Uri.parse("promptly://clock/soft?$q"))
+        fun there() = Clock.state.value.timers
+        take("id=$id&ms=90000&label=Then%20rows")
+        assertEquals(listOf(true to "Then rows"), there().map { it.soft to it.label })
+        take("id=0b0f5f0e-3c1a-4c62-9a53-2f8a8f1f6a11&ms=60000")
+        assertEquals(1, there().size)
+        take("id=0b0f5f0e-3c1a-4c62-9a53-2f8a8f1f6a11&ms=0")
+        assertTrue(there().isEmpty())
+        take("id=$id&ms=${Clock.SOFT_LONGEST_MS + 1}")
+        take("id=nonsense&ms=5000")
+        assertTrue(there().isEmpty())
+        // One of your own timers isn't its to touch.
+        val mine = Clock.startTimer(ctx, 600_000, "pasta")
+        take("id=${mine.id}&ms=0")
+        assertEquals(listOf(mine.id), there().map { it.id })
+    }
 }

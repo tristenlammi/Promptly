@@ -145,11 +145,11 @@ object ClockSync {
     internal fun said(s: ClockState, me: String, name: String, now: Long): JSONObject {
         fun ago(at: Long) = (now - at).coerceAtLeast(0)
         fun gone(alarm: Boolean) = JSONArray(s.gone.filter { it.alarm == alarm }.map { JSONObject().put("id", it.id).put("ago_ms", ago(it.changed)).put("rev", it.rev) })
-        val o = JSONObject().put("device", me).put("device_name", name.take(60))
+        val o = JSONObject().put("device", me).put("device_name", name.take(60)).put("soft", true)
             .put("timers", JSONArray(s.timers.filter { it.mine && !it.sent }.map { t ->
                 JSONObject().put("id", t.id).put("label", t.label).put("total_ms", t.totalMs.coerceIn(1000, Clock.LONGEST_MS))
                     .put("left_ms", (t.leftMs ?: (t.endsAt - now)).coerceIn(-Clock.LONGEST_MS, Clock.LONGEST_MS)).put("paused", t.paused)
-                    .put("device", t.device.ifEmpty { me }).put("group", t.group.ifEmpty { null } ?: JSONObject.NULL).put("ago_ms", ago(t.changed)).put("rev", t.rev)
+                    .put("device", t.device.ifEmpty { me }).put("group", t.group.ifEmpty { null } ?: JSONObject.NULL).put("ago_ms", ago(t.changed)).put("rev", t.rev).put("soft", t.soft)
             }))
             .put("alarms", JSONArray(s.alarms.filter { !it.sent }.map { a ->
                 JSONObject().put("id", a.id).put("label", a.label).put("hour", a.hour).put("minute", a.minute).put("days", JSONArray(a.days.map(DayOfWeek::getValue).sorted()))
@@ -190,7 +190,7 @@ object ClockSync {
                 device = here(r.optString("device")), deviceName = r.optString("device_name"), owner = r.optString("owner"),
                 group = r.optString("group"), groupName = r.optString("group_name"),
                 told = was?.told == true && !paused && ends <= now, hidden = was?.hidden == true,
-                changed = now - r.optLong("ago_ms"), sent = true, rev = rev,
+                changed = now - r.optLong("ago_ms"), sent = true, rev = rev, soft = r.optBoolean("soft"),
             )
         }
         val shown = timers.map { it.id }.toSet()

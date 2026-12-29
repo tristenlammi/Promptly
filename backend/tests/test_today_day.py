@@ -220,7 +220,27 @@ async def _contact(client, u, **c) -> tuple[str, str]:  # noqa: F811
     return fid, r.json()["data"]["contacts"][0]["id"]
 
 
-async def test_a_birthday_reminder_added_taken_back_and_not_asked_again(client, db, ann):  # noqa: F811
+@pytest.fixture
+def daytime(monkeypatch):
+    """For what works by the real clock: before four in the morning the page
+    holds back on purpose, whenever these happen to run."""
+    real = brief.phase
+    monkeypatch.setattr(brief, "phase", lambda now: "morning" if real(now) == "night" else real(now))
+
+
+async def test_asked_in_the_small_hours_it_reads_everything(client, db, ann):  # noqa: F811
+    from app.today import briefing
+
+    tasks = await _item(client, ann, "tasks")
+    await _act(client, ann, tasks, "add_tasks", {"tasks": [{"title": "Pay rent", "due": D.isoformat()}]})
+    late = now_("00:20")
+    # The page itself stays quiet at that hour.
+    got = await brief_of(db, ann, late)
+    assert got is None or "Pay rent" not in got["text"]
+    assert "Pay rent is due today" in (await briefing.build(db, ann, now=late))["script"]
+
+
+async def test_a_birthday_reminder_added_taken_back_and_not_asked_again(client, db, ann, daytime):  # noqa: F811
     # The button works by the real clock, so this one is about the real today.
     real = datetime.now(ZoneInfo(BNE))
     when = real.date() + timedelta(days=3)
@@ -417,7 +437,7 @@ async def test_a_title_from_outside_is_only_a_name(client, db, ann):  # noqa: F8
 # ------------------------------------------------------------- the one button
 
 
-async def test_moving_tasks_and_taking_it_back(client, db, ann):  # noqa: F811
+async def test_moving_tasks_and_taking_it_back(client, db, ann, daytime):  # noqa: F811
     real = datetime.now(ZoneInfo(BNE)).date()
     fid = await _item(client, ann, "tasks")
     await _act(client, ann, fid, "add_tasks", {"tasks": [{"title": "Rego", "due": (real - timedelta(days=2)).isoformat()}, {"title": "Gate", "due": (real - timedelta(days=1)).isoformat()}]})
@@ -441,7 +461,7 @@ async def test_moving_tasks_and_taking_it_back(client, db, ann):  # noqa: F811
     assert await dues() == {"Rego": (real - timedelta(days=2)).isoformat(), "Gate": (real - timedelta(days=1)).isoformat()}
 
 
-async def test_not_now_puts_it_away_for_good(client, db, ann):  # noqa: F811
+async def test_not_now_puts_it_away_for_good(client, db, ann, daytime):  # noqa: F811
     account = await mk_account(db, ann, email="ann@example.com")
     await _contact(client, ann, full_name="Kate Lee", emails=[{"label": "home", "value": "kate@example.com"}])
     await mail(db, account, when=datetime.now(UTC) - timedelta(days=2))

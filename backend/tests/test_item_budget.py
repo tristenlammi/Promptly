@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 import httpx
 import pytest
 
+from app.items.kinds.budget.defaults import classic_structure
 from app.items.kinds.budget import SPEC, logic, subscriptions, up
 from app.items.kinds.budget.models import BudgetData
 from app.items.spec import ActionError, ItemContext
@@ -31,7 +32,11 @@ def ctx(now: datetime = NOW) -> ItemContext:
 
 
 def fresh() -> dict:
-    return SPEC.template(ctx())
+    """A budget with the kinds older ones have (``kinds.py`` has the ten new
+    ones start with: ``test_budget_house.py`` uses those)."""
+    d = SPEC.template(ctx())
+    d["groups"], d["categories"] = classic_structure()
+    return d
 
 
 async def act(data: dict, name: str, args: dict | None = None, now: datetime = NOW):
@@ -530,7 +535,7 @@ async def test_categories_goals_accounts_settings():
     await act(d, "update_goal", {"id": g.result["id"], "done": True})
     with pytest.raises(ActionError):
         await act(d, "update_goal", {"id": "nope"})
-    await act(d, "set_settings", {"month_start_day": 15, "pay_frequency": "fortnightly", "next_payday": "2026-11-06", "currency": "aud"})
+    await act(d, "set_settings", {"month_start_day": 15, "currency": "aud"})
     assert d["settings"]["month_start_day"] == 15 and d["settings"]["currency"] == "AUD" and d["settings"]["onboarded"]
     with pytest.raises(ActionError):
         await act(d, "set_settings", {"up_category_map": {"groceries": "nope"}})
@@ -543,8 +548,10 @@ async def test_subscription_actions_and_reports():
     d = fresh()
     d["transactions"] = _monthly("n", "Netflix", [2299, 2299, 2299], date(2026, 8, 20))
     r = await act(d, "detect_subscriptions", {})
-    assert r.result["found"] == 1 and "$22.99 a month" in r.summary
+    assert r.result["found"] == 1 and "$0.00 a month" in r.summary  # it counts after a yes
     sid = d["subscriptions"][0]["id"]
+    await act(d, "answer_bill", {"id": sid, "yes": True})
+    assert "$22.99 a month" in (await act(d, "detect_subscriptions", {})).summary
     await act(d, "mark_subscription", {"id": sid, "status": "cancelled"})
     assert d["subscriptions"][0]["user_status"] == "cancelled" and d["subscriptions"][0]["cancelled_on"] == "2026-10-31"
     await act(d, "add_subscription", {"name": "Car insurance", "amount": 720, "cadence": "yearly", "next_due": "2027-02-01", "kind": "bill"})
@@ -601,6 +608,7 @@ def test_to_text_and_reminders():
             c["budget_cents"] = 1000
     d = SPEC.validate(d)
     subscriptions.merge(d, date(2026, 10, 31))
+    d["subscriptions"][0]["user_status"] = "confirmed"
     text = SPEC.to_text(d)
     assert "Spending" in text and "$1,234.56" in text and "Netflix" in text and "Subscriptions & bills" in text
     rem = SPEC.reminders(d, ctx(datetime(2026, 10, 15, 8, 0, tzinfo=TZ)))
@@ -1190,6 +1198,7 @@ def test_to_text_uses_the_owners_today():
 
     d = fresh()
     d["transactions"] = [txn("a", "2026-09-02", -500, "Old")]
+    d["settings"]["style"] = "envelope"  # months matter to who budgets by them
     tok = _TEXT_NOW.set(datetime(2026, 11, 3, 9, 0, tzinfo=TZ))
     try:
         text = SPEC.to_text(SPEC.validate(d))

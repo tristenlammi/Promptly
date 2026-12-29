@@ -6,7 +6,19 @@
   ``GET    /{file_id}/up/status``   connected? last sync, error, webhook, Up's categories
   ``POST   /hook/{file_id}``        Up's webhook (no login — the HMAC signature is the auth)
 
-Status needs edit access to the file. Connecting, disconnecting and syncing
+  ``GET    /{file_id}/now``         the number, where it went, and who's in it (what the page shows)
+  ``GET    /{file_id}/where``       an earlier pay period, or any days
+  ``POST   /{file_id}/ask``         a plain question, answered from the file's own sums
+  ``POST   /{file_id}/receipt``     a photo of a receipt → shop, total, day (the photo isn't kept)
+  ``POST   /{file_id}/kind``        the kind of a purchase the words didn't tell, from a model
+  ``GET    /{file_id}/tidy``        where an older budget's kinds would go
+  ``GET    /house``                 budgets I'm asked into
+  ``POST   /{file_id}/house``       ask somebody into mine · ``DELETE`` leave, or take somebody off
+  ``POST   /house/{file_id}/join``  yes · ``/no`` not now
+  ``POST   /{file_id}/bring``       my own earlier purchases into the house budget too
+
+The number is always for the owner's day, so everyone in one budget sees the
+same one. Status needs edit access to the file. Connecting, disconnecting and syncing
 are for the file's **owner** only — the token is theirs, so a person the file
 is shared with can't swap in their own bank, cut the owner's off, or make the
 server call Up on the owner's behalf. No response ever carries the token.
@@ -22,7 +34,9 @@ import json
 import logging
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from datetime import date
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,7 +44,8 @@ from app.auth.deps import get_current_user
 from app.auth.models import User
 from app.database import SessionLocal, get_db
 from app.items import service
-from app.items.kinds.budget import up
+from app.items.kinds.budget.glance import bills_now, owner_today, savings_now
+from app.items.kinds.budget import actions, ask, house, kinds, money, receipt, up
 
 logger = logging.getLogger("promptly.items.budget.routes")
 
@@ -57,6 +72,148 @@ async def _owner(db: AsyncSession, row, user: User) -> User:  # noqa: ANN001
     if owner is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
     return owner
+
+
+# --------------------------------------------------------------- the number
+
+
+@router.get("/{file_id}/now")
+async def now(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    row, doc = await _edit(db, user, file_id)
+    today = await owner_today(db, row)
+    joined = row.user_id != user.id and await house.file_for(db, user) == file_id
+    n = money.free_to_spend(doc.data, today)
+    return {
+        "revision": doc.revision,
+        "number": n,
+        "bills": bills_now(doc.data, today),
+        "savings": savings_now(doc.data, today, n),
+        "where": money.where_it_went(doc.data, today),
+        "people": await house.people(db, row, user),
+        "mine": row.user_id == user.id,
+        "bring": await house.mine_to_bring(db, user, file_id) if joined else 0,
+        "tidy": bool(doc.data.get("transactions")) and not kinds.is_tidy(doc.data)
+        and not doc.data["settings"].get("zero_based") and doc.data["settings"].get("style") != "envelope",
+    }
+
+
+@router.get("/{file_id}/where")
+async def where(file_id: uuid.UUID, start: date, end: date, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    row, doc = await _edit(db, user, file_id)
+    if not 0 < (end - start).days <= 3660:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Those days don't work.")
+    return money.where_it_went(doc.data, await owner_today(db, row), start, end) or {}
+
+
+class Question(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+
+
+@router.post("/{file_id}/ask")
+async def ask_it(file_id: uuid.UUID, body: Question, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    row, doc = await _edit(db, user, file_id)
+    return ask.answer(doc.data, body.text, await owner_today(db, row)) or {"answer": None, "more": ""}
+
+
+@router.get("/{file_id}/tidy")
+async def tidy(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    _row, doc = await _edit(db, user, file_id)
+    return {"moves": kinds.tidy_plan(doc.data), "kinds": [{"id": k, "name": n} for k, n, _b in kinds.KINDS]}
+
+
+@router.post("/{file_id}/statement")
+async def look_at_statement(file_id: uuid.UUID, body: actions.ImportTransactions, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """What a statement would add, before it does."""
+    _row, doc = await _edit(db, user, file_id)
+    new = sum(1 for n in actions.already_here(doc.data, body.account_id, body.rows) if n)
+    return {"new": new, "here": len(body.rows) - new}
+
+
+@router.post("/{file_id}/receipt")
+async def read_receipt(file_id: uuid.UUID, request: Request, photo: UploadFile = File(...), db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    row, doc = await _edit(db, user, file_id)
+    raw = await photo.read(receipt.MAX_BYTES + 1)
+    if len(raw) > receipt.MAX_BYTES:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="That photo is too big.")
+    return await receipt.read(db, user, request, raw, doc.data, await owner_today(db, row))
+
+
+class KindOf(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+@router.post("/{file_id}/kind")
+async def kind(file_id: uuid.UUID, body: KindOf, request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    _row, doc = await _edit(db, user, file_id)
+    return {"kind": await receipt.kind_of(db, user, request, body.name, doc.data)}
+
+
+# --------------------------------------------------- one budget for the house
+
+
+def _no(e: Exception) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.get("/house")
+async def my_invites(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    return {"invites": await house.invites(db, user)}
+
+
+class People(BaseModel):
+    people: list[uuid.UUID] = Field(min_length=1, max_length=7)
+
+
+@router.post("/{file_id}/house")
+async def invite(file_id: uuid.UUID, body: People, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    row, _doc = await _edit(db, user, file_id)
+    try:
+        await house.invite(db, user, row, body.people)
+    except house.Refused as e:
+        raise _no(e) from e
+    await db.commit()
+    return {"people": await house.people(db, row, user)}
+
+
+@router.post("/house/{file_id}/join")
+async def join(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    try:
+        await house.join(db, user, file_id)
+    except house.Refused as e:
+        raise _no(e) from e
+    await db.commit()
+    return {"file_id": str(file_id)}
+
+
+@router.post("/house/{file_id}/no")
+async def not_now(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    await house.decline(db, user, file_id)
+    await db.commit()
+    return {"ok": True}
+
+
+@router.delete("/{file_id}/house")
+async def leave(file_id: uuid.UUID, who: uuid.UUID | None = None, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    try:
+        await house.leave(db, user, file_id, who)
+    except house.Refused as e:
+        raise _no(e) from e
+    await db.commit()
+    return {"ok": True}
+
+
+@router.post("/{file_id}/bring")
+async def bring(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    await _edit(db, user, file_id)
+    try:
+        n = await house.bring(db, user, file_id)
+    except (house.Refused, service.ItemError) as e:
+        raise _no(e) from e
+    await db.commit()
+    return {"added": n}
+
+
+# ------------------------------------------------------------------ Up Bank
 
 
 class Connect(BaseModel):

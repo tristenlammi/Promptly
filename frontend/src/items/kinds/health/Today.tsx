@@ -26,6 +26,7 @@ import { Badge, Callout, capacityWarning, insertReading, blankReading, round, us
 import { LogSheet } from "./LogSheet";
 import { MedChecklist } from "./MedChecklist";
 import { slotsFor } from "./meds";
+import { Trained } from "./Trained";
 import {
   SCALE_FACES,
   bpCategory,
@@ -46,7 +47,7 @@ import { SymptomSheet } from "./sheets";
 import type { HealthData, Reading } from "./types";
 import { nowISO, todayISO } from "./zone";
 
-export function TodayView({ item, isPhone, ask, goTo }: ItemViewProps<HealthData>) {
+export function TodayView({ item, isPhone, ask, goTo, doc }: ItemViewProps<HealthData>) {
   const data = item.data;
   const s = data.settings;
   const day = todayISO();
@@ -288,6 +289,7 @@ export function TodayView({ item, isPhone, ask, goTo }: ItemViewProps<HealthData
 
   const sideCards = (
     <>
+      {doc.is_owner && <Trained day={day} />}
       {nextAppt && (
         <Card onClick={() => (openRecordsAt("visits"), goTo("records"))} className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--item-accent)]">

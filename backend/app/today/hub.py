@@ -40,7 +40,7 @@ DISCOVER = (
     ("habits", "Habits", "Today's habits, one tap each"),
     ("meals", "Meals & Macros", "Calories, macros and water at a glance"),
     ("workout", "Workout", "Today's session"),
-    ("budget", "Budget", "What's left this month, bills coming up"),
+    ("budget", "Budget", "What's free to spend until payday"),
     ("mealplan", "Recipes", "What's for dinner"),
     ("contacts", "Contacts", "Birthdays and who to catch up with"),
     ("journal", "Journal", "Today's entry and your streak"),
@@ -195,39 +195,10 @@ def nutrition_section(file_id: uuid.UUID, data: dict, today: date) -> dict | Non
 
 
 def budget_section(file_id: uuid.UUID, data: dict, today: date) -> dict | None:
-    from app.items.kinds.budget import logic, subscriptions
+    """The one number and the bills of the next days (``budget/glance.py``)."""
+    from app.items.kinds.budget.glance import section
 
-    if not (data.get("transactions") or data.get("subscriptions")):
-        return None
-    cur = (data.get("settings") or {}).get("currency") or "AUD"
-    r = logic.forecast(data, today)
-    t = logic.budget_table(data, r["month"])
-    # From the bills themselves: the forecast only counts this budget month,
-    # from tomorrow — a bill due today or just past payday matters here.
-    t0, end = today.isoformat(), (today + timedelta(days=BILL_DAYS)).isoformat()
-    bills = sorted(
-        (
-            {"name": x["name"], "date": x["next_due"], "amount": logic.fmt(x["amount_cents"], cur), "kind": x.get("kind") or "subscription"}
-            for x in data.get("subscriptions", [])
-            if subscriptions.is_live(x) and x.get("next_due") and t0 <= x["next_due"] <= end
-        ),
-        key=lambda b: b["date"],
-    )
-    assigned = r["assigned"] or 0
-    return {
-        "file_id": str(file_id),
-        "url": item_url("budget", file_id),
-        "label": logic.month_label(r["month"], (data.get("settings") or {}).get("month_start_day", 1)),
-        "spent": logic.fmt(r["spent_so_far"], cur),
-        "budgeted": logic.fmt(assigned, cur) if assigned else None,
-        "left": logic.fmt(assigned - r["spent_so_far"], cur) if assigned else None,
-        "over": bool(assigned and r["spent_so_far"] > assigned),
-        "pct": min(100, round(r["spent_so_far"] / assigned * 100)) if assigned else None,
-        "days_left": r["days_left"],
-        "projected_over": logic.fmt(-r["projected_vs_budget"], cur) if (r["projected_vs_budget"] or 0) < 0 else None,
-        "bills": bills[:6],
-        "overspent": [{"name": o["name"], "by": logic.fmt(-o["available"], cur)} for o in t["overspent"]][:4],
-    }
+    return section(file_id, data, today)
 
 
 # -------------------------------------------------------------------- trip
@@ -416,7 +387,7 @@ def build_schedule(sec: dict, today: date, tz: ZoneInfo) -> dict:
     if w:
         for s in w["sessions"]:
             if s.get("time"):
-                items.append({"time": s["time"], "kind": "workout", "title": s["name"], "detail": f"{s['exercises']} exercises" if s["exercises"] else "",
+                items.append({"time": s["time"], "kind": "workout", "title": s["name"], "detail": s.get("detail") or (f"{s['exercises']} exercises" if s["exercises"] else ""),
                               "url": w["url"], "done": s["status"] == "done"})
             else:
                 all_day.append({"kind": "workout", "title": s["name"], "url": w["url"], "done": s["status"] == "done"})
@@ -484,9 +455,11 @@ def build_attention(sec: dict, today: date, coming: list[dict] | None = None) ->
             if bill["date"] <= soon:
                 when = _day_word(bill["date"], today) or "soon"
                 out.append({"kind": "bill", "key": f"bill:{bill['name']}", "level": "warn", "title": f"{bill['name']} due {when}", "detail": bill["amount"], "url": b["url"]})
+        if b.get("over"):
+            out.append({"kind": "budget", "key": "budget:over", "level": "warn", "title": f"Over by {b['free']} until payday", "detail": b.get("help") or "", "url": b["url"]})
         if b["overspent"]:
             n = len(b["overspent"])
-            out.append({"kind": "budget", "level": "warn", "title": f"{b['overspent'][0]['name']} is over budget" if n == 1 else f"{n} categories over budget",
+            out.append({"kind": "budget", "level": "warn", "title": f"{b['overspent'][0]['name']} is over its limit" if n == 1 else f"{n} kinds of spending are over their limit",
                         "detail": f"over by {b['overspent'][0]['by']}" if n == 1 else "", "url": b["url"]})
     p = sec.get("people")
     if p:

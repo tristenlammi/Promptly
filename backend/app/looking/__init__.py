@@ -137,6 +137,7 @@ PAGES: dict[str, Page] = {
     "home": Page("Home, the lights and devices in their house", ("home_devices", "home_control")),
     "forms": Page("their forms", ("draft_form", "read_form_responses")),
     "clock": Page("the Clock: timers, alarms and world times"),
+    "workout": Page("their Workout app (`workout`)", ("my_training", "read_item", "use_item")),
     "study": Page("Study, where an AI teacher gives them lessons"),
     "workspaces": Page("their workspaces"),
     "automations": Page("AI tasks: things Promptly does for them on a schedule"),

@@ -8,6 +8,8 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.text.format.DateFormat
@@ -29,6 +31,7 @@ object Ringer {
     const val CHANNEL_TIMERS = "clock_timers"
     const val CHANNEL_MISSED = "clock_missed"
     const val CHANNEL_SHARED = "clock_shared"
+    const val CHANNEL_SOFT = "clock_soft"
     /** The ringing note. Android lights the screen for a new note only, never for a changed one,
      *  so another alarm joining gets the other number ([ringNote]'s `first`). */
     @Volatile var noteRing = 7401
@@ -36,6 +39,7 @@ object Ringer {
     const val NOTE_TIMERS = 7402
     private const val NOTE_MISSED = 7403
     private const val NOTE_SHARED = 7404
+    internal const val NOTE_SOFT = 7406
 
     const val RING = "org.promptly.clock.RING"
     const val STOP = "org.promptly.clock.STOP"
@@ -51,6 +55,7 @@ object Ringer {
         Clock.ringer = ::apply
         Clock.missed = ::tellMissed
         Clock.ended = ::tellEnded
+        Clock.softly = ::tellSoft
         val s = Clock.load(context)
         if (s.timers.isNotEmpty() || s.alarms.isNotEmpty()) Clock.change(context)
     }
@@ -126,7 +131,30 @@ object Ringer {
             },
             NotificationChannel(CHANNEL_MISSED, "Missed alarms", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(CHANNEL_SHARED, "Timers shared with you", NotificationManager.IMPORTANCE_DEFAULT),
+            // An ordinary notification to the phone, so it goes by silent, vibrate and do not disturb.
+            NotificationChannel(CHANNEL_SOFT, "Rest is over", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setSound(Uri.parse("android.resource://${context.packageName}/${R.raw.clock_soft}"), SOFTLY)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 350, 150, 350)
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            },
         ))
+    }
+
+    private val SOFTLY = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+
+    /** A rest is over: one buzz, one short sound, and the note goes by itself. */
+    private fun tellSoft(context: Context, t: ClockTimer) {
+        channels(context)
+        val notes = context.getSystemService(NotificationManager::class.java)
+        // The last one's note is still there after a short rest: a new one makes the sound again.
+        notes.cancel(NOTE_SOFT)
+        notes.notify(NOTE_SOFT, NotificationCompat.Builder(context, CHANNEL_SOFT)
+            .setSmallIcon(R.drawable.ic_promptly_status).setColor(0xFFD97757.toInt())
+            .setContentTitle("Rest is over").setContentText(t.label.ifEmpty { null })
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setTimeoutAfter(20_000).setAutoCancel(true).setGroup(CHANNEL_SOFT).build())
     }
 
     private fun press(context: Context, action: String, id: String): PendingIntent = PendingIntent.getBroadcast(
@@ -148,7 +176,7 @@ object Ringer {
         val b = NotificationCompat.Builder(context, CHANNEL_TIMERS)
             .setSmallIcon(R.drawable.ic_promptly_status)
             .setColor(0xFFD97757.toInt())
-            .setContentTitle(first.label.replaceFirstChar { it.uppercase() }.ifEmpty { "Timer" })
+            .setContentTitle(if (first.soft) "Rest" else first.label.replaceFirstChar { it.uppercase() }.ifEmpty { "Timer" })
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             // Whose dinner it is stays off the lock screen if you keep things off it.
             .setVisibility(if (first.mine) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE)
@@ -160,13 +188,17 @@ object Ringer {
         if (first.paused) {
             b.setShowWhen(false).setContentText(listOfNotNull("Paused, ${shown(first.left(now))} left$where", more).joinToString(" "))
             if (first.mine) b.addAction(0, "Go on", press(context, RESUME, first.id))
+        } else if (first.soft) {
+            b.setWhen(first.endsAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+                .setContentText(first.label).setRequestPromotedOngoing(true)
+                .addAction(0, "15 more seconds", press(context, MORE, first.id))
         } else {
             b.setWhen(first.endsAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
                 .setContentText(listOfNotNull("${if (first.mine) "Rings" else "Done"} at ${time(context, first.endsAt)}$where", more).joinToString(", "))
                 .setRequestPromotedOngoing(true)
             if (first.mine) b.addAction(0, "Pause", press(context, PAUSE, first.id)).addAction(0, "1 more minute", press(context, MORE, first.id))
         }
-        if (first.mine) b.addAction(0, "Stop", press(context, STOP, first.id)) else b.addAction(0, "Hide", press(context, HIDE, first.id))
+        if (first.mine) b.addAction(0, if (first.soft) "Skip" else "Stop", press(context, STOP, first.id)) else b.addAction(0, "Hide", press(context, HIDE, first.id))
         notes.notify(NOTE_TIMERS, b.build())
     }
 
@@ -287,7 +319,7 @@ class ClockEvents : BroadcastReceiver() {
             Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> Clock.timeChanged(context)
             Ringer.STOP -> id?.let { stop(context, it) }
             Ringer.SNOOZE -> id?.let { Clock.snooze(context, it) }
-            Ringer.MORE -> id?.let { Clock.add(context, it, 60_000) }
+            Ringer.MORE -> id?.let { i -> Clock.add(context, i, if (Clock.load(context).timers.any { it.id == i && it.soft }) 15_000 else 60_000) }
             Ringer.PAUSE -> id?.let { Clock.pause(context, it) }
             Ringer.HIDE -> id?.let { Clock.hide(context, it) }
             Ringer.RESUME -> id?.let { Clock.resume(context, it) }

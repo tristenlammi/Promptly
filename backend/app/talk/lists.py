@@ -24,7 +24,7 @@ from app.auth.models import User
 
 logger = logging.getLogger("promptly.talk")
 
-QUICK = frozenset({"add_to_note", "my_habits"})
+QUICK = frozenset({"add_to_note", "my_habits", "my_money"})
 UNDO_S = 120.0
 SAY_UNDO = "Say undo to take it off."
 SAY_UNDO_TICK = "Say undo to take it back."
@@ -44,6 +44,8 @@ async def quick(user: User, args: dict[str, Any], name: str = "add_to_note") -> 
     only the tick is as light as that; changing one is asked about."""
     if name == "my_habits":
         return args.get("do") == "done"
+    if name == "my_money":
+        return args.get("do") == "add"
     from app.chat.tools.base import ToolContext, ToolError
     from app.chat.tools.notes import _resolve
     from app.database import SessionLocal
@@ -97,6 +99,12 @@ async def undo(user: User, held: dict[str, Any]) -> str:
                 from app.chat.tools.habits import take_back
 
                 await take_back(db, me, info)
+                await db.commit()
+                return "Taken back."
+            if me is not None and info.get("budget"):
+                from app.chat.tools.money import take_back as take_money_back
+
+                await take_money_back(db, me, info)
                 await db.commit()
                 return "Taken back."
             if me is None or not items:
