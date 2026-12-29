@@ -12,6 +12,7 @@ kept with the question, checked and described each time a reply is written.
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from typing import Any
 
@@ -135,6 +136,30 @@ async def carry_on(db: AsyncSession, user: User, conv: Conversation) -> None:
         await start_fresh(db, user)
         await db.flush()
         conv.ask_state = NOW
+
+
+# ------------------------------------------------------------ one at a time
+
+# Being sent, before its answer is a running stream (one server process).
+_sending: dict[uuid.UUID, float] = {}
+_SENDING_S = 10.0
+
+
+def claim(conversation_id: uuid.UUID) -> bool:
+    """Two windows asking at the same moment: the second question would push
+    the first one's answer out of the conversation. It waits (the panel asks
+    again by itself). ``sent`` gives the place back."""
+    from app.chat.stream_runner import find_active_for_conversation
+
+    now = time.monotonic()
+    if now - _sending.get(conversation_id, -_SENDING_S) < _SENDING_S or find_active_for_conversation(conversation_id=conversation_id) is not None:
+        return False
+    _sending[conversation_id] = now
+    return True
+
+
+def sent(conversation_id: uuid.UUID) -> None:
+    _sending.pop(conversation_id, None)
 
 
 # ------------------------------------------------------------ a long one

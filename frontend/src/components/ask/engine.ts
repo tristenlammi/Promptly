@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { askApi } from "@/api/ask";
@@ -53,6 +54,8 @@ export function useAskEngine(open: boolean) {
   const qc = useQueryClient();
   const [ready, setReady] = useState(false);
   const [next, setNext] = useState<AskQuestion | null>(null);
+  // Another window asked at the same moment: ours waits a little, then looks.
+  const [held, setHeld] = useState(false);
   // The last thing done with the conversation itself: a question waits for it.
   const settled = useRef<Promise<void>>(Promise.resolve());
   const turn = useRef(0);
@@ -177,7 +180,16 @@ export function useAskEngine(open: boolean) {
             tools_enabled: true,
             looking_at: q.ref,
           },
-          { optimisticUserId: row },
+          {
+            optimisticUserId: row,
+            onRefused: (e) => {
+              if (!isAxiosError(e) || e.response?.status !== 425) return false;
+              askChat.getState().removeMessage(row);
+              setHeld(true);
+              setNext(q);
+              return true;
+            },
+          },
         );
         tell();
       } catch (e) {
@@ -194,10 +206,15 @@ export function useAskEngine(open: boolean) {
   // What was asked while an answer was coming in.
   const busy = askChat((s) => s.isStreaming);
   useEffect(() => {
-    if (busy || !next) return;
+    if (busy || held || !next) return;
     setNext(null);
     void send(next);
-  }, [busy, next, send]);
+  }, [busy, held, next, send]);
+  useEffect(() => {
+    if (!held) return;
+    const soon = setTimeout(() => void look().finally(() => setHeld(false)), 800);
+    return () => clearTimeout(soon);
+  }, [held, look]);
 
   /** The last question again: it failed, or was left without an answer. */
   const again = useCallback(() => {
@@ -259,6 +276,7 @@ export function useAskEngine(open: boolean) {
     try {
       const chat = await askApi.toChats(id);
       useChatStore.getState().upsertConversation(chat);
+      void qc.invalidateQueries({ queryKey: ["conversations"] });
       empty();
       tell();
       return `/chat/${id}`;
@@ -266,7 +284,7 @@ export function useAskEngine(open: boolean) {
       toast.error(apiErrorMessage(e, "Couldn't open it in Chats. Try again."));
       return null;
     }
-  }, [empty, tell]);
+  }, [empty, qc, tell]);
 
   // An app that was changed looks again: when the tool is done, when a card
   // got its yes, and when something was undone.

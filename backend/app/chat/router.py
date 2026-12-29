@@ -1832,6 +1832,9 @@ async def send_message(
         [attachment_snapshot(f) for f in attached_files] if attached_files else None
     )
 
+    if conv.ask_state and not ask_panel.claim(conv.id):
+        raise HTTPException(status_code=status.HTTP_425_TOO_EARLY, detail="Still answering your last question.")
+
     # Persist the user message immediately so the client can optimistically
     # render it before the stream opens.
     #
@@ -1986,6 +1989,8 @@ async def send_message(
     await db.commit()
     await enqueue_stream(stream_id, ctx)
     await _start_generation(stream_id, conv.id, user, request)
+    if conv.ask_state:
+        ask_panel.sent(conv.id)
 
     return SendMessageResponse(
         stream_id=stream_id,
@@ -5927,6 +5932,7 @@ async def _stream_generator(
         # over hops (billing); the context meter wants this (WP-1.4).
         last_hop_prompt_tokens: int | None = None
         last_hop_shape: dict[str, int] = {}
+        history_left_out = False
         # Sum of provider-reported USD cost across hops + tool
         # invocations. ``None`` until at least one hop / tool actually
         # reports a cost so we can distinguish "free / unknown" from
@@ -6752,6 +6758,7 @@ async def _stream_generator(
                         answer_tokens=ctx["max_tokens"],
                     )
                     if _left_out:
+                        history_left_out = True
                         hop_system = f"{hop_system or ''}\n\n{context_fit.LEFT_OUT}"
                 last_hop_shape = {
                     "system": len(hop_system or ""),
@@ -7460,8 +7467,9 @@ async def _stream_generator(
                 name=f"index-turn-files-{conv.id}",
             )
 
-        # The Ask conversation never ends by itself: condense a long one.
-        if conv.ask_state and ask_panel.too_long(context_usage, provider, ctx["model_id"]):
+        # The Ask conversation never ends by itself: condense a long one (with
+        # a small model, as soon as part of it no longer fitted).
+        if conv.ask_state and (history_left_out or ask_panel.too_long(context_usage, provider, ctx["model_id"])):
             spawn_background(ask_panel.condense(conv.id), name=f"ask-condense-{conv.id}")
 
         # Post-commit: snapshot the user's new spend posture and, if

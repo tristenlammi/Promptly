@@ -313,3 +313,46 @@ async def test_no_model_set_up_says_so(client, db, user):  # noqa: F811
     conv = (await client.post("/api/chat/ask", headers=H(user))).json()["id"]
     r = await client.post(f"/api/chat/conversations/{conv}/messages", headers=H(user), json={"content": "hi"})
     assert r.status_code == 400 and "model" in r.json()["detail"].lower()
+
+
+async def test_a_small_model_condenses_what_no_longer_fits(client, db, user, provider, ask, monkeypatch):  # noqa: F811
+    """There the history is cut to fit before it's measured, so it never
+    looks long: leaving a part out is the sign."""
+    import asyncio
+
+    from app.chat import ask_panel, context_fit
+
+    done = []
+
+    async def condense(conversation_id):
+        done.append(conversation_id)
+        return True
+
+    monkeypatch.setattr(ask_panel, "condense", condense)
+    monkeypatch.setattr(context_fit, "window_for", lambda *_a: 8_192)
+    await ask(user, "first " + "x" * 6000)
+    await asyncio.sleep(0)
+    assert done == []
+    for i in range(5):
+        _, reply, _ = await ask(user, f"question {i} " + "x" * 6000)
+    await asyncio.sleep(0)
+    assert reply.conversation_id in done
+
+
+async def test_two_windows_asking_at_once_take_turns(client, db, user, provider, ask, monkeypatch):  # noqa: F811
+    """The second question would push the first one's answer out of sight."""
+    from app.chat import ask_panel
+
+    _, reply, _ = await ask(user, "first")
+    conv = reply.conversation_id
+    body = {"content": "second", "provider_id": str(provider.id), "model_id": "test-model"}
+    assert ask_panel.claim(conv)
+    r = await client.post(f"/api/chat/conversations/{conv}/messages", headers=H(user), json=body)
+    assert r.status_code == 425
+    ask_panel.sent(conv)
+    assert (await client.post(f"/api/chat/conversations/{conv}/messages", headers=H(user), json=body)).status_code == 202
+    # The place is given back, and an ordinary chat never waits.
+    assert ask_panel.claim(conv)
+    await client.post(f"/api/chat/ask/{conv}/to-chats", headers=H(user))
+    assert (await client.post(f"/api/chat/conversations/{conv}/messages", headers=H(user), json=body)).status_code == 202
+    ask_panel.sent(conv)

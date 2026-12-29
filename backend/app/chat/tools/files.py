@@ -118,19 +118,6 @@ class ListMyFilesTool(Tool):
         return ToolResult(content="\n".join(lines), meta={"result_count": len(rows), "total": total})
 
 
-async def _in_their_workspace(ctx: ToolContext, fid: uuid.UUID) -> bool:
-    """A workspace's file: its members open it there, so they may ask about it."""
-    from fastapi import HTTPException
-
-    from app.files.router import _load_readable_file
-
-    try:
-        await _load_readable_file(ctx.db, fid, ctx.user)
-    except HTTPException:
-        return False
-    return True
-
-
 class ReadFileTool(Tool):
     name = "read_file"
     category = "files"
@@ -153,6 +140,7 @@ class ReadFileTool(Tool):
         from app.files.drive_index import file_text_for
         from app.files.finder import folder_path, kind_label
         from app.files.models import FileFolder, UserFile
+        from app.files.sharing import file_is_accessible_via_workspace
 
         try:
             fid = uuid.UUID(str(args.get("file_id") or ""))
@@ -162,7 +150,11 @@ class ReadFileTool(Tool):
         if not isinstance(start, int) or isinstance(start, bool) or start < 0:
             raise ToolError("`start` must be a non-negative integer.")
         row = await ctx.db.get(UserFile, fid)
-        if row is None or not (await can_read(ctx.db, fid, ctx.user.id) or await _in_their_workspace(ctx, fid)):
+        # A workspace's file: its members open it there, so they may ask about it.
+        if row is None or not (
+            await can_read(ctx.db, fid, ctx.user.id)
+            or (row.trashed_at is None and await file_is_accessible_via_workspace(ctx.db, fid, ctx.user))
+        ):
             raise ToolError("No file with that id that the user can open.")
         kind = kind_label(row.source_kind, row.mime_type, row.filename)
         if kind in ("image", "audio", "video"):

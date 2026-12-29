@@ -70,6 +70,8 @@
   /* What is drawn small can still be touched on 44 by 44. Give the element
      itself ``position: relative``. */
   @media (max-width: 767px), (pointer: coarse) {
+    /* Without a place of its own the reach would cover whatever is around it. */
+    :where(.ui-reach) { position: relative; }
     .ui-reach::after {
       content: "";
       position: absolute;

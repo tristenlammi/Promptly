@@ -204,6 +204,8 @@ interface SendMessageOptions {
    *  we'll swap the optimistic message for the real persisted one in-place
    *  so React keeps the same DOM node and nothing flickers. */
   optimisticUserId?: string;
+  /** The server said no. True: the caller deals with it, no error is shown. */
+  onRefused?: (err: unknown) => boolean;
 }
 
 interface UseStreamingChatResult {
@@ -726,6 +728,7 @@ export function useStreamingChat(chat: ChatStore = useChatStore): UseStreamingCh
           // Caller cancelled — partial content is already in streamingContent.
           return;
         }
+        if (options?.onRefused?.(err)) return;
         const msg = apiErrorMessage(err, "Couldn't send that. Try again.");
         store.setStreamError(msg);
       } finally {

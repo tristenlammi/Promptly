@@ -22,6 +22,11 @@ The in-app version tag (in the You menu) reads the injected
 ## [Unreleased]
 
 ### Added
+- Ask is one conversation beside every page. Ask about a note, go to Calendar, carry on: it comes along. Open it from the dock, with Ctrl+J or with an app's Ask button; on a phone it comes up from the bottom. The page makes room, and you can drag how wide it is.
+- Ask shows what it's looking at ("Looking at: Shopping list"), and one tap takes that off. It can't see Rooms, the Porch or your passwords, and says so.
+- What Ask changed can be undone from its answer, in Chats too: an event, a note, a task, anything in an app.
+- "Start fresh" begins again with one click. Earlier questions are kept under More, and "Open in Chats" turns the conversation into a normal chat.
+- Beside a document or a sheet you can add what you selected to your question, and put an answer in where your cursor is.
 - Promptly has a new frame. Your board is the first page, a dock at the bottom takes you everywhere, and the old sidebar is gone, so every page has the whole window.
 - The board: Today, as living tiles. Each shows what matters from one app, as big as it needs to be, and still ticks, logs, reads your day aloud and offers what it did before. Press one and it grows into its app; go back and it shrinks into its place. Your order and the tiles you took off are as you left them, and Customise can make a tile one or two columns wide.
 - The dock: your apps, the box, all your apps and you. Drag an icon to its place, right-click it for more. It starts with names under the icons and asks once, when you know your way, whether you want only the icons (also in Settings, "Dock & apps"). It never lies over a page. For a document, a sheet, a whiteboard, a map or a lesson it steps aside, and the small grey line at the bottom brings it back.
@@ -76,6 +81,10 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: puts things on a trip's packing list, and tells you what's still on it.
 
 ### Changed
+- The Ask panels inside the apps, Files, documents and Mail are now that one panel. It can do what each of them could. What you asked in an app before is under its ⋯ menu, "Earlier questions".
+- Files: "Ask about this" and "Summarize" answer beside your files instead of taking you to a new chat.
+- Ask finds the right email more often: it also looks for other words for the same thing, and between two dates.
+- Everything is called the same everywhere: Ask, Trash, Settings, Apps. The Item Store is simply Apps, and every app says in plain words what you get.
 - Every page starts the same way: its name, its parts, and on the left the way back to the board.
 - Opening Promptly brings you to the board. Before, it was a new chat.
 - Admin, settings, archive, trash, invites, feedback, light and dark, installing and logging out are in one menu behind your picture.
