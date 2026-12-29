@@ -112,7 +112,8 @@ test("a password left in Mail is saved into the vault, then the email goes to Tr
 
   // The login is in the vault, encrypted like any other.
   await go(page, "all");
-  await row(page, "acme-mail.com").click();
-  await expect(page.getByRole("article", { name: "acme-mail.com" })).toBeVisible();
+  // Named as a person would say it, not by its address.
+  await row(page, "Acme-mail").click();
+  await expect(page.getByRole("article", { name: "Acme-mail" })).toBeVisible();
   await ctx.close();
 });

@@ -333,6 +333,11 @@ class PwPrefs(context: Context) {
         get() = prefs.getBoolean("health_opt_in", false)
         set(v) = prefs.edit().putBoolean("health_opt_in", v).apply()
 
+    /** Whether the check-up asks about known leaks. Only the start of a scrambled form ever leaves. */
+    var leakCheck: Boolean
+        get() = prefs.getBoolean("leak_check", true)
+        set(v) = prefs.edit().putBoolean("leak_check", v).apply()
+
     fun forgetDevice() {
         val keep = prefs.getString("server", null)
         val guide = setupGuideDone
@@ -644,12 +649,17 @@ object Pw {
     /** A proof given on Credential Manager's unlock step, for the pick that follows (A74). */
     val proofGrants = org.promptly.sync.passwords.core.ProofGrants()
 
+    /** Runs just before the keys go, off the main thread: a half-typed entry is sealed here. */
+    @Volatile
+    var beforeLock: ((VaultClient) -> Unit)? = null
+
     fun lock(why: String = "user") {
         proofGrants.clear()
         val c = clientInstance ?: return
         Log.i(TAG, "lock: $why")
         locking = true
         Thread {
+            runCatching { beforeLock?.invoke(c) }
             runCatching { c.lock() }
             locking = false
         }.start()

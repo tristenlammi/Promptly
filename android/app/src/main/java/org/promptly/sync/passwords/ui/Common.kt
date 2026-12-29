@@ -5,27 +5,22 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -35,9 +30,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -45,17 +40,20 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.promptly.sync.passwords.Biometrics
 import org.promptly.sync.passwords.Pw
 import org.promptly.sync.passwords.core.ApiError
+import org.promptly.sync.passwords.core.BackIn
 import org.promptly.sync.passwords.core.KeyChangedError
 import org.promptly.sync.passwords.core.OfflineError
 import org.promptly.sync.passwords.core.PasskeyPin
 import org.promptly.sync.passwords.core.PinCheck
 import org.promptly.sync.passwords.core.ProofKind
 import org.promptly.sync.passwords.core.WrongPasswordError
+import org.promptly.sync.talk.calm
 
 /** Dialogs and menus are their own windows, so what PwTheme switches on doesn't reach them. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -119,7 +117,7 @@ fun SensitiveWhile(shown: Boolean) {
 }
 
 @Composable
-fun SecretField(value: String, onChange: (String) -> Unit, label: String, tag: String, modifier: Modifier = Modifier.fillMaxWidth(), visible: Boolean = false) {
+fun SecretField(value: String, onChange: (String) -> Unit, label: String, tag: String, modifier: Modifier = Modifier.fillMaxWidth(), visible: Boolean = false, onDone: (() -> Unit)? = null) {
     SensitiveWhile(visible)
     NoKeyboardLearning {
         OutlinedTextField(
@@ -128,7 +126,8 @@ fun SecretField(value: String, onChange: (String) -> Unit, label: String, tag: S
             label = { Text(label) },
             singleLine = true,
             visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = if (onDone != null) ImeAction.Done else ImeAction.Default),
+            keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
             modifier = modifier.testTag(tag),
         )
     }
@@ -212,15 +211,11 @@ fun PasskeyBiometricPane(activity: FragmentActivity, heading: String, detail: St
     }
     LaunchedEffect(Unit) { ask() }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(heading, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+    LockBox(heading, detail, icon = Marks.Finger) {
         note?.let { ErrorCard(it) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!dead) Button(onClick = { ask() }, modifier = Modifier.testTag("passkey-biometric")) { Text("Use fingerprint") }
-            OutlinedButton(onClick = onUsePin, modifier = Modifier.testTag("passkey-use-pin")) { Text("Use PIN") }
-            TextButton(onClick = onCancel, modifier = Modifier.testTag("cancel")) { Text("Cancel") }
-        }
+        if (!dead) Button(onClick = { ask() }, modifier = Modifier.fillMaxWidth().testTag("passkey-biometric")) { Text("Use fingerprint") }
+        OutlinedButton(onClick = onUsePin, modifier = Modifier.fillMaxWidth().testTag("passkey-use-pin")) { Text("Use PIN") }
+        TextButton(onClick = onCancel, modifier = Modifier.testTag("cancel")) { Text("Cancel") }
     }
 }
 
@@ -271,18 +266,13 @@ fun PasskeyPinPane(heading: String, detail: String?, choosing: Boolean, onConfir
         }
     }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(heading, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-        if (choosing) Text("Choose a passkey PIN. You'll type it each time you use or make a passkey, on all your devices. 4 to 12 digits, and not an easy one like 1234.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("pin-choose"))
+    LockBox(heading, detail, icon = Marks.Key) {
+        if (choosing) Text("Choose a passkey PIN. You'll type it each time you use or make a passkey, on all your devices. 4 to 12 digits, and not an easy one like 1234.", Modifier.testTag("pin-choose"))
         PinField(pin, { pin = it }, if (choosing) "Choose a passkey PIN" else "Passkey PIN", "passkey-pin", { submit() }, focus)
         if (choosing) PinField(again, { again = it }, "Type it again", "passkey-pin-again", { submit() })
         error?.let { ErrorCard(it) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { submit() }, enabled = !busy && pin.isNotEmpty(), modifier = Modifier.testTag("passkey-pin-go")) { Text("Continue") }
-            TextButton(onClick = onCancel, enabled = !busy, modifier = Modifier.testTag("cancel")) { Text("Cancel") }
-            if (busy) CircularProgressIndicator(Modifier.padding(start = 4.dp))
-        }
+        Button(onClick = { submit() }, enabled = !busy && pin.isNotEmpty(), modifier = Modifier.fillMaxWidth().testTag("passkey-pin-go")) { Text(if (busy) "Checking…" else "Continue") }
+        TextButton(onClick = onCancel, enabled = !busy, modifier = Modifier.testTag("cancel")) { Text("Cancel") }
     }
 }
 
@@ -317,7 +307,7 @@ object BiometricOfferHold {
  *  (A74). After a vault password, a phone that could use a fingerprint and doesn't is asked,
  *  once, whether to. */
 @Composable
-fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Unit, onCancel: (() -> Unit)? = null, onProof: ((ProofKind) -> Unit)? = null) {
+fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Unit, onCancel: (() -> Unit)? = null, onProof: ((ProofKind) -> Unit)? = null, inApp: Boolean = false) {
     var password by remember { mutableStateOf("") }
     var offer by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -328,13 +318,27 @@ fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Un
     val ctx = LocalContext.current
     // After five wrong passkey PINs, only the vault password, and it says so.
     val pinLocked = remember { Pw.client()?.let { PasskeyPin.lockedOut(it.store) } == true }
-    val canBio = Biometrics.enrolled && Biometrics.available(ctx) && !pinLocked
+    var canBio by remember { mutableStateOf(Biometrics.enrolled && Biometrics.available(ctx) && !pinLocked) }
+    var opened by remember { mutableStateOf(false) }
+    var wrong by remember { mutableIntStateOf(0) }
+    var forgot by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    val still = calm()
+
+    /** The lock opens before the screen behind it is there; nothing waits for it with motion off. */
+    suspend fun open() {
+        opened = true
+        if (inApp && !still) delay(360)
+        BiometricOfferHold.pending = false
+        onUnlocked()
+    }
 
     fun biometric() {
         error = null
         Biometrics.unlock(activity) { r ->
             r.onSuccess { secret ->
                 busy = true
+                BiometricOfferHold.pending = inApp
                 scope.launch {
                     val done = withContext(Dispatchers.IO) { runCatching { Pw.client()!!.unlockWithSecret(secret) } }
                     secret.fill(0)
@@ -342,12 +346,14 @@ fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Un
                     done.onSuccess {
                         Pw.touch()
                         onProof?.invoke(ProofKind.BIOMETRIC)
-                        onUnlocked()
+                        open()
                     }.onFailure {
+                        BiometricOfferHold.pending = false
                         // The password changed on another device: these keys are the old ones.
                         if (it is WrongPasswordError) {
                             Biometrics.forget()
-                            error = "Your vault password has changed. Unlock with the new one, then turn biometric unlock on again."
+                            canBio = false
+                            error = "Your vault password has changed. Open it with the new one, then turn the fingerprint on again."
                         } else {
                             if (it is ApiError && it.status == 401) removed = true
                             error = errorText(it)
@@ -355,7 +361,8 @@ fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Un
                     }
                 }
             }.onFailure { e ->
-                if (!(e is Biometrics.Failed && e.cancelled)) error = e.message
+                if (e is Biometrics.Invalidated) canBio = false
+                if (!(e is Biometrics.Failed && e.cancelled)) error = e.message else runCatching { focus.requestFocus() }
             }
         }
     }
@@ -363,6 +370,7 @@ fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Un
     fun submit() {
         if (password.isEmpty() || busy) return
         busy = true
+        BiometricOfferHold.pending = inApp
         error = null
         scope.launch {
             val done = withContext(Dispatchers.IO) { runCatching { Pw.client()!!.unlock(password) } }
@@ -377,9 +385,11 @@ fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Un
                     BiometricOfferHold.pending = true
                     offer = true
                 } else {
-                    onUnlocked()
+                    open()
                 }
             }.onFailure {
+                BiometricOfferHold.pending = false
+                wrong++
                 // /session answers wrong proofs as WrongPasswordError, so a 401 here is the
                 // device token itself: removed in Devices, or "sign out everywhere".
                 if (it is ApiError && it.status == 401) removed = true
@@ -389,9 +399,12 @@ fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Un
         }
     }
 
-    LaunchedEffect(Unit) { if (canBio) biometric() }
+    LaunchedEffect(Unit) { if (canBio) biometric() else runCatching { focus.requestFocus() } }
 
     DisposableEffect(Unit) { onDispose { BiometricOfferHold.pending = false } }
+    val client = Pw.client()
+    val watch = if (inApp && client != null) rememberBackIn(client, forgot) else null
+    if (forgot && watch != null) return ForgotScreen(watch, null, if (canBio) ({ forgot = false; biometric() }) else null, { forgot = false }) { scope.launch { open() } }
     if (offer) {
         BiometricOffer(activity) {
             BiometricOfferHold.pending = false
@@ -400,20 +413,24 @@ fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Un
         return
     }
 
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+    LockBox(
+        heading, open = opened, wrong = wrong,
+        top = if (watch == null) null else {
+            {
+                val asked = watch.state?.request
+                if (asked != null && watch.asked == null) BackInWarning(asked) { watch.stop() }
+            }
+        },
     ) {
-        Text(heading, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         if (pinLocked) ErrorCard(PasskeyPin.LOCKED_TEXT)
-        SecretField(password, { password = it }, "Vault password", "master-password")
+        SecretField(password, { password = it }, "Vault password", "master-password", Modifier.fillMaxWidth().focusRequester(focus), onDone = { submit() })
         error?.let { ErrorCard(it) }
         if (rotatedOut) {
-            Text("If it was the vault password, try the new one. If the Secret Key was changed, this phone holds the old one, and has to join again with your new kit or another device.", style = MaterialTheme.typography.bodyMedium)
+            Text("If it was the vault password, try the new one. If the Secret Key was changed, this phone holds the old one and has to be added again.", style = MaterialTheme.typography.bodyMedium)
             OutlinedButton(onClick = {
                 Pw.forgetSecretKey()
                 onUnlocked()
-            }, modifier = Modifier.testTag("rejoin")) { Text("Join this phone again") }
+            }, modifier = Modifier.fillMaxWidth().testTag("rejoin")) { Text("Add this phone again") }
         }
         if (removed) {
             Text("This phone was removed from your account, or you signed out everywhere. Its encrypted copy is still here.", style = MaterialTheme.typography.bodyMedium)
@@ -421,14 +438,20 @@ fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Un
                 // Back to connecting. The Secret Key and the offline copy stay.
                 Pw.disconnect()
                 onUnlocked()
-            }, modifier = Modifier.testTag("connect-again")) { Text("Connect this phone again") }
+            }, modifier = Modifier.fillMaxWidth().testTag("connect-again")) { Text("Connect this phone again") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { submit() }, enabled = !busy && password.isNotEmpty(), modifier = Modifier.testTag("unlock")) { Text("Unlock") }
-            if (canBio) OutlinedButton(onClick = { biometric() }, enabled = !busy, modifier = Modifier.testTag("use-biometric")) { Text("Use biometric") }
-            if (onCancel != null) TextButton(onClick = onCancel, enabled = !busy, modifier = Modifier.testTag("unlock-cancel")) { Text("Cancel") }
-            if (busy) CircularProgressIndicator(Modifier.padding(start = 4.dp))
+        Button(onClick = { submit() }, enabled = !busy && password.isNotEmpty(), modifier = Modifier.fillMaxWidth().testTag("unlock")) { Text(if (busy) "Opening…" else "Open") }
+        if (canBio) TextButton(onClick = { biometric() }, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("use-biometric")) {
+            Icon(Marks.Finger, null, Modifier.size(20.dp))
+            Text("Use my fingerprint")
         }
+        if (onCancel != null) TextButton(onClick = onCancel, enabled = !busy, modifier = Modifier.testTag("unlock-cancel")) { Text("Cancel") }
+        val mine = watch?.asked
+        if (mine != null) Notice(
+            if (mine.ready) "${mine.asked.helper} let you back in. Choose a new vault password." else if (System.currentTimeMillis() >= (BackIn.millis(mine.asked.opensAt) ?: Long.MAX_VALUE)) "${mine.asked.helper} can let you back in now." else "${mine.asked.helper} can let you back in ${momentText(mine.asked.opensAt)}.",
+            Modifier.testTag("backin-mine"), action = "Look" to { forgot = true },
+        )
+        else if (watch != null) TextButton(onClick = { forgot = true }, enabled = !busy, modifier = Modifier.testTag("forgot-it")) { Text("Forgot it?", color = ink.textMuted) }
     }
 }
 
@@ -439,11 +462,8 @@ fun UnlockPane(activity: FragmentActivity, heading: String, onUnlocked: () -> Un
 fun BiometricOffer(activity: FragmentActivity, onDone: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Use your fingerprint next time?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("bio-offer"))
-        Text("One touch then unlocks Passwords and signs you in with a passkey on this phone, with nothing to type. Your vault password still works, and you can change this in Settings.", style = MaterialTheme.typography.bodyMedium)
+    LockBox("Use your fingerprint next time?", "One touch then opens Passwords and signs you in with a passkey on this phone. Your vault password still works, and you can change this in Settings.", icon = Marks.Finger, titleTag = "bio-offer") {
         error?.let { ErrorCard(it) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = {
                 val client = Pw.client()
                 if (client == null || !client.unlocked) {
@@ -460,9 +480,8 @@ fun BiometricOffer(activity: FragmentActivity, onDone: () -> Unit) {
                         if (e is Biometrics.Failed && e.cancelled) onDone() else error = e.message ?: "That didn't work. You can turn it on later in Settings."
                     }
                 }
-            }, enabled = !busy, modifier = Modifier.testTag("bio-offer-on")) { Text("Turn on") }
+            }, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("bio-offer-on")) { Text("Turn on") }
             TextButton(onClick = onDone, enabled = !busy, modifier = Modifier.testTag("bio-offer-later")) { Text("Not now") }
-        }
     }
 }
 
@@ -486,29 +505,25 @@ fun ConfirmIdentityPane(activity: FragmentActivity, heading: String, detail: Str
     }
     LaunchedEffect(Unit) { if (canBio) bio() }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(heading, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-        SecretField(password, { password = it }, "Vault password", "confirm-password")
-        error?.let { ErrorCard(it) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(
-                onClick = {
-                    busy = true
-                    error = null
-                    scope.launch {
-                        val ok = withContext(Dispatchers.IO) { Pw.client()?.checkPassword(password) == true }
-                        busy = false
-                        if (ok) onConfirmed() else error = "That vault password isn't right."
-                    }
-                },
-                enabled = !busy && password.isNotEmpty(),
-                modifier = Modifier.testTag("confirm"),
-            ) { Text("Confirm") }
-            if (canBio) OutlinedButton(onClick = { bio() }, modifier = Modifier.testTag("use-biometric")) { Text("Use biometric") }
-            TextButton(onClick = onCancel, modifier = Modifier.testTag("cancel")) { Text("Cancel") }
-            if (busy) CircularProgressIndicator(Modifier.padding(start = 4.dp))
+    fun check() {
+        if (busy || password.isEmpty()) return
+        busy = true
+        error = null
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { Pw.client()?.checkPassword(password) == true }
+            busy = false
+            if (ok) onConfirmed() else error = "That vault password isn't right."
         }
+    }
+    LockBox(heading, detail) {
+        SecretField(password, { password = it }, "Vault password", "confirm-password", onDone = { check() })
+        error?.let { ErrorCard(it) }
+        Button(onClick = { check() }, enabled = !busy && password.isNotEmpty(), modifier = Modifier.fillMaxWidth().testTag("confirm")) { Text(if (busy) "Checking…" else "Go on") }
+        if (canBio) TextButton(onClick = { bio() }, modifier = Modifier.fillMaxWidth().testTag("use-biometric")) {
+            Icon(Marks.Finger, null, Modifier.size(20.dp))
+            Text("Use my fingerprint")
+        }
+        TextButton(onClick = onCancel, modifier = Modifier.testTag("cancel")) { Text("Cancel") }
     }
 }
 

@@ -19,6 +19,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -34,10 +35,13 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -45,6 +49,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog as MaterialDialog
+import androidx.compose.material3.Checkbox as MaterialCheckbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -52,6 +58,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch as MaterialSwitch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -86,6 +93,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -104,9 +113,6 @@ import org.promptly.sync.look.Colours
 import org.promptly.sync.look.Tokens
 import org.promptly.sync.passwords.core.Show
 import org.promptly.sync.talk.calm
-import androidx.compose.material3.AlertDialog as MaterialDialog
-import androidx.compose.material3.Checkbox as MaterialCheckbox
-import androidx.compose.material3.Switch as MaterialSwitch
 
 internal val LocalInk = staticCompositionLocalOf { Tokens.light }
 internal val ink: Colours @Composable get() = LocalInk.current
@@ -472,14 +478,12 @@ internal fun Big(icon: ImageVector?, title: String, text: String?, modifier: Mod
 
 /** The lock that opens: its bow lifts as the vault does. */
 @Composable
-internal fun OpeningLock(open: Boolean, modifier: Modifier = Modifier) {
-    val c = ink
+internal fun OpeningLock(open: Boolean, modifier: Modifier = Modifier, body: Color = Color.White) {
     val still = calm()
     val lift by animateFloatAsState(if (open) 1f else 0f, if (still) snap() else tween(420, easing = EASE), label = "lock")
-    Canvas(modifier.size(64.dp)) {
+    Canvas(modifier.size(36.dp)) {
         val u = size.width / 24f
-        val stroke = Stroke(1.9f * u, cap = StrokeCap.Round)
-        val body = c.text
+        val stroke = Stroke(2f * u, cap = StrokeCap.Round)
         // The bow turns about its left foot and rises a little.
         val path = androidx.compose.ui.graphics.Path().apply {
             moveTo(7f * u, 11f * u)
@@ -489,7 +493,31 @@ internal fun OpeningLock(open: Boolean, modifier: Modifier = Modifier) {
         }
         drawPath(path, body, style = stroke)
         drawRoundRect(body, androidx.compose.ui.geometry.Offset(3f * u, 11f * u), Size(18f * u, 11f * u), androidx.compose.ui.geometry.CornerRadius(2.4f * u), stroke)
-        drawCircle(lerp(body, c.accent, lift), 1.3f * u, androidx.compose.ui.geometry.Offset(12f * u, 16.5f * u))
+    }
+}
+
+/** Everything that asks before it opens: the lock, what it is, and one box, in the middle. The lock
+ *  shakes its head at a wrong password. */
+@Composable
+internal fun LockBox(title: String, detail: String? = null, open: Boolean = false, wrong: Int = 0, top: (@Composable ColumnScope.() -> Unit)? = null, icon: ImageVector? = null, titleTag: String = "lock-title", content: @Composable ColumnScope.() -> Unit) {
+    val shake = remember { Animatable(0f) }
+    val still = calm()
+    LaunchedEffect(wrong) {
+        if (wrong == 0 || still) return@LaunchedEffect
+        for (x in listOf(-9f, 8f, -5f, 3f, 0f)) shake.animateTo(x, tween(60))
+    }
+    Column(Modifier.fillMaxSize().background(ink.sheet).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        top?.invoke(this)
+        Spacer(Modifier.weight(1f))
+        Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().padding(vertical = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+            Box(Modifier.graphicsLayer { translationX = shake.value.dp.toPx() }.size(72.dp).clip(RoundedCornerShape(22.dp)).background(ink.accent), contentAlignment = Alignment.Center) {
+                if (icon != null) Icon(icon, null, Modifier.size(34.dp), tint = ink.onAccent) else OpeningLock(open)
+            }
+            Text(title, Modifier.padding(top = 6.dp).testTag(titleTag).semantics { heading() }, style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (detail != null) Text(detail, color = ink.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            content()
+        }
+        Spacer(Modifier.weight(1.3f))
     }
 }
 
