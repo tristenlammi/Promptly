@@ -14,7 +14,7 @@ import { ClockWarning, FromFiles } from "./Connections";
 import { ReminderPanel } from "./ExpiryAlerts";
 import { KIND_LABEL } from "./fields";
 import { downloadBlob, Button, Callout, errorText, IconButton, Modal, safeHref, SecretRow, Spinner, useVault } from "./kit";
-import { CopyLine, dayText, Faces, momentText, Tile } from "./parts";
+import { CopyLine, dayText, Faces, stampText, Tile } from "./parts";
 import { QrImage } from "./qr";
 
 /** Above this an attachment goes straight to disk where the browser can do that. */
@@ -41,7 +41,7 @@ export function History_({ item, onClose, onRestore }: { item: Item; onClose: ()
           <h3 className="pw-h3">Earlier passwords</h3>
           <div className="pw-lines">
           {item.body.passwordHistory!.map((h, i) => (
-            <SecretRow key={i} label={momentText(h.at)} value={h.password} what="Old password" />
+            <SecretRow key={i} label={stampText(h.at)} value={h.password} what="Old password" />
           ))}
           </div>
         </section>
@@ -53,7 +53,7 @@ export function History_({ item, onClose, onRestore }: { item: Item; onClose: ()
       {!!versions?.length && <ul className="pw-lines">
         {versions?.map((v) => (
           <li key={v.revision} className="pw-line" data-low="">
-            <span className="pw-line-words"><span>{v.body.title}</span><span className="pw-line-label">{momentText(v.createdAt)}</span></span>
+            <span className="pw-line-words"><span>{v.body.title}</span><span className="pw-line-label">{stampText(v.createdAt)}</span></span>
             <Button small onClick={() => onRestore(v.body)}>Restore</Button>
           </li>
         ))}
@@ -84,7 +84,7 @@ export function ConflictPicker({ item }: { item: Item }) {
         const b = c.body as ItemBody;
         return (
           <div key={i} className="mt-2 rounded-[14px] bg-[var(--card)] p-3">
-            <div className="ui-small">The other one, {momentText(c.at)}</div>
+            <div className="ui-small">The other one, {stampText(c.at)}</div>
             {b.username !== undefined && <div>Username: {b.username}</div>}
             {b.password !== undefined && <SecretRow label="Password" value={String(b.password)} />}
             {b.notes !== undefined && <div>Notes: {b.notes}</div>}

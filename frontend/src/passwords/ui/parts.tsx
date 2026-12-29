@@ -203,7 +203,7 @@ export function dayText(iso: string, now = Date.now()): string {
 }
 
 /** The day and the minute: "3 Dec 2026, 14:05". For a list of old versions, where the day alone isn't enough. */
-export const momentText = (iso: string): string => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+export const stampText = (iso: string): string => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Out of reach of the finger and the keyboard while something lies over it. React 18 doesn't know
  *  `inert`, so it goes on as the plain attribute it is. */

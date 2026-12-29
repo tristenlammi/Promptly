@@ -2,6 +2,17 @@
 
 Written during the build. Decisions, what was checked and how, and the limits. Code is in `android/app/src/main/java/org/promptly/sync/passwords/`.
 
+## Since the rebuild (December 2026)
+
+What's below was written as the app was first built. Where it speaks of the Security check, an emergency contact or the kit, read check-up, trusted person and recovery sheet. What changed for good:
+
+- **A new phone needs only the vault password** (D150). Another device or the recovery sheet are behind "Other ways", and needed only when the owner turned that off.
+- **The strength of a vault password** is judged with zxcvbn's own word lists, as on the web (D204). A18 is history.
+- **The clipboard** is cleared by a timer with an exact alarm behind it (D205).
+- **Emergency access** is a trusted person (D189). No screen opens somebody else's vault any more, except one that was already open that way before.
+- **Leaving halfway:** what's in the form is sealed with the vault's key before that key goes, and is there again after unlocking (`Desk.kt`, `Draft`).
+- **Tests:** `run-passwords-tests.ps1` takes `-Container`, `-Server` and a comma list for `-Class`. `Harness.kt` throws UiAutomator's copy of the screen away while it waits, because Compose doesn't report every change to it.
+
 ## Layout
 
 | Where | What |
@@ -9,7 +20,7 @@ Written during the build. Decisions, what was checked and how, and the limits. C
 | `passwords/core/` | Pure JVM, no Android imports. The Kotlin twin of `frontend/src/passwords/core`: `Bytes`, `Primitives`, `Format`, `Keys` (and safety words), `Model`, `Match`, `Totp`, `Generator`, `Passkeys`, `Store`, `VaultApi`, `VaultClient`, `Transfer` and `ImportFormats` (imports), `Kdbx`, `SafeXml`, `SafeZip`, `Connections` (duplicates, survival, the export reminder, Send records, site icons, the directories, activity, mail codes, security emails, the change helper, documents from Files). |
 | `passwords/Pw.kt` | The one client for the process, SQLite offline copy, Keystore seal, settings, auto-lock. Every surface goes through it. |
 | `passwords/Biometrics.kt`, `Clip.kt`, `Surfaces.kt` | Biometric wrap, sensitive clipboard, Chrome setup, Quick Settings tile, SMS User Consent. |
-| `passwords/ui/` | Native Compose: `PasswordsActivity` (connect, join, unlock), `Items.kt` (list, view, editor), `Tools.kt` (bar, generator, 2FA, trash, devices, settings), `Extras.kt` (Security check, shared vaults, import and export, Send, emergency), `Notices.kt` (guided setup, Family, survival, kit gate, export reminder, lookalike warning), `Connections.kt` (activity log, email codes setting and adding the scope, security emails, change-password helper, plus-addresses, documents from Files, saving your Promptly login), `Common.kt`. |
+| `passwords/ui/` | Native Compose, rebuilt in December 2026: `PasswordsActivity` (the lock, connecting, setting up), `Main.kt` (the four places, Back), `Desk.kt` (what is open, drafts, copying), `QuickList.kt` and `Wallet.kt` (the two layouts), `Entry.kt`, `EditEntry.kt`, `CheckUpScreens.kt`, `FamilyScreens.kt`, `Sharing.kt`, `BackInScreens.kt` (a trusted person), `SettingsScreens.kt`, `OpenScreens.kt` (new devices, a new vault password), `Notices.kt`, `Connections.kt`, `Extras.kt`, `Look.kt` and `Marks.kt` (colours, parts and line icons from the design tokens). |
 | `passwords/autofill/` | `PromptlyAutofillService`, `FormParser`, `AutofillIndex`, `Trust.kt` (browser allowlist, asset links), `AutofillAuthActivity`, `AutofillSaveActivity`. |
 | `passwords/credentials/` | `PromptlyCredentialProviderService`, `CredentialActivity`. |
 | `org/promptly/sync/Updater.kt` | Downloads an update, checks its SHA-256 and signer, then hands it to Android's installer. |
@@ -205,7 +216,7 @@ The smallest piece for "send a tab to the phone" (SYNC.md): `/alerts` now also c
 - **Email codes:** the row doesn't know there's a code before it's picked (A51). Links open in the browser, not the page. No code for SMS-only flows here: the separate SMS User Consent button in 2FA does that.
 - **Change-password helper:** Android's autofill row doesn't say a change is waiting, since the index holds nothing about it. Nothing fills on a page Android's autofill doesn't reach.
 - **Documents:** the picker lists what `/drive/files` gives, 50 at most, with search. No folders.
-- **Aliases on your own domain:** not on Android yet. An alias made elsewhere is just the login's username here. The API is `/api/passwords/aliases` (`backend/app/passwords/aliases.py`); a phone would need New alias in `Items.kt`'s editor and the list in `Tools.kt`.
+- **Aliases on your own domain:** not on Android yet. An alias made elsewhere is just the login's username here. The API is `/api/passwords/aliases` (`backend/app/passwords/aliases.py`); a phone would need New alias in `EditEntry.kt` and the list in `SettingsScreens.kt`.
 
 ## Follow-ups outside `android/`
 

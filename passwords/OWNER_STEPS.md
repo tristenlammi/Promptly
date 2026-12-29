@@ -1,22 +1,19 @@
 # Promptly Passwords: what's left for you
 
-The code is on the `passwords` branch, in `C:\Projects\Promptly\.worktrees\passwords`. Nothing's been pushed or merged, and no release has been cut.
+Passwords has been part of Promptly since v0.31.0. In December 2026 it was rebuilt: a new look on the web, in the Windows app and on Android, sharing one login, and a trusted person who helps you back in. What that changed and how it was tested is at the top of [REPORT.md](REPORT.md).
 
-**Don't put real passwords in it yet.** Work through steps 1 to 8 first. The Preview badge and the onboarding warning stay on until you turn them off in Admin → Passwords.
+**Don't put your important passwords only here yet.** Work through the steps below first. The Preview warning is said once, before a vault is made, and stays readable in Settings until you turn it off in Admin.
 
 ## 1. Read the report
 
 Read [REPORT.md](REPORT.md), mainly "What wasn't tested" and "What wasn't built". Those two lists are the real state of this. [SECURITY.md](SECURITY.md) says what the design does and doesn't defend against.
 
-## 2. Push
+## 2. After updating to the rebuilt version
 
-- Merged into `main` on 8 November, on top of v0.30.0 (the memory upgrade and Mail multi-select), and released as 0.31.0. Push `main` and its tag when you're happy, if that hasn't been done.
-- **Migrations.** After `0253`, `main`'s v0.30.0 adds `0255_memory_lifecycle`, then Passwords adds one chain on top of it: `0254_passwords_core` → `0255_passwords_hardening` → `0257_pw_accounts` → `0256_pw_stray` → `0258_pw_aliases` → `0259_pw_alerts` → `0260_pw_browsersync`. The numbers are out of order because the work was built side by side; the `down_revision` lines are what count. Passwords goes after the memory upgrade because databases already at v0.30.0 have that one applied. `alembic heads` prints one line, `0260_pw_browsersync`.
-- The accounts feature's tables are `mail_account_sites` and `mail_account_scans`, and the aliases' are `mail_alias_*`. They're named `mail_*`, not `pw_*`, because they hold plain text and a test keeps `pw_*` tables opaque.
-- Rebuild `backend`, `arq-worker` and `mail-worker` together.
-- Download files: `frontend/public/downloads/` holds the Windows installer and the extension zips from this build. They're unsigned, so see step 3 before offering them to anyone.
-- The test stack is `passwords/stack/docker-compose.yml`, plus `docker-compose.full.yml` for the whole main e2e suite.
-- Build the Android APK with `android/build-release.ps1`. I didn't run this, because it uses your signing key. The arm64 release APK grew about 15.5% (14,552,956 bytes unsigned, was 12,597,451).
+- **Migration `0630_pw_backin`** adds the tables for getting back in. It deletes the vault keys that were sealed to emergency contacts in advance, because a trusted person never gets to see a vault. The people themselves stay on as trusted persons. Their devices make the new half by themselves the next time your vault opens.
+- **Open your vault once on each device** and type your vault password. That makes the locked copy a new device needs, so a new phone or computer asks for nothing but the password.
+- **Save a new recovery sheet** if yours is older. The new one says what it can and can't do, and has a line to write your vault password on.
+- If your vault password has fewer than 10 characters it keeps working, and the check-up asks for a better one.
 
 ## 3. Store accounts and signing
 
@@ -24,9 +21,7 @@ I can't do any of these for you.
 
 | What | What you need to do | Until then |
 |---|---|---|
-| Chrome Web Store | Developer account and listing. Upload the Chrome zip. Use `passwords/extension/PERMISSIONS.md` for the permissions form. | Load unpacked only |
 | Firefox, self-distributed | Below: a Mozilla developer account and API key, then `sign-firefox.mjs`. No store listing needed | Temporary add-on only, gone on restart |
-| Edge Add-ons | Optional. Same Chrome zip. | Edge can install from the Chrome Web Store |
 | Windows code signing | A certificate, then sign the installer | SmartScreen warns on the installer |
 | Tauri updater | Make an updater key. Fill in `pubkey` and `endpoints` in `passwords/desktop/src-tauri/tauri.conf.json`. | Both are empty, so the Windows app can't update itself |
 | Rules pack key | Below | The extension accepts no pack signed for release |
@@ -45,7 +40,7 @@ node rules/sign-pack.mjs --key C:\somewhere-safe\promptly-pack-key.jwk.json
 
 `rules/test-key.jwk.json` is a throwaway key that only test builds trust. It isn't in release builds, and it has no value.
 
-**Firefox from your own Promptly.** Mozilla signs add-ons you hand out yourself ("unlisted"), for free and with no store page. A signed copy installs with one click from Install apps on your server, and updates itself from `passwords/extension/updates.json` on `main` in the GitHub repo.
+**Firefox from your own Promptly** (only if you still want it there: Promptly for Windows has its own browser, and the app no longer suggests extensions). Mozilla signs add-ons you hand out yourself ("unlisted"), for free and with no store page. A signed copy installs with one click from Install apps on your server, and updates itself from `passwords/extension/updates.json` on `main` in the GitHub repo.
 
 1. Make an account at https://addons.mozilla.org and create an API key at https://addons.mozilla.org/developers/addon/api/key/. Keep the secret out of the repo.
 2. In `passwords/extension`: `node build.mjs firefox`, then, with the key in `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET`, `node sign-firefox.mjs`. It sends the build and the source it came from to Mozilla, waits for the signature (usually minutes, up to 15), and adds the version to `updates.json`.
@@ -58,8 +53,6 @@ Every later version: bump `version` in `passwords/extension/package.json`, then 
 **Android and Play.**
 - `REQUEST_INSTALL_PACKAGES` and `HIDE_OVERLAY_WINDOWS` are in the manifest. Play asks for a reason for the first, and it may not accept it, so a Play build may have to drop the updater.
 - `privileged_apps.json` comes from Google's Credential Manager samples. Read its terms before a Play release.
-
-**Extension.** Decide whether `clipboardRead` stays as an optional permission. It's only asked for if someone ticks "Don't clear the clipboard if I've copied something else since". Dropping it makes a store review simpler.
 
 ## 4. Real-device checks
 
@@ -77,15 +70,15 @@ Set it up first: Settings → Passwords and accounts, pick Promptly as the autof
 - Fingerprint unlock with a real sensor, and what happens after you add a new finger (it should ask for the vault password).
 - Join a phone by QR, both ways, with a real camera.
 - Join another phone to Wi-Fi from the QR.
-- An alert on a locked phone: a new-device request, an invitation and an emergency request, after up to 30 minutes, and with battery saver on.
+- An alert on a locked phone: a new-device request, an invitation and somebody asking to be let back in, after up to 30 minutes, and with battery saver on.
 - The import, export and attachment pickers, including Drive as a location.
 - Time a vault made on a low-end phone: calibration should stay near a second, and unlock shouldn't feel broken.
 - Share a vault with someone on the web, and check the safety words match on both.
 - Turn on an overlay app (a screen dimmer, a chat head), and check the unlock and fill screens hide it or refuse the tap.
 - Install an update through the in-app updater.
-- Add an emergency contact with them beside you, and compare the words on both screens.
+- Name a trusted person with them beside you, and compare the words on both screens. Then try it for real once: "Forgot it?", wait the 3 days, compare the words on the phone, choose a new vault password. Press Stop it from another device on a second try.
 - A real emailed code on a real site in Chrome, then the same with mail from another sender: no code should show.
-- Change a throwaway account's password from the Security check, with Chrome set up.
+- Change a throwaway account's password from the check-up, with Chrome set up.
 - A real password-protected Bitwarden export, a KeePass file you really use, and a real export from each manager you've got an account with.
 
 The sections called "Added to the owner's real-phone checklist" in [ANDROID_NOTES.md](ANDROID_NOTES.md) have the rest, in more detail.
@@ -98,8 +91,6 @@ The checklist's install section needs a real install. Automated tests used the d
 
 ### Browsers
 
-- Install each extension for real, from its store or as a signed file, and use it on sites you actually sign in to. **Use low-value accounts only.**
-- To try it now in Helium or Chrome: turn on developer mode on the extensions page, then "Load unpacked" and pick `passwords/extension/dist/chrome`. Reload it there after each new build.
 - Check bookmark sync with a second browser, using a profile whose bookmarks you don't mind changing. Read [BOOKMARKS.md](BOOKMARKS.md) first. It's off until you turn it on.
 - **Your Google passkey sign-in again, with the passkey PIN** (D86). Press Google's Continue, and Promptly's window should open with the PIN box ready to type in. The first time, it asks you to choose a PIN, twice. Type it and press Enter, and Google should sign you in with no password step, since it now hears you were verified. Then try once with a wrong PIN to see the count, and the right one after. Tell me if Google still asks for a password, or calls it a "2-Step Verification only security key".
 - Google's password step: you saw no fill there. The menu under a box didn't open on a step that a page slides in and focuses itself, or on a box it focused before the extension was ready (D102), and that's fixed. I couldn't try it on Google itself, only on local pages built the same way. Try both the menu and the toolbar button there. If either still misses, "Describe this form" in the panel gives me what I need, with no secrets in it.
@@ -122,9 +113,9 @@ Use "Teach it" when it misses, and put what you learn into the rules pack.
 
 ## 6. Test recovery before adding anything important
 
-Print the recovery kit, then recover the vault on a clean device using only the kit and your vault password. Do this **before** anything important goes in. If you lose both the kit and all your devices, nobody can get the vault back, by design.
+Save the recovery sheet, turn off "Add devices with my vault password" for a moment, then open the vault on a clean device with only the sheet and your vault password. Do this **before** anything important goes in. If you lose your vault password, all your devices and your trusted person, nobody can get the vault back, by design.
 
-If you add an emergency contact, compare safety words with them in person or on a call first. Their keys aren't sealed until you have.
+If you name a trusted person, compare safety words with them in person or on a call first. Nothing is locked to them until you have.
 
 Also restore a real backup of your server to a spare machine and check the vault unlocks. A test does this with a new `SECRET_KEY`, but your backup routine is what matters.
 
@@ -134,7 +125,7 @@ Do this before moving primary accounts or inviting family. Fresh-context AI revi
 
 Point a reviewer at [CRYPTO_SPEC.md](CRYPTO_SPEC.md), [SECURITY.md](SECURITY.md), decision D53 in [DECISIONS.md](DECISIONS.md) and the review section of the report.
 
-## 8. Turn off the Preview badge
+## 8. Turn off the Preview warning
 
 Admin → Passwords → "Show the Preview warning". Do this only after steps 5 to 7.
 
@@ -144,9 +135,8 @@ Built and tested against a throwaway GreenMail, never against a real provider. T
 
 1. Pick a subdomain you don't use, like `alias.yourdomain.com`. Using a subdomain leaves your main domain's mail alone.
 2. At your mail provider, add the subdomain with a catch-all into a mailbox that's connected in Promptly Mail, and add the DNS records it asks for. `USER_GUIDE.md` has general notes for common providers.
-3. In Passwords → Aliases, add the subdomain and run the check. It should say "Working" within a minute or two. If it says the provider changes or refuses the sender, replying from aliases won't work until you add the domain as a send-as address.
-4. Make an alias for a low-value sign-up from the item editor and from the extension's Generator, and check that Mail shows the alias on its email, that turning it off sends new mail to Trash, and that a reply goes out from the alias.
-5. After merge, run `cd e2e && npx playwright test --config passwords.config.ts aliases.spec.ts` on the stack. It wasn't run here.
+3. In Passwords, Settings, More tools, Email aliases, add the subdomain and run the check. It should say "Working" within a minute or two. If it says the provider changes or refuses the sender, replying from aliases won't work until you add the domain as a send-as address.
+4. Make an alias for a low-value sign-up from a login and from the key button in the browser, and check that Mail shows the alias on its email, that turning it off sends new mail to Trash, and that a reply goes out from the alias.
 
 ## 9. Optional: breach alerts for email addresses
 
@@ -155,14 +145,12 @@ These need a paid Have I Been Pwned key. Without one, nothing is sent anywhere.
 1. Go to https://haveibeenpwned.com/API/Key, sign in with your email, and choose a plan. Core 1 was US$4.39 a month for 10 checks a minute in November 2026, which covers hundreds of people checked once a day. Read the API's terms there.
 2. Copy the key: 32 characters, 0-9 and a-f.
 3. Admin, Passwords, "Breach alerts for email addresses": paste it and press Save key. It should show your plan's name. If it says it couldn't check, the next run tries again. If it says the key isn't valid, copy it again.
-4. In Passwords, Security check, Breaches: turn it on for yourself. It shows the addresses it will send first. The first check runs within ten minutes.
+4. In Passwords, Check-up, "Leaks with your email address": turn it on for yourself. It shows the addresses it will send first. The first check runs within ten minutes.
 5. Tell the people on your server it's there. It's off for each of them until they turn it on (D123).
-
-**Tests to run once this branch is on the stack:** from `e2e/`, `npx playwright test -c passwords.config.ts passwords-tests/alerts.spec.ts`, and the changed test in `passwords-tests/gaps.spec.ts` ("a typed document can get its Calendar reminder too"). They set no HIBP key and never reach HIBP.
 
 ## Known follow-ups
 
-- **Try "Accounts not in your vault" on your own mail.** It was only tested with made-up mail. See which of your sites it finds, which it misses and what it wrongly lists, and say which rules to change.
+- **Try "Accounts without a login" on your own mail.** It was only tested with made-up mail. See which of your sites it finds, which it misses and what it wrongly lists, and say which rules to change.
 
 - Deleting a user can leave a shared vault with no manager. The backend review found it, and it's not fixed.
 - `backend/app/mail/parse.py` has a regex that goes quadratic on hostile incoming HTML. The backend review found it, and it's outside this work, so it's not fixed.
@@ -170,5 +158,5 @@ These need a paid Have I Been Pwned key. Without one, nothing is sent anywhere.
 - `npm audit` lists 27 production advisories in the main app's existing dependencies (excalidraw, mermaid, dompurify and others). The bundle check shows none of them are in the vault's page, but they're still there for the main app.
 - iOS is design only: see [IOS_NOTES.md](IOS_NOTES.md).
 - From the 2026-11-08 review: once this is merged, open each of your devices (web vault, browser, phone, Windows) and let it sync once, so each marks your own vault; a device added before any of them has done that is weaker until it has. If you set a 4- or 5-digit PIN in the browser, set a 6-digit one. The Android passkey items in SECURITY.md are for the passkey-PIN branch. Check whether the `com.android.browser` certificate in `android/app/src/main/assets/passwords/privileged_apps.json` is the public AOSP test key; if it is, remove that entry.
-- **Find stray passwords** (Security check) hasn't been run in a browser yet. Its e2e test, `e2e/passwords-tests/stray.spec.ts`, needs the stack: `cd e2e && npx playwright test -c passwords.config.ts passwords-tests/stray.spec.ts`. The first time you run it on your own data, it will list real secrets from your mail and files. Look for false alarms and anything it missed, and tell me. Once merged, the hourly pass starts reading new mail and files for everyone with a vault, without anyone pressing the button.
+- **Passwords lying around** (Check-up): the first time you run it on your own data, it lists real secrets from your mail and files. Look for false alarms and anything it missed.
 - Expiry reminders and the Breaches section are on web, the extension's vault page and Windows. Android still has only the older "Document expires soon" button, and no Breaches section.

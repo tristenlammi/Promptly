@@ -11,7 +11,7 @@ import { KitGate } from "./Connections";
 import { Button, Callout, errorText, inputClass, Label, Modal, useVault } from "./kit";
 import { NewPasswordFields, useNewPassword } from "./NewPassword";
 import { EndRow, Page } from "./Page";
-import { momentText } from "./parts";
+import { stampText } from "./parts";
 import type { Platform } from "./platform";
 import type { VaultClient } from "../core/vault";
 
@@ -386,7 +386,7 @@ export function JoinPanel() {
     <div data-testid="join-panel" className="grid gap-3">
       {state.locked_at && (
         <Callout kind="danger">
-          <p className="mb-2">Locked since {momentText(state.locked_at)}: someone signed in to your Promptly account typed ten wrong vault passwords on a new device. If that wasn't you, change your Promptly password first.</p>
+          <p className="mb-2">Locked since {stampText(state.locked_at)}: someone signed in to your Promptly account typed ten wrong vault passwords on a new device. If that wasn't you, change your Promptly password first.</p>
           <Button disabled={busy} onClick={() => run(() => vault.api.joinLift(), "Unlocked").catch((e) => setError(errorText(e)))}>It was me, unlock it</Button>
         </Callout>
       )}

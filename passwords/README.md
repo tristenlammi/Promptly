@@ -1,6 +1,6 @@
 # Promptly Passwords
 
-End-to-end encrypted password manager in Promptly: web vault at `/passwords`, browser extension, Android (in the Promptly app) and a Windows app. The server only ever holds ciphertext.
+End-to-end encrypted password manager in Promptly: the web vault at `/passwords`, the vault inside Promptly for Windows (the code in `extension/`), Android (in the Promptly app) and a separate Windows app for the whole computer. The server only ever holds ciphertext.
 
 **This is a preview.** It's had automated tests and AI-assisted reviews, not an independent human security audit. See `REPORT.md` for what was and wasn't tested.
 
@@ -67,4 +67,14 @@ cd e2e && node --test passwords-firefox/vault.test.mjs passwords-firefox/extensi
 cd e2e && node ../passwords/tests/corpus-chromium.mjs
 ```
 
-The Android suite is `android\run-passwords-tests.ps1`, and the Windows suite is in `passwords/desktop/README.md`.
+The extension's browser tests need its test build first (`node passwords/extension/build.mjs chrome --test`).
+
+The Android suite is `android\run-passwords-tests.ps1`, and the Windows suite is in `passwords/desktop/README.md`. The Android script talks to the stack on :8092 unless told otherwise, and can run some of the classes:
+
+```powershell
+android\run-passwords-tests.ps1 -Container PromptlyPasswords-Backend -Server http://10.0.2.2:8099 -Class VaultUiTest,FeaturesUiTest
+```
+
+Any of these suites can run against another throwaway server: `PW_E2E_URL` and `PW_BACKEND` name its address and its backend container for the browser tests. Never point them at a server somebody uses.
+
+**Shared cases.** `frontend/src/passwords/core/vectors.json` holds the formats and `show.cases.json` what the list shows, copies and calls a website. Web and Android read the same two files, so they can't drift apart.

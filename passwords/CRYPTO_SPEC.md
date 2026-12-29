@@ -219,6 +219,8 @@ The server stores neither as sent. With keys derived from `join.key` it keeps `H
 
 A device makes the copy only after its owner typed the password and the first sync worked, when the server has none, the password's strength is 3 or more, and the switch isn't off. The switch, `joinOff`, is in the trust book: odd is off, and the higher number wins, so a server can't turn it back on. A vault password change or a new Secret Key sends a new copy in the same request, or the server drops the old one.
 
+`vectors.json` has this way of joining as `join`, and web and Android both check it.
+
 ## 9. Attachments
 
 A random `attachment_key` per attachment, recorded inside the item's body.

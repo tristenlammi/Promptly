@@ -22,6 +22,14 @@ The in-app version tag (in the You menu) reads the injected
 ## [Unreleased]
 
 ### Added
+- Passwords: two looks to choose from in Settings. Quick list: type, press Enter, copied. Wallet: your everyday logins as tiles and your cards in a stack. Your choice goes along to your other devices.
+- Passwords: copy with one click from the list. A ring shows when it's cleared, and the next thing you need, the code or the username, is offered at once.
+- Passwords: share one login with somebody, without making a vault for it. Taking it back is honest: they may have seen it, so it offers to change the password.
+- Passwords: a trusted person can help you back in if you forget your vault password. You wait three days, all your devices are told and any of them can stop it, and then the two of you compare six words. They never see your vault.
+- Passwords: forgot your vault password on a device that still opens with Windows Hello, a passkey or your fingerprint? Choose a new one right there.
+- Passwords: a red band with Stop it on every device when somebody asks to get into your vault. That warning can't be turned off.
+- Passwords: sites are coloured letters. Real icons are there if you turn them on.
+- Passwords on Android: the check-up you work through, sharing one login, a trusted person and the wallet, as on the web.
 - One Settings for everything: you, how it looks, notifications, your apps, the browser, Projects, your passwords and devices, and for an admin the server. The list is at the left and one part at the right; on a phone one after the other. Search at the top finds a single setting and takes you to it, and so does Ctrl+K.
 - One bell. Messages, reminders, invitations, missed calls, Projects that need you, pages sent from your phone and mail that waits are in one list, newest first, with their buttons right there: Done, Later, Join, Yes. What you deal with in its own app leaves the list by itself.
 - Read on one device is read on all, at once, and the notification goes from your other screens too. "Mark all as read" can be undone.
@@ -142,6 +150,13 @@ The in-app version tag (in the You menu) reads the injected
 - Budget: pays every week, fortnight or month, on the last working day, or more than one at once. One that's late or a different amount is taken as it comes.
 
 ### Changed
+- Passwords has a new look, on the web, in Promptly for Windows and on Android. Four places: Vault, Check-up, Family and Settings. Tools you need now and then are together in More tools.
+- Passwords: the check-up shows each login once, under its worst reason, and you work through it one at a time until you're done. It used to show the same login up to four times.
+- Passwords: adding a login asks for the website and your username. The password is made for you, and the rest is behind More choices.
+- Passwords on Android: a new phone needs only your vault password, then your fingerprint. Approving from another device and the recovery sheet are behind Other ways.
+- Passwords: emergency access is now a trusted person, who helps you back in and never sees your vault. Whoever you had chosen stays on.
+- Passwords: the setup key behind a one-time code is only shown when you ask for it.
+- Passwords speaks of Promptly for Windows and Android and no longer of a browser extension, always says "vault password", and gives its preview warning once.
 - The board's "Needs you" and the number on All apps come from the bell, so they always say the same.
 - Every setting has one place and a plain name. What nobody should have to set has a good standard and is under More. An app's own settings are in the app, and linked from Settings.
 - What an admin sets for everyone is in Settings, This Promptly. Links to the old Account and Admin pages lead to the new places.
@@ -215,6 +230,13 @@ The in-app version tag (in the You menu) reads the injected
 - Today: the Budget tile and the brief say the same number. The brief speaks of money only on payday or when you're over.
 
 ### Fixed
+- Passwords: a password saved in the very moment your vault was syncing could be replaced by the older one, and something you deleted could come back. Neither happens now.
+- Passwords: a new vault password has to be a good one everywhere. Changing it used to take ten times the same letter, and Android took eight characters.
+- Passwords: Back on a phone goes back one step and no longer leaves the vault, what you were typing survives a lock, and without a connection there's a Try again.
+- Passwords: when what you copied couldn't be cleared, it says so and clears it as soon as it can. Notes and hidden fields are cleared too.
+- Passwords: the vault no longer locks in the middle of your work because its sign-in ran out.
+- Passwords: a wrong password for a file you bring in asks for the password again, not for the file.
+- Settings: a short explanation above a list without a heading shows again.
 - Macros: food always lands on today in your own time zone, unless you clearly name another day. The answer always says which day it used, and a wrong date from the assistant is put right.
 - Macros: "same as yesterday" copies yesterday's food onto today.
 - Macros: undoing a message takes back only what that message logged, and leaves the rest of the day alone.
