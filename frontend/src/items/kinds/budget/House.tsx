@@ -11,7 +11,7 @@ import { budgetApi, type BudgetPerson } from "./api";
 import { sayIt, type BudgetTools } from "./useBudget";
 
 /** Who's in this budget. One for the house: everybody opens the same one. */
-export function House({ open, onClose, people, mine, fileId, tools, onLeft }: { open: boolean; onClose: () => void; people: BudgetPerson[]; mine: boolean; fileId: string; tools: BudgetTools; onLeft: () => void }) {
+export function House({ open, onClose, people, mine, fileId, tools, onLook, onLeft }: { open: boolean; onClose: () => void; people: BudgetPerson[]; mine: boolean; fileId: string; tools: BudgetTools; onLook?: () => void; onLeft: () => void }) {
   const [picked, setPicked] = useState<RoomUser[]>([]);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -53,9 +53,22 @@ export function House({ open, onClose, people, mine, fileId, tools, onLeft }: { 
               {picked.length > 1 ? `Ask ${picked.length} people` : "Ask them"}
             </Button>
           ) : (
-            <Button variant="primary" onClick={() => setAsking(true)}>
-              Add someone from the house
-            </Button>
+            <>
+              {onLook && (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    onClose();
+                    onLook();
+                  }}
+                >
+                  Let someone only look
+                </Button>
+              )}
+              <Button variant="primary" onClick={() => setAsking(true)}>
+                Add someone
+              </Button>
+            </>
           )
         ) : (
           <Button variant="ghost" loading={busy} onClick={() => void leave()}>

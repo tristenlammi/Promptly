@@ -47,8 +47,8 @@ export function BillIcon({ name, cat, className = "h-5 w-5" }: { name: string; c
   return <Icon aria-hidden className={className} />;
 }
 
-export function KindIcon({ cat, transfer, className = "h-5 w-5" }: { cat?: Category | null; transfer?: boolean; className?: string }) {
-  const Icon = transfer ? ArrowLeftRight : pictureOf(cat);
+export function KindIcon({ cat, transfer, moneyIn, className = "h-5 w-5" }: { cat?: Category | null; transfer?: boolean; moneyIn?: boolean; className?: string }) {
+  const Icon = transfer ? ArrowLeftRight : !cat && moneyIn ? ArrowDownLeft : pictureOf(cat);
   return <Icon aria-hidden className={className} />;
 }
 

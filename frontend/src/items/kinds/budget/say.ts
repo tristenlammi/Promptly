@@ -14,12 +14,12 @@ const WORDS: [string, string][] = [
   ["kids", "schools?|swim|swimming|nappies|nappy|toys?|kids|daycare|childcare|kindy|babysitter|uniform"],
   ["gifts", "gifts?|presents?|birthday|flowers|donation|charity|wedding"],
   ["groceries", "grocer\\w*|aldi|woolies|woolworths|coles|iga|costco|supermarket|markets?|butcher|bread|milk|fruit|veg\\w*|eggs|nappies"],
-  ["eating_out", "coffees?|lunch|dinner|breakfast|brunch|cafes?|café|restaurant|thai|pizza|takeaway|bakery|beers?|wine|pub|bar|sushi|burgers?|kebab|maccas|mcdonalds|kfc|gyg|snacks?|ice ?cream|uber eats|doordash|menulog"],
-  ["getting_around", "fuel|petrol|diesel|bp|shell|ampol|caltex|trains?|bus|tram|ferry|opal|myki|go card|uber|taxi|cab|didi|parking|tolls?|linkt|tyres?|car|rego|mechanic|bike|flights?"],
+  ["eating_out", "coffees?|lunch|dinner|breakfast|brunch|cafes?|café|restaurant|thai|pizza|takeaway|bakery|beers?|wine|pub|bar|sushi|burgers?|kebab|maccas|mcdonalds|kfc|gyg|snacks?|guzman|bws|dan murphys?|liquorland|ice ?cream|uber eats|doordash|menulog"],
+  ["getting_around", "fuel|petrol|diesel|bp|shell|ampol|caltex|trains?|translink|bus|tram|ferry|opal|myki|go card|uber|taxi|cab|didi|parking|tolls?|linkt|tyres?|car|rego|mechanic|bike|flights?"],
   ["home", "bunnings|ikea|garden|paint|plumber|electrician|lamp|furniture|home|rent|mortgage|power|electricity|gas|water|internet|cleaner|cleaning|mitre 10"],
   ["health", "chemist|doctor|gp|dentist|physio|pharmacy|priceline|health|medicine|script|psych\\w*|optometrist|glasses|gym|haircut|hairdresser|barber|vet"],
-  ["shopping", "kmart|big w|target|myer|clothes|shoes|\\w*boots|jacket|shirts?|pants|jeans|dress|socks|amazon|ebay|jb|shopping|phone case|headphones"],
-  ["fun", "movies?|cinema|zoo|books?|games?|concert|tickets?|fun|netflix|spotify|stan|disney|museum|bowling|golf|holiday|hotel|airbnb|camping|steam"],
+  ["shopping", "kmart|big w|officeworks|uniqlo|harvey norman|good guys|target|myer|clothes|shoes|\\w*boots|jacket|shirts?|pants|jeans|dress|socks|amazon|ebay|jb|shopping|phone case|headphones"],
+  ["fun", "movies?|cinemas?|zoo|books?|games?|concert|tickets?|fun|netflix|spotify|stan|disney|museum|bowling|golf|holiday|hotel|airbnb|camping|steam"],
 ];
 const L = "(?<![\\p{L}\\p{N}_])";
 const R = "(?![\\p{L}\\p{N}_])";

@@ -28,7 +28,7 @@ export const Row = memo(function Row({ t, cat, cur, who, bill, born, onOpen }: {
   return (
     <button type="button" className="bu-row" data-born={born || undefined} onClick={() => onOpen(t)}>
       <span className="bu-pic">
-        <KindIcon cat={cat} transfer={t.transfer} />
+        <KindIcon cat={cat} transfer={t.transfer} moneyIn={t.amount_cents > 0} />
       </span>
       <span className="bu-words">
         <b>{t.payee || t.description || "Purchase"}</b>

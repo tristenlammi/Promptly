@@ -432,6 +432,45 @@ async def test_ask_in_the_box(client, pair):  # noqa: F811
     assert r.status_code == 400
 
 
+async def test_a_statement_says_whats_new_and_finds_the_pay(client, pair):  # noqa: F811
+    ana, ben, admin = pair
+    fid = await _budget(client, ana)
+    today = datetime.now(TZ).date()
+    day = lambda n: (today - timedelta(days=n)).isoformat()  # noqa: E731
+    rows = [{"date": day(n), "amount": 1850, "description": "SALARY BRIGHTWATER"} for n in (3, 17, 31)]
+    rows += [{"date": day(2), "amount": -4.5, "description": "CORNER CAFE"}] * 2 + [{"date": day(1), "amount": -61.2, "description": "ALDI"}]
+    look = lambda who, r: client.post(f"{K}/{fid}/statement", headers=_auth(who), json={"account_id": None, "rows": r})  # noqa: E731
+    assert (await look(ana, rows)).json() == {"new": 6, "here": 0}
+    r = await client.post(f"/api/items/{fid}/actions/import_transactions", headers=_auth(ana), json={"args": {"rows": rows}})
+    assert r.json()["result"]["imported"] == 6
+    # The same file again adds nothing; one more coffee that day is one more.
+    assert (await look(ana, rows)).json() == {"new": 0, "here": 6}
+    assert (await look(ana, [*rows, rows[3]])).json() == {"new": 1, "here": 6}
+    assert (await look(ben, rows)).status_code in (403, 404) and (await look(admin, rows)).status_code in (403, 404)
+    data = (await client.get(f"/api/items/{fid}", headers=_auth(ana))).json()["data"]
+    assert {t["payee"].lower(): t["category_id"] for t in data["transactions"]}["aldi"] == "groceries"  # known by its name
+    # The pay was found in it, and is a question until they say so.
+    n = (await client.get(f"{K}/{fid}/now", headers=_auth(ana))).json()
+    assert n["number"]["ok"] and n["number"]["guess"] and n["number"]["payday"] == (today + timedelta(days=11)).isoformat()
+
+
+async def test_when_bills_come_and_when_savings_get_there(client, pair):  # noqa: F811
+    ana = pair[0]
+    fid = await _budget(client, ana)
+    today = datetime.now(TZ).date()
+    on = lambda n: (today + timedelta(days=n)).isoformat()  # noqa: E731
+    act = lambda do_, **a: client.post(f"/api/items/{fid}/actions/{do_}", headers=_auth(ana), json={"args": a})  # noqa: E731
+    await act("set_up", pays=[{"amount": 2000, "frequency": "fortnightly", "next": on(9)}],
+              bills=[{"name": "Rent", "amount": 600, "cadence": "fortnightly", "next_due": on(3)}, {"name": "Water", "amount": 90, "cadence": "quarterly"}])
+    await act("add_goal", name="Japan", target=1000, each_pay=100, saved=350)
+    n = (await client.get(f"{K}/{fid}/now", headers=_auth(ana))).json()
+    assert [b["day"] for b in n["bills"].values()] == [on(3)]  # Water has no day yet
+    (g,) = n["savings"]
+    left = -(-(g["target_cents"] - g["have_cents"]) // g["each_pay_cents"])
+    then = today + timedelta(days=14 * left)
+    assert g["name"] == "Japan" and g["there"] == f"{then.strftime('%B')} {then.year}"
+
+
 # ================================================= the same number everywhere
 
 

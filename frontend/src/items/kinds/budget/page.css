@@ -139,8 +139,9 @@
 /* Side by side, where there is room. Each side scrolls by itself, so the
    number stays put. */
 .bu[data-wide] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); width: 100%; max-width: 1180px; margin: 0 auto; }
-.bu[data-wide] .bu-left { min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 0 44px 0 48px; }
-.bu[data-wide] .bu-left > div { display: flex; flex-direction: column; justify-content: center; min-height: 100%; padding: 12px 0 56px; }
+.bu[data-wide] .bu-left { container-type: size; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 0 44px 0 48px; }
+/* In the middle, but pinned from the top: what opens or grows goes down, and the number never moves. */
+.bu[data-wide] .bu-left > div { padding: clamp(12px, calc(50cqh - 268px), 220px) 0 56px; }
 .bu[data-wide] .bu-right { min-height: 0; overflow-y: auto; padding: 26px 48px 60px 44px; }
 .bu[data-wide] .bu-num { margin-left: -11px; font-size: 128px; }
 .bu[data-wide] .bu-num[data-long] { font-size: 100px; }

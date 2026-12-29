@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CalendarClock, ChartNoAxesColumn, ChartPie, FileText, ListChecks, PiggyBank, Settings2, Sparkles, SlidersHorizontal, UsersRound, WandSparkles } from "lucide-react";
+import { ArrowLeft, CalendarClock, ChartNoAxesColumn, ChartPie, FileText, ListChecks, PiggyBank, Settings2, Sparkles, SlidersHorizontal, UsersRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
@@ -10,6 +10,7 @@ import { Dialog } from "@/components/shared/Dialog";
 import { IconButton } from "@/components/shared/IconButton";
 import type { MenuItem } from "@/components/shared/Menu";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { useBottomBarInset } from "@/components/shared/ToastViewport";
 import { People } from "@/components/shared/People";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import type { ItemViewProps } from "@/items/types";
@@ -166,18 +167,21 @@ export function BudgetPage({ item: raw, isPhone, ask, doc, shell }: ItemViewProp
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  // One way to share: who's in it. Letting somebody only look is there too.
+  const share = shell?.menu.find((m) => m && "label" in m && m.label === "Share");
+  const rest = (shell?.menu ?? []).filter((m) => m !== share);
   const menu: MenuItem[] = [
     { label: "Who's in this budget", icon: UsersRound, onSelect: () => setSheet("house") },
     item.canEdit && { label: "Add a bank statement", icon: FileText, onSelect: () => setSheet("statement") },
     data.transactions.length > 0 && { label: "All purchases", icon: ListChecks, onSelect: () => setWhole("all") },
     { label: "In, out and accounts", icon: ChartNoAxesColumn, onSelect: () => setWhole("charts") },
     hasMonths && { label: envelope ? "Budget by month" : "Limits by month", icon: SlidersHorizontal, onSelect: () => setWhole("months") },
-    item.canEdit && { label: "Set up again", icon: WandSparkles, onSelect: () => setSetting(true) },
     { label: "Settings", icon: Settings2, onSelect: () => setSheet("settings") },
-    ...(shell?.menu.length ? [{ type: "divider" } as MenuItem, ...shell.menu] : []),
+    ...(rest.length ? [{ type: "divider" } as MenuItem, ...rest] : []),
   ];
 
   const wide = !isPhone && width >= 780;
+  useBottomBarInset(72, !wide && item.canEdit && !whole && !setting);
   const size = wide ? (width < 1000 ? "s" : "") : undefined;
 
   const placeOf = (p: Place): ReactNode =>
@@ -352,8 +356,8 @@ export function BudgetPage({ item: raw, isPhone, ask, doc, shell }: ItemViewProp
       <Sorter ids={sorting} onClose={() => setSorting(null)} item={item} tools={tools} today={today} />
       <ReceiptSheet photo={photo} onClose={() => setPhoto(null)} onAdd={tools.add} item={item} today={today} />
       <Statement open={sheet === "statement"} onClose={() => setSheet(null)} item={item} today={today} />
-      <House open={sheet === "house"} onClose={() => setSheet(null)} people={now?.people ?? []} mine={now?.mine ?? doc.is_owner} fileId={item.fileId} tools={tools} onLeft={() => navigate("/apps/budget")} />
-      <Preferences open={sheet === "settings"} onClose={() => setSheet(null)} item={item} tools={tools} today={today} tidy={!!now?.tidy} onPays={() => setSheet("pays")} onUp={() => setSheet("up")} onTidy={() => setSheet("tidy")} onOld={() => setSheet("old")} onArchive={() => setSheet("archive")} onCsv={saveCsv} />
+      <House open={sheet === "house"} onClose={() => setSheet(null)} people={now?.people ?? []} mine={now?.mine ?? doc.is_owner} fileId={item.fileId} tools={tools} onLook={share && "onSelect" in share ? share.onSelect : undefined} onLeft={() => navigate("/apps/budget")} />
+      <Preferences open={sheet === "settings"} onClose={() => setSheet(null)} item={item} tools={tools} today={today} tidy={!!now?.tidy} hasLimits={hasMonths} onAgain={() => { setSheet(null); setSetting(true); }} onPays={() => setSheet("pays")} onUp={() => setSheet("up")} onTidy={() => setSheet("tidy")} onOld={() => setSheet("old")} onArchive={() => setSheet("archive")} onCsv={saveCsv} />
       <PaySheet open={sheet === "pays"} onClose={() => setSheet(null)} item={item} tools={tools} today={today} />
       <UpSheet open={sheet === "up"} onClose={() => setSheet(null)} item={item} />
       <Tidy open={sheet === "tidy"} onClose={() => setSheet(null)} item={item} tools={tools} />

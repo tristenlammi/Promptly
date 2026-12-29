@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.items.kinds.budget import logic, money, planning, subscriptions
+from app.items.kinds.budget import kinds, logic, money, planning, subscriptions
 from app.items.kinds.budget.models import DAY, MAX_RULES, MAX_TRANSACTIONS, MONTH
 from app.items.spec import ActionError, ActionOutcome, ItemAction, ItemContext
 
@@ -356,6 +356,8 @@ def import_transactions(ctx: ItemContext, data: dict, p: ImportTransactions) -> 
         if not cat:
             t["category_id"] = logic.learned_for(learned, payee)
         logic.apply_rules(data, t)
+        if not t["category_id"] and cents < 0 and not t["transfer"]:
+            t["category_id"] = kinds.kind_of(payee, ids)
         data["transactions"].append(t)
         added += 1
     _sort(data)
