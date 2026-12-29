@@ -256,7 +256,7 @@ function Watching({ item, today, wide, open, setOpen, macros, doctor, tools }: {
       </div>
       {rest.length > 0 && (
         <button type="button" className="he-more" aria-expanded={showing} onClick={() => (showing ? (setMore(false), open && rest.includes(open) && setOpen(null)) : setMore(true))}>
-          {showing ? "Less" : `${cap(names.length > 2 ? `${names[0]}, ${names[1]} and ${names.length - 2} more` : listOf(names))}, now and then`}
+          {showing ? "Less" : names.length > 2 ? `${names.length} more, now and then` : `${cap(listOf(names))}, now and then`}
           <ChevronDown aria-hidden data-up={showing || undefined} />
         </button>
       )}

@@ -127,7 +127,7 @@ const SECTIONS: { key: string; label: string }[] = [
   { key: "habits", label: "Habits" },
   { key: "recent", label: "Go on with" },
   { key: "nutrition", label: "Macros" },
-  { key: "health", label: "Body & Health" },
+  { key: "health", label: "Health" },
   { key: "workout", label: "Workout" },
   { key: "meals", label: "Today's meals" },
   { key: "budget", label: "Budget" },

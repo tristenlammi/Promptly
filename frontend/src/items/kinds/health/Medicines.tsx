@@ -153,7 +153,7 @@ export function Medicines({ item, hit }: { item: Item; hit: string | null }) {
       {old.length > 0 && (
         <>
           <button type="button" className="he-more" aria-expanded={showOld} onClick={() => setShowOld(!showOld)}>
-            {showOld ? "Hide the ones you stopped" : `${old.length} you stopped`}
+            {showOld ? "Hide the ones you stopped" : `${old.length === 1 ? "One" : old.length} you stopped`}
           </button>
           <Grow open={showOld}>
             <div className="ui-list">{old.map(row)}</div>

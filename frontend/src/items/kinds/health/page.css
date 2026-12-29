@@ -51,7 +51,7 @@
 .he-body { padding: 0 16px 16px; color: var(--text); font-size: 15px; line-height: 1.5; }
 .he-body > p:first-child { max-width: 54ch; }
 .he-from { color: var(--text-muted); font-size: 13.5px; }
-.he-more { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 4px; padding: 0 4px; border-radius: 12px; color: var(--text-muted); font-size: 15px; font-weight: 500; text-align: left; }
+.he-more { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 4px 0 0 -4px; padding: 0 4px; border-radius: 12px; color: var(--text-muted); font-size: 15px; font-weight: 500; text-align: left; }
 .he-more svg { flex: none; width: 18px; height: 18px; transition: transform var(--motion-base) var(--ease-out); }
 .he-more svg[data-up] { transform: rotate(180deg); }
 .he-also { display: flex; align-items: center; gap: 10px; min-height: 44px; border-radius: 12px; color: var(--text-muted); font-size: 15px; transition: color var(--motion-base); }
@@ -157,6 +157,7 @@
 .he-days i[data-l="all"] { background: color-mix(in srgb, var(--text) 45%, transparent); }
 .he-days i[data-l="some"] { background: linear-gradient(90deg, color-mix(in srgb, var(--text) 45%, transparent) 50%, var(--highlight-soft) 50%); }
 .he-days i[data-l="off"] { background: none; }
+.he-days i[data-l="open"] { background: none; box-shadow: inset 0 0 0 1px var(--highlight); opacity: 0.5; }
 
 .he-kv { display: flex; justify-content: space-between; gap: 16px; padding: 13px 16px; font-size: 15px; }
 .he-kv > span { flex: none; color: var(--text-muted); }

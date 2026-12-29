@@ -18,9 +18,9 @@ import { fromWhere, rowsOf } from "./watch";
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 
-/** "17 December", with its year when that isn't this one. */
+/** "17 December", with its year unless that is clear: this year, or within half a year. */
 export function dayWords(day: string, today: string, short = false): string {
-  return parseDay(day).toLocaleDateString("en-GB", { day: "numeric", month: short ? "short" : "long", ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }) });
+  return parseDay(day).toLocaleDateString("en-GB", { day: "numeric", month: short ? "short" : "long", ...(day.slice(0, 4) === today.slice(0, 4) || Math.abs(daysBetween(day, today)) < 180 ? {} : { year: "numeric" }) });
 }
 
 /** "Today", "Yesterday", "4 days ago", else the day. */

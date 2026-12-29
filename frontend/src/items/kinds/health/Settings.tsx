@@ -72,7 +72,7 @@ export function Settings({ item, own, around }: { item: Item; own: boolean; arou
 
       <h3 className="he-h">Blood pressure</h3>
       <div className="ui-list">
-        <div className="he-row">
+        <div className="he-row !px-3">
           <span className="he-t">
             <b>
               Under {line.sys}/{line.dia}

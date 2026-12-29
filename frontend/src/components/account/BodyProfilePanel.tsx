@@ -6,7 +6,7 @@ import { Button } from "@/components/shared/Button";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
-/** The body details Body & Health, Macros and Workout share. */
+/** The body details Health, Macros and Workout share. */
 interface Body {
   sex: "female" | "male" | "intersex" | null;
   birth_date: string | null;
@@ -19,7 +19,7 @@ interface Body {
 const IN_PER_CM = 1 / 2.54;
 
 /** Account → About you → Body: set your sex, date of birth, height and
- *  units once — Body & Health, Macros and Workout all use them (change them
+ *  units once — Health, Macros and Workout all use them (change them
  *  in any of those apps and this follows). Private to you. */
 export function BodyProfilePanel() {
   const [body, setBody] = useState<Body | null>(null);
@@ -56,7 +56,7 @@ export function BodyProfilePanel() {
     try {
       const { data } = await apiClient.put<Body>("/items/body", payload);
       fill(data);
-      toast.success("Saved — Body & Health, Macros and Workout use these.");
+      toast.success("Saved — Health, Macros and Workout use these.");
     } catch (err) {
       toast.error(apiErrorMessage(err, "Couldn't save that."));
     } finally {
@@ -75,7 +75,7 @@ export function BodyProfilePanel() {
       </header>
       <div className="space-y-4 px-4 py-4">
         <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-          Set these once — Body &amp; Health, Macros and Workout all use them, and a weigh-in logged in any of them
+          Set these once — Health, Macros and Workout all use them, and a weigh-in logged in any of them
           shows in the others. Change them in any of those apps and this updates too. Only you can see them.
         </p>
         {body === null ? (

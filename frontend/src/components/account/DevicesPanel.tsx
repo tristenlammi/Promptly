@@ -19,7 +19,7 @@ import { SkeletonRows } from "@/components/shared/Skeleton";
  */
 
 /** What a new app password may do (a phone linked with the Promptly app gets
- *  its own set: the map, the assistant, widgets). */
+ *  its own set: the map, the assistant, widgets, health). */
 type CreateScope = "dav:read" | "dav:write" | "dav:delete" | "upload";
 
 const SCOPE_LABEL: Record<CreateScope, string> = {
@@ -38,6 +38,7 @@ const SCOPE_SHORT: Record<AppPasswordScope, string> = {
   maps: "maps",
   assistant: "phone assistant",
   widgets: "home-screen widgets",
+  health: "health readings",
 };
 
 /** A phone linked with the Promptly app (it can use the assistant). */
@@ -65,18 +66,22 @@ export function DevicesPanel() {
   });
 
   const setScopesOf = useMutation({
-    mutationFn: ({ id, scopes: next }: { id: string; scopes: AppPasswordScope[]; changed: "dav:delete" | "widgets" }) =>
+    mutationFn: ({ id, scopes: next }: { id: string; scopes: AppPasswordScope[]; changed: "dav:delete" | "widgets" | "health" }) =>
       appPasswordsApi.update(id, next),
     onSuccess: (row, { changed }) => {
       const on = row.scopes.includes(changed);
       toast.success(
-        changed === "widgets"
+        changed === "health"
           ? on
-            ? `“${row.name}” can show your calendar and tasks in its widgets.`
-            : `“${row.name}”'s widgets are off and clear themselves next time they refresh.`
-          : on
-            ? `Deleting on “${row.name}” now deletes here too.`
-            : `Deleting on “${row.name}” now leaves the file here.`
+            ? `“${row.name}” may bring your readings to Health.`
+            : `“${row.name}” brings nothing to Health any more. What came before stays.`
+          : changed === "widgets"
+            ? on
+              ? `“${row.name}” can show your calendar and tasks in its widgets.`
+              : `“${row.name}”'s widgets are off and clear themselves next time they refresh.`
+            : on
+              ? `Deleting on “${row.name}” now deletes here too.`
+              : `Deleting on “${row.name}” now leaves the file here.`,
       );
       void qc.invalidateQueries({ queryKey: KEY });
     },
@@ -106,9 +111,8 @@ export function DevicesPanel() {
         <Smartphone className="h-4 w-4" /> Devices
       </h2>
       <p className="mb-3 text-xs text-[var(--text-muted)]">
-        Apps that sync your files — PhotoSync or FolderSync on a phone, rclone or Finder on a computer — sign in with an
-        app password made here, never your account password. Give each device its own, so you can cut one off without the
-        others.
+        Apps that sync your files — PhotoSync or FolderSync on a phone, rclone or Finder on a computer — sign in with an app password made
+        here, never your account password. Give each device its own, so you can cut one off without the others.
       </p>
 
       {made && <NewPassword made={made} onDone={() => setMade(null)} />}
@@ -147,22 +151,40 @@ export function DevicesPanel() {
                   </label>
                 )}
                 {isPhone(d.scopes) && (
-                  <label className="mt-1 flex items-center gap-1.5 text-[var(--text-muted)]">
-                    <input
-                      type="checkbox"
-                      checked={d.scopes.includes("widgets")}
-                      disabled={setScopesOf.isPending}
-                      onChange={(e) =>
-                        setScopesOf.mutate({
-                          id: d.id,
-                          changed: "widgets",
-                          scopes: e.target.checked ? [...d.scopes, "widgets"] : d.scopes.filter((s) => s !== "widgets"),
-                        })
-                      }
-                      className="accent-[var(--accent)]"
-                    />
-                    Home-screen widgets (your calendar and tasks, readable on the unlocked phone)
-                  </label>
+                  <>
+                    <label className="mt-1 flex items-center gap-1.5 text-[var(--text-muted)]">
+                      <input
+                        type="checkbox"
+                        checked={d.scopes.includes("widgets")}
+                        disabled={setScopesOf.isPending}
+                        onChange={(e) =>
+                          setScopesOf.mutate({
+                            id: d.id,
+                            changed: "widgets",
+                            scopes: e.target.checked ? [...d.scopes, "widgets"] : d.scopes.filter((s) => s !== "widgets"),
+                          })
+                        }
+                        className="accent-[var(--accent)]"
+                      />
+                      Home-screen widgets (your calendar and tasks, readable on the unlocked phone)
+                    </label>
+                    <label className="mt-1 flex items-center gap-1.5 text-[var(--text-muted)]">
+                      <input
+                        type="checkbox"
+                        checked={d.scopes.includes("health")}
+                        disabled={setScopesOf.isPending}
+                        onChange={(e) =>
+                          setScopesOf.mutate({
+                            id: d.id,
+                            changed: "health",
+                            scopes: e.target.checked ? [...d.scopes, "health"] : d.scopes.filter((s) => s !== "health"),
+                          })
+                        }
+                        className="accent-[var(--accent)]"
+                      />
+                      Steps, sleep and the rest from this phone and its watch, into your own Health
+                    </label>
+                  </>
                 )}
               </div>
               <Button variant="ghost" size="sm" onClick={() => void revoke(d.id, d.name)}>
@@ -209,8 +231,8 @@ export function DevicesPanel() {
               </label>
             ))}
             <p className="text-[var(--text-muted)]">
-              Leave deleting off for a phone backup, so clearing space on the phone keeps the copy here. Turn it on for a
-              drive you open in Finder or mount with rclone.
+              Leave deleting off for a phone backup, so clearing space on the phone keeps the copy here. Turn it on for a drive you open in
+              Finder or mount with rclone.
             </p>
           </fieldset>
           <div className="flex gap-2">
@@ -242,7 +264,12 @@ function NewPassword({ made, onDone }: { made: AppPasswordCreated; onDone: () =>
         <p className="flex-1 text-[var(--text)]">
           <span className="font-medium">“{made.name}” is ready.</span> Copy the password now — it won't be shown again.
         </p>
-        <button type="button" onClick={onDone} aria-label="Done" className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text)]">
+        <button
+          type="button"
+          onClick={onDone}
+          aria-label="Done"
+          className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text)]"
+        >
           <X className="h-3.5 w-3.5" />
         </button>
       </div>

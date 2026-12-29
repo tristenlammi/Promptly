@@ -191,7 +191,7 @@ function Felt({ item, today, name, go }: { item: Item; today: string; name: stri
       {rows.length > 0 && (
         <List>
           {rows.slice(0, n).map((s) => (
-            <ListRow key={s.id} title={s.name} subtitle={cap([howBad(s.severity), s.tags.join(", "), s.note].filter(Boolean).join(", "))} trailing={dayWords(s.at.slice(0, 10), today, true)} onClick={item.canEdit ? () => setEditing(s) : undefined} />
+            <ListRow key={s.id} title={s.name} subtitle={[cap([howBad(s.severity), ...s.tags].join(", ")), s.note].filter(Boolean).join(". ")} trailing={dayWords(s.at.slice(0, 10), today, true)} onClick={item.canEdit ? () => setEditing(s) : undefined} />
           ))}
         </List>
       )}

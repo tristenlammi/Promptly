@@ -1,4 +1,4 @@
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, FileText, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/shared/Button";
@@ -88,7 +88,7 @@ export function Visits({ item, now, hit, go, onReport }: { item: Item; now: stri
           )}
           <div className="mt-4 flex flex-wrap gap-2">
             {!past && (
-              <Button variant="primary" onClick={onReport}>
+              <Button leftIcon={<FileText className="h-4 w-4" />} onClick={onReport}>
                 Get ready for this visit
               </Button>
             )}
