@@ -269,6 +269,8 @@ async def gather(user: User, kind: str, id_: str, part: str = "first", *, on: da
         seen.add(item.ref)
 
     for item in (done.get("links") or Found()).items:
+        if item.ref in no:
+            continue  # someone else's link: hidden for whoever said no
         put(GROUP_OF.get(item.kind, OTHER), item)
     for key in ORDER:
         found = done.get(key)
@@ -326,14 +328,15 @@ async def add(db: AsyncSession, user: User, s: Subject, thing: tuple[str, str]) 
 
 
 async def say_no(db: AsyncSession, user: User, s: Subject, thing: tuple[str, str]) -> None:
-    """The viewer says it doesn't belong. Remembered for them alone; a link
-    between the two (which others may see) is taken off as well. Flushed."""
+    """The viewer says it doesn't belong. Remembered for them alone: a link
+    they made is taken off, one somebody else made stays for the others.
+    Flushed."""
     ref = (refs.store_kind(thing[0]), refs.normalise(*thing))
     pairs = [links.canonical(mine, ref) for mine in s.refs]
     for a, b in pairs:
         await db.execute(
             delete(EntityLink).where(
-                EntityLink.link_type == "link", EntityLink.source_kind == a[0], EntityLink.source_id == a[1], EntityLink.target_kind == b[0], EntityLink.target_id == b[1]
+                EntityLink.link_type == "link", EntityLink.created_by == user.id, EntityLink.source_kind == a[0], EntityLink.source_id == a[1], EntityLink.target_kind == b[0], EntityLink.target_id == b[1]
             )
         )
     await db.execute(

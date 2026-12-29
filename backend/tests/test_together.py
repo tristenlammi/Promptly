@@ -261,6 +261,21 @@ async def test_not_this_is_remembered_for_that_person_alone(client, db, two):
     assert (await conns(client, ann, "trip", tid))["linked"] == []
 
 
+async def test_not_this_leaves_what_someone_else_added(client, db, two):
+    ann, ben, _fid, tid = two
+    n = await mk_note(db, ann, "Shoe sizes", "", ben)
+    thing = ("note", str(n))
+    await post(client, ann, "add", ("trip", tid), thing, 201)
+    assert "Shoe sizes" in shown(await page(client, ben, "trip", tid))
+    await post(client, ben, "no", ("trip", tid), thing, 204)
+    assert "Shoe sizes" not in shown(await page(client, ben, "trip", tid))
+    assert "Shoe sizes" in shown(await page(client, ann, "trip", tid))
+    # Undo on something linked adds it again: the same link, for both.
+    await post(client, ben, "add", ("trip", tid), thing, 201)
+    assert "Shoe sizes" in shown(await page(client, ben, "trip", tid))
+    assert len((await conns(client, ann, "trip", tid))["linked"]) == 1
+
+
 async def test_strangers_get_nothing(client, db, two):
     ann, _ben, _fid, tid = two
     eve = await mk_user(db, "eve")
