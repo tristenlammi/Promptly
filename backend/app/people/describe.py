@@ -121,12 +121,20 @@ async def about(db: AsyncSession, user: User, p: Person, *, detailed: bool = Tru
 
 
 async def describe(db: AsyncSession, user: User, id_: str, *, turn: dict | None = None) -> str | None:
-    """The person whose page is open (``ref`` = ``{kind: "contact", id:
-    "<file>:<contact>"}``), or None when it isn't one this user may open."""
+    """The person whose page is open (``ref`` = ``{kind: "contact", id}``, the
+    id being the contact's, or ``<file>:<contact>`` for another file than their
+    own), or None when it isn't one this user may open."""
+    from app.items import service as items
+
     from .router import _by_contact
 
-    fid, _, cid = (id_ or "").partition(":")
+    fid, _, cid = (id_ or "").rpartition(":")
     try:
+        if not fid:
+            found = await items.primary_file(db, user, "contacts")
+            if found is None:
+                return None
+            fid = str(found[0].id)
         p = await _by_contact(db, user, uuid.UUID(fid), cid[:40])
     except (HTTPException, ValueError):
         return None

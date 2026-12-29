@@ -1,6 +1,7 @@
 """What a person's page and the Contacts list say about being in touch.
 
-    GET /api/people/nudges                     who you asked to be nudged about: the last time, and when you'll next see them
+    GET /api/people/nudges                     who you asked to be nudged about: the last time, and when you'll next see them;
+                                               and which of your contacts are on this Promptly
     GET /api/people/{u|c|p}/…/moments          one person: the last calls, emails and plans, and what's coming
 
 For the person's own eyes: the day of the last Rooms message counts here
@@ -40,14 +41,20 @@ def event_out(o: dict[str, Any], first: date, last: date) -> dict[str, Any]:
 
 @router.get("/nudges")
 async def nudges(db: AsyncSession = Depends(get_db), viewer: User = Depends(get_current_user)) -> dict[str, Any]:
-    """Contact id → ``{day, how}``, and the next plan with them in the coming
-    two weeks, for everyone with a nudge."""
+    """``last``: contact id → ``{day, how}``, and ``soon``: the next plan with
+    them in the coming two weeks, for everyone with a nudge. ``users``: contact
+    id → their account here (linked by you, or the same email), so the list
+    knows where a message goes."""
     from app.items import service as items
 
+    from .directory import match_accounts
     from .house import cards, joined
+    from .router import _user_out
 
     found = await items.primary_file(db, viewer, "contacts")
-    contacts = [c for c in joined((found[1].data or {}).get("contacts", []), await cards(db), add=False) if c.get("cadence_days")] if found else []
+    everyone = joined((found[1].data or {}).get("contacts", []) if found else [], await cards(db))
+    users = {k: _user_out(u) for k, (u, _how) in (await match_accounts(db, viewer, everyone)).items()}
+    contacts = [c for c in everyone if c.get("cadence_days")]
     who = await touch.who_of(db, viewer, contacts) if contacts else []
     last = await rooms_day.touched(db, viewer, contacts, who=who) if contacts else {}
     _tz, _now, today = touch.clock(viewer)
@@ -55,7 +62,7 @@ async def nudges(db: AsyncSession = Depends(get_db), viewer: User = Depends(get_
     soon: dict[str, Any] = {}
     for key, o, a, b in ahead:
         soon.setdefault(key, event_out(o, a, b))
-    return {"last": {k: {"day": t.day, "how": t.how} for k, t in last.items()}, "soon": soon}
+    return {"last": {k: {"day": t.day, "how": t.how} for k, t in last.items()}, "soon": soon, "users": users}
 
 
 async def moments_of(db: AsyncSession, viewer: User, p: Person) -> dict[str, Any]:

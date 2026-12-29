@@ -119,7 +119,8 @@ async def test_the_day_of_the_last_rooms_message_is_for_you_alone(client, db, pe
     page = (await client.get(f"/api/people/c/{fid}/bob/moments", headers=H(ann))).json()
     assert page["last"] == {"day": said, "how": "rooms"}
     assert "4471" not in str(page) and all(m["kind"] == "logged" for m in page["moments"])
-    assert (await client.get("/api/people/nudges", headers=H(ann))).json()["last"]["bob"] == {"day": said, "how": "rooms"}
+    lines = (await client.get("/api/people/nudges", headers=H(ann))).json()
+    assert lines["last"]["bob"] == {"day": said, "how": "rooms"} and lines["users"]["bob"]["id"] == str(bob.id)
     # Not due on Today either, and not in the weekly notification.
     assert not ((await client.get("/api/today", headers=H(ann))).json()["sections"].get("people") or {}).get("catchup")
     row, doc = await items.primary_file(db, ann, "contacts")
@@ -138,6 +139,7 @@ async def test_the_day_of_the_last_rooms_message_is_for_you_alone(client, db, pe
     from app.people.describe import describe
 
     told.append(await describe(db, ann, f"{fid}:bob"))
+    assert await describe(db, ann, "bob") == told[-1]
     spec = items.get_spec("contacts")
     for name, args in (("contact_brief", {"contact_id": "bob"}), ("due_to_reconnect", {"within_days": 0}), ("find_contacts", {"query": "bob"})):
         action = spec.action(name)
