@@ -45,7 +45,8 @@ test.describe("the frame", () => {
     await expect(page.locator(".fortune-name-box")).toBeVisible({ timeout: 20_000 });
     const handle = page.getByRole("button", { name: "Show the dock" });
     await expect(handle).toBeVisible();
-    await expect(dock(page)).toHaveAttribute("data-off", "true");
+    // Out of sight it is out of the accessibility tree too, so look for it there as well.
+    await expect(page.getByRole("navigation", { name: "Dock", includeHidden: true })).toHaveAttribute("data-off", "true");
     await handle.focus();
     await page.keyboard.press("Enter");
     await expect(dock(page)).not.toHaveAttribute("data-off", "true");

@@ -15,7 +15,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { seriousFindings } from "../lib/axe";
 import { chromium, type APIRequestContext, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
 
-import { expect, run, stamp, test } from "../fixtures";
+import { box, expect, run, stamp, test } from "../fixtures";
 import { writeSpeechWav } from "../lib/speech";
 import { BACKEND, BASE_URL, E2E_ROOT, storageStateFile } from "../lib/stack";
 
@@ -363,8 +363,7 @@ test.describe("Call history and missed calls", () => {
     await bob.goto("/calendar");
     await alice.waitForTimeout(1000);
 
-    await alice.keyboard.press("Control+k");
-    await alice.keyboard.type("call mum");
+    await box(alice, "call mum");
     const mum = alice.getByRole("option", { name: /^Call Mum Margaret Lee/ });
     await expect(mum).toBeVisible({ timeout: 15_000 });
     await shot(alice, "box-call-mum-desktop-light.png");
@@ -374,8 +373,7 @@ test.describe("Call history and missed calls", () => {
     await decline(bob);
     await expect(screen(alice)).toHaveCount(0, { timeout: 20_000 });
 
-    await alice.keyboard.press("Control+k");
-    await alice.keyboard.type("video call bob");
+    await box(alice, "video call bob");
     // Bob is "Margaret Lee" in Alice's Contacts: the row says so, with his username.
     await expect(alice.getByRole("option", { name: new RegExp(`^Video call Margaret Lee @${name("bob")}`) })).toBeVisible({ timeout: 15_000 });
     await alice.keyboard.press("Enter");
@@ -388,8 +386,7 @@ test.describe("Call history and missed calls", () => {
     const blocked = await api(alice.request, auth.alice!, "PUT", `/api/people/blocks/${run.users.dana.id}`);
     expect(blocked.ok()).toBe(true);
     try {
-      await alice.keyboard.press("Control+k");
-      await alice.keyboard.type("call dana");
+      await box(alice, "call dana");
       await expect(alice.getByRole("option", { name: /No one called “dana” you can call/ })).toBeVisible({ timeout: 15_000 });
       await expect(alice.getByRole("option", { name: new RegExp(`^Call ${name("dana")}`) })).toHaveCount(0);
       await alice.keyboard.press("Escape");

@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { CalendarPlus, Check, ChevronLeft, ChevronRight, MessageCircle, MoreHorizontal, Search, UserPlus, Users } from "lucide-react";
+import { CalendarPlus, Check, ChevronLeft, ChevronRight, MessageCircle, Search, UserPlus, Users } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
 
 import { Button } from "@/components/shared/Button";
@@ -275,9 +275,7 @@ export function List({
                   </>
                 )}
                 {groupMenu.length > 0 && (
-                  <MenuButton label="More for this group" items={groupMenu} className="ui-ib h-11 w-11">
-                    <MoreHorizontal className="h-5 w-5" />
-                  </MenuButton>
+                  <MenuButton label="More for this group" items={groupMenu} className="ui-ib h-11 w-11" />
                 )}
               </div>
             )}

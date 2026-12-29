@@ -1,4 +1,4 @@
-import { Bell, CheckSquare, Copy, Download, FileUp, MoreHorizontal, Pencil, Plus, Sparkles, Trash2, UserPlus, Users, WandSparkles } from "lucide-react";
+import { Bell, CheckSquare, Copy, Download, FileUp, Pencil, Plus, Sparkles, Trash2, UserPlus, Users, WandSparkles } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -417,9 +417,7 @@ export function ContactsPage({ item, isPhone, ask, doc, shell }: ItemViewProps<C
         <div className="flex items-center gap-0.5">
           {shell && <IconButton label="Ask about your people" icon={Sparkles} active={shell.asking} onClick={shell.toggleAsk} />}
           {can && <IconButton label="New person" icon={Plus} onClick={() => add()} data-testid="contacts-new" />}
-          <MenuButton label="More" items={menu}>
-            <MoreHorizontal className="h-[18px] w-[18px]" />
-          </MenuButton>
+          <MenuButton label="More" items={menu} />
         </div>
       }
     />
