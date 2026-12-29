@@ -150,7 +150,9 @@ async def test_hello_then_a_write_elsewhere_says_pull(client, db, fake_redis):  
     assert msg == {"t": "changed", "vault": v.vault_id, "revision": res["revision"]}
     assert res["revision"] > start
     # Never content: only these three keys went to Redis.
-    assert all(set(json.loads(d)) == {"t", "vault", "revision"} for _, d in fake_redis.published)
+    # (The bell has its own channel: a new device tells its owner there.)
+    said = [json.loads(d) for ch, d in fake_redis.published if ch.startswith("pw:")]
+    assert said and all(set(d) == {"t", "vault", "revision"} for d in said)
     await ws.close()
 
 
@@ -186,7 +188,7 @@ async def test_other_people_arent_told(client, db, fake_redis):  # noqa: F811
     hello = await ws.recv_json()
     assert va.vault_id not in hello["vaults"]
     await write(client, va, va.vault_id, [entry()])
-    assert [ch for ch, _ in fake_redis.published] == [f"pw:u:{a.id}"]
+    assert [ch for ch, _ in fake_redis.published if ch.startswith("pw:")] == [f"pw:u:{a.id}"]
     with pytest.raises(asyncio.TimeoutError):
         await ws.next(timeout=0.5)
     await ws.close()
