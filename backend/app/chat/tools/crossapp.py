@@ -589,7 +589,7 @@ class PostToRoomTool(Tool):
             if to:
                 from app.chat.tools import who
 
-                other = await who.account(ctx, to)
+                other = await who.account(ctx, to, sending=True)
                 dm = await rooms_router.open_dm(rooms_router.DmIn(user_ids=[other.id]), db=ctx.db, user=ctx.user)
                 room_id, label = uuid.UUID(dm["id"]), f"your DM with @{other.username}"
             elif ref:

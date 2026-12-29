@@ -143,6 +143,12 @@ def _tokens(text: str) -> set[str]:
     return {re.sub(r"'?s$", "", w) if len(w) > 3 else w for w in re.findall(r"[\w']+", plain(text))}
 
 
+def _over(o: dict[str, Any], tz: Any) -> bool:
+    if o["all_day"]:
+        return date.fromisoformat(o["end"][:10]) < datetime.now(tz).date()
+    return datetime.fromisoformat(o["end"].replace("Z", "+00:00")) < datetime.now(UTC)
+
+
 async def find_event(ctx: ToolContext, words: str, on: Any = None) -> dict[str, Any]:
     """The one event the words mean: ``{event_id, occurrence, start, …}`` of
     its next occurrence (or the one ``on`` that day). Several, or none, is an
@@ -193,15 +199,17 @@ async def find_event(ctx: ToolContext, words: str, on: Any = None) -> dict[str, 
             if r < rank:
                 best, rank = {}, r
             if r == rank:
-                best.setdefault(o["event_id"], o)  # a series: its next time
+                # A series: its next time, not this morning's that's over.
+                if o["event_id"] not in best or (_over(best[o["event_id"]], tz) and not on):
+                    best[o["event_id"]] = o
         if len(best) == 1:
             return next(iter(best.values()))
         if best:
-            listed = "\n".join(_fmt_occ(o, tz_name, users, {}) for o in list(best.values())[:8])
+            listed = "\n".join(_fmt_occ(o, tz_name, users, {}, notes=False) for o in list(best.values())[:8])
             raise ToolError(f"{len(best)} events match “{said}”. Ask the user which one, then call again with its event_id:\n{listed}")
     where = f" on {spans[0][0]:%a %d %b}" if on else ""
     if near:
-        listed = "\n".join(_fmt_occ(o, tz_name, {}, {}) for o in near[:5])
+        listed = "\n".join(_fmt_occ(o, tz_name, {}, {}, notes=False) for o in near[:5])
         raise ToolError(f"No event called “{said}”{where}. The nearest, if it's one of these ask first:\n{listed}")
     raise ToolError(f"No event called “{said}”{where} on their calendar. Look with calendar_events, or offer to add it.")
 
@@ -231,7 +239,9 @@ def _untrusted(ctx: ToolContext) -> None:
     guard_write(ctx, "changing the calendar")
 
 
-def _fmt_occ(o: dict, tz_name: str, users: dict, cal_names: dict, label_names: dict | None = None) -> str:
+def _fmt_occ(o: dict, tz_name: str, users: dict, cal_names: dict, label_names: dict | None = None, *, notes: bool = True) -> str:
+    """One line about an event. ``notes=False`` where the turn isn't marked:
+    an invitation's notes are somebody else's words (R-019)."""
     from app.calendars import recur
 
     if o["all_day"]:
@@ -257,7 +267,7 @@ def _fmt_occ(o: dict, tz_name: str, users: dict, cal_names: dict, label_names: d
     if o["repeat"]:
         bits.append("repeats: " + recur.describe(o["repeat"]))
     line = " · ".join(bits) + f" · event_id {o['event_id']} occurrence {o['occurrence']}"
-    if o["description"]:
+    if notes and o["description"]:
         line += f"\n  notes: {o['description'][:300]}"
     return line
 
@@ -579,6 +589,12 @@ class CalendarChangeEventTool(Tool):
             if not str(args.get("event") or "").strip():
                 raise ToolError("Say which event: `event` with its name, or `event_id`.")
             found = await find_event(ctx, str(args["event"]), args.get("on"))
+            moves = args.get("action") == "delete" or args.get("start") or args.get("end")
+            if moves and not args.get("on") and _over(found, tz):
+                raise ToolError(
+                    "Nothing changed: there's none coming up, only one that has been. Ask the user if they mean it, or want a new one:\n"
+                    + _fmt_occ(found, core.user_tz(ctx.user), {}, {}, notes=False)
+                )
             out["event_id"] = found["event_id"]
             if found["repeat"] and not args.get("occurrence"):
                 out["occurrence"] = found["occurrence"]

@@ -54,7 +54,8 @@ class TellPersonTool(Tool):
         body = str(args.get("message") or "").strip()[:8000]
         if not body:
             raise ToolError("What should the message say?")
-        person = await who.one(ctx, args.get("who"))
+        # Held for a yes, the question names the person; else it's sent at once.
+        person = await who.one(ctx, args.get("who"), sending=not (ctx.turn or {}).get("untrusted"))
         if person.user is None:
             # Nothing is sent: the user checks it and presses Send in Mail.
             return await self._otherwise(ctx, person, body)
