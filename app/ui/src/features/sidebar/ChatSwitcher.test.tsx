@@ -62,7 +62,7 @@ describe("the chat switcher", () => {
   it("asks about a second chat, as the sidebar does, before starting one", async () => {
     const user = await openIt();
     await user.click(screen.getByRole("button", { name: /Main/ }));
-    await user.click(screen.getByRole("menuitem", { name: /New thread/ }));
+    await user.click(screen.getByRole("menuitem", { name: /New chat/ }));
     expect(await screen.findByRole("dialog", { name: "This project already has a main chat" })).toBeInTheDocument();
   });
 });

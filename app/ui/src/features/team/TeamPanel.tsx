@@ -243,7 +243,7 @@ function RunCard({ run }: { run: Thread }) {
             {run.workspace.branch}
           </span>
         ) : facts.turns ? (
-          <span title="What it changed is in the thread's own folder">in your folder</span>
+          <span title="What it changed is in the chat's own folder">in your folder</span>
         ) : null}
       </div>
       {showWork ? (
@@ -365,7 +365,7 @@ export function TeamPanel({ threadId }: { threadId: string | null }) {
   // Answers change what is allowed: the thread's own and its helpers' moves are the cue.
   const own = useThreadsStore((s) => (threadId ? `${s.byId[threadId]?.status ?? ""}:${s.byId[threadId]?.updated_at ?? 0}` : ""));
   const [grants, revoke] = useGrants(threadId ?? "", `${key}|${own}`);
-  if (!threadId || !thread) return <EmptyState icon={<Users />} title="No thread open" description="Open a thread to see its team." />;
+  if (!threadId || !thread) return <EmptyState icon={<Users />} title="No chat open" description="Open a chat to see its team." />;
   const byId = useThreadsStore.getState().byId;
   const runs = (key ? ids : []).flatMap((id) => byId[id] ?? []);
   const live = runs.filter((r) => r.status === "running" || r.status === "needs_you");
@@ -396,7 +396,7 @@ export function TeamPanel({ threadId }: { threadId: string | null }) {
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted" role="status">
         <span className="font-medium text-fg">{live.length ? `${plural(live.length, "helper")} working` : runs.length ? "Nobody is working" : "No tasks handed out yet"}</span>
         {waiting ? <Badge tone="warning">{waiting === 1 ? "1 needs you" : `${waiting} need you`}</Badge> : null}
-        {total ? <span title="What all the helpers in this thread have used">{total}</span> : null}
+        {total ? <span title="What all the helpers in this chat have used">{total}</span> : null}
         {live.length > 1 ? (
           <button type="button" className="ml-auto rounded-xs text-fg-subtle hover:text-fg focus-ring" onClick={() => live.forEach((r) => void stop(r.id))}>
             Stop all

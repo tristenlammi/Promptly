@@ -139,7 +139,7 @@ export function ModelPicker({ thread, provider, choice, keep }: PickerProps & { 
   if (others.length) {
     groups.push({
       id: "others-note",
-      note: choice ? "Another agent's model starts a new chat here." : `A thread keeps its agent. Picking another agent's model starts a new thread in this project.`,
+      note: choice ? "Another agent's model starts a new chat here." : `A chat keeps its agent. Picking another agent's model starts a new chat in this project.`,
       items: [],
     });
   }
@@ -150,7 +150,7 @@ export function ModelPicker({ thread, provider, choice, keep }: PickerProps & { 
         ? [
             {
               id: `${p.id}:new`,
-              label: `New thread with ${p.name}`,
+              label: `New chat with ${p.name}`,
               icon: <Plus />,
               description: problem ?? undefined,
               disabled: !!problem,
@@ -164,7 +164,7 @@ export function ModelPicker({ thread, provider, choice, keep }: PickerProps & { 
             id: `${p.id}:${m.id}`,
             label: m.name,
             description: problem ?? undefined,
-            hint: problem ? undefined : choice ? "New chat" : "New thread",
+            hint: problem ? undefined : "New chat",
             disabled: !p.installed || !!p.problem,
             onSelect: () => {
               setOpen(false);

@@ -144,9 +144,9 @@ export function ThreadRow({ thread }: { thread: Thread }) {
               <StatusMark thread={thread} />
               <InlineRename
                 className="min-w-0 flex-1"
-                label="Thread title"
+                label="Chat title"
                 value={thread.title}
-                onSave={(title) => updateThread(thread.id, { title }, "Couldn't rename the thread")}
+                onSave={(title) => updateThread(thread.id, { title }, "Couldn't rename the chat")}
                 onDone={() => a.setRenamingId(null)}
               />
             </div>
@@ -401,7 +401,7 @@ export function ProjectRow({ project, main, expanded, count, standing, pinned, a
               />
             ) : null}
             {/* Under a finger it is in the menu beside it, which leaves the name its room. */}
-            {isTouch || a.there ? null : <IconButton size="xs" label={`New thread in ${project.name}`} icon={<Plus />} onClick={() => a.newThread(project.id)} />}
+            {isTouch || a.there ? null : <IconButton size="xs" label={`New chat in ${project.name}`} icon={<Plus />} onClick={() => a.newThread(project.id)} />}
             {items.length ? <DropdownMenu trigger={<IconButton size="xs" label={`Actions for ${project.name}`} icon={<MoreHorizontal />} />} items={items} /> : null}
           </div>
         </div>

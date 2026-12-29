@@ -15,10 +15,10 @@ export async function forkThread(threadId: string, turnId?: string): Promise<str
   try {
     const fork = await call("threads.fork", { thread_id: threadId, turn_id: turnId ?? null });
     navigate({ name: "thread", threadId: fork.id });
-    toast.success("Forked", { description: "This is a copy to try another way in. The first thread is as it was. Both work in the same folder." });
+    toast.success("Forked", { description: "This is a copy to try another way in. The first chat is as it was. Both work in the same folder." });
     return fork.id;
   } catch (e) {
-    toast.error("Couldn't fork the thread", { description: errorMessage(e) });
+    toast.error("Couldn't fork the chat", { description: errorMessage(e) });
     return null;
   }
 }
@@ -87,8 +87,8 @@ export function EditResendDialog({
       title="Edit this message and send it again?"
       description={
         remembers
-          ? "This message and everything after it are removed from the thread, and the agent no longer remembers them. The message goes back in the box for you to change."
-          : "This message and everything after it are removed from the thread. This agent can't be taken back part of the way, so it starts afresh and remembers none of the thread. The message goes back in the box for you to change."
+          ? "This message and everything after it are removed from the chat, and the agent no longer remembers them. The message goes back in the box for you to change."
+          : "This message and everything after it are removed from the chat. This agent can't be taken back part of the way, so it starts afresh and remembers none of the chat. The message goes back in the box for you to change."
       }
       confirmLabel="Edit and resend"
       destructive

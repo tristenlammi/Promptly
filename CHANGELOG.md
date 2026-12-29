@@ -83,6 +83,10 @@ The in-app version tag (in the You menu) reads the injected
 - Windows app, Projects: the app opens on the start page, no longer in the last project. "Go on with" there leads back to it.
 - Windows app: settings are lists of rows like in Promptly, and buttons, menus, dialogs, switches and fields have the same shape and movement everywhere.
 - Windows app, browser: the same colours, corners and buttons as Promptly, and Ask is a sheet beside the page that says what it's looking at. Your tabs, bookmarks and the four layouts are as they were.
+- Projects: a conversation with an agent is called a chat everywhere now, also in the browser's Ask and in what the app tells you. "Thread" is gone.
+- Phone: Promptly, P Projects and P Browser have the same bar at the bottom, floating and round. In Projects it has the search and your own menu (light or dark, log out), and in a chat the message box lies in its place.
+- P Browser: the bar has new corners, colours and movement and still does all it did. A long address keeps its end, which says whose site it is, and menus come up as a round sheet.
+- Windows app, Projects in a narrow window: the start page with that same bar, everything else one tap away at the right, and the settings fit.
 - Every page starts the same way: its name, its parts, and on the left the way back to the board.
 - Opening Promptly brings you to the board. Before, it was a new chat.
 - Admin, settings, archive, trash, invites, feedback, light and dark, installing and logging out are in one menu behind your picture.

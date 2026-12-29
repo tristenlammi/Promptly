@@ -25,6 +25,7 @@ use pp_protocol::ApiError;
 use rusqlite::Connection;
 
 pub use sweep::Swept;
+pub use threads::DEFAULT_TITLE;
 pub use timeline::{CheckpointRow, QueuedTurn};
 
 /// The schema, applied in order to a new database and recorded in `PRAGMA user_version`.

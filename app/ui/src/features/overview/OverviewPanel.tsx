@@ -54,7 +54,7 @@ function Row({ entry, agent }: { entry: Entry; agent: string }) {
   const t = entry.thread;
   // A helper's task and a side question are opened where they are shown in full.
   const what = t.helper ? (t.helper.task === entryTitle(entry) ? null : t.helper.task) : t.preview;
-  const where = entry.parent && (t.helper || t.side_of) ? `for ${entry.parent.title || "a thread"}` : null;
+  const where = entry.parent && (t.helper || t.side_of) ? `for ${entry.parent.title || "a chat"}` : null;
   return (
     <li>
       <a

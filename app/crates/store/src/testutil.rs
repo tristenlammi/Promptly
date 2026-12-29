@@ -30,7 +30,7 @@ pub fn thread(id: &str, project_id: &str) -> Thread {
     Thread {
         id: id.into(),
         project_id: project_id.into(),
-        title: "New thread".into(),
+        title: "New chat".into(),
         status: ThreadStatus::Idle,
         provider_id: "fake".into(),
         model: None,

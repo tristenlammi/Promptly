@@ -30,7 +30,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
   if (status === "error" && !thread)
     return (
       <ErrorState
-        title="Couldn't open this thread"
+        title="Couldn't open this chat"
         message={error}
         onRetry={() => void loadThreadDetail(threadId)}
       />
@@ -55,12 +55,12 @@ export function ThreadView({ threadId }: { threadId: string }) {
   );
 }
 
-/** Under the message box of a page opened from elsewhere: where the work is done. */
+/** Under the message box of a page opened from elsewhere: where the work is done. On a phone the top says it. */
 function WorksOn() {
   const name = computerName();
   if (!name) return null;
   return (
-    <p className="mx-auto -mt-1 flex w-full max-w-3xl items-center gap-1.5 px-5 pb-2 text-xs text-fg-subtle">
+    <p className="mx-auto -mt-1 flex w-full max-w-3xl items-center gap-1.5 px-5 pb-2 text-xs text-fg-subtle max-[720px]:hidden">
       <Monitor aria-hidden className="size-3 shrink-0" />
       <span className="truncate">Works on {name}</span>
     </p>

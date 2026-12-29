@@ -73,7 +73,7 @@ registerCommand({
   group: "Terminal",
   keywords: ["shell", "console"],
   shortcut: "terminal.new",
-  disabledReason: () => (currentWorkspace() ? null : "Open a project or a thread first."),
+  disabledReason: () => (currentWorkspace() ? null : "Open a project or a chat first."),
   run: () => runInTerminal({}),
 });
 registerCommand({

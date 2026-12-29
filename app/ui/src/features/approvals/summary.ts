@@ -38,12 +38,12 @@ export function requestTitle(r: ApprovalRequest): string {
 export function forThreadExplanation(r: ApprovalRequest): string | null {
   switch (r.type) {
     case "command":
-      return "Later commands like this run without asking again in this thread.";
+      return "Later commands like this run without asking again in this chat.";
     case "file_change":
-      return "Later file changes inside this project are made without asking again in this thread. Outside it, you are still asked.";
+      return "Later file changes inside this project are made without asking again in this chat. Outside it, you are still asked.";
     case "tool":
-      if (promptlyAsk(r)) return "Later uses of this kind of your Promptly go ahead without asking again in this thread.";
-      return `Later calls to ${r.name} run without asking again in this thread.`;
+      if (promptlyAsk(r)) return "Later uses of this kind of your Promptly go ahead without asking again in this chat.";
+      return `Later calls to ${r.name} run without asking again in this chat.`;
     case "plan":
       return null;
   }
@@ -53,11 +53,11 @@ export function forThreadExplanation(r: ApprovalRequest): string | null {
 export function forTeamExplanation(r: ApprovalRequest): string | null {
   switch (r.type) {
     case "command":
-      return "The agent you talk to and every helper in this thread run commands like this without asking again. Commands that delete, reach the network or run other programs still ask each time.";
+      return "The agent you talk to and every helper in this chat run commands like this without asking again. Commands that delete, reach the network or run other programs still ask each time.";
     case "file_change":
-      return "The agent you talk to and every helper in this thread change files without asking again.";
+      return "The agent you talk to and every helper in this chat change files without asking again.";
     case "tool":
-      return `The agent you talk to and every helper in this thread use ${r.name} without asking again.`;
+      return `The agent you talk to and every helper in this chat use ${r.name} without asking again.`;
     case "plan":
       return null;
   }
@@ -67,7 +67,7 @@ export function decisionText(d: ApprovalDecision, r: ApprovalRequest): string {
   if (r.type === "plan") return d.type === "deny" ? "Kept planning" : "Plan approved, building";
   if (d.type === "deny") return "Denied";
   if (d.type === "approve_for_team") return "Allowed for the team";
-  return d.type === "approve_for_thread" ? "Approved for this thread" : "Approved";
+  return d.type === "approve_for_thread" ? "Approved for this chat" : "Approved";
 }
 
 export const DEFAULT_PLAN_NOTE = "Keep planning: do not start building yet. Ask me what to change.";

@@ -14,6 +14,6 @@ registerChangesCommands();
 
 export function ChangesPanel({ threadId }: { threadId: string | null }) {
   if (!threadId)
-    return <EmptyState compact icon={<FileDiffIcon />} title="No thread open" description="Open a thread to review what its agent changed." />;
+    return <EmptyState compact icon={<FileDiffIcon />} title="No chat open" description="Open a chat to review what its agent changed." />;
   return <ChangesView key={threadId} threadId={threadId} />;
 }

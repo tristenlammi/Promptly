@@ -27,7 +27,7 @@ registerActions([
   { id: APP_ACTIONS.toggleSidebar, title: "Toggle sidebar", defaultChord: "mod+b", group: "View" },
   { id: APP_ACTIONS.toggleRightPanel, title: "Toggle side panel", defaultChord: "mod+alt+b", group: "View" },
   { id: APP_ACTIONS.toggleTerminal, title: "Toggle terminal", defaultChord: "mod+j", group: "View", inTerminal: true },
-  { id: APP_ACTIONS.newThread, title: "New thread…", defaultChord: "mod+n", group: "Thread" },
+  { id: APP_ACTIONS.newThread, title: "New chat…", defaultChord: "mod+n", group: "Chat" },
   { id: APP_ACTIONS.settings, title: "Open settings", defaultChord: "mod+,", group: "General" },
   { id: APP_ACTIONS.showChanges, title: "Show changes", defaultChord: "mod+shift+1", group: "View" },
   { id: APP_ACTIONS.showFiles, title: "Show files", defaultChord: "mod+shift+2", group: "View" },

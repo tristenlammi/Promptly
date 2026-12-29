@@ -102,7 +102,7 @@ export function MemorySection() {
     <section>
       <SectionTitle
         title="Memory"
-        intro="What your agents are told at the start of every conversation: how the project is built, what to avoid, how you like things done. Each agent reads its own file; write the same thing in each for the agents you use. A thread already open sees a change when its agent next starts."
+        intro="What your agents are told at the start of every conversation: how the project is built, what to avoid, how you like things done. Each agent reads its own file; write the same thing in each for the agents you use. A chat already open sees a change when its agent next starts."
         action={<IconButton size="sm" label="Read the files again" icon={<RotateCw />} disabled={loading} onClick={() => void load()} />}
       />
 

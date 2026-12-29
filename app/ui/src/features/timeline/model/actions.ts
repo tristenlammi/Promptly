@@ -28,7 +28,7 @@ export function revealFile({ threadId, path, line }: RevealFileDetail): void {
   const root = useThreadDetailStore.getState().details[threadId]?.data?.thread.workspace.path;
   const rel = workspaceRelative(path, root);
   if (!rel) {
-    toast("That file is outside this thread's folder", { description: path });
+    toast("That file is outside this chat's folder", { description: path });
     return;
   }
   runCommand("files.openFile", { workspace: { kind: "thread", thread_id: threadId }, path: rel, ...(line ? { line } : {}) });

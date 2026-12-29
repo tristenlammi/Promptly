@@ -1023,7 +1023,7 @@ pub async fn status_of(engine: &Engine, parent_id: &str) -> Result<String, Strin
         .await
         .map_err(|e| format!("The helpers' runs could not be read: {e}"))?;
     if runs.is_empty() {
-        return Ok("No helper has been given a task in this thread yet.".into());
+        return Ok("No helper has been given a task in this chat yet.".into());
     }
     let mut lines = Vec::new();
     for run in runs {

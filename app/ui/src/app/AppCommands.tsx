@@ -99,8 +99,8 @@ export function AppCommands() {
       ? [
           {
             id: "thread.fork",
-            title: "Fork this thread (a copy to try another way in)",
-            group: "Thread",
+            title: "Fork this chat (a copy to try another way in)",
+            group: "Chat",
             keywords: ["branch", "copy", "duplicate"],
             icon: <GitFork />,
             run: () => void forkThread(threadId),
@@ -108,7 +108,7 @@ export function AppCommands() {
           {
             id: "thread.sideChat",
             title: "Ask about the project (Ask)",
-            group: "Thread",
+            group: "Chat",
             keywords: ["btw", "side question", "side chat", "aside"],
             icon: <MessagesSquare />,
             run: () => {

@@ -1,6 +1,8 @@
-import { BookOpenText, History, Keyboard, Laptop, ListChecks, Palette, Plug, Shield, ShieldCheck, Info, Bot, Network, SlidersHorizontal, Users, Webhook } from "lucide-react";
+import { BookOpenText, ChevronDown, History, Keyboard, Laptop, ListChecks, Palette, Plug, Shield, ShieldCheck, Info, Bot, Network, SlidersHorizontal, Users, Webhook } from "lucide-react";
 import type { ReactNode } from "react";
+import { PHONE_WIDTH, useWindowWidth } from "@/app/layout";
 import { href, navigate } from "@/app/router";
+import { Button, DropdownMenu } from "@/components/ui";
 import { registerCommand, type Command } from "@/lib/commands";
 import { useProjectsOn } from "@/features/promptly";
 import { cn } from "@/lib/cn";
@@ -119,6 +121,27 @@ export function SettingsPage({ section }: { section: string }) {
   const groups = AREAS.filter((a) => there[a.id]).map((a) => ({ ...a, sections: SECTIONS.filter((s) => s.area === a.id) }));
   const sections = groups.flatMap((g) => g.sections);
   const current = sections.find((s) => s.id === id) ?? sections[0]!;
+  // On a phone the list of parts is behind the name of the one that is open.
+  if (useWindowWidth() < PHONE_WIDTH)
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <nav aria-label="Settings sections" className="shrink-0 px-3 pt-3">
+          <DropdownMenu
+            align="start"
+            items={groups.flatMap((g) => [{ label: g.name, heading: true }, ...g.sections.map((s) => ({ label: s.label, icon: s.icon, onSelect: () => navigate({ name: "settings", section: s.id }) }))])}
+            trigger={
+              <Button variant="ghost" icon={AREAS.find((a) => a.id === current.area)!.icon}>
+                {AREAS.find((a) => a.id === current.area)!.name}, {current.label}
+                <ChevronDown className="size-4 text-fg-muted" />
+              </Button>
+            }
+          />
+        </nav>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="px-4 py-4">{current.render()}</div>
+        </div>
+      </div>
+    );
   return (
     <div className="flex h-full min-h-0">
       <nav aria-label="Settings sections" className="w-60 shrink-0 overflow-y-auto py-5 pl-4 pr-2">

@@ -42,7 +42,7 @@ export function SideChatPanel({ threadId }: { threadId: string | null }) {
   }, [side?.unread, side?.id]);
 
   if (!threadId || !thread)
-    return <EmptyState compact icon={<MessagesSquare />} title="No thread open" description="Open a thread to ask something on the side." />;
+    return <EmptyState compact icon={<MessagesSquare />} title="No chat open" description="Open a chat to ask something on the side." />;
   if (provider && !provider.capabilities.side_chat)
     return (
       <EmptyState
@@ -77,7 +77,7 @@ export function SideChatPanel({ threadId }: { threadId: string | null }) {
   return (
     <div className="flex h-full min-h-0 flex-col" data-thread-side>
       <div className="flex shrink-0 items-center gap-2 border-b border-border-subtle px-3 py-1.5">
-        <p className="min-w-0 flex-1 text-xs text-fg-subtle">Knows this thread; nothing here is added to it.</p>
+        <p className="min-w-0 flex-1 text-xs text-fg-subtle">Knows this chat; nothing here is added to it.</p>
         <Button size="sm" variant="ghost" icon={<Plus />} loading={starting} onClick={() => void start()}>
           New
         </Button>
@@ -91,7 +91,7 @@ export function SideChatPanel({ threadId }: { threadId: string | null }) {
               compact
               icon={<MessagesSquare />}
               title="What do you want to know?"
-              description="Ask about what the agent did, why, or what a piece of code does. The thread carries on meanwhile."
+              description="Ask about what the agent did, why, or what a piece of code does. The chat carries on meanwhile."
             />
           }
         />

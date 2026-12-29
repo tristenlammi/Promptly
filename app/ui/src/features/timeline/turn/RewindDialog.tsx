@@ -125,7 +125,7 @@ export function RewindDialog({
         <p className="text-sm text-fg-muted">
           {scope === "files"
             ? "The conversation stays as it is; the agent still remembers this turn."
-            : `This turn${later ? ` and the ${plural(later, "turn")} after it` : ""} will be removed from the thread, and the agent forgets ${later ? "them" : "it"} where it can.`}
+            : `This turn${later ? ` and the ${plural(later, "turn")} after it` : ""} will be removed from the chat, and the agent forgets ${later ? "them" : "it"} where it can.`}
         </p>
         {committed ? (
           <Callout tone={scope === "conversation" ? "info" : "warning"}>

@@ -23,8 +23,8 @@ export function threadMenu(t: Thread, a: SidebarActions): MenuEntry[] {
       ? { label: "Mark as read", icon: <CircleDot />, onSelect: () => void updateThread(t.id, { unread: false }, "Couldn't mark it as read") }
       : { label: "Mark as unread", icon: <CircleDot />, onSelect: () => void updateThread(t.id, { unread: true }, "Couldn't mark it as unread") },
     t.archived
-      ? { label: "Unarchive", icon: <ArchiveRestore />, onSelect: () => void updateThread(t.id, { archived: false }, "Couldn't unarchive the thread") }
-      : { label: "Archive", icon: <Archive />, onSelect: () => void updateThread(t.id, { archived: true }, "Couldn't archive the thread") },
+      ? { label: "Unarchive", icon: <ArchiveRestore />, onSelect: () => void updateThread(t.id, { archived: false }, "Couldn't unarchive the chat") }
+      : { label: "Archive", icon: <Archive />, onSelect: () => void updateThread(t.id, { archived: true }, "Couldn't archive the chat") },
     { label: "Fork", icon: <GitFork />, onSelect: () => void forkThread(t.id) },
     {},
     { label: "Copy workspace path", icon: <Copy />, onSelect: () => void copyText(t.workspace.path, "path") },
@@ -69,7 +69,7 @@ export function projectMenu(p: Project, a: SidebarActions, main: Thread | null =
       : { label: "Archive project", icon: <Archive />, onSelect: () => archive(p) },
   ];
   return [
-    { label: "New thread…", icon: <Plus />, onSelect: () => a.newThread(p.id) },
+    { label: "New chat…", icon: <Plus />, onSelect: () => a.newThread(p.id) },
     ...read,
     {},
     ...place,

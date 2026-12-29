@@ -241,7 +241,7 @@ function Gallery({ theme }: { theme: string }) {
         <Dialog
           open={dialog}
           onOpenChange={setDialog}
-          title="Rename thread"
+          title="Rename chat"
           description="A short name you'll recognise in the list."
           footer={
             <>
@@ -259,7 +259,7 @@ function Gallery({ theme }: { theme: string }) {
         <ConfirmDialog
           open={confirm}
           onOpenChange={setConfirm}
-          title="Delete this thread?"
+          title="Delete this chat?"
           description="Its conversation is removed. This can't be undone."
           confirmLabel="Delete"
           destructive
