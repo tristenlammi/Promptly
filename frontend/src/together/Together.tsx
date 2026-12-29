@@ -44,7 +44,7 @@ function localDay(iso: string): string {
 }
 
 function under(key: GroupKey, i: TogetherItem): string {
-  return key === "mail" && i.subtitle && !i.why.startsWith("From ") && !i.why.startsWith("To ") ? `${i.subtitle} · ${i.why}` : i.why;
+  return key === "mail" && i.subtitle && !i.why.startsWith("From ") && !i.why.startsWith("To ") ? `${i.subtitle}, ${i.why}` : i.why;
 }
 
 /** "09:40" the way this person reads a clock. */
@@ -91,13 +91,13 @@ export function TogetherNext({ t, onOpen, onReady }: { t: TogetherState; onOpen?
         <div className="group/row relative flex items-center">
         <Link to={top.href} onClick={open(top)} className="flex min-w-0 flex-1 items-center gap-4 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
           <span aria-hidden className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-[var(--surface-2)] leading-none">
-            <span className="text-[11px] font-medium text-[var(--accent-text,var(--accent))]">{day(top.day).toLocaleDateString([], { month: "short" })}</span>
+            <span className="text-xs font-medium text-[var(--accent-text,var(--accent))]">{day(top.day).toLocaleDateString([], { month: "short" })}</span>
             <span className="mt-1 text-xl font-semibold tabular-nums text-[var(--text)]">{day(top.day).getDate()}</span>
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-medium text-[var(--text-muted)]">Next · {inDays(top.days)}</span>
+            <span className="block text-xs font-medium text-[var(--text-muted)]">Next, {inDays(top.days)}</span>
             <span className="mt-0.5 block text-base font-semibold leading-snug text-[var(--text)] [overflow-wrap:anywhere]">{top.title}</span>
-            {(top.time || top.sub) && <span className="mt-0.5 block truncate text-sm tabular-nums text-[var(--text-muted)]">{[top.time && clock(top.time), top.sub].filter(Boolean).join(" · ")}</span>}
+            {(top.time || top.sub) && <span className="mt-0.5 block truncate text-sm tabular-nums text-[var(--text-muted)]">{[top.time && clock(top.time), top.sub].filter(Boolean).join(", ")}</span>}
           </span>
           {!FOUND.has(top.kind) && <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />}
         </Link>

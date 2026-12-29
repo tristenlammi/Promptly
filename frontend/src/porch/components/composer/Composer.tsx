@@ -583,7 +583,7 @@ export function Composer({ start, editing }: { start?: ComposerStart; editing?: 
           <h1 className="truncate text-lg font-bold leading-tight text-[var(--text)]">{title}</h1>
           {!editing && (picks.length > 0 || step !== "share") && (
             <span className="text-xs text-[var(--text-muted)]">
-              {picks.length ? `Step ${stepNo} of 3 · ${picks.length} of ${maxMedia}` : "Pick some, or go back to post just words"}
+              {picks.length ? `Step ${stepNo} of 3, ${picks.length} of ${maxMedia}` : "Pick some, or go back to post just words"}
             </span>
           )}
         </div>

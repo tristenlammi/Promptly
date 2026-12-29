@@ -323,7 +323,7 @@ export function ShareGrantsModal({
             <span>Add people on Promptly</span>
           </label>
           <div className="mt-2 flex flex-wrap items-center gap-1">
-            <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+            <span className="mr-1 text-xs font-medium first-letter:uppercase text-[var(--text-muted)]">
               Default role
             </span>
             <RolePicker
@@ -358,7 +358,7 @@ export function ShareGrantsModal({
 
         {/* Current grantees */}
         <div className="space-y-1">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <h3 className="text-xs font-semibold text-[var(--text-muted)]">
             People with access
           </h3>
           <div className="rounded-md border border-[var(--border)] bg-[var(--bg)]">
@@ -385,7 +385,7 @@ export function ShareGrantsModal({
                       {g.via_link && (
                         <span
                           title="Joined through a share link — this lasts while the link does. Choose a role to keep them."
-                          className="inline-flex items-center gap-0.5 rounded bg-[var(--surface)] px-1 py-0.5 text-[10px] font-normal text-[var(--text-muted)]"
+                          className="inline-flex items-center gap-0.5 rounded bg-[var(--surface)] px-1 py-0.5 text-xs font-normal text-[var(--text-muted)]"
                         >
                           <Link2 className="h-3 w-3" /> via link
                         </span>
@@ -428,7 +428,7 @@ export function ShareGrantsModal({
             Not on a form: its answer link lives in the form (Send). */}
         {linksAllowed && (
         <div className="space-y-1">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <h3 className="text-xs font-semibold text-[var(--text-muted)]">
             General access
           </h3>
           <div className="flex items-center justify-between gap-3 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2">

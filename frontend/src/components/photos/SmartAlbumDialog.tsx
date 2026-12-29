@@ -117,7 +117,7 @@ export function SmartAlbumDialog({
             <span className="text-amber-600 dark:text-amber-400">{apiErrorMessage(preview.error, "That can't be looked for.")}</span>
           ) : preview.data ? (
             <>
-              <p className="mb-1.5 font-medium">{preview.data.count.toLocaleString()} {preview.data.count === 1 ? "photo" : "photos"} now · {preview.data.summary}</p>
+              <p className="mb-1.5 font-medium">{preview.data.count.toLocaleString()} {preview.data.count === 1 ? "photo" : "photos"} now, {preview.data.summary}</p>
               <div className="flex gap-1 overflow-hidden">
                 {preview.data.sample.map((p) => (
                   p.thumb ? <img key={p.id} src={p.thumb} alt="" className="h-12 w-12 rounded object-cover" /> : <span key={p.id} className="h-12 w-12 rounded bg-[var(--surface)]" />

@@ -42,7 +42,7 @@ export function InviteRow({ g, compact = false }: { g: PorchGroup; compact?: boo
             </b>
           </span>
           <span className="block text-xs text-[var(--text-muted)]">
-            {peopleCount(g.member_count)} · {g.visibility === "private" ? "Private" : "Public"}
+            {peopleCount(g.member_count)}, {g.visibility === "private" ? "Private" : "Public"}
           </span>
         </span>
       </Link>
@@ -68,7 +68,7 @@ export function DiscoverRow({ g, compact }: { g: PorchGroup; compact?: boolean }
         <GroupTile group={g} size={compact ? 36 : 44} />
         <span className="min-w-0">
           <span className="block truncate text-sm font-semibold text-[var(--text)]">{g.name}</span>
-          <span className="block truncate text-xs text-[var(--text-muted)]">{g.about ? `${peopleCount(g.member_count)} · ${g.about}` : peopleCount(g.member_count)}</span>
+          <span className="block truncate text-xs text-[var(--text-muted)]">{g.about ? `${peopleCount(g.member_count)}, ${g.about}` : peopleCount(g.member_count)}</span>
         </span>
       </Link>
       <ItemButton
@@ -139,7 +139,7 @@ export function GroupsPage() {
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-[var(--text)]">{g.name}</span>
                     <span className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-                      <VisibilityTag visibility={g.visibility} />· {peopleCount(g.member_count)}
+                      <VisibilityTag visibility={g.visibility} /> {peopleCount(g.member_count)}
                     </span>
                   </span>
                 </Link>

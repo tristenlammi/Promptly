@@ -119,13 +119,13 @@ function LifeEventCard({ post }: { post: PorchPost }) {
   const meta = LIFE_EVENTS[ev.type] ?? LIFE_EVENTS.other;
   const Icon = meta.icon;
   return (
-    <div className="mx-4 flex flex-col items-center gap-2 rounded-2xl bg-[color-mix(in_srgb,var(--item-accent)_10%,var(--surface))] px-4 py-6 text-center md:mx-0">
+    <div className="mx-4 flex flex-col items-center gap-2 rounded-2xl bg-[var(--well)] px-4 py-6 text-center md:mx-0">
       <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--item-accent-fill)] text-white">
         <Icon className="h-7 w-7" />
       </span>
       <p className="text-lg font-semibold text-[var(--text)]">{ev.title || meta.label}</p>
       <p className="text-sm text-[var(--text-muted)]">
-        {meta.label} · {dayWords(ev.date)}
+        {meta.label}, {dayWords(ev.date)}
       </p>
     </div>
   );
@@ -343,7 +343,7 @@ export function PostCard({ post, full = false, media = true, className }: { post
             <PersonLink user={author} className="truncate" />
             <span className="shrink-0 text-xs text-[var(--text-muted)]">
               {time}
-              {post.edited_at && <span title={fullTime(post.edited_at)}> · edited</span>}
+              {post.edited_at && <span title={fullTime(post.edited_at)}>, edited</span>}
             </span>
           </div>
           {post.groups.length > 0 && <div className="truncate text-xs text-[var(--text-muted)]">in {groupsLine(post.groups)}</div>}

@@ -358,7 +358,7 @@ function systemFolderTooltip(kind: SystemFolderKind): string | undefined {
 }
 
 const Badge = ({ children }: { children: ReactNode }) => (
-  <span className="rounded bg-[color-mix(in_srgb,var(--text-muted)_10%,transparent)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+  <span className="rounded bg-[color-mix(in_srgb,var(--text-muted)_10%,transparent)] px-1.5 py-0.5 text-xs font-medium first-letter:uppercase text-[var(--text-muted)]">
     {children}
   </span>
 );
@@ -510,7 +510,7 @@ export const DriveItemRow = memo(function DriveItemRow({
           title={systemKind ? systemFolderTooltip(systemKind) : entry.kind === "file" ? displayFileName(entry.file) : undefined}
         >
           {entry.kind === "folder" ? (
-            <div className="flex aspect-square w-full items-center justify-center rounded-md bg-[var(--accent-soft)]">
+            <div className="flex aspect-square w-full items-center justify-center rounded-md bg-[var(--active)]">
               <DriveItemIcon folder={entry.folder} className="h-12 w-12" />
             </div>
           ) : (
@@ -556,19 +556,19 @@ export const DriveItemRow = memo(function DriveItemRow({
           )}
           <span className="line-clamp-2 w-full break-words text-sm font-medium">{nameNode}</span>
           {entry.kind === "file" && (
-            <span className="flex w-full items-center gap-1.5 text-[10px] text-[var(--text-muted)]">
+            <span className="flex w-full items-center gap-1.5 text-xs text-[var(--text-muted)]">
               <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-medium", fileKindTint(entry.file).tile, fileKindTint(entry.file).text)}>
                 {kindLabel(entry.file)}
               </span>
               <span className="truncate">
                 {humanSize(entry.file.size_bytes)}
                 {(entry.file.updated_at ?? entry.file.created_at) &&
-                  ` · ${formatRelativeTime(entry.file.updated_at ?? entry.file.created_at)}`}
+                  `, ${formatRelativeTime(entry.file.updated_at ?? entry.file.created_at)}`}
               </span>
             </span>
           )}
           {extra && (
-            <span className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-[var(--text-muted)]">{extra}</span>
+            <span className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[var(--text-muted)]">{extra}</span>
           )}
         </button>
         <div className="mt-1.5 flex min-h-[18px] items-center justify-center gap-1">
@@ -687,7 +687,7 @@ export function DriveListHeader({
   selectAll?: { state: "none" | "some" | "all"; onToggle: () => void };
 }) {
   return (
-    <div className="sticky top-0 z-10 flex items-center gap-3 rounded-t-card border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
+    <div className="sticky top-0 z-10 flex items-center gap-3 rounded-t-card border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-medium text-[var(--text-muted)]">
       {selectAll ? (
         <button
           type="button"

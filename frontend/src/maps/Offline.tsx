@@ -55,10 +55,10 @@ const day = (iso: string) => new Date(iso).toLocaleDateString([], { day: "numeri
 export function phoneLine(phone: OfflinePhone, area: Pick<OfflineArea, "bytes">): string {
   switch (phone.state) {
     case "ready":
-      return `Ready on ${phone.name} · ${day(phone.at)}`;
+      return `Ready on ${phone.name}, ${day(phone.at)}`;
     case "downloading": {
       const part = area.bytes && phone.bytes > 0 ? Math.min(99, Math.floor((phone.bytes / area.bytes) * 100)) : null;
-      return `Downloading on ${phone.name}${part !== null ? ` · ${part}%` : ""}`;
+      return `Downloading on ${phone.name}${part !== null ? `, ${part}%` : ""}`;
     }
     case "waiting":
       return `Waiting to download on ${phone.name}`;
@@ -67,7 +67,7 @@ export function phoneLine(phone: OfflinePhone, area: Pick<OfflineArea, "bytes">)
     case "no_space":
       return `Not enough space on ${phone.name}`;
     default:
-      return `Download stopped on ${phone.name} · it tries again by itself`;
+      return `Download stopped on ${phone.name}, it tries again by itself`;
   }
 }
 
@@ -296,10 +296,10 @@ export function OfflinePanel({ view, moves, onClose, onSquares, onShowArea }: {
             ) : empty ? (
               <span className="text-[var(--text-muted)]">There&apos;s no map here to keep. Move the map over land.</span>
             ) : estimate.bytes === null ? (
-              <span className="text-[var(--text-muted)]">{estimate.squares} {estimate.squares === 1 ? "square" : "squares"} · the size shows once your server has made its offline maps.</span>
+              <span className="text-[var(--text-muted)]">{estimate.squares} {estimate.squares === 1 ? "square" : "squares"}, the size shows once your server has made its offline maps.</span>
             ) : (
               <span className="text-[var(--text)]">
-                About {formatSize(estimate.bytes)} <span className="text-[var(--text-muted)]">· {estimate.squares} {estimate.squares === 1 ? "square" : "squares"}</span>
+                About {formatSize(estimate.bytes)} <span className="text-[var(--text-muted)]">{estimate.squares} {estimate.squares === 1 ? "square" : "squares"}</span>
                 {estimating && <Loader2 className="ml-2 inline h-3.5 w-3.5 animate-spin text-[var(--text-muted)]" aria-hidden="true" />}
               </span>
             )}
@@ -321,7 +321,7 @@ export function OfflinePanel({ view, moves, onClose, onSquares, onShowArea }: {
       {data && (
         <section aria-label="Your offline areas" className="pt-3">
           <div className="flex items-center justify-between px-4 pb-1">
-            <h2 className="text-xs font-medium text-[var(--text-muted)]">Your areas{data.areas.length ? ` · ${data.areas.length} of ${data.max_areas}` : ""}</h2>
+            <h2 className="text-xs font-medium text-[var(--text-muted)]">Your areas{data.areas.length ? `, ${data.areas.length} of ${data.max_areas}` : ""}</h2>
             {android && (
               <button type="button" onClick={() => void openOnPhone().catch((e) => toast.error(apiErrorMessage(e, "Couldn't open the Promptly app.")))} className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)]">
                 <Smartphone className="h-3.5 w-3.5" />Open on this phone
@@ -483,7 +483,7 @@ function AreaRow({ area, focused, onShow, onChanged, onDeleted }: {
           <button type="button" onClick={onShow} className="min-w-0 flex-1 text-left" aria-label={`Show ${area.name} on the map`}>
             <span className="block truncate text-sm font-medium text-[var(--text)]">{area.name}</span>
             <span className="block text-xs text-[var(--text-muted)]">
-              {kind} · {area.bytes !== null ? formatSize(area.bytes) : `${area.squares} ${area.squares === 1 ? "square" : "squares"}`}
+              {kind}, {area.bytes !== null ? formatSize(area.bytes) : `${area.squares} ${area.squares === 1 ? "square" : "squares"}`}
             </span>
           </button>
         )}

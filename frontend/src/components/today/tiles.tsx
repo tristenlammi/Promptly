@@ -607,6 +607,13 @@ function LearnTile({ l }: { l: Has<"learn"> }) {
 
 function MailTile({ m, room }: { m: Has<"mail">; room: Room }) {
   const { shown, more } = cut(m.items, room, 46);
+  // Nothing of it is known yet but how many there are: that is what it says.
+  if (!shown.length)
+    return (
+      <Tile mark={<AppMark app="mail" />} title="Mail" to={m.url} foot={m.needs_reply ? `${m.needs_reply} waiting for an answer` : undefined}>
+        <p className="tl-say">{m.unread ? plural(m.unread, "new message") : "Nothing new"}</p>
+      </Tile>
+    );
   return (
     <Tile mark={<AppMark app="mail" />} title="Mail" aside={m.unread ? `${m.unread} new` : undefined} to={m.url} foot={m.needs_reply && !more ? `${m.needs_reply} waiting for an answer` : undefined}>
       <Lines two={room.w > 1}>
@@ -825,11 +832,18 @@ function WorkoutTile({ w }: { w: Has<"workout"> }) {
 
 function MealsTile({ m, room }: { m: Has<"meals">; room: Room }) {
   const { shown, more } = cut(m.meals, room, 42);
+  const slot = (x: (typeof m.meals)[number]) => `${x.slot.charAt(0).toUpperCase()}${x.slot.slice(1)}${x.leftovers ? ", leftovers" : ""}`;
+  if (m.meals.length === 1)
+    return (
+      <Tile mark={<AppMark app={appAt(m.url) || "mealplan"} />} title={`${slot(m.meals[0])} today`} to={m.url} foot={m.meals[0].cooked ? "Cooked" : undefined}>
+        <p className="tl-say">{m.meals[0].title}</p>
+      </Tile>
+    );
   return (
     <Tile mark={<AppMark app={appAt(m.url) || "mealplan"} />} title="Today's meals" to={m.url}>
       <Lines two={room.w > 1}>
         {shown.map((x) => (
-          <Line key={x.id} to={m.url} title={x.title} second={`${x.slot.charAt(0).toUpperCase()}${x.slot.slice(1)}${x.leftovers ? ", leftovers" : ""}`} done={x.cooked} />
+          <Line key={x.id} to={m.url} title={x.title} second={slot(x)} done={x.cooked} />
         ))}
       </Lines>
       <More n={more} to={m.url} />
@@ -995,7 +1009,7 @@ export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean, at
     voice: !start && s.voice?.channels.length ? { w: 1, h: listRows(s.voice.channels.length, 46), full: true, to: "/rooms", body: () => <VoiceTile v={s.voice!} /> } : undefined,
     tasks: s.tasks ? { w: 1, h: due > 2 ? listRows(Math.min(due, 6), 44, 42) : 2, full: due > 3, to: s.tasks.url, body: (r) => <TasksTile tasks={s.tasks!} room={r} /> } : undefined,
     rooms: s.rooms ? { w: 1, h: listRows(Math.min(s.rooms.rooms.length, 6), 44), full: s.rooms.rooms.length > 1, to: s.rooms.rooms.length === 1 ? s.rooms.rooms[0].url : s.rooms.url, body: (r) => <RoomsTile rooms={s.rooms!} room={r} /> } : undefined,
-    mail: s.mail ? { w: 1, h: listRows(Math.min(s.mail.items.length, 4), 46, s.mail.needs_reply ? 28 : 0), full: true, to: s.mail.url, body: (r) => <MailTile m={s.mail!} room={r} /> } : undefined,
+    mail: s.mail ? { w: 1, h: listRows(Math.min(s.mail.items.length, 4), 46, s.mail.needs_reply ? 28 : 0), full: s.mail.items.length > 0, to: s.mail.url, body: (r) => <MailTile m={s.mail!} room={r} /> } : undefined,
     meds: s.health?.doses.length ? { w: 1, h: rows(Math.min(s.health.doses.length, 6) * 48 + (s.health.doses.filter((d) => d.state === "due").length > 1 ? 44 : 0)), full: true, body: (r) => <MedsTile health={s.health!} room={r} /> } : undefined,
     notes: s.notes ? { w: 1, h: listRows(Math.min(5, s.notes.pinned.length + s.notes.transcribing.length), 46), full: s.notes.pinned.length + s.notes.transcribing.length > 1, to: s.notes.url, body: (r) => <NotesTile n={s.notes!} room={r} /> } : undefined,
     habits: circles ? { w: circles > 8 ? 2 : 1, h: (w) => rows(tileHeight(circles, w)), full: true, to: s.habits!.url, body: (r) => <HabitsTile habits={s.habits!} room={r} /> } : undefined,
@@ -1003,7 +1017,7 @@ export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean, at
     health: s.health ? { w: 1, h: healthRows(s.health), full: true, to: s.health.url, body: (r) => <HealthTile health={s.health!} today={data.date} hideWater={!!s.nutrition} room={r} /> } : undefined,
     workout: s.workout ? { w: 1, h: rows(s.workout.sessions.length > 2 ? s.workout.sessions.length * 46 : 90), full: s.workout.sessions.length > 1, to: s.workout.url, body: () => <WorkoutTile w={s.workout!} /> } : undefined,
     meals: s.meals ? { w: 1, h: listRows(Math.min(5, s.meals.meals.length), 44), full: s.meals.meals.length > 1, to: s.meals.url, body: (r) => <MealsTile m={s.meals!} room={r} /> } : undefined,
-    budget: s.budget ? { w: 1, h: (w) => (lines ? rows(w > 1 && lines < 3 ? 96 : 96 + Math.min(3, lines) * 44) : 2), full: lines > 0, to: s.budget.url, body: (r) => <BudgetTile b={s.budget!} today={data.date} room={r} /> } : undefined,
+    budget: s.budget ? { w: 1, h: (w) => (!s.budget!.ok ? rows(40 + Math.min(3, lines) * 44) : lines ? rows(w > 1 && lines < 3 ? 96 : 96 + Math.min(3, lines) * 44) : 2), full: lines > 0, to: s.budget.url, body: (r) => <BudgetTile b={s.budget!} today={data.date} room={r} /> } : undefined,
     learn: s.learn ? { w: 1, h: 2, to: "/study", body: () => <LearnTile l={s.learn!} /> } : undefined,
     study: s.study ? { w: 1, h: 2, to: s.study.url, body: () => <CardsTile s={s.study!} /> } : undefined,
     trip: s.trip ? { w: 1, h: rows(66 + Math.min(2, s.trip.next.length) * 42 + (s.trip.packing_total ? 40 : 0)), full: !!(s.trip.next.length || s.trip.packing_total), to: s.trip.url, body: (r) => <TripTile t={s.trip!} room={r} /> } : undefined,

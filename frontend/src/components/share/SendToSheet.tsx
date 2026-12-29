@@ -242,7 +242,7 @@ function SendTo({ onClose, target, canGrant }: { onClose: () => void; target: Sh
 }
 
 function Heading({ children }: { children: string }) {
-  return <div className="sticky top-0 z-[1] bg-[var(--on,var(--bg))] px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{children}</div>;
+  return <div className="sticky top-0 z-[1] bg-[var(--on,var(--bg))] px-4 pb-1 pt-3 text-xs font-semibold text-[var(--text-muted)]">{children}</div>;
 }
 
 function Row({ selected, onClick, icon, title, sub }: { selected: boolean; onClick: () => void; icon: React.ReactNode; title: string; sub: string }) {
@@ -253,7 +253,7 @@ function Row({ selected, onClick, icon, title, sub }: { selected: boolean; onCli
       aria-pressed={selected}
       className={cn(
         "flex min-h-[48px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)] focus-visible:outline-none",
-        selected && "bg-[color-mix(in_srgb,var(--accent)_12%,transparent)]",
+        selected && "bg-[var(--active)]",
       )}
     >
       <span className="flex h-7 w-7 shrink-0 items-center justify-center text-[var(--text-muted)]">{icon}</span>

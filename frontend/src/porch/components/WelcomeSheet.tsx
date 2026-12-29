@@ -104,7 +104,7 @@ export function Welcome() {
                         <PorchAvatar user={s.user} size={32} />
                         <span className="min-w-0 flex-1 truncate text-sm text-[var(--text)]">
                           {s.user.name}
-                          {s.label && <span className="text-[var(--text-muted)]"> · your {s.label.toLowerCase()}</span>}
+                          {s.label && <span className="text-[var(--text-muted)]">, your {s.label.toLowerCase()}</span>}
                         </span>
                         <span
                           aria-hidden

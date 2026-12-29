@@ -64,7 +64,7 @@ export function PhotoTile({
       data-photo={photo.id}
       className={cn(
         "group relative shrink-0 overflow-hidden rounded-sm",
-        selected ? "bg-[var(--accent-soft)]" : "bg-[var(--hover)]",
+        selected ? "bg-[var(--active)]" : "bg-[var(--hover)]",
       )}
       style={{
         width,

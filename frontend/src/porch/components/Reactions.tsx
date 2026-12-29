@@ -112,7 +112,7 @@ export function ReactionPicker({
             items[(i + (e.key === "ArrowRight" ? 1 : -1) + items.length) % items.length]?.focus();
           }
         }}
-        className="absolute flex gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] p-2 shadow-[var(--shadow-lg)] animate-[fadeIn_120ms_ease-out]"
+        className="ui-pop ui-menu motion-pop-in absolute"
         style={{ left: x, top: y }}
       >
         {REACTIONS.map((e, i) => (
@@ -129,7 +129,7 @@ export function ReactionPicker({
             }}
             className={cn(
               "flex h-11 w-11 items-center justify-center rounded-full text-2xl transition hover:scale-110 hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-              current === e && "bg-[color-mix(in_srgb,var(--item-accent)_18%,transparent)]",
+              current === e && "bg-[var(--active)]",
             )}
           >
             {e}

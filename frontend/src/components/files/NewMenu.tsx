@@ -256,7 +256,7 @@ export function NewMenu({
         setMenuOpen(false);
         a.onSelect();
       }}
-      className="flex w-full items-center gap-2.5 px-3 py-2 text-left transition hover:bg-[var(--hover)]"
+      className="ui-menu-row"
     >
       <span className="text-[var(--text-muted)]">{a.icon}</span>
       {a.label}
@@ -310,12 +310,8 @@ export function NewMenu({
         <div
           role="menu"
           className={cn(
-            "promptly-scroll absolute z-40 max-h-[70vh] w-56 overflow-y-auto rounded-card border border-[var(--border)] bg-[var(--surface)] py-1 text-sm shadow-lg",
-            variant === "rail"
-              ? "left-0 top-12"
-              : variant === "fab"
-                ? "bottom-14 left-1/2 -translate-x-1/2"
-                : "right-0 top-9"
+            "ui-pop ui-menu motion-pop-in promptly-scroll absolute z-40 max-h-[70vh] w-56",
+            variant === "rail" ? "left-0 top-12" : variant === "fab" ? "bottom-14 left-1/2 -translate-x-1/2" : "right-0 top-9"
           )}
         >
           {group("create")}

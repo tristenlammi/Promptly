@@ -328,7 +328,7 @@ function FileCard({
             </div>
             <div className="text-xs text-[var(--text-muted)]">
               {humanSize(meta.size_bytes ?? 0)}
-              {meta.mime_type ? ` · ${meta.mime_type}` : ""}
+              {meta.mime_type ? `, ${meta.mime_type}` : ""}
             </div>
           </div>
         </div>
@@ -589,7 +589,7 @@ function PublicBlobPreview({
           <div className="truncate text-sm font-semibold" title={filename}>
             {filename}
           </div>
-          <div className="truncate text-[11px] text-white/60">
+          <div className="truncate text-xs text-white/60">
             {mime || "unknown"}
           </div>
         </div>
@@ -868,7 +868,7 @@ function SharedFileRow({
         <div className="min-w-0">
           <div className="truncate text-sm">{file.filename}</div>
           <div className="text-xs text-[var(--text-muted)]">
-            {humanSize(file.size_bytes)} · {file.mime_type || "unknown"}
+            {humanSize(file.size_bytes)}, {file.mime_type || "unknown"}
           </div>
         </div>
       </button>

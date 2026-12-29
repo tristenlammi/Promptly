@@ -270,7 +270,7 @@ export const ItemCard = forwardRef<HTMLDivElement, ItemCardProps>(function ItemC
                   )}
                 >
                   <KeyRound className="h-4 w-4" aria-hidden="true" /> Answer key
-                  <span className="font-normal text-[var(--text-muted)]">· {keyWords(item)}</span>
+                  <span className="font-normal text-[var(--text-muted)]">{keyWords(item)}</span>
                 </button>
               ) : undefined
             }
@@ -365,7 +365,7 @@ function Summary({ item, label, assetUrls }: { item: FormItem; label: string; as
       <span className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
         {label}
-        {item.required && <span className="text-red-600 dark:text-red-400">· Required</span>}
+        {item.required && <span className="text-red-600 dark:text-red-400">Required</span>}
       </span>
       <span className={cn("text-[15px] font-medium [overflow-wrap:anywhere]", !item.title && "italic text-[var(--text-muted)]")}>
         {item.title || (item.kind === "section" ? "Untitled section" : item.kind === "image" ? "Picture" : item.kind === "text" ? "Untitled text" : "Untitled question")}
@@ -389,7 +389,7 @@ function Summary({ item, label, assetUrls }: { item: FormItem; label: string; as
                 <CircleDot className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
               )}
               <span className="truncate">{o.label || "Untitled option"}</span>
-              {o.limit ? <span className="shrink-0 text-xs text-[var(--text-muted)]">· {o.limit} {o.limit === 1 ? "place" : "places"}</span> : null}
+              {o.limit ? <span className="shrink-0 text-xs text-[var(--text-muted)]">{o.limit} {o.limit === 1 ? "place" : "places"}</span> : null}
             </span>
           ))}
           {opts.length > 6 && <span className="text-xs text-[var(--text-muted)]">and {opts.length - 6} more</span>}

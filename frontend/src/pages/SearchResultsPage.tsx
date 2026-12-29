@@ -249,10 +249,10 @@ export function SearchResultsPage() {
 
           {related.length > 0 && (
             <section className="mt-6" aria-label="Related by meaning">
-              <h2 className="mb-2 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">
+              <h2 className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)]">
                 <Sparkles className="h-3.5 w-3.5 text-[var(--accent-text)]" />
                 Related by meaning
-                <span className="normal-case tracking-normal">· from AI search of your files</span>
+                <span className="normal-case tracking-normal">from AI search of your files</span>
               </h2>
               <DriveSimpleList
                 files={relatedFiles}
@@ -411,7 +411,7 @@ function Snippet({
       {breadcrumb && (
         <span className="text-[var(--text-muted)]">{breadcrumb}</span>
       )}
-      {safe && breadcrumb && " · "}
+      {safe && breadcrumb && ", "}
       {safe && (
         <span
           className="italic text-[var(--text-muted)]"

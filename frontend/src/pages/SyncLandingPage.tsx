@@ -64,7 +64,7 @@ export function SyncLandingPage() {
             {typeof info === "object" && info && (
               <p className="mt-1.5 text-xs text-[var(--text-muted)]">
                 Version {info.version}
-                {info.size_bytes ? ` · ${(info.size_bytes / 1048576).toFixed(1)} MB` : ""}
+                {info.size_bytes ? `, ${(info.size_bytes / 1048576).toFixed(1)} MB` : ""}
               </p>
             )}
           </>

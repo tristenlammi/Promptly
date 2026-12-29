@@ -108,8 +108,8 @@ export function PhotoCleanupPage() {
         className="absolute right-1 top-1 rounded bg-black/50 p-1 text-white opacity-80 hover:opacity-100">
         <Maximize2 className="h-3 w-3" />
       </button>
-      <p className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
-        {kept ? <span className="font-medium text-[var(--accent-text)]">{tab === "similar" ? "Best · " : "Keep · "}</span> : null}
+      <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
+        {kept ? <span className="font-medium text-[var(--accent-text)]">{tab === "similar" ? "Best: " : "Keep: "}</span> : null}
         {humanSize(p.size)}
       </p>
     </div>
@@ -124,8 +124,8 @@ export function PhotoCleanupPage() {
           {TABS.map((t) => (
             <button key={t.id} type="button" aria-current={tab === t.id ? "page" : undefined} onClick={() => setTab(t.id)}
               className={cn("rounded-full px-3 py-1 text-xs transition",
-                tab === t.id ? "bg-[var(--accent-soft)] font-medium text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]")}>
-              {t.label}{data ? ` · ${data[t.id].count}` : ""}
+                tab === t.id ? "bg-[var(--active)] font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]")}>
+              {t.label}{data ? ` ${data[t.id].count}` : ""}
             </button>
           ))}
         </nav>
@@ -133,7 +133,7 @@ export function PhotoCleanupPage() {
       {chosen.length > 0 && (
         <div role="toolbar" aria-label="Chosen" className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm">
           <span className="flex-1">
-            {chosen.length} chosen · {humanSize(bytes)}
+            {chosen.length} chosen, {humanSize(bytes)}
           </span>
           <Button size="sm" variant="ghost" leftIcon={<Check className="h-3.5 w-3.5" />} disabled={busy} onClick={() => void keep(chosen.map((p) => p.id))}>
             Keep
@@ -158,14 +158,14 @@ export function PhotoCleanupPage() {
           <>
             <p className="mb-3 text-xs text-[var(--text-muted)]">
               {tab === "duplicate"
-                ? `${data.duplicate.count} extra ${data.duplicate.count === 1 ? "copy" : "copies"} in ${data.duplicate.groups.length} ${data.duplicate.groups.length === 1 ? "group" : "groups"} · ${humanSize(data.duplicate.bytes)}. The same photo saved more than once — the best of each is kept; the rest are picked.`
+                ? `${data.duplicate.count} extra ${data.duplicate.count === 1 ? "copy" : "copies"} in ${data.duplicate.groups.length} ${data.duplicate.groups.length === 1 ? "group" : "groups"}, ${humanSize(data.duplicate.bytes)}. The same photo saved more than once — the best of each is kept; the rest are picked.`
                 : tab === "similar"
-                  ? `${data.similar.groups.length} ${data.similar.groups.length === 1 ? "set" : "sets"} of shots taken moments apart that look almost the same (bursts, retakes) · ${humanSize(data.similar.bytes)} besides the best of each. Nothing is picked — they're all real photos.`
-                  : `${data[tab].count} · ${humanSize(data[tab].bytes)}. Pick the ones you don't want.`}{" "}
+                  ? `${data.similar.groups.length} ${data.similar.groups.length === 1 ? "set" : "sets"} of shots taken moments apart that look almost the same (bursts, retakes), ${humanSize(data.similar.bytes)} besides the best of each. Nothing is picked — they're all real photos.`
+                  : `${data[tab].count}, ${humanSize(data[tab].bytes)}. Pick the ones you don't want.`}{" "}
               The trash keeps them until it's emptied.{" "}
               <button type="button" className="font-medium text-[var(--accent-text)] hover:underline" onClick={() => setSelected(new Set(all.map((p) => p.id)))}>
                 Pick all
-              </button>{" · "}
+              </button>{", "}
               <button type="button" className="font-medium text-[var(--accent-text)] hover:underline" onClick={() => setSelected(new Set())}>
                 Pick none
               </button>
@@ -252,7 +252,7 @@ function HiddenCopies() {
                   <span className="block h-16 w-16 overflow-hidden rounded bg-[var(--hover)]">
                     {p.thumb && <img src={p.thumb} alt="" loading="lazy" className="h-full w-full object-cover" />}
                   </span>
-                  <figcaption className="text-[10px] text-[var(--text-muted)]">{i === 0 ? "copy" : "you had"}</figcaption>
+                  <figcaption className="text-xs text-[var(--text-muted)]">{i === 0 ? "copy" : "you had"}</figcaption>
                 </figure>
               ))}
               <Button size="sm" variant="ghost" className="ml-auto" onClick={() => void restore(copy.id)}>

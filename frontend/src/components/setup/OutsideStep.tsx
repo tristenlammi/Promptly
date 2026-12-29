@@ -38,7 +38,7 @@ function Block({ icon, title, status, children, testid }: { icon: ReactNode; tit
 }
 
 function Mono({ children }: { children: ReactNode }) {
-  return <span className="rounded bg-[var(--surface)] px-1 py-0.5 font-mono text-[11px] text-[var(--text)]">{children}</span>;
+  return <span className="rounded bg-[var(--surface)] px-1 py-0.5 font-mono text-xs text-[var(--text)]">{children}</span>;
 }
 
 /**

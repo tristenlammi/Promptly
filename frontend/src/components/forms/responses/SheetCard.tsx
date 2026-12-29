@@ -170,7 +170,7 @@ function statusLine(s: LinkedSheet): string {
   if (s.problem === "deleted" || s.problem === "trashed" || s.problem === "tab_deleted") return parts[0];
   if (s.pending > 0) parts.push(s.pending === 1 ? "1 answer waiting" : `${s.pending} answers waiting`);
   else if (!s.problem) parts.push("up to date");
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 // ------------------------------------------------------------------ link dialog

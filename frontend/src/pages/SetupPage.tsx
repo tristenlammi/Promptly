@@ -503,7 +503,7 @@ function AccountStep({
               autoFocus
               autoComplete="off"
             />
-            <p className="text-[11px] text-[var(--text-muted)]">
+            <p className="text-xs text-[var(--text-muted)]">
               Printed when Promptly was installed (it's also in the .env file as
               SETUP_TOKEN). It stops anyone else on the network claiming this
               server first.
@@ -536,7 +536,7 @@ function AccountStep({
           minLength={10}
           autoComplete="new-password"
         />
-        <p className="text-[11px] text-[var(--text-muted)]">
+        <p className="text-xs text-[var(--text-muted)]">
           At least 10 characters, including a number and a symbol.
         </p>
         <LabeledInput
@@ -951,7 +951,7 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
             disabled={loading}
             className="w-full rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-[var(--highlight)]"
           />
-          <p className="text-[11px] text-[var(--text-muted)]">
+          <p className="text-xs text-[var(--text-muted)]">
             Stored encrypted on this server. It never leaves your instance
             except to call {choice.name}.
           </p>
@@ -1082,7 +1082,7 @@ function ProviderCard({
         <div className="min-w-0 flex-1">
           <div className="text-sm font-medium">{title}</div>
           <div className="text-xs text-[var(--text-muted)]">{subtitle}</div>
-          <div className="mt-1 text-[11px] text-[var(--text-muted)]">
+          <div className="mt-1 text-xs text-[var(--text-muted)]">
             {bullet}
           </div>
         </div>
@@ -1217,12 +1217,12 @@ function EmailStep({ onDone }: { onDone: () => void }) {
         autoFocus
       />
       {detecting && (
-        <p className="text-[11px] text-[var(--text-muted)]">
+        <p className="text-xs text-[var(--text-muted)]">
           Looking up your provider's settings…
         </p>
       )}
       {isGmail && (
-        <p className="text-[11px] text-[var(--text-muted)]">
+        <p className="text-xs text-[var(--text-muted)]">
           Using Gmail? You'll need an{" "}
           <a
             href="https://myaccount.google.com/apppasswords"

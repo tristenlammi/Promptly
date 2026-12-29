@@ -59,7 +59,7 @@ export function normalizeApiDetail(detail: unknown): string | null {
     const msgs = detail.map(itemToMessage).filter(Boolean) as string[];
     if (msgs.length === 0) return null;
     // Two issues is plenty for one toast; note the rest.
-    const shown = msgs.slice(0, 2).join(" · ");
+    const shown = msgs.slice(0, 2).join(", ");
     return msgs.length > 2 ? `${shown} (+${msgs.length - 2} more)` : shown;
   }
   if (detail && typeof detail === "object") return itemToMessage(detail);

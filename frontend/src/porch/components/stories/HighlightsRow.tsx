@@ -116,7 +116,7 @@ export function HighlightsRow({ userId, me }: { userId: string; me: boolean }) {
           onDone={() => setOpen(null)}
           hold={!!menu || !!editing}
           label={`Highlight: ${open.h.name}`}
-          subtitle={(s) => [open.h.name, day(s.created_at), s.groups.length ? `in ${groupsLine(s.groups)}` : null].filter(Boolean).join(" · ")}
+          subtitle={(s) => [open.h.name, day(s.created_at), s.groups.length ? `in ${groupsLine(s.groups)}` : null].filter(Boolean).join(", ")}
           menu={me ? (s) => () => setMenu(s) : undefined}
         />
       )}

@@ -215,9 +215,9 @@ function CommentRow({
         />
         <div className="min-w-0 flex-1 leading-tight">
           <div className="truncate text-xs font-medium text-[var(--text)]">{name}</div>
-          <div className="text-[11px] text-[var(--text-muted)]">
+          <div className="text-xs text-[var(--text-muted)]">
             {formatRelativeTime(comment.created_at)}
-            {comment.edited_at ? " · edited" : ""}
+            {comment.edited_at ? ", edited" : ""}
           </div>
         </div>
         {(comment.can_edit || comment.can_delete) && !editing && (
@@ -237,7 +237,7 @@ function CommentRow({
               <div
                 role="menu"
                 onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-full z-10 mt-1 w-28 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)] py-1 shadow-lg"
+                className="ui-pop ui-menu motion-pop-in absolute right-0 top-full z-10 mt-1 w-28"
               >
                 {comment.can_edit && (
                   <button type="button" role="menuitem" onClick={() => { setMenu(false); setEditing(true); }} className="block w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--hover)]">
@@ -356,7 +356,7 @@ function ThreadCard({
         <div className="mb-2 flex items-start gap-1.5">
           <span aria-hidden className="mt-0.5 h-4 w-0.5 shrink-0 rounded bg-amber-400" />
           {label && (
-            <span className="shrink-0 rounded bg-[var(--hover)] px-1.5 font-mono text-[11px] text-[var(--text)]">{label}</span>
+            <span className="shrink-0 rounded bg-[var(--hover)] px-1.5 font-mono text-xs text-[var(--text)]">{label}</span>
           )}
           {thread.root.quote && (
             <p className={cn("line-clamp-2 text-xs italic text-[var(--text-muted)]", orphan && "line-through")}>
@@ -366,7 +366,7 @@ function ThreadCard({
         </div>
       )}
       {orphan && !resolved && (
-        <p className="mb-2 text-[11px] text-[var(--text-muted)]">{orphanNote ?? "The text this was about has been deleted."}</p>
+        <p className="mb-2 text-xs text-[var(--text-muted)]">{orphanNote ?? "The text this was about has been deleted."}</p>
       )}
       <div className="space-y-3">
         <CommentRow documentId={documentId} comment={thread.root} onChanged={onChanged} />
@@ -375,7 +375,7 @@ function ThreadCard({
         ))}
       </div>
       {resolved && (
-        <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+        <p className="mt-2 text-xs text-[var(--text-muted)]">
           Resolved{thread.root.resolved_by ? ` by ${thread.root.resolved_by}` : ""} {formatRelativeTime(thread.root.resolved_at)}
         </p>
       )}

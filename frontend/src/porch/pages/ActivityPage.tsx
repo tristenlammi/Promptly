@@ -70,14 +70,14 @@ function RemovedRow({ it }: { it: ActivityItem }) {
           <time dateTime={it.at} title={fullTime(it.at)}>
             {shortAgo(it.at)}
           </time>
-          {it.unseen && <span className="sr-only"> · new</span>}
+          {it.unseen && <span className="sr-only">, new</span>}
         </span>
       </span>
     </>
   );
   const cls = cn(
     "flex min-h-[64px] items-center gap-3 px-3 py-2.5",
-    it.unseen && "bg-[color-mix(in_srgb,var(--item-accent)_7%,transparent)]",
+    it.unseen && "bg-[var(--hover)]",
   );
   if (!it.post) {
     return (
@@ -107,7 +107,7 @@ function ReportsRow({ r }: { r: Activity["reports"][number] }) {
       data-activity="reports"
       className="flex min-h-[64px] items-center gap-3 px-3 py-2.5 transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] text-[var(--item-accent)]" aria-hidden>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--well)] text-[var(--text-muted)]" aria-hidden>
         <Flag className="h-5 w-5" />
       </span>
       <span className="min-w-0 flex-1 text-sm leading-snug text-[var(--text)]">
@@ -132,7 +132,7 @@ function bucket(iso: string, now = new Date()): "Today" | "This week" | "Earlier
 function Thumb({ src, text }: { src: string | null; text: string }) {
   if (src) return <img src={src} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />;
   return (
-    <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--surface-2)] p-1 text-[9px] leading-tight text-[var(--text-muted)]">
+    <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--surface-2)] p-1 text-xs leading-tight text-[var(--text-muted)]">
       {text.slice(0, 40)}
     </span>
   );
@@ -153,7 +153,7 @@ function TalkRow({ it, post }: { it: ActivityItem; post: NonNullable<ActivityIte
       data-activity={it.kind}
       className={cn(
         "flex min-h-[64px] items-center gap-3 px-3 py-2.5 transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]",
-        it.unseen && "bg-[color-mix(in_srgb,var(--item-accent)_7%,transparent)]",
+        it.unseen && "bg-[var(--hover)]",
       )}
     >
       <span className="relative shrink-0">
@@ -169,7 +169,7 @@ function TalkRow({ it, post }: { it: ActivityItem; post: NonNullable<ActivityIte
           <time dateTime={it.at} title={fullTime(it.at)}>
             {shortAgo(it.at)}
           </time>
-          {it.unseen && <span className="sr-only"> · new</span>}
+          {it.unseen && <span className="sr-only">, new</span>}
         </span>
       </span>
       <Thumb src={post.thumb} text={post.body} />
@@ -199,7 +199,7 @@ function TagRequestRow({ t, onDone }: { t: TagRequest; onDone: () => void }) {
         <Thumb src={t.thumb ?? t.post.thumb} text={t.post.body} />
         <span className="min-w-0 text-sm text-[var(--text)]">
           <b className="font-semibold">{t.by?.name ?? "Someone"}</b> tagged you in a photo
-          <span className="block text-xs text-[var(--text-muted)]">It shows once you say yes.{t.created_at ? ` · ${shortAgo(t.created_at)}` : ""}</span>
+          <span className="block text-xs text-[var(--text-muted)]">It shows once you say yes.{t.created_at ? `, ${shortAgo(t.created_at)}` : ""}</span>
         </span>
       </Link>
       <div className="flex shrink-0 gap-2">

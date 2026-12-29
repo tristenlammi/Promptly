@@ -62,7 +62,7 @@ export function GranteesPill({
     } else {
       const tail =
         variant === "compact" ? `also ${namesCompact}` : `also ${namesFull}`;
-      text = `${ownerPart} · ${tail}`;
+      text = `${ownerPart}, ${tail}`;
     }
   }
 
@@ -73,15 +73,15 @@ export function GranteesPill({
       title={
         // Always show the full list in the title so a hover reveals
         // every name regardless of which variant is rendered.
-        (isOwner ? "Shared with " : `Shared by @${ownerName ?? "?"} · also `) +
+        (isOwner ? "Shared with " : `Shared by @${ownerName ?? "?"}, also `) +
         (namesFull || "(no one yet)")
       }
       className={cn(
-        "inline-flex max-w-full items-center gap-1 truncate rounded-full px-2 py-0.5 text-[11px]",
+        "inline-flex max-w-full items-center gap-1 truncate rounded-full px-2 py-0.5 text-xs",
         "border border-[var(--highlight)]",
-        "bg-[var(--accent)]/[0.08] text-[var(--accent-text)]",
-        "dark:bg-[var(--accent)]/[0.15]",
-        interactive && "cursor-pointer transition hover:bg-[var(--accent)]/[0.18]",
+        "bg-[var(--active)] text-[var(--text)]",
+        "",
+        interactive && "cursor-pointer transition hover:bg-[var(--hover)]",
         className
       )}
     >

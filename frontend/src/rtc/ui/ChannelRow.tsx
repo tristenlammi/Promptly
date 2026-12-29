@@ -105,11 +105,11 @@ export function VoiceChannelRow({
         >
           <Volume2 className={cn("h-4 w-4 shrink-0", inHere ? "text-[var(--success)]" : "opacity-70")} aria-hidden />
           <span className={cn("min-w-0 flex-1 truncate", (active || inHere || unread) && "font-semibold")}>{room.name}</span>
-          {joiningHere && <span className="text-[11px] text-[var(--text-muted)]">Joining…</span>}
+          {joiningHere && <span className="text-xs text-[var(--text-muted)]">Joining…</span>}
           {limit > 0 && available && (
             <span
               className={cn(
-                "shrink-0 rounded-md px-1 text-[11px] tabular-nums",
+                "shrink-0 rounded-md px-1 text-xs tabular-nums",
                 full ? "bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] text-[var(--danger)]" : "text-[var(--text-muted)]",
               )}
               aria-label={`${members.length} of ${limit} places taken`}

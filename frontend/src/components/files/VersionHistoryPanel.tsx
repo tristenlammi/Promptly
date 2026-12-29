@@ -184,7 +184,7 @@ export function VersionHistoryPanel({
         )}
         {groups.map((g) => (
           <section key={g.day}>
-            <h3 className="sticky top-0 z-10 bg-[var(--surface)] px-3 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
+            <h3 className="sticky top-0 z-10 bg-[var(--surface)] px-3 pb-1 pt-3 text-xs font-medium text-[var(--text-muted)]">
               {g.day}
             </h3>
             <ul>
@@ -205,10 +205,10 @@ export function VersionHistoryPanel({
                         <span className={cn("block truncate text-sm", v.label ? "font-medium text-[var(--text)]" : "text-[var(--text)]")}>
                           {v.label || SOURCE[v.source] || "Version"}
                         </span>
-                        <span className="block truncate text-[11px] text-[var(--text-muted)]">
+                        <span className="block truncate text-xs text-[var(--text-muted)]">
                           {v.label ? `${SOURCE[v.source] ?? "Version"}` : ""}
                           {v.authors.length
-                            ? `${v.label ? " · " : ""}${v.authors.map((a) => a.username).join(", ")}`
+                            ? `${v.label ? ", " : ""}${v.authors.map((a) => a.username).join(", ")}`
                             : ""}
                         </span>
                       </span>
@@ -223,7 +223,7 @@ export function VersionHistoryPanel({
                             className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-xs text-[var(--text)] hover:bg-[var(--hover)]"
                           >
                             <Download className="h-3 w-3" /> Download this version
-                            <span className="text-[var(--text-muted)]">· {humanSize(v.size_bytes)}</span>
+                            <span className="text-[var(--text-muted)]">{humanSize(v.size_bytes)}</span>
                           </a>
                         )}
                         {canEdit && (
@@ -349,7 +349,7 @@ function Diff({ diff }: { diff: VersionDiff }) {
           Restoring brings back <span className="text-red-500">{removed}</span> line{removed === 1 ? "" : "s"} and
           removes <span className="text-emerald-600">{added}</span> added since.
         </p>
-        <div className="max-h-72 space-y-0.5 overflow-y-auto font-mono text-[11px] leading-snug">
+        <div className="max-h-72 space-y-0.5 overflow-y-auto font-mono text-xs leading-snug">
           {lines.map((l, i) =>
             l.op === "skip" ? (
               <div key={i} className="text-center text-[var(--text-muted)]">
@@ -372,7 +372,7 @@ function Diff({ diff }: { diff: VersionDiff }) {
           )}
           {diff.truncated && <div className="text-[var(--text-muted)]">… and more</div>}
         </div>
-        <p className="mt-1 text-[10px] text-[var(--text-muted)]">− in this version · + added since</p>
+        <p className="mt-1 text-xs text-[var(--text-muted)]">− in this version, + added since</p>
       </>
     );
   }
@@ -384,14 +384,14 @@ function Diff({ diff }: { diff: VersionDiff }) {
       <>
         <p className="mb-1 text-[var(--text-muted)]">
           {diff.changed} cell{diff.changed === 1 ? "" : "s"} differ
-          {diff.tabs_added.length ? ` · tabs added since: ${diff.tabs_added.join(", ")}` : ""}
-          {diff.tabs_removed.length ? ` · tabs it brings back: ${diff.tabs_removed.join(", ")}` : ""}
+          {diff.tabs_added.length ? `, tabs added since: ${diff.tabs_added.join(", ")}` : ""}
+          {diff.tabs_removed.length ? `, tabs it brings back: ${diff.tabs_removed.join(", ")}` : ""}
         </p>
         {diff.cells.length > 0 && (
           <div className="max-h-72 overflow-y-auto">
             <table className="w-full">
               <thead>
-                <tr className="text-left text-[10px] uppercase text-[var(--text-muted)]">
+                <tr className="text-left text-xs text-[var(--text-muted)]">
                   <th className="py-0.5 pr-2 font-medium">Cell</th>
                   <th className="py-0.5 pr-2 font-medium">This version</th>
                   <th className="py-0.5 font-medium">Now</th>

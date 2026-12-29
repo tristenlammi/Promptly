@@ -259,9 +259,9 @@ export function FilePreviewModal({
           >
             {file.filename}
           </h2>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 truncate text-[11px] text-white/60">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 truncate text-xs text-white/60">
             <span>
-              {humanSize(file.size_bytes)} · {file.mime_type || "unknown"}
+              {humanSize(file.size_bytes)}, {file.mime_type || "unknown"}
             </span>
             {file.sharing && (
               <GranteesPill
@@ -1001,7 +1001,7 @@ function BinaryFallback({ file }: { file: FileItem }) {
         </Button>
       </div>
       <div className="mt-3 text-xs text-[var(--text-muted)]">
-        {humanSize(file.size_bytes)} · {file.mime_type || "unknown"}
+        {humanSize(file.size_bytes)}, {file.mime_type || "unknown"}
       </div>
     </div>
   );

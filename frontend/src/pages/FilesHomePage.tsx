@@ -188,7 +188,7 @@ export function FilesHomePage() {
                         <span className="block truncate text-xs text-[var(--text-muted)]">
                           {kindLabel(f)}
                           {f.scope === "shared" || f.sharing?.role === "grantee"
-                            ? ` · shared by ${f.sharing?.owner?.username ?? "someone"}`
+                            ? `, shared by ${f.sharing?.owner?.username ?? "someone"}`
                             : ""}
                         </span>
                       </span>

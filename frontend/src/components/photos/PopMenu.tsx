@@ -1,15 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
+import { Popover } from "@/components/shared/Popover";
 import { cn } from "@/utils/cn";
 
-import "./photos.css";
+/** Over the photo viewer it is dark in the light theme too. */
+const NIGHT = "[--over:#262523] [--border:rgb(255_255_255/0.14)] [--hover:rgb(255_255_255/0.1)] [--active:rgb(255_255_255/0.16)] [--text:#f4f2ef] [--text-muted:rgb(255_255_255/0.7)] [--danger-ink:#ff9b90]";
 
 /**
- * A small menu that opens under a button (Photos' "More" menus). Escape or
- * a click outside closes it; the arrow keys move through it. It is drawn
- * above everything (the photo viewer included), so a scrolling row never
- * clips it. A stand-in until the shared Menu arrives.
+ * The menu under a button in Photos, on the shared Popover. The rows are
+ * children, because some are links with an icon of their own; the arrow keys
+ * move through them. For a plain list of actions use ``MenuButton``.
  */
 export function PopMenu({
   open,
@@ -28,93 +28,32 @@ export function PopMenu({
   /** Over the photo viewer: always dark. */
   dark?: boolean;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setAt(null);
-      return;
-    }
-    const place = () => {
-      const r = anchor.current?.getBoundingClientRect();
-      if (r) setAt({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) });
-    };
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [open, anchor]);
-
-  useEffect(() => {
-    if (!open) return;
-    const back = anchor.current;
-    const items = () => Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? []);
-    const t = window.setTimeout(() => items()[0]?.focus(), 0);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        // Only the menu closes, not the dialog or viewer behind it.
-        e.preventDefault();
-        e.stopPropagation();
-        closeRef.current();
-        back?.focus?.();
-        return;
-      }
-      if (e.key === "Tab") {
-        closeRef.current();
-        return;
-      }
-      const move = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
-      if (!move && e.key !== "Home" && e.key !== "End") return;
-      const list = items();
-      if (!list.length) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const i = list.indexOf(document.activeElement as HTMLElement);
-      const next = e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : (i + move + list.length) % list.length;
-      list[next]?.focus();
-    };
-    const onDown = (e: PointerEvent) => {
-      const el = e.target as Node;
-      if (ref.current?.contains(el) || anchor.current?.contains(el)) return;
-      closeRef.current();
-    };
-    document.addEventListener("keydown", onKey, true);
-    document.addEventListener("pointerdown", onDown, true);
-    return () => {
-      window.clearTimeout(t);
-      document.removeEventListener("keydown", onKey, true);
-      document.removeEventListener("pointerdown", onDown, true);
-    };
-  }, [open, anchor]);
-
-  if (!open || !at) return null;
-  return createPortal(
-    <div
-      ref={ref}
-      role="menu"
-      aria-label={label}
-      style={{ top: at.top, right: at.right }}
-      className={cn(
-        "photos-pop-in fixed z-[80] min-w-48 max-w-[calc(100vw-16px)] origin-top-right rounded-xl border py-1 text-sm shadow-xl",
-        dark ? "border-white/15 bg-neutral-900 text-white" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]",
-      )}
-    >
-      {children}
-    </div>,
-    document.body,
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const all = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'));
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    const to = { ArrowDown: (at + 1) % all.length, ArrowUp: (at - 1 + all.length) % all.length, Home: 0, End: all.length - 1 }[e.key];
+    if (to === undefined || !all.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    all[to].focus();
+  };
+  return (
+    <Popover open={open} onClose={onClose} anchor={anchor.current} placement="bottom-end" role="menu" aria-label={label} className={cn("ui-menu", dark && NIGHT)}>
+      {/* The first row has the focus as soon as it is there. */}
+      <div onKeyDown={onKeyDown} ref={(el) => void el?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus({ preventScroll: true })}>
+        {children}
+      </div>
+    </Popover>
   );
 }
 
-/** One row of a PopMenu: 40px tall, so it is easy to tap. */
+/** One row of a PopMenu: as high as every menu's. */
 export function PopMenuItem({
   icon,
   children,
   onSelect,
   danger = false,
   current = false,
-  dark = false,
   disabled = false,
 }: {
   icon?: ReactNode;
@@ -123,7 +62,6 @@ export function PopMenuItem({
   danger?: boolean;
   /** The page you are on. */
   current?: boolean;
-  dark?: boolean;
   disabled?: boolean;
 }) {
   return (
@@ -134,14 +72,13 @@ export function PopMenuItem({
       aria-current={current ? "page" : undefined}
       onClick={onSelect}
       className={cn(
-        "flex min-h-10 w-full items-center gap-2.5 px-3 text-left outline-none disabled:opacity-50",
-        dark ? "hover:bg-white/10 focus-visible:bg-white/10" : "hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)]",
-        danger && "text-red-500",
+        "ui-menu-row",
+        danger && "text-[var(--danger-ink)]",
         current && "font-medium",
       )}
     >
       {icon && (
-        <span className={cn("flex h-4 w-4 shrink-0 items-center justify-center", !danger && (dark ? "text-white/70" : "text-[var(--text-muted)]"))}>
+        <span className={cn("flex h-4 w-4 shrink-0 items-center justify-center", !danger && "text-[var(--text-muted)]")}>
           {icon}
         </span>
       )}

@@ -39,7 +39,7 @@ export function saveChip(s: {
   if (s.unsynced > 0) {
     return {
       kind: "offline",
-      label: `Offline · ${s.unsynced} unsynced change${s.unsynced === 1 ? "" : "s"}`,
+      label: `Offline, ${s.unsynced} unsynced change${s.unsynced === 1 ? "" : "s"}`,
     };
   }
   return { kind: "offline", label: s.status === "connecting" ? "Reconnecting…" : "Offline" };

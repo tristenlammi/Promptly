@@ -56,9 +56,9 @@ export function keyWords(item: FormItem): string {
   const q = item.quiz;
   if (!q || !q.points) return "No answer key yet";
   const pts = itemPoints(item);
-  if (item.kind === "paragraph") return `${q.points} ${q.points === 1 ? "point" : "points"} · marked by hand`;
+  if (item.kind === "paragraph") return `${q.points} ${q.points === 1 ? "point" : "points"}, marked by hand`;
   if (!keySet(item)) return "No answer key yet";
-  return `${pts} ${pts === 1 ? "point" : "points"} · key set`;
+  return `${pts} ${pts === 1 ? "point" : "points"}, key set`;
 }
 
 export function AnswerKey({

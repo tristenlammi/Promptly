@@ -91,21 +91,21 @@ export function CommandList({
                   {isSideEffecting(command.action_type) && (
                     <span
                       title="Does something — runs when picked"
-                      className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]"
+                      className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-0.5 text-xs font-medium text-[var(--accent-text)]"
                     >
                       <Zap className="h-2.5 w-2.5" />
                       {command.action_type === "automation" ? "Automation" : "Tool"}
                     </span>
                   )}
                   {!command.enabled && (
-                    <span className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+                    <span className="text-xs first-letter:uppercase text-[var(--text-muted)]">
                       Off
                     </span>
                   )}
                   {command.owned === false ? (
                     <span
                       title="Shared with you — you can run it, only its owner can change it"
-                      className="inline-flex items-center gap-1 text-[10px] text-[var(--text-muted)]"
+                      className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]"
                     >
                       <Users className="h-2.5 w-2.5" />
                       {command.owner_name
@@ -116,7 +116,7 @@ export function CommandList({
                     command.shared && (
                       <span
                         title="Everyone here can say and run this"
-                        className="inline-flex items-center gap-1 text-[10px] text-[var(--text-muted)]"
+                        className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]"
                       >
                         <Users className="h-2.5 w-2.5" />
                         Shared
@@ -137,7 +137,7 @@ export function CommandList({
                       <span
                         key={p}
                         className={cn(
-                          "rounded-full px-1.5 py-0.5 text-[10px]",
+                          "rounded-full px-1.5 py-0.5 text-xs",
                           duplicates.has(p.trim().toLowerCase())
                             ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
                             : "bg-[var(--surface-2)] text-[var(--text-muted)]"
@@ -148,13 +148,13 @@ export function CommandList({
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-1.5 text-[10px] text-[var(--text-muted)]">
+                  <p className="mt-1.5 text-xs text-[var(--text-muted)]">
                     Menu only — no spoken phrases
                   </p>
                 )}
 
                 {clashing.length > 0 && (
-                  <p className="mt-2 flex items-start gap-1.5 rounded-md bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+                  <p className="mt-2 flex items-start gap-1.5 rounded-md bg-amber-500/10 px-2 py-1.5 text-xs text-amber-700 dark:text-amber-300">
                     <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
                     <span>
                       Another command uses{" "}

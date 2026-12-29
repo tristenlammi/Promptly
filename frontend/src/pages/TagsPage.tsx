@@ -215,7 +215,7 @@ function TagRow({ tag, all }: { tag: Tag; all: Tag[] }) {
         </button>
         {merging && (
           <div className="absolute right-0 top-full z-20 mt-1 max-h-60 w-48 overflow-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] py-1 shadow-lg">
-            <div className="px-3 py-1 text-[11px] text-[var(--text-muted)]">Merge into…</div>
+            <div className="px-3 py-1 text-xs text-[var(--text-muted)]">Merge into…</div>
             {all.filter((o) => o.id !== tag.id).map((o) => (
               <button key={o.id} type="button" onClick={() => void merge(o)} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-[var(--text)] hover:bg-[var(--surface-2)]">
                 <span className="h-2 w-2 rounded-full" style={{ background: tagColor(o) }} />
@@ -270,8 +270,8 @@ export function TagPage() {
           ) : (
             groups.map(([app, items]) => (
               <section key={app} className="mb-6">
-                <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  {app} · {items.length}
+                <h2 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
+                  {app} {items.length}
                 </h2>
                 <ul className="divide-y divide-[var(--border)] rounded-card border border-[var(--border)] bg-[var(--surface)]">
                   {items.map((it) => {

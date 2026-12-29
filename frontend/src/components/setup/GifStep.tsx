@@ -211,7 +211,7 @@ export function GifStep({ onDone, doneLabel = "Continue" }: { onDone: () => void
             setError(null);
           }}
         />
-        <span className="mt-1 block text-[11px] text-[var(--text-muted)]">
+        <span className="mt-1 block text-xs text-[var(--text-muted)]">
           Stored encrypted on this server and given to signed-in people's browsers so they can search.
         </span>
       </label>

@@ -111,7 +111,7 @@ export function PublicAlbum({ token, unlockToken }: { token: string; unlockToken
           <h1 className="text-2xl font-semibold">{page.title}</h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
             {page.count} {page.count === 1 ? "photo" : "photos"}
-            {page.owner ? ` · shared by ${page.owner}` : ""}
+            {page.owner ? `, shared by ${page.owner}` : ""}
           </p>
           {page.description && <p className="mt-2 max-w-2xl text-sm">{page.description}</p>}
         </div>
@@ -161,7 +161,7 @@ export function PublicAlbum({ token, unlockToken }: { token: string; unlockToken
           </div>
         )}
         <p className="mt-10 text-center text-xs text-[var(--text-muted)]">
-          Shared with Promptly{page.location ? "" : " · photos are shown without where they were taken"}.
+          Shared with Promptly{page.location ? "" : ", photos are shown without where they were taken"}.
         </p>
       </main>
       {open !== null && items[open] && (

@@ -160,7 +160,7 @@ export function ImportsPage() {
                 <Link to={`/files/import/${j.id}`} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-[var(--hover)]">
                   <FileArchive className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
                   <span className="flex-1">
-                    {SOURCES[j.source].title} · {j.parts.length} {j.parts.length === 1 ? "part" : "parts"}
+                    {SOURCES[j.source].title}, {j.parts.length} {j.parts.length === 1 ? "part" : "parts"}
                     <span className="block text-xs text-[var(--text-muted)]">{new Date(j.created_at).toLocaleString()}</span>
                   </span>
                   <span className="text-xs text-[var(--text-muted)]">{STATE_LABEL[j.state]}</span>
@@ -454,7 +454,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
     <div className="rounded-md bg-[var(--hover)] px-3 py-2">
       <p className="text-lg font-semibold text-[var(--text)]">{value}</p>
       <p className="text-xs text-[var(--text-muted)]">{label}</p>
-      {hint && <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{hint}</p>}
+      {hint && <p className="mt-0.5 text-xs text-[var(--text-muted)]">{hint}</p>}
     </div>
   );
 }
@@ -472,7 +472,7 @@ function Report({ report: r, text }: { report: ImportReport; text: SourceText })
         <Stat label={text.files} value={r.drive_files.toLocaleString()} />
       </div>
       <ul className="mt-3 space-y-1 text-xs text-[var(--text-muted)]">
-        {r.years && <li>From {r.years[0]} to {r.years[1]} · {humanSize(r.bytes)} in all</li>}
+        {r.years && <li>From {r.years[0]} to {r.years[1]}, {humanSize(r.bytes)} in all</li>}
         <li>
           {pct}% {text.details}
           {total - r.with_details > 0 ? ` — the other ${total - r.with_details} ${text.otherwise}` : ""}
@@ -490,7 +490,7 @@ function Report({ report: r, text }: { report: ImportReport; text: SourceText })
           <ul className="mt-1 columns-2 text-[var(--text-muted)]">
             {r.albums.map((a) => (
               <li key={a.title}>
-                {a.title} · {a.count}
+                {a.title} {a.count}
               </li>
             ))}
           </ul>

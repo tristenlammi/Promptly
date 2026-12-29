@@ -190,7 +190,7 @@ export function PagesPanel({ pages, faces, pictures, current, wide, editable, on
                 onContextMenu={editable ? (e) => { if (!chosen.has(p.key)) setChosen(new Set([p.key])); menu.open(e, p.key); } : undefined}
               >
                 {face && <Thumb face={face} page={p} pictures={pictures} />}
-                <span className="mt-1 block text-[11px] tabular-nums opacity-70">{i + 1}</span>
+                <span className="mt-1 block text-xs tabular-nums opacity-70">{i + 1}</span>
               </button>
             </li>
           );

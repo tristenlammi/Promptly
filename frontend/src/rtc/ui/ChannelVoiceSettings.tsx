@@ -82,7 +82,7 @@ export function ChannelVoiceSettings({ room, isAdmin }: { room: Room; isAdmin: b
             </option>
           ))}
         </Select>
-        <span className="text-[11px] text-[var(--text-muted)]">Admins can still join a full channel.</span>
+        <span className="text-xs text-[var(--text-muted)]">Admins can still join a full channel.</span>
       </label>
 
       <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="Voice quality">
@@ -101,7 +101,7 @@ export function ChannelVoiceSettings({ room, isAdmin }: { room: Room; isAdmin: b
               )}
             >
               <span className="text-sm font-medium text-[var(--text)]">{QUALITY_WORDS[q].label}</span>
-              <span className="text-[11px] text-[var(--text-muted)]">{QUALITY_WORDS[q].detail}</span>
+              <span className="text-xs text-[var(--text-muted)]">{QUALITY_WORDS[q].detail}</span>
             </button>
           ))}
         </div>
@@ -131,7 +131,7 @@ export function ChannelVoiceSettings({ room, isAdmin }: { room: Room; isAdmin: b
             { value: "admin", label: "Admins only" },
           ]}
         />
-        {v.talk_role === "admin" && <span className="text-[11px] text-[var(--text-muted)]">Others can join and listen; their microphone stays off.</span>}
+        {v.talk_role === "admin" && <span className="text-xs text-[var(--text-muted)]">Others can join and listen; their microphone stays off.</span>}
       </div>
 
       <div className="flex items-start gap-3">
@@ -157,7 +157,7 @@ export function ChannelVoiceSettings({ room, isAdmin }: { room: Room; isAdmin: b
           ))}
           <option value="never">Never</option>
         </Select>
-        <span className="text-[11px] text-[var(--text-muted)]">They're asked “Still there?” first and have 2 minutes to answer. Saves phone battery and data.</span>
+        <span className="text-xs text-[var(--text-muted)]">They're asked “Still there?” first and have 2 minutes to answer. Saves phone battery and data.</span>
       </label>
     </div>
   );

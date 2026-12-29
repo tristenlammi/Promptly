@@ -206,7 +206,7 @@ export function TaskDetailPage() {
         }
         subtitle={
           task
-            ? `${task.schedule_label}${!task.enabled ? " · Paused" : ""}`
+            ? `${task.schedule_label}${!task.enabled ? ", Paused" : ""}`
             : undefined
         }
         actions={
@@ -275,7 +275,7 @@ export function TaskDetailPage() {
               report. Per-node run outputs come with the durable runner. */}
           {(runs ?? []).length > 0 && (
             <aside className="hidden w-52 shrink-0 flex-col overflow-y-auto border-r border-[var(--border)] bg-[var(--bg)] md:flex">
-              <div className="px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <div className="px-3 py-2 text-xs font-semibold text-[var(--text-muted)]">
                 Runs
               </div>
               {(runs ?? []).map((r) => (
@@ -373,8 +373,8 @@ export function TaskDetailPage() {
 
         {/* Run history rail — desktop only; mobile uses the strip above. */}
         <aside className="promptly-scroll hidden w-56 shrink-0 overflow-y-auto rounded-card border border-[var(--border)] bg-[var(--surface)] p-2 md:block">
-          <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            Runs {runsPolling && "· live"}
+          <div className="px-2 py-1 text-xs font-semibold text-[var(--text-muted)]">
+            Runs {runsPolling && "(live)"}
           </div>
           {(runs ?? []).length === 0 ? (
             <p className="px-2 py-3 text-xs text-[var(--text-muted)]">
@@ -405,7 +405,7 @@ export function TaskDetailPage() {
                       <RunStatusChip status={r.status} />
                       <span>{fmtDate(r.created_at)}</span>
                       {r.trigger === "manual" && (
-                        <span className="text-[10px]">manual</span>
+                        <span className="text-xs">manual</span>
                       )}
                     </span>
                   </button>

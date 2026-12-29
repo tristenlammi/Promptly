@@ -331,7 +331,7 @@ export function TasksPage() {
                 {/* A lone personal section needs no header — the grouping
                     only earns its label once workspace sections exist. */}
                 {(groups.workspaces.length > 0 || g.id !== "personal") && (
-                  <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
                     {g.id !== "personal" && (
                       <LayoutGrid className="h-3.5 w-3.5" />
                     )}
@@ -688,7 +688,7 @@ function TasksEmptyState({ onCreate }: { onCreate: (from?: TaskStarter | null) =
         }
       />
       <div className="w-full max-w-xl">
-        <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Or start from one of these</p>
+        <p className="mb-2 text-center text-xs font-semibold text-[var(--text-muted)]">Or start from one of these</p>
         <ul className="grid gap-2 sm:grid-cols-3">
           {STARTERS.map((s) => (
             <li key={s.title}>

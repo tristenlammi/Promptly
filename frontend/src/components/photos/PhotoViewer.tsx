@@ -538,22 +538,21 @@ export function PhotoViewer({
                 <MoreHorizontal className="h-5 w-5" />
               </button>
               <PopMenu open={menu} anchor={menuButton} onClose={() => setMenu(false)} label="More" dark>
-                <PopMenuItem dark icon={<Send className="h-4 w-4" />} onSelect={() => { setMenu(false); setPlaying(false); setSending(true); }}>
+                <PopMenuItem icon={<Send className="h-4 w-4" />} onSelect={() => { setMenu(false); setPlaying(false); setSending(true); }}>
                   Send to…
                 </PopMenuItem>
                 {links?.original && (
-                  <PopMenuItem dark icon={<Download className="h-4 w-4" />} onSelect={() => { setMenu(false); download(); }}>
+                  <PopMenuItem icon={<Download className="h-4 w-4" />} onSelect={() => { setMenu(false); download(); }}>
                     Download
                   </PopMenuItem>
                 )}
                 {photo.edited && (
-                  <PopMenuItem dark icon={<ImageDown className="h-4 w-4" />} onSelect={() => { setMenu(false); downloadEdited(); }}>
+                  <PopMenuItem icon={<ImageDown className="h-4 w-4" />} onSelect={() => { setMenu(false); downloadEdited(); }}>
                     Download edited
                   </PopMenuItem>
                 )}
                 {mine && (
                   <PopMenuItem
-                    dark
                     icon={photo.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
                     onSelect={() => { setMenu(false); void act("archive"); }}
                   >

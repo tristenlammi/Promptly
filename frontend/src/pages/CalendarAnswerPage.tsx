@@ -77,7 +77,7 @@ export function CalendarAnswerPage() {
         )}
         {inv && (
           <>
-            <p className="text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">
+            <p className="text-xs font-medium text-[var(--text-muted)]">
               {inv.organiser ? `${inv.organiser} invited you` : "You're invited"}
             </p>
             <h1 className="mt-1 break-words text-xl font-semibold text-[var(--text)]">{inv.title}</h1>
@@ -146,7 +146,7 @@ export function CalendarAnswerPage() {
                 </p>
               </div>
             )}
-            <p className="mt-6 text-xs text-[var(--text-muted)]">Answering as {inv.email} · Sent from Promptly</p>
+            <p className="mt-6 text-xs text-[var(--text-muted)]">Answering as {inv.email}, Sent from Promptly</p>
           </>
         )}
       </div>

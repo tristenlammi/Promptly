@@ -161,17 +161,9 @@ export function DriveAiDialog({ open, onClose }: { open: boolean; onClose: () =>
               aria-label="Search inside my files"
               disabled={busy || !data.embedder}
               onClick={() => toggle(!data.enabled)}
-              className={cn(
-                "relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-50",
-                data.enabled ? "bg-[var(--accent-strong)]" : "bg-[var(--border)]"
-              )}
+              className="ui-toggle ui-reach"
             >
-              <span
-                className={cn(
-                  "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all",
-                  data.enabled ? "left-[22px]" : "left-0.5"
-                )}
-              />
+              <span className="ui-toggle-track" />
             </button>
           </label>
           {data.enabled && (
@@ -194,7 +186,7 @@ export function DriveAiDialog({ open, onClose }: { open: boolean; onClose: () =>
           )}
           {data.enabled && (
             <fieldset>
-              <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">
+              <legend className="mb-1 text-xs font-medium text-[var(--text-muted)]">
                 In chats
               </legend>
               <div role="radiogroup" aria-label="Use my files in chats" className="space-y-1">
@@ -234,7 +226,7 @@ export function DriveAiDialog({ open, onClose }: { open: boolean; onClose: () =>
             </fieldset>
           )}
           <fieldset>
-            <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">
+            <legend className="mb-1 text-xs font-medium text-[var(--text-muted)]">
               Kinds of file
             </legend>
             <div className="grid grid-cols-1 gap-x-3 gap-y-0.5 sm:grid-cols-2">
@@ -252,7 +244,7 @@ export function DriveAiDialog({ open, onClose }: { open: boolean; onClose: () =>
             </div>
           </fieldset>
           <fieldset>
-            <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">Folders</legend>
+            <legend className="mb-1 text-xs font-medium text-[var(--text-muted)]">Folders</legend>
             {data.folders.length === 0 ? (
               <p className="text-xs text-[var(--text-muted)]">No folders yet — everything at the top of your Drive is included.</p>
             ) : (
@@ -283,7 +275,7 @@ export function DriveAiDialog({ open, onClose }: { open: boolean; onClose: () =>
           </fieldset>
           {nested.length > 0 && (
             <div>
-              <div className="mb-1 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">Also left out</div>
+              <div className="mb-1 text-xs font-medium text-[var(--text-muted)]">Also left out</div>
               <ul className="space-y-1">
                 {nested.map((f) => (
                   <li key={f.id} className="flex items-center justify-between rounded-md bg-[var(--hover)] px-2.5 py-1.5">

@@ -135,7 +135,7 @@ function Builder({ fileId, initial, info }: { fileId: string; initial: FormView;
   const [sendOpen, setSendOpen] = useState(false);
 
   useEffect(() => {
-    document.title = `${doc.def.title || "Untitled form"} · Forms`;
+    document.title = `${doc.def.title || "Untitled form"}, Forms`;
   }, [doc.def.title]);
   useAskPage({
     app: "forms",
@@ -342,7 +342,7 @@ function QuizBadge({ def }: { def: FormDefinition }) {
   const total = def.items.filter((i) => !i.deleted && keySet(i)).reduce((n, i) => n + itemPoints(i), 0);
   return (
     <span className="hidden shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2.5 py-1 text-xs font-medium text-[var(--accent-text)] sm:inline-flex" data-testid="quiz-badge">
-      <Award className="h-3.5 w-3.5" aria-hidden="true" /> Quiz · {total} {total === 1 ? "point" : "points"}
+      <Award className="h-3.5 w-3.5" aria-hidden="true" /> Quiz, {total} {total === 1 ? "point" : "points"}
     </span>
   );
 }

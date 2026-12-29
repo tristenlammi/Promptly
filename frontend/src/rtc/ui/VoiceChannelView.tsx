@@ -243,7 +243,7 @@ export function VoiceChannelView({
         <Volume2 className={cn("h-5 w-5 shrink-0", here ? "text-[var(--success)]" : "text-[var(--text-muted)]")} />
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-[15px] font-semibold leading-tight text-[var(--text)]">{room.name}</span>
-          <span className="truncate text-[11px] leading-tight text-[var(--text-muted)]">
+          <span className="truncate text-xs leading-tight text-[var(--text-muted)]">
             {members.length === 0 ? "No one's here" : `${members.length} in voice`}
             {limit > 0 ? ` · limit ${limit}` : ""}
             {isPhone ? ` · ${space.name}` : ""}
@@ -251,7 +251,7 @@ export function VoiceChannelView({
         </span>
       </button>
       {here && s.status === "connected" && (
-        <span className="ml-1 hidden items-center gap-1 text-[11px] text-[var(--text-muted)] sm:inline-flex" title="Connection">
+        <span className="ml-1 hidden items-center gap-1 text-xs text-[var(--text-muted)] sm:inline-flex" title="Connection">
           <SignalIcon level={level} />
         </span>
       )}
@@ -594,8 +594,8 @@ function StreamTile({ b, m, me, viewers, isPhone }: { b: Bootstrap; m: VoiceMemb
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl bg-[#111214] p-3 text-white" data-testid={`voice-stream-${name}`}>
       {me && liveTrack ? <VideoTrackView track={liveTrack} label="Your stream" className="absolute inset-0 h-full w-full opacity-60" /> : null}
-      <span className="absolute left-2 top-2 rounded-[4px] bg-[#da373c] px-1.5 text-[10px] font-bold uppercase leading-4 tracking-wide text-white">Live</span>
-      <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-md bg-black/60 px-1.5 text-[11px] leading-5" data-testid="stream-viewers">
+      <span className="absolute left-2 top-2 rounded-[4px] bg-[#da373c] px-1.5 text-xs font-semibold leading-4 text-white">Live</span>
+      <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-md bg-black/60 px-1.5 text-xs leading-5" data-testid="stream-viewers">
         <Eye className="h-3 w-3" /> {viewers} watching
       </span>
       <div className="relative flex flex-col items-center gap-2 text-center">
@@ -603,7 +603,7 @@ function StreamTile({ b, m, me, viewers, isPhone }: { b: Bootstrap; m: VoiceMemb
         <p className="text-sm font-semibold">{me ? "You're live" : `${name} is live`}</p>
         {me ? (
           <>
-            {liveAudio === false && <p className="text-[11px] text-white/80">No sound with this share</p>}
+            {liveAudio === false && <p className="text-xs text-white/80">No sound with this share</p>}
             <button
               type="button"
               onClick={() => void voice.stopLive()}
@@ -694,7 +694,7 @@ function FocusView({
         <p className="text-sm text-white/80">Loading…</p>
       )}
       <div className="absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/70 to-transparent p-2 text-white opacity-100 transition md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
-        {focus.kind === "screen" && <span className="rounded-[4px] bg-[#da373c] px-1.5 text-[10px] font-bold uppercase leading-4 tracking-wide">Live</span>}
+        {focus.kind === "screen" && <span className="rounded-[4px] bg-[#da373c] px-1.5 text-xs font-semibold leading-4">Live</span>}
         <span className={cn("truncate text-sm font-semibold", speaking && "underline decoration-[#23a55a] decoration-2 underline-offset-4")}>{label}</span>
         {focus.kind === "screen" && (
           <span className="inline-flex items-center gap-1 text-xs text-white/90" data-testid="focus-viewers">

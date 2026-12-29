@@ -79,7 +79,7 @@ function InstantResults({
             <FolderSearch className="h-3 w-3" />
             {inFolder ? (data?.within_trail?.split(" / ").pop() ?? "This folder") : "Only this folder"}
           </button>
-          {inFolder && <span className="text-[var(--text-muted)]">· searching inside it</span>}
+          {inFolder && <span className="text-[var(--text-muted)]">searching inside it</span>}
         </div>
       )}
       {!data && isFetching && (
@@ -102,7 +102,7 @@ function InstantResults({
           <span className="min-w-0 flex-1">
             <span className="block truncate">{f.name}</span>
             {data?.folder_breadcrumbs?.[f.id] && (
-              <span className="block truncate text-[11px] text-[var(--text-muted)]">
+              <span className="block truncate text-xs text-[var(--text-muted)]">
                 {data.folder_breadcrumbs[f.id]}
               </span>
             )}
@@ -125,7 +125,7 @@ function InstantResults({
           <span className="min-w-0 flex-1">
             <span className="block truncate">{h.file.filename}</span>
             {h.breadcrumb && (
-              <span className="block truncate text-[11px] text-[var(--text-muted)]">
+              <span className="block truncate text-xs text-[var(--text-muted)]">
                 {h.breadcrumb}
               </span>
             )}

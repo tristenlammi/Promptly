@@ -75,7 +75,7 @@ function PlaceList({ country }: { country?: string }) {
                   <p className="mt-1.5 truncate text-sm font-medium text-[var(--text)]">{c.name}</p>
                   <p className="truncate text-xs text-[var(--text-muted)]">
                     {c.count.toLocaleString()} {c.count === 1 ? "item" : "items"}
-                    {c.sub ? ` · ${c.sub}` : ""}
+                    {c.sub ? `, ${c.sub}` : ""}
                   </p>
                 </Link>
               </li>

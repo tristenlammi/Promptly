@@ -44,7 +44,7 @@ export function SpellCheckControl() {
         <SpellCheck
           className={cn("h-4 w-4", enabled && "text-[var(--accent-text)]")}
         />
-        <span className="text-[10px] font-semibold tabular-nums">
+        <span className="text-xs font-semibold tabular-nums">
           {enabled ? spellLangShort(lang) : "off"}
         </span>
       </button>
@@ -81,7 +81,7 @@ export function SpellCheckControl() {
 
               <div className="my-1 h-px bg-[var(--border)]" />
 
-              <div className="px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              <div className="px-3 pb-1 pt-1 text-xs font-semibold text-[var(--text-muted)]">
                 Language
               </div>
               {SPELL_LANGUAGES.map((l) => (

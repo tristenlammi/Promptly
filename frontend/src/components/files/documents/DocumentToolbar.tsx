@@ -730,7 +730,7 @@ function ColorButton({ editor }: { editor: Editor | null }) {
                       style={{ background: c.value }}
                     />
                   ) : (
-                    <span className="text-[10px] text-[var(--text-muted)]">
+                    <span className="text-xs text-[var(--text-muted)]">
                       A
                     </span>
                   )}
@@ -818,7 +818,7 @@ function TableSizeButton({ editor }: { editor: Editor | null }) {
                   );
                 })}
               </div>
-              <div className="mt-1.5 text-center text-[11px] text-[var(--text-muted)]">
+              <div className="mt-1.5 text-center text-xs text-[var(--text-muted)]">
                 {hover.r || 0} × {hover.c || 0}
               </div>
             </div>

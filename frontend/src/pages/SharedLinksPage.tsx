@@ -107,12 +107,12 @@ function LinkRow({ link, onRevoke }: { link: OwnedShareLink; onRevoke: () => voi
               ? "Album"
               : link.resource_type === "form"
                 ? link.access_mode === "public"
-                  ? "Form link · anyone can answer"
-                  : "Form link · people on this server"
+                  ? "Form link, anyone can answer"
+                  : "Form link, people on this server"
                 : "File"}
-          {link.has_password ? " · password" : ""}
-          {link.expires_at ? ` · expires ${formatRelativeTime(link.expires_at)}` : " · no expiry"}
-          {` · opened ${link.access_count} time${link.access_count === 1 ? "" : "s"}`}
+          {link.has_password ? ", password" : ""}
+          {link.expires_at ? `, expires ${formatRelativeTime(link.expires_at)}` : ", no expiry"}
+          {`, opened ${link.access_count} time${link.access_count === 1 ? "" : "s"}`}
           {link.last_accessed_at ? ` (last ${formatRelativeTime(link.last_accessed_at)})` : ""}
         </div>
       </div>

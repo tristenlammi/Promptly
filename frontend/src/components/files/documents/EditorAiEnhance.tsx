@@ -204,7 +204,7 @@ export function EditorAiEnhance({
           <div className="flex items-center gap-1.5 border-b border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--accent-text)]">
             <Sparkles className="h-3.5 w-3.5" />
             Proposed rewrite
-            <span className="ml-auto text-[10px] font-normal text-[var(--text-muted)]">
+            <span className="ml-auto text-xs font-normal text-[var(--text-muted)]">
               {proposal.stale ? "The original text changed" : "Replaces your selection"}
             </span>
           </div>

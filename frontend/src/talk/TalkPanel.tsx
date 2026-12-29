@@ -311,9 +311,9 @@ function Header({
           )}
         </div>
         {cloud && cloudShown && (
-          <p className="text-[11px] text-[var(--text-muted)]">{cloud}. Only the text of what you say is sent.</p>
+          <p className="text-xs text-[var(--text-muted)]">{cloud}. Only the text of what you say is sent.</p>
         )}
-        {temporary && <p className="text-[11px] text-[var(--text-muted)]">Temporary · gone in an hour, nothing remembered</p>}
+        {temporary && <p className="text-xs text-[var(--text-muted)]">Temporary, gone in an hour, nothing remembered</p>}
       </div>
       <button
         type="button"
@@ -448,7 +448,7 @@ function ReplyCaption({ x }: { x: Exchange }) {
     return (
       <p className="text-base leading-relaxed text-[var(--text)]" data-caption="reply">
         {said ? `${said}…` : "…"}
-        <span className="ml-2 rounded bg-[var(--hover)] px-1.5 py-px text-[10px] font-medium text-[var(--text-muted)]">
+        <span className="ml-2 rounded bg-[var(--hover)] px-1.5 py-px text-xs font-medium text-[var(--text-muted)]">
           Interrupted
         </span>
       </p>
@@ -919,7 +919,7 @@ function VoiceSheet({ onClose }: { onClose: () => void }) {
         <div role="radiogroup" aria-label="Voices" className="space-y-3">
           {VOICE_GROUPS.map((g) => (
             <div key={g.label}>
-              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{g.label}</p>
+              <p className="mb-1.5 text-xs font-semibold text-[var(--text-muted)]">{g.label}</p>
               <div className="flex flex-wrap gap-1.5">
                 {g.voices.map((v) => (
                   <button

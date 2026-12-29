@@ -123,11 +123,11 @@ export function GoLiveSheet() {
               >
                 <o.icon className="h-6 w-6 text-[var(--text)]" />
                 <span className="text-sm font-semibold text-[var(--text)]">{o.label}</span>
-                <span className="text-[11px] leading-tight text-[var(--text-muted)]">{o.hint}</span>
+                <span className="text-xs leading-tight text-[var(--text-muted)]">{o.hint}</span>
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-[var(--text-muted)]">Your browser shows its own list next, where you pick the exact screen, window or tab.</p>
+          <p className="text-xs text-[var(--text-muted)]">Your browser shows its own list next, where you pick the exact screen, window or tab.</p>
         </fieldset>
 
         <div className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
@@ -149,7 +149,7 @@ export function GoLiveSheet() {
             onChange={setQuality}
             options={qualities.map((q) => ({ value: q, label: qualityWords(q) }))}
           />
-          {qualities.length < 3 && <p className="text-[11px] text-[var(--text-muted)]">Your server's admin allows up to {qualityWords(maxStream)}.</p>}
+          {qualities.length < 3 && <p className="text-xs text-[var(--text-muted)]">Your server's admin allows up to {qualityWords(maxStream)}.</p>}
         </div>
 
         <div className="flex flex-col gap-2">
@@ -163,7 +163,7 @@ export function GoLiveSheet() {
               { value: "detail", label: "Better for text" },
             ]}
           />
-          <p className="text-[11px] text-[var(--text-muted)]">
+          <p className="text-xs text-[var(--text-muted)]">
             {hint === "motion" ? "Games and videos: keeps the picture moving smoothly when the connection is busy." : "Code, documents and slides: keeps text sharp, moving less often if it has to."}
           </p>
         </div>

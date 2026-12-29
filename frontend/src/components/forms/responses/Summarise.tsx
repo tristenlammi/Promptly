@@ -66,7 +66,7 @@ export function Summarise({ fileId, questionId, answered, onAnswer }: { fileId: 
           <li key={i}>
             <p className="text-sm text-[var(--text)]">
               <span className="font-semibold">{t.title}</span>
-              {t.count > 0 && <span className="text-[var(--text-muted)]"> · {t.count === 1 ? "1 person" : `${t.count} people`}</span>}
+              {t.count > 0 && <span className="text-[var(--text-muted)]">, {t.count === 1 ? "1 person" : `${t.count} people`}</span>}
             </p>
             {t.summary && <p className="text-sm text-[var(--text-muted)]">{t.summary}</p>}
             {t.quotes.length > 0 && (

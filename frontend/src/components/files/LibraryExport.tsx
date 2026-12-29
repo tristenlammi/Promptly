@@ -81,9 +81,9 @@ export function LibraryExport() {
       {!isLoading && current && (
         <div className="mt-4">
           <p className="text-xs text-[var(--text-muted)]">
-            {current.counts.files.toLocaleString()} files · {current.counts.photos.toLocaleString()} photos and videos ·{" "}
-            {current.counts.notes ? `${current.counts.notes.toLocaleString()} ${current.counts.notes === 1 ? "note" : "notes"} · ` : ""}
-            {humanSize(current.bytes)} · prepared {new Date(current.created * 1000).toLocaleString()} · links work until{" "}
+            {current.counts.files.toLocaleString()} files, {current.counts.photos.toLocaleString()} photos and videos,{" "}
+            {current.counts.notes ? `${current.counts.notes.toLocaleString()} ${current.counts.notes === 1 ? "note" : "notes"}, ` : ""}
+            {humanSize(current.bytes)}, prepared {new Date(current.created * 1000).toLocaleString()}, links work until{" "}
             {new Date(current.expires * 1000).toLocaleDateString()}
           </p>
           <ul className="mt-2 divide-y divide-[var(--border)] rounded-md border border-[var(--border)]" aria-label="Export parts">
@@ -92,7 +92,7 @@ export function LibraryExport() {
                 <span className="min-w-0 flex-1 truncate">
                   {p.name}
                   <span className="block text-xs text-[var(--text-muted)]">
-                    {p.files.toLocaleString()} {p.files === 1 ? "file" : "files"} · about {humanSize(p.bytes)}
+                    {p.files.toLocaleString()} {p.files === 1 ? "file" : "files"}, about {humanSize(p.bytes)}
                   </span>
                 </span>
                 <a
@@ -105,7 +105,7 @@ export function LibraryExport() {
               </li>
             ))}
           </ul>
-          <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             Each part is put together as it downloads, so the size shown is approximate. If a download stops, start that
             part again.
           </p>

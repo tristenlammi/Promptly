@@ -714,7 +714,7 @@ export function PhotoEditor({
     ? [{ group: "Results", items: EMOJI.flatMap((g) => g.items).filter(([, words]) => words.includes(q)) }]
     : [...(recent.length ? [{ group: "Recent", items: recent.map((r) => [r, ""] as [string, string]) }] : []), ...EMOJI];
 
-  const action = "flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[11px] text-white/90 hover:bg-white/10 disabled:opacity-40 sm:flex-none sm:flex-row sm:gap-1.5 sm:px-3 sm:text-sm";
+  const action = "flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-xs text-white/90 hover:bg-white/10 disabled:opacity-40 sm:flex-none sm:flex-row sm:gap-1.5 sm:px-3 sm:text-sm";
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={opsOnly ? "Edit for this post" : "Edit photo"} className="fixed inset-0 z-[70] flex flex-col bg-black text-white">
@@ -843,7 +843,7 @@ export function PhotoEditor({
                 No crop
               </button>
             )}
-            {markup.length > 0 && <p className="w-full text-center text-[11px] text-white/50">Marks sit on the cropped picture — they move with the crop.</p>}
+            {markup.length > 0 && <p className="w-full text-center text-xs text-white/50">Marks sit on the cropped picture — they move with the crop.</p>}
           </div>
         )}
         {tab === "filters" && (
@@ -853,7 +853,7 @@ export function PhotoEditor({
               return (
                 <button key={p.id} type="button" role="radio" aria-checked={on} aria-label={p.label}
                   onClick={() => setOps((o) => ({ ...o, brightness: p.brightness, contrast: p.contrast, saturation: p.saturation }))}
-                  className="flex shrink-0 flex-col items-center gap-1 rounded-lg p-1 text-[11px] text-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                  className="flex shrink-0 flex-col items-center gap-1 rounded-lg p-1 text-xs text-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
                   <span className={cn("block h-16 w-16 overflow-hidden rounded-lg border-2", on ? "border-white" : "border-transparent")}>
                     {img && <img src={img.src} alt="" className="h-full w-full object-cover" style={{ filter: cssFilter(p) }} />}
                   </span>
@@ -894,7 +894,7 @@ export function PhotoEditor({
                 <div className="max-h-40 overflow-y-auto">
                   {emojiGroups.map((g) => (
                     <div key={g.group}>
-                      <p className="px-1 pt-1 text-[11px] text-white/50">{g.group}</p>
+                      <p className="px-1 pt-1 text-xs text-white/50">{g.group}</p>
                       <div className="grid grid-cols-8 gap-0.5 sm:grid-cols-12">
                         {g.items.map(([em, words]) => (
                           <button key={g.group + em} type="button" aria-label={words ? `Emoji ${words.split(" ")[0]}` : "Emoji"} title={words}
@@ -957,7 +957,7 @@ export function PhotoEditor({
                 )}
               </div>
             </div>
-            {isItem(sel) && <p className="text-center text-[11px] text-white/50">Drag to move · drag the round handle to resize and turn</p>}
+            {isItem(sel) && <p className="text-center text-xs text-white/50">Drag to move, drag the round handle to resize and turn</p>}
           </div>
         )}
         {opsOnly ? (

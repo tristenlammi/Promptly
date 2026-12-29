@@ -88,7 +88,7 @@ function PersonMenuBody({ userId, roomId, onClose }: { userId: string; roomId: s
             {name}
             {me && <span className="font-normal text-[var(--text-muted)]"> (you)</span>}
           </p>
-          {(role === "owner" || role === "admin") && <p className="text-[11px] capitalize text-[var(--text-muted)]">Space {role}</p>}
+          {(role === "owner" || role === "admin") && <p className="text-xs capitalize text-[var(--text-muted)]">Space {role}</p>}
         </div>
       </div>
 
@@ -113,7 +113,7 @@ function PersonMenuBody({ userId, roomId, onClose }: { userId: string; roomId: s
                 style={{ accentColor: ACCENT }}
                 data-autofocus=""
               />
-              <span className="flex justify-between text-[10px] text-[var(--text-muted)]">
+              <span className="flex justify-between text-xs text-[var(--text-muted)]">
                 <span>0%</span>
                 <button type="button" className="underline-offset-2 hover:underline" onClick={() => void voice.setPersonVolume(userId, 100)}>
                   100%
@@ -138,7 +138,7 @@ function PersonMenuBody({ userId, roomId, onClose }: { userId: string; roomId: s
       {mod && m && (
         <>
           <div className="mx-2 my-1 border-t border-[var(--border)]" />
-          <p className="px-2.5 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Admin</p>
+          <p className="px-2.5 pb-0.5 pt-1 text-xs font-semibold text-[var(--text-muted)]">Admin</p>
           <button
             type="button"
             aria-pressed={m.server_muted}

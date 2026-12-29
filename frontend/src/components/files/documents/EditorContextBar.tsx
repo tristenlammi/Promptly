@@ -87,7 +87,7 @@ function Btn({
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div role="group" aria-label={title} className="flex items-center gap-0.5">
-      <span className="mr-1 text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">{title}</span>
+      <span className="mr-1 text-xs font-medium first-letter:uppercase text-[var(--text-muted)]">{title}</span>
       {children}
     </div>
   );

@@ -203,7 +203,7 @@ export function DriveSelectionBar({
                 <div
                   role="menu"
                   aria-label="More actions"
-                  className="absolute bottom-full right-0 mb-2 w-52 rounded-card border border-[var(--border)] bg-[var(--surface)] py-1 text-sm shadow-xl"
+                  className="ui-pop ui-menu motion-pop-in absolute bottom-full right-0 mb-2 w-52"
                 >
                   {onSelectAll && (
                     <MoreItem
@@ -253,7 +253,7 @@ function MoreItem({
       role="menuitem"
       onClick={onClick}
       className={cn(
-        "flex min-h-10 w-full items-center gap-2.5 px-3 py-2 text-left transition hover:bg-[var(--hover)]",
+        "ui-menu-row",
         danger && "text-[var(--danger)]"
       )}
     >

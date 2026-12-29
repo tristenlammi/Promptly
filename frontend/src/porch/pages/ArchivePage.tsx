@@ -118,7 +118,7 @@ export function ArchivePage() {
           onDone={() => setPlaying(null)}
           hold={!!adding || !!menu}
           label="Your story archive"
-          subtitle={(s) => [when(s), s.groups.length ? `in ${groupsLine(s.groups)}` : null].filter(Boolean).join(" · ")}
+          subtitle={(s) => [when(s), s.groups.length ? `in ${groupsLine(s.groups)}` : null].filter(Boolean).join(", ")}
           menu={(s) => () => setMenu(s)}
         />
       )}

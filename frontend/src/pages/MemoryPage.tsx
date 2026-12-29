@@ -95,7 +95,7 @@ export function MemoryPage() {
             <MoreHorizontal className="h-4 w-4" />
           </button>
           {menu && (
-            <div role="menu" className="absolute right-0 z-20 mt-1 w-60 rounded-md border border-[var(--border)] bg-[var(--surface)] py-1 text-sm shadow-lg">
+            <div role="menu" className="ui-pop ui-menu motion-pop-in absolute right-0 z-20 mt-1 w-60">
               <button type="button" role="menuitem" className="block w-full px-3 py-1.5 text-left hover:bg-[var(--hover)]"
                 onClick={() => void away(() => memoriesApi.dismiss(memoryId), "You won't see this memory again.")}>
                 Don't show this memory

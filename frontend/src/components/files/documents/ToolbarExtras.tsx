@@ -80,7 +80,7 @@ export function Menu({
             onClose();
           }
         }}
-        className="promptly-scroll max-h-80 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--surface)] py-1 shadow-xl"
+        className="ui-pop ui-menu motion-pop-in promptly-scroll max-h-80 overflow-y-auto"
       >
         {children}
       </div>
@@ -109,7 +109,7 @@ export function MenuItem({
       onClick={onClick}
       style={style}
       className={cn(
-        "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition hover:bg-[var(--hover)]",
+        "ui-menu-row",
         active ? "text-[var(--accent-text)]" : "text-[var(--text)]"
       )}
     >

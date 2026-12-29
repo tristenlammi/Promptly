@@ -34,8 +34,8 @@ function ChoiceTip({ active, payload, of }: { active?: boolean; payload?: { payl
     <div className="max-w-[16rem] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs shadow-[var(--shadow-md)]">
       <div className="break-words text-[var(--text)]">{row.label}</div>
       <div className="font-semibold tabular-nums text-[var(--text)]">
-        {row.count} · {pct(row.count, of)}
-        {row.note ? <span className="font-normal text-[var(--text-muted)]"> · {row.note}</span> : null}
+        {row.count}, {pct(row.count, of)}
+        {row.note ? <span className="font-normal text-[var(--text-muted)]">, {row.note}</span> : null}
       </div>
     </div>
   );
@@ -45,7 +45,7 @@ function ChoiceTip({ active, payload, of }: { active?: boolean; payload?: { payl
  *  how many answered the question (percentages are of those). */
 export function ChoiceBars({ rows, of, narrow }: { rows: ChoiceRow[]; of: number; narrow: boolean }) {
   const labelWidth = narrow ? 104 : 168;
-  const data = rows.map((r) => ({ ...r, axis: short(r.note ? `${r.label} · ${r.note}` : r.label, narrow ? 15 : 26), end: `${r.count} · ${pct(r.count, of)}` }));
+  const data = rows.map((r) => ({ ...r, axis: short(r.note ? `${r.label}, ${r.note}` : r.label, narrow ? 15 : 26), end: `${r.count}, ${pct(r.count, of)}` }));
   const max = Math.max(1, ...rows.map((r) => r.count));
   return (
     <div aria-hidden="true" style={{ height: rows.length * 34 + 8 }} className="w-full">
@@ -73,7 +73,7 @@ function ColumnTip({ active, payload, of }: { active?: boolean; payload?: { payl
     <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs shadow-[var(--shadow-md)]">
       <div className="text-[var(--text-muted)]">{p.value}</div>
       <div className="font-semibold tabular-nums text-[var(--text)]">
-        {p.count} · {pct(p.count, of)}
+        {p.count}, {pct(p.count, of)}
       </div>
     </div>
   );

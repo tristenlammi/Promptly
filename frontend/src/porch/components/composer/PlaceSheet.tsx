@@ -91,7 +91,7 @@ export function PlaceSheet({
       </label>
       <ul className="-mx-2 mt-3 flex flex-col">
         {!q &&
-          fromPhotos.map((p) => <Row key={`${p.name}-${p.lat}`} icon={ImageIcon} name={p.name} address={p.address ? `Where your photos were taken · ${p.address}` : "Where your photos were taken"} onClick={() => pick(p)} />)}
+          fromPhotos.map((p) => <Row key={`${p.name}-${p.lat}`} icon={ImageIcon} name={p.name} address={p.address ? `Where your photos were taken, ${p.address}` : "Where your photos were taken"} onClick={() => pick(p)} />)}
         {q.length >= 2 && res.isPending && (
           <li className="flex items-center gap-2 px-2 py-3 text-sm text-[var(--text-muted)]">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Searching the map…

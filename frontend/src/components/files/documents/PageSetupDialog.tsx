@@ -144,7 +144,7 @@ export function PageSetupDialog({
             <div className="grid grid-cols-4 gap-2">
               {(["top", "bottom", "left", "right"] as const).map((side) => (
                 <div key={side}>
-                  <label className="mb-0.5 block text-[11px] capitalize text-[var(--text-muted)]" htmlFor={`ps-m-${side}`}>
+                  <label className="mb-0.5 block text-xs capitalize text-[var(--text-muted)]" htmlFor={`ps-m-${side}`}>
                     {side}
                   </label>
                   <input

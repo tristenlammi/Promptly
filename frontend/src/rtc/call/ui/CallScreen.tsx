@@ -614,7 +614,7 @@ function MoreMenu({ anchor, onClose, pipSupported, onPopOut }: { anchor: HTMLEle
   const section = (title: string, list: MediaDeviceInfo[], current: string, pick: (id: string) => void, fallback: string): ReactNode =>
     list.length > 1 ? (
       <div className="border-b border-[var(--border)] py-1" role="group" aria-label={title}>
-        <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{title}</p>
+        <p className="px-3 pb-1 pt-2 text-xs font-semibold text-[var(--text-muted)]">{title}</p>
         {list.map((d, i) => {
           const on = (current || "default") === d.deviceId || (!current && i === 0);
           return (
@@ -768,7 +768,7 @@ function MiniCall() {
       )}
       <div className="absolute inset-x-0 top-0 bg-gradient-to-b from-black/70 to-transparent px-3 pb-4 pt-2">
         <p className="truncate text-[13px] font-semibold">{v.title}</p>
-        <p className="truncate text-[11px] tabular-nums text-white/75" data-testid="call-mini-status">
+        <p className="truncate text-xs tabular-nums text-white/75" data-testid="call-mini-status">
           {v.status}
         </p>
       </div>

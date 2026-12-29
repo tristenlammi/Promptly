@@ -929,7 +929,7 @@ export function MapsApp({ embedded = false }: { embedded?: boolean }) {
               kind: "contact",
               name: p.name,
               // Always how old it is: a pin from an hour ago isn't where they are.
-              address: [seenWords(p.live.age_s ?? null, p.live.at), p.live.state !== "stale" && p.live.destination ? `going to ${p.live.destination}` : null].filter(Boolean).join(" · "),
+              address: [seenWords(p.live.age_s ?? null, p.live.at), p.live.state !== "stale" && p.live.destination ? `going to ${p.live.destination}` : null].filter(Boolean).join(", "),
               lat: p.live.lat,
               lon: p.live.lon,
             })
@@ -2149,16 +2149,16 @@ function RoutePanel(p: {
               <button type="button" onClick={() => p.setSelected(i)} aria-pressed={i === p.selected} className={`flex min-h-11 w-full items-center justify-between gap-3 px-4 py-1.5 text-left ${i === p.selected ? "bg-[var(--hover)]" : "hover:bg-[var(--hover)]"}`}>
                 <span className="min-w-0">
                   <span className="text-[15px] font-semibold text-[var(--text)]">{formatDuration(routeSeconds(r))}</span>
-                  <span className="ml-2 text-sm text-[var(--text-muted)]">{formatKm(r.km)} · Arrive {arriving(r)}</span>
+                  <span className="ml-2 text-sm text-[var(--text-muted)]">{formatKm(r.km)}, Arrive {arriving(r)}</span>
                   {i === fastest && <span className="ml-2 inline-block rounded-full border border-[var(--highlight)] px-1.5 align-middle text-xs font-medium text-[var(--accent-text)]">Fastest</span>}
                   {r.avoids?.length ? <span className="block text-xs font-medium text-[#2F9E6E]">Goes around a closed road: {r.avoids.join(", ")}</span> : null}
                   {r.incidents?.some((i) => i.closed) && <span className="block text-xs font-medium text-[#C62828]">Road closed on this way</span>}
                   {r.preferred && <span className="block text-xs font-medium text-[var(--accent-text)]">Your usual way{(r.slower_seconds ?? 0) >= 60 ? `, ${formatDuration(r.slower_seconds ?? 0)} slower today` : ""}</span>}
                   <span className="block truncate text-xs text-[var(--text-muted)]">
-                    {[r.via_name && `via ${r.via_name}`, r.toll && "Tolls", r.ferry && "Ferry"].filter(Boolean).join(" · ")}
+                    {[r.via_name && `via ${r.via_name}`, r.toll && "Tolls", r.ferry && "Ferry"].filter(Boolean).join(", ")}
                     {trafficLine(r) && (
                       <span className={(r.traffic?.adds_seconds ?? 0) >= 60 ? "text-[#D9730D] dark:text-[#F2B01E]" : undefined}>
-                        {r.via_name || r.toll || r.ferry ? " · " : ""}{trafficLine(r)}
+                        {r.via_name || r.toll || r.ferry ? ", " : ""}{trafficLine(r)}
                       </span>
                     )}
                   </span>

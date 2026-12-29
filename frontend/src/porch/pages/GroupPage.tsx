@@ -67,7 +67,7 @@ function Band({ g }: { g: PorchGroup }) {
   return g.cover_url ? (
     <img src={g.cover_url} alt="" className="h-36 w-full object-cover md:h-44 md:rounded-2xl" />
   ) : (
-    <div className="flex h-28 w-full items-center justify-center bg-[color-mix(in_srgb,var(--item-accent)_14%,var(--surface))] text-5xl md:rounded-2xl" aria-hidden>
+    <div className="flex h-28 w-full items-center justify-center bg-[var(--well)] text-5xl md:rounded-2xl" aria-hidden>
       {g.emoji || g.name.slice(0, 1).toUpperCase()}
     </div>
   );
@@ -94,7 +94,7 @@ function Heading({ g, faces }: { g: PorchGroup; faces?: Member[] }) {
             ))}
           </span>
         )}
-        <span>{g.kind === "everyone" ? `Everyone on this Promptly is here · ${peopleCount(g.member_count)}` : peopleCount(g.member_count)}</span>
+        <span>{g.kind === "everyone" ? `Everyone on this Promptly is here, ${peopleCount(g.member_count)}` : peopleCount(g.member_count)}</span>
       </div>
     </div>
   );
@@ -355,7 +355,7 @@ function Pinned({ g }: { g: PorchGroup }) {
                 {pic ? (
                   <img src={pic} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
                 ) : (
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--item-accent)_12%,var(--surface))] text-lg" aria-hidden>
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[var(--well)] text-lg" aria-hidden>
                     {p.event ? "📅" : "📝"}
                   </span>
                 )}
@@ -365,7 +365,7 @@ function Pinned({ g }: { g: PorchGroup }) {
                   </span>
                   <span className="block truncate text-sm font-medium text-[var(--text)]">{words}</span>
                   <span className="block truncate text-xs text-[var(--text-muted)]">
-                    {p.author?.name ?? "Someone"} · {shortAgo(p.created_at)}
+                    {p.author?.name ?? "Someone"}, {shortAgo(p.created_at)}
                   </span>
                 </span>
               </Link>

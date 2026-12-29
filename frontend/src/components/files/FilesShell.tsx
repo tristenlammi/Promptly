@@ -267,7 +267,7 @@ function AiSearchRow() {
         <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
         <span className="flex-1 truncate">AI search</span>
         <span className="text-xs tabular-nums">
-          {!data ? "" : !data.enabled ? "Off" : data.pending > 0 ? "Indexing…" : `On · ${data.indexed}`}
+          {!data ? "" : !data.enabled ? "Off" : data.pending > 0 ? "Indexing…" : `On, ${data.indexed}`}
         </span>
       </button>
       <DriveAiDialog open={open} onClose={() => setOpen(false)} />
@@ -351,7 +351,7 @@ function StorageMeter() {
     >
       {stale ? <ShieldAlert className="h-3.5 w-3.5" /> : <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />}
       {backedUp ? `Backed up ${formatRelativeTime(backedUp)}` : "Not backed up yet"}
-      {data.last_offsite_at ? " · off-site" : ""}
+      {data.last_offsite_at ? ", off-site" : ""}
     </span>
   );
   return (

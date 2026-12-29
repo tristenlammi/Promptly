@@ -217,7 +217,7 @@ export function TimelineScrubber({
       {labels.map((y) => (
         <span
           key={y.year}
-          className="pointer-events-none absolute right-1.5 text-[10px] font-medium leading-3 text-[var(--text-muted)] group-hover:text-[var(--text)]"
+          className="pointer-events-none absolute right-1.5 text-xs font-medium leading-3 text-[var(--text-muted)] group-hover:text-[var(--text)]"
           style={{ top: y.top }}
         >
           {y.year}

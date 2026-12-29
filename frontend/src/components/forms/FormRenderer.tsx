@@ -533,7 +533,7 @@ function ClearMenu({ onClear, disabled }: { onClear: () => void; disabled: boole
       {open && (
         <div
           role="menu"
-          className="pf-card absolute bottom-12 right-0 z-20 w-56 p-1 shadow-lg"
+          className="ui-pop ui-menu motion-pop-in absolute bottom-12 right-0 z-20 w-56"
           style={{ background: "var(--pf-card)" }}
         >
           {confirm ? (
@@ -561,7 +561,7 @@ function ClearMenu({ onClear, disabled }: { onClear: () => void; disabled: boole
               type="button"
               role="menuitem"
               disabled={disabled}
-              className="flex min-h-[44px] w-full items-center rounded-lg px-3 text-left text-sm hover:bg-[var(--pf-hover)] disabled:opacity-50"
+              className="ui-menu-row"
               onClick={() => setConfirm(true)}
             >
               Clear form

@@ -39,15 +39,9 @@ export function Switch({
         aria-describedby={hint ? `${id}-hint` : undefined}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={cn(
-          "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:opacity-50",
-          checked ? "bg-[var(--accent-strong)]" : "bg-[color-mix(in_srgb,var(--text-muted)_40%,transparent)]"
-        )}
+        className="ui-toggle ui-reach mt-0.5"
       >
-        <span
-          aria-hidden="true"
-          className={cn("inline-block h-5 w-5 rounded-full bg-white shadow transition", checked ? "translate-x-[22px]" : "translate-x-0.5")}
-        />
+        <span aria-hidden="true" className="ui-toggle-track" />
       </button>
       <span className="min-w-0 flex-1">
         <label htmlFor={id} className={cn("block cursor-pointer text-sm text-[var(--text)]", disabled && "opacity-60")}>
@@ -145,7 +139,7 @@ export function Menu({
           aria-label={label}
           onKeyDown={onKey}
           className={cn(
-            "absolute z-40 min-w-[14rem] overflow-hidden rounded-card border border-[var(--border)] bg-[var(--surface)] py-1 text-[var(--text)] shadow-lg",
+            "ui-pop ui-menu motion-pop-in absolute z-40 min-w-[14rem]",
             align === "right" ? "right-0" : "left-0",
             up ? "bottom-10" : "top-10"
           )}
@@ -179,8 +173,8 @@ export function MenuItem({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex min-h-[40px] w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--hover)] focus:bg-[var(--hover)] focus:outline-none disabled:opacity-40",
-        danger && "text-red-600 dark:text-red-400"
+        "ui-menu-row",
+        danger && "text-[var(--danger-ink)]"
       )}
     >
       {checked !== undefined && (

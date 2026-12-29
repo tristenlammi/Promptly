@@ -271,7 +271,7 @@ function trashedFrom(location?: string | null, trashedAt?: string | null) {
   return (
     <span className="truncate">
       {location ? `From ${location}` : ""}
-      {location && trashedAt ? " · " : ""}
+      {location && trashedAt ? ", " : ""}
       {trashedAt ? `deleted ${formatRelativeTime(trashedAt)}` : ""}
     </span>
   );

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Check, Copy, ExternalLink, MoreVertical, Share, SquarePlus } from "lucide-react";
 
 import { isIosDevice, openInBrowser } from "@/lib/installPrompt";
+import { promptText } from "@/components/shared/PromptDialog";
 
 /** Installing from inside an installed app: browsers only install from one
  *  of their own tabs, so open the page there and say what to tap next. */
@@ -15,7 +16,7 @@ export function OpenInBrowserGuide({ appName, url }: { appName: string; url: str
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt("Copy this link", full);
+      void promptText({ title: "Copy this link", initialValue: full, confirmLabel: "Done" });
     }
   };
   return (

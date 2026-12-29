@@ -12,7 +12,7 @@ import type { Audience } from "./model";
 export function audienceWords(a: Audience, groups: PorchGroup[]): string {
   if (a === "all") return `All my groups (${groups.length})`;
   const names = groups.filter((g) => a.includes(g.id)).map((g) => `${g.emoji ? `${g.emoji} ` : ""}${g.name}`);
-  return names.join(" · ") || "Pick groups";
+  return names.join(", ") || "Pick groups";
 }
 
 /** The groups a choice means right now. */

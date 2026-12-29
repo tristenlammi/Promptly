@@ -1781,7 +1781,7 @@ function ContentGrid({
           <ChevronRight
             className={cn("h-3 w-3 shrink-0 text-[var(--text-muted)] transition-transform", systemOpen && "rotate-90")}
           />
-          <span className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">System</span>
+          <span className="text-xs font-medium text-[var(--text-muted)]">System</span>
           <span className="text-xs tabular-nums text-[var(--text-muted)]">{systemFolders.length}</span>
           {layout === "grid" && <span className="flex-1 border-t border-[var(--border)]" />}
         </button>
@@ -1911,7 +1911,7 @@ function EmptyFolder({ writable, actions }: { writable: boolean; actions: NewIte
                   <div
                     role="menu"
                     aria-label="Create here"
-                    className="promptly-scroll absolute left-1/2 top-11 z-30 max-h-[50vh] w-52 -translate-x-1/2 overflow-y-auto rounded-card border border-[var(--border)] bg-[var(--surface)] py-1 text-left text-sm shadow-lg"
+                    className="ui-pop ui-menu motion-pop-in promptly-scroll absolute left-1/2 top-11 z-30 max-h-[50vh] w-52 overflow-y-auto"
                   >
                     {create.map((a) => (
                       <button
@@ -1922,7 +1922,7 @@ function EmptyFolder({ writable, actions }: { writable: boolean; actions: NewIte
                           setOpen(false);
                           a.onSelect();
                         }}
-                        className="flex min-h-10 w-full items-center gap-2.5 px-3 py-2 text-left transition hover:bg-[var(--hover)]"
+                        className="ui-menu-row"
                       >
                         <span className="text-[var(--text-muted)]">{a.icon}</span>
                         {a.label}
@@ -1968,7 +1968,7 @@ function SortHeader({
         )
       }
       className={cn(
-        "flex items-center gap-1 uppercase tracking-wide transition hover:text-[var(--text)]",
+        "flex items-center gap-1 transition hover:text-[var(--text)]",
         active && "text-[var(--text)]",
         align === "right" && "justify-end text-right",
         className
@@ -2024,7 +2024,7 @@ function SortControl({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-9 z-30 w-44 overflow-hidden rounded-card border border-[var(--border)] bg-[var(--surface)] py-1 text-sm shadow-lg"
+          className="ui-pop ui-menu motion-pop-in absolute right-0 top-9 z-30 w-44"
         >
           {(Object.keys(SORT_LABELS) as DriveSortKey[]).map((key) => {
             const active = sort.key === key;
@@ -2042,7 +2042,7 @@ function SortControl({
                   )
                 }
                 className={cn(
-                  "flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left transition hover:bg-[var(--hover)]",
+                  "ui-menu-row justify-between",
                   active && "text-[var(--accent-text)]"
                 )}
               >

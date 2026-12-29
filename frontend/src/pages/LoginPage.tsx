@@ -198,7 +198,7 @@ export function LoginPage() {
 
         {sso?.enabled && (
           <>
-            <div className="my-4 flex items-center gap-3 text-[10px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
+            <div className="my-4 flex items-center gap-3 text-xs font-medium text-[var(--text-muted)]">
               <span className="h-px flex-1 bg-[var(--border)]" />
               or
               <span className="h-px flex-1 bg-[var(--border)]" />

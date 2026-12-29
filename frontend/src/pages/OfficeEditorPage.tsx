@@ -172,7 +172,7 @@ export function OfficeEditorPage() {
         }
       />
       {!editable && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--accent)]/[0.06] px-4 py-1.5 text-xs text-[var(--text-muted)]">
+        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--active)] px-4 py-1.5 text-xs text-[var(--text-muted)]">
           <Eye className="h-3.5 w-3.5" />
           {canEdit
             ? `Viewing on a phone — open this ${KIND_WORD[info.kind]} on a computer or tablet to edit it.`
@@ -464,7 +464,7 @@ function OfficeActions({
         {menuOpen && (
           <div
             role="menu"
-            className="absolute right-0 top-9 z-40 w-52 overflow-hidden rounded-card border border-[var(--border)] bg-[var(--surface)] py-1 shadow-lg"
+            className="ui-pop ui-menu motion-pop-in absolute right-0 top-9 z-40 w-52"
           >
             <button type="button" role="menuitem" className={item} onClick={() => void makeCopy()}>
               <Copy className="h-4 w-4" /> Make a copy

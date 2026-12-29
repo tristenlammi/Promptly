@@ -116,7 +116,7 @@ export function CodeArtifactPanel() {
         <Header
           title={filename}
           subtitle={`${humanLanguageLabel(language)}${
-            isPreviewableLanguage(language) ? " · live preview" : ""
+            isPreviewableLanguage(language) ? ", live preview" : ""
           }`}
           onClose={closeArtifact}
         />
@@ -257,7 +257,7 @@ function Header({
         <div className="truncate text-sm font-semibold text-[var(--text)]" title={title}>
           {title}
         </div>
-        <div className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
+        <div className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
           {subtitle}
         </div>
       </div>
@@ -377,7 +377,7 @@ function ArtifactEditBar({
         </button>
       </div>
       {status === "error" && error && (
-        <div className="mt-1 px-1 text-[11px] text-red-500">{error}</div>
+        <div className="mt-1 px-1 text-xs text-red-500">{error}</div>
       )}
     </div>
   );

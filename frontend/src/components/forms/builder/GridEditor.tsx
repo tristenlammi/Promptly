@@ -139,7 +139,7 @@ function Lines({
   };
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]" id={`${itemId}-${kind}-title`}>
+      <h3 className="text-xs font-semibold text-[var(--text-muted)]" id={`${itemId}-${kind}-title`}>
         {title}
       </h3>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>

@@ -76,7 +76,7 @@ export function GroupTile({
   return (
     <span
       aria-hidden
-      className={cn("inline-flex shrink-0 items-center justify-center bg-[color-mix(in_srgb,var(--item-accent)_16%,var(--surface))] font-semibold text-[var(--text)]", className)}
+      className={cn("inline-flex shrink-0 items-center justify-center bg-[var(--well)] font-semibold text-[var(--text)]", className)}
       style={{ width: size, height: size, borderRadius: radius, fontSize: size * (group.emoji ? 0.5 : 0.4) }}
     >
       {group.emoji || group.name.slice(0, 1).toUpperCase()}
@@ -101,7 +101,7 @@ export function peopleCount(n: number): string {
 
 /** "in Family · The Lads" — only ever your own groups. */
 export function groupsLine(groups: GroupLabel[]): string {
-  return groups.map((g) => `${g.emoji ? `${g.emoji} ` : ""}${g.name}`).join(" · ");
+  return groups.map((g) => `${g.emoji ? `${g.emoji} ` : ""}${g.name}`).join(", ");
 }
 
 const SHORT = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
@@ -323,7 +323,7 @@ export function ActionSheet({
         {parts.map((p, i) => (
           <div key={p.id} role={p.title ? "group" : undefined} aria-label={p.title || undefined} className={cn(i > 0 && "mt-1.5 border-t border-[var(--border)] pt-1.5")}>
             {p.title && parts.length > 1 && (
-              <p aria-hidden className="px-3 pb-0.5 pt-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              <p aria-hidden className="px-3 pb-0.5 pt-1.5 text-xs font-semibold text-[var(--text-muted)]">
                 {p.title}
               </p>
             )}

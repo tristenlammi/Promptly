@@ -73,7 +73,7 @@ function Members({ family, run }: { family: Family; run: (what: () => Promise<Fa
   const shares: Record<FamilyShareMode, string> = { none: "not sharing yet", all: "sharing everything", since: "sharing from a date", people: "sharing photos of some people" };
   return (
     <section aria-label="People in the family">
-      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">People</h3>
+      <h3 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">People</h3>
       <ul className="space-y-1">
         {family.members.map((m) => (
           <li key={m.user_id} className="flex items-center gap-2 rounded px-2 py-1 hover:bg-[var(--hover)]">
@@ -82,7 +82,7 @@ function Members({ family, run }: { family: Family; run: (what: () => Promise<Fa
               {m.you && <span className="text-[var(--text-muted)]"> (you)</span>}
               {m.owner && <Crown className="ml-1 inline h-3 w-3 text-amber-500" aria-label="Owner" />}
               <span className="block text-xs text-[var(--text-muted)]">
-                {shares[m.sharing]}{m.photos ? ` · ${m.photos.toLocaleString()} ${m.photos === 1 ? "photo" : "photos"}` : ""}
+                {shares[m.sharing]}{m.photos ? `, ${m.photos.toLocaleString()} ${m.photos === 1 ? "photo" : "photos"}` : ""}
               </span>
             </span>
             {family.owner && !m.you && (
@@ -148,7 +148,7 @@ function Share({ family, run }: { family: Family; run: (what: () => Promise<Fami
     || (mode === "people" && people.join() !== family.share.people.map((p) => p.id).join());
   return (
     <section aria-label="What you share">
-      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">What you share</h3>
+      <h3 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">What you share</h3>
       <div role="radiogroup" aria-label="What you share" className="space-y-1">
         {options.map((o) => (
           <label key={o.id} className="flex items-center gap-2">

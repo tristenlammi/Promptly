@@ -49,8 +49,8 @@ export function PhotoSetupPage() {
           <li key={s}>
             <button type="button" aria-current={i === step ? "step" : undefined} onClick={() => setStep(i)}
               className={cn("flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1",
-                i === step ? "bg-[var(--accent-soft)] font-medium text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]")}>
-              <span className={cn("flex h-4 w-4 items-center justify-center rounded-full text-[10px]", i < step ? "bg-[var(--accent-strong)] text-white" : "border border-current")}>
+                i === step ? "bg-[var(--active)] font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]")}>
+              <span className={cn("flex h-4 w-4 items-center justify-center rounded-full text-[11px]", i < step ? "bg-[var(--accent-strong)] text-white" : "border border-current")}>
                 {i < step ? <Check className="h-2.5 w-2.5" /> : i + 1}
               </span>
               {s}

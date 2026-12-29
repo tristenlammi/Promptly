@@ -154,7 +154,7 @@ export function FolderEditModal({
               "focus:border-[var(--highlight)] focus:outline-none"
             )}
           />
-          <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             Editing this updates every chat in the folder on its next message.
             A chat's own instructions still take precedence.
           </p>

@@ -466,7 +466,7 @@ function Card({ q, children }: { q: SummaryQuestion; children: ReactNode }) {
     <section aria-labelledby={`sq-${q.id}`} className="rounded-card border border-[var(--border)] bg-[var(--surface)] p-4">
       <h3 id={`sq-${q.id}`} className="break-words text-sm font-semibold text-[var(--text)]">
         {q.title}
-        {q.deleted && <span className="ml-2 rounded bg-[var(--hover)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">deleted question</span>}
+        {q.deleted && <span className="ml-2 rounded bg-[var(--hover)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-muted)]">deleted question</span>}
       </h3>
       <p className="mb-3 mt-0.5 text-xs text-[var(--text-muted)]">{answeredWords(q.answered)}</p>
       {children}
@@ -528,7 +528,7 @@ function GridSummary({ q, narrow }: { q: SummaryQuestion; narrow: boolean }) {
         {rows.map((r) => (
           <div key={r.id}>
             <p className="mb-0.5 break-words text-xs font-medium text-[var(--text)]">
-              {r.label} <span className="font-normal text-[var(--text-muted)]">· {answeredWords(r.answered)}</span>
+              {r.label} <span className="font-normal text-[var(--text-muted)]">{answeredWords(r.answered)}</span>
             </p>
             <ChoiceBars rows={cols.map((c) => ({ key: c.id, label: c.label, count: r.counts[c.id] ?? 0 }))} of={r.answered} narrow={narrow} />
           </div>
@@ -806,7 +806,7 @@ function QuestionView({
             {summary.questions.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.title}
-                {x.deleted ? " (deleted question)" : ""} · {answeredWords(x.answered)}
+                {x.deleted ? " (deleted question)" : ""}, {answeredWords(x.answered)}
               </option>
             ))}
           </select>
@@ -1016,15 +1016,15 @@ function IndividualView({
               <WhoLine who={r.who} />
             </p>
             <p className="text-xs text-[var(--text-muted)]">
-              #{r.number} · {whenWords(r.submitted_at)}
-              {r.edited_at ? ` · changed ${whenWords(r.edited_at)}` : ""}
+              #{r.number}, {whenWords(r.submitted_at)}
+              {r.edited_at ? `, changed ${whenWords(r.edited_at)}` : ""}
             </p>
           </div>
           {marks && (
             <p className="w-full text-sm font-semibold tabular-nums text-[var(--text)] sm:w-auto" data-testid="answer-score">
               {marks.score} / {marks.max}
               {marks.pending > 0 && <span className="ml-1 font-normal text-amber-700 dark:text-amber-400">({marks.pending} to mark)</span>}
-              {!marks.released && <span className="ml-1 font-normal text-[var(--text-muted)]">· not released</span>}
+              {!marks.released && <span className="ml-1 font-normal text-[var(--text-muted)]">not released</span>}
             </p>
           )}
           {canDelete && (

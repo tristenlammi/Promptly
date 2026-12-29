@@ -165,7 +165,7 @@ export function PeoplePicker({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm text-[var(--text)]">
                     {p.name}
-                    {p.label && <span className="text-[var(--text-muted)]"> · {p.label}</span>}
+                    {p.label && <span className="text-[var(--text-muted)]">, {p.label}</span>}
                   </span>
                   {sub && <span className="block truncate text-xs text-[var(--text-muted)]">{sub}</span>}
                 </span>

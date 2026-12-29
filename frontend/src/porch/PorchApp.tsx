@@ -406,7 +406,7 @@ function SideNav({ b, route }: { b: Bootstrap; route: Route }) {
       </Link>
 
       <div className="mt-4 flex items-center justify-between px-3 pb-1">
-        <h2 id="porch-feed-groups" className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+        <h2 id="porch-feed-groups" className="text-xs font-semibold text-[var(--text-muted)]">
           <span className="hidden lg:inline">In your feed</span>
           <span className="lg:hidden">Your groups</span>
         </h2>

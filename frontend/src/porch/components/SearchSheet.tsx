@@ -88,7 +88,7 @@ function SearchBody({ onClose }: { onClose: () => void }) {
                     {r.thumb ? (
                       <img src={r.thumb} alt="" loading="lazy" className="aspect-square w-full rounded-xl bg-[var(--surface-2)] object-cover transition group-hover:opacity-90" />
                     ) : (
-                      <span className="flex aspect-square w-full items-center rounded-xl bg-[color-mix(in_srgb,var(--item-accent)_10%,var(--surface))] p-3 text-sm font-medium leading-snug text-[var(--text)] transition group-hover:bg-[color-mix(in_srgb,var(--item-accent)_16%,var(--surface))]">
+                      <span className="flex aspect-square w-full items-center rounded-xl bg-[var(--well)] p-3 text-sm font-medium leading-snug text-[var(--text)] transition group-hover:bg-[var(--well)]">
                         <span className="line-clamp-5 break-words">{r.title}</span>
                       </span>
                     )}

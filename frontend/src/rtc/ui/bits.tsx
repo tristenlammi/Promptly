@@ -60,7 +60,7 @@ export function MemberIcons({ m, className, size = 14 }: { m: VoiceMember; class
       )}
       {m.live && (
         <span
-          className="rounded-[4px] bg-[var(--danger-fill)] px-1 text-[9px] font-bold uppercase leading-[14px] tracking-wide text-white"
+          className="rounded-[4px] bg-[var(--danger-fill)] px-1 text-xs font-semibold leading-[14px] text-white"
           title="Live: streaming"
           aria-label="Live"
           role="img"
@@ -124,7 +124,7 @@ export function AvatarStack({ users, max = 5, size = 20 }: { users: (RoomUser | 
           <UserAvatar user={u} size={size} />
         </span>
       ))}
-      {more > 0 && <span className="ml-1 text-[11px] font-medium text-[var(--text-muted)]">+{more}</span>}
+      {more > 0 && <span className="ml-1 text-xs font-medium text-[var(--text-muted)]">+{more}</span>}
     </span>
   );
 }

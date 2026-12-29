@@ -27,7 +27,7 @@ import { cn } from "@/utils/cn";
  * go back to, a 15–16px semibold title, and a 40px "More" on the right. */
 const HEAD_BTN = "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]";
 const PILL = "inline-flex h-10 items-center gap-1 rounded-full px-3 text-xs transition md:h-8";
-const PILL_ON = "bg-[var(--accent-soft)] font-medium text-[var(--accent-text)]";
+const PILL_ON = "bg-[var(--active)] font-medium text-[var(--text)]";
 const PILL_OFF = "text-[var(--text-muted)] hover:bg-[var(--hover)]";
 
 /** Faces (PH-3): who's in your photos — name them once, and
@@ -152,7 +152,7 @@ export function PeoplePage() {
                   {p.relationship && <span className="text-xs text-[var(--accent-text)]">{p.relationship}</span>}
                   <span className="text-xs text-[var(--text-muted)]">
                     {p.photos.toLocaleString()} {p.photos === 1 ? "photo" : "photos"}
-                    {p.hidden && " · hidden"}
+                    {p.hidden && ", hidden"}
                   </span>
                 </Link>
               </li>
@@ -635,9 +635,9 @@ export function PersonPage() {
           )}
           <p className="text-xs text-[var(--text-muted)]">
             {person.photos.toLocaleString()} {person.photos === 1 ? "photo" : "photos"}
-            {person.species ? ` · ${person.species}` : ""}
-            {person.hidden ? " · hidden from Faces" : ""}
-            {bday ? ` · ${bday.short}` : ""}
+            {person.species ? `, ${person.species}` : ""}
+            {person.hidden ? ", hidden from Faces" : ""}
+            {bday ? `, ${bday.short}` : ""}
           </p>
           {kind === "person" && !person.me && <Relationship id={personId} value={person.relationship ?? null} onSaved={refresh} />}
           {kind === "person" && (
@@ -661,7 +661,7 @@ export function PersonPage() {
                   {person.me ? "This isn't me" : "This is me"}
                 </button>
               )}
-              <button type="button" role="menuitem" className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-[var(--hover)]"
+              <button type="button" role="menuitem" className="ui-menu-row"
                 onClick={() => { setMenu(false); void update({ hidden: !person.hidden }, person.hidden ? "Shown in Faces again." : "Hidden from Faces."); }}>
                 <EyeOff className="h-3.5 w-3.5" /> {person.hidden ? "Show in Faces" : "Hide from Faces"}
               </button>

@@ -162,7 +162,7 @@ export function PhotosAppTabs({ onSettings }: { onSettings: () => void }) {
                 </button>
               </li>
             </ul>
-            <p className="px-3 pb-1 pt-3 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">Open</p>
+            <p className="px-3 pb-1 pt-3 text-xs font-medium text-[var(--text-muted)]">Open</p>
             <ul className="flex flex-col">
               {elsewhere.map((m) => {
                 const Icon = m.icon;

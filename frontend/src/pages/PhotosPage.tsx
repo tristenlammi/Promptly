@@ -586,7 +586,7 @@ function SetupBanner() {
   const { data } = useQuery({ queryKey: ["photos", "settings"], queryFn: photosApi.settings });
   if (!data || data.setup_done) return null;
   return (
-    <div role="region" aria-label="Set up Photos" className="mx-4 mt-3 flex flex-wrap items-center gap-3 rounded-card border border-[var(--border)] bg-[var(--accent-soft)] px-4 py-3">
+    <div role="region" aria-label="Set up Photos" className="mx-4 mt-3 flex flex-wrap items-center gap-3 rounded-card border border-[var(--border)] bg-[var(--active)] px-4 py-3">
       <Sparkles className="h-5 w-5 text-[var(--accent-text)]" />
       <p className="min-w-0 flex-1 text-sm text-[var(--text)]">
         <b>Set up Photos</b> — bring your photos in, name the people and pets, then ask for anything in them.

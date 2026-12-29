@@ -80,7 +80,7 @@ export function FilesDevicesPage() {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium text-[var(--text)]">{d.name}</div>
                 <div className="truncate text-xs text-[var(--text-muted)]">
-                  Added {formatRelativeTime(d.created_at)} ·{" "}
+                  Added {formatRelativeTime(d.created_at)},{" "}
                   {d.last_used_at ? `last synced ${formatRelativeTime(d.last_used_at)}` : "not synced yet"}
                 </div>
               </div>

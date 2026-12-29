@@ -204,7 +204,7 @@ class WikiLinkPopup {
     const footer = document.createElement("div");
     footer.style.cssText =
       "padding:0.25rem 0.5rem;font-size:10px;color:var(--text-muted);border-top:1px solid var(--border);margin-top:0.25rem";
-    footer.textContent = "↑↓ navigate · click or Enter to insert · Esc to close";
+    footer.textContent = "↑↓ navigate, click or Enter to insert, Esc to close";
     el.appendChild(footer);
   }
 

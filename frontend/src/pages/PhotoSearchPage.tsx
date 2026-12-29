@@ -179,12 +179,12 @@ function Understood({ data }: { data?: PhotoSearchResult }) {
       {chips.length > 0 && (
         <p className="flex flex-wrap items-center gap-1.5" aria-label="Understood as">
           {chips.map((c) => (
-            <span key={c} className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[var(--accent-text)]">{c}</span>
+            <span key={c} className="rounded-full bg-[var(--active)] px-2 py-0.5 text-[var(--text)]">{c}</span>
           ))}
         </p>
       )}
       {data.relaxed.length > 0 && (
-        <p role="status" className="text-[var(--text)]">Nothing matched exactly, so the search was widened: {data.relaxed.join(" · ")}.</p>
+        <p role="status" className="text-[var(--text)]">Nothing matched exactly, so the search was widened: {data.relaxed.join(", ")}.</p>
       )}
       {data.unresolved.map((u) => (
         <p key={u} className="text-amber-600 dark:text-amber-400">Couldn't find {u}.</p>

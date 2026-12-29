@@ -350,7 +350,7 @@ export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home
                 {adding && (
                   <>
                     <div className="fixed inset-0 z-10" onClick={() => setAdding(false)} aria-hidden />
-                    <ul role="menu" aria-label="Kinds of step" className="hm-menu absolute left-0 top-12 z-20 w-80">
+                    <ul role="menu" aria-label="Kinds of step" className="ui-pop ui-menu motion-pop-in absolute left-0 top-12 z-20 w-80">
                       {STEP_KINDS.map((k) => {
                         const Icon = ICONS[k.kind];
                         return (

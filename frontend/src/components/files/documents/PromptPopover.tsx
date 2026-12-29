@@ -100,7 +100,7 @@ export function PromptPopover({
             <Check className="h-4 w-4" />
           </button>
         </div>
-        {hint && <p className="mt-1 px-1 text-[11px] text-[var(--text-muted)]">{hint}</p>}
+        {hint && <p className="mt-1 px-1 text-xs text-[var(--text-muted)]">{hint}</p>}
       </div>
     </>,
     document.body

@@ -271,7 +271,7 @@ export function DriveFolderTree({
           <button
             type="button"
             onClick={() => setSystemOpen((o) => !o)}
-            className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)] transition hover:text-[var(--text)]"
+            className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-[var(--text-muted)] transition hover:text-[var(--text)]"
             aria-expanded={systemOpen}
           >
             {systemOpen ? (

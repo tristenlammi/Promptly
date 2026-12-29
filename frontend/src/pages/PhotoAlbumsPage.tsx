@@ -89,7 +89,7 @@ export function PhotoAlbumsPage() {
                   <p className="truncate text-xs text-[var(--text-muted)]">
                     {a.smart && <Sparkles className="mr-1 inline h-3 w-3" aria-label="Smart album" />}
                     {a.count} {a.count === 1 ? "item" : "items"}
-                    {a.role !== "owner" ? ` · from ${a.owner.username}` : a.shared ? " · shared" : ""}
+                    {a.role !== "owner" ? `, from ${a.owner.username}` : a.shared ? ", shared" : ""}
                   </p>
                 </Link>
               </li>
@@ -290,11 +290,11 @@ export function PhotoAlbumPage() {
               )}
               <p className="px-1 text-xs text-[var(--text-muted)]">
                 {album.count} {album.count === 1 ? "item" : "items"}
-                {!owner && ` · ${album.owner.username}'s album`}
-                {album.members?.length ? ` · ${album.members.length + 1} people` : ""}
+                {!owner && `, ${album.owner.username}'s album`}
+                {album.members?.length ? `, ${album.members.length + 1} people` : ""}
                 {album.smart && (
                   <span title="New photos that match join it by themselves">
-                    {" · "}<Sparkles className="inline h-3 w-3" aria-hidden /> Smart: {album.smart.summary}
+                    {", "}<Sparkles className="inline h-3 w-3" aria-hidden /> Smart: {album.smart.summary}
                   </span>
                 )}
               </p>

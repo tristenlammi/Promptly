@@ -127,7 +127,7 @@ export function TagOverlay({
                     )}
                   >
                     {t.user.name}
-                    {t.status === "pending" && <span className="font-normal opacity-90">· waiting</span>}
+                    {t.status === "pending" && <span className="font-normal opacity-90">waiting</span>}
                     <button
                       type="button"
                       aria-label={`Untag ${t.user.name}`}

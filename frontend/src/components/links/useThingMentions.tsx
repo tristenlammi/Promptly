@@ -129,7 +129,7 @@ export function useThingMentions({
         }}
         className="z-[70] max-h-72 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 text-xs shadow-lg"
       >
-        <div className="px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+        <div className="px-2 pb-1 pt-1.5 text-xs font-semibold text-[var(--text-muted)]">
           Mention anything
         </div>
         {!q ? (
@@ -157,7 +157,7 @@ export function useThingMentions({
               >
                 <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                 <span className="min-w-0 flex-1 truncate font-medium">{t.title || "Untitled"}</span>
-                <span className="shrink-0 text-[10px] text-[var(--text-muted)]">{t.label}</span>
+                <span className="shrink-0 text-xs text-[var(--text-muted)]">{t.label}</span>
               </button>
             );
           })

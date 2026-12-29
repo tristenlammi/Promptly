@@ -219,7 +219,7 @@ export function TimelinePanel({ onClose, onShowDay }: { onClose: () => void; onS
                   <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm text-[var(--text)]">{s.type === "stay" ? s.name : `${MODE_LABEL[s.mode ?? "drive"]}, ${formatKm(s.km ?? 0)}`}</p>
-                    <p className="text-xs text-[var(--text-muted)]">{clock(s.start)} – {clock(s.end)} · {lasted(s)}</p>
+                    <p className="text-xs text-[var(--text-muted)]">{clock(s.start)} – {clock(s.end)}, {lasted(s)}</p>
                   </div>
                 </li>
               );

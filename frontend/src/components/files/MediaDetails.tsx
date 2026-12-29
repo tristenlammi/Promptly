@@ -77,7 +77,7 @@ export function MediaDetails({ fileId }: { fileId: string }) {
 
   if (!info) return null;
   if (!info.extracted && !info.taken_at) {
-    return <p className="mt-3 text-[11px] text-[var(--text-muted)]">Reading the photo's details…</p>;
+    return <p className="mt-3 text-xs text-[var(--text-muted)]">Reading the photo's details…</p>;
   }
 
   const row = (label: string, value: React.ReactNode) => (
@@ -150,7 +150,7 @@ export function MediaDetails({ fileId }: { fileId: string }) {
   return (
     <dl aria-label="Photo details" className="mt-3 space-y-2 border-t border-[var(--border)] pt-3 text-xs">
       <div className="flex items-center">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+        <span className="text-xs font-semibold first-letter:uppercase text-[var(--text-muted)]">
           {info.kind === "video" ? "Video" : "Photo"}
         </span>
         {info.can_edit && (
@@ -169,7 +169,7 @@ export function MediaDetails({ fileId }: { fileId: string }) {
           </button>
         )}
       </div>
-      {row("Taken", <>{taken(info)} <span className="text-[var(--text-muted)]">· {SOURCE[info.taken_at_source ?? ""] ?? ""}</span></>)}
+      {row("Taken", <>{taken(info)} <span className="text-[var(--text-muted)]">{SOURCE[info.taken_at_source ?? ""] ?? ""}</span></>)}
       {info.location &&
         row(
           "Place",
@@ -187,7 +187,7 @@ export function MediaDetails({ fileId }: { fileId: string }) {
             >
               {info.location.lat.toFixed(5)}, {info.location.lon.toFixed(5)}
             </a>
-            {info.place && <span className="block text-[10px] text-[var(--text-muted)]">{info.place.attribution}</span>}
+            {info.place && <span className="block text-xs text-[var(--text-muted)]">{info.place.attribution}</span>}
           </>
         )}
       {info.description && row("Description", info.description)}
@@ -203,7 +203,7 @@ export function MediaDetails({ fileId }: { fileId: string }) {
         )}
       {info.width && info.height ? row("Dimensions", `${info.width} × ${info.height}`) : null}
       {info.camera && row("Camera", info.camera)}
-      {info.duration_ms ? row("Length", `${duration(info.duration_ms)}${info.codec ? ` · ${info.codec.toUpperCase()}` : ""}`) : null}
+      {info.duration_ms ? row("Length", `${duration(info.duration_ms)}${info.codec ? `, ${info.codec.toUpperCase()}` : ""}`) : null}
       {info.live_pair_file_id && row("Live Photo", "Paired with its video")}
       {info.motion_embedded && row("Motion", "Has a short video inside")}
     </dl>

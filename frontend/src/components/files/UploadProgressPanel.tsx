@@ -117,7 +117,7 @@ export function UploadProgressPanel() {
           <Upload className="h-3.5 w-3.5 text-[var(--accent-text)]" />
         )}
         {active.length > 0
-          ? `Uploading ${active.length} · ${Math.round(aggregate * 100)}%`
+          ? `Uploading ${active.length}, ${Math.round(aggregate * 100)}%`
           : `${conflicts.length} upload${conflicts.length === 1 ? "" : "s"} need you`}
       </button>
     );
@@ -171,8 +171,8 @@ export function UploadProgressPanel() {
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium">{headerTitle}</div>
           {active.length > 0 && (
-            <div className="truncate text-[11px] text-[var(--text-muted)]">
-              {humanSize(uploadedBytes)} of {humanSize(activeBytes)} ·{" "}
+            <div className="truncate text-xs text-[var(--text-muted)]">
+              {humanSize(uploadedBytes)} of {humanSize(activeBytes)},{" "}
               {Math.round(aggregate * 100)}%
             </div>
           )}
@@ -278,7 +278,7 @@ export function UploadProgressPanel() {
                 <button
                   type="button"
                   onClick={retryAllFailed}
-                  className="text-[11px] font-medium text-[var(--accent-text)] hover:underline"
+                  className="text-xs font-medium text-[var(--accent-text)] hover:underline"
                 >
                   Retry all failed
                 </button>
@@ -286,7 +286,7 @@ export function UploadProgressPanel() {
               <button
                 type="button"
                 onClick={clearCompleted}
-                className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]"
+                className="text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
               >
                 Clear completed
               </button>
@@ -341,12 +341,12 @@ function UploadRow({
               style={{ width: `${pct}%` }}
             />
           </div>
-          <span className={cn("text-[10px] tabular-nums", statusClass.pct)}>
+          <span className={cn("text-xs tabular-nums", statusClass.pct)}>
             {statusLabel(task, pct)}
           </span>
         </div>
         {task.status === "error" && task.error && (
-          <div className="mt-1 truncate text-[10px] text-red-500" title={task.error}>
+          <div className="mt-1 truncate text-xs text-red-500" title={task.error}>
             {task.error}
           </div>
         )}
@@ -377,7 +377,7 @@ function UploadRow({
                 onClick={onRetry}
                 title="Retry"
                 aria-label="Retry upload"
-                className="inline-flex h-6 items-center justify-center rounded px-1.5 text-[11px] font-medium text-[var(--accent-text)] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                className="inline-flex h-6 items-center justify-center rounded px-1.5 text-xs font-medium text-[var(--accent-text)] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
               >
                 Retry
               </button>
@@ -419,7 +419,7 @@ function UnfinishedRow({
       <div className="truncate text-[var(--text)]" title={upload.name}>
         “{upload.name}” didn't finish
       </div>
-      <div className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+      <div className="mt-0.5 text-xs text-[var(--text-muted)]">
         {wrong ? "That's a different file — choose the same one to carry on." : "Choose the same file to carry on from where it stopped."}
       </div>
       <div className="mt-1.5 flex flex-wrap gap-2">

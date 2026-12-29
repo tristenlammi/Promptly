@@ -118,7 +118,7 @@ function PhoneBackup() {
               Open backup settings
             </a>
           </div>
-          <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+          <p className="mt-2 text-xs text-[var(--text-muted)]">
             Needs the Promptly app — <Link to="/apps/install" className="text-[var(--accent-text)] hover:underline">get it from Install apps</Link>.
           </p>
         </>

@@ -571,7 +571,7 @@ export function FormAnswerPage() {
     <div className="flex flex-col gap-1">
       {signedIn && (
         <span>
-          Answering as <strong className="font-semibold" style={{ color: "var(--pf-text)" }}>{page.respondent!.name}</strong> ·{" "}
+          Answering as <strong className="font-semibold" style={{ color: "var(--pf-text)" }}>{page.respondent!.name}</strong>,{" "}
           <button
             type="button"
             className="pf-link underline"
@@ -846,7 +846,7 @@ function FooterLinks({ token, link }: { token: string; link: boolean }) {
         Made with Promptly
         {link && (
           <>
-            {" · "}
+            {", "}
             <button
               type="button"
               className="inline-flex min-h-[44px] items-center gap-1 underline"

@@ -137,7 +137,7 @@ export function PersonContact({ personId, person }: { personId: string; person: 
           <div className="min-w-0 flex-1">
             <p className="flex min-w-0 items-baseline gap-1.5">
               <span className="truncate text-sm font-medium text-[var(--text)]">{name}</span>
-              <span className="flex shrink-0 items-center gap-1 text-[11px] text-[var(--text-muted)]">
+              <span className="flex shrink-0 items-center gap-1 text-xs text-[var(--text-muted)]">
                 <ContactIcon className="h-3 w-3" aria-hidden /> Contact
               </span>
             </p>
@@ -292,7 +292,7 @@ function LinkContactSheet({ personId, person, onClose }: { personId: string; per
         <p className="py-8 text-center text-sm text-[var(--text-muted)]">Couldn't reach your apps. Try again in a moment.</p>
       ) : !app.data?.installed ? (
         <div className="flex flex-col items-center gap-3 py-6 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent-text)]">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--well)] text-[var(--text-muted)]">
             <ContactIcon className="h-6 w-6" />
           </span>
           <div className="flex flex-col gap-1">
@@ -382,7 +382,7 @@ function LinkContactSheet({ personId, person, onClose }: { personId: string; per
                       const other = links.data?.[c.id];
                       const line = [workLine(c) || c.emails?.[0]?.value || c.phones?.[0]?.value, other && other.person_id !== personId ? `in Photos as ${other.name ?? "someone else"}` : ""]
                         .filter(Boolean)
-                        .join(" · ");
+                        .join(", ");
                       return (
                         <li key={c.id}>
                           <button

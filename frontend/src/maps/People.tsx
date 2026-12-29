@@ -144,8 +144,8 @@ export function PeoplePanel({ onClose, onShow, show }: { onClose: () => void; on
             <span className="min-w-0">
               <span className={`block truncate text-sm ${old ? "text-[var(--text-muted)]" : "text-[var(--text)]"}`}>{p.name}</span>
               <span className={`block text-xs ${state === "late" || old ? "font-medium text-[var(--text)]" : "truncate text-[var(--text-muted)]"}`} data-live-state={state}>
-                {p.trip ? "Sharing this trip · " : ""}
-                {p.live ? `${seenWords(age, p.live.at)}${!old && p.live.destination ? ` · going to ${p.live.destination}` : ""}${!old && p.live.eta ? `, arriving ${new Date(p.live.eta).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}` : "No location yet: their phone hasn't sent one"}
+                {p.trip ? "Sharing this trip, " : ""}
+                {p.live ? `${seenWords(age, p.live.at)}${!old && p.live.destination ? `, going to ${p.live.destination}` : ""}${!old && p.live.eta ? `, arriving ${new Date(p.live.eta).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}` : "No location yet: their phone hasn't sent one"}
               </span>
             </span>
           </button>

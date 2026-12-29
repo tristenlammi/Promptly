@@ -183,9 +183,9 @@ function closesLabel(iso: string | null): string | null {
 function answersLabel(f: FormCard): string {
   const n = f.response_count;
   const base = n === 0 ? "No answers yet" : `${n} answer${n === 1 ? "" : "s"}`;
-  const withNew = f.new_count > 0 && n > 0 ? `${base} · ${f.new_count} new` : base;
+  const withNew = f.new_count > 0 && n > 0 ? `${base}, ${f.new_count} new` : base;
   // A quiz: "Quiz · 4 to mark · 12 answers".
-  if (f.quiz) return `Quiz · ${f.to_mark ? `${f.to_mark} to mark · ` : ""}${withNew}`;
+  if (f.quiz) return `Quiz, ${f.to_mark ? `${f.to_mark} to mark, ` : ""}${withNew}`;
   return withNew;
 }
 
@@ -271,7 +271,7 @@ function FormTile({ form, scope }: { form: FormCard; scope: "mine" | "shared" })
           <StateChip form={form} />
           {closes && <span>{closes}</span>}
           {!closes && form.modified_at && <span>Edited {formatRelativeTime(form.modified_at)}</span>}
-          {scope === "shared" && form.owner && <span>· {form.owner}</span>}
+          {scope === "shared" && form.owner && <span>{form.owner}</span>}
         </div>
       </div>
       <div className="absolute right-1.5 top-1.5 z-10 rounded-md bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] opacity-100 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
@@ -307,7 +307,7 @@ function FormRow({ form }: { form: FormCard }) {
           <span className="truncate font-medium text-[var(--text)]">{form.title}</span>
           <span className={cn("truncate text-xs", form.new_count > 0 && form.response_count > 0 ? "font-medium text-[var(--text)]" : "text-[var(--text-muted)]")}>
             {answersLabel(form)}
-            {closes ? ` · ${closes}` : ""}
+            {closes ? `, ${closes}` : ""}
           </span>
         </span>
         <StateChip form={form} />

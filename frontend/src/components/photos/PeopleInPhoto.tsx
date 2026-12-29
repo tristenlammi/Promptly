@@ -98,7 +98,7 @@ function Who({ obs, onChange }: { obs: Observation; onChange: () => void }) {
           {!obs.confirmed && (
             <span
               title="Tagged automatically — it's already on their page"
-              className="rounded bg-[var(--hover)] px-1 py-px text-[10px] text-[var(--text-muted)]"
+              className="rounded bg-[var(--hover)] px-1 py-px text-xs text-[var(--text-muted)]"
             >
               Auto
             </span>
