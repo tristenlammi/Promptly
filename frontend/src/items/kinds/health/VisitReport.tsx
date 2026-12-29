@@ -1,24 +1,36 @@
-import { Download, Printer, Sparkles } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import type { ItemHandle } from "@/items/useItem";
-import { Chip, Field, ItemButton, Select, Sheet, TextInput, Toggle, addDays, daysBetween, fmtDay } from "@/items/ui";
+import { Button } from "@/components/shared/Button";
+import { Dialog } from "@/components/shared/Dialog";
+import { Field, Select, TextInput } from "@/components/shared/Field";
+import { ToggleRow } from "@/components/shared/Toggle";
+import { addDays } from "@/items/ui/format";
+import { useAuthStore } from "@/store/authStore";
 
+import type { Item } from "./edit";
+import { rangeWords, outside, shown } from "./labs";
+import { useFresh } from "./forms";
+import { countryFor, lineFor } from "./lines";
 import { adherenceBetween, doseRowsBetween } from "./reportData";
-import { ageYears, allMetrics, bpCategory, dailySeries, fmtMetric, indexReadings, metricDef, unitLabel, toDisplay, glucoseShown, type MetricDef } from "./metrics";
-import { isActiveOn, scheduleText, slotDose } from "./meds";
-import type { Appointment, HealthData, Reading } from "./types";
-import { todayISO } from "./zone";
+import { ageYears, allMetrics, bpCategory, dailySeries, fmtMetric, glucoseShown, MEASURED, metricDef, toDisplay, unitLabel, type MetricDef } from "./metrics";
+import { isActiveOn, isAsNeededOn, scheduleText, slotDose } from "./meds";
+import { Grow } from "./Now";
+import { howBad } from "./parse";
+import { dayWords } from "./say";
+import type { HealthData, Reading } from "./types";
+import { allRows, fromWhere } from "./watch";
+import { nowISO, todayISO } from "./zone";
 
 /*
- * "Prepare for my next visit": a clean, printable one-page report of a date
- * range (window.print with print CSS scoped to this view — only the report
- * prints) and a CSV of the raw readings, doses, symptoms and labs for the
- * same range. Everything is computed on the device, so it works offline.
+ * One page for the doctor: who they are, their questions, what they take, how
+ * the numbers went, what a lab found outside its own range, and how they felt.
+ * Made on this device from what's written down, so it works offline; printing
+ * shows only the page. The CSV has every single entry.
  */
 
-type Section = "all" | "readings" | "doses" | "symptoms" | "labs";
+type CsvPart = "all" | "readings" | "doses" | "symptoms" | "labs";
 
 const PRINT_CSS = `
 .hp-print-root { display: none; }
@@ -26,14 +38,10 @@ const PRINT_CSS = `
   @page { margin: 14mm; }
   body > *:not(.hp-print-root) { display: none !important; }
   html, body { background: #fff !important; overflow: visible !important; height: auto !important; }
-  .hp-print-root { display: block !important; color: #111; background: #fff; font: 11pt/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .hp-print-root h1 { font-size: 16pt; margin: 0 0 2mm; }
-  .hp-print-root h2 { font-size: 12pt; margin: 5mm 0 1.5mm; border-bottom: 1px solid #999; padding-bottom: 1mm; break-after: avoid; }
-  .hp-print-root table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
-  .hp-print-root th, .hp-print-root td { text-align: left; padding: 1mm 1.5mm; border-bottom: 1px solid #ddd; vertical-align: top; }
-  .hp-print-root tr { break-inside: avoid; }
-  .hp-print-root .hp-muted { color: #555; }
-  .hp-print-root .hp-flag { font-weight: 700; }
+  .hp-print-root { display: block !important; }
+  .hp-print-root .he-paper { padding: 0; box-shadow: none; font-size: 10.5pt; }
+  .hp-print-root .he-paper .r { break-inside: avoid; }
+  .hp-print-root .he-paper h4 { break-after: avoid; }
 }
 `;
 
@@ -59,8 +67,7 @@ function download(name: string, text: string) {
 function readingValue(r: Reading, def: MetricDef | null, data: HealthData): { value: string; unit: string; detail: string } {
   const s = data.settings;
   if (r.metric === "bp") {
-    const bits = [r.pulse ? `pulse ${r.pulse}` : "", r.arm ? `${r.arm} arm` : "", r.position ?? ""].filter(Boolean);
-    return { value: `${r.sys}/${r.dia}`, unit: "mmHg", detail: [bpCategory(r.sys, r.dia)?.label ?? "", ...bits].filter(Boolean).join("; ") };
+    return { value: `${r.sys}/${r.dia}`, unit: "mmHg", detail: [r.pulse ? `pulse ${r.pulse}` : "", r.arm ? `${r.arm} arm` : "", r.position ?? ""].filter(Boolean).join("; ") };
   }
   if (!def || r.value === null) return { value: r.quality ? `quality ${r.quality}/5` : "", unit: "", detail: "" };
   if (r.metric === "sleep") return { value: String(Math.round(r.value * 100) / 100), unit: "h", detail: [r.bed ? `bed ${r.bed.slice(11, 16)}` : "", r.quality ? `quality ${r.quality}/5` : ""].filter(Boolean).join("; ") };
@@ -69,15 +76,16 @@ function readingValue(r: Reading, def: MetricDef | null, data: HealthData): { va
   return { value: String(v), unit: unit === "/5" ? "/5" : unit, detail: r.context ? r.context.replace("_", " ") : "" };
 }
 
-export function buildCsv(data: HealthData, from: string, to: string, section: Section, notes: boolean): string {
+/** Every entry of these days, for a spreadsheet. */
+export function buildCsv(data: HealthData, from: string, to: string, section: CsvPart, notes: boolean): string {
   const rows: unknown[][] = [["section", "date", "time", "item", "value", "unit", "details", ...(notes ? ["note"] : [])]];
   const inRange = (day: string) => day >= from && day <= to;
   if (section === "all" || section === "readings")
-    for (const r of data.readings) {
+    for (const r of Object.values(allRows(data)).flat()) {
       if (!inRange(r.at.slice(0, 10))) continue;
       const def = metricDef(data, r.metric);
       const v = readingValue(r, def, data);
-      rows.push(["reading", r.at.slice(0, 10), r.at.slice(11, 16), def?.label ?? r.metric, v.value, v.unit, v.detail, ...(notes ? [r.note] : [])]);
+      rows.push(["reading", r.at.slice(0, 10), r.at.slice(11, 16), def?.label ?? r.metric, v.value, v.unit, [v.detail, r.src ? fromWhere(data, r) : ""].filter(Boolean).join("; "), ...(notes ? [r.note] : [])]);
     }
   if (section === "all" || section === "doses")
     for (const d of doseRowsBetween(data, from, to))
@@ -98,325 +106,218 @@ export function buildCsv(data: HealthData, from: string, to: string, section: Se
   return [head, ...body].map((r) => r.map(csvCell).join(",")).join("\r\n");
 }
 
-interface ReportModel {
-  from: string;
-  to: string;
-  about: { label: string; value: string }[];
-  meds: { name: string; dose: string; schedule: string; since: string; adherence: string; purpose: string; active: boolean }[];
-  metrics: { label: string; n: number; avg: string; range: string; latest: string; note: string }[];
-  symptoms: { name: string; times: number; avg: string; worst: number; last: string; tags: string }[];
-  labs: { day: string; test: string; value: string; ref: string; flag: string }[];
+interface Paper {
+  about: string;
   questions: string[];
-  appt: Appointment | null;
+  meds: [string, string][];
+  readings: [string, string][];
+  labs: [string, string][];
+  felt: [string, string][];
 }
 
-function buildReport(data: HealthData, from: string, to: string): ReportModel {
+const average = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+
+export function paperOf(data: HealthData, from: string, to: string, today = todayISO()): Paper {
   const s = data.settings;
   const p = data.profile;
-  const today = todayISO();
-  const about: ReportModel["about"] = [];
   const age = ageYears(p.birth_date, today);
-  if (age !== null) about.push({ label: "Age", value: String(age) });
-  if (p.sex !== "unspecified") about.push({ label: "Sex", value: p.sex });
-  if (p.height_cm) about.push({ label: "Height", value: s.length_unit === "in" ? `${Math.round(p.height_cm / 2.54)} in` : `${p.height_cm} cm` });
-  if (p.blood_type) about.push({ label: "Blood type", value: p.blood_type });
-  about.push({ label: "Conditions", value: p.conditions.join(", ") || "None recorded" });
-  about.push({ label: "Allergies", value: p.allergies.join(", ") || "None recorded" });
+  const about = [
+    age !== null ? `${age} years` : "",
+    p.sex !== "unspecified" ? p.sex : "",
+    p.height_cm ? (s.length_unit === "in" ? `${Math.round(p.height_cm / 2.54)} in` : `${p.height_cm} cm`) : "",
+  ].filter(Boolean);
+  const more = [`Allergies: ${p.allergies.join(", ") || "none written down"}`, `Conditions: ${p.conditions.join(", ") || "none written down"}`, ...(p.blood_type && p.blood_type !== "unknown" ? [`Blood type: ${p.blood_type}`] : [])];
 
-  const adh = adherenceBetween(data, from, to);
+  const kept = adherenceBetween(data, from, to);
   const meds = data.medications
-    .filter((m) => isActiveOn(m, to) || (m.end !== null && m.end >= from))
-    .map((m) => {
+    .filter((m) => isActiveOn(m, to) || (m.end !== null && m.end >= from && (!m.start || m.start <= to)))
+    .map((m): [string, string] => {
       const day = m.end && m.end < to ? m.end : to;
-      const a = adh.get(m.id);
-      return {
-        name: m.name,
-        dose: slotDose(m, day, null),
-        schedule: scheduleText(m, day),
-        since: m.start ?? "",
-        adherence: a && a.due ? `${Math.round((100 * a.ok) / a.due)}% (${a.ok}/${a.due})` : "—",
-        purpose: m.purpose,
-        active: m.active && (!m.end || m.end >= today),
-      };
+      const a = kept.get(m.id);
+      const taken = isAsNeededOn(m, day) ? data.doses.filter((d) => d.med_id === m.id && d.status !== "skipped" && d.day >= from && d.day <= to).length : null;
+      return [
+        [m.name, slotDose(m, day, null), scheduleText(m, day)].filter(Boolean).join(", "),
+        [m.start ? `since ${dayWords(m.start, today)}` : "", m.end && m.end < today ? `stopped ${dayWords(m.end, today)}` : "", taken !== null ? `taken ${taken} time${taken === 1 ? "" : "s"}` : a?.due ? `${a.ok} of ${a.due} doses ticked` : ""].filter(Boolean).join(", "),
+      ];
     });
 
-  const idx = indexReadings(data.readings);
-  const metrics: ReportModel["metrics"] = [];
-  for (const def of allMetrics(data)) {
-    const rows = idx[def.id];
-    if (!rows?.length) continue;
+  const by = allRows(data);
+  const within = (r: Reading) => r.at.slice(0, 10) >= from && r.at.slice(0, 10) <= to;
+  const line = lineFor(data, countryFor(data), today);
+  const readings: [string, string][] = [];
+  for (const def of [...allMetrics(data), ...MEASURED]) {
+    const rows = (by[def.id] ?? []).filter(within);
+    if (!rows.length) continue;
     if (def.kind === "bp") {
-      const inR = rows.filter((r) => r.at.slice(0, 10) >= from && r.at.slice(0, 10) <= to && r.sys !== null && r.dia !== null);
-      if (!inR.length) continue;
-      const sys = Math.round(inR.reduce((a, r) => a + (r.sys ?? 0), 0) / inR.length);
-      const dia = Math.round(inR.reduce((a, r) => a + (r.dia ?? 0), 0) / inR.length);
-      const last = inR[inR.length - 1];
-      const highs = inR.filter((r) => bpCategory(r.sys, r.dia)?.id === "crisis").length;
-      metrics.push({
-        label: "Blood pressure",
-        n: inR.length,
-        avg: `${sys}/${dia} mmHg`,
-        range: `${Math.min(...inR.map((r) => r.sys ?? 0))}–${Math.max(...inR.map((r) => r.sys ?? 0))} systolic`,
-        latest: `${last.sys}/${last.dia} (${fmtDay(last.at.slice(0, 10))})`,
-        note: [`Average: ${bpCategory(sys, dia)?.label ?? ""} (AHA)`, highs ? `${highs} reading${highs > 1 ? "s" : ""} in the crisis range` : ""].filter(Boolean).join(" · "),
-      });
+      const own = rows.filter((r) => r.sys !== null && r.dia !== null);
+      if (!own.length) continue;
+      const sys = own.map((r) => r.sys as number);
+      const dia = own.map((r) => r.dia as number);
+      const high = own.filter((r) => bpCategory(r.sys, r.dia)?.id === "crisis").length;
+      readings.push([
+        "Blood pressure at home",
+        `${Math.round(average(sys))}/${Math.round(average(dia))} on average, from ${Math.min(...sys)}/${Math.min(...dia)} to ${Math.max(...sys)}/${Math.max(...dia)}, ${own.length} reading${own.length === 1 ? "" : "s"}${high ? `, ${high} over 180/120` : ""}. ${line.own ? `Told to stay under ${line.sys}/${line.dia}` : `${line.words.charAt(0).toUpperCase()}${line.words.slice(1)} at home is ${line.sys}/${line.dia}`}.`,
+      ]);
       continue;
     }
-    const series = dailySeries(rows, def.id, def.agg, from, to);
-    if (!series.length) continue;
-    const vals = series.map((x) => x.v);
-    const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
-    const last = series[series.length - 1];
-    let note = "";
     if (def.id === "glucose") {
-      const byCtx = new Map<string, number[]>();
-      for (const r of rows) {
-        if (r.value === null || r.at.slice(0, 10) < from || r.at.slice(0, 10) > to) continue;
-        const k = r.context ?? "unspecified";
-        const arr = byCtx.get(k) ?? [];
-        arr.push(r.value);
-        byCtx.set(k, arr);
-      }
-      note = [...byCtx.entries()].map(([k, v]) => `${k.replace("_", " ")} avg ${fmtMetric(def, v.reduce((a, b) => a + b, 0) / v.length, s)} (${v.length})`).join(" · ");
+      const at = new Map<string, number[]>();
+      for (const r of rows) if (r.value !== null) at.set(r.context ?? "", [...(at.get(r.context ?? "") ?? []), r.value]);
+      const words: Record<string, string> = { fasting: "fasting", pre_meal: "before meals", post_meal: "after meals", bedtime: "at bedtime", random: "at other times", "": "" };
+      readings.push([def.label, `${[...at].map(([k, v]) => `${fmtMetric(def, average(v), s)} on average${words[k] ? ` ${words[k]}` : ""} (${v.length})`).join(", ")}`]);
+      continue;
     }
-    metrics.push({
-      label: def.label,
-      n: series.length,
-      avg: fmtMetric(def, avg, s),
-      range: `${fmtMetric(def, Math.min(...vals), s)} – ${fmtMetric(def, Math.max(...vals), s)}`,
-      latest: `${fmtMetric(def, last.v, s)} (${fmtDay(last.day)})`,
-      note,
-    });
+    const days = dailySeries(rows, def.id, def.agg);
+    if (!days.length) continue;
+    const v = days.map((d) => d.v);
+    const f = (n: number) => fmtMetric(def, n, s);
+    readings.push([def.label, def.id === "weight" || def.dim === "length" ? (days.length > 1 ? `${f(v[0])} to ${f(v[v.length - 1])}, ${days.length} days written down` : f(v[0])) : `${f(average(v))} on average, from ${f(Math.min(...v))} to ${f(Math.max(...v))}`]);
   }
 
-  type Agg = { name: string; sev: number[]; last: string; tags: Map<string, number> };
-  const agg = new Map<string, Agg>();
+  const labs = data.labs
+    .filter((l) => l.day >= from && l.day <= to && outside(l))
+    .sort((a, b) => (a.day < b.day ? 1 : -1))
+    .map((l): [string, string] => [l.test, `${shown(l)}${l.value !== null && l.unit ? ` ${l.unit}` : ""}, ${[rangeWords(l) ? `the lab's range is ${rangeWords(l)}` : `marked ${l.flag} by the lab`, dayWords(l.day, today)].join(", ")}`]);
+
+  const felt = new Map<string, { name: string; sev: number[]; last: string; tags: Map<string, number> }>();
   for (const x of data.symptoms) {
     const day = x.at.slice(0, 10);
     if (day < from || day > to) continue;
-    const k = x.name.trim().toLowerCase();
-    const row: Agg = agg.get(k) ?? { name: x.name, sev: [], last: day, tags: new Map<string, number>() };
+    const row = felt.get(x.name.toLowerCase()) ?? { name: x.name, sev: [], last: day, tags: new Map<string, number>() };
     row.sev.push(x.severity);
-    if (day > row.last) row.last = day;
+    row.last = day;
     for (const t of x.tags) row.tags.set(t, (row.tags.get(t) ?? 0) + 1);
-    agg.set(k, row);
+    felt.set(x.name.toLowerCase(), row);
   }
-  const symptoms = [...agg.values()]
-    .map((r) => ({
-      name: r.name,
-      times: r.sev.length,
-      avg: (r.sev.reduce((a, b) => a + b, 0) / r.sev.length).toFixed(1),
-      worst: Math.max(...r.sev),
-      last: r.last,
-      tags: [...r.tags.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t]) => t).join(", "),
-    }))
-    .sort((a, b) => b.times - a.times)
-    .slice(0, 20);
-
-  const flagRank = (f: string) => (f === "critical" ? 0 : f && f !== "normal" ? 1 : 2);
-  const labs = data.labs
-    .filter((l) => l.day >= from && l.day <= to)
-    .map((l) => ({
-      day: l.day,
-      test: l.test,
-      value: `${l.value ?? l.value_text} ${l.unit}`.trim(),
-      ref: l.ref_low !== null || l.ref_high !== null ? `${l.ref_low ?? ""}–${l.ref_high ?? ""}` : "",
-      flag: l.flag && l.flag !== "normal" ? l.flag.toUpperCase() : "",
-    }))
-    .sort((a, b) => flagRank(a.flag.toLowerCase()) - flagRank(b.flag.toLowerCase()) || (a.day < b.day ? 1 : -1));
-
-  const appt = data.appointments.find((a) => !a.done && a.at.slice(0, 10) >= today) ?? null;
-  return { from, to, about, meds, metrics, symptoms, labs, questions: appt?.questions ?? [], appt };
+  const feels = [...felt.values()]
+    .sort((a, b) => b.sev.length - a.sev.length)
+    .slice(0, 12)
+    .map((r): [string, string] => {
+      const tag = [...r.tags].sort((a, b) => b[1] - a[1])[0];
+      return [r.name, `${r.sev.length} time${r.sev.length === 1 ? "" : "s"}, mostly ${howBad(Math.round(average(r.sev)))}, the last ${dayWords(r.last, today)}${tag ? `, often with ${tag[0]}` : ""}`];
+    });
+  const appt = data.appointments.find((a) => !a.done && a.at.slice(0, 10) >= today);
+  return { about: [about.join(", "), ...more].filter(Boolean).join(". ") + ".", questions: appt?.questions ?? [], meds, readings, labs, felt: feels };
 }
 
-function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
+function Sheet({ paper, title, sub }: { paper: Paper; title: string; sub: string }) {
+  const part = (name: string, rows: [string, string][]): ReactNode =>
+    rows.length > 0 && (
+      <>
+        <h4>{name}</h4>
+        {rows.map(([a, b], i) => (
+          <div key={i} className="r">
+            <span>{a}</span>
+            <span>{b}</span>
+          </div>
+        ))}
+      </>
+    );
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-left text-sm">
-        <thead>
-          <tr>
-            {head.map((h) => (
-              <th key={h} className="border-b border-[var(--border)] px-2 py-1.5 text-xs font-semibold text-[var(--text-muted)]">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              {r.map((c, j) => (
-                <td key={j} className="border-b border-[var(--border)] px-2 py-1.5 align-top tabular-nums text-[var(--text)]">
-                  {c}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function H2({ children }: { children: ReactNode }) {
-  return <h2 className="mt-5 border-b border-[var(--border)] pb-1 text-base font-semibold text-[var(--text)]">{children}</h2>;
-}
-
-function Report({ model, title }: { model: ReportModel; title: string }) {
-  return (
-    <article aria-label="Visit report" className="flex flex-col">
-      <h1 className="text-xl font-semibold text-[var(--text)]">{title}</h1>
-      <p className="hp-muted text-sm text-[var(--text-muted)]">
-        {fmtDay(model.from, { long: true })} – {fmtDay(model.to, { long: true })} · {daysBetween(model.from, model.to) + 1} days · self-recorded in Promptly, printed {todayISO()}
-      </p>
-      {model.appt && (
-        <p className="mt-1 text-sm text-[var(--text)]">
-          For: {model.appt.title || "Appointment"} on {model.appt.at.slice(0, 10)} {model.appt.at.slice(11, 16)}
-          {model.appt.who ? ` with ${model.appt.who}` : ""}
-        </p>
-      )}
-
-      <H2>About</H2>
-      <Table head={["", ""]} rows={model.about.map((a) => [a.label, a.value])} />
-
-      <H2>Medicines</H2>
-      {model.meds.length ? (
-        <Table
-          head={["Medicine", "Dose", "Schedule", "Since", "Taken as scheduled", "For"]}
-          rows={model.meds.map((m) => [m.active ? m.name : `${m.name} (stopped)`, m.dose, m.schedule, m.since, m.adherence, m.purpose])}
-        />
-      ) : (
-        <p className="text-sm text-[var(--text-muted)]">None recorded.</p>
-      )}
-
-      <H2>Readings</H2>
-      {model.metrics.length ? (
-        <Table head={["Measure", "Days", "Average", "Range", "Latest", "Notes"]} rows={model.metrics.map((m) => [m.label, m.n, m.avg, m.range, m.latest, m.note])} />
-      ) : (
-        <p className="text-sm text-[var(--text-muted)]">Nothing logged in this range.</p>
-      )}
-
-      <H2>Symptoms</H2>
-      {model.symptoms.length ? (
-        <Table head={["Symptom", "Times", "Avg /10", "Worst", "Last", "Often with"]} rows={model.symptoms.map((x) => [x.name, x.times, x.avg, x.worst, x.last, x.tags])} />
-      ) : (
-        <p className="text-sm text-[var(--text-muted)]">None logged.</p>
-      )}
-
-      <H2>Lab results</H2>
-      {model.labs.length ? (
-        <Table head={["Date", "Test", "Result", "Reference", "Flag"]} rows={model.labs.map((l) => [l.day, l.test, l.value, l.ref, <span className="hp-flag font-semibold">{l.flag}</span>])} />
-      ) : (
-        <p className="text-sm text-[var(--text-muted)]">None in this range.</p>
-      )}
-
-      {model.questions.length > 0 && (
+    <article className="he-paper" aria-label="A page for your doctor">
+      <h3>{title}</h3>
+      <p>{sub}</p>
+      <h4>About</h4>
+      <p>{paper.about}</p>
+      {paper.questions.length > 0 && (
         <>
-          <H2>Questions to ask</H2>
-          <ol className="list-decimal pl-5 text-sm text-[var(--text)]">
-            {model.questions.map((q) => (
+          <h4>Questions</h4>
+          <ol>
+            {paper.questions.map((q) => (
               <li key={q}>{q}</li>
             ))}
           </ol>
         </>
       )}
-      <p className="hp-muted mt-5 text-xs text-[var(--text-muted)]">
-        Recorded by the patient at home. Categories use published reference ranges (AHA blood pressure, ADA glucose) for orientation only — not a diagnosis.
-      </p>
+      {part("Medicines", paper.meds)}
+      {part("Readings", paper.readings)}
+      {part("Outside the lab's range", paper.labs)}
+      {part("How it's felt", paper.felt)}
+      {!paper.meds.length && !paper.readings.length && !paper.labs.length && !paper.felt.length && <p className="mt-4">Nothing else is written down for these days.</p>}
+      <p className="he-small">Written down at home and put together by Promptly. No diagnosis.</p>
     </article>
   );
 }
 
-const PRESETS = [30, 90, 180, 365];
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function VisitReport({ item, onClose, ask }: { item: ItemHandle<HealthData>; onClose: () => void; ask?: (prompt: string) => void }) {
-  const data = item.data;
+export function VisitReport({ item, open, onClose }: { item: Item; open: boolean; onClose: () => void }) {
+  const { n } = useFresh(open, null);
+  return n ? <Inside key={n} item={item} open={open} onClose={onClose} /> : null;
+}
+
+function Inside({ item, open, onClose }: { item: Item; open: boolean; onClose: () => void }) {
+  const { data } = item;
   const today = todayISO();
-  const [from, setFrom] = useState(addDays(today, -89));
+  const now = nowISO();
+  const next = data.appointments.find((a) => !a.done && a.at.slice(0, 10) >= today);
+  // Since the last time they saw somebody, when that says something.
+  const last = [...data.appointments].reverse().find((a) => a.at < now && a.at.slice(0, 10) <= addDays(today, -14) && a.at.slice(0, 10) >= addDays(today, -400) && (!next?.who || a.who === next.who));
+  const since = last?.at.slice(0, 10) ?? addDays(today, -89);
+  const [from, setFrom] = useState(since);
   const [to, setTo] = useState(today);
-  const [section, setSection] = useState<Section>("all");
+  const [part, setPart] = useState<CsvPart>("all");
   const [notes, setNotes] = useState(false);
-  const valid = from <= to;
-  const model = useMemo(() => (valid ? buildReport(data, from, to) : null), [data, from, to, valid]);
-  const title = "Health summary";
-
+  const [more, setMore] = useState(false);
+  const user = useAuthStore((s) => s.user);
+  const ok = from <= to;
+  const paper = useMemo(() => (ok ? paperOf(data, from, to) : null), [data, from, to, ok]);
+  const name = user?.username || "";
+  const title = next ? `For ${next.who || next.title}, ${dayWords(next.at.slice(0, 10), today)}` : "My health";
+  const sub = `${name ? `${cap(name)}. ` : ""}From ${dayWords(from, today)} to ${to === today ? "today" : dayWords(to, today)}${last && from === since ? ", since the last visit" : ""}.`;
+  const sheet = paper && <Sheet paper={paper} title={title} sub={sub} />;
   return (
     <>
       <style>{PRINT_CSS}</style>
-      {model && createPortal(<div className="hp-print-root"><Report model={model} title={title} /></div>, document.body)}
-      <Sheet
-        open
-        size="full"
+      {open && sheet && createPortal(<div className="hp-print-root">{sheet}</div>, document.body)}
+      <Dialog
+        open={open}
         onClose={onClose}
-        title="Prepare for my next visit"
+        title={next ? "Get ready for this visit" : "A page for your doctor"}
+        description="Show it, or take it with you on paper."
+        size="lg"
         footer={
           <>
-            <ItemButton
-              icon={<Download className="h-4 w-4" />}
-              disabled={!valid}
-              onClick={() => download(`health-${section}-${from}-to-${to}.csv`, buildCsv(data, from, to, section, notes))}
-            >
-              CSV
-            </ItemButton>
-            <ItemButton variant="primary" block icon={<Printer className="h-4 w-4" />} disabled={!valid} onClick={() => window.print()}>
+            <Button className="mr-auto" variant="ghost" aria-expanded={more} onClick={() => setMore(!more)}>
+              {more ? "Less" : "Other days, or a table"}
+            </Button>
+            <Button variant="primary" leftIcon={<Printer className="h-4 w-4" />} disabled={!ok} onClick={() => window.print()}>
               Print or save as PDF
-            </ItemButton>
+            </Button>
           </>
         }
       >
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap gap-2">
-            {PRESETS.map((n) => (
-              <Chip
-                key={n}
-                active={to === today && from === addDays(today, -(n - 1))}
-                onClick={() => {
-                  setTo(today);
-                  setFrom(addDays(today, -(n - 1)));
-                }}
-              >
-                {n === 365 ? "1 year" : `${n} days`}
-              </Chip>
-            ))}
-          </div>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Field label="From">
-              <TextInput type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} />
-            </Field>
-            <Field label="To" hint={!valid ? "Ends before it starts" : undefined}>
-              <TextInput type="date" value={to} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} />
-            </Field>
-            <Field label="CSV contents">
-              <Select value={section} onChange={(e) => setSection(e.target.value as Section)}>
-                <option value="all">Everything</option>
-                <option value="readings">Readings</option>
-                <option value="doses">Doses</option>
-                <option value="symptoms">Symptoms</option>
-                <option value="labs">Labs</option>
-              </Select>
-            </Field>
-            <div className="flex items-end">
-              <div className="flex h-11 w-full items-center justify-between rounded-xl border border-[var(--border)] px-3 md:h-10">
-                <span className="text-sm text-[var(--text)]">Include my notes</span>
-                <Toggle checked={notes} onChange={setNotes} label="Include my notes in the CSV" />
-              </div>
+        <Grow open={more}>
+          <div className="flex flex-col gap-3 pb-5">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="From">
+                <TextInput type="date" value={from} max={to} onChange={(e) => e.target.value.length === 10 && setFrom(e.target.value)} />
+              </Field>
+              <Field label="To" error={ok ? undefined : "It ends before it begins."}>
+                <TextInput type="date" value={to} max={today} onChange={(e) => e.target.value.length === 10 && setTo(e.target.value)} />
+              </Field>
+            </div>
+            <div className="flex flex-wrap items-end gap-3">
+              <Field label="Every entry, for a spreadsheet" className="min-w-40 flex-1">
+                <Select value={part} onChange={(e) => setPart(e.target.value as CsvPart)}>
+                  <option value="all">All of it</option>
+                  <option value="readings">Readings</option>
+                  <option value="doses">Medicines taken</option>
+                  <option value="symptoms">How you've felt</option>
+                  <option value="labs">Test results</option>
+                </Select>
+              </Field>
+              <Button leftIcon={<Download className="h-4 w-4" />} disabled={!ok} onClick={() => download(`health-${part}-${from}-to-${to}.csv`, buildCsv(data, from, to, part, notes))}>
+                Save the table
+              </Button>
+            </div>
+            <div className="ui-list">
+              <ToggleRow title="With my notes in the table" checked={notes} onChange={setNotes} />
             </div>
           </div>
-          {ask && (
-            <ItemButton
-              className="self-start"
-              icon={<Sparkles className="h-4 w-4" />}
-              onClick={() => {
-                onClose();
-                ask(`Prepare a one-page summary of ${from} to ${to} for my next visit (doctor_visit_summary), and suggest questions to add to it.`);
-              }}
-            >
-              Ask for questions to bring
-            </ItemButton>
-          )}
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 md:p-6">{model ? <Report model={model} title={title} /> : null}</div>
-        </div>
-      </Sheet>
+        </Grow>
+        {sheet}
+      </Dialog>
     </>
   );
 }

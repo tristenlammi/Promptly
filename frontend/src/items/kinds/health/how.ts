@@ -41,7 +41,7 @@ export function urgent(data: HealthData, now: string): string[] {
   const out: string[] = [];
   const today = now.slice(0, 10);
   // Not from a watch's days: only readings, the newest of its kind.
-  const last = (metric: string) => data.readings.reduce<HealthData["readings"][number] | null>((a, r) => (r.metric === metric && (!a || r.at > a.at) ? r : a), null);
+  const last = (metric: string) => data.readings.reduce<HealthData["readings"][number] | null>((a, r) => (r.metric === metric && (!a || r.at >= a.at) ? r : a), null);
   const bp = last("bp");
   if (bp && new Date(now).getTime() - new Date(bp.at).getTime() <= 86_400_000 && bpCategory(bp.sys, bp.dia)?.id === "crisis") out.push("bp");
   const g = last("glucose");
@@ -84,7 +84,8 @@ const middle = (v: number[]) => {
 const shown = (v: number) => Math.trunc(v + 0.5);
 
 /** What the numbers of one thing did. */
-export function look(data: HealthData, mid: string, today: string, line: OwnLine): Look {
+export function look(data: HealthData, mid: string, day: string, line: OwnLine): Look {
+  const today = mid === "steps" ? addDays(day, -1) : day; // today isn't over: only whole days are compared
   const def = metricDef(data, mid);
   const all = rowsOf(data, mid);
   const whole = dailySeries(all, mid === "bp" ? "bp_sys" : mid, def?.agg ?? "avg");

@@ -60,7 +60,8 @@ def urgent(data: dict, now: datetime) -> list[str]:
     today = now.date().isoformat()
 
     def last(mid: str) -> dict | None:
-        rows = [r for r in data.get("readings") or [] if r["metric"] == mid]
+        # Two at the same minute: the one written down last.
+        rows = [r for r in reversed(data.get("readings") or []) if r["metric"] == mid]
         return max(rows, key=lambda r: r["at"]) if rows else None
 
     bp = last("bp")
@@ -109,6 +110,8 @@ def look(data: dict, mid: str, today: date, line: dict) -> dict[str, Any]:
     (``more`` days to go), or ``ok`` with ``say`` (the rest of the sentence after
     its name) and ``level``: 0 steady, 1 changed, 2 worth knowing.
     """
+    if mid == "steps":
+        today -= timedelta(days=1)  # today isn't over: only whole days are compared
     whole = S.daily(data, "bp_sys" if mid == "bp" else mid)
     if not whole:
         return {"state": "none"}

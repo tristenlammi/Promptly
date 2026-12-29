@@ -1,0 +1,198 @@
+import { Eye, FileText, Settings2, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+
+import { useAskPage } from "@/components/ask/context";
+import { IconButton } from "@/components/shared/IconButton";
+import type { MenuItem } from "@/components/shared/Menu";
+import { PageHeader } from "@/components/shared/PageHeader";
+import type { ItemViewProps } from "@/items/types";
+import { useWidth } from "@/items/ui";
+
+import { useAround } from "./api";
+import { askHealth } from "./ask";
+import { putRow, tell, useNow } from "./edit";
+import { EditEntry, EntriesSheet } from "./Entries";
+import { FollowSheet, Welcome } from "./Follow";
+import { SymptomForm, VisitForm } from "./forms";
+import { LogSheet } from "./LogSheet";
+import { Now, type Tools } from "./Now";
+import "./page.css";
+import { Records } from "./Records";
+import { paneOf, type Pane } from "./panes";
+import type { HealthData, Reading } from "./types";
+import { VisitReport } from "./VisitReport";
+import { urgent } from "./how";
+
+type Part = "now" | "records";
+
+/**
+ * Health: how am I, in one sentence, with what to take and what's coming up;
+ * and everything that's kept, in Records. What is open is in the address, also
+ * for the older addresses in reminders and on the board (``?tab=meds``).
+ */
+export function HealthPage({ item, isPhone, ask, doc, shell }: ItemViewProps<HealthData>) {
+  const { data } = item;
+  const now = useNow();
+  const [params, setParams] = useSearchParams();
+  const [measure, width] = useWidth();
+  const wide = !isPhone && width >= 760;
+  const own = !!doc.is_owner;
+  const around = useAround(own);
+  const scroll = useRef<HTMLDivElement>(null);
+
+  // ``?tab=medicines``, ``visits``, ``records`` … and ``&id=`` for one thing in it.
+  const asked = params.get("tab");
+  const pane = paneOf(asked, data);
+  const part: Part = pane !== null || asked === "records" ? "records" : "now";
+  // On a phone a part of Records lies over the list, so going back closes it.
+  const nav = useNavigate();
+  const over = useRef(false);
+  const go = (tab: string | null, id?: string) => {
+    if (over.current && tab === "records") {
+      over.current = false;
+      return nav(-1);
+    }
+    const deeper = isPhone && pane === null && tab !== null && tab !== "records";
+    if (deeper) over.current = true;
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        if (tab) next.set("tab", tab);
+        else next.delete("tab");
+        if (id) next.set("id", id);
+        else next.delete("id");
+        return next;
+      },
+      { replace: !deeper },
+    );
+  };
+  useEffect(() => {
+    if (pane === null) over.current = false;
+  }, [pane]);
+  useEffect(() => {
+    scroll.current?.scrollTo({ top: 0 });
+  }, [part]);
+
+  const [log, setLog] = useState<{ open: boolean; at: string | null; n: number }>({ open: false, at: null, n: 0 });
+  const [entries, setEntries] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Reading | null>(null);
+  const [symptom, setSymptom] = useState<string | null>(null);
+  const [newVisit, setNewVisit] = useState<string | null>(null);
+  const [following, setFollowing] = useState(false);
+  const [report, setReport] = useState(false);
+
+  const page = useMemo(() => askHealth(item.fileId, data), [item.fileId, data]);
+  useAskPage(page);
+
+  // A real warning after something was written down: they have to see it.
+  const warned = useMemo(() => urgent(data, now).join(), [data, now]);
+  const before = useRef(warned);
+  useEffect(() => {
+    if (warned && warned !== before.current) {
+      if (part !== "now") go(null);
+      scroll.current?.scrollTo({ top: 0 });
+    }
+    before.current = warned;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [warned]);
+
+  const next = data.appointments.find((a) => !a.done && a.at.slice(0, 10) >= now.slice(0, 10));
+  const openLog = (at?: string) => setLog((l) => ({ open: true, at: at ?? null, n: l.n + 1 }));
+  const tools: Tools = {
+    log: openLog,
+    entries: setEntries,
+    ask: (q) => ask(q),
+    attach: () => ask("Read this report and write the results down.", { send: false }),
+    go: (p, id) => go(p, id),
+    follow: () => setFollowing(true),
+    question: (text) => {
+      if (!next) return setNewVisit(text);
+      if (next.questions.includes(text)) return tell("It's already on your list");
+      if (next.questions.length >= 40) return tell("That visit has 40 questions already");
+      const id = next.id;
+      item.update((d) => {
+        const a = d.appointments.find((x) => x.id === id);
+        if (a && !a.questions.includes(text)) a.questions.push(text);
+      });
+      tell(`On your list for ${next.who || "your visit"}`, () =>
+        item.update((d) => {
+          const a = d.appointments.find((x) => x.id === id);
+          if (a) a.questions = a.questions.filter((q) => q !== text);
+        }),
+      );
+    },
+  };
+
+  const fresh = item.canEdit && own && !data.settings.onboarded && !data.readings.length && !data.medications.length && !data.symptoms.length && !data.labs.length && !data.appointments.length && !Object.keys(data.watch ?? {}).length;
+
+  const menu: MenuItem[] = [item.canEdit && { label: "What you keep an eye on", icon: Eye, onSelect: () => setFollowing(true) }, { label: "A page for your doctor", icon: FileText, onSelect: () => setReport(true) }, { label: "Settings", icon: Settings2, onSelect: () => go("settings") }, ...(shell?.menu.length ? [{ type: "divider" } as MenuItem, ...shell.menu] : [])];
+
+  return (
+    <div className="flex h-full flex-col">
+      <PageHeader<Part>
+        title={own ? "Health" : doc.title}
+        sections={[
+          { value: "now", label: "Now" },
+          { value: "records", label: "Records" },
+        ]}
+        section={part}
+        onSection={(p) => go(p === "now" ? null : "records")}
+        end={shell && <IconButton label="Ask about your health" icon={Sparkles} active={shell.asking} onClick={shell.toggleAsk} />}
+        more={menu}
+        action={item.canEdit ? { label: "Log", onClick: () => openLog() } : undefined}
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto" ref={scroll}>
+        <div ref={measure}>
+          <div className="he" data-wide={wide ? (width < 960 ? "s" : "") : undefined}>
+            {width > 0 && fresh && part === "now" ? (
+              <Welcome item={item} go={go} />
+            ) : (
+              width > 0 && (
+                <div key={part} className="he-in">
+                  {part === "now" ? <Now item={item} now={now} wide={wide} around={around} tools={tools} /> : <Records item={item} now={now} wide={wide} own={own} pane={pane as Pane | null} id={params.get("id")} around={around} go={go} tools={tools} onEditEntry={setEditing} onReport={() => setReport(true)} />}
+                </div>
+              )
+            )}
+          </div>
+        </div>
+      </div>
+
+      <LogSheet
+        key={log.n}
+        open={log.open}
+        start={log.at}
+        onClose={() => setLog((l) => ({ ...l, open: false }))}
+        item={item}
+        macros={!!around?.macros}
+        onAsk={(text) => {
+          setLog((l) => ({ ...l, open: false }));
+          ask(`Write this down in Health: ${text.trim()}`);
+        }}
+        onMore={(name) => {
+          setLog((l) => ({ ...l, open: false }));
+          setSymptom(name);
+        }}
+        onPeriod={() => {
+          setLog((l) => ({ ...l, open: false }));
+          go("cycle");
+        }}
+      />
+      <EntriesSheet item={item} metric={entries} onClose={() => setEntries(null)} onEdit={setEditing} onLog={openLog} />
+      <EditEntry item={item} reading={editing} onClose={() => setEditing(null)} />
+      <SymptomForm item={item} open={symptom !== null} start={symptom ?? ""} onClose={() => setSymptom(null)} />
+      <VisitForm
+        item={item}
+        open={newVisit !== null}
+        questions={newVisit ? [newVisit] : []}
+        onClose={() => setNewVisit(null)}
+        onSave={(a) => {
+          putRow(item, "appointments", a);
+          tell(`Your question is on the list for ${a.who || a.title}`);
+        }}
+      />
+      <FollowSheet item={item} open={following} onClose={() => setFollowing(false)} macros={!!around?.macros} />
+      <VisitReport item={item} open={report} onClose={() => setReport(false)} />
+    </div>
+  );
+}
