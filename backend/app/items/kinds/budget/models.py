@@ -79,6 +79,9 @@ class Transaction(BaseModel):
     # The trip it was spent on ("<trip file id>:<trip id>"), for the trip's
     # "Spent so far" — set by hand or from the trip's dates.
     trip_ref: str | None = Field(default=None, max_length=120)
+    # Who put it in, by hand, in a budget several people share (a person's
+    # id, set by the server). Empty for bank and statement rows.
+    added_by: str = Field(default="", max_length=40)
 
     @model_serializer(mode="wrap")
     def _slim(self, handler: Any) -> dict:
@@ -121,6 +124,9 @@ class Account(BaseModel):
     balance_at: str | None = Field(default=None, max_length=40)
     ownership: Literal["individual", "joint"] = "individual"
     renamed: bool = False  # the person named it; a sync keeps their name
+    # What a saver is for: money saved, or money waiting for the bills ("" =
+    # go by its name). Bill money isn't counted as saved a second time.
+    holds: Literal["", "savings", "bills"] = ""
 
 
 class CategoryGroup(BaseModel):
@@ -176,6 +182,11 @@ class Goal(BaseModel):
     emoji: str = Field(default="", max_length=8)
     created: str | None = Field(default=None, pattern=DAY)
     done: bool = False
+    # Goes in from every pay…
+    each_pay_cents: int = Field(default=0, ge=0, le=MAX_CENTS)
+    # …and what went in (or out) this pay so far: the plan, plus extra put in
+    # by hand. ``saved_cents`` already has it when no account is linked.
+    put_cents: int = Field(default=0, ge=-MAX_CENTS, le=MAX_CENTS)
 
 
 class PriceChange(BaseModel):
@@ -210,6 +221,67 @@ class Subscription(BaseModel):
     source: Literal["detected", "manual"] = "detected"
     remind: bool = True
     renamed: bool = False  # the person named it; detection keeps their name
+    # The day of the month it's due (31 = the last day of a short month).
+    due_day: int | None = Field(default=None, ge=1, le=31)
+    # Known since: a due date before this was paid before the app knew it.
+    since: str | None = Field(default=None, pattern=DAY)
+    # The bill of theirs this found one may be the same as ("Ray White" = Rent).
+    same_as: str | None = Field(default=None, max_length=ID)
+
+
+class Pay(BaseModel):
+    """One regular pay coming in."""
+
+    id: str = Field(max_length=ID)
+    name: str = Field(default="Pay", max_length=60)
+    amount_cents: int = Field(default=0, ge=0, le=MAX_CENTS)
+    frequency: Literal["weekly", "fortnightly", "monthly", "last_workday", "irregular"] = "fortnightly"
+    next: str | None = Field(default=None, pattern=DAY)  # any payday of it; the rest follow
+    day: int | None = Field(default=None, ge=1, le=31)  # monthly: the day it's meant to come
+    match: str = Field(default="", max_length=120)  # who pays, as the bank writes it
+
+
+class PayReport(BaseModel):
+    """What the person said about one payday: another amount, or not here yet."""
+
+    pay_id: str = Field(max_length=ID)
+    due: str = Field(pattern=DAY)
+    amount_cents: int | None = Field(default=None, ge=0, le=MAX_CENTS)
+    waiting: bool = False
+
+
+class WaitingBill(BaseModel):
+    key: str = Field(default="", max_length=120)
+    cents: int = 0
+    variable: bool = False
+    due: str = Field(pattern=DAY)
+
+
+class ClosedPay(BaseModel):
+    """The pay period before this one, as it ended: what was left, and enough
+    to correct it when a purchase in it changes afterwards."""
+
+    start: str = Field(pattern=DAY)
+    end: str = Field(pattern=DAY)  # the payday that ended it
+    free_cents: int = 0
+    out_cents: int = 0  # purchases less other money in, when it closed
+    known: list[str] = Field(default_factory=list, max_length=400)  # pay and bill payments
+    waiting: list[WaitingBill] = Field(default_factory=list, max_length=300)
+
+
+class MoneyState(BaseModel):
+    """Where the number stands (see ``money``)."""
+
+    start: str | None = Field(default=None, pattern=DAY)  # this pay period's first day
+    due: str | None = Field(default=None, pattern=DAY)  # the payday it belongs to
+    carry_cents: int = 0  # left (or overspent) before ``closed``
+    pot_cents: int = 0  # already put aside for bills when it began
+    spent_before_cents: int = Field(default=0, ge=0, le=MAX_CENTS)  # before the app was set up
+    closed: ClosedPay | None = None
+    starts: list[str] = Field(default_factory=list, max_length=150)
+    reports: list[PayReport] = Field(default_factory=list, max_length=40)
+    leftover_answered: str | None = Field(default=None, pattern=DAY)  # the period asked about
+    dismissed: list[str] = Field(default_factory=list, max_length=60)  # questions waved away
 
 
 class UpSync(BaseModel):
@@ -247,6 +319,10 @@ class Settings(BaseModel):
     # budgeted" count from here. None = from the earliest data (older files).
     budget_start: str | None = Field(default=None, pattern=MONTH)
     onboarded: bool = False
+    # The pay was worked out from what came in; the person hasn't said yes yet.
+    pay_guess: bool = False
+    # Tell me when money's running low before payday.
+    low_alerts: bool = True
 
 
 class CarryIn(BaseModel):
@@ -270,3 +346,5 @@ class BudgetData(BaseModel):
     subscriptions: list[Subscription] = Field(default_factory=list, max_length=MAX_SUBSCRIPTIONS)
     up: UpSync = Field(default_factory=UpSync)
     carry_in: CarryIn | None = None
+    pays: list[Pay] = Field(default_factory=list, max_length=8)
+    money: MoneyState = Field(default_factory=MoneyState)
