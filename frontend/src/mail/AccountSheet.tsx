@@ -218,7 +218,7 @@ export function AccountSheet({ onClose, onSaved }: { onClose: () => void; onSave
       <div className="space-y-3 pb-1 text-left">
         <p className="text-sm text-[var(--text-muted)]">Type your email address and password. Promptly works out the rest.</p>
         <input autoFocus type="email" value={email} onChange={(e) => setEmail(e.target.value.trim())} onBlur={() => void lookUp()} placeholder="you@example.com" aria-label="Email address" autoComplete="off" className={input} />
-        {note && <p className="rounded-lg bg-[var(--accent)]/10 p-2.5 text-xs text-[var(--text)]">{note}</p>}
+        {note && <p className="rounded-lg bg-[color-mix(in_srgb,var(--text)_7%,transparent)] p-2.5 text-xs text-[var(--text)]">{note}</p>}
         {guessed && !note && <p className="rounded-lg bg-[var(--hover)] p-2.5 text-xs text-[var(--text)]">Promptly doesn't know this email provider yet, so it's made its best guess at the details under Advanced. If it won't connect, your provider's help page will have the right ones: look for "mail app settings".</p>}
         <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={known ? "App password" : "Password"} aria-label="Password" autoComplete="new-password" className={input} />
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name, as people will see it" aria-label="Your name" className={input} />
@@ -241,7 +241,7 @@ export function AccountSheet({ onClose, onSaved }: { onClose: () => void; onSave
           </div>
         )}
         {certificate && (
-          <div role="alert" className="space-y-2 rounded-lg bg-[var(--accent)]/10 p-3 text-xs text-[var(--text)]">
+          <div role="alert" className="space-y-2 rounded-lg bg-[color-mix(in_srgb,var(--text)_7%,transparent)] p-3 text-xs text-[var(--text)]">
             <p>{certificate.message}</p>
             <p className="break-all font-mono text-xs text-[var(--text-muted)]">{certificate.fingerprint.match(/.{1,2}/g)?.join(":")}</p>
             <button type="button" onClick={() => { setPin(certificate.fingerprint); void save(certificate.fingerprint); }} className="h-8 rounded-lg bg-[var(--accent-strong)] px-3 font-medium text-white">Trust this certificate</button>

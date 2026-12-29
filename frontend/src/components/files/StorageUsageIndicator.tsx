@@ -62,7 +62,7 @@ export function StorageUsageIndicator({ className }: { className?: string }) {
           with tabs. Uncapped accounts show the raw size used. */}
       <div
         className={cn(
-          "inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/80 px-2 py-0.5 text-[11px] md:hidden",
+          "inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_80%,transparent)] px-2 py-0.5 text-[11px] md:hidden",
           className
         )}
         title={title}
@@ -81,7 +81,7 @@ export function StorageUsageIndicator({ className }: { className?: string }) {
       {/* Desktop variant — full pill with numbers + progress bar. */}
       <div
         className={cn(
-          "hidden items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)]/80 px-2.5 py-1 text-[11px] md:inline-flex",
+          "hidden items-center gap-2 rounded-full border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_80%,transparent)] px-2.5 py-1 text-[11px] md:inline-flex",
           className
         )}
         title={title}
@@ -103,7 +103,7 @@ export function StorageUsageIndicator({ className }: { className?: string }) {
               of {humanSize(data.cap_bytes!)}
             </span>
             <div
-              className="h-1 w-16 overflow-hidden rounded-full bg-[var(--border)]/60"
+              className="h-1 w-16 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--border)_60%,transparent)]"
               role="progressbar"
               aria-valuenow={pctRounded}
               aria-valuemin={0}

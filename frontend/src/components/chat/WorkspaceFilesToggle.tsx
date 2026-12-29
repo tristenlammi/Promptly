@@ -78,7 +78,7 @@ export function WorkspaceFilesToggle({
         {!compact && (
           <>
             Files
-            <span className="rounded-full bg-[var(--border)]/40 px-1.5 text-[10px]">
+            <span className="rounded-full bg-[color-mix(in_srgb,var(--border)_40%,transparent)] px-1.5 text-[10px]">
               {activeCount}/{files.length}
             </span>
           </>
@@ -96,7 +96,7 @@ export function WorkspaceFilesToggle({
           <ul className="max-h-72 overflow-y-auto py-1">
             {files.map((f) => (
               <li key={f.file_id}>
-                <label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-xs transition hover:bg-[var(--accent)]/5">
+                <label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-xs transition hover:bg-[color-mix(in_srgb,var(--text)_4%,transparent)]">
                   <input
                     type="checkbox"
                     checked={!f.excluded}

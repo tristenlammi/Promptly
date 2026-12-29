@@ -389,7 +389,7 @@ export function TaskDetailPage() {
                     className={cn(
                       "flex w-full flex-col items-start gap-1 rounded-md px-2 py-2 text-left text-sm transition",
                       r.id === selectedRunId
-                        ? "bg-[var(--accent)]/10"
+                        ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
                         : "hover:bg-[var(--hover)]"
                     )}
                   >

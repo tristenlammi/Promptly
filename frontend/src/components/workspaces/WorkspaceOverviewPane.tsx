@@ -610,7 +610,7 @@ function NeedsAttention({
                       ? "bg-[var(--danger)]"
                       : t.priority === "medium"
                         ? "bg-[var(--warning)]"
-                        : "bg-[var(--text-muted)]/50"
+                        : "bg-[color-mix(in_srgb,var(--text-muted)_50%,transparent)]"
                   )}
                   title={`${t.priority} priority`}
                 />
@@ -716,7 +716,7 @@ function ActivitySection({
                   </span>
                 )}
             </span>
-            <span className="shrink-0 text-[11px] text-[var(--text-muted)]/70">
+            <span className="shrink-0 text-[11px] text-[var(--text-muted)]">
               {relativeTime(e.created_at)}
             </span>
           </button>
@@ -842,7 +842,7 @@ function GettingStarted() {
       <ol className="mt-4 space-y-3">
         {steps.map((s, i) => (
           <li key={i} className="flex items-start gap-3">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)]/10 text-xs font-semibold text-[var(--accent-text)]">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-xs font-semibold text-[var(--accent-text)]">
               {i + 1}
             </span>
             <div className="min-w-0">
@@ -915,7 +915,7 @@ function MemoryCard({
             "rounded-full px-2 py-0.5 font-medium",
             off
               ? "bg-[var(--hover-strong)] text-[var(--text-muted)]"
-              : "bg-[var(--accent)]/10 text-[var(--accent-text)]"
+              : "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
           )}
         >
           {MEMORY_MODE_LABELS[mode] ?? mode}

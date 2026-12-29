@@ -177,7 +177,7 @@ function ConfirmBody() {
       <div
         className={cn(
           "flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
-          "bg-[var(--accent)]/10 text-[var(--accent-text)]"
+          "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
         )}
         aria-hidden
       >

@@ -277,7 +277,7 @@ function TrashRow({
   const left = daysLeft(it.expires_at);
   return (
     <li className={cn("flex items-center gap-3 px-3 py-2.5 transition", busy ? "opacity-60" : "hover:bg-[var(--hover)]")}>
-      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--accent)]/10 text-[var(--accent-text)]">
+      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]">
         <Icon className="h-3.5 w-3.5" />
       </span>
       <span className="min-w-0 flex-1">

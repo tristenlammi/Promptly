@@ -539,7 +539,7 @@ export function ActionRows({
               disabled={busyKey !== null}
               className={cn(
                 "flex w-full items-center gap-2.5 px-3 py-2 text-left transition",
-                active ? "bg-[var(--accent)]/10 text-[var(--text)]" : "hover:bg-[var(--surface-2)]"
+                active ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)]" : "hover:bg-[var(--surface-2)]"
               )}
             >
               <span className={cn("shrink-0", a.sure || active ? "text-[var(--accent)]" : "text-[var(--text-muted)]")}>{a.icon}</span>

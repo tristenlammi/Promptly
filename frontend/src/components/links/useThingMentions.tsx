@@ -152,7 +152,7 @@ export function useThingMentions({
                 }}
                 className={cn(
                   "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[var(--text)]",
-                  i === hi && "bg-[var(--accent)]/10"
+                  i === hi && "bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
                 )}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />

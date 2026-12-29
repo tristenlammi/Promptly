@@ -415,7 +415,7 @@ export function WorkspaceDrivePane({ workspaceId, canEdit }: { workspaceId: stri
       )}
 
       {/* Listing */}
-      <div className={cn("promptly-scroll min-h-0 flex-1 overflow-y-auto px-3 py-2", dragOver && "bg-[var(--accent)]/5")}>
+      <div className={cn("promptly-scroll min-h-0 flex-1 overflow-y-auto px-3 py-2", dragOver && "bg-[color-mix(in_srgb,var(--text)_4%,transparent)]")}>
         {workspace && <ContextBudgetBar workspace={workspace} />}
         {isLoading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-sm text-[var(--text-muted)]">
@@ -581,14 +581,14 @@ function PinDetails({ pin }: { pin: WorkspaceDriveFile }) {
 function IndexBadge({ status, error, isImage }: { status: string; error: string | null; isImage: boolean }) {
   if (status === "embedding") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--border)]/40 px-1.5 py-0.5 text-[10px]">
+      <span className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--border)_40%,transparent)] px-1.5 py-0.5 text-[10px]">
         <Loader2 className="h-2.5 w-2.5 animate-spin" />
         indexing
       </span>
     );
   }
   if (status === "ready") {
-    return <span className="rounded-full bg-[var(--accent)]/10 px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]">searchable</span>;
+    return <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]">searchable</span>;
   }
   if (status === "failed") {
     return (

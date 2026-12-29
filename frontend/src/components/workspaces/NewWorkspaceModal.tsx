@@ -262,7 +262,7 @@ export function NewWorkspaceModal({
         <div>
           <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
             Description{" "}
-            <span className="text-[var(--text-muted)]/70">(optional)</span>
+            <span className="text-[var(--text-muted)]">(optional)</span>
           </label>
           <textarea
             value={description}
@@ -277,7 +277,7 @@ export function NewWorkspaceModal({
         <div>
           <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
             Instructions{" "}
-            <span className="text-[var(--text-muted)]/70">(optional)</span>
+            <span className="text-[var(--text-muted)]">(optional)</span>
           </label>
           <textarea
             value={systemPrompt}

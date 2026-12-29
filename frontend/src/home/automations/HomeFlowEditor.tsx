@@ -379,7 +379,7 @@ export function HomeFlowEditor({ home, automation, onDirtyChange }: { home: Home
             {canEdit && <button type="button" className={cn("hm-btn hm-float", dirty && "go")} disabled={!dirty || save.isPending} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : dirty ? "Save" : "Saved"}</button>}
           </div>
           {problem && (
-            <p role="alert" className="absolute left-3 right-3 top-16 z-10 rounded-2xl border border-[var(--danger)]/50 bg-[var(--surface)] px-4 py-3 text-[var(--danger)] shadow-md">
+            <p role="alert" className="absolute left-3 right-3 top-16 z-10 rounded-2xl border border-[color-mix(in_srgb,var(--danger)_50%,transparent)] bg-[var(--surface)] px-4 py-3 text-[var(--danger)] shadow-md">
               {problem}
             </p>
           )}

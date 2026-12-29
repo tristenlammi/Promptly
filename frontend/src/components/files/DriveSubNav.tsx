@@ -87,7 +87,7 @@ export function DriveSubNav({
         // corners when the user opens Drive in landscape on a phone.
         "flex items-center gap-1 overflow-x-auto border-b border-[var(--border)] py-2",
         "pl-[max(env(safe-area-inset-left,0),0.75rem)] pr-[max(env(safe-area-inset-right,0),0.75rem)] md:px-6",
-        "bg-[var(--surface)]/50 backdrop-blur-sm",
+        "bg-[color-mix(in_srgb,var(--surface)_50%,transparent)] backdrop-blur-sm",
         "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
         className
       )}
@@ -102,7 +102,7 @@ export function DriveSubNav({
           cn(
             "inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition md:hidden",
             isActive
-              ? "bg-[var(--accent)]/10 text-[var(--text)] font-medium"
+              ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)] font-medium"
               : "text-[var(--text-muted)] hover:bg-black/[0.04] hover:text-[var(--text)] dark:hover:bg-white/[0.06]"
           )
         }
@@ -123,7 +123,7 @@ export function DriveSubNav({
               cn(
                 "inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition",
                 isActive
-                  ? "bg-[var(--accent)]/10 text-[var(--text)] font-medium"
+                  ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)] font-medium"
                   : "text-[var(--text-muted)] hover:bg-black/[0.04] hover:text-[var(--text)] dark:hover:bg-white/[0.06]"
               )
             }

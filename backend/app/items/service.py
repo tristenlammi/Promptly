@@ -810,15 +810,18 @@ async def open_app(db: AsyncSession, user: User, kind: str) -> tuple[UserFile, b
 
 
 async def restore(db: AsyncSession, user: User, row: UserFile, doc: ItemDocument, version: FileVersion) -> None:
-    """Make ``version`` current again (the AI panel's Undo, version history's
-    Restore), keeping what it replaces as a version first. Flushed."""
+    """Make ``version`` current again (version history's Restore), keeping what it replaces as a version first. Flushed."""
     if version.file_id != row.id or version.kind != "item" or version.data is None:
         raise ItemNotFound()
-    data = version.data
     stamp = version.created_at.strftime("%d %b %Y, %H:%M") if version.created_at else "earlier"
+    await put_back(db, user, row, doc, version.data, label=f"Before restoring the version from {stamp}")
+
+
+async def put_back(db: AsyncSession, user: User, row: UserFile, doc: ItemDocument, data: dict, *, label: str) -> None:
+    """Save an earlier state, keeping what it replaces as a version first. Flushed."""
     await save_data(
         db, user, row, doc, data, base_revision=None, source="restore",
-        keep_version=True, version_label=f"Before restoring the version from {stamp}", trash_removed=False,
+        keep_version=True, version_label=label, trash_removed=False,
     )
     spec = get_spec(doc.kind)
     if spec is not None and spec.after_restore is not None:

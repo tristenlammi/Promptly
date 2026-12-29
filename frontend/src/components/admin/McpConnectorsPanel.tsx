@@ -250,7 +250,7 @@ function ToolChip({
         "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px]",
         isAllowed
           ? "bg-black/[0.04] text-[var(--text-muted)] dark:bg-white/[0.06]"
-          : "bg-black/[0.02] text-[var(--text-muted)]/50 line-through"
+          : "bg-black/[0.02] text-[var(--text-muted)] line-through"
       )}
     >
       {destructive ? (
@@ -701,7 +701,7 @@ function HealthBadge({ c }: { c: McpConnector }) {
   if (c.consecutive_failures > 0) {
     return (
       <span
-        className="inline-flex items-center rounded-full bg-[var(--danger)]/10 px-2 py-0.5 text-[11px] font-medium text-[var(--danger)]"
+        className="inline-flex items-center rounded-full bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-2 py-0.5 text-[11px] font-medium text-[var(--danger)]"
         title={c.last_error ?? undefined}
       >
         failing
@@ -711,7 +711,7 @@ function HealthBadge({ c }: { c: McpConnector }) {
   if (c.last_ok_at) {
     return (
       <span
-        className="inline-flex items-center rounded-full bg-[var(--success)]/10 px-2 py-0.5 text-[11px] font-medium text-[var(--success)]"
+        className="inline-flex items-center rounded-full bg-[color-mix(in_srgb,var(--success)_10%,transparent)] px-2 py-0.5 text-[11px] font-medium text-[var(--success)]"
         title={`Last worked ${new Date(c.last_ok_at).toLocaleString()}`}
       >
         working
@@ -781,11 +781,11 @@ function ScopePicker({
         )}
       </div>
       {items.length === 0 ? (
-        <p className="px-1 py-1 text-xs text-[var(--text-muted)]/70">{empty}</p>
+        <p className="px-1 py-1 text-xs text-[var(--text-muted)]">{empty}</p>
       ) : (
         <div className="max-h-32 space-y-0.5 overflow-y-auto rounded-md border border-[var(--border)] p-1">
           {shown.length === 0 ? (
-            <p className="px-1 py-1 text-xs text-[var(--text-muted)]/70">
+            <p className="px-1 py-1 text-xs text-[var(--text-muted)]">
               No matches.
             </p>
           ) : (
@@ -802,7 +802,7 @@ function ScopePicker({
                 />
                 <span className="text-[var(--text)]">{it.label}</span>
                 {it.hint && (
-                  <span className="ml-auto truncate text-[var(--text-muted)]/70">
+                  <span className="ml-auto truncate text-[var(--text-muted)]">
                     {it.hint}
                   </span>
                 )}
@@ -848,7 +848,7 @@ function Badge({
         "rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
         tone === "muted"
           ? "bg-black/[0.04] text-[var(--text-muted)] dark:bg-white/[0.06]"
-          : "bg-[var(--accent)]/10 text-[var(--accent-text)]"
+          : "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
       )}
     >
       {children}

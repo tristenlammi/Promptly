@@ -206,8 +206,8 @@ export function ItemContextToggle({
       className={cn(
         "shrink-0 rounded p-1 transition disabled:cursor-default disabled:opacity-60",
         contextOn
-          ? "text-[var(--accent-text)] hover:bg-[var(--accent)]/10"
-          : "text-[var(--text-muted)]/70 hover:bg-[var(--hover)]"
+          ? "text-[var(--accent-text)] hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
+          : "text-[var(--text-muted)] hover:bg-[var(--hover)]"
       )}
     >
       {contextOn ? (

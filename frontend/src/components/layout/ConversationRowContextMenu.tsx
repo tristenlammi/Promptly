@@ -280,7 +280,7 @@ export function ConversationRowContextMenu({
               <span
                 className={cn(
                   "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded",
-                  "bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                  "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
                 )}
               >
                 <LayoutGrid className="h-3 w-3" />
@@ -301,7 +301,7 @@ export function ConversationRowContextMenu({
               <span
                 className={cn(
                   "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded",
-                  "bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                  "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
                 )}
               >
                 <Folder className="h-3 w-3" />
@@ -556,7 +556,7 @@ function ExportRow({
       <span
         className={cn(
           "mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded",
-          "bg-[var(--accent)]/10 text-[var(--accent-text)]"
+          "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
         )}
       >
         {busy ? (

@@ -176,7 +176,7 @@ export function WorkspaceSearchPane({
                                 />
                               )}
                             </span>
-                            <span className="shrink-0 text-[10px] uppercase tracking-wide text-[var(--text-muted)]/70">
+                            <span className="shrink-0 text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
                               {itemKindWord(h.kind)}
                             </span>
                           </button>
@@ -190,7 +190,7 @@ export function WorkspaceSearchPane({
           )}
           {debounced.length >= 2 &&
             data?.degraded === "embedder_unavailable" && (
-              <p className="text-center text-[11px] text-[var(--text-muted)]/70">
+              <p className="text-center text-[11px] text-[var(--text-muted)]">
                 Semantic search is temporarily unavailable — showing keyword
                 matches.
               </p>
@@ -200,7 +200,7 @@ export function WorkspaceSearchPane({
             !data.semantic_available &&
             !data.degraded &&
             hits.length > 0 && (
-              <p className="text-center text-[11px] text-[var(--text-muted)]/70">
+              <p className="text-center text-[11px] text-[var(--text-muted)]">
                 Semantic matching is off — an admin can configure an
                 embedding model to enable it.
               </p>

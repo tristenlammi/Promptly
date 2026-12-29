@@ -568,7 +568,7 @@ function HeaderCopyButton({ text }: { text: string }) {
       }}
       className={cn(
         "inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs",
-        "text-[var(--text-muted)] transition hover:bg-[var(--accent)]/10 hover:text-[var(--text)]"
+        "text-[var(--text-muted)] transition hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)] hover:text-[var(--text)]"
       )}
       aria-label={copied ? "Copied" : "Copy code"}
       title={copied ? "Copied" : "Copy"}
@@ -601,7 +601,7 @@ function HeaderOpenInPanelButton({
       }}
       className={cn(
         "inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs",
-        "text-[var(--text-muted)] transition hover:bg-[var(--accent)]/10 hover:text-[var(--text)]"
+        "text-[var(--text-muted)] transition hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)] hover:text-[var(--text)]"
       )}
       aria-label="Open in panel"
       title="Open in side panel"
@@ -763,7 +763,7 @@ function Avatar({ role }: { role: ChatMessage["role"] }) {
       <div
         className={cn(
           "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-          "bg-[var(--accent)]/20 text-[var(--accent-text)]"
+          "bg-[color-mix(in_srgb,var(--text)_11%,transparent)] text-[var(--accent-text)]"
         )}
       >
         <UserIcon className="h-4 w-4" />
@@ -1154,7 +1154,7 @@ function MessageBubbleImpl({
                   "w-fit max-w-full whitespace-pre-wrap",
                   "rounded-2xl rounded-tr-md",
                   "border border-[var(--highlight)]",
-                  "bg-[var(--accent)]/10 dark:bg-[var(--accent)]/15",
+                  "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] dark:bg-[color-mix(in_srgb,var(--text)_9%,transparent)]",
                   "px-4 py-2.5 shadow-sm"
                 )
             )}
@@ -1199,7 +1199,7 @@ function MessageBubbleImpl({
                 onClick={() => void onContinue()}
                 className={cn(
                   "inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-medium transition",
-                  "bg-[var(--accent)]/15 text-[var(--accent-text)] hover:bg-[var(--accent)]/25"
+                  "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)] hover:bg-[color-mix(in_srgb,var(--text)_13%,transparent)]"
                 )}
               >
                 <ArrowDownToLine className="h-3.5 w-3.5" />
@@ -1454,7 +1454,7 @@ function UserMessageEditor({
           : cn(
               "rounded-2xl rounded-tr-md",
               "border border-[var(--highlight)]",
-              "bg-[var(--accent)]/10 dark:bg-[var(--accent)]/15",
+              "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] dark:bg-[color-mix(in_srgb,var(--text)_9%,transparent)]",
               "shadow-sm"
             )
       )}
@@ -1757,7 +1757,7 @@ function ImageAttachmentTile({
             aria-label={`Download ${attachment.filename}`}
             className={cn(
               "absolute right-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center",
-              "rounded-md border border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur",
+              "rounded-md border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] backdrop-blur",
               "text-[var(--text-muted)] opacity-0 transition",
               "hover:text-[var(--text)] group-hover/img:opacity-100",
               "focus-visible:opacity-100"

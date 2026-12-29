@@ -1145,7 +1145,7 @@ function WorkspaceArchiveSection({
                     title="Restore"
                     aria-label="Restore"
                     onClick={() => void restore(node)}
-                    className="rounded p-1 hover:bg-[var(--accent)]/10 hover:text-[var(--text)]"
+                    className="rounded p-1 hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)] hover:text-[var(--text)]"
                   >
                     <ArchiveRestore className="h-3.5 w-3.5" />
                   </button>
@@ -1278,7 +1278,7 @@ function WorkspaceTrashSection({
                         title="Restore"
                         aria-label="Restore"
                         onClick={() => void restore(e.id, e.title)}
-                        className="rounded p-1 hover:bg-[var(--accent)]/10 hover:text-[var(--text)]"
+                        className="rounded p-1 hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)] hover:text-[var(--text)]"
                       >
                         <ArchiveRestore className="h-3.5 w-3.5" />
                       </button>
@@ -1964,7 +1964,7 @@ function NodeActions({
           className={cn(
             "inline-flex items-center p-1",
             contextState === "on"
-              ? "text-[var(--accent-text)]/80 opacity-0 group-hover:opacity-100"
+              ? "text-[var(--accent-text)] opacity-0 group-hover:opacity-100"
               : "text-[var(--text-muted)]"
           )}
         >
@@ -1985,7 +1985,7 @@ function NodeActions({
             e.stopPropagation();
             setMenuOpen((o) => !o);
           }}
-          className="rounded p-1 text-[var(--text-muted)] transition hover:bg-[var(--accent)]/10 hover:text-[var(--text)]"
+          className="rounded p-1 text-[var(--text-muted)] transition hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)] hover:text-[var(--text)]"
         >
           <MoreHorizontal className="h-3.5 w-3.5" />
         </button>
@@ -2235,7 +2235,7 @@ function MenuItem({
         "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition disabled:opacity-50",
         destructive
           ? "text-[var(--danger)] hover:bg-[var(--danger-bg)]"
-          : "text-[var(--text)] hover:bg-[var(--accent)]/10"
+          : "text-[var(--text)] hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
       )}
     >
       {icon}

@@ -106,7 +106,7 @@ export function ProviderCard({ provider }: { provider: Provider }) {
               {provider.type}
             </span>
             {isSystem && (
-              <span className="rounded-full bg-[var(--accent)]/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--accent-text)]">
+              <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--accent-text)]">
                 System
               </span>
             )}

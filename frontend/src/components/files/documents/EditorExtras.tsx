@@ -73,7 +73,7 @@ export function WordCountPill({ editor }: { editor: Editor | null }) {
   return (
     <div
       title={`${stats.words.toLocaleString()} words · ${stats.chars.toLocaleString()} characters`}
-      className="pointer-events-none absolute bottom-2 right-6 z-10 rounded-full border border-[var(--border)] bg-[var(--surface)]/90 px-2 py-0.5 text-[10px] tabular-nums text-[var(--text-muted)] shadow-sm backdrop-blur print:hidden"
+      className="pointer-events-none absolute bottom-2 right-6 z-10 rounded-full border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] px-2 py-0.5 text-[10px] tabular-nums text-[var(--text-muted)] shadow-sm backdrop-blur print:hidden"
     >
       {stats.words.toLocaleString()} words
     </div>
@@ -147,7 +147,7 @@ export function DocumentOutline({ editor }: { editor: Editor | null }) {
           {headings.slice(0, 24).map((h, i) => (
             <div
               key={`${h.pos}-${i}`}
-              className="h-0.5 rounded-full bg-[var(--text-muted)]/40"
+              className="h-0.5 rounded-full bg-[color-mix(in_srgb,var(--text-muted)_40%,transparent)]"
               style={{ width: 22 - (Math.min(h.level, 4) - 1) * 5 }}
             />
           ))}

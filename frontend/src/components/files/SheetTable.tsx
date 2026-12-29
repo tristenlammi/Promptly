@@ -219,7 +219,7 @@ export function SheetTable({
               onClick={() => setTab(i)}
               className={cn(
                 "rounded px-3 py-1 text-xs",
-                i === tab ? "bg-[var(--accent)]/15 font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"
+                i === tab ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] font-medium text-[var(--text)]" : "text-[var(--text-muted)] hover:bg-[var(--hover)]"
               )}
             >
               {t.name || `Sheet${i + 1}`}

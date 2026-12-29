@@ -259,7 +259,7 @@ function TreeRow({
       <div
         className={cn(
           "flex items-center gap-1 px-1 py-0.5",
-          isSelected && "bg-[var(--accent)]/10"
+          isSelected && "bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
         )}
         style={{ paddingLeft: 4 + node.depth * 16 }}
       >

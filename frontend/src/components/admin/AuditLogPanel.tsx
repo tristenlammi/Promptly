@@ -434,7 +434,7 @@ function EventRow({ event, user }: { event: AuthEvent; user?: AdminUser }) {
 function SeverityBadge({ severity, label }: { severity: Severity; label: string }) {
   const styles: Record<Severity, string> = {
     success: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-    info: "bg-[var(--accent)]/10 text-[var(--accent-text)]",
+    info: "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]",
     warn: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
     danger: "bg-red-500/10 text-red-600 dark:text-red-400",
   };

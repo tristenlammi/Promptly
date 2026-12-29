@@ -205,8 +205,8 @@ export function SlashCommandAutocomplete({
                   className={cn(
                     "flex w-full items-start gap-2 px-3 py-2 text-left text-xs transition",
                     active
-                      ? "bg-[var(--accent)]/10 text-[var(--text)]"
-                      : "text-[var(--text-muted)] hover:bg-[var(--accent)]/5 hover:text-[var(--text)]"
+                      ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)]"
+                      : "text-[var(--text-muted)] hover:bg-[color-mix(in_srgb,var(--text)_4%,transparent)] hover:text-[var(--text)]"
                   )}
                 >
                   <Icon
@@ -228,7 +228,7 @@ export function SlashCommandAutocomplete({
                         // Says what picking this will DO, before it's
                         // picked. The whole risk of one menu holding both
                         // is someone expecting text and getting an action.
-                        <span className="shrink-0 rounded-full bg-[var(--accent)]/15 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-[var(--accent-text)]">
+                        <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-[var(--accent-text)]">
                           Runs
                         </span>
                       )}

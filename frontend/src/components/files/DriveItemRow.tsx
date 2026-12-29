@@ -358,7 +358,7 @@ function systemFolderTooltip(kind: SystemFolderKind): string | undefined {
 }
 
 const Badge = ({ children }: { children: ReactNode }) => (
-  <span className="rounded bg-[var(--text-muted)]/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+  <span className="rounded bg-[color-mix(in_srgb,var(--text-muted)_10%,transparent)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
     {children}
   </span>
 );
@@ -591,7 +591,7 @@ export const DriveItemRow = memo(function DriveItemRow({
       style={vTop === undefined ? undefined : { position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${vTop}px)` }}
       className={cn(
         "group flex items-center gap-3 px-3 py-2 transition",
-        selected ? "bg-[var(--accent)]/10" : "hover:bg-[var(--hover)]",
+        selected ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)]" : "hover:bg-[var(--hover)]",
         draggable && "cursor-grab",
         over && "bg-[var(--highlight-soft)] ring-1 ring-inset ring-[var(--highlight)]"
       )}

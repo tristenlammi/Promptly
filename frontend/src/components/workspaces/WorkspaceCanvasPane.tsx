@@ -664,7 +664,7 @@ export function WorkspaceCanvasPane({
         <CanvasComments fileId={fileId} api={excalidrawAPI} provider={provider} openThreadId={openCommentId} />
       )}
       {!binding.ready && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--bg)]/60 text-sm text-[var(--text-muted)]">
+        <div className="absolute inset-0 z-10 flex items-center justify-center bg-[color-mix(in_srgb,var(--bg)_60%,transparent)] text-sm text-[var(--text-muted)]">
           <span className="inline-flex items-center gap-2">
             <Loader2 className="h-4 w-4 animate-spin" />
             Connecting canvas…

@@ -40,7 +40,7 @@ function Body({ text }: { text: string }) {
     <p className="whitespace-pre-wrap break-words text-sm text-[var(--text)]">
       {parts.map((p, i) =>
         p.startsWith("@") ? (
-          <span key={i} className="rounded bg-[var(--accent)]/10 px-0.5 font-medium text-[var(--accent-text)]">
+          <span key={i} className="rounded bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-0.5 font-medium text-[var(--accent-text)]">
             {p}
           </span>
         ) : (
@@ -348,7 +348,7 @@ function ThreadCard({
       onClick={onSelect}
       className={cn(
         "cursor-pointer rounded-lg border bg-[var(--bg)] p-3 transition",
-        active ? "border-[var(--highlight)] shadow-md" : "border-[var(--border)] hover:border-[var(--text-muted)]/40",
+        active ? "border-[var(--highlight)] shadow-md" : "border-[var(--border)] hover:border-[color-mix(in_srgb,var(--text-muted)_40%,transparent)]",
         resolved && "opacity-75"
       )}
     >

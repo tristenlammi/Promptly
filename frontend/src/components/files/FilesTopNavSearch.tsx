@@ -216,7 +216,7 @@ export function FilesTopNavSearch() {
         "bg-[var(--surface)] transition",
         focused
           ? "border-[var(--highlight)]"
-          : "border-[var(--border)] hover:border-[var(--text-muted)]/50"
+          : "border-[var(--border)] hover:border-[color-mix(in_srgb,var(--text-muted)_50%,transparent)]"
       )}
     >
       <Search className="h-3.5 w-3.5 text-[var(--text-muted)]" />

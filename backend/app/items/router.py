@@ -14,7 +14,8 @@ Files
   ``PUT    /{id}``                  save ``data`` made against ``base_revision``
                                     (409 + the current state when it's stale)
   ``POST   /{id}/actions/{name}``   run one of the kind's actions
-  ``POST   /{id}/restore/{vid}``    make a kept version current (Undo)
+  ``POST   /{id}/undo/{vid}``       take back what one assistant message changed
+  ``POST   /{id}/restore/{vid}``    make a kept version current
   ``POST   /{id}/ai`` …             the AI panel (``app.items.ai``)
 
 Kinds can add their own endpoints under ``/k/{kind}/``.
@@ -500,6 +501,50 @@ async def action(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     await db.commit()
     return {"summary": out.summary, "result": out.result, "revision": doc.revision, "data": doc.data}
+
+
+@router.post("/{file_id}/undo/{version_id}")
+async def undo_turn(
+    file_id: uuid.UUID,
+    version_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Undo one of the assistant's messages: what it changed goes, what was
+    done since stays. (Version history's Restore puts the whole file back.)"""
+    from app.items.ai import PatchError, apply_patch
+    from app.items.unmerge import unmerge
+
+    later = HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="A lot has changed since then, so it can't be taken out by itself. An earlier version is in version history.",
+    )
+    try:
+        row, doc, _access = await service.load(db, user, file_id, need="edit", lock=True)
+        version = await db.get(FileVersion, version_id)
+        thread = await service.get_state(db, row.id, f"ai:{user.id}")
+        turn = next((t for t in thread if t.get("version_id") == str(version_id)), None) if isinstance(thread, list) else None
+        if version is None or version.file_id != row.id or version.kind != "item" or version.data is None or turn is None:
+            raise service.ItemNotFound()
+        if not turn.get("undone"):
+            if turn.get("rev") == doc.revision:
+                target = version.data
+            elif turn.get("made"):
+                try:
+                    target = unmerge(version.data, apply_patch(version.data, turn["made"]), doc.data)
+                except (PatchError, ValueError, TypeError, IndexError, KeyError):
+                    raise later
+            else:
+                raise later
+            await service.put_back(db, user, row, doc, target, label="Before undoing the assistant's changes")
+            turn["undone"] = True
+            await service.set_state(db, row.id, f"ai:{user.id}", thread)
+    except service.ItemNotFound:
+        raise _not_found()
+    except service.ItemError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    await db.commit()
+    return {"revision": doc.revision, "data": doc.data}
 
 
 @router.post("/{file_id}/restore/{version_id}")

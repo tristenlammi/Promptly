@@ -103,7 +103,7 @@ export function WorkspaceModelField({
     <div>
       <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
         {label}{" "}
-        <span className="text-[var(--text-muted)]/70">{labelHint}</span>
+        <span className="text-[var(--text-muted)]">{labelHint}</span>
       </label>
       <div ref={ref} className="relative">
         <button
@@ -196,7 +196,7 @@ function Option({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition hover:bg-[var(--accent)]/5",
+        "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition hover:bg-[color-mix(in_srgb,var(--text)_4%,transparent)]",
         active && "text-[var(--accent-text)]"
       )}
     >

@@ -543,7 +543,7 @@ function PreviewHeader({
       <div
         className={cn(
           "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-          "bg-[var(--accent)]/15 text-[var(--accent-text)]"
+          "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
         )}
       >
         <FileText className="h-5 w-5" />
@@ -665,7 +665,7 @@ function Header({
       <div
         className={cn(
           "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-          "bg-[var(--accent)]/15 text-[var(--accent-text)]"
+          "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
         )}
       >
         <FileText className="h-5 w-5" />
@@ -790,7 +790,7 @@ function Toolbar({ editor }: { editor: Editor }) {
         "inline-flex h-8 w-8 items-center justify-center rounded-md text-sm transition",
         "disabled:cursor-not-allowed disabled:opacity-40",
         active
-          ? "bg-[var(--accent)]/15 text-[var(--accent-text)]"
+          ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
           : "text-[var(--text-muted)] hover:bg-black/[0.05] hover:text-[var(--text)] dark:hover:bg-white/[0.06]"
       )}
     >

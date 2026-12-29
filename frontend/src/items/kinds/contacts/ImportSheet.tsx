@@ -60,7 +60,7 @@ export function ImportSheet({ item, open, onClose }: { item: Handle; open: boole
   const [fileName, setFileName] = useState("");
   const [dateOrder, setDateOrder] = useState<DateOrder>("none");
   const [dayFirst, setDayFirst] = useState(true);
-  const [mode, setMode] = useState<Mode>("add");
+  const [mode, setMode] = useState<Mode>("merge");
   const [tagThem, setTagThem] = useState(true);
   const [busy, setBusy] = useState<{ done: number; total: number; what: string } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -83,7 +83,7 @@ export function ImportSheet({ item, open, onClose }: { item: Handle; open: boole
       setResult(null);
       setError(null);
       setBusy(null);
-      setMode("add");
+      setMode("merge");
     }
   }, [open]);
 

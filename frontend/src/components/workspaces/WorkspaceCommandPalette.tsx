@@ -451,7 +451,7 @@ export function WorkspaceCommandPalette({
                   onClick={() => activate(0)}
                   className={cn(
                     "flex w-full items-center gap-2 px-3 py-2 text-left text-sm",
-                    cursor === 0 ? "bg-[var(--accent)]/10" : "hover:bg-[var(--hover)]"
+                    cursor === 0 ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)]" : "hover:bg-[var(--hover)]"
                   )}
                 >
                   <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
@@ -492,7 +492,7 @@ export function WorkspaceCommandPalette({
                     className={cn(
                       "flex w-full items-center gap-2 px-3 py-2 text-left text-sm",
                       cursor === row
-                        ? "bg-[var(--accent)]/10"
+                        ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
                         : "hover:bg-[var(--hover)]"
                     )}
                   >

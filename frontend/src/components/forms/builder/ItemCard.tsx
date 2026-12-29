@@ -698,7 +698,7 @@ function ShortTextRules({ item, setConfig }: { item: FormItem<"short_text">; set
       return { ...x, validation: next };
     }, key);
   return (
-    <div className="flex flex-col gap-3 rounded-md bg-[var(--hover)]/60 p-3">
+    <div className="flex flex-col gap-3 rounded-md bg-[color-mix(in_srgb,var(--hover)_60%,transparent)] p-3">
       <label className="flex flex-col gap-1 text-xs text-[var(--text-muted)] sm:max-w-xs">
         The answer must be
         <select className={cn(fieldCls, "h-10")} value={v.kind} onChange={(e) => setV({ kind: e.target.value as ShortTextConfig["validation"]["kind"] })}>
@@ -1162,7 +1162,7 @@ function ChoiceEditor(p: KindEditorProps) {
         </p>
       )}
       {kind === "checkboxes" && p.validationShown && (
-        <div className="flex flex-wrap gap-2 rounded-md bg-[var(--hover)]/60 p-3">
+        <div className="flex flex-wrap gap-2 rounded-md bg-[color-mix(in_srgb,var(--hover)_60%,transparent)] p-3">
           <NumberBox className="w-28" label="Tick at least" value={(c as CheckboxesConfig).min_selected} min={1} max={100} onChange={(n) => setConfig((x: CheckboxesConfig) => ({ ...x, min_selected: n ? Math.round(n) : null }), `${item.id}:cmin`)} />
           <NumberBox className="w-28" label="Tick at most" value={(c as CheckboxesConfig).max_selected} min={1} max={100} onChange={(n) => setConfig((x: CheckboxesConfig) => ({ ...x, max_selected: n ? Math.round(n) : null }), `${item.id}:cmax`)} />
         </div>

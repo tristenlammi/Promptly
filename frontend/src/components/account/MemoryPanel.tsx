@@ -1076,7 +1076,7 @@ function MemoryRow({
     <li
       className={cn(
         "px-3 py-2.5 transition-colors",
-        selected && "bg-[var(--accent)]/5"
+        selected && "bg-[color-mix(in_srgb,var(--text)_4%,transparent)]"
       )}
     >
       {isEditing ? (
@@ -1100,7 +1100,7 @@ function MemoryRow({
               aria-label="Save"
               disabled={!editText.trim() || updatePending}
               onClick={onSaveEdit}
-              className="mt-0.5 rounded p-1 text-[var(--accent-text)] hover:bg-[var(--accent)]/10 disabled:opacity-50"
+              className="mt-0.5 rounded p-1 text-[var(--accent-text)] hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)] disabled:opacity-50"
             >
               <Check className="h-4 w-4" />
             </button>
@@ -1164,7 +1164,7 @@ function MemoryRow({
             {/* Provenance row */}
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
               {m.category && CATEGORY_LABELS[m.category] && (
-                <span className="inline-flex items-center rounded px-1 py-0 text-[10px] font-medium uppercase tracking-wide text-[var(--accent-text)] bg-[var(--accent)]/10">
+                <span className="inline-flex items-center rounded px-1 py-0 text-[10px] font-medium uppercase tracking-wide text-[var(--accent-text)] bg-[color-mix(in_srgb,var(--text)_7%,transparent)]">
                   {CATEGORY_LABELS[m.category]}
                 </span>
               )}

@@ -67,7 +67,7 @@ export function FilesShell() {
       <div className="flex min-h-0 flex-1">
         <aside
           aria-label="Files"
-          className="promptly-scroll hidden w-60 shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)]/30 lg:block"
+          className="promptly-scroll hidden w-60 shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_30%,transparent)] lg:block"
         >
           <FilesRail />
         </aside>
@@ -273,7 +273,7 @@ function RailHeading({ children, first }: { children: string; first?: boolean })
   return (
     <div
       className={cn(
-        "px-2 pb-1 text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]/80",
+        "px-2 pb-1 text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]",
         !first && "mt-3"
       )}
     >
@@ -309,7 +309,7 @@ function RailLink({
           "flex items-center gap-2 rounded-md px-2 text-left transition",
           small ? "py-1 text-[13px]" : "py-1.5",
           (active ?? isActive)
-            ? "bg-[var(--accent)]/10 font-medium text-[var(--text)]"
+            ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] font-medium text-[var(--text)]"
             : "text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
         )
       }

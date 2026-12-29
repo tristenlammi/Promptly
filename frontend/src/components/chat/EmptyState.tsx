@@ -47,7 +47,7 @@ export function EmptyState({
   return (
     <div className="flex h-full flex-col items-center justify-center px-6 pb-10 text-center">
       <div
-        className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent)]/10"
+        className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
         aria-hidden
       >
         <Sparkles className="h-6 w-6 text-[var(--accent-text)]" />

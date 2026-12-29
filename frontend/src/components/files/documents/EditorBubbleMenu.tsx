@@ -57,7 +57,7 @@ function MarkButton({
       className={cn(
         "inline-flex h-7 w-7 items-center justify-center rounded-md transition",
         active
-          ? "bg-[var(--accent)]/15 text-[var(--accent-text)]"
+          ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
           : "text-[var(--text)] hover:bg-[var(--hover)]"
       )}
     >

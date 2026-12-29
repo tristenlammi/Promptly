@@ -61,6 +61,15 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
 
 ### Fixed
+- Apps: Undo on one of the assistant's messages takes back only what that message changed. It used to put the whole app back to how it was then, so anything added since went too.
+- Apps: an example in the assistant ("BP 128/82 this morning") goes into the box for you to change. Tapping it used to send it, which could log something that never happened.
+- Today: ticking a counted habit adds one, as it does in Habits, and unticking takes one off. It used to jump to the whole goal, then wipe the day.
+- Budget: the amount a day counts every bill still to come this month, and the Budget tab shows the same number.
+- Contacts: someone whose first name happens to be a username here is asked about ("Is this @ben on Promptly?") before Contacts says it's them or offers to call them. Importing people you already have fills in what's missing instead of adding them twice.
+- Mail: on a phone, Send no longer runs off the edge of a reply.
+- Rooms: when @promptly can't answer, the room no longer sees a technical error.
+- On a phone, Search in the menu works inside Rooms, the Porch and Maps.
+- Faint backgrounds that never showed, such as the selected folder in Mail, are there now, in grey.
 - Talk: on a locked phone, an automation you had let open a door by voice could still run when the assistant picked it itself. A locked phone opens nothing now, however it's asked.
 - Talk: asked what's on, it said the rest was on your screen when nothing was. Now it is, except on a locked phone.
 - Settings where you pick a model (Suggestions, sorting mail) no longer have a big empty space in them: the list opens over the window.

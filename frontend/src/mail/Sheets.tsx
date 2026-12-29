@@ -198,7 +198,7 @@ export function EditMailboxSheet({ account, onClose }: { account: MailAccount; o
   });
   return (
     <Sheet title={account.email} onClose={onClose}>
-      {account.status === "error" && account.status_detail && <p className="rounded-lg bg-[var(--danger)]/10 p-2.5 text-xs text-[var(--text)]">{account.status_detail}</p>}
+      {account.status === "error" && account.status_detail && <p className="rounded-lg bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] p-2.5 text-xs text-[var(--text)]">{account.status_detail}</p>}
       {account.status === "error" && (
         <>
           {/* First, when the mailbox has stopped letting us in: it's what you came here for. */}

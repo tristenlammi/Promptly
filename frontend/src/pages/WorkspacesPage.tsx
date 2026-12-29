@@ -431,8 +431,8 @@ function TabButton({
         className={cn(
           "rounded-full px-1.5 text-[10px]",
           active
-            ? "bg-[var(--accent)]/15 text-[var(--accent-text)]"
-            : "bg-[var(--border)]/40 text-[var(--text-muted)]"
+            ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
+            : "bg-[color-mix(in_srgb,var(--border)_40%,transparent)] text-[var(--text-muted)]"
         )}
       >
         {count}
@@ -451,7 +451,7 @@ function EmptyState({
   if (tab === "archived") {
     return (
       <div className="mt-10 rounded-card border border-dashed border-[var(--border)] bg-[var(--surface)] p-10 text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)]/10">
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)]">
           <Archive className="h-5 w-5 text-[var(--accent-text)]" />
         </div>
         <h2 className="text-lg font-semibold">Archive is empty</h2>
@@ -465,7 +465,7 @@ function EmptyState({
 
   return (
     <div className="mt-10 rounded-card border border-dashed border-[var(--border)] bg-[var(--surface)] p-10 text-center">
-      <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)]/10">
+      <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)]">
         <LayoutGrid className="h-5 w-5 text-[var(--accent-text)]" />
       </div>
       <h2 className="text-lg font-semibold">Create your first workspace</h2>

@@ -178,7 +178,7 @@ export function MobileRosterView({
                 month: "short",
               })}
               {day === today && (
-                <span className="rounded-full bg-[var(--accent)]/15 px-1.5 text-[10px] text-[var(--accent-text)]">
+                <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 text-[10px] text-[var(--accent-text)]">
                   Today
                 </span>
               )}
@@ -257,7 +257,7 @@ export function MobileSheetView({
               className={cn(
                 "shrink-0 rounded-full px-2.5 py-1 text-xs",
                 i === tab
-                  ? "bg-[var(--accent)]/15 text-[var(--accent-text)]"
+                  ? "bg-[color-mix(in_srgb,var(--text)_9%,transparent)] text-[var(--accent-text)]"
                   : "text-[var(--text-muted)]"
               )}
             >

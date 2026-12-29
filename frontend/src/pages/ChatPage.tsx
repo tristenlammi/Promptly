@@ -1864,7 +1864,7 @@ function RetrievalBadge() {
   return (
     <span
       title="This workspace uses semantic retrieval — only the most relevant chunks are included in context each turn"
-      className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)]/10 px-2 py-0.5 text-[10px] font-medium text-[var(--accent-text)]"
+      className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-text)]"
     >
       <Zap className="h-2.5 w-2.5" />
       Retrieval on

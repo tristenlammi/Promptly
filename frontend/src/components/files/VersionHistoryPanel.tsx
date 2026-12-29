@@ -191,7 +191,7 @@ export function VersionHistoryPanel({
               {g.rows.map((v) => {
                 const open = selected === v.id;
                 return (
-                  <li key={v.id} className={cn("border-b border-[var(--border)]/60", open && "bg-[var(--hover)]/50")}>
+                  <li key={v.id} className={cn("border-b border-[color-mix(in_srgb,var(--border)_60%,transparent)]", open && "bg-[color-mix(in_srgb,var(--hover)_50%,transparent)]")}>
                     <button
                       type="button"
                       onClick={() => setSelected(open ? null : v.id)}
@@ -399,7 +399,7 @@ function Diff({ diff }: { diff: VersionDiff }) {
               </thead>
               <tbody>
                 {diff.cells.map((c) => (
-                  <tr key={`${c.tab}!${c.ref}`} className="border-t border-[var(--border)]/60 align-top">
+                  <tr key={`${c.tab}!${c.ref}`} className="border-t border-[color-mix(in_srgb,var(--border)_60%,transparent)] align-top">
                     <td className="py-0.5 pr-2 font-mono text-[var(--text-muted)]">
                       {c.tab}!{c.ref}
                     </td>

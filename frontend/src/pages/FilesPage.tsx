@@ -867,7 +867,7 @@ export function FilesPage({
           onContextMenu={handleContentContextMenu}
         >
         {externalDragOver && (
-          <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-[var(--accent)]/10 backdrop-blur-[1px]">
+          <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-[color-mix(in_srgb,var(--text)_7%,transparent)] backdrop-blur-[1px]">
             <div className="flex flex-col items-center gap-2 rounded-card border-2 border-dashed border-[var(--highlight)] bg-[var(--surface)] px-8 py-6 shadow-lg">
               <Upload className="h-7 w-7 text-[var(--accent-text)]" />
               <span className="text-sm font-medium text-[var(--text)]">
@@ -1779,7 +1779,7 @@ function ContentGrid({
             className={cn("h-3 w-3 shrink-0 text-[var(--text-muted)] transition-transform", systemOpen && "rotate-90")}
           />
           <span className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">System</span>
-          <span className="text-xs tabular-nums text-[var(--text-muted)]/70">{systemFolders.length}</span>
+          <span className="text-xs tabular-nums text-[var(--text-muted)]">{systemFolders.length}</span>
           {layout === "grid" && <span className="flex-1 border-t border-[var(--border)]" />}
         </button>
       ),

@@ -94,7 +94,7 @@ export function RangePicker({
           className={cn(
             "px-2.5 py-1 text-[11px] font-medium transition",
             d === value
-              ? "bg-[var(--accent)]/10 text-[var(--accent-text)]"
+              ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
               : "text-[var(--text-muted)] hover:text-[var(--text)]"
           )}
         >
@@ -121,7 +121,7 @@ export function MetricToggle({
           className={cn(
             "px-2.5 py-1 text-[11px] font-medium transition flex items-center gap-1",
             m === value
-              ? "bg-[var(--accent)]/10 text-[var(--accent-text)]"
+              ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
               : "text-[var(--text-muted)] hover:text-[var(--text)]"
           )}
         >

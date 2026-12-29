@@ -178,7 +178,7 @@ export function WorkspaceBoardCalendar({
               }}
               className={cn(
                 "flex min-h-[92px] flex-col gap-1 bg-[var(--bg)] p-1.5 transition",
-                !inMonth && "bg-[var(--surface)]/40",
+                !inMonth && "bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]",
                 dropKey === k && "ring-2 ring-inset ring-[var(--highlight)]"
               )}
             >

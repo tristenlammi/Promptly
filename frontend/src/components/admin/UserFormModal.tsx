@@ -672,7 +672,7 @@ export function UserFormModal({
                           className={cn(
                             "flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-xs transition",
                             checked
-                              ? "bg-[var(--accent)]/10"
+                              ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
                               : "hover:bg-[var(--hover)]"
                           )}
                         >
@@ -728,7 +728,7 @@ export function UserFormModal({
                     key={g.id}
                     className={cn(
                       "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs transition",
-                      checked ? "bg-[var(--accent)]/10" : "hover:bg-[var(--hover)]"
+                      checked ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)]" : "hover:bg-[var(--hover)]"
                     )}
                   >
                     <input
@@ -749,7 +749,7 @@ export function UserFormModal({
                       {g.name}
                     </span>
                     {g.allowed_models.length > 0 && (
-                      <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-[var(--accent)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">
+                      <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">
                         <Sparkles className="h-2.5 w-2.5" />
                         {g.allowed_models.length}
                       </span>

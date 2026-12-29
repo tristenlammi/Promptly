@@ -556,7 +556,7 @@ export function ChatWindow({
           onClick={jumpToLatest}
           className={cn(
             "sticky bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5",
-            "rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-3 py-1.5",
+            "rounded-full border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_95%,transparent)] px-3 py-1.5",
             "text-xs font-medium text-[var(--text)] shadow-lg backdrop-blur",
             "transition-colors hover:border-[var(--highlight)] hover:text-[var(--accent-text)]"
           )}

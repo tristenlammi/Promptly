@@ -768,7 +768,7 @@ export function WorkspaceBoardPane({
                   setDragId(null);
                 }}
                 className={cn(
-                  "flex w-[270px] shrink-0 flex-col rounded-card border bg-[var(--surface)]/40 transition md:flex-1",
+                  "flex w-[270px] shrink-0 flex-col rounded-card border bg-[color-mix(in_srgb,var(--surface)_40%,transparent)] transition md:flex-1",
                   dropCol === col.id
                     ? "border-[var(--highlight)] bg-[var(--highlight-soft)]"
                     : "border-[var(--border)]"

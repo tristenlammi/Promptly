@@ -686,7 +686,7 @@ function Section({
       >
         {icon}
         {label}
-        <span className="text-[var(--text-muted)]/60">· {hits.length}</span>
+        <span className="text-[var(--text-muted)]">· {hits.length}</span>
       </div>
       {hits.map((hit, i) => {
         const idx = baseIndex + i;
@@ -701,7 +701,7 @@ function Section({
             className={cn(
               "flex w-full flex-col gap-0.5 px-3 py-2 text-left transition",
               active
-                ? "bg-[var(--accent)]/10 text-[var(--text)]"
+                ? "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text)]"
                 : "hover:bg-[var(--surface-2)]"
             )}
           >
@@ -711,7 +711,7 @@ function Section({
               </span>
               {hit.match === "semantic" && (
                 <span
-                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--accent)]/15 px-1.5 py-px text-[9px] font-medium uppercase tracking-wide text-[var(--accent-text)]"
+                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-px text-[9px] font-medium uppercase tracking-wide text-[var(--accent-text)]"
                   title="Found by meaning, not exact words"
                 >
                   <Sparkles className="h-2.5 w-2.5" />
@@ -767,7 +767,7 @@ function renderSnippet(raw: string): string {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
   return escaped
-    .replace(/\[\[HL\]\]/g, '<mark class="rounded-sm bg-[var(--accent)]/25 px-0.5 text-[var(--text)]">')
+    .replace(/\[\[HL\]\]/g, '<mark class="rounded-sm bg-[color-mix(in_srgb,var(--text)_13%,transparent)] px-0.5 text-[var(--text)]">')
     .replace(/\[\[\/HL\]\]/g, "</mark>");
 }
 

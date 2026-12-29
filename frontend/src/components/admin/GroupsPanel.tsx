@@ -127,7 +127,7 @@ export function GroupsPanel() {
                     {g.name}
                   </span>
                   {g.allowed_models.length > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">
                       <Sparkles className="h-2.5 w-2.5" />
                       {g.allowed_models.length} model
                       {g.allowed_models.length === 1 ? "" : "s"}
@@ -314,7 +314,7 @@ function GroupEditModal({
             </div>
             <div className="max-h-60 space-y-0.5 overflow-y-auto rounded-md border border-[var(--border)] p-1">
               {filtered.length === 0 ? (
-                <p className="px-2 py-2 text-xs text-[var(--text-muted)]/70">
+                <p className="px-2 py-2 text-xs text-[var(--text-muted)]">
                   No matching users.
                 </p>
               ) : (
@@ -330,7 +330,7 @@ function GroupEditModal({
                       className="h-3 w-3 accent-[var(--accent)]"
                     />
                     <span className="text-[var(--text)]">{u.username}</span>
-                    <span className="ml-auto truncate text-[var(--text-muted)]/70">
+                    <span className="ml-auto truncate text-[var(--text-muted)]">
                       {u.email}
                     </span>
                   </label>
@@ -353,7 +353,7 @@ function GroupEditModal({
             </div>
             <div className="max-h-60 space-y-0.5 overflow-y-auto rounded-md border border-[var(--border)] p-1">
               {filteredPool.length === 0 ? (
-                <p className="px-2 py-2 text-xs text-[var(--text-muted)]/70">
+                <p className="px-2 py-2 text-xs text-[var(--text-muted)]">
                   No models available.
                 </p>
               ) : (
@@ -374,13 +374,13 @@ function GroupEditModal({
                           {m.display_name}
                         </span>
                         {m.is_custom && (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--accent)]/10 px-1 py-0.5 text-[9px] font-medium text-[var(--accent-text)]">
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1 py-0.5 text-[9px] font-medium text-[var(--accent-text)]">
                             <Sparkles className="h-2 w-2" />
                             custom
                           </span>
                         )}
                       </span>
-                      <span className="block truncate text-[10px] text-[var(--text-muted)]/70">
+                      <span className="block truncate text-[10px] text-[var(--text-muted)]">
                         {m.is_custom && m.base_display_name
                           ? `on ${m.base_display_name} · ${m.provider_name}`
                           : `${m.model_id} · ${m.provider_name}`}

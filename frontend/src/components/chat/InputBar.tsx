@@ -1251,7 +1251,7 @@ export function InputBar({
             <div
               className={cn(
                 "flex items-center gap-2 rounded-md px-2 py-1 text-[11px]",
-                "bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
               )}
               role="status"
             >
@@ -1271,7 +1271,7 @@ export function InputBar({
             <div
               className={cn(
                 "flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px]",
-                "bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
               )}
               role="status"
             >
@@ -1295,7 +1295,7 @@ export function InputBar({
             <div
               className={cn(
                 "flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px]",
-                "bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
               )}
               role="status"
             >
@@ -2162,7 +2162,7 @@ function DropOverlay() {
     <div
       className={cn(
         "pointer-events-none fixed inset-0 z-50 flex items-center justify-center",
-        "bg-[var(--bg)]/80 backdrop-blur-sm"
+        "bg-[color-mix(in_srgb,var(--bg)_80%,transparent)] backdrop-blur-sm"
       )}
     >
       <div
@@ -2174,7 +2174,7 @@ function DropOverlay() {
         <div
           className={cn(
             "flex h-12 w-12 items-center justify-center rounded-full",
-            "bg-[var(--accent)]/10 text-[var(--accent-text)]"
+            "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"
           )}
         >
           <Upload className="h-6 w-6" />

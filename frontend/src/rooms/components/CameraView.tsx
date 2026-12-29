@@ -806,7 +806,7 @@ export function CameraView({
       {reviewing && (
         <div className="flex shrink-0 flex-col gap-2 px-3 pb-safe pt-3">
           {sendError && (
-            <p role="alert" className="rounded-lg bg-[var(--danger)]/20 px-3 py-2 text-sm text-white">
+            <p role="alert" className="rounded-lg bg-[color-mix(in_srgb,var(--danger)_20%,transparent)] px-3 py-2 text-sm text-white">
               {sendError}
             </p>
           )}
