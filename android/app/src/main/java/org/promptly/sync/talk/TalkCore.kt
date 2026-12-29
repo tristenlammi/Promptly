@@ -39,7 +39,7 @@ data class DayRow(val at: String, val day: String, val title: String)
 
 /** A timer this conversation set, counted down on the screen. The phone's clock app
  *  has the real one, and rings. */
-data class TalkTimer(val label: String, val totalMs: Long, val endsAt: Long)
+data class TalkTimer(val label: String, val totalMs: Long, val endsAt: Long, val own: Boolean = false)
 
 enum class Phase { OFF, STARTING, LIVE, RECONNECTING, ENDED }
 
@@ -292,7 +292,7 @@ class TalkCore(
                 when {
                     problem != null -> set { copy(notice = problem) }
                     ev.action.optString("type") == "set_timer" && seconds > 0 ->
-                        set { copy(timer = TalkTimer(ev.action.optString("label").trim().take(60), seconds * 1000L, ticker.now() + seconds * 1000L)) }
+                        set { copy(timer = TalkTimer(ev.action.optString("label").trim().take(60), seconds * 1000L, ticker.now() + seconds * 1000L, own = ev.action.optBoolean("own"))) }
                 }
             }
             TalkEvent.StopAudio -> {
@@ -410,6 +410,9 @@ class TalkCore(
 
     /** Where the trip is now (the car, before each turn). */
     fun trip(trip: JSONObject) = ticker.run { client.send(TalkProtocol.trip(trip)) }
+
+    /** A timer or an alarm changed on this phone while you talk. */
+    fun clock(clock: JSONObject) = ticker.run { client.send(TalkProtocol.clock(clock)) }
 
     /** The phone locked or was unlocked. Locked: the server keeps what's private back
      *  from here on, and nothing said before stays to be read on the lock screen. */

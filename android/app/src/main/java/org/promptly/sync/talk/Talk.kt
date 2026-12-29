@@ -49,7 +49,7 @@ object Talk {
     val ui: StateFlow<TalkUi> = _ui.asStateFlow()
 
     /** One conversation and everything it holds, let go of together. */
-    private class Live(val core: TalkCore, val ticker: ExecutorTicker, val speaker: PhoneSpeaker, val route: AudioRoute, val mic: MicSource)
+    private class Live(val core: TalkCore, val ticker: ExecutorTicker, val speaker: PhoneSpeaker, val route: AudioRoute, val mic: MicSource, val clock: Job)
 
     @Volatile private var current: Live? = null
     private val core: TalkCore? get() = current?.core
@@ -234,10 +234,11 @@ object Talk {
                     caps, TimeZone.getDefault().id, Locale.getDefault().toLanguageTag(),
                     turnMode = if (tapToTalk(app)) "tap" else null,
                     locked = made.ui.value.locked,
+                    clock = PhoneClock.now(app),
                 )
             },
         )
-        val session = Live(made, tick, out, audio, source)
+        val session = Live(made, tick, out, audio, source, scope.launch { PhoneClock.follow(app, made) })
         made.onFinished = { main.post { teardown(app, session) } }
         current = session
         mirror?.cancel()
@@ -293,6 +294,7 @@ object Talk {
             current = null
         }
         level = 0f
+        which.clock.cancel()
         runCatching { which.mic.close() }
         which.route.close()
         // Let the end tone and the last words go before the speaker closes.

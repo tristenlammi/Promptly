@@ -50,7 +50,12 @@ def clock_words(action: dict[str, Any]) -> str:
         return f"a timer for {spoken_length(action['seconds'])}{called}"
     hour, minute = action["hour"], action["minute"]
     at = f"{hour % 12 or 12}" + (f":{minute:02d}" if minute else "")
-    return f"an alarm for {at} {'AM' if hour < 12 else 'PM'}{called}"
+    every = ""
+    if action.get("days"):
+        from app.talk.clock import repeat_words
+
+        every = f" {repeat_words(action['days'])}"
+    return f"an alarm for {at} {'AM' if hour < 12 else 'PM'}{every}{called}"
 
 
 def words(value: Any) -> list[str]:

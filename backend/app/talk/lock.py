@@ -25,7 +25,7 @@ UNLOCK_S = 60.0
 
 OPEN = frozenset(
     {
-        "set_timer", "set_alarm", "web_search", "more_tools",
+        "set_timer", "set_alarm", "my_clock", "web_search", "more_tools",
         # The house, which has its own rules: nothing here opens a door on a
         # locked phone (``home/automations.py``).
         "home_control", "home_music", "home_automation",

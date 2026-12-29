@@ -43,6 +43,7 @@ from typing import Any
 
 from app.auth.models import User
 
+from . import clock as phone_clock
 from . import confirm, drive, fastpath, followup, instant, links, lists, lock, readback, reply as chat, tools as voice_tools
 from app.today import briefing
 
@@ -214,7 +215,7 @@ class Ask:
 
 # Device actions a phone may be sent, by the ``hello.caps`` entry they need.
 _ACTION_CAPS = {
-    "set_timer": "timer", "set_alarm": "alarm", "dial": "dial", "message": "message", "open_app": "open_app", "go": "navigate",
+    "set_timer": "timer", "set_alarm": "alarm", "clock": "clock", "dial": "dial", "message": "message", "open_app": "open_app", "go": "navigate",
     # The trip (WP-T9): a phone that can navigate can change its trip.
     "add_stop": "navigate", "end_trip": "navigate",
 }
@@ -257,6 +258,7 @@ class TalkSession:
         self.interrupt_mode = "tap" if hello.device == "car" else (hello.interrupt_mode or prefs.interrupt)
         # The trip, while one is running (``drive.py``); the latest ``trip`` wins.
         self.trip: dict[str, Any] | None = drive.parse(hello.trip)
+        self.clock = phone_clock.parse(hello.clock) if "clock" in hello.caps else None
         self.play_format = hello.play_format
         self.transport: Transport | None = None
         self.state = "listening"
@@ -500,6 +502,9 @@ class TalkSession:
         elif kind == "trip":
             # Where the trip is now, from the phone (WP-T9). No ``to``: it ended.
             self.trip = drive.parse(msg)
+        elif kind == "clock":
+            if "clock" in self.hello.caps:
+                self.clock = phone_clock.parse(msg) or self.clock
         elif kind == "lock":
             if isinstance(msg.get("locked"), bool):
                 await self._on_lock(msg["locked"])
@@ -803,7 +808,7 @@ class TalkSession:
         """A timer, an alarm or the weather, worked out from the words
         (``instant.py``). False when it isn't plainly one of those."""
         try:
-            got = await instant.answer(self.user, turn.text, caps=list(self.hello.caps), tz=self.hello.tz, away=self.in_car)
+            got = await instant.answer(self.user, turn.text, caps=list(self.hello.caps), tz=self.hello.tz, away=self.in_car, clock=self.clock)
         except Exception:  # noqa: BLE001 - fail open: the model still answers
             logger.exception("talk: the instant answer failed")
             return False
@@ -957,6 +962,7 @@ class TalkSession:
             "caps": caps,
             "driving": self.trip is not None,
             "trip": self.trip,
+            "clock": self.clock,
             "said": turn.text[:2000],
             "tz": self.hello.tz,
             # What it found before the phone locked stays unsaid.

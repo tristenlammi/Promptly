@@ -76,6 +76,7 @@ ONLY_PROMPTLY = "I can only message people on Promptly. For a text, say Hey Goog
 DEVICE = {
     "set_timer": "timer",
     "set_alarm": "alarm",
+    "my_clock": "clock",
     "dial": "dial",
     "message": "message",
     "open_app": "open_app",
@@ -155,6 +156,7 @@ LABELS = {
     "recall": "Checking what I know",
     "remember": "Getting that ready",
     "navigate": "Finding it",
+    "my_clock": "Checking your clock",
     "dial": "Finding their number",
     "message": "Finding their number",
     # Notes phase 2 (N2.4).

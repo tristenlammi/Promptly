@@ -24,6 +24,9 @@ Client -> server, JSON text
     ``trip {to, arrive_at, left_s, left_m, delay_min, next_stop?, lat?, lon?,
     shape?}`` (phase 2: the trip now, sent any time, the latest wins; the
     position and road are for the server's own look-ups, never the model's).
+    ``clock {timers: [{id, label, left_s, paused, ringing}], alarms: [{id,
+    label, hour, minute, days, next, ringing}]}`` (what's in Promptly's clock on
+    the phone, in ``hello`` and at every change, with the ``clock`` cap),
     ``lock {locked}`` (the phone locked or was unlocked: while it's locked only
     what ``lock.py`` lists is done; ``hello.locked`` says how it starts).
     ``device: car`` always means tap to interrupt.
@@ -53,7 +56,8 @@ Server -> client, JSON text
     needs the phone unlocked: it's answered by itself if ``lock {locked:
     false}`` comes within that time), ``action {action: {type, ...}}``
     (for the phone, only kinds its ``hello.caps`` listed: ``set_timer
-    {seconds, label?}``, ``set_alarm {hour, minute, label?}``, ``dial
+    {seconds, label?}``, ``set_alarm {hour, minute, label?, days?}``,
+    ``clock {do, id, seconds?}`` (``clock.py``), ``dial
     {name?, number?}``, ``message {name?, number?, text?}``, ``open_app
     {app}``, ``go {stop: {lat, lon, name}}`` for ``navigate``, and on a trip
     ``add_stop {stop}`` and ``end_trip``; the same
@@ -87,7 +91,7 @@ CLOSE_BUSY = 4429
 CLOSE_UNAVAILABLE = 4503
 
 DEVICES = ("web", "android", "car")
-CAPS = ("timer", "alarm", "dial", "message", "open_app", "navigate")
+CAPS = ("timer", "alarm", "clock", "dial", "message", "open_app", "navigate")
 
 
 class Hello(BaseModel):
@@ -102,6 +106,8 @@ class Hello(BaseModel):
     turn_mode: Literal["hands_free", "tap"] | None = None
     interrupt_mode: Literal["talk", "tap"] | None = None
     trip: dict[str, Any] | None = None
+    # What's in Promptly's own clock on the phone (``clock.py``); ``clock`` at each change.
+    clock: dict[str, Any] | None = None
     # The phone is locked right now (``lock.py``); ``lock`` says when that changes.
     locked: bool = False
 

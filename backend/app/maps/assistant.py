@@ -345,7 +345,8 @@ def _clock(kind: Any, fields: dict[str, Any]) -> dict[str, Any] | None:
         hour, minute = _whole(fields.get("hour")), _whole(fields.get("minute", 0))
         if hour is None or minute is None or not (0 <= hour <= 23 and 0 <= minute <= 59):
             return None
-        return {"type": "set_alarm", "hour": hour, "minute": minute, **extra}
+        days = sorted({d for d in (_whole(v) for v in fields.get("days") or []) if d is not None and 1 <= d <= 7}) if isinstance(fields.get("days"), list) else []
+        return {"type": "set_alarm", "hour": hour, "minute": minute, **extra, **({"days": days} if days else {})}
     return None
 
 

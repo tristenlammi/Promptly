@@ -11,9 +11,9 @@ could be morning or evening goes to the model too, which asks.
 
 * A clear alarm is set at once and said back with its day, unlike the model's,
   which waits for a yes: here the words themselves were the time.
-* Both go to the phone's own clock app, which can't be asked what's running.
-  So "how long is left" and "cancel the timer" get an honest answer instead of
-  a made-up one.
+* Promptly's own clock on the phone says what's running (``clock.py``), so "how
+  long is left" and "cancel the pasta timer" are answered from that. On a phone
+  that uses its own clock app instead, nothing can be asked: it says so.
 * The weather is Home's (``app/today/weather.py``: the same forecast as Today,
   and nothing new leaves the server). No Home place, weather off, on a trip, or
   a phone in another time zone: the model answers.
@@ -33,6 +33,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.auth.models import User
+from app.talk import clock as phone_clock
 from app.talk import readback
 from app.today import weather
 
@@ -59,6 +60,7 @@ class Ask:
     waking: bool = False
     when: str = ""  # alarm: "" | today | tonight | tomorrow. weather: see _WHEN
     about: str = ""  # weather: sky | temp | rain | storm
+    days: list[int] = field(default_factory=list)  # alarm: every one of these (1 Monday)
 
 
 @dataclass
@@ -86,7 +88,7 @@ def norm(text: Any) -> str:
     s = str(text or "").lower().replace("\u2019", "'").replace("-", " ")
     s = re.sub(r"\b([ap])\.?\s?m\b\.?", r"\1m", s)
     s = re.sub(r"(\d)([ap]m)\b", r"\1 \2", s)
-    s = re.sub(r"\b(what|how|it|there)'s\b", r"\1 is", s)
+    s = re.sub(r"\b(what|how|it|there|long)'s\b", r"\1 is", s)
     s = re.sub(r"\bit'll\b", "it will", s)
     s = re.sub(r"(\d)[.:](\d)", r"\1:\2", s)
     s = re.sub(r"[^a-z0-9: ]+", " ", s)
@@ -211,7 +213,29 @@ def _time(s: str) -> tuple[int, int, str] | None:
     return hour, minute, half
 
 
+_DAY = "(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
+_EVERY = re.compile(rf" (?:(?:every|each) (?P<one>day|morning|weekday|weekday morning|weekend|{_DAY}(?:(?: and)? {_DAY})*)|(?:on )?(?P<many>weekdays|weekends|{_DAY}s(?:(?: and)? {_DAY}s)*))\b")
+
+
+def _repeat(words: str) -> list[int]:
+    if words.startswith("weekday"):
+        return [1, 2, 3, 4, 5]
+    if words.startswith("weekend"):
+        return [6, 7]
+    if words in ("day", "morning"):
+        return [1, 2, 3, 4, 5, 6, 7]
+    return sorted({_DAYS.index(d) + 1 for d in re.findall(_DAY, words)})
+
+
 def _alarm(s: str) -> Ask | None:
+    every = _EVERY.search(s)
+    if every is not None:
+        words = every["one"] or every["many"]
+        ask = _alarm(f"{s[: every.start()]}{' in the morning' if words.endswith('morning') else ''}{s[every.end():]}")
+        if ask is None or ask.when or ask.days:
+            return None
+        ask.days = _repeat(words)
+        return ask
     m = _ALARM.fullmatch(s)
     if m is None or not m["rest"]:
         return None
@@ -551,7 +575,8 @@ def _list(names: list[str]) -> str:
 
 
 # ------------------------------------------------------------------ answering
-def clock_answer(ask: Ask, caps: list[str], now: datetime) -> Answer | None:
+def clock_answer(ask: Ask, caps: list[str], now: datetime, own: bool = False) -> Answer | None:
+    """``own``: Promptly's clock on the phone, which can repeat an alarm."""
     if ask.kind == "clock":
         return Answer(IN_THE_CLOCK, "set_timer", ok=False) if {"timer", "alarm"} & set(caps) else None
     extra = {"label": ask.label} if ask.label else {}
@@ -563,8 +588,12 @@ def clock_answer(ask: Ask, caps: list[str], now: datetime) -> Answer | None:
     if "alarm" not in caps:
         return None
     at = alarm_at(ask, now)
-    if at is None:
+    if at is None or (ask.days and not own):
         return None
+    if ask.days and isinstance(at, datetime):
+        action = {"type": "set_alarm", "hour": at.hour, "minute": at.minute, "days": ask.days, **extra}
+        called = f", called {ask.label}" if ask.label else ""
+        return Answer(f"Done, an alarm for {phone_clock.at_words(at.hour, at.minute)} {phone_clock.repeat_words(ask.days)}{called}.", "set_alarm", action=action)
     if isinstance(at, str):
         return Answer(at, "set_alarm", ok=False)
     action = {"type": "set_alarm", "hour": at.hour, "minute": at.minute, **extra}
@@ -582,16 +611,25 @@ def _zone(tz: str | None, user: User) -> ZoneInfo:
         return zone_for(user)
 
 
-async def answer(user: User, text: str, *, caps: list[str], tz: str | None, away: bool, now: datetime | None = None) -> Answer | None:
+async def answer(
+    user: User, text: str, *, caps: list[str], tz: str | None, away: bool, clock: phone_clock.Now | None = None, now: datetime | None = None
+) -> Answer | None:
     """The answer, or None for the model. ``away`` is on a trip or in the
-    car, where Home's weather isn't what's meant."""
+    car, where Home's weather isn't what's meant. ``clock``: what's in
+    Promptly's clock on the phone, when that's what rings."""
+    here = _zone(tz, user)
+    now = now.astimezone(here) if now else datetime.now(here)
+    if clock is not None:
+        got = phone_clock.handle(norm(text), clock, now.date(), length)
+        if got is not None:
+            return Answer(got.say, "my_clock", ok=got.ok, action=got.action)
     ask = parse(text)
     if ask is None:
         return None
-    here = _zone(tz, user)
-    now = now.astimezone(here) if now else datetime.now(here)
+    if ask.kind == "clock" and clock is not None:
+        return None
     if ask.kind != "weather":
-        return clock_answer(ask, caps, now)
+        return clock_answer(ask, caps, now, own=clock is not None)
     if away:
         return None
     from app.database import SessionLocal

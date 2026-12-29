@@ -1,0 +1,244 @@
+package org.promptly.sync.clock
+
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.SystemClock
+import android.text.format.DateFormat
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import org.promptly.sync.R
+import java.util.Calendar
+
+/**
+ * What makes [Clock] ring. After every change it sets the phone's own wake-ups for the next
+ * alarm and the next timer, shows the running timers as a notification that counts down by
+ * itself, and starts or stops [RingService].
+ */
+object Ringer {
+    private const val TAG = "PromptlyClock"
+    const val CHANNEL_RING = "clock_ring"
+    const val CHANNEL_TIMERS = "clock_timers"
+    const val CHANNEL_MISSED = "clock_missed"
+    const val NOTE_RING = 7401
+    const val NOTE_TIMERS = 7402
+    private const val NOTE_MISSED = 7403
+
+    const val RING = "org.promptly.clock.RING"
+    const val STOP = "org.promptly.clock.STOP"
+    const val SNOOZE = "org.promptly.clock.SNOOZE"
+    const val MORE = "org.promptly.clock.MORE"
+    const val PAUSE = "org.promptly.clock.PAUSE"
+    const val RESUME = "org.promptly.clock.RESUME"
+    const val ID = "id"
+
+    /** At every start of the app, and before the phone's first unlock: cheap when there's nothing set. */
+    fun init(context: Context) {
+        Clock.ringer = ::apply
+        Clock.missed = ::tellMissed
+        val s = Clock.load(context)
+        if (s.timers.isNotEmpty() || s.alarms.isNotEmpty()) Clock.change(context)
+    }
+
+    /** Can this phone ring by itself? Without notifications nobody could stop it, so
+     *  timers and alarms then go to the phone's own clock app, as they used to. */
+    fun ready(context: Context): Boolean {
+        val notes = context.getSystemService(NotificationManager::class.java)
+        channels(context)
+        return exact(context) && notes.areNotificationsEnabled() &&
+            notes.getNotificationChannel(CHANNEL_RING)?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    private fun exact(context: Context) =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+
+    internal fun apply(context: Context, s: ClockState) {
+        wakeUps(context, s)
+        timers(context, s)
+        val ringing = s.timers.any { it.ringing } || s.alarms.any { it.ringing }
+        if (ringing) ring(context) else context.stopService(Intent(context, RingService::class.java))
+    }
+
+    // ------------------------------------------------------------ waking up
+    private fun wakeUps(context: Context, s: ClockState) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val alarm = s.alarms.filter { it.on && !it.ringing }.mapNotNull { it.at }.minOrNull()
+        val timer = s.timers.filter { !it.paused && !it.ringing }.minOfOrNull { it.endsAt }
+        try {
+            // An alarm clock to the phone: it rings on time in every power-saving mode, and
+            // the phone shows it where it shows your next alarm.
+            set(alarms, wake(context, "alarm"), alarm) { at, pi -> alarms.setAlarmClock(AlarmManager.AlarmClockInfo(at, open(context)), pi) }
+            set(alarms, wake(context, "timer"), timer) { at, pi ->
+                alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + (at - System.currentTimeMillis()).coerceAtLeast(0), pi)
+            }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Alarms aren't allowed on this phone", e)
+        }
+    }
+
+    private fun set(alarms: AlarmManager, pi: PendingIntent, at: Long?, how: (Long, PendingIntent) -> Unit) = if (at == null) alarms.cancel(pi) else how(at, pi)
+
+    private fun wake(context: Context, what: String) = PendingIntent.getBroadcast(
+        context, what.hashCode(), Intent(RING, null, context, ClockEvents::class.java).putExtra("what", what), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun ring(context: Context) = try {
+        ContextCompat.startForegroundService(context, Intent(context, RingService::class.java))
+    } catch (e: IllegalStateException) {
+        // Not allowed to start in the background (only when it's late, after a restart):
+        // the notification still tells you, and makes the phone's own sound.
+        Log.w(TAG, "Couldn't start ringing", e)
+        context.getSystemService(NotificationManager::class.java).notify(NOTE_RING, ringNote(context, Clock.state.value))
+    }
+
+    // ------------------------------------------------------------ notifications
+    fun channels(context: Context) {
+        val notes = context.getSystemService(NotificationManager::class.java)
+        notes.createNotificationChannels(listOf(
+            NotificationChannel(CHANNEL_RING, "Alarms and timers ringing", NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(null, null) // RingService makes the sound
+                enableVibration(false)
+                setBypassDnd(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            },
+            NotificationChannel(CHANNEL_TIMERS, "Running timers", NotificationManager.IMPORTANCE_LOW).apply {
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            },
+            NotificationChannel(CHANNEL_MISSED, "Missed alarms", NotificationManager.IMPORTANCE_DEFAULT),
+        ))
+    }
+
+    private fun press(context: Context, action: String, id: String): PendingIntent = PendingIntent.getBroadcast(
+        context, (action + id).hashCode(), Intent(action, null, context, ClockEvents::class.java).putExtra(ID, id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    /** The Clock app's own screen, once there is one. */
+    private fun open(context: Context): PendingIntent? {
+        val i = Intent().setClassName(context, "org.promptly.sync.clock.ClockActivity")
+        if (i.resolveActivity(context.packageManager) == null) return null
+        return PendingIntent.getActivity(context, 0, i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    /** The timers that are running: one line that counts down by itself. */
+    private fun timers(context: Context, s: ClockState) {
+        val notes = context.getSystemService(NotificationManager::class.java)
+        val now = System.currentTimeMillis()
+        val rest = s.timers.filterNot { it.ringing }.sortedWith(compareBy({ it.paused }, { it.left(now) }))
+        val first = rest.firstOrNull() ?: return notes.cancel(NOTE_TIMERS)
+        channels(context)
+        val b = NotificationCompat.Builder(context, CHANNEL_TIMERS)
+            .setSmallIcon(R.drawable.ic_promptly_status)
+            .setColor(0xFFD97757.toInt())
+            .setContentTitle(first.label.replaceFirstChar { it.uppercase() }.ifEmpty { "Timer" })
+            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setSilent(true)
+            .setContentIntent(open(context))
+        val more = if (rest.size > 1) "and ${rest.size - 1} more" else null
+        if (first.paused) {
+            b.setShowWhen(false).setContentText(listOfNotNull("Paused, ${shown(first.left(now))} left", more).joinToString(" "))
+                .addAction(0, "Go on", press(context, RESUME, first.id))
+        } else {
+            b.setWhen(first.endsAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+                .setContentText(listOfNotNull("Rings at ${time(context, first.endsAt)}", more).joinToString(", "))
+                .setRequestPromotedOngoing(true)
+                .addAction(0, "Pause", press(context, PAUSE, first.id))
+                .addAction(0, "1 more minute", press(context, MORE, first.id))
+        }
+        b.addAction(0, "Stop", press(context, STOP, first.id))
+        notes.notify(NOTE_TIMERS, b.build())
+    }
+
+    internal fun ringNote(context: Context, s: ClockState): Notification {
+        channels(context)
+        val alarm = s.alarms.firstOrNull { it.ringing }
+        val timer = s.timers.firstOrNull { it.ringing }
+        val id = alarm?.id ?: timer?.id ?: ""
+        val screen = PendingIntent.getActivity(
+            context, 1, Intent(context, RingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val b = NotificationCompat.Builder(context, CHANNEL_RING)
+            .setSmallIcon(R.drawable.ic_promptly_status)
+            .setColor(0xFFD97757.toInt())
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setShowWhen(false)
+            .setContentIntent(screen)
+            .setFullScreenIntent(screen, true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        if (alarm != null) {
+            b.setContentTitle(alarm.label.replaceFirstChar { it.uppercase() }.ifEmpty { "Alarm" }).setContentText(time(context, System.currentTimeMillis()))
+                .addAction(0, "Snooze", press(context, SNOOZE, id))
+        } else {
+            b.setContentTitle(timer?.label?.takeIf { it.isNotEmpty() }?.let { "${it.replaceFirstChar { c -> c.uppercase() }} timer" } ?: "Timer").setContentText("Time's up")
+                .addAction(0, "1 more minute", press(context, MORE, id))
+        }
+        return b.addAction(0, "Stop", press(context, STOP, id)).build()
+    }
+
+    private fun tellMissed(context: Context, alarms: List<ClockAlarm>, timers: List<ClockTimer>) = missedNote(
+        context,
+        alarms.map { "${it.label.replaceFirstChar { c -> c.uppercase() }.ifEmpty { "Alarm" }}, ${time(context, it.at ?: 0)}" } +
+            timers.map { "${it.label.replaceFirstChar { c -> c.uppercase() }.ifEmpty { "Timer" }}, ${time(context, it.endsAt)}" },
+        "Your phone was off",
+    )
+
+    internal fun missedNote(context: Context, lines: List<String>, why: String) {
+        if (lines.isEmpty()) return
+        channels(context)
+        val text = lines.joinToString("\n")
+        context.getSystemService(NotificationManager::class.java).notify(
+            NOTE_MISSED,
+            NotificationCompat.Builder(context, CHANNEL_MISSED)
+                .setSmallIcon(R.drawable.ic_promptly_status).setColor(0xFFD97757.toInt())
+                .setContentTitle(if (lines.size == 1) "Missed" else "Missed ${lines.size}").setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setSubText(why)
+                .setCategory(NotificationCompat.CATEGORY_ALARM).setAutoCancel(true).setContentIntent(open(context)).build(),
+        )
+    }
+
+    fun time(context: Context, at: Long): String = DateFormat.getTimeFormat(context).format(Calendar.getInstance().apply { timeInMillis = at }.time)
+
+    /** 4:05, 1:20:00. */
+    fun shown(ms: Long): String {
+        val s = (ms + 999) / 1000
+        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+    }
+}
+
+/** The wake-ups, the buttons on the notifications, and the phone restarting or changing its time. */
+class ClockEvents : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        Ringer.init(context)
+        val id = intent.getStringExtra(Ringer.ID)
+        when (intent.action) {
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> Clock.timeChanged(context)
+            Ringer.STOP -> id?.let { stop(context, it) }
+            Ringer.SNOOZE -> id?.let { Clock.snooze(context, it) }
+            Ringer.MORE -> id?.let { Clock.add(context, it, 60_000) }
+            Ringer.PAUSE -> id?.let { Clock.pause(context, it) }
+            Ringer.RESUME -> id?.let { Clock.resume(context, it) }
+            // RING, a restart, an update: whatever is due rings, and the rest is set again.
+            else -> Clock.change(context)
+        }
+    }
+
+    companion object {
+        fun stop(context: Context, id: String) {
+            Clock.stopAlarm(context, id)
+            Clock.cancelTimer(context, id)
+        }
+    }
+}

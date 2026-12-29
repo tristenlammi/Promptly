@@ -311,7 +311,7 @@ private fun TimerCard(timer: TalkTimer) {
         Words(timer.label.ifEmpty { "Timer" }, Type.small, color = ink.dim)
         Words(clock(left), TextStyle(fontFamily = Type.body.fontFamily, fontWeight = FontWeight.Medium, fontSize = 46.sp, lineHeight = 50.sp, fontFeatureSettings = "tnum"), color = ink.text)
         Track(Modifier.padding(top = 8.dp, bottom = 10.dp)) { left.toFloat() / timer.totalMs }
-        Words("In your phone's clock app, which rings.", Type.small, color = ink.dim)
+        if (!timer.own) Words("In your phone's clock app, which rings.", Type.small, color = ink.dim)
     }
 }
 

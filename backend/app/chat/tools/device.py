@@ -71,6 +71,7 @@ class SetAlarmTool(_DeviceTool):
             "hour": {"type": "integer", "description": "0 to 23."},
             "minute": {"type": "integer", "description": "0 to 59."},
             "label": {"type": "string", "description": "Optional name, like gym."},
+            "days": {"type": "array", "items": {"type": "integer"}, "description": "Only for one that repeats: the days, 1 Monday to 7 Sunday."},
         },
         "required": ["hour"],
     }
@@ -79,8 +80,53 @@ class SetAlarmTool(_DeviceTool):
         action = _clock("set_alarm", args)
         if action is None:
             raise ToolError("That isn't a time an alarm can be set for.")
+        if action.get("days") and "clock" not in (self._talk(ctx).get("caps") or []):
+            raise ToolError("This phone's clock app can't be given one that repeats. Offer one for the next time.")
         said = f"Done, {readback.clock_words(action)}."
         return ToolResult(content=f"Set on their phone: {readback.clock_words(action)}.", meta={"device_action": action, "spoken": said})
+
+
+class MyClockTool(_DeviceTool):
+    name = "my_clock"
+    description = (
+        "The timers and alarms on their phone: list them, add time to a timer, pause, resume or cancel one, skip an alarm's "
+        "next time or turn it off. New ones: set_timer and set_alarm."
+    )
+    core = True
+    parameters: dict[str, Any] = {
+        "type": "object",
+        "properties": {
+            "do": {"type": "string", "enum": ["list", "add", "pause", "resume", "cancel", "skip_alarm", "turn_off_alarm"]},
+            "which": {"type": "string", "description": "Its name (pasta), or an alarm's time (6:30 am). Leave out when there's one."},
+            "seconds": {"type": "integer", "description": "For add: how much, in seconds. Below zero takes time off."},
+        },
+        "required": ["do"],
+    }
+
+    async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        from app.talk import clock
+
+        talk = self._talk(ctx)
+        now = talk.get("clock")
+        if now is None:
+            raise ToolError("This phone hasn't said what's in its clock.")
+        try:
+            today = datetime.now(ZoneInfo(str(talk.get("tz") or "UTC"))).date()
+        except Exception:  # noqa: BLE001 - a zone this server doesn't know
+            today = datetime.now().date()
+        do = str(args.get("do") or "list")
+        if do not in self.parameters["properties"]["do"]["enum"]:
+            raise ToolError("That isn't something the clock can do.")
+        if do == "list":
+            return ToolResult(content=clock.listed(now, today))
+        got = clock.change(now, do, str(args.get("which") or ""), args.get("seconds") if isinstance(args.get("seconds"), int) else None, today)
+        meta: dict[str, Any] = {"spoken": got.say}
+        if got.action:
+            meta["device_action"] = got.action
+        return ToolResult(content=got.say, meta=meta)
 
 
 class _ReachTool(_DeviceTool):
@@ -177,5 +223,5 @@ class NavigateTool(_DeviceTool):
         return ToolResult(content=said, meta={"device_action": {"type": "go", "stop": _stop(best)}, "spoken": said})
 
 
-DEVICE_TOOLS: list[Tool] = [SetTimerTool(), SetAlarmTool(), DialTool(), MessageTool(), OpenAppTool(), NavigateTool()]
+DEVICE_TOOLS: list[Tool] = [SetTimerTool(), SetAlarmTool(), MyClockTool(), DialTool(), MessageTool(), OpenAppTool(), NavigateTool()]
 

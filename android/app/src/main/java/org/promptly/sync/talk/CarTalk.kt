@@ -168,7 +168,7 @@ object CarTalk {
             actions = ActionSink { action -> PhoneActions.carry(app, action) },
             trail = Trail { state, _ -> VoiceTrail.note(TRAIL, state, since) },
             opener = OkHttpOpener(http, account.server, auth),
-            hello = { TalkProtocol.carHello(TimeZone.getDefault().id, Locale.getDefault().toLanguageTag(), Nav.tripForTalk()) },
+            hello = { TalkProtocol.carHello(TimeZone.getDefault().id, Locale.getDefault().toLanguageTag(), Nav.tripForTalk(), PhoneClock.now(app)) },
         )
         turn = CarTurn(tick, core, mic, GuidanceTones()) { said -> Voice.showReply(said) }
         core.watcher = turn

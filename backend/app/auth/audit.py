@@ -216,6 +216,7 @@ AUDITED_TOOLS: frozenset[str] = frozenset(
         "generate_image",
         "set_alarm",
         "set_timer",
+        "my_clock",
         "navigate",
         "open_app",
         "fetch_url",

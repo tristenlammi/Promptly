@@ -26,6 +26,9 @@ object TalkProtocol {
     /** What this phone can do when asked (the server only offers these). */
     val PHONE_CAPS = listOf("timer", "alarm", "dial", "message", "open_app", "navigate")
 
+    /** Added to those when Promptly's own clock rings on this phone ([PhoneClock]). */
+    const val CLOCK = "clock"
+
     fun withSeq(seq: Int, payload: ByteArray, size: Int = payload.size): ByteArray {
         val out = ByteArray(4 + size)
         out[0] = (seq ushr 24).toByte()
@@ -59,6 +62,7 @@ object TalkProtocol {
         codec: String = "pcm16",
         turnMode: String? = null,
         locked: Boolean = false,
+        clock: JSONObject? = null,
     ): JSONObject =
         JSONObject()
             .put("type", "hello")
@@ -66,18 +70,19 @@ object TalkProtocol {
             .put("sample_rate", MIC_RATE)
             .put("play", play)
             .put("device", "android")
-            .put("caps", JSONArray(caps))
+            .put("caps", JSONArray(if (clock != null) caps + CLOCK else caps))
             .apply {
                 tz?.let { put("tz", it) }
                 lang?.let { put("lang", it) }
                 turnMode?.let { put("turn_mode", it) }
                 if (locked) put("locked", true)
+                clock?.let { put("clock", it) }
             }
 
     /** The car's hello (WP-T8): one press, one turn, and no talking over it (road
      *  noise, and the car's speakers give the phone no echo reference). */
-    fun carHello(tz: String?, lang: String?, trip: JSONObject?): JSONObject =
-        hello(CAR_CAPS, tz, lang)
+    fun carHello(tz: String?, lang: String?, trip: JSONObject?, clock: JSONObject? = null): JSONObject =
+        hello(CAR_CAPS, tz, lang, clock = clock)
             .put("device", "car")
             .put("turn_mode", "tap")
             .put("interrupt_mode", "tap")
@@ -85,6 +90,9 @@ object TalkProtocol {
 
     /** The phone locked, or was unlocked, while you talk. */
     fun lock(locked: Boolean): JSONObject = JSONObject().put("type", "lock").put("locked", locked)
+
+    /** What's in Promptly's clock on this phone: in the hello, and at every change. */
+    fun clock(clock: JSONObject): JSONObject = JSONObject(clock.toString()).put("type", "clock")
 
     /** The trip as it is now, sent before each turn (the latest wins). Your position
      *  is for the server's own look-ups; the model never sees it. */

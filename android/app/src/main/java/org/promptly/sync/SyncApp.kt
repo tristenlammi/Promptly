@@ -1,6 +1,11 @@
 package org.promptly.sync
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.UserManager
 
 class SyncApp : Application() {
     override fun onCreate() {
@@ -16,6 +21,19 @@ class SyncApp : Application() {
         // ":gpu…"). None of what follows is theirs, and what they were doing when one fell
         // over could name a page: no notes.
         if (getProcessName() != packageName) return
+        // Alarms and timers, first of all: they ring before the phone's first unlock too,
+        // when nothing else of the app may be read yet. The rest waits for the unlock.
+        org.promptly.sync.clock.Ringer.init(this)
+        if (getSystemService(UserManager::class.java).isUserUnlocked) return start()
+        registerReceiver(object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                unregisterReceiver(this)
+                start()
+            }
+        }, IntentFilter(Intent.ACTION_USER_UNLOCKED))
+    }
+
+    private fun start() {
         org.promptly.sync.assistant.Crashes.watch(this)
         Sync.channel(this)
         Sync.upgrade(this)

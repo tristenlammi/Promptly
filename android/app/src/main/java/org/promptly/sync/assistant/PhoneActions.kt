@@ -10,10 +10,17 @@ import android.net.Uri
 import android.provider.AlarmClock
 import android.util.Log
 import org.json.JSONObject
+import org.promptly.sync.clock.Clock
+import org.promptly.sync.clock.ClockAlarm
+import org.promptly.sync.clock.Ringer
 import org.promptly.sync.maps.Maps
 import org.promptly.sync.maps.Nav
 import org.promptly.sync.maps.Voice
 import java.net.URLEncoder
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.ZoneId
+import java.util.UUID
 
 /** What your server can ask this phone to do, all of it right here. There is no
  *  way to name an intent or a link: anything else is ignored, and every value is
@@ -56,6 +63,7 @@ object PhoneActions {
         return when (type) {
             "set_timer" -> timer(context, action)
             "set_alarm" -> alarm(context, action)
+            "clock" -> clock(context, action)
             "dial", "message" -> reach(context, action)
             "open_app" -> openApp(context, action.optString("app"))
             "go" -> go(context, action)
@@ -83,6 +91,11 @@ object PhoneActions {
     private fun timer(context: Context, action: JSONObject): String? {
         val seconds = action.optInt("seconds")
         if (seconds !in 1..86400) return "I can't set that timer."
+        if (Ringer.ready(context)) {
+            Clock.startTimer(context, seconds * 1000L, label(action).orEmpty())
+            action.put("own", true) // the panel's countdown says whose timer it is
+            return null
+        }
         val intent = Intent(AlarmClock.ACTION_SET_TIMER)
             .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
@@ -94,12 +107,48 @@ object PhoneActions {
         val hour = action.optInt("hour", -1)
         val minute = action.optInt("minute", -1)
         if (hour !in 0..23 || minute !in 0..59) return "I can't set that alarm."
+        val days = action.optJSONArray("days")?.let { d -> (0 until d.length()).map { d.optInt(it) } }.orEmpty()
+        if (days.any { it !in 1..7 }) return "I can't set that alarm."
+        if (Ringer.ready(context)) {
+            val on = days.map(DayOfWeek::of).toSet()
+            // The same one again turns that one on, not a second beside it.
+            val same = Clock.load(context).alarms.firstOrNull { it.hour == hour && it.minute == minute && it.days == on && it.label == label(action).orEmpty() }
+            Clock.save(context, ClockAlarm(same?.id ?: UUID.randomUUID().toString(), label(action).orEmpty(), hour, minute, on))
+            return null
+        }
         val intent = Intent(AlarmClock.ACTION_SET_ALARM)
             .putExtra(AlarmClock.EXTRA_HOUR, hour)
             .putExtra(AlarmClock.EXTRA_MINUTES, minute)
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
         label(action)?.let { intent.putExtra(AlarmClock.EXTRA_MESSAGE, it) }
         return if (start(context, intent)) null else "There's no clock app on this phone that can set an alarm."
+    }
+
+    /** A change to a timer or an alarm that's already there. "*": every one of them. */
+    private fun clock(context: Context, action: JSONObject): String? {
+        val id = action.optString("id")
+        val seconds = action.optInt("seconds")
+        val s = Clock.load(context)
+        val all = id == "*"
+        if (!all && s.timers.none { it.id == id } && s.alarms.none { it.id == id }) return "That one isn't there any more."
+        when (action.optString("do")) {
+            "add" -> if (seconds != 0 && seconds in -86400..86400) Clock.add(context, id, seconds * 1000L)
+            "pause" -> Clock.pause(context, id)
+            "resume" -> Clock.resume(context, id)
+            "cancel" -> s.timers.filter { all || it.id == id }.forEach { Clock.cancelTimer(context, it.id) }
+            "stop" -> {
+                s.alarms.filter { it.ringing && (all || it.id == id) }.forEach { Clock.stopAlarm(context, it.id) }
+                s.timers.filter { it.ringing && (all || it.id == id) }.forEach { Clock.cancelTimer(context, it.id) }
+            }
+            "snooze" -> if (seconds in 60..7200) Clock.snooze(context, id, seconds * 1000L)
+            "off" -> s.alarms.filter { all || it.id == id }.forEach { Clock.turn(context, it.id, false) }
+            "skip" -> Clock.alarm(context, id) { a ->
+                val at = a.next(System.currentTimeMillis()) ?: return@alarm a
+                a.copy(skip = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate(), snoozedTo = null)
+            }
+            else -> return "I can't do that."
+        }
+        return null
     }
 
     /** The dialler or a draft, with you to press call or send. With no number,
