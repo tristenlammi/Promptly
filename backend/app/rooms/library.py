@@ -212,6 +212,55 @@ async def save_to_photos(att_id: uuid.UUID, request: Request, db: AsyncSession =
     return {"file_id": str(saved.id)}
 
 
+@router.post("/rooms/{room_id}/attachments/photo/{file_id}", status_code=201)
+async def attach_photo(room_id: uuid.UUID, file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """One of the photos in your own Photos, ready to send: a copy, the way it
+    looks there (with your edits). The photo itself stays yours alone."""
+    from sqlalchemy import text
+
+    from app.files.models import UserFile
+    from app.photos import edits
+    from app.photos.library import hidden_folders, photos_folders
+
+    room, _sm = await core.load_room(db, room_id, user)
+    tree, hidden = photos_folders(user.id), hidden_folders(user.id)
+    f = await db.scalar(
+        select(UserFile).where(
+            UserFile.id == file_id, UserFile.user_id == user.id, UserFile.trashed_at.is_(None),
+            UserFile.folder_id.in_(select(tree.c.id)), UserFile.folder_id.not_in(select(hidden.c.id)),
+        )
+    )
+    src = absolute_path(f.storage_path) if f is not None else None
+    if src is None or not (f.mime_type or "").startswith(("image/", "video/")) or not src.exists():
+        raise core.not_found("Photo")
+    if f.size_bytes > uploads.MAX_BYTES:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=uploads.too_big_detail())
+    await uploads.ensure_not_waiting(db, user)
+    await uploads.ensure_storage(db, user, f.size_bytes, lock=True)
+    att = RoomAttachment(id=uuid.uuid4(), room_id=room.id, uploader_id=user.id, filename=service._clean_name(f.filename), mime=f.mime_type, size=f.size_bytes)
+    ops = (await db.execute(text("SELECT ops FROM photo_edits WHERE file_id = :f"), {"f": f.id})).scalar() if att.mime.startswith("image/") else None
+    dst = absolute_path(service.att_path(att))
+
+    def put() -> None:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if ops:
+            dst.write_bytes(edits.export_jpeg(src, "image", ops))
+            att.size, att.mime, att.filename = dst.stat().st_size, "image/jpeg", f"{att.filename.rsplit('.', 1)[0]}.jpg"
+        else:
+            shutil.copyfile(src, dst)
+        if service.maybe_picture(att.mime):
+            service._thumbnail(att, dst)
+
+    try:
+        await asyncio.to_thread(put)
+        db.add(att)
+        await db.commit()
+    except BaseException:
+        service.remove_attachment_files(att)
+        raise
+    return core.attachment_out(att)
+
+
 class ForwardIn(BaseModel):
     room_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_FORWARD)
 

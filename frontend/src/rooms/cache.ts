@@ -101,7 +101,16 @@ export function roomTitle(b: Bootstrap | undefined, room: Room): string {
   if (!room.space_id) return dmTitle(b, room);
   const group = b?.spaces.find((s) => s.id === room.space_id);
   // The group's own chat goes by the group's name; a topic by its own.
-  return group && (group.main_room_id === room.id || group.rooms.length === 1) ? group.name : room.name;
+  return group && (group.main_room_id === room.id || group.rooms.length === 1) ? groupTitle(b, group) : room.name;
+}
+
+/** A group's name; without one, the people in it by the names you use. */
+export function groupTitle(b: Bootstrap | undefined, group: Space): string {
+  if (group.name) return group.name;
+  const names = group.member_ids.filter((id) => id !== b?.me.id).map((id) => shortName(b?.users, id));
+  if (!names.length) return "Just you";
+  if (names.length <= 3) return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} others`;
 }
 
 export function effectiveNotify(room: Room, space: Space | null): NotifyLevel {

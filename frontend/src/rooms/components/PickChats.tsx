@@ -1,0 +1,64 @@
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState, type ReactNode } from "react";
+
+import { roomsApi, type Bootstrap, type RoomUser } from "@/api/rooms";
+import { Tick } from "@/components/shared/CheckRow";
+import { SearchField } from "@/components/shared/Field";
+import { ListRow } from "@/components/shared/ListRow";
+
+import { chatList, peopleWords, personMatches, type Chat } from "../chats";
+import { ChatFace, UserAvatar } from "./ui";
+
+export type Pick = { kind: "chat"; id: string; title: string } | { kind: "person"; id: string; title: string };
+
+/** People you can start a chat with: those you share one with, and by two
+ *  letters anybody here. */
+export function useRoomPeople(term: string) {
+  const asked = term.trim().length >= 2 ? term.trim() : "";
+  return useQuery({ queryKey: ["rooms", "people", asked], queryFn: () => roomsApi.people(asked), staleTime: 30_000, placeholderData: (was) => was });
+}
+
+/** Where to? Your chats, newest first, then people you have none with. */
+export function PickChats({ b, picked, onPick, without, lead }: { b: Bootstrap; picked: Pick[]; onPick: (p: Pick) => void; without?: string; lead?: ReactNode }) {
+  const [q, setQ] = useState("");
+  const term = q.trim().toLowerCase();
+  const words = term.split(/\s+/).filter(Boolean);
+  const people = useRoomPeople(q);
+  const chats = useMemo(() => {
+    const { pinned, rest } = chatList(b);
+    return [...pinned, ...rest].filter((c) => c.id !== without && c.room.can_send !== false);
+  }, [b, without]);
+  const shown = chats.filter((c) => words.every((w) => `${c.title} ${c.group ? peopleWords(b, c) : ""}`.toLowerCase().includes(w)));
+  const have = new Set(chats.filter((c) => !c.group).flatMap((c) => c.room.members ?? []));
+  const others = (people.data ?? []).filter((u) => u.id !== b.me.id && !have.has(u.id) && personMatches(u, words));
+  const on = (kind: Pick["kind"], id: string) => picked.some((p) => p.kind === kind && p.id === id);
+
+  const chat = (c: Chat) => (
+    <li key={c.id}>
+      <ListRow leading={<ChatFace b={b} chat={c} size={40} />} title={c.title} subtitle={c.group ? peopleWords(b, c) : undefined} trailing={<Tick done={on("chat", c.id)} />} selected={on("chat", c.id)} onClick={() => onPick({ kind: "chat", id: c.id, title: c.title })} />
+    </li>
+  );
+  const person = (u: RoomUser) => (
+    <li key={u.id}>
+      <ListRow leading={<UserAvatar user={u} size={40} />} title={u.name || u.username} trailing={<Tick done={on("person", u.id)} />} selected={on("person", u.id)} onClick={() => onPick({ kind: "person", id: u.id, title: u.name || u.username })} />
+    </li>
+  );
+  return (
+    <div className="flex min-h-0 flex-col gap-2">
+      {lead}
+      <SearchField value={q} onChange={setQ} label="Search chats and people" placeholder="Search" />
+      <ul aria-label="Chats and people" className="-mx-2 max-h-[46dvh] overflow-y-auto">
+        {shown.map(chat)}
+        {others.map(person)}
+        {!shown.length && !others.length && <li className="ui-small px-3 py-6 text-center">{people.isFetching ? "Looking…" : term.length < 2 && term ? "Two letters find anybody here." : "Nobody by that name."}</li>}
+      </ul>
+    </div>
+  );
+}
+
+/** The rooms these picks stand for: a person's chat is opened if need be. */
+export async function roomsOf(picks: Pick[]): Promise<string[]> {
+  const out: string[] = [];
+  for (const p of picks) out.push(p.kind === "chat" ? p.id : (await roomsApi.openDm([p.id])).id);
+  return out;
+}

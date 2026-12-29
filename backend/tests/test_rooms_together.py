@@ -344,6 +344,25 @@ async def test_a_photo_saved_is_a_copy_of_your_own(client, db, people):  # noqa:
     assert (await client.post(f"/api/rooms/attachments/{att['id']}/save", headers=H(bob))).status_code == 404
 
 
+async def test_a_photo_of_your_own_goes_into_a_chat_as_a_copy(client, db, people):  # noqa: F811
+    ann, bob, _cat, _dan = people
+    dm = (await client.post("/api/rooms/dms", headers=H(ann), json={"user_ids": [str(bob.id)]})).json()["id"]
+    att = (await client.post(f"/api/rooms/rooms/{dm}/attachments", headers=H(ann), files={"file": ("beach.png", _png(), "image/png")})).json()
+    await say(client, ann, dm, "", attachment_ids=[att["id"]])
+    fid = (await client.post(f"/api/rooms/attachments/{att['id']}/save", headers=H(ann))).json()["file_id"]
+    r = await client.post(f"/api/rooms/rooms/{dm}/attachments/photo/{fid}", headers=H(ann))
+    assert r.status_code == 201, r.text
+    assert r.json()["mime"] == "image/png" and r.json()["thumb_url"]
+    sent = await say(client, ann, dm, "look", attachment_ids=[r.json()["id"]])
+    assert (await client.get(sent["attachments"][0]["url"])).status_code == 200
+    # Somebody else's photo, also one they can guess the number of, isn't yours to send.
+    assert (await client.post(f"/api/rooms/rooms/{dm}/attachments/photo/{fid}", headers=H(bob))).status_code == 404
+    # Nor one in your Trash.
+    await db.execute(text("UPDATE files SET trashed_at = now() WHERE id = :f"), {"f": fid})
+    await db.commit()
+    assert (await client.post(f"/api/rooms/rooms/{dm}/attachments/photo/{fid}", headers=H(ann))).status_code == 404
+
+
 async def test_a_message_sent_on(client, people):  # noqa: F811
     ann, bob, cat, dan = people
     _sid, room = await group(client, ann, bob, name="Family")
@@ -427,6 +446,9 @@ async def test_where_i_am_for_an_hour(client, db, people, pushes):  # noqa: F811
     m = (await client.post(f"/api/rooms/rooms/{room}/live", headers=H(ann), json={"minutes": 60, "lat": 50.1, "lon": -5.2})).json()
     assert m["meta"]["live"]["to"] is None and "50.1" not in json.dumps(m)  # the message holds no position
     url = f"/api/rooms/messages/{m['id']}/live"
+    # Any page of yours can say it's on, and stop it; nobody else's does.
+    assert [x["message_id"] for x in (await client.get("/api/rooms/live", headers=H(ann))).json()] == [m["id"]]
+    assert (await client.get("/api/rooms/live", headers=H(bob))).json() == []
     got = (await client.get(url, headers=H(bob))).json()
     assert got["live"] and got["at"]["lat"] == 50.1
     assert (await client.get(url, headers=H(dan))).status_code == 404

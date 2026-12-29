@@ -32,6 +32,8 @@ export interface LocalFile {
   name: string;
   mime: string;
   size: number;
+  /** Width over height, when it is known. */
+  ratio?: number;
   /** A picture of it on this device (``blob:``). */
   url: string | null;
 }

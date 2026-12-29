@@ -5,7 +5,7 @@
  */
 import { groupLineOf, type Bootstrap, type Message, type MessageWhat, type Room, type RoomPreview, type RoomUser, type Space } from "@/api/rooms";
 
-import { dmTitle, effectiveNotify, shortName } from "./cache";
+import { dmTitle, effectiveNotify, groupTitle, shortName } from "./cache";
 import { plainSnippet } from "./format";
 
 export interface Chat {
@@ -48,7 +48,7 @@ function later(a: Room | null, b: Room): Room {
   return b.last_message_at && b.last_message_at > a.last_message_at ? b : a;
 }
 
-export function groupChat(group: Space): Chat | null {
+export function groupChat(b: Bootstrap | undefined, group: Space): Chat | null {
   const room = mainRoom(group);
   if (!room) return null;
   const topics = topicsOf(group);
@@ -61,7 +61,7 @@ export function groupChat(group: Space): Chat | null {
     quiet += n.quiet;
     last = later(last, r);
   }
-  return { id: room.id, room, group, topics, title: group.name, unread, quiet, muted: effectiveNotify(room, group) === "none", pinned: !!room.pinned_at, at: last.last_message_at, last };
+  return { id: room.id, room, group, topics, title: groupTitle(b, group), unread, quiet, muted: effectiveNotify(room, group) === "none", pinned: !!room.pinned_at, at: last.last_message_at, last };
 }
 
 export function dmChat(b: Bootstrap, room: Room): Chat {
@@ -72,7 +72,7 @@ export function dmChat(b: Bootstrap, room: Room): Chat {
 /** Every chat of yours, newest first. */
 export function allChats(b: Bootstrap | undefined): Chat[] {
   if (!b) return [];
-  const out = [...b.spaces.map(groupChat).filter((c): c is Chat => !!c), ...b.dms.map((r) => dmChat(b, r))];
+  const out = [...b.spaces.map((s) => groupChat(b, s)).filter((c): c is Chat => !!c), ...b.dms.map((r) => dmChat(b, r))];
   return out.sort((x, y) => (y.at ?? "").localeCompare(x.at ?? "") || x.title.localeCompare(y.title));
 }
 
@@ -90,7 +90,7 @@ export function chatList(b: Bootstrap | undefined, openId?: string | null): { pi
 export function chatOf(b: Bootstrap | undefined, roomId: string | null | undefined): Chat | null {
   if (!b || !roomId) return null;
   const group = b.spaces.find((s) => s.rooms.some((r) => r.id === roomId));
-  if (group) return groupChat(group);
+  if (group) return groupChat(b, group);
   const dm = b.dms.find((r) => r.id === roomId);
   return dm ? dmChat(b, dm) : null;
 }

@@ -33,7 +33,7 @@ export function LinkPreviewCard({ preview, messageId, own }: { preview: LinkPrev
         target="_blank"
         rel="noopener noreferrer"
         className={cn(
-          "flex overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] text-left transition-colors hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+          "flex overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-left transition-colors hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
           wide ? "flex-col" : "items-stretch",
         )}
       >
@@ -47,7 +47,7 @@ export function LinkPreviewCard({ preview, messageId, own }: { preview: LinkPrev
             style={{ aspectRatio: `${preview.w} / ${preview.h}` }}
           />
         )}
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5 border-l-[3px] border-[var(--accent)] px-3 py-2">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 px-3.5 py-2.5">
           {preview.site && <span className="truncate text-xs text-[var(--text-muted)]">{preview.site}</span>}
           <span className="line-clamp-2 break-words text-sm font-semibold leading-snug text-[var(--text)]">{preview.title}</span>
           {preview.description && <span className="line-clamp-2 break-words text-xs leading-snug text-[var(--text-muted)]">{preview.description}</span>}

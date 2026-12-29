@@ -172,6 +172,13 @@ async def _told(db: AsyncSession, msgs: list[RoomMessage]) -> None:
             await core.tell(db, room, {"type": "message_edit", "message": await core.message_out(db, msg)}, msg.seq)
 
 
+@router.get("/live")
+async def mine(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> list[dict]:
+    """Where you're sharing where you are now, so that no page can forget it."""
+    q = select(RoomLive).where(RoomLive.user_id == user.id, RoomLive.ended_at.is_(None), RoomLive.until > _now()).order_by(RoomLive.until)
+    return [{"message_id": str(r.message_id), "room_id": str(r.room_id), "until": r.until.isoformat(), "to": (r.dest or {}).get("name")} for r in (await db.execute(q)).scalars()]
+
+
 @router.post("/messages/{message_id}/live/stop")
 async def stop(message_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     msg, _room, _sm = await core.load_message(db, message_id, user)

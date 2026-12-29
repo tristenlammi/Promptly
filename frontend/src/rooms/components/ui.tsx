@@ -2,29 +2,44 @@ import { Search, Sparkles } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import type { NotifyLevel, RoomUser, Space } from "@/api/rooms";
-import { Avatar, Segmented } from "@/items/ui";
+import type { Bootstrap, NotifyLevel, RoomUser, Space } from "@/api/rooms";
+import { UserAvatar as SharedAvatar } from "@/components/shared/UserAvatar";
+import { Segmented } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
+import { groupTitle } from "../cache";
+import type { Chat } from "../chats";
 import { EmojiGlyph, customName, useCustomEmoji } from "../customEmoji";
 import { EMOJI_GROUPS } from "../emoji";
 import { emojiMatches } from "../emojiNames";
 import { initials } from "../format";
 
 export function UserAvatar({ user, size = 36, className }: { user: RoomUser | undefined | null; size?: number; className?: string }) {
-  const name = user?.username ?? "?";
-  if (!user?.avatar_url && user?.color) {
-    return (
-      <span
-        aria-hidden
-        className={cn("inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white", className)}
-        style={{ width: size, height: size, background: user.color, fontSize: size * 0.38 }}
-      >
-        {initials(name)}
-      </span>
-    );
+  return <SharedAvatar name={user?.name || user?.username || "?"} userId={user?.id} avatarUrl={user?.avatar_url} color={user?.color} size={size} title="" className={className} />;
+}
+
+/** The face of a chat: the other person, or the group's picture. */
+export function ChatFace({ b, chat, size = 52, className }: { b: Bootstrap; chat: Pick<Chat, "group" | "room">; size?: number; className?: string }) {
+  if (chat.group) return <GroupFace group={chat.group} title={groupTitle(b, chat.group)} size={size} className={className} />;
+  const other = (chat.room.members ?? []).find((id) => id !== b.me.id);
+  return <UserAvatar user={b.users[other ?? b.me.id]} size={size} className={className} />;
+}
+
+export function GroupFace({ group, title, size = 52, className }: { group: Pick<Space, "id" | "name" | "emoji" | "color" | "picture_url">; title?: string; size?: number; className?: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (group.picture_url && failed !== group.picture_url) {
+    return <img src={group.picture_url} alt="" width={size} height={size} draggable={false} onError={() => setFailed(group.picture_url ?? null)} className={cn("shrink-0 rounded-full object-cover", className)} style={{ width: size, height: size }} />;
   }
-  return <Avatar name={name} src={user?.avatar_url} size={size} className={className} />;
+  const colour = group.color || "#5B6DD9";
+  return (
+    <span
+      aria-hidden
+      className={cn("inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold", group.emoji ? "" : "text-white", className)}
+      style={{ width: size, height: size, background: group.emoji ? `color-mix(in srgb, ${colour} 24%, var(--surface))` : colour, fontSize: group.emoji ? size * 0.46 : size * 0.42 }}
+    >
+      {group.emoji || initials(group.name || title || "?").slice(0, 1)}
+    </span>
+  );
 }
 
 export function PromptlyAvatar({ size = 36 }: { size?: number }) {
