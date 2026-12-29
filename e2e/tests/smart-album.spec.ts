@@ -56,7 +56,7 @@ test("a smart album holds a person's photos, and what's taken out stays out", as
   await dialog.getByRole("button", { name: "Save" }).click();
 
   await expect(page.getByRole("textbox", { name: "Album name" })).toHaveValue(`Always ${name}`);
-  await expect(page.getByText(`Smart: ${name}`)).toBeVisible();
+  await expect(page.getByText(`Fills itself: ${name}`)).toBeVisible();
   const tiles = page.locator("[data-photo]");
   await expect(tiles).toHaveCount(3);
 

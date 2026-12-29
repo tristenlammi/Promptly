@@ -283,45 +283,45 @@ export function PhotoAlbumPage() {
           canAdd && { label: "Upload into it", icon: Upload, onSelect: () => fileInput.current?.click() },
           { label: "Send to…", icon: Send, onSelect: () => setSending(true) },
           owner && { label: album.sort === "newest" ? "Oldest first" : "Newest first", icon: ArrowDownUp, onSelect: () => {
-                                            void albumsApi.update(album.id, { sort: album.sort === "newest" ? "oldest" : "newest" }).then(refresh);
-                    } },
+            void albumsApi.update(album.id, { sort: album.sort === "newest" ? "oldest" : "newest" }).then(refresh);
+          } },
           owner && { label: album.smart ? "Edit what it holds" : "Make it smart", icon: Sparkles, onSelect: () => setEditing(true) },
           owner && !!album.smart && { label: "Stop updating", icon: PauseCircle, onSelect: async () => {
-                                            if (!(await confirm({ title: "Stop adding photos by itself?", message: "What's in it now stays; new photos won't join.", confirmLabel: "Stop" }))) return;
-                      await albumsApi.setRules(album.id, null);
-                      refresh();
-                    } },
+            if (!(await confirm({ title: "Stop adding photos by itself?", message: "What's in it now stays; new photos won't join.", confirmLabel: "Stop" }))) return;
+            await albumsApi.setRules(album.id, null);
+            refresh();
+          } },
           { type: "divider" },
           owner
             ? { label: "Delete album", icon: Trash2, danger: true, onSelect: async () => {
-                                            if (!(await confirm({ title: `Delete “${album.title}”?`, message: "The photos stay in Photos and Files. Only the album goes.", confirmLabel: "Delete album", danger: true }))) return;
-                      await albumsApi.remove(album.id);
-                      void qc.invalidateQueries({ queryKey: ["albums"] });
-                      navigate(photosPath("/albums"));
-                      // It went to the Trash — one tap brings it back.
-                      const albumId = album.id;
-                      toast.success("Album deleted", {
-                        action: {
-                          label: "Undo",
-                          onClick: () =>
-                            void trashApi
-                              .restore([{ type: "album", id: albumId }])
-                              .then((r) => {
-                                if (!r.done) toast.error(r.results[0]?.error || "Couldn't bring it back.");
-                                void qc.invalidateQueries({ queryKey: ["albums"] });
-                              })
-                              .catch((e) => toast.error(apiErrorMessage(e))),
-                        },
-                      });
-                    } }
+            if (!(await confirm({ title: `Delete “${album.title}”?`, message: "The photos stay in Photos and Files. Only the album goes.", confirmLabel: "Delete album", danger: true }))) return;
+            await albumsApi.remove(album.id);
+            void qc.invalidateQueries({ queryKey: ["albums"] });
+            navigate(photosPath("/albums"));
+            // It went to the Trash — one tap brings it back.
+            const albumId = album.id;
+            toast.success("Album deleted", {
+              action: {
+                label: "Undo",
+                onClick: () =>
+                void trashApi
+                  .restore([{ type: "album", id: albumId }])
+                  .then((r) => {
+                  if (!r.done) toast.error(r.results[0]?.error || "Couldn't bring it back.");
+                  void qc.invalidateQueries({ queryKey: ["albums"] });
+                })
+                  .catch((e) => toast.error(apiErrorMessage(e))),
+              },
+            });
+          } }
             : { label: "Leave album", icon: LogOut, onSelect: async () => {
-                                            if (!(await confirm({ title: `Leave “${album.title}”?`, message: "Photos you added leave with you.", confirmLabel: "Leave", danger: true }))) return;
-                      const me = useAuthStore.getState().user?.id;
-                      if (!me) return;
-                      await albumsApi.removeMember(album.id, me);
-                      void qc.invalidateQueries({ queryKey: ["albums"] });
-                      navigate(photosPath("/albums"));
-                    } },
+            if (!(await confirm({ title: `Leave “${album.title}”?`, message: "Photos you added leave with you.", confirmLabel: "Leave", danger: true }))) return;
+            const me = useAuthStore.getState().user?.id;
+            if (!me) return;
+            await albumsApi.removeMember(album.id, me);
+            void qc.invalidateQueries({ queryKey: ["albums"] });
+            navigate(photosPath("/albums"));
+          } },
         ]}
         // A selection's actions lie at the bottom, where this floats on a phone.
         action={canAdd && !selected.size ? { label: "Add photos", icon: ImagePlus, onClick: () => navigate(photosPath(`?addTo=${album.id}`)) } : undefined}
