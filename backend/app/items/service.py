@@ -11,6 +11,7 @@ from __future__ import annotations
 import inspect
 import json
 import logging
+import marshal
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -424,6 +425,12 @@ async def upgrade(db: AsyncSession, doc: ItemDocument) -> None:
 
 
 # --------------------------------------------------------------------- save
+
+
+def copy_of(data: Any) -> Any:
+    """A file's data to change freely. It's plain JSON, which this copies ten
+    times as fast as ``copy.deepcopy`` (a second, for years of days)."""
+    return marshal.loads(marshal.dumps(data))
 
 
 async def save_data(

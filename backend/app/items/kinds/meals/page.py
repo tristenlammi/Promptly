@@ -73,7 +73,7 @@ class DoIn(BoxIn):
 
 
 @router.post("/do/{file_id}")
-async def do_endpoint(file_id: uuid.UUID, body: DoIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+async def do_endpoint(file_id: uuid.UUID, body: DoIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
     pending = None
     words = body.text
     if body.pick:
@@ -89,7 +89,9 @@ async def do_endpoint(file_id: uuid.UUID, body: DoIn, db: AsyncSession = Depends
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That changed in the meantime. Try it again.")
     if not said.ok:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=said.says)
-    return {"says": said.says, "undo": said.undo, "logged": said.logged, "data": said.doc.data, "revision": said.doc.revision}
+    from app.items.router import with_file
+
+    return with_file({"says": said.says, "undo": said.undo, "logged": said.logged, "data": said.doc.data, "revision": said.doc.revision})
 
 
 class GuessIn(BaseModel):

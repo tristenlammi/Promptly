@@ -421,8 +421,6 @@ def ask_which(choices: list[dict], how: float | None = None) -> str:
 
 async def run(db: Any, user: Any, row: Any, doc: Any, got: Read, *, label: str = "Before a change from chat") -> Said:
     """Do what was read. Saves and commits, with what Undo needs."""
-    import marshal
-
     from app.items import service, undo
     from app.items.registry import get_spec
 
@@ -433,7 +431,7 @@ async def run(db: Any, user: Any, row: Any, doc: Any, got: Read, *, label: str =
         return Said(got.says, str(row.id), title, ok=False)
     spec = get_spec("meals")
     ctx = service.make_context(db, user, row.id, spec)
-    data = marshal.loads(marshal.dumps(doc.data))  # a copy; ten times as quick as deepcopy on years of days
+    data = service.copy_of(doc.data)
     out = []
     try:
         for act in got.acts:
