@@ -103,7 +103,7 @@ def trip(alice: User, bob: User) -> list[dict]:
 async def mailbox(db, user: User, email: str, rows: list[tuple]) -> None:
     box = MailAccount(
         user_id=user.id, email=email, display_name=user.username, imap_host="mail.invalid", imap_port=993, imap_security="ssl", smtp_host="mail.invalid", smtp_port=465,
-        smtp_security="ssl", username=email, secret_encrypted=encrypt_secret("not-a-real-password"), status="ok", notify=False,
+        smtp_security="ssl", username=email, secret_encrypted=encrypt_secret("not-a-real-password"), status="ok", notify_about="none",
     )
     db.add(box)
     await db.flush()

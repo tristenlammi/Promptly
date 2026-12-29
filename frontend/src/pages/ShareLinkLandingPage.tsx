@@ -329,7 +329,6 @@ function FileCard({
             </div>
             <div className="text-xs text-[var(--text-muted)]">
               {humanSize(meta.size_bytes ?? 0)}
-              {meta.mime_type ? `, ${meta.mime_type}` : ""}
             </div>
           </div>
         </div>
@@ -869,7 +868,7 @@ function SharedFileRow({
         <div className="min-w-0">
           <div className="truncate text-sm">{file.filename}</div>
           <div className="text-xs text-[var(--text-muted)]">
-            {humanSize(file.size_bytes)}, {file.mime_type || "unknown"}
+            {humanSize(file.size_bytes)}
           </div>
         </div>
       </button>

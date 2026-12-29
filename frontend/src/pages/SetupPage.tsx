@@ -77,7 +77,7 @@ const FULL: Step[] = ["account", "path", "provider", "models", "search", "maps",
 const SINGLE: Step[] = ["provider", "models", "search", "maps", "outside", "email", "gifs", "mfa"];
 
 const SUBTITLE: Record<Step, string> = {
-  account: "Create the first administrator account to get started.",
+  account: "First, an account for yourself.",
   path: "How would you like to start?",
   provider: "Connect an AI service so Promptly can answer.",
   models: "Choose which model does each job.",
@@ -467,15 +467,14 @@ function AccountStep({
 }) {
   return (
     <>
-      <div className="mb-4 flex items-start gap-2.5 rounded-card border border-[var(--highlight)] bg-[var(--highlight-soft)] px-3 py-2.5 text-xs text-[var(--text)]">
+      <div className="mb-4 flex items-start gap-2.5 rounded-[var(--r-btn)] bg-[var(--well)] px-3 py-2.5 text-[length:var(--t-small)] text-[var(--text)]">
         <ShieldCheck
           className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text)]"
           aria-hidden
         />
         <div className="leading-relaxed">
-          This account will have full control over the server, managing users,
-          model providers and everything else. You can create additional users
-          from the admin panel afterwards.
+          This account looks after the server: people, AI models and everything
+          else. You can add the others later, in Settings.
         </div>
       </div>
 
@@ -618,7 +617,7 @@ function EmbeddingStep({ onDone }: { onDone: () => void }) {
           chat-provider tiles two steps earlier, it read as picking the same
           thing twice. Name the thing, then say how it differs from the chat
           model. */}
-      <div className="rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5">
+      <div className="rounded-[var(--r-btn)] bg-[var(--well)] px-3 py-2.5">
         <div className="text-sm font-medium text-[var(--text)]">
           The reading model
         </div>
@@ -926,7 +925,7 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
             onChange={(e) => setApiKey(e.target.value)}
             placeholder={choice.keyHint}
             disabled={loading}
-            className="w-full rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-[var(--highlight)]"
+            className="ui-field"
           />
           <p className="text-xs text-[var(--text-muted)]">
             Stored encrypted on this server. It never leaves your instance
@@ -940,7 +939,7 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
       )}
 
       {done && !error && (
-        <div className="rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text-muted)]">
+        <div className="rounded-[var(--r-btn)] bg-[var(--well)] px-3 py-2 text-xs text-[var(--text-muted)]">
           {modelCount
             ? `Connected, ${modelCount} chat model${modelCount === 1 ? "" : "s"} available.`
             : picked === "ollama"
@@ -1165,7 +1164,7 @@ function EmailStep({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-start gap-2.5 rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--text-muted)]">
+      <div className="flex items-start gap-2.5 rounded-[var(--r-btn)] bg-[var(--well)] px-3 py-2.5 text-xs text-[var(--text-muted)]">
         <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
         <div className="leading-relaxed">
           Connect an email account so Promptly can send things like sign-in
@@ -1380,7 +1379,7 @@ function MfaStep({ email, onFinish }: { email: string; onFinish: () => void }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start gap-3 rounded-card border border-[var(--border)] bg-[var(--bg)] p-4">
+      <div className="flex items-start gap-3 rounded-[var(--r-btn)] bg-[var(--well)] p-4">
         <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--text-muted)]" />
         <div>
           <p className="text-sm font-medium">Two-step verification</p>

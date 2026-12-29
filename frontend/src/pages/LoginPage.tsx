@@ -137,7 +137,7 @@ export function LoginPage() {
   };
 
   return (
-    <Door title="Promptly" say="Your family’s private space">
+    <Door title="Promptly" say="Your family's private space">
 
         <form onSubmit={onSubmit} className="space-y-3">
           <LabeledInput
