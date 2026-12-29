@@ -576,25 +576,24 @@ function CardsTile({ s }: { s: Has<"study"> }) {
 
 function LearnTile({ l }: { l: Has<"learn"> }) {
   const due = l.due_count ?? 0;
-  const url = l.subject_id ? `/study/${l.subject_id}` : "/study";
-  const next = l.status === "placement" ? "Your course is ready to start" : l.next_concept ? `Next: ${l.next_concept.title}` : l.next_capstone ? (l.next_capstone.scope === "final" ? "Next: the final task" : `Next: a task on ${l.next_capstone.title}`) : l.progress ? `${l.progress.done} of ${l.progress.total} ideas learned` : "";
+  const next = l.next_concept?.title ?? (l.next_capstone ? (l.next_capstone.scope === "final" ? "Everything together" : l.next_capstone.title) : "");
+  // The questions that came back are the first minute of the next lesson; on their own only when there is no lesson.
+  const go = l.subject_id && next ? `/study/${l.subject_id}/continue` : due > 0 ? "/study/review" : null;
   return (
     <Tile
       mark={<AppMark app="study" />}
       title="Study"
-      aside={l.progress ? `${l.progress.percent}%` : undefined}
-      to={url}
-      foot={due ? undefined : next}
+      to="/study"
+      foot={next && l.title ? l.title : undefined}
       actions={
-        due > 0 ? (
-          <Link to="/study/review" state={{ from: "/today" }} className="ui-btn" data-variant="secondary" data-size="sm">
-            {due === 1 ? "Go over 1 idea" : `Go over ${due} ideas`}
+        go ? (
+          <Link to={go} state={{ from: "/today" }} className="ui-btn" data-variant="secondary" data-size="sm">
+            Start
           </Link>
         ) : undefined
       }
     >
-      <p className="tl-say truncate">{l.title ?? "Time to go over a few things"}</p>
-      {l.progress && <ProgressBar value={l.progress.percent / 100} className="mt-2.5" label={`${l.title}: ${l.progress.done} of ${l.progress.total} ideas learned`} />}
+      <p className="tl-say truncate">{next || (due ? (due === 1 ? "One quick question" : `${due} quick questions`) : l.title)}</p>
     </Tile>
   );
 }

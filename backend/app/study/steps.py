@@ -16,7 +16,7 @@ import json
 import random
 from typing import Any
 
-from app.study import figures, rules
+from app.study import figures, hands, rules
 
 MAX_MD = 6000
 MAX_SHORT = 400
@@ -49,7 +49,7 @@ def _list(v: Any, what: str, lo: int, hi: int) -> list[Any]:
 
 def _hints(raw: dict[str, Any]) -> list[str]:
     h = raw.get("hints")
-    return [_s(x, 500) for x in h if _s(x)][:2] if isinstance(h, list) else []
+    return [_s(x, 500) for x in h if _s(x)][:3] if isinstance(h, list) else []
 
 
 def _index(v: Any, n: int, what: str) -> int:
@@ -159,10 +159,11 @@ def _plain(v: Any, depth: int = 0) -> bool:
 # ----------------------------------------------------------------- building
 
 
-def _options(raw_opts: Any, correct: Any, rng: random.Random, lo: int = 3) -> tuple[list[dict], str, dict, dict]:
+def _options(raw_opts: Any, correct: Any, rng: random.Random, lo: int = 3, nudges: dict[str, str] | None = None) -> tuple[list[dict], str, dict, dict]:
     opts = _list(raw_opts, "options", lo, 5)
     ci = _index(correct, len(opts), "correct")
     public, notes, misc = [], {}, {}
+    right = _s(opts[ci].get("text") if isinstance(opts[ci], dict) else opts[ci], 300)
     correct_id = ""
     order = list(range(len(opts)))
     rng.shuffle(order)
@@ -176,6 +177,9 @@ def _options(raw_opts: Any, correct: Any, rng: random.Random, lo: int = 3) -> tu
                 notes[oid] = _s(o.get("why"), 500)
             if i != ci and _s(o.get("misconception"), 200):
                 misc[oid] = _s(o.get("misconception"), 200)
+            nudge = _s(o.get("nudge"), 300)
+            if nudges is not None and i != ci and nudge and not hands.gives_away(nudge, right):
+                nudges[oid] = nudge
         if i == ci:
             correct_id = oid
     if len({p["text"].lower() for p in public}) != len(public):
@@ -208,11 +212,12 @@ def build(
             if fig is not None:
                 pub["figure"], pub["diagram"] = fig, None
     elif kind in ("mcq", "predict"):
-        options, correct_id, notes, misc = _options(raw.get("options"), raw.get("correct"), rng)
+        nudges: dict[str, str] = {}
+        options, correct_id, notes, misc = _options(raw.get("options"), raw.get("correct"), rng, nudges=nudges)
         pub = {"question_md": _need(raw.get("question"), "question", 1500), "options": options}
         if kind == "predict":
             pub["setup_md"] = _need(raw.get("setup"), "setup", 2000)
-        key = {"correct_id": correct_id, "notes": notes, "misconceptions": misc, "explain_md": _s(raw.get("reveal") or raw.get("explain"), 2000)}
+        key = {"correct_id": correct_id, "notes": notes, "nudges": nudges, "misconceptions": misc, "explain_md": _s(raw.get("reveal") or raw.get("explain"), 2000)}
         if kind == "predict" and not key["explain_md"]:
             raise StepInvalid("missing reveal")
     elif kind == "order_steps":
@@ -320,8 +325,13 @@ def build(
         # the code runs (a sandbox with no network). They are never shown.
         pub = {"prompt_md": _need(raw.get("prompt"), "prompt", 2000), "lang": lang, "starter": starter, "run": {"checks": checks, "solution": solution}}
         key = {"solution": solution, "explain_md": _s(raw.get("explain"), 2000), "checks": [{"id": c["id"], "label": c["label"] or c["call"]} for c in checks]}
+    elif kind in hands.KINDS:
+        try:
+            pub, key = hands.build(kind, raw, rng)
+        except hands.Invalid as e:
+            raise StepInvalid(str(e)) from e
     pub["sources"] = _sources(raw, valid_sources or set())
-    if kind != "explain":
+    if kind != "explain" and "hints" not in key:
         key["hints"] = _hints(raw)
     return {"public": pub, "key": key}
 
@@ -352,7 +362,7 @@ def build_capstone(raw: Any, concept_ids: list[str], *, valid_sources: set[int] 
 
 # ------------------------------------------------------------------ grading
 
-LOCAL = ("mcq", "predict", "order_steps", "match_pairs", "spot_error", "worked_example", "explore", "write_code")
+LOCAL = ("mcq", "predict", "order_steps", "match_pairs", "spot_error", "worked_example", "explore", "write_code") + hands.KINDS
 WRITTEN = ("explain_back", "scenario", "teach_student")
 
 
@@ -375,7 +385,7 @@ def check_answer(kind: str, payload: dict[str, Any], answer: Any) -> dict[str, A
     pub = payload["public"]
     if kind == "explain":
         return {}
-    if answer.get("dont_know") is True and kind in LOCAL + ("explain_back", "scenario", "capstone"):
+    if answer.get("dont_know") is True and kind in LOCAL + ("explain_back", "scenario", "capstone") and kind != "do_it":
         return {"dont_know": True}
     if kind in ("mcq", "predict"):
         if answer.get("option_id") not in {o["id"] for o in pub["options"]}:
@@ -427,6 +437,11 @@ def check_answer(kind: str, payload: dict[str, Any], answer: Any) -> dict[str, A
         return {"text": text}
     if kind == "teach_student":
         return {}
+    if kind in hands.KINDS:
+        try:
+            return hands.check_answer(kind, payload, answer)
+        except hands.Bad as e:
+            raise AnswerInvalid(str(e)) from e
     raise AnswerInvalid("Unknown step.")
 
 
@@ -435,7 +450,10 @@ def grade_local(kind: str, payload: dict[str, Any], answer: dict[str, Any]) -> d
     misconception, detail}``. Nothing here asks the model."""
     key = payload["key"]
     if answer.get("dont_know"):
-        return {"outcome": "wrong", "feedback_md": key.get("explain_md", ""), "misconception": None, "detail": {"dont_know": True}}
+        detail = {"dont_know": True, **({"answer": key["answer"]} if key.get("answer") else {})}
+        return {"outcome": "wrong", "feedback_md": key.get("explain_md") or "\n\n".join(x for x in (key.get("notes") or {}).values() if x and kind == "worked_example"), "misconception": None, "detail": detail}
+    if kind in hands.KINDS:
+        return {k: v for k, v in hands.grade(kind, payload, answer).items() if k not in ("nudge", "kept")}
     if kind in ("mcq", "predict"):
         picked = answer["option_id"]
         right = picked == key["correct_id"]
@@ -497,6 +515,45 @@ def grade_local(kind: str, payload: dict[str, Any], answer: dict[str, Any]) -> d
     raise ValueError(kind)
 
 
+def nudge_for(kind: str, payload: dict[str, Any], answer: dict[str, Any], grade: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
+    """After a first miss: one sentence about what's off (never the answer),
+    and the part that was right, which stays as it is for the next go."""
+    key = payload["key"]
+    if kind in hands.KINDS:
+        g = hands.grade(kind, payload, answer)
+        return g["nudge"] or _any_nudge(key), g["kept"]
+    if kind in ("mcq", "predict"):
+        picked = answer["option_id"]
+        return (key.get("nudges") or {}).get(picked) or _any_nudge(key), {"not": [picked]}
+    if kind == "order_steps":
+        n = 0
+        for a, b in zip(answer["order"], key["order"]):
+            if a != b:
+                break
+            n += 1
+        text = "The first one is right." if n == 1 else f"The first {n} are right." if n else "Which one can only come first?"
+        return f"{text} What has to happen next?" if n else text, {"first": n}
+    if kind == "match_pairs":
+        right = [k for k, v in key["pairs"].items() if answer["pairs"].get(k) == v]
+        text = f"{len(right)} {'is' if len(right) == 1 else 'are'} right and {'stays' if len(right) == 1 else 'stay'} put. Try the others again." if right else _any_nudge(key)
+        return text, {"pairs": right}
+    if kind == "worked_example":
+        right = [k for k, v in key["blanks"].items() if answer["blanks"].get(k) == v]
+        first = next((i for i, s in enumerate(payload["public"]["steps"], start=1) if s["id"] in key["blanks"] and s["id"] not in right), 1)
+        return f"Look at step {first} again. It has to follow from the line above it.", {"blanks": right}
+    if kind == "spot_error":
+        return key["hints"][0] if key.get("hints") else "That line is fine. Go through the others and check each one for yourself.", {"not": [answer["line_id"]]}
+    if kind == "explore":
+        return "Close. A little more." if grade["outcome"] == "partial" else _any_nudge(key), None
+    if kind == "write_code":
+        return "", None  # the feedback says which checks didn't pass
+    return "", None
+
+
+def _any_nudge(key: dict[str, Any]) -> str:
+    return key["hints"][0] if key.get("hints") else "Not that one. What makes you sure about it? Have another look."
+
+
 def clean_written_grade(raw: Any, rubric: list[str]) -> dict[str, Any]:
     """The model's grade of a written answer, checked. Raises :class:`StepInvalid`."""
     if not isinstance(raw, dict) or raw.get("outcome") not in rules.OUTCOME_SCORE:
@@ -511,6 +568,8 @@ def clean_written_grade(raw: Any, rubric: list[str]) -> dict[str, Any]:
     return {
         "outcome": outcome,
         "feedback_md": _need(raw.get("feedback"), "feedback", 2500),
+        # The missing point said plainly: kept back until they've had their second go.
+        "reveal_md": _s(raw.get("reveal"), 1500),
         "misconception": label or None,
         "detail": {
             "met": sorted(set(met)),
@@ -529,4 +588,4 @@ def reveal_view(kind: str, payload: dict[str, Any]) -> dict[str, Any]:
         # The answer, why, and the figure whole (a parts figure's notes come back).
         key = payload["key"]
         return {"solution": key["solution"], "goal": key["goal"], "figure": key["figure"], "explain_md": key["explain_md"]}
-    return {k: v for k, v in payload["key"].items() if k != "hints"}
+    return {k: v for k, v in payload["key"].items() if k not in ("hints", "nudges", "wrong")}

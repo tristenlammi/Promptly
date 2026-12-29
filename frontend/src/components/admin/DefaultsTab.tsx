@@ -10,7 +10,7 @@ import { toast } from "@/store/toastStore";
 
 import { EmbeddingConfigCard } from "./CustomModelsPanel";
 
-type Role = "default_chat" | "vision_relay" | "image_gen" | "voice" | "photos_vision" | "research" | "memory" | "study";
+type Role = "default_chat" | "vision_relay" | "image_gen" | "voice" | "photos_vision" | "research" | "memory" | "study" | "study_mark";
 
 interface Job {
   role: Role;
@@ -32,7 +32,8 @@ const JOBS: Job[] = [
   { role: "image_gen", title: "Making pictures", detail: "Who may make them is chosen for each person, under People.", none: "The first that can", fits: (m) => m.supports_image_output === true, missing: "No model here can make pictures. Add one under Connections." },
   { role: "vision_relay", title: "Looking at pictures", detail: "Describes a picture for a chat model that can't see. The picture goes to this model.", none: "Nothing: the picture is left out", fits: (m) => m.supports_vision === true, missing: "No model here can see. Add one under Connections." },
   { role: "research", title: "Deep Research", detail: "A strong one. The chat goes on with its own model afterwards.", none: "The chat's own", fits: ready },
-  { role: "study", title: "Teaching in Study", detail: "The strongest you have. It plans a course, writes each lesson and marks answers.", none: "The one for chats" },
+  { role: "study", title: "Teaching in Study", detail: "The strongest you have. It plans a course and writes each lesson.", none: "The one for chats" },
+  { role: "study_mark", title: "Marking in Study", detail: "Reads what a learner writes and answers their questions. A quick one keeps the wait short. Sums are marked without it.", none: "The one that teaches" },
   { role: "memory", title: "Remembering", detail: "Finds what is worth keeping after an answer. A small, cheap one will do.", none: "The chat's own", fits: ready },
   { role: "photos_vision", title: "Describing photos", detail: "For who turns it on in Photos, and they see its name first. Photos go small, without their place.", none: "Nothing: photos aren't described" },
 ];

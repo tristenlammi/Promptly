@@ -31,6 +31,7 @@ HOLDABLE: dict[str, str] = {
     "change_item": "Change an app file",
     "my_tasks": "Change your tasks",
     "my_habits": "Change your habits",
+    "my_study": "Study",
     "my_money": "Add to your budget",
     "my_training": "Change your training",
     "save_recipe": "Save a recipe",
@@ -212,6 +213,10 @@ def question(name: str, args: dict[str, Any]) -> str:
         from app.chat.tools.habits import question as about_habits
 
         return about_habits(args)
+    if name == "my_study":
+        from app.chat.tools.study import question as about_study
+
+        return about_study(args)
     if name == "my_money":
         from app.chat.tools.money import question as about_money
 
