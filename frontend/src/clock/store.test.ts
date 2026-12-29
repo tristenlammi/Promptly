@@ -2,9 +2,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api/client", () => ({ apiClient: { get: vi.fn(), post: vi.fn() } }));
-vi.mock("@/store/authStore", () => ({ useAuthStore: { getState: () => ({ user: null }) } }));
+const who = vi.hoisted(() => ({ user: null as object | null }));
+vi.mock("@/store/authStore", () => ({ useAuthStore: { getState: () => who } }));
 
-import { addTime, merged, nextDay, nextRing, outgoing, pause, putAlarm, removeAlarm, shareTimer, startTimer, stopTimer, tidy, useClock, type Answer } from "./store";
+import { apiClient } from "@/api/client";
+
+import { addTime, merged, nextDay, nextRing, outgoing, pause, putAlarm, removeAlarm, shareTimer, startTimer, stopTimer, sync, tidy, useClock, type Answer } from "./store";
 
 const T0 = new Date(2026, 11, 29, 16, 45).getTime();
 const FRESH = useClock.getState();
@@ -27,6 +30,17 @@ describe("sending", () => {
     expect(JSON.stringify(out)).not.toContain(String(T0).slice(0, 6));
   });
   it("nothing, when there's nothing to say", () => expect(outgoing(s(), T0)).toBeNull());
+  it("whole milliseconds, however long the answer took: the server takes nothing else", async () => {
+    who.user = {};
+    vi.mocked(apiClient.get).mockImplementation(async () => (vi.setSystemTime(T0 + 7), { data: { ...nothing, timers: [row("a")] } }));
+    vi.mocked(apiClient.post).mockImplementation(async () => ({ data: { ...nothing, timers: [row("a", { paused: true, rev: 2 })] } }));
+    await sync();
+    pause("a");
+    who.user = null;
+    const sent = vi.mocked(apiClient.post).mock.calls[0][1] as { timers: { left_ms: number }[] };
+    expect(sent.timers).toHaveLength(1);
+    expect(Number.isInteger(sent.timers[0].left_ms)).toBe(true);
+  });
   it("a stop, with the version that was stopped", () => {
     useClock.setState(merged(s(), s(), { ...nothing, timers: [row("a", { rev: 3 })] }, T0));
     stopTimer("a");

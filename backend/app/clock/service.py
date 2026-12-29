@@ -176,11 +176,14 @@ async def merge(db: AsyncSession, user: User, said: SyncIn, now: datetime | None
     """Take in what a device changed. Returns the people to tell (empty: nothing is different)."""
     now = now or _now()
     me = await _person(db, user.id)
+    changed = False
     if said.device != WEB:
         known = dict(me.devices or {})
         was = known.get(said.device) or {}
         name = " ".join(said.device_name.split()) or was.get("name") or "Phone"
-        if was.get("name") != name or was.get("seen") != now.date().isoformat():
+        # A page that's open was saying "open the Clock on your phone once": it hears that you did.
+        changed = was.get("name") != name
+        if changed or was.get("seen") != now.date().isoformat():
             known[said.device] = {"name": name, "seen": now.date().isoformat()}
             newest = sorted(known.items(), key=lambda kv: str(kv[1].get("seen")), reverse=True)[:MAX_DEVICES]
             me.devices = dict(newest)
@@ -189,7 +192,6 @@ async def merge(db: AsyncSession, user: User, said: SyncIn, now: datetime | None
     await db.execute(delete(ClockAlarm).where(ClockAlarm.user_id == user.id, ClockAlarm.gone_at < now - KEEP_ALARM))
     timers = {t.id: t for t in (await db.execute(select(ClockTimer).where(ClockTimer.user_id == user.id))).scalars()}
     alarms = {a.id: a for a in (await db.execute(select(ClockAlarm).where(ClockAlarm.user_id == user.id))).scalars()}
-    changed = False
     groups: set[uuid.UUID] = set()  # whose people see a difference
 
     def at(c: _Change) -> datetime:

@@ -131,6 +131,14 @@ async def test_an_alarm_rings_on_a_phone_it_knows(client, db):  # noqa: F811
         assert r.status_code == 422, wrong
 
 
+async def test_a_page_thats_open_hears_of_a_new_phone(client, db, told):  # noqa: F811
+    ann = await mk_user(db, "ann")
+    await say(client, ann)
+    assert told == [({ann.id}, PIXEL)]
+    await say(client, ann)
+    assert len(told) == 1  # once
+
+
 async def test_cities(client, db):  # noqa: F811
     ann = await mk_user(db, "ann")
     assert (await see(client, ann))["cities"] is None

@@ -370,7 +370,7 @@ export async function sync(): Promise<void> {
       const { data } = await (body ? apiClient.post<Answer>("/clock/sync", body) : apiClient.get<Answer>("/clock"));
       const now = Date.now();
       // Half of the way there and back is how old the answer is.
-      useClock.setState(merged(get(), before, data, now - Math.min(now - left, 4000) / 2));
+      useClock.setState(merged(get(), before, data, now - Math.round(Math.min(now - left, 4000) / 2)));
       tries = 0;
     } while (again || unsent(get()));
   } catch (e) {
