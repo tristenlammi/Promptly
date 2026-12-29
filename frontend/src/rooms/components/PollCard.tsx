@@ -1,5 +1,5 @@
 import { BarChart3, Check, Lock } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { roomsApi, type Message, type PollMeta, type PollState, type RoomUser } from "@/api/rooms";
 import { confirm } from "@/components/shared/ConfirmDialog";
@@ -56,7 +56,8 @@ export function PollCard({
   canModerate: boolean;
 }) {
   const state = m.poll ?? EMPTY;
-  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const waiting = useRef<string[] | null>(null);
   const [votesOpen, setVotesOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
@@ -73,7 +74,7 @@ export function PollCard({
   const top = Math.max(0, ...poll.options.map((o) => state.counts[o.id] ?? 0));
 
   const vote = async (id: string) => {
-    if (closed || busy) return;
+    if (closed) return;
     const had = mine.includes(id);
     const next = poll.multiple ? (had ? mine.filter((x) => x !== id) : [...mine, id]) : had ? [] : [id];
     const store = useRoomsStore.getState();
@@ -87,15 +88,25 @@ export function PollCard({
       ? Object.fromEntries(poll.options.map((o) => [o.id, [...(state.voters![o.id] ?? []).filter((u) => u !== meId), ...(next.includes(o.id) ? [meId] : [])]]))
       : undefined;
     store.patchMessage(m.room_id, m.id, (cur) => ({ ...cur, poll: { ...state, counts, voters_total, mine: next, ...(voters ? { voters } : {}) } }));
-    setBusy(true);
+    // Changed your mind while the last vote is still on its way: this one goes after it.
+    if (sending.current) {
+      waiting.current = next;
+      return;
+    }
+    sending.current = true;
+    let good = before;
     try {
-      const fresh = await roomsApi.votePoll(m.id, next);
-      store.patchMessage(m.room_id, m.id, (cur) => ({ ...cur, poll: fresh }));
+      for (let choice: string[] | null = next; choice; choice = waiting.current) {
+        waiting.current = null;
+        good = await roomsApi.votePoll(m.id, choice);
+      }
+      store.patchMessage(m.room_id, m.id, (cur) => ({ ...cur, poll: good }));
     } catch (err) {
-      store.patchMessage(m.room_id, m.id, (cur) => ({ ...cur, poll: before }));
+      waiting.current = null;
+      store.patchMessage(m.room_id, m.id, (cur) => ({ ...cur, poll: good }));
       toast.error(apiErrorMessage(err, "Your vote didn't go through. Try again."));
     } finally {
-      setBusy(false);
+      sending.current = false;
     }
   };
 
