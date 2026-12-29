@@ -465,8 +465,9 @@ async def test_the_steps(client, db, admin):
     s = (await client.post("/api/join/setup", headers=h, json={"key": "app", "state": "skipped"})).json()
     assert {x["key"]: x["state"] for x in s["steps"]}["app"] == "done"
     assert (await client.post("/api/join/setup", headers=h, json={"key": "nope", "state": "done"})).status_code == 404
+    assert s["joining"] == "first"
     s = (await client.post("/api/join/setup/finish", headers=h)).json()
-    assert s["finished"] and s["card"]
+    assert s["finished"] and s["card"] and s["joining"] == "later"
 
     # The admin sees the steps, and only those.
     row = (await client.get("/api/admin/invites", headers=_auth(admin))).json()[0]
@@ -475,7 +476,8 @@ async def test_the_steps(client, db, admin):
     assert set(row) == {"id", "name", "kind", "admin", "state", "created_at", "expires_at", "joined_at", "user", "steps", "finished"}
 
     s = (await client.post("/api/join/setup/dismiss", headers=h)).json()
-    assert s["card"] is False
+    assert s["card"] is False and s["joining"] is None
+    assert "joining" not in (await client.get("/api/auth/me", headers=h)).json()["settings"]
     # Someone whose account was made the old way has none of this.
     kim = await _person(db, "Kim")
     assert (await client.get("/api/join/setup", headers=_auth(kim))).json() is None

@@ -258,7 +258,7 @@ async def _mine(db: AsyncSession, user: User) -> MemberSetup:
 async def my_setup(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any] | None:
     """``null`` for someone whose account was made another way."""
     row = await setup.load(db, user)
-    return await setup.out(db, row) if row else None
+    return await setup.out(db, user, row) if row else None
 
 
 class StepIn(BaseModel):
@@ -277,27 +277,33 @@ async def set_step(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That isn't one of the steps.")
     if row.steps[body.key] != "done":
         row.steps = {**row.steps, body.key: body.state}
+        setup.settle(user, row)
     await db.commit()
     await db.refresh(row)
-    return await setup.out(db, row)
+    await db.refresh(user)
+    return await setup.out(db, user, row)
 
 
 @router.post("/setup/finish")
 async def finish(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
     row = await _mine(db, user)
     row.finished_at = row.finished_at or core.now()
+    setup.settle(user, row)
     await db.commit()
     await db.refresh(row)
-    return await setup.out(db, row)
+    await db.refresh(user)
+    return await setup.out(db, user, row)
 
 
 @router.post("/setup/dismiss")
 async def dismiss(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
     row = await _mine(db, user)
     row.dismissed_at = row.dismissed_at or core.now()
+    setup.settle(user, row)
     await db.commit()
     await db.refresh(row)
-    return await setup.out(db, row)
+    await db.refresh(user)
+    return await setup.out(db, user, row)
 
 
 # ------------------------------------------------------------------ on with the phone

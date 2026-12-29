@@ -85,6 +85,9 @@ export interface UserSettings {
   /** One-shot: this member has answered the first-sign-in "pick your
    *  apps" prompt. */
   features_chosen?: boolean;
+  /** Joined with an invite: "first" until they've been through the setup pages,
+   *  "later" while some of it is left. Only the server sets it. */
+  joining?: "first" | "later";
   /** An admin closed the "Finish setting up" card on Today. */
   setup_card_dismissed?: boolean;
   /** Legacy master switch for cross-chat memory (Phase 6). Superseded by

@@ -216,6 +216,9 @@ const FormAnswerPage = lazyWithRetry(
   () => import("@/pages/FormAnswerPage").then((m) => ({ default: m.FormAnswerPage })),
   "FormAnswerPage"
 );
+// Joining with an invite, and getting set up afterwards (join/).
+const JoinPage = lazyWithRetry(() => import("@/join/JoinPage").then((m) => ({ default: m.JoinPage })), "JoinPage");
+const SetupPages = lazyWithRetry(() => import("@/join/SetupPages").then((m) => ({ default: m.SetupPages })), "SetupPages");
 const CalendarAnswerPage = lazyWithRetry(
   () => import("@/pages/CalendarAnswerPage").then((m) => ({ default: m.CalendarAnswerPage })),
   "CalendarAnswerPage"
@@ -567,6 +570,24 @@ function useResumeSetup(status: string) {
   }, [status, isAdmin]);
 }
 
+/** Someone who joined with an invite and hasn't been through the setup pages
+ *  yet gets them first when Promptly opens (its default pages only: a link
+ *  they followed is kept). Once per opening; "Finish later" ends it. */
+function useSetupPagesFirst(status: string) {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const first = useAuthStore((s) => s.user?.settings?.joining === "first");
+  const taken = useRef(false);
+  useEffect(() => {
+    if (status !== "authenticated" || !first || taken.current) return;
+    if (pathname === "/welcome") taken.current = true;
+    else if (["/", "/chat", "/today", "/start"].includes(pathname)) {
+      taken.current = true;
+      navigate("/welcome", { replace: true });
+    }
+  }, [status, first, pathname, navigate]);
+}
+
 /** /setup once signed in: the wizard where it was left, or one step of it
  *  opened from the "Finish setting up" list (``/setup?step=models``). */
 function SetupRoute({ isAdmin }: { isAdmin: boolean }) {
@@ -620,6 +641,7 @@ export default function App() {
   useReturnAfterSignIn(status);
   const mustChangePassword = useAuthStore((s) => !!s.user?.must_change_password);
   useResumeSetup(status);
+  useSetupPagesFirst(status);
   const isAdmin = useAuthStore((s) => s.user?.role === "admin");
   // The admin reaches the admin surface.
   const canManageOrg = useAuthStore((s) => s.user?.role === "admin");
@@ -821,6 +843,15 @@ export default function App() {
             </Suspense>
           }
         />
+        {/* An invite, or a phone taking over from the computer. */}
+        <Route
+          path="/join"
+          element={
+            <Suspense fallback={<FullScreenLoading />}>
+              <JoinPage />
+            </Suspense>
+          }
+        />
         <Route path="*" element={<ToLogin />} />
       </Routes>
     );
@@ -963,6 +994,23 @@ export default function App() {
         element={
           <Suspense fallback={<FullScreenLoading />}>
             <SyncLandingPage />
+          </Suspense>
+        }
+      />
+      {/* An invite opened by someone who is in already; the setup pages. */}
+      <Route
+        path="/join"
+        element={
+          <Suspense fallback={<FullScreenLoading />}>
+            <JoinPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/welcome"
+        element={
+          <Suspense fallback={<FullScreenLoading />}>
+            <SetupPages />
           </Suspense>
         }
       />

@@ -26,6 +26,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 import { createPortal } from "react-dom";
 
 import { DeleteUserModal } from "@/components/admin/DeleteUserModal";
+import { InvitePeople } from "@/components/admin/InvitePeople";
 import { ResetPasswordModal } from "@/components/admin/ResetPasswordModal";
 import { UserUsageModal } from "@/components/admin/UserUsageModal";
 import {
@@ -282,6 +283,7 @@ export function UsersPanel() {
 
   return (
     <>
+      <InvitePeople />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-xs">
           {lockedCount > 0 && (
@@ -376,7 +378,7 @@ export function UsersPanel() {
             {importing ? "Importing…" : "Import CSV"}
           </Button>
           <Button
-            variant="primary"
+            variant="ghost"
             size="sm"
             leftIcon={<Plus className="h-3.5 w-3.5" />}
             onClick={() => setModal({ kind: "create" })}
@@ -529,7 +531,7 @@ export function UsersPanel() {
             ? handleResetPassword(modal.user, password)
             : Promise.resolve()
         }
-        canEmail={!!appSettings?.smtp_configured}
+        canEmail={!!appSettings?.smtp_configured && modal.kind === "reset" && !!modal.user.email}
         onSendLink={async () => {
           if (modal.kind !== "reset") return;
           await sendResetLink.mutateAsync(modal.user.id);

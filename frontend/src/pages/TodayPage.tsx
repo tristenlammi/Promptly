@@ -32,6 +32,7 @@ import { cn } from "@/utils/cn";
 import { CardBoard, TakeOff } from "@/components/today/CardBoard";
 import { RecentStrip } from "@/components/today/RecentStrip";
 import { ReadMyDayButton } from "@/components/today/ReadMyDay";
+import { FinishJoiningCard } from "@/components/today/FinishJoiningCard";
 import { InstallNudge } from "@/components/today/InstallNudge";
 import { SetupCard } from "@/components/today/SetupCard";
 import { SuggestionStrip } from "@/components/today/Suggestions";
@@ -122,7 +123,7 @@ export function TodayPage() {
       <div className="flex-1 overflow-y-auto overflow-x-hidden">
         <div className="mx-auto w-full max-w-7xl px-4 py-5 md:py-8">
           <SetupCard />
-          <InstallNudge />
+          <FinishJoiningCard otherwise={<InstallNudge />} />
           {isLoading ? (
             <div aria-busy="true" aria-label="Loading your day">
               <Skeleton className="h-8 w-64 md:h-9" />
