@@ -22,6 +22,15 @@ The in-app version tag (in the You menu) reads the injected
 ## [Unreleased]
 
 ### Added
+- Health opens with one sentence that says how you're going ("Weight is easing down, blood pressure is steady. Sleep has been shorter this week."). Tap a word and its chart opens right there. The sentence comes from fixed rules on your own numbers, with no AI, and it says so when there is too little to go by.
+- Health: type "75.4, slept 11 to 6:30" or "128/82" and it's written down, also without signal. Weight is on a ruler you slide with your thumb. Everything you save can be undone.
+- Health: every test result shows where you are in the range of the lab that did it, with your earlier values and the original report. One box finds any result, visit, medicine or doctor.
+- Health: a result or a chart becomes a question for your next visit in one tap, and before the visit there is one page to show or print.
+- Health: the usual line for blood pressure is the one of the country you live in, with where it comes from. A target from your own doctor goes before it.
+- Health: Taken and Skip on the reminder for a medicine itself and in the bell, on Android too, and a reminder a month before a vaccination is due.
+- Health: under an answer in Ask you can show what it's about, keep it as a question for your doctor, or be reminded.
+- Health: how you feel is asked once for Health and Journal.
+- Health is ready for watches: your own phone may bring steps, sleep, heart rate and more, marked with where they came from and never counted twice. You allow it for each phone in Settings, Phones and apps. The Android app can't send them yet.
 - One Settings for everything: you, how it looks, notifications, your apps, the browser, Projects, your passwords and devices, and for an admin the server. The list is at the left and one part at the right; on a phone one after the other. Search at the top finds a single setting and takes you to it, and so does Ctrl+K.
 - One bell. Messages, reminders, invitations, missed calls, Projects that need you, pages sent from your phone and mail that waits are in one list, newest first, with their buttons right there: Done, Later, Join, Yes. What you deal with in its own app leaves the list by itself.
 - Read on one device is read on all, at once, and the notification goes from your other screens too. "Mark all as read" can be undone.
@@ -153,6 +162,9 @@ The in-app version tag (in the You menu) reads the injected
 - Budget: pays every week, fortnight or month, on the last working day, or more than one at once. One that's late or a different amount is taken as it comes.
 
 ### Changed
+- Body & Health is now just Health, with two parts (Now and Records) instead of four tabs. New people pick two or three things to follow, and nothing has a goal until you ask for one.
+- Health: one reading on its own is never called high or low any more. Only your average is held against the usual line. The warnings for a real emergency are as they were.
+- Water is written down in Macros. What Health had moves along by itself, and Health still shows today's. Without Macros it stays in Health.
 - The board's "Needs you" and the number on All apps come from the bell, so they always say the same.
 - Every setting has one place and a plain name. What nobody should have to set has a good standard and is under More. An app's own settings are in the app, and linked from Settings.
 - What an admin sets for everyone is in Settings, This Promptly. Links to the old Account and Admin pages lead to the new places.

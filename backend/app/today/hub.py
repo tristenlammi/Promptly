@@ -36,7 +36,7 @@ STAY_DAYS = 2
 # Apps a person could add for more on this page, in the order worth suggesting.
 DISCOVER = (
     ("tasks", "Tasks & Reminders", "Tasks due today, ticked off here"),
-    ("health", "Body & Health", "Medication reminders, weight and more"),
+    ("health", "Health", "How you're going, medicines and results"),
     ("habits", "Habits", "Today's habits, one tap each"),
     ("meals", "Macros", "What's left to eat today, and your usual meal one tap away"),
     ("workout", "Workout", "Today's session"),
@@ -73,10 +73,10 @@ def health_section(file_id: uuid.UUID, data: dict, now: datetime) -> dict | None
         numbers.append({"metric": mid, "label": label, "value": value})
     weights = sorted((r for r in data.get("readings", []) if r["metric"] == "weight" and r.get("value") is not None), key=lambda r: r["at"])
     goals = []
-    # A new Health app comes with water, sleep and steps goals. One for
+    # Older Health files came with water, sleep and steps goals. One for
     # something this person has never logged isn't theirs yet: "Sleep 0 h"
     # under someone who only weighs in says nothing.
-    logged = {r.get("metric") for r in data.get("readings", [])}
+    logged = {g["metric"] for g in data.get("goals", []) if S.rows(data, g["metric"])}
     for g in data.get("goals", []):
         if g.get("direction") == "daily" and g.get("target") and g["metric"] in logged:
             v = S.daily(data, g["metric"], day, day).get(day, 0)
@@ -455,7 +455,7 @@ def build_attention(sec: dict, today: date, coming: list[dict] | None = None) ->
     if h and h["doses_due"]:
         names = [d["name"] for d in h["doses"] if d["state"] == "due"]
         out.append({"kind": "med", "level": "danger", "title": f"{names[0]} is due" if len(names) == 1 else f"{len(names)} doses are due",
-                    "detail": ", ".join(names[:3]) if len(names) > 1 else "", "url": h["url"], "anchor": "meds"})
+                    "detail": ", ".join(names[:3]) if len(names) > 1 else "", "url": h["url"], "anchor": "meds", "n": len(names)})
     t = sec.get("tasks")
     if t and t["overdue_count"]:
         n = t["overdue_count"]

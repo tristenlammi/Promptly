@@ -42,6 +42,7 @@ export const APP_SETTINGS: Record<string, string> = {
   budget: "/apps/budget?open=settings",
   habits: "/apps/habits?open=settings",
   journal: "/apps/journal?open=settings",
+  health: "/apps/health?tab=settings",
   workout: "/apps/workout?tab=settings",
   macros: "/apps/meals?open=settings",
   flashcards: "/apps/flashcards?open=settings",
@@ -49,10 +50,10 @@ export const APP_SETTINGS: Record<string, string> = {
   porch: "/porch/settings",
 };
 const APP_NAMES: Record<string, string> = {
-  mail: "Mail", tasks: "Tasks", notes: "Notes", photos: "Photos", contacts: "Contacts", budget: "Budget", habits: "Habits", journal: "Journal", workout: "Workout", macros: "Macros", flashcards: "Flashcards", home: "Home", porch: "Porch",
+  mail: "Mail", tasks: "Tasks", notes: "Notes", photos: "Photos", contacts: "Contacts", budget: "Budget", habits: "Habits", journal: "Journal", health: "Health", workout: "Workout", macros: "Macros", flashcards: "Flashcards", home: "Home", porch: "Porch",
 };
 const APP_WORDS: Record<string, string> = {
-  mail: "mailbox signature reading replies layout undo send sorting newsletters notify me people", tasks: "lists reminders", notes: "find by meaning", photos: "faces places backup", contacts: "birthday reminders name order", budget: "accounts bank payday month", habits: "week start", journal: "prompt reminder",
+  mail: "mailbox signature reading replies layout undo send sorting newsletters notify me people", tasks: "lists reminders", notes: "find by meaning", photos: "faces places backup", contacts: "birthday reminders name order", budget: "accounts bank payday month", habits: "week start", journal: "prompt reminder", health: "medicine reminders blood pressure goals units watch",
   workout: "kit rest timer", macros: "meals calories food reminders", flashcards: "cards a day", home: "house assistant pin people", porch: "profile feed",
 };
 
@@ -139,7 +140,7 @@ export const SECTIONS: SectionDef[] = [
     words: "security",
     pages: [
       { id: "", name: "Passwords and devices", settings: [["password", "Your password", "change"], ["two-step", "Two-step verification", "mfa 2fa two factor authenticator code"], ["backup-codes", "Backup codes", "recovery"], ["sign-out-everywhere", "Sign out on every device", "log out lost phone sessions"], ["trusted-devices", "Devices that skip the code", "remembered trusted"], ["vault", "Saved passwords", "vault logins"]] },
-      { id: "devices", name: "Phones and apps", second: "What is connected, and how to connect", words: "devices pair sync", settings: [["app-passwords", "Connected phones and apps", "app password photosync foldersync webdav rclone finder widgets"], ["vault-devices", "Connected to your vault", "passwords browser"]] },
+      { id: "devices", name: "Phones and apps", second: "What is connected, and how to connect", words: "devices pair sync", settings: [["app-passwords", "Connected phones and apps", "app password photosync foldersync webdav rclone finder widgets watch health"], ["vault-devices", "Connected to your vault", "passwords browser"]] },
       { id: "activity", name: "Recent activity", second: "Sign-ins and changes", words: "history log privacy", settings: [] },
     ],
   },

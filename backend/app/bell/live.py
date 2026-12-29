@@ -354,6 +354,6 @@ async def day(db: AsyncSession, user: User) -> list[Line]:
             "key": f"day:{f['kind']}:{f['title']}"[:120], "app": _DAY_APP.get(f["kind"], "today"), "kind": f["kind"], "title": f["title"], "body": f.get("detail") or "",
             # The first of them on top, below whatever came today.
             "url": f["url"], "at": max(start, now - timedelta(days=1)) + timedelta(seconds=30 - i), "rank": i, "level": f.get("level"), "about": f.get("key"),
-            "anchor": f.get("anchor"), "quiet": True,
+            "anchor": f.get("anchor"), "quiet": True, "n": f.get("n"),
         })
     return out

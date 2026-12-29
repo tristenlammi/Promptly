@@ -26,6 +26,7 @@ import { ChatStoreContext } from "@/store/chatStore";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
+import { usePageActs } from "./acts";
 import type { AskPage } from "./context";
 import { useAskEngine } from "./engine";
 import { keyOf, pageNow, refOf, useShownPages } from "./page";
@@ -134,15 +135,31 @@ export default function AskPanel({ open, floats }: { open: boolean; floats: bool
   // ---- Beside a document or a sheet
   const editor = useOpenEditor((s) => s.hooks);
   const selected = useSelected(editor, open);
+  const pageActs = usePageActs((s) => s.of);
   const putIn = useMemo(() => {
     const insert = editor?.insert;
-    if (!insert) return null;
+    if (!insert)
+      return pageActs
+        ? (answer: string) => {
+            const acts = pageActs(answer);
+            if (!acts.length) return null;
+            return (
+              <span className="ask-acts">
+                {acts.map((a) => (
+                  <button key={a.label} type="button" onClick={a.run}>
+                    <a.icon aria-hidden /> {a.label}
+                  </button>
+                ))}
+              </span>
+            );
+          }
+        : null;
     return (answer: string) => (
       <button type="button" className="ask-put" onClick={() => (insert(answer), toast.success("Added at the cursor"))}>
         <CornerDownLeft aria-hidden /> Put it in
       </button>
     );
-  }, [editor]);
+  }, [editor, pageActs]);
 
   if (!mounted) return null;
 

@@ -144,6 +144,7 @@ function follows(s: string): RuleName | null {
   if (/\bwater\b/.test(t) && !/\b(plants?|garden|flowers?|lawn)\b/.test(t)) return "water";
   if (/\bsteps\b/.test(t)) return "steps";
   if (/\bsleep\b/.test(t)) return "sleep";
+  if (/\bweigh(ing)?([- ]?in)?\b/.test(t)) return "weigh_in";
   if (/\b(lesson|study|studying|learn|learning|spanish|french|german|italian|japanese|korean|chinese|mandarin|portuguese|maths?|revision)\b/.test(t)) return "lesson";
   return null;
 }

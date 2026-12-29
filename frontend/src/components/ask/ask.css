@@ -50,8 +50,8 @@ html:has(.ask[data-resizing]) { cursor: col-resize; user-select: none; }
 /* Copying is there when it is looked for. */
 .ask .promptly-message.flex-row-reverse .promptly-acts { display: none; }
 @media (hover: hover) {
-  .ask .promptly-acts { opacity: 0; transition: opacity var(--motion-fast); }
-  .ask .promptly-message:hover .promptly-acts, .ask .promptly-acts:focus-within { opacity: 1; }
+  .ask .promptly-acts > :not(.ask-acts) { opacity: 0; transition: opacity var(--motion-fast); }
+  .ask .promptly-message:hover .promptly-acts > *, .ask .promptly-acts:focus-within > * { opacity: 1; }
 }
 
 .ask-ideas { display: flex; flex: 1; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 8px; min-height: 0; overflow-y: auto; padding: 8px 14px 12px; }
@@ -88,6 +88,14 @@ html:has(.ask[data-resizing]) { cursor: col-resize; user-select: none; }
 .ask-put > svg { width: 12px; height: 12px; }
 .ask-put:hover { background: var(--hover); color: var(--text); }
 .ask-put:focus-visible { outline: 2px solid var(--ring); }
+/* What the page can do with this answer: on a line of its own, and always there. */
+.ask .promptly-acts:has(.ask-acts) { flex-wrap: wrap; }
+.ask-acts { display: flex; flex: 1 0 100%; flex-wrap: wrap; order: -1; gap: 6px; margin: 4px 0; }
+.ask-acts > button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 5px 11px; border-radius: 10px; background: var(--well); color: var(--text); font-size: 13px; white-space: nowrap; transition: background-color var(--motion-fast); }
+.ask-acts > button > svg { width: 14px; height: 14px; color: var(--text-muted); }
+.ask-acts > button:hover { background: var(--active); }
+.ask-acts > button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.ask[data-phone] .ask-acts > button { min-height: 40px; padding-inline: 13px; font-size: 14px; }
 .ask-closed { display: flex; gap: 8px; margin: 0 6px 9px; color: var(--text-muted); font-size: 12.5px; line-height: 1.4; }
 .ask-closed > svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
 .ask-next { display: flex; align-items: center; gap: 8px; margin: 0 6px 7px; color: var(--text-muted); font-size: 12.5px; }

@@ -262,7 +262,7 @@ async def _waiting(db: AsyncSession, user: User, sec: dict[str, Any], known: dic
 def _coming(out: dict[str, Any], tz: ZoneInfo) -> list[dict]:
     rows = []
     for c in out.get("coming") or []:
-        # Appointments here are Body & Health's: not the brief's business.
+        # Appointments here are Health's: not the brief's business.
         if c["kind"] not in ("event", "shift", "trip"):
             continue
         d = date.fromisoformat(c["date"])

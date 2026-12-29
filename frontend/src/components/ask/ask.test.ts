@@ -69,6 +69,9 @@ describe("its words", () => {
   it("an app's file goes by its id, and nothing that logs is asked by itself", () => {
     const page = askItem({ file_id: "f", kind: "health", title: "Health" });
     expect(page.open?.ref).toEqual({ kind: "item", id: "f" });
-    expect(page.ideas?.find((i) => i.startsWith("My blood pressure"))).toMatch(/…$/);
+    expect(page.ideas?.length).toBeGreaterThan(0);
+    // Health's are questions about your own records, so one touch can't write.
+    for (const idea of page.ideas ?? []) expect(idea.endsWith("?")).toBe(true);
+    expect(askItem({ file_id: "f", kind: "budget", title: "Budget" }).ideas?.find((i) => i.startsWith("I spent"))).toMatch(/…$/);
   });
 });

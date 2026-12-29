@@ -1,4 +1,4 @@
-"""Body & Health actions — the assistant's (and the UI's) hands.
+"""Health actions: the assistant's (and the UI's) hands.
 
 Every action is deterministic for (data, args, ctx.now): new ids are hashes
 of the inputs and the moment, so the AI's writes replay cleanly when the
@@ -18,6 +18,9 @@ from app.items.spec import ActionError, ActionOutcome, ItemAction, ItemContext
 
 from . import meds as M
 from . import science as S
+from . import watch as W
+from .how import how, red_flags
+from .lines import country_of, line_for
 from .models import HHMM, MAX_DOSES, MAX_READINGS, MAX_SYMPTOMS, MAX_PERIOD_DAYS
 
 # ----------------------------------------------------------------- helpers
@@ -94,6 +97,8 @@ def _metric_or_fail(data: dict, raw: str, *, allow_derived: bool = False) -> str
     if mid is None or (not allow_derived and (mid in S.DERIVED or mid.startswith("symptom:"))):
         known = ", ".join(list(S.BUILTIN) + [c["id"] for c in data.get("custom_metrics", [])])
         raise ActionError(f"Unknown metric {raw!r}. Known: {known}. Use define_custom_metric for a new one.")
+    if mid in S.MEASURED and not allow_derived:
+        raise ActionError(f"{S.MEASURED[mid].label} only comes from a watch or a phone.")
     return mid
 
 
@@ -124,8 +129,18 @@ def _goal(data: dict, mid: str) -> dict | None:
 
 
 def _latest(data: dict, mid: str) -> dict | None:
-    rows = [r for r in data.get("readings", []) if r["metric"] == mid]
-    return max(rows, key=lambda r: r["at"]) if rows else None
+    rows = S.rows(data, mid)
+    return rows[-1] if rows else None
+
+
+def country(ctx: ItemContext, data: dict) -> str:
+    """Where this person's blood pressure line comes from (``lines.py``)."""
+    st = getattr(ctx.user, "settings", None) or {}
+    return data["settings"].get("country") or country_of(st.get("location"), str(ctx.tz))
+
+
+def _line(ctx: ItemContext, data: dict) -> dict:
+    return line_for(data, country(ctx, data), ctx.today)
 
 
 # ---------------------------------------------------------------- metrics
@@ -138,11 +153,11 @@ GlucoseContext = Literal["fasting", "pre_meal", "post_meal", "bedtime", "random"
 class ReadingIn(BaseModel):
     metric: str = Field(
         description="Metric id or name: weight, body_fat, waist, hip, chest, arm, thigh, bp, resting_hr, glucose, "
-        "sleep, steps, water, mood, energy, temperature, spo2, or a custom metric's id/name."
+        "sleep, steps, mood, energy, temperature, spo2, or a custom metric's id/name."
     )
     value: float | None = Field(
         default=None,
-        description="The number (not for bp). mood/energy 1–5; water is an amount drunk (it adds up over the day); "
+        description="The number (not for bp). mood/energy 1–5; "
         "steps is the day's total; sleep may give hours here instead of bed/wake.",
     )
     unit: str | None = Field(
@@ -177,6 +192,8 @@ def _build_reading(ctx: ItemContext, data: dict, r: ReadingIn) -> dict:
         "metric": mid, "at": _iso(at), "value": None, "sys": None, "dia": None, "pulse": None, "arm": None,
         "position": None, "context": None, "bed": None, "quality": None, "note": r.note.strip(),
     }
+    if at > ctx.now + timedelta(minutes=5):
+        raise ActionError(f"{at.strftime('%d %B %H:%M')} hasn't been yet.")
     if mid == "bp":
         if r.sys is None or r.dia is None:
             raise ActionError("Blood pressure needs both sys and dia.")
@@ -245,7 +262,10 @@ def _flags(data: dict, row: dict) -> list[str]:
     return out
 
 
-def log_metrics(ctx: ItemContext, data: dict, p: LogMetrics) -> ActionOutcome:
+async def log_metrics(ctx: ItemContext, data: dict, p: LogMetrics) -> ActionOutcome:
+    # A glass of water is in one place: Macros, for who has it.
+    if any(S.resolve_metric(data, r.metric) == "water" for r in p.readings) and ctx.read_item is not None and await ctx.read_item("meals") is not None:
+        raise ActionError("Water is kept in their Macros app: log it there (meals, log_water). Log the other readings here without it.")
     built = [_build_reading(ctx, data, r) for r in p.readings]
     existing = _ids(data["readings"])
     seen = {(r["metric"], r["at"], r.get("value"), r.get("sys"), r.get("dia")) for r in data["readings"]}
@@ -260,8 +280,7 @@ def log_metrics(ctx: ItemContext, data: dict, p: LogMetrics) -> ActionOutcome:
         added.append(row)
         warnings += _flags(data, row)
         if row["metric"] == "bp":
-            cat = S.bp_category(row["sys"], row["dia"])
-            labels.append(f"BP {row['sys']}/{row['dia']}" + (f" ({cat['label']})" if cat else ""))
+            labels.append(f"BP {row['sys']}/{row['dia']}")
         else:
             info = S.metric_info(data, row["metric"]) or {"label": row["metric"]}
             labels.append(f"{info['label']} {S.fmt_value(data, row['metric'], row['value'])}")
@@ -292,19 +311,6 @@ class SymptomIn(BaseModel):
 
 class LogSymptom(BaseModel):
     symptoms: list[SymptomIn] = Field(min_length=1, max_length=40)
-
-
-RED_FLAG_WORDS = (
-    "chest pain", "chest tightness", "crushing", "stroke", "face droop", "slurred", "can't speak",
-    "one side", "numb", "weakness on", "suicid", "kill myself", "self harm", "self-harm", "overdose",
-    "can't breathe", "cannot breathe", "short of breath", "anaphyla", "throat swelling", "unconscious",
-    "fainted", "seizure", "worst headache", "coughing blood", "vomiting blood",
-)
-
-
-def red_flags(text: str) -> bool:
-    t = text.lower()
-    return any(w in t for w in RED_FLAG_WORDS)
 
 
 def log_symptom(ctx: ItemContext, data: dict, p: LogSymptom) -> ActionOutcome:
@@ -784,8 +790,23 @@ def _auto_flag(r: dict) -> str:
     return ""
 
 
-def add_lab_result(ctx: ItemContext, data: dict, p: AddLabResults) -> ActionOutcome:
+async def _own_file(ctx: ItemContext, name: str) -> str | None:
+    """The report itself, when it's a file of theirs: found by its name, so
+    nothing outside their own Files can ever be pointed at."""
+    if ctx.db is None or not name:
+        return None
+    from sqlalchemy import select
+
+    from app.files.models import UserFile
+
+    q = select(UserFile.id).where(UserFile.user_id == ctx.user.id, UserFile.filename == name, UserFile.trashed_at.is_(None))
+    found = (await ctx.db.execute(q.order_by(UserFile.created_at.desc()).limit(1))).scalar_one_or_none()
+    return str(found) if found else None
+
+
+async def add_lab_result(ctx: ItemContext, data: dict, p: AddLabResults) -> ActionOutcome:
     existing = _ids(data["labs"])
+    files = {name: await _own_file(ctx, name) for name in {r.source.strip() for r in p.results}}
     out = []
     # The same report sent twice isn't two blood tests.
     def same(r: dict) -> tuple:
@@ -802,6 +823,7 @@ def add_lab_result(ctx: ItemContext, data: dict, p: AddLabResults) -> ActionOutc
             "day": _day(ctx, r.day), "test": r.test.strip(), "value": r.value, "value_text": r.value_text.strip(),
             "unit": r.unit.strip(), "ref_low": r.ref_low, "ref_high": r.ref_high, "flag": r.flag,
             "panel": r.panel.strip(), "note": r.note.strip(), "time": r.time, "source": r.source.strip(),
+            "source_file_id": files[r.source.strip()],
         }
         if same(row) in logged:
             repeats += 1
@@ -871,7 +893,14 @@ class SetProfile(BaseModel):
     appointment_reminders: bool | None = None
     weigh_in_time: str | None = Field(default=None, description="HH:MM for a daily weigh-in reminder; '' turns it off")
     discreet_reminders: bool | None = Field(default=None, description="Notifications without medicine names")
-    today_tiles: list[str] | None = Field(default=None, max_length=24, description="Metric ids shown as Today tiles, in order")
+    vaccination_reminders: bool | None = None
+    country: Literal["", "AU", "GB", "EU", "US", "CA", "other"] | None = Field(
+        default=None, description="Whose usual blood pressure line to use; '' = from where they live")
+    bp_target_sys: int | None = Field(default=None, ge=90, le=200, description="Blood pressure target their OWN DOCTOR gave them. Never one you suggest.")
+    bp_target_dia: int | None = Field(default=None, ge=50, le=130)
+    bp_target_who: str | None = Field(default=None, max_length=120, description="Which doctor gave it")
+    clear_bp_target: bool = False
+    today_tiles: list[str] | None = Field(default=None, max_length=24, description="Metric ids they keep an eye on, in order")
 
 
 def _merge_list(cur: list[str], add: list[str]) -> list[str]:
@@ -922,11 +951,21 @@ def set_profile(ctx: ItemContext, data: dict, p: SetProfile) -> ActionOutcome:
         prof["allergies"] = _merge_list(prof["allergies"], p.add_allergies)
         changed.append("allergies")
     for f in ("weight_unit", "length_unit", "glucose_unit", "temp_unit", "water_unit", "cycle_tracking",
-              "med_reminders", "refill_reminders", "refill_days", "appointment_reminders", "discreet_reminders"):
+              "med_reminders", "refill_reminders", "refill_days", "appointment_reminders", "discreet_reminders", "vaccination_reminders", "country"):
         v = getattr(p, f)
         if v is not None:
             st[f] = v
             changed.append(f.replace("_", " "))
+    if p.clear_bp_target:
+        st["bp_target"] = None
+        changed.append("blood pressure target")
+    elif p.bp_target_sys is not None or p.bp_target_dia is not None:
+        old = st.get("bp_target") or {}
+        up, low = p.bp_target_sys or old.get("sys"), p.bp_target_dia or old.get("dia")
+        if not up or not low or up <= low:
+            raise ActionError("A blood pressure target needs both numbers, like 130 and 80.")
+        st["bp_target"] = {"sys": up, "dia": low, "who": (p.bp_target_who if p.bp_target_who is not None else old.get("who") or "").strip()}
+        changed.append("blood pressure target")
     if p.weigh_in_time is not None:
         t = p.weigh_in_time.strip()
         if t and (len(t) != 5 or t[2] != ":" or not t.replace(":", "").isdigit() or int(t[:2]) > 23 or int(t[3:]) > 59):
@@ -937,10 +976,10 @@ def set_profile(ctx: ItemContext, data: dict, p: SetProfile) -> ActionOutcome:
         tiles = []
         for t in p.today_tiles:
             mid = S.resolve_metric(data, t)
-            if mid and (mid in S.BUILTIN or any(c["id"] == mid for c in data["custom_metrics"])) and mid not in tiles:
+            if mid and (mid in S.BUILTIN or mid in S.MEASURED or any(c["id"] == mid for c in data["custom_metrics"])) and mid not in tiles:
                 tiles.append(mid)
         st["today_tiles"] = tiles
-        changed.append("Today tiles")
+        changed.append("what you keep an eye on")
     st["onboarded"] = True
     if not changed:
         return ActionOutcome(summary="Nothing to change", result={"profile": prof, "settings": st})
@@ -1081,7 +1120,9 @@ _TABLES = {
 def delete_entry(ctx: ItemContext, data: dict, p: DeleteEntry) -> ActionOutcome:
     gone = 0
     for e in p.entries:
-        if e.type in _TABLES:
+        if e.type == "reading" and (":" in e.id or e.id.startswith("w")) and W.take_out(data, e.id):
+            pass  # from a watch: out, and it stays out when the watch sends it again
+        elif e.type in _TABLES:
             rows = data[_TABLES[e.type]]
             hit = next((r for r in rows if r["id"] == e.id), None)
             if hit is None:
@@ -1187,19 +1228,13 @@ def summarise_metric(data: dict, mid: str, start: str, end: str, today: date) ->
         out["goal"] = g
     if mid == "bp":
         rows = [r for r in data["readings"] if r["metric"] == "bp" and start <= r["at"][:10] <= end]
-        cats: dict[str, int] = {}
-        for r in rows:
-            c = S.bp_category(r["sys"], r["dia"])
-            if c:
-                cats[c["label"]] = cats.get(c["label"], 0) + 1
         sys_avg = sum(r["sys"] for r in rows) / len(rows)
         dia_avg = sum(r["dia"] for r in rows) / len(rows)
         pulses = [r["pulse"] for r in rows if r.get("pulse")]
         out.update(
             readings=len(rows), avg_sys=round(sys_avg), avg_dia=round(dia_avg),
             avg_pulse=round(sum(pulses) / len(pulses)) if pulses else None,
-            avg_category=(S.bp_category(round(sys_avg), round(dia_avg)) or {}).get("label"),
-            categories=cats, crisis_readings=[f"{r['at'][:16]} {r['sys']}/{r['dia']}" for r in rows if S.bp_is_crisis(r["sys"], r["dia"])],
+            crisis_readings=[f"{r['at'][:16]} {r['sys']}/{r['dia']}" for r in rows if S.bp_is_crisis(r["sys"], r["dia"])],
         )
         for k in ("avg", "min", "max", "first", "last", "slope_per_week"):
             out.pop(k, None)
@@ -1224,9 +1259,136 @@ def metric_summary(ctx: ItemContext, data: dict, p: MetricSummary) -> ActionOutc
     mid = _metric_or_fail(data, p.metric, allow_derived=True)
     start, end, n = _range(ctx, p.days, p.start, p.end)
     out = summarise_metric(data, mid, start, end, ctx.today)
+    if out is not None and mid == "bp":
+        out["line"] = _bp_words(ctx, data, out)
     if out is None:
         return ActionOutcome(summary="", result={"metric": mid, "from": start, "to": end, "days_logged": 0, "note": "Nothing logged in that range."})
     return ActionOutcome(summary="", result=out)
+
+
+def _bp_words(ctx: ItemContext, data: dict, s: dict) -> str:
+    """An average against the line that counts for this person."""
+    ln = _line(ctx, data)
+    over = s["avg_sys"] >= ln["sys"] or s["avg_dia"] >= ln["dia"]
+    return (
+        f"The average is {'at or over' if over else 'under'} {ln['words']}: {ln['sys']}/{ln['dia']} for readings at home"
+        + ("" if ln["own"] else f" ({ln['source']}, {ln['year']})")
+        + ". It says something about an average only, never about one reading."
+    )
+
+
+# ---------------------------------------------------- one test over the years
+
+
+def test_key(name: str) -> str:
+    """The same test under slightly different names on two reports."""
+    return " ".join("".join(ch if ch.isalnum() else " " for ch in name.casefold()).split())
+
+
+class LabHistory(BaseModel):
+    test: str = Field(min_length=1, max_length=160, description="The test's name, or part of it: 'ferritin', 'HbA1c'")
+
+
+def lab_history(ctx: ItemContext, data: dict, p: LabHistory) -> ActionOutcome:
+    want = test_key(p.test)
+    tests: dict[str, list[dict]] = {}
+    for r in data["labs"]:
+        tests.setdefault(test_key(r["test"]), []).append(r)
+    keys = [want] if want in tests else [k for k in tests if want and (want in k or k in want)]
+    if not keys:
+        known = sorted({r["test"] for r in data["labs"]})
+        return ActionOutcome(summary="", result={"found": 0, "note": "No result of that name.", "tests_they_have": known[:120]})
+    out = []
+    for k in keys[:6]:
+        # Labs use different units, and a number in one says nothing about a
+        # number in the other. So each unit is its own row of results.
+        by_unit: dict[str, list[dict]] = {}
+        for r in sorted(tests[k], key=lambda r: (r["day"], r.get("time") or "")):
+            by_unit.setdefault(r.get("unit", "").strip().casefold(), []).append(r)
+        for rows in by_unit.values():
+            row: dict[str, Any] = {"test": rows[-1]["test"], "unit": rows[-1].get("unit", ""), "results": [
+                {"day": r["day"], "value": r["value"] if r["value"] is not None else r.get("value_text", ""),
+                 "lab_range": [r.get("ref_low"), r.get("ref_high")], "flag": r.get("flag", ""), "report": r.get("source", "")} for r in rows[-40:]]}
+            nums = [r for r in rows if r["value"] is not None]
+            if len(nums) > 1:
+                row["change_since_last"] = round(nums[-1]["value"] - nums[-2]["value"], 4)
+                row["change_since_first"] = round(nums[-1]["value"] - nums[0]["value"], 4)
+            out.append(row)
+    res: dict[str, Any] = {"found": sum(len(r["results"]) for r in out), "tests": out}
+    if len({(test_key(r["test"])) for r in out}) < len(out):
+        res["note"] = "The same test is here in more than one unit. Never compare those numbers with each other."
+    return ActionOutcome(summary="", result=res)
+
+
+# ----------------------------------------------------- before and after a day
+
+
+class ComparePeriods(BaseModel):
+    date: str = Field(description="The day something changed, YYYY-MM-DD: a medicine started, a visit")
+    metric: str = Field(default="all", description="One metric or symptom:<name>, or 'all'")
+    days: int = Field(default=30, ge=7, le=365, description="How many days on each side")
+
+
+def compare_periods(ctx: ItemContext, data: dict, p: ComparePeriods) -> ActionOutcome:
+    day = date.fromisoformat(_day(ctx, p.date))
+    if day > ctx.today:
+        raise ActionError("That day hasn't been yet.")
+    a0, a1 = (day - timedelta(days=p.days)).isoformat(), (day - timedelta(days=1)).isoformat()
+    b0, b1 = day.isoformat(), min(ctx.today, day + timedelta(days=p.days - 1)).isoformat()
+    everything = p.metric.strip().lower() in ("", "all", "everything")
+    if everything:
+        ids = [m for m in [*S.BUILTIN, *S.MEASURED, *[c["id"] for c in data["custom_metrics"]]] if m != "bp"]
+        ids += ["bp_sys", "bp_dia"] + [f"symptom:{n}" for n in sorted({s["name"].strip().lower() for s in data["symptoms"] if a0 <= s["at"][:10] <= b1})[:30]]
+    else:
+        mid = _metric_or_fail(data, p.metric, allow_derived=True)
+        ids = ["bp_sys", "bp_dia"] if mid == "bp" else [mid]
+    st = data["settings"]
+    changed, little = [], []
+    n_before, n_after = p.days, (date.fromisoformat(b1) - day).days + 1
+    for mid in ids:
+        info = S.metric_info(data, mid) or {"label": mid.split(":", 1)[-1], "dim": "none", "unit": "/10"}
+        x, y = S.daily(data, mid, a0, a1), S.daily(data, mid, b0, b1)
+        if mid.startswith("symptom:"):
+            if len(x) + len(y) >= 2:
+                changed.append({"what": info["label"], "days_a_week_before": round(7 * len(x) / n_before, 1), "days_a_week_after": round(7 * len(y) / n_after, 1)})
+            continue
+        if not x and not y:
+            continue
+        if len(x) < 3 or len(y) < 3:
+            little.append(info["label"])
+            continue
+        show = lambda v: round(S.from_canonical(v, info["dim"], st), 1)  # noqa: B023, E731
+        u, v = show(sum(x.values()) / len(x)), show(sum(y.values()) / len(y))
+        unit = S.UNIT_LABEL.get(S.display_unit(st, info["dim"]), info["unit"]) if info["dim"] != "none" else info["unit"]
+        changed.append({"what": info["label"], "unit": unit, "before": u, "after": v, "change": round(v - u, 1), "days_logged": [len(x), len(y)]})
+    meds_ = []
+    for m in data["medications"]:
+        if m.get("start") and a0 <= m["start"] <= b1:
+            meds_.append(f"{m['name']} started {m['start']}")
+        if m.get("end") and a0 <= m["end"] <= b1:
+            meds_.append(f"{m['name']} ended {m['end']}")
+        meds_ += [f"{m['name']} changed after {h['until']}" for h in m.get("schedule_history", []) if a0 <= h["until"] <= b1]
+    return ActionOutcome(summary="", result={
+        "before": [a0, a1], "after": [b0, b1], "compared": changed, "too_little_logged": little, "medicines_in_that_time": meds_,
+        "caveat": "Averages of the logged days. They show what changed, never what caused it: other things changed in that time too. Say so.",
+    })
+
+
+class DoctorQuestion(BaseModel):
+    question: str = Field(min_length=2, max_length=500, description="In the person's own voice: 'My ferritin is 18, should I do something?'")
+
+
+def add_doctor_question(ctx: ItemContext, data: dict, p: DoctorQuestion) -> ActionOutcome:
+    coming = sorted((a for a in data["appointments"] if a["at"] >= _iso(ctx.now) and not a.get("done")), key=lambda a: a["at"])
+    if not coming:
+        raise ActionError("There's no visit coming up to keep it for. Ask when they're seeing a doctor and add that first (add_appointment, with this question).")
+    a, q = coming[0], " ".join(p.question.split())
+    if q.casefold() not in {x.strip().casefold() for x in a["questions"]}:
+        if len(a["questions"]) >= 40:
+            raise ActionError("That visit has 40 questions already.")
+        a["questions"].append(q)
+    who = a.get("who") or a.get("title") or "your visit"
+    return ActionOutcome(summary=f"Kept for {who} on {a['at'][8:10]}/{a['at'][5:7]}", result={"appointment": a["id"], "questions": a["questions"]})
 
 
 class Correlate(BaseModel):
@@ -1303,6 +1465,8 @@ def doctor_visit_summary(ctx: ItemContext, data: dict, p: RangeArgs) -> ActionOu
     for mid in ["bp", "weight", "resting_hr", "glucose", "sleep", "body_fat", "waist", "spo2", "temperature", "mood", "energy", "steps"] + [c["id"] for c in data["custom_metrics"]]:
         s = summarise_metric(data, mid, start, end, ctx.today)
         if s:
+            if mid == "bp":
+                s["line"] = _bp_words(ctx, data, s)
             metrics[mid] = s
     sym: dict[str, dict] = {}
     for s in data["symptoms"]:
@@ -1352,7 +1516,7 @@ def doctor_visit_summary(ctx: ItemContext, data: dict, p: RangeArgs) -> ActionOu
         "vaccinations_due": vax_due,
         "next_appointment": {"at": nxt["at"], "with": nxt["who"], "why": nxt["title"], "questions": nxt["questions"]} if nxt else None,
         "cycle": S.cycle_forecast(data["periods"], ctx.today) if data["settings"].get("cycle_tracking") else None,
-        "format_hint": "Present as a one-page summary: About → Current medications (+adherence) → Key readings (averages, trend, AHA category) → Symptoms → Recent labs (flagged first) → Questions to ask. Facts only, no diagnosis.",
+        "format_hint": "Present as a one-page summary: About → Current medications (+adherence) → Key readings (averages, trend, blood pressure against its line) → Symptoms → Recent labs (flagged first) → Questions to ask. Facts only, no diagnosis.",
     }
     return ActionOutcome(summary="", result=out)
 
@@ -1401,12 +1565,14 @@ def bmi_and_ranges(ctx: ItemContext, data: dict, p: NoArgs) -> ActionOutcome:
         out["waist_to_hip"] = {"ratio": round(whr, 2), "who_threshold": cut, "above_threshold": whr > cut}
     bp = _latest(data, "bp")
     if bp:
-        out["latest_bp"] = {"reading": f"{bp['sys']}/{bp['dia']}", "at": bp["at"], "aha_category": (S.bp_category(bp["sys"], bp["dia"]) or {}).get("label")}
+        out["latest_bp"] = {"reading": f"{bp['sys']}/{bp['dia']}", "at": bp["at"]}
+        ln = _line(ctx, data)
+        out["bp_line_at_home"] = f"{ln['words']}: {ln['sys']}/{ln['dia']}, for an average of several days" + ("" if ln["own"] else f" ({ln['source']}, {ln['year']})")
     rhr = _latest(data, "resting_hr")
     if rhr:
         out["resting_hr"] = {"bpm": rhr["value"], "band": S.hr_band(rhr["value"])}
     out["references"] = {
-        "bp_aha": "Normal <120/<80 · Elevated 120–129/<80 · Stage 1 130–139 or 80–89 · Stage 2 ≥140 or ≥90 · Crisis higher than 180 and/or higher than 120",
+        "bp_urgent": "One reading higher than 180 and/or higher than 120",
         "glucose_ada": "Fasting normal <100 mg/dL (5.6 mmol/L), prediabetes 100–125 (5.6–6.9), diabetes range ≥126 (7.0); "
                        "after meals normal <140 (7.8); with diabetes: pre-meal 80–130 (4.4–7.2), 1–2 h after meals <180 (10.0); low <70 (3.9), level 2 <54 (3.0)",
         "sleep": "Adults 7–9 h (AASM/NSF)",
@@ -1434,6 +1600,7 @@ def today_overview(ctx: ItemContext, data: dict, p: NoArgs) -> ActionOutcome:
             v = S.daily(data, g["metric"], day, day).get(day, 0)
             goals.append({"metric": g["metric"], "today": S.fmt_value(data, g["metric"], v), "target": S.fmt_value(data, g["metric"], g["target"]), "met": v >= g["target"]})
     out = {
+        "how_they_are": how(data, ctx.now, country(ctx, data))["text"],
         "day": day, "numbers": numbers, "daily_goals": goals, "meds": M.due_today(data, ctx.now),
         "symptoms_today": [f"{s['name']} {s['severity']}/10" for s in data["symptoms"] if s["at"][:10] == day],
     }
@@ -1451,7 +1618,7 @@ def cycle_forecast(ctx: ItemContext, data: dict, p: NoArgs) -> ActionOutcome:
 
 
 ACTIONS = [
-    ItemAction("log_metrics", "Log one or many readings at once (weight, BP, sleep, glucose, water, mood, custom…). "
+    ItemAction("log_metrics", "Log one or many readings at once (weight, BP, sleep, glucose, mood, custom…; water only when they don't use Macros). "
                "Use for anything the person measured; convert their words to readings. Returns warnings for out-of-range values.",
                LogMetrics, log_metrics),
     ItemAction("log_symptom", "Log symptoms with severity 1–10, tags (possible triggers) and notes.", LogSymptom, log_symptom),
@@ -1465,17 +1632,20 @@ ACTIONS = [
     ItemAction("add_lab_result", "Add lab results (one or a whole panel) with value, unit and the lab's reference range; flags low/high automatically. From a report: log every result exactly as printed, on the date and time it was collected (not reported or printed), with source set to the file name. If the report shows no collection date, ask; never guess one. Sending the same result twice doesn't log it twice.", AddLabResults, add_lab_result, from_documents=True),
     ItemAction("add_vaccination", "Record a vaccination (and when the next dose/booster is due).", AddVaccination, add_vaccination, from_documents=True),
     ItemAction("set_profile", "Set profile facts (height, date of birth, sex, blood type, conditions, allergies, emergency info) "
-               "and preferences (units, cycle tracking, reminders, Today tiles).", SetProfile, set_profile),
+               "and preferences (units, cycle tracking, reminders, what they keep an eye on, their doctor's blood pressure target).", SetProfile, set_profile),
     ItemAction("save_care_provider", "Add or edit a doctor/clinic in the care team.", SaveCareProvider, save_care_provider),
     ItemAction("set_goal", "Set or remove a goal for a metric: a target (weight 75 kg), a daily target (water, steps, sleep) or a band (glucose 4–7).", SetGoal, set_goal),
     ItemAction("define_custom_metric", "Create a new metric to track (name, unit, how a day combines, optional goal).", DefineCustomMetric, define_custom_metric),
     ItemAction("delete_entry", "Delete entries by type and id (readings, symptoms, doses, appointments, labs, vaccinations, period days, custom metrics, care team, goals).", DeleteEntry, delete_entry),
     ItemAction("metric_summary", "Numbers for one metric over a range: avg/min/max, smoothed trend, weekly rate, goal progress and projected date; "
-               "BP categories, glucose by context, short nights. Use before commenting on any trend.", MetricSummary, metric_summary, writes=False),
+               "the blood pressure average against the line that counts for them, glucose by context, short nights. Use before commenting on any trend.", MetricSummary, metric_summary, writes=False),
+    ItemAction("lab_history", "One blood test over the years: every result with the lab's own range on that report, and which report. Use it for any question about a test result.", LabHistory, lab_history, writes=False),
+    ItemAction("compare_periods", "Averages before and after a day, for one metric or everything: 'what changed since I started this medicine / since my June visit?'", ComparePeriods, compare_periods, writes=False),
+    ItemAction("add_doctor_question", "Keep a question for their next visit to the doctor.", DoctorQuestion, add_doctor_question),
     ItemAction("correlate", "Pearson correlation between two metrics' daily values (optionally lagged), with strength and a chance check.", Correlate, correlate, writes=False),
     ItemAction("adherence_report", "Medication adherence (taken/late/skipped/missed, %) and supply / refill status.", AdherenceReport, adherence_report, writes=False),
     ItemAction("doctor_visit_summary", "A structured summary of the last N days to take to a GP: meds + adherence, key readings, symptoms, labs, questions.", RangeArgs, doctor_visit_summary, writes=False),
-    ItemAction("bmi_and_ranges", "BMI (WHO band + caveats), healthy weight range, waist ratios, BMR, latest BP category and reference ranges.", NoArgs, bmi_and_ranges, writes=False),
-    ItemAction("today_overview", "Today's numbers, daily goals, medication doses due/taken, symptoms and cycle day.", NoArgs, today_overview, writes=False),
+    ItemAction("bmi_and_ranges", "BMI (WHO band + caveats), healthy weight range, waist ratios, BMR, the blood pressure line for them and reference ranges.", NoArgs, bmi_and_ranges, writes=False),
+    ItemAction("today_overview", "How they're going in one sentence, today's numbers, daily goals, medication doses due/taken, symptoms and cycle day.", NoArgs, today_overview, writes=False),
     ItemAction("cycle_forecast", "The cycle estimate: cycle day, next period, fertile window, average lengths.", NoArgs, cycle_forecast, writes=False),
 ]

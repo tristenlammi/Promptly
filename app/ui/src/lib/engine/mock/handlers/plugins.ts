@@ -20,7 +20,7 @@ const OFFERS: PluginOffer[] = [
   offer("promptly-apps", "Promptly", "Your own notes, tasks, calendar, files and other apps.", "yours", {
     sign_in: false,
     server: { type: "promptly" },
-    note: "Agents never see Passwords, Rooms, Porch, Mail, Journal, Contacts, Body & Health or your browsing history. A change is always put to you first, unless you set that tool to Allow.",
+    note: "Agents never see Passwords, Rooms, Porch, Mail, Journal, Contacts, Health or your browsing history. A change is always put to you first, unless you set that tool to Allow.",
   }),
   offer("blender", "Blender", "Build and change 3D models and scenes, and take pictures of them.", "games", {
     sign_in: false,
