@@ -1,4 +1,4 @@
-import { Blocks, FolderPlus, Settings, TriangleAlert } from "lucide-react";
+import { Blocks, FolderPlus, House, Settings, TriangleAlert } from "lucide-react";
 import { href, useRoute } from "@/app/router";
 import { isAway } from "@/lib/away";
 import { cn } from "@/lib/cn";
@@ -54,6 +54,9 @@ export function SidebarFooter({ framed = false }: { framed?: boolean }) {
       </div>
       {framed ? null : (
         <>
+          <a href={href({ name: "home" })} className={ROW}>
+            <House className="shrink-0" /> <span className="truncate">Start</span>
+          </a>
           <a href={href({ name: "plugins" })} aria-current={plugins ? "page" : undefined} className={cn(ROW, plugins && "bg-active text-fg")}>
             <Blocks className="shrink-0" /> <span className="truncate">Plugins</span>
           </a>

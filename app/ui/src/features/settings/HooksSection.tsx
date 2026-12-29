@@ -126,7 +126,7 @@ export function HooksSection() {
           description="A common first one: after a tool, for Edit|Write, run your formatter."
         />
       ) : (
-        <ul className="divide-y divide-border-subtle rounded-lg border border-border" aria-label="Hooks">
+        <ul className="divide-y divide-border-subtle rounded-card border border-border bg-surface" aria-label="Hooks">
           {hooks.map((h, i) => (
             <li key={`${i}:${h.event}:${h.command}`} className="flex items-center gap-3 px-3 py-2">
               <div className="min-w-0 flex-1">
@@ -180,7 +180,7 @@ function AddHook({ onClose, onAdd }: { onClose: () => void; onAdd: (h: Hook) => 
   };
 
   return (
-    <form onSubmit={submit} aria-label="Add a hook" className="mb-4 rounded-lg border border-border bg-surface p-3">
+    <form onSubmit={submit} aria-label="Add a hook" className="mb-4 rounded-card border border-border bg-surface p-4">
       <h2 className="mb-2 text-sm font-medium text-fg">Add a hook</h2>
       <div className="flex flex-wrap gap-3">
         <div className="text-xs text-fg-muted">

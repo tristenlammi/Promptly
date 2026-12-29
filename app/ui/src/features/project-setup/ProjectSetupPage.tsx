@@ -793,7 +793,7 @@ const teamCell = "py-[7px] align-middle";
 function Card({ title, hint, aside, children }: { title: string; hint?: ReactNode; /** A muted line at the right of the title. */ aside?: ReactNode; children: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="min-w-0 rounded-lg border border-border bg-surface p-3.5">
+    <section aria-labelledby={id} className="min-w-0 rounded-card border border-border bg-surface p-4">
       <div className="mb-2.5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
           <h2 id={id} className="text-base font-medium text-fg">

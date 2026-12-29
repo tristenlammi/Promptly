@@ -127,7 +127,7 @@ export function MemorySection() {
       ) : files ? (
         <ul className="flex flex-col gap-2" aria-label="Instruction files">
           {files.map((f) => (
-            <li key={f.path} className="rounded-lg border border-border">
+            <li key={f.path} className="rounded-card border border-border bg-surface">
               <div className="flex items-center gap-3 px-3 py-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">

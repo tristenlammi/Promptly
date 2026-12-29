@@ -167,6 +167,7 @@ export function Dock({ aside }: { aside: boolean }) {
         <span className="dock-line" aria-hidden />
         <DropdownMenu
           side="top"
+          offset={14}
           align="center"
           items={fresh}
           onOpenChange={setMenu}
@@ -199,6 +200,7 @@ export function Dock({ aside }: { aside: boolean }) {
         </Place>
         <DropdownMenu
           side="top"
+          offset={14}
           align="end"
           items={you}
           onOpenChange={setMenu}

@@ -168,7 +168,7 @@ export function HelpersSection() {
           description="Make one for a job you hand out often: running the tests, searching the code, reviewing a change."
         />
       ) : entries ? (
-        <ul className="divide-y divide-border-subtle rounded-lg border border-border" aria-label="Helper agents">
+        <ul className="divide-y divide-border-subtle rounded-card border border-border bg-surface" aria-label="Helper agents">
           {entries.map((e) => (
             <li key={`${e.scope}:${e.path}`} className="flex items-center gap-3 px-3 py-2">
               <div className="min-w-0 flex-1">
@@ -285,7 +285,7 @@ function HelperForm({
 
   const title = was ? `Change ${was.name}` : "New helper";
   return (
-    <form onSubmit={submit} aria-label={title} className="mb-4 rounded-lg border border-border bg-surface p-3">
+    <form onSubmit={submit} aria-label={title} className="mb-4 rounded-card border border-border bg-surface p-4">
       <h2 className="mb-2 text-sm font-medium text-fg">{title}</h2>
       <div className="flex flex-wrap gap-3">
         <label className="block min-w-40 flex-1 text-xs text-fg-muted">

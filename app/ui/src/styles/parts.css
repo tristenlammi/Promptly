@@ -193,6 +193,12 @@
   .ui-toast button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 
   /* ---- A list of rows on a card ---- */
+  /* Settings: rows that follow each other are one card, whichever part drew them. */
+  .set-row { padding: 11px 16px; border: 1px solid var(--border); border-block-width: 0; background: var(--card); }
+  .set-row + .set-row { border-top: 1px solid var(--line); }
+  .set-row:not(.set-row + .set-row) { border-top-width: 1px; border-top-left-radius: var(--r-card); border-top-right-radius: var(--r-card); }
+  .set-row:not(:has(+ .set-row)) { border-bottom-width: 1px; border-bottom-left-radius: var(--r-card); border-bottom-right-radius: var(--r-card); }
+
   .ui-list { overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--card); }
   .ui-list > * + * { border-top: 1px solid var(--line); }
 }
