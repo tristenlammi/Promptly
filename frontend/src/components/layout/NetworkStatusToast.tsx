@@ -3,6 +3,8 @@ import { CloudOff, Wifi } from "lucide-react";
 
 import { cn } from "@/utils/cn";
 
+import { useOfflineSaid } from "./offlineSaid";
+
 /** Phase 5 — slim banner that fades in along the bottom of the
  *  viewport whenever the browser reports we're offline, and shows
  *  a brief "you're back online" pulse when connectivity returns.
@@ -20,6 +22,7 @@ export function NetworkStatusToast() {
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
   const [showRecovered, setShowRecovered] = useState(false);
+  const said = useOfflineSaid((s) => s.n > 0);
 
   useEffect(() => {
     const goOnline = () => {
@@ -37,7 +40,7 @@ export function NetworkStatusToast() {
     };
   }, []);
 
-  if (online && !showRecovered) return null;
+  if (said || (online && !showRecovered)) return null;
 
   return (
     <div

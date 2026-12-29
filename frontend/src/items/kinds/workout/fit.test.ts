@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
-import cases from "../../../../../backend/tests/workout_fit_cases.json";
 import { fit, goToPlace, minutesToday, placeNow, swaps, times } from "./fit";
 import { estimateMinutes } from "./science";
 import { file, library, SETTINGS } from "./testdata";
@@ -19,6 +21,8 @@ interface Case {
   not?: string[];
   swaps?: string[];
 }
+
+const cases = JSON.parse(readFileSync(resolve(__dirname, "../../../../../backend/tests/workout_fit_cases.json"), "utf-8")) as unknown;
 
 describe("the same cases as the backend", () => {
   // The settings a new file has there (models.py), where they matter here.

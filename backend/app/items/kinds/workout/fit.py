@@ -170,10 +170,9 @@ def times(settings: dict) -> list[int]:
 
 
 def minutes_today(data: dict, day: str) -> int | None:
-    """How long there is on that day, if less than usual was said."""
+    """How long there is on that day, if it was said."""
     t = data.get("today") or {}
-    usual = int((data.get("settings") or {}).get("session_minutes") or 60)
-    return t["minutes"] if t.get("date") == day and t.get("minutes", usual) < usual else None
+    return t.get("minutes") if t.get("date") == day else None
 
 
 # ------------------------------------------------------------------ another day

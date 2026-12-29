@@ -34,6 +34,7 @@ import { useInFrame } from "@/components/frame/dockState";
 import { Button } from "@/components/shared/Button";
 import { IconButton } from "@/components/shared/IconButton";
 import { useBottomBarInset } from "@/components/shared/ToastViewport";
+import { useSaysOffline } from "@/components/layout/offlineSaid";
 import { toast } from "@/store/toastStore";
 import { SkeletonRows } from "@/components/shared/Skeleton";
 import type { MenuItem as MenuRow } from "@/components/shared/Menu";
@@ -484,6 +485,7 @@ function FileBanners({ doc, item }: { doc: ItemDoc<any>; item: ItemHandle<any> }
   const max = doc.max_bytes ?? 0;
   const pct = max ? Math.round((size / max) * 100) : 0;
   const offline = !item.connected;
+  useSaysOffline();
 
   const run = async () => {
     setBusy(true);
@@ -505,7 +507,7 @@ function FileBanners({ doc, item }: { doc: ItemDoc<any>; item: ItemHandle<any> }
       {offline && (
         <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--warning-bg)] px-4 py-1.5 text-xs text-[var(--text)]" role="status">
           <CloudOff className="h-3.5 w-3.5 shrink-0 text-[var(--warning)]" />
-          You're offline — working from this device's copy. Changes are kept here and save when you're back online.
+          You're offline. What you do is kept on this device, and saves by itself later.
         </div>
       )}
       {pct >= 75 && item.canEdit && (

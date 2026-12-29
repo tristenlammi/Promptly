@@ -133,11 +133,8 @@ export function times(s: Settings): number[] {
   return [full];
 }
 
-/** How long there is on that day, if less than usual was said. */
-export function minutesToday(data: WorkoutData, day: string): number | null {
-  const t = data.today;
-  return t && t.date === day && t.minutes < (data.settings.session_minutes || 60) ? t.minutes : null;
-}
+/** How long there is on that day, if it was said. */
+export const minutesToday = (data: WorkoutData, day: string): number | null => (data.today?.date === day ? data.today.minutes : null);
 
 /* ------------------------------------------------------------- places */
 

@@ -383,5 +383,23 @@ async def test_lately_is_only_your_own(client, db):  # noqa: F811
     assert (await client.get("/api/items/k/workout/lately", headers=_hdr(bob))).json()["workouts"] == []
 
 
+async def test_after_a_workout_it_says_where_else_it_counts(client, db):  # noqa: F811
+    from app.chat.tools.training import MyTrainingTool
+    from tests.test_maps_timeline import _hdr
+
+    ann, _row = await _mine(db)
+    url = "/api/items/k/workout/also"
+    assert (await client.get(url, headers=_hdr(ann))).json() == {"habits": [], "health": False}
+    habits = await client.post("/api/items/open/habits", headers=_hdr(ann))
+    await client.post("/api/items/open/health", headers=_hdr(ann))
+    make = f"/api/items/{habits.json()['file_id']}/actions/create_habit"
+    for name, follows in (("Move", "workout"), ("Read", None)):
+        made = await client.post(make, json={"args": {"name": name, **({"follows": follows} if follows else {})}}, headers=_hdr(ann))
+        assert made.status_code == 200, made.text
+    assert (await client.get(url, headers=_hdr(ann))).json() == {"habits": [], "health": True}
+    await MyTrainingTool().run(_tool_ctx(db, ann), {"do": "did", "did": [{"what": "yoga", "minutes": 45}]})
+    assert (await client.get(url, headers=_hdr(ann))).json() == {"habits": ["Move"], "health": True}
+
+
 def test_the_text_of_the_day_is_the_owners():
     assert _ctx().today == datetime(2026, 11, 2).date()

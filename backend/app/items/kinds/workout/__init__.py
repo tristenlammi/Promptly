@@ -270,6 +270,19 @@ async def lately(days: int = Query(default=7, ge=1, le=31), user: User = Depends
     }
 
 
+@router.get("/also")
+async def also(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> dict:
+    """Where else a workout of today counts: the habits it has ticked, and
+    whether there is a Health to show it. Said when a workout is finished."""
+    from app.items import service
+    from app.today.core import habits_section
+
+    habits = await service.primary_file(db, user, "habits")
+    section = habits_section(habits[0].id, habits[1].data or {}, datetime.now(service.zone_for(user))) if habits else None
+    ticked = [h["name"] for h in (section or {}).get("habits", []) if h["done"] and (h.get("source") or {}).get("rule") == "workout"]
+    return {"habits": ticked, "health": await service.primary_file(db, user, "health") is not None}
+
+
 SPEC = ItemSpec(
     kind="workout",
     name="Workout",
