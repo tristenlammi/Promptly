@@ -21,7 +21,7 @@ describe("stores synced to the mock engine", () => {
     expect(useSettingsStore.getState().settings?.theme).toBeDefined();
   });
 
-  it("streams a turn into the thread detail store", async () => {
+  it("streams a turn into the chat detail store", async () => {
     await waitFor(() => expect(useProjectsStore.getState().status).toBe("ready"));
     const projectId = useProjectsStore.getState().projects[0]!.id;
     const t = await call("threads.create", { project_id: projectId, access: "full_access" });

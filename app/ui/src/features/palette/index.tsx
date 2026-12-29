@@ -7,7 +7,7 @@ import { OPEN_FILE_COMMAND, Palette } from "./Palette";
 import { closePalette, focusReturnTarget, openPalette, togglePalette, usePaletteState } from "./openState";
 
 /*
- * The box to find or ask in, and to run a command from: always mounted, opens on the registry's `palette.open` action (so on
+ * The box to ask or find in, and to run a command from: always mounted, opens on the registry's `palette.open` action (so on
  * whatever chord the person has given it). See ./Palette.tsx for the list and ./build.ts for
  * what it shows and in what order.
  */
@@ -66,7 +66,7 @@ export function CommandPalette() {
         >
           <RD.Title className="sr-only">Command palette</RD.Title>
           <RD.Description className="sr-only">
-            Type to search. Start with greater-than for commands, at for threads, hash for projects, slash for files, question mark for keyboard shortcuts.
+            Type to search. Start with greater-than for commands, at for chats, hash for projects, slash for files, question mark for keyboard shortcuts.
           </RD.Description>
           {/* There until it has gone down again; each time it opens it starts clean. */}
           <Palette key={nonce} initial={initial} />

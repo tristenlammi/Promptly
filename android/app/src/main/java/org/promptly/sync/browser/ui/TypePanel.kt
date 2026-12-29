@@ -115,9 +115,9 @@ fun TypePanel(first: String, private: Boolean, atTop: Boolean, onGo: (String) ->
         }
     }
     val box = @Composable {
-        Row(Modifier.fillMaxWidth().height(56.dp).background(l.surface).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Press(Icons.ArrowLeft, "Cancel", onClick = onClose)
-            Row(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(l.raised).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Dock(atTop) {
+            Face(Icons.ArrowLeft, "Cancel", onClick = onClose)
+            Row(Modifier.weight(1f).boxed().padding(start = 15.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     if (typed.isEmpty()) Words("Search or type an address", color = l.muted, lines = 1)
                     BasicTextField(
@@ -132,7 +132,6 @@ fun TypePanel(first: String, private: Boolean, atTop: Boolean, onGo: (String) ->
                 }
                 if (typed.isNotEmpty()) Press(Icons.Close, "Clear", tint = l.muted, size = 18.dp) { text = TextFieldValue("") }
             }
-            Spacer(Modifier.size(8.dp))
         }
     }
     Column(Modifier.fillMaxSize().background(l.bg).windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {

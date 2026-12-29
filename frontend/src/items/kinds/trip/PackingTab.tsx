@@ -92,7 +92,7 @@ export function PackingTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
               {prog.total ? `${prog.done} of ${prog.total} packed` : "Nothing on the list yet"}
             </p>
             <p className="text-sm text-[var(--text-muted)]">
-              {essentialsLeft ? `${essentialsLeft} essential${essentialsLeft === 1 ? "" : "s"} still to pack` : prog.total ? "All essentials packed" : "Start from a template or ask the assistant"}
+              {essentialsLeft ? `${essentialsLeft} essential${essentialsLeft === 1 ? "" : "s"} still to pack` : prog.total ? "All essentials packed" : "Start from a template, or ask"}
             </p>
           </div>
         </div>
@@ -156,7 +156,7 @@ export function PackingTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
         <EmptyState
           icon={Luggage}
           title="Pack smarter"
-          text="Pick a template (beach, ski, business, baby…) or let the assistant build a list for the weather and your plans — per traveller."
+          text="Pick a template (beach, ski, business, baby…) or let Ask make a list for the weather and your plans — per traveller."
           action={
             item.canEdit && (
               <div className="flex flex-wrap justify-center gap-2">
@@ -164,7 +164,7 @@ export function PackingTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
                   Choose a template
                 </ItemButton>
                 <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Make a packing list for each traveller based on the weather and activities on this trip.")}>
-                  Ask the assistant
+                  Ask
                 </ItemButton>
               </div>
             )

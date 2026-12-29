@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_NAMES, METHOD_NAMES, type EventName, type Item, type Thread } from "@/protocol";
 import type { EventData } from "../types";
-import { HELD_THREAD_ID, LONG_THREAD_ID, LONG_THREAD_TURNS, MockEngine, PROJECT_IDS, SHOWCASE_THREAD_ID } from "./index";
+import { HELD_THREAD_ID, LONG_THREAD_ID, LONG_THREAD_TURNS, MockEngine, PROJECT_IDS, RUNNING_THREAD_ID, SHOWCASE_THREAD_ID } from "./index";
 
 type Recorded = { event: EventName; data: unknown };
 
@@ -48,7 +48,16 @@ describe("MockEngine", () => {
     for (const m of METHOD_NAMES) expect(names.has(m), m).toBe(true);
   });
 
-  it("seeds projects, threads, and a showcase with every kind of item", async () => {
+  it("says no more of a chat that was deleted while its agent worked", async () => {
+    const { engine, events } = await open();
+    await waitFor(() => of(events, "thread.turn", RUNNING_THREAD_ID).length > 0);
+    await engine.call("threads.delete", { thread_id: RUNNING_THREAD_ID, remove_worktree: false, force: false });
+    await new Promise((r) => setTimeout(r, 30));
+    const last = events.filter((e) => e.event.startsWith("thread.") && JSON.stringify(e.data).includes(RUNNING_THREAD_ID)).at(-1);
+    expect(last?.event).toBe("thread.deleted");
+  });
+
+  it("seeds projects, chats, and a showcase with every kind of item", async () => {
     const { engine } = await open();
     const { projects } = await engine.call("projects.list", {});
     expect(projects).toHaveLength(3);
@@ -92,7 +101,7 @@ describe("MockEngine", () => {
     expect(status.files.some((f) => f.path === "docs/agent-notes.md")).toBe(true);
   });
 
-  it("asks in a supervised thread and goes on after approval", async () => {
+  it("asks in a supervised chat and goes on after approval", async () => {
     const { engine, events } = await open();
     const thread = await newThread(engine, "supervised");
     await engine.call("turns.start", { thread_id: thread.id, input: [{ type: "text", text: "Do it" }], model: null, effort: null, mode: null });
@@ -272,7 +281,7 @@ describe("MockEngine", () => {
     expect((await engine.call("threads.get", { thread_id: demo.id })).thread.title).toBe("Go");
   });
 
-  it("rewinds the conversation: a notice, the thread reset, and refuses while a turn runs", async () => {
+  it("rewinds the conversation: a notice, the chat reset, and refuses while a turn runs", async () => {
     const { engine, events } = await open();
     const thread = await newThread(engine);
     const text = (t: string) => [{ type: "text" as const, text: t }];
@@ -293,7 +302,7 @@ describe("MockEngine", () => {
     expect(after.items.at(-1)?.kind.type).toBe("notice");
   });
 
-  it("serves back only the pictures turns.attach kept for that thread", async () => {
+  it("serves back only the pictures turns.attach kept for that chat", async () => {
     const { engine } = await open();
     const a = await newThread(engine);
     const b = await newThread(engine);
@@ -303,7 +312,7 @@ describe("MockEngine", () => {
     await expect(engine.call("turns.read_attachment", { thread_id: a.id, path: "/etc/passwd" })).rejects.toMatchObject({ code: "not_found" });
   });
 
-  it("clears a thread's model and effort", async () => {
+  it("clears a chat's model and effort", async () => {
     const { engine } = await open();
     const thread = await newThread(engine);
     const t = await engine.call("threads.update", { thread_id: thread.id, effort: "low", clear: ["model", "effort"] });
@@ -326,7 +335,7 @@ describe("MockEngine", () => {
     });
   });
 
-  it("seeds a merge in progress, an svg, an oversized file and a very long thread", async () => {
+  it("seeds a merge in progress, an svg, an oversized file and a very long chat", async () => {
     const { engine } = await open();
     const billing = await engine.call("git.status", { workspace: { kind: "project", project_id: PROJECT_IDS.billing } });
     expect(billing.busy).toBe("merge");

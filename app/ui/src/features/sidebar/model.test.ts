@@ -59,7 +59,7 @@ describe("buildRows", () => {
     thread("d", "recent", { updated_at: 3, archived: true }),
   ];
 
-  it("orders projects by last opened and threads by last update, hiding archived ones", () => {
+  it("orders projects by last opened and chats by last update, hiding archived ones", () => {
     const rows = buildRows({ projects, threads, filters: NO_FILTERS });
     expect(keys(rows)).toEqual(["p:recent", "t:c", "p:old", "t:b", "t:a"]);
   });
@@ -69,7 +69,7 @@ describe("buildRows", () => {
     expect(keys(build({ projects, threads, filters: NO_FILTERS, open: { recent: true } }))).toEqual(["p:recent", "t:c", "p:old"]);
   });
 
-  it("shows only archived threads when asked, and expands everything while a filter is on", () => {
+  it("shows only archived chats when asked, and expands everything while a filter is on", () => {
     const rows = buildRows({ projects, threads, filters: { ...NO_FILTERS, archived: true }, open: {} });
     expect(keys(rows)).toEqual(["p:recent", "t:d"]);
   });
@@ -79,7 +79,7 @@ describe("buildRows", () => {
     expect(keys(rows)).toEqual(["p:old", "t:b"]);
   });
 
-  it("lists the threads in the order shown, without repeats", () => {
+  it("lists the chats in the order shown, without repeats", () => {
     const rows = buildRows({ projects, threads, filters: NO_FILTERS });
     expect(threadOrder(rows).map((t) => t.id)).toEqual(["c", "b", "a"]);
   });
@@ -95,7 +95,7 @@ const helper = (id: string, of: string, patch: Partial<Thread> = {}) =>
   thread(id, "p", { title: `reader: Task ${id}`, helper: { of, name: "reader", task: `Task ${id}`, review: "none", in_review: false }, ...patch });
 
 describe("the project row as Main, and what nests under it", () => {
-  it("makes the project's row its Main chat: Main is no row of its own, the other threads nest under the project", () => {
+  it("makes the project's row its Main chat: Main is no row of its own, the other chats nest under the project", () => {
     const rows = buildRows({
       projects: [project("p", 1, "main")],
       threads: [thread("main", "p", { title: "Main", updated_at: 1 }), thread("a", "p", { updated_at: 9 })],
@@ -105,7 +105,7 @@ describe("the project row as Main, and what nests under it", () => {
     expect(rows[0]).toMatchObject({ kind: "project", main: { id: "main" }, count: 1, expanded: true });
   });
 
-  it("copes with a project that has no setup, and with a Main thread that is gone", () => {
+  it("copes with a project that has no setup, and with a Main chat that is gone", () => {
     const bare = { ...project("p", 1), setup: undefined } as unknown as Project;
     const noSetup = buildRows({ projects: [bare], threads: [thread("a", "p")], filters: NO_FILTERS });
     expect(keys(noSetup)).toEqual(["p:p", "t:a"]);
@@ -115,7 +115,7 @@ describe("the project row as Main, and what nests under it", () => {
     expect(gone[0]).toMatchObject({ main: null });
   });
 
-  it("nests Main's helpers first (newest first), then the other threads, each with its own helpers a level deeper", () => {
+  it("nests Main's helpers first (newest first), then the other chats, each with its own helpers a level deeper", () => {
     const rows = buildRows({
       projects: [project("p", 1, "main")],
       threads: [
@@ -158,7 +158,7 @@ describe("the project row as Main, and what nests under it", () => {
     expect(earlier).toHaveLength(0);
   });
 
-  it("keeps a project in a filtered list when Main, a nested thread or a helper is the match, open or not", () => {
+  it("keeps a project in a filtered list when Main, a nested chat or a helper is the match, open or not", () => {
     const threads = [thread("main", "p"), helper("h", "main", { status: "running" }), helper("idle", "main"), thread("other", "p")];
     const running = { ...NO_FILTERS, running: true };
     expect(keys(buildRows({ projects: [project("p", 1, "main")], threads, filters: running, open: {} }))).toEqual(["p:p", "h:h"]);
@@ -183,7 +183,7 @@ describe("the project row as Main, and what nests under it", () => {
     expect(rows[0]).toMatchObject({ expanded: false, count: 2 });
   });
 
-  it("calls a helper's thread by its task", () => {
+  it("calls a helper's chat by its task", () => {
     expect(helperTask(helper("h", "main"))).toBe("Task h");
     expect(helperTask(thread("x", "p", { title: "Renamed", helper: { of: "main", name: "reader", task: "Old", review: "none", in_review: false } }))).toBe("Renamed");
   });
@@ -217,12 +217,12 @@ describe("how a project stands", () => {
     expect(line([main({ unread: true }), thread("a", "p", { unread: true })]).text).toBe("2 to read");
   });
 
-  it("counts a helper's question once, though the thread it works for is marked as waiting too", () => {
+  it("counts a helper's question once, though the chat it works for is marked as waiting too", () => {
     const s = projectStanding([main({ status: "needs_you", updated_at: 9 }), helper("h", "main", { status: "needs_you", updated_at: 3 })], "main");
     expect(s.waiting.map((t) => t.id)).toEqual(["h"]);
   });
 
-  it("leaves out archived threads, and a failure that has been looked at unless it is Main's", () => {
+  it("leaves out archived chats, and a failure that has been looked at unless it is Main's", () => {
     const s = projectStanding([thread("a", "p", { status: "needs_you", archived: true, updated_at: 99 }), thread("b", "p", { status: "failed", updated_at: 5 })], "main");
     expect(s).toMatchObject({ waiting: [], failed: null, chats: 1, updated_at: 5 });
     expect(projectStanding([main({ status: "failed" })], "main").failed?.id).toBe("main");

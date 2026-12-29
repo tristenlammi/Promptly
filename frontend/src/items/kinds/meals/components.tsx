@@ -371,7 +371,7 @@ export function RecipeUnknown({ food }: { food: Food }) {
     <div className="flex flex-col items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
       <p className="text-sm text-[var(--text)]">
         This recipe has no nutrition saved, so it can't be logged with real numbers yet.
-        {r.can_edit ? " The assistant can estimate it from the ingredients and save it with the recipe." : " Whoever shared it can add it."}
+        {r.can_edit ? " Ask can estimate it from the ingredients and save it with the recipe." : " Whoever shared it can add it."}
       </p>
       <div className="flex flex-wrap gap-2">
         {r.can_edit && (

@@ -51,7 +51,7 @@ const projectLink = (name: string) => screen.getByRole("link", { name: new RegEx
 /** The row of a project, with its chevron and its buttons. */
 const projectRow = (id: string) => document.querySelector<HTMLElement>(`[data-row-key="p:${id}"]`)!;
 const NOTES_MAIN = "t-notes-main";
-const showFilters = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("button", { name: "Filter threads" }));
+const showFilters = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("button", { name: "Filter chats" }));
 
 const rowKeys = () => Array.from(document.querySelectorAll<HTMLElement>("[data-row-key]")).map((e) => e.dataset.rowKey);
 const threadLink = (title: string) => screen.getAllByTitle(title)[screen.getAllByTitle(title).length - 1]!;
@@ -81,7 +81,7 @@ describe("one row per project", () => {
     expect(screen.queryByRole("button", { name: /needs? you/ })).not.toBeInTheDocument();
   });
 
-  it("moves from project to project with next thread, also from a chat that is folded away", async () => {
+  it("moves from project to project with next chat, also from a chat that is folded away", async () => {
     window.location.hash = "#/t/t-notes-h-draft";
     await renderSidebar({ folded: true });
     const uninstall = installKeyListener();
@@ -97,7 +97,7 @@ describe("one row per project", () => {
 });
 
 describe("the list", () => {
-  it("groups threads under projects, newest project and newest thread first, archived hidden", async () => {
+  it("groups chats under projects, newest project and newest chat first, archived hidden", async () => {
     await renderSidebar();
     const keys = rowKeys();
     const at = (k: string) => keys.indexOf(k);
@@ -110,21 +110,21 @@ describe("the list", () => {
     expect(screen.queryByTitle("Upgrade to React 19")).not.toBeInTheDocument();
   });
 
-  it("highlights the open thread", async () => {
+  it("highlights the open chat", async () => {
     window.location.hash = "#/t/t-flaky";
     await renderSidebar();
     expect(threadLink("Investigate flaky date test")).toHaveAttribute("aria-current", "page");
     expect(threadLink("Tidy up the README")).not.toHaveAttribute("aria-current");
   });
 
-  it("draws a nested thread on one line, with the full title as a tooltip", async () => {
+  it("draws a nested chat on one line, with the full title as a tooltip", async () => {
     await renderSidebar();
     const link = threadLink("Try Codex on the login form");
     expect(link).toHaveTextContent("Try Codex on the login form");
     expect(link.closest("[data-row-key]")).toHaveStyle({ height: "30px" });
   });
 
-  it("marks a worktree thread, and names its branch", async () => {
+  it("marks a worktree chat, and names its branch", async () => {
     await renderSidebar();
     const link = threadLink("Fix dark mode contrast in settings");
     expect(within(link).getByRole("img", { name: "Own worktree" })).toBeInTheDocument();
@@ -249,7 +249,7 @@ describe("a project's row is its Main chat", () => {
     expect(within(bare).queryByRole("button", { name: /nested chats/ })).not.toBeInTheDocument();
   });
 
-  it("nests Main's helpers first, then the project's other threads", async () => {
+  it("nests Main's helpers first, then the project's other chats", async () => {
     await renderSidebar();
     const keys = rowKeys();
     const at = keys.indexOf(`p:${PROJECT_IDS.notes}`);
@@ -311,7 +311,7 @@ describe("helpers", () => {
     expect(screen.getByTitle("Count the tests · reader")).toHaveAttribute("aria-current", "page");
   });
 
-  it("nests the helpers of another thread one level deeper, under that thread", async () => {
+  it("nests the helpers of another chat one level deeper, under that chat", async () => {
     await renderSidebar();
     act(() => upsertThread(helper("h-deep", "reader", "Look around", { updated_at: Date.now() })));
     const keys = rowKeys();
@@ -357,15 +357,15 @@ describe("helpers", () => {
 describe("filters", () => {
   it("filters by title as you type", async () => {
     const user = await renderSidebar();
-    await user.type(screen.getByRole("textbox", { name: "Search projects and threads" }), "readme");
+    await user.type(screen.getByRole("textbox", { name: "Search projects and chats" }), "readme");
     expect(screen.getByTitle("Tidy up the README")).toBeInTheDocument();
     expect(screen.queryByTitle("Investigate flaky date test")).not.toBeInTheDocument();
     expect(screen.queryByText("billing-service")).not.toBeInTheDocument();
-    await user.clear(screen.getByRole("textbox", { name: "Search projects and threads" }));
+    await user.clear(screen.getByRole("textbox", { name: "Search projects and chats" }));
     expect(screen.getByTitle("Investigate flaky date test")).toBeInTheDocument();
   });
 
-  it("shows only unread threads, and only running ones", async () => {
+  it("shows only unread chats, and only running ones", async () => {
     const user = await renderSidebar();
     expect(screen.queryByRole("button", { name: /^Unread/ })).not.toBeInTheDocument();
     await showFilters(user);
@@ -379,7 +379,7 @@ describe("filters", () => {
     expect(screen.queryByTitle("Tidy up the README")).not.toBeInTheDocument();
   });
 
-  it("shows archived threads only when asked", async () => {
+  it("shows archived chats only when asked", async () => {
     const user = await renderSidebar();
     expect(screen.queryByTitle("Upgrade to React 19")).not.toBeInTheDocument();
     await showFilters(user);
@@ -390,7 +390,7 @@ describe("filters", () => {
 
   it("keeps a project listed when it or a nested chat matches, and finds a project by its name", async () => {
     const user = await renderSidebar();
-    const search = screen.getByRole("textbox", { name: "Search projects and threads" });
+    const search = screen.getByRole("textbox", { name: "Search projects and chats" });
     await user.type(search, "readme");
     expect(projectLink("acme-web")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^notes/ })).not.toBeInTheDocument();
@@ -409,17 +409,17 @@ describe("filters", () => {
 
   it("says when nothing matches", async () => {
     const user = await renderSidebar();
-    await user.type(screen.getByRole("textbox", { name: "Search projects and threads" }), "zzzz");
+    await user.type(screen.getByRole("textbox", { name: "Search projects and chats" }), "zzzz");
     expect(screen.getByText("Nothing matches")).toBeInTheDocument();
   });
 });
 
-describe("new thread", () => {
-  it("creates a thread with the defaults and opens it", async () => {
+describe("new chat", () => {
+  it("creates a chat with the defaults and opens it", async () => {
     const user = await renderSidebar();
     const spy = vi.spyOn(env.engine, "call");
-    await user.click(screen.getByRole("button", { name: "New thread" }));
-    const dialog = await screen.findByRole("dialog", { name: "New thread" });
+    await user.click(screen.getByRole("button", { name: "New chat" }));
+    const dialog = await screen.findByRole("dialog", { name: "New chat" });
     await user.click(within(dialog).getByRole("button", { name: "Create with Claude Code" }));
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/t\//));
     const create = spy.mock.calls.find((c) => c[0] === "threads.create");
@@ -427,11 +427,11 @@ describe("new thread", () => {
     expect(spy.mock.calls.some((c) => c[0] === "turns.start")).toBe(false);
   });
 
-  it("with a first message, Enter creates the thread and sends the message", async () => {
+  it("with a first message, Enter creates the chat and sends the message", async () => {
     const user = await renderSidebar();
     const spy = vi.spyOn(env.engine, "call");
-    await user.click(screen.getByRole("button", { name: "New thread" }));
-    const dialog = await screen.findByRole("dialog", { name: "New thread" });
+    await user.click(screen.getByRole("button", { name: "New chat" }));
+    const dialog = await screen.findByRole("dialog", { name: "New chat" });
     await user.click(within(dialog).getByRole("radio", { name: "Plan" }));
     const box = within(dialog).getByRole("textbox", { name: "First message" });
     await user.click(box);
@@ -450,8 +450,8 @@ describe("new thread", () => {
     };
     const agentValue = (dialog: HTMLElement) => within(dialog).getByRole("combobox", { name: "Agent" });
     const openDialog = async (user: ReturnType<typeof userEvent.setup>) => {
-      await user.click(screen.getByRole("button", { name: "New thread" }));
-      return await screen.findByRole("dialog", { name: "New thread" });
+      await user.click(screen.getByRole("button", { name: "New chat" }));
+      return await screen.findByRole("dialog", { name: "New chat" });
     };
 
     it("follows the person's own choice, shown next to the button", async () => {
@@ -471,7 +471,7 @@ describe("new thread", () => {
       expect(within(dialog).getByRole("button", { name: /^Create with Codex$/ })).toBeEnabled();
     });
 
-    it("else the agent of the most recent thread", async () => {
+    it("else the agent of the most recent chat", async () => {
       await noProjectDefault();
       await updateSettings({ default_provider: null });
       const user = await renderSidebar();
@@ -497,7 +497,7 @@ describe("new thread", () => {
       const spy = vi.spyOn(env.engine, "call");
       const dialog = await openDialog(user);
       expect(within(dialog).getByText("Choose an agent")).toBeInTheDocument();
-      const create = within(dialog).getByRole("button", { name: "Create thread" });
+      const create = within(dialog).getByRole("button", { name: "Create chat" });
       expect(create).toBeDisabled();
       const box = within(dialog).getByRole("textbox", { name: "First message" });
       await user.click(box);
@@ -519,12 +519,12 @@ describe("new thread", () => {
 
   describe("Enter in the message box", () => {
     const openBox = async (user: ReturnType<typeof userEvent.setup>) => {
-      await user.click(screen.getByRole("button", { name: "New thread" }));
-      const dialog = await screen.findByRole("dialog", { name: "New thread" });
+      await user.click(screen.getByRole("button", { name: "New chat" }));
+      const dialog = await screen.findByRole("dialog", { name: "New chat" });
       return { dialog, box: within(dialog).getByRole("textbox", { name: "First message" }) };
     };
 
-    it("does not create the thread while an input method is composing, and does once the text is confirmed", async () => {
+    it("does not create the chat while an input method is composing, and does once the text is confirmed", async () => {
       const user = await renderSidebar();
       const spy = vi.spyOn(env.engine, "call");
       const { box } = await openBox(user);
@@ -545,7 +545,7 @@ describe("new thread", () => {
       expect(spy.mock.calls.some((c) => c[0] === "threads.create")).toBe(false);
     });
 
-    it("pressed before the agents and settings have arrived, waits for them and then creates the thread (not dropped)", async () => {
+    it("pressed before the agents and settings have arrived, waits for them and then creates the chat (not dropped)", async () => {
       const user = await renderSidebar();
       const settings = useSettingsStore.getState().settings;
       useSettingsStore.setState({ settings: null });
@@ -561,8 +561,8 @@ describe("new thread", () => {
       await updateSettings({ worktree_by_default: true });
       const user = await renderSidebar();
       const spy = vi.spyOn(env.engine, "call");
-      await user.click(screen.getByRole("button", { name: "New thread in acme-web" }));
-      const dialog = await screen.findByRole("dialog", { name: "New thread" });
+      await user.click(screen.getByRole("button", { name: "New chat in acme-web" }));
+      const dialog = await screen.findByRole("dialog", { name: "New chat" });
       const box = within(dialog).getByRole("textbox", { name: "First message" });
       fireEvent.keyDown(box, { key: "Enter" });
       await waitFor(() => expect(spy.mock.calls.find((c) => c[0] === "threads.create")?.[1]).toMatchObject({ workspace: { kind: "worktree", base_branch: "main" } }));
@@ -572,8 +572,8 @@ describe("new thread", () => {
   it("offers a worktree, from a base branch, for a git project only", async () => {
     const user = await renderSidebar();
     const spy = vi.spyOn(env.engine, "call");
-    await user.click(screen.getByRole("button", { name: `New thread in acme-web` }));
-    let dialog = await screen.findByRole("dialog", { name: "New thread" });
+    await user.click(screen.getByRole("button", { name: `New chat in acme-web` }));
+    let dialog = await screen.findByRole("dialog", { name: "New chat" });
     expect(within(dialog).getByRole("radio", { name: "In the project folder" })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("radio", { name: "In its own worktree" }));
     await waitFor(() => expect(within(dialog).getByRole("combobox", { name: "Start from" })).toHaveTextContent("main"));
@@ -586,10 +586,10 @@ describe("new thread", () => {
 
     // A folder that is not a repository has no such choice.
     window.location.hash = "";
-    await user.click(screen.getByRole("button", { name: "New thread in notes" }));
+    await user.click(screen.getByRole("button", { name: "New chat in notes" }));
     // notes has a Main chat: a second chat is asked about first.
     await user.click(within(await screen.findByRole("dialog", { name: "This project already has a main chat" })).getByRole("button", { name: "Create anyway" }));
-    dialog = await screen.findByRole("dialog", { name: "New thread" });
+    dialog = await screen.findByRole("dialog", { name: "New chat" });
     expect(within(dialog).getByText("In notes")).toBeInTheDocument();
     expect(within(dialog).queryByRole("radio", { name: "In its own worktree" })).not.toBeInTheDocument();
   });
@@ -597,15 +597,15 @@ describe("new thread", () => {
   it("starts in a worktree when the settings say so", async () => {
     await updateSettings({ worktree_by_default: true });
     const user = await renderSidebar();
-    await user.click(screen.getByRole("button", { name: "New thread in acme-web" }));
-    const dialog = await screen.findByRole("dialog", { name: "New thread" });
+    await user.click(screen.getByRole("button", { name: "New chat in acme-web" }));
+    const dialog = await screen.findByRole("dialog", { name: "New chat" });
     expect(within(dialog).getByRole("radio", { name: "In its own worktree" })).toBeChecked();
   });
 
   it("points to the settings when an agent cannot be used, and shows the engine's sentence on a failure", async () => {
     const user = await renderSidebar();
-    await user.click(screen.getByRole("button", { name: "New thread" }));
-    const dialog = await screen.findByRole("dialog", { name: "New thread" });
+    await user.click(screen.getByRole("button", { name: "New chat" }));
+    const dialog = await screen.findByRole("dialog", { name: "New chat" });
     expect(within(dialog).getByRole("link", { name: "Set them up" })).toHaveAttribute("href", "#/settings/providers");
 
     const original = env.engine.call.bind(env.engine);
@@ -623,15 +623,15 @@ describe("a second chat in a project that has a Main chat", () => {
   const WARNING = "This project already has a main chat";
   const created = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter((c) => c[0] === "threads.create");
 
-  it("asks before New thread, and Open Main goes to Main without making a thread", async () => {
+  it("asks before New chat, and Open Main goes to Main without making a chat", async () => {
     const user = await renderSidebar();
     const spy = vi.spyOn(env.engine, "call");
-    await user.click(screen.getByRole("button", { name: "New thread in notes" }));
+    await user.click(screen.getByRole("button", { name: "New chat in notes" }));
     const warning = await screen.findByRole("dialog", { name: WARNING });
     expect(warning).toHaveTextContent(
       "Work is meant to go through notes's Main chat, which hands it to helpers in their own worktrees. A second chat working in the same folder can conflict with it: two agents changing the same files at once.",
     );
-    expect(screen.queryByRole("dialog", { name: "New thread" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "New chat" })).not.toBeInTheDocument();
     await user.click(within(warning).getByRole("button", { name: "Open Main" }));
     await waitFor(() => expect(window.location.hash).toBe(`#/t/${NOTES_MAIN}`));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -641,9 +641,9 @@ describe("a second chat in a project that has a Main chat", () => {
   it("Create anyway goes on exactly as before", async () => {
     const user = await renderSidebar();
     const spy = vi.spyOn(env.engine, "call");
-    await user.click(screen.getByRole("button", { name: "New thread in notes" }));
+    await user.click(screen.getByRole("button", { name: "New chat in notes" }));
     await user.click(within(await screen.findByRole("dialog", { name: WARNING })).getByRole("button", { name: "Create anyway" }));
-    const dialog = await screen.findByRole("dialog", { name: "New thread" });
+    const dialog = await screen.findByRole("dialog", { name: "New chat" });
     expect(within(dialog).getByText("In notes")).toBeInTheDocument();
     expect(created(spy)).toHaveLength(0);
     await user.click(within(dialog).getByRole("button", { name: "Create with Claude Code" }));
@@ -658,7 +658,7 @@ describe("a second chat in a project that has a Main chat", () => {
   it("Cancel does nothing", async () => {
     const user = await renderSidebar();
     const spy = vi.spyOn(env.engine, "call");
-    await user.click(screen.getByRole("button", { name: "New thread in notes" }));
+    await user.click(screen.getByRole("button", { name: "New chat in notes" }));
     await user.click(within(await screen.findByRole("dialog", { name: WARNING })).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(window.location.hash).toBe("");
@@ -667,20 +667,20 @@ describe("a second chat in a project that has a Main chat", () => {
 
   it("does not ask in a project without a Main chat, nor when its Main is archived or gone", async () => {
     const user = await renderSidebar();
-    await user.click(screen.getByRole("button", { name: "New thread in acme-web" }));
-    expect(await screen.findByRole("dialog", { name: "New thread" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "New chat in acme-web" }));
+    expect(await screen.findByRole("dialog", { name: "New chat" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: WARNING })).not.toBeInTheDocument();
     act(() => closeNewThread());
 
     act(() => upsertThread({ ...dataOf(NOTES_MAIN), archived: true }));
-    await user.click(screen.getByRole("button", { name: "New thread in notes" }));
-    expect(await screen.findByRole("dialog", { name: "New thread" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "New chat in notes" }));
+    expect(await screen.findByRole("dialog", { name: "New chat" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: WARNING })).not.toBeInTheDocument();
     act(() => closeNewThread());
 
     act(() => removeThread(NOTES_MAIN));
-    await user.click(screen.getByRole("button", { name: "New thread in notes" }));
-    expect(await screen.findByRole("dialog", { name: "New thread" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "New chat in notes" }));
+    expect(await screen.findByRole("dialog", { name: "New chat" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: WARNING })).not.toBeInTheDocument();
   });
 
@@ -694,8 +694,8 @@ describe("a second chat in a project that has a Main chat", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     // In through a project without Main, then over to one with it: asked on Create.
-    await user.click(screen.getByRole("button", { name: "New thread in acme-web" }));
-    const dialog = await screen.findByRole("dialog", { name: "New thread" });
+    await user.click(screen.getByRole("button", { name: "New chat in acme-web" }));
+    const dialog = await screen.findByRole("dialog", { name: "New chat" });
     await user.click(within(dialog).getByRole("combobox", { name: "Project" }));
     await user.click(await screen.findByRole("option", { name: "notes" }));
     await user.click(within(dialog).getByRole("button", { name: "Create with Claude Code" }));
@@ -707,7 +707,7 @@ describe("a second chat in a project that has a Main chat", () => {
     expect(created(spy)).toHaveLength(0);
   });
 
-  it("asks before createThreadAndOpen makes one (the composer's \"new thread with another agent\")", async () => {
+  it("asks before createThreadAndOpen makes one (the composer's \"new chat with another agent\")", async () => {
     const user = await renderSidebar();
     const spy = vi.spyOn(env.engine, "call");
     let result: string | null | undefined;
@@ -735,7 +735,7 @@ describe("a second chat in a project that has a Main chat", () => {
   });
 });
 
-describe("thread actions", () => {
+describe("chat actions", () => {
   const openMenu = async (user: ReturnType<typeof userEvent.setup>, title: string) => {
     await user.click(screen.getAllByRole("button", { name: `Actions for ${title}` }).at(-1)!);
   };
@@ -744,7 +744,7 @@ describe("thread actions", () => {
     const user = await renderSidebar();
     threadLink("Tidy up the README").focus();
     await user.keyboard("{F2}");
-    const input = await screen.findByRole("textbox", { name: "Thread title" });
+    const input = await screen.findByRole("textbox", { name: "Chat title" });
     await user.clear(input);
     await user.keyboard("Polish the README{Enter}");
     await waitFor(() => expect(dataOf("t-readme").title).toBe("Polish the README"));
@@ -755,13 +755,13 @@ describe("thread actions", () => {
     const user = await renderSidebar();
     threadLink("Tidy up the README").focus();
     await user.keyboard("{F2}");
-    await screen.findByRole("textbox", { name: "Thread title" });
+    await screen.findByRole("textbox", { name: "Chat title" });
     await user.keyboard("zzz{Escape}");
     expect(dataOf("t-readme").title).toBe("Tidy up the README");
-    expect(screen.queryByRole("textbox", { name: "Thread title" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Chat title" })).not.toBeInTheDocument();
   });
 
-  it("marks a thread as read and as unread", async () => {
+  it("marks a chat as read and as unread", async () => {
     const user = await renderSidebar();
     await openMenu(user, "Tidy up the README");
     await user.click(await screen.findByRole("menuitem", { name: /Mark as read/ }));
@@ -771,7 +771,7 @@ describe("thread actions", () => {
     await waitFor(() => expect(dataOf("t-readme").unread).toBe(true));
   });
 
-  it("archives a thread, and brings it back", async () => {
+  it("archives a chat, and brings it back", async () => {
     const user = await renderSidebar();
     await openMenu(user, "Tidy up the README");
     await user.click(await screen.findByRole("menuitem", { name: /^Archive/ }));
@@ -784,11 +784,11 @@ describe("thread actions", () => {
     await waitFor(() => expect(dataOf("t-readme").archived).toBe(false));
   });
 
-  it("deletes a thread after asking", async () => {
+  it("deletes a chat after asking", async () => {
     const user = await renderSidebar();
     await openMenu(user, "Tidy up the README");
     await user.click(await screen.findByRole("menuitem", { name: /Delete/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Delete this thread?" });
+    const dialog = await screen.findByRole("dialog", { name: "Delete this chat?" });
     expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(env.engine.data.threads.has("t-readme")).toBe(false));
@@ -806,7 +806,7 @@ describe("thread actions", () => {
     }) as typeof env.engine.call);
     await openMenu(user, "Fix dark mode contrast in settings");
     await user.click(await screen.findByRole("menuitem", { name: /Delete/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Delete this thread?" });
+    const dialog = await screen.findByRole("dialog", { name: "Delete this chat?" });
     await user.click(within(dialog).getByRole("checkbox", { name: /Also remove its worktree and branch/ }));
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     expect(await within(dialog).findByText(/The worktree has changes that are in no commit\./)).toBeInTheDocument();
@@ -984,7 +984,7 @@ describe("projects", () => {
 });
 
 describe("keyboard", () => {
-  it("moves through the rows with the arrow keys and opens a thread with Enter", async () => {
+  it("moves through the rows with the arrow keys and opens a chat with Enter", async () => {
     const user = await renderSidebar();
     const first = projectLink("acme-web");
     first.focus();
@@ -1012,7 +1012,7 @@ describe("keyboard", () => {
     await waitFor(() => expect(document.activeElement).toBe(notes()));
   });
 
-  it("walks Main, its helpers and then the other chats with next thread", async () => {
+  it("walks Main, its helpers and then the other chats with next chat", async () => {
     window.location.hash = `#/t/${NOTES_MAIN}`;
     await renderSidebar();
     const uninstall = installKeyListener();
@@ -1027,7 +1027,7 @@ describe("keyboard", () => {
     }
   });
 
-  it("goes to the next thread and to the next that needs you, by shortcut", async () => {
+  it("goes to the next chat and to the next that needs you, by shortcut", async () => {
     window.location.hash = "#/t/t-flaky";
     await renderSidebar();
     const uninstall = installKeyListener();
@@ -1053,7 +1053,7 @@ describe("commands", () => {
     act(() => {
       runCommand("thread.new", { projectId: "p-billing" });
     });
-    const dialog = await screen.findByRole("dialog", { name: "New thread" });
+    const dialog = await screen.findByRole("dialog", { name: "New chat" });
     expect(within(dialog).getByText("In billing-service")).toBeInTheDocument();
     expect(within(dialog).getByRole("textbox", { name: "First message" })).toHaveFocus();
   });

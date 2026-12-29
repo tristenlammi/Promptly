@@ -239,7 +239,7 @@ def area_of(tool: Tool) -> str:
 AREAS = {
     "artefact": "make a PDF or picture", "search": "web", "drive": "search my files", "files": "files",
     "agents": "deep research", "workspace": "workspace", "workspace_write": "workspace", "memory": "memory",
-    "photos": "photos", "items": "app files", "mail": "email", "phone": "email", "calendar": "calendar",
+    "photos": "photos", "items": "app files", "open_app": "app files", "mail": "email", "phone": "email", "calendar": "calendar",
     "apps": "everyday", "rooms": "messages", "notes": "notes and lists", "home": "home", "device": "phone",
     "trip": "driving", "talk": "phone",
 }

@@ -426,7 +426,7 @@ impl Engine {
         self.store
             .thread(thread_id)
             .await?
-            .ok_or_else(|| ApiError::not_found("That thread doesn't exist any more."))
+            .ok_or_else(|| ApiError::not_found("That chat doesn't exist any more."))
     }
 
     pub async fn project(&self, project_id: &str) -> Result<Project, ApiError> {
@@ -521,13 +521,13 @@ pub async fn ask<T>(
     make: impl FnOnce(oneshot::Sender<T>) -> Cmd,
 ) -> Result<T, ApiError> {
     let (reply, rx) = oneshot::channel();
-    let gone = || ApiError::internal("The thread stopped before it could answer. Try again.");
+    let gone = || ApiError::internal("The chat stopped before it could answer. Try again.");
     tx.send(make(reply)).await.map_err(|_| gone())?;
     match tokio::time::timeout(ACTOR_ANSWER, rx).await {
         Ok(Ok(v)) => Ok(v),
         Ok(Err(_)) => Err(gone()),
         Err(_) => Err(ApiError::internal(
-            "The thread is busy and did not answer in time. Try again.",
+            "The chat is busy and did not answer in time. Try again.",
         )),
     }
 }

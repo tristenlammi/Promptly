@@ -69,17 +69,13 @@ async def owner_today(db: Any, row: Any) -> date:
     return datetime.now(service.zone_for(await db.get(User, row.user_id))).date()
 
 
-async def describe(db: Any, user: Any, file_id: uuid.UUID) -> str:
-    """The open budget in a few lines, for the chat beside it. Only for
-    somebody who's in it (``service.load`` checks). The number and how it was
-    made; purchases are looked up when a question needs them (``my_money``)."""
-    from app.items import service
-
-    row, doc, _access = await service.load(db, user, file_id, need="edit")
-    today = await owner_today(db, row)
-    cur = doc.data["settings"].get("currency") or "AUD"
-    n = money.free_to_spend(doc.data, today)
-    lines = [f"The budget they have open. {n['say']}"]
+def looking(data: dict, ctx: Any) -> str:
+    """The open budget in a few lines, for the chat beside it: the number and
+    how it was made. Purchases are looked up when a question needs them."""
+    cur = data["settings"].get("currency") or "AUD"
+    n = money.free_to_spend(data, ctx.today)
+    lines = [n["say"]]
     if n["ok"]:
         lines.append("How it was made: " + "; ".join(f"{x['label']} {money.exact(x['cents'], cur)}" for x in n["lines"]) + ".")
+    lines.append("For what they spent, can they afford something, bills and savings: my_money. It gives the app's own answer.")
     return "\n".join(lines)

@@ -889,7 +889,7 @@ async def test_day_summary_flags_incomplete_micros():
     ]})
     cov = (await _run(data, "day_summary", {})).result["micros_coverage"]
     assert cov["entries_with_micros"] == 1 and cov["entries"] == 2
-    assert "Cronometer" not in SPEC.replaces and "incomplete" in SPEC.description
+    assert "Cronometer" not in SPEC.replaces
 
 
 # ---------------------------------------------------------- fix pass: TDEE

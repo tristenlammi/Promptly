@@ -28,6 +28,7 @@ HOLDABLE: dict[str, str] = {
     "calendar_add_event": "Add to your calendar",
     "calendar_change_event": "Change your calendar",
     "use_item": "Change an app file",
+    "change_item": "Change an app file",
     "my_tasks": "Change your tasks",
     "my_habits": "Change your habits",
     "my_money": "Add to your budget",
@@ -146,6 +147,8 @@ def question(name: str, args: dict[str, Any]) -> str:
             return f"Make a list{f' “{title}”' if title else ''} with {n} item{'' if n == 1 else 's'}: {_items(items)}?"
         first = next((ln.strip() for ln in str(args.get("text") or "").splitlines() if ln.strip()), "")
         return f"Make a note “{title or first[:80] or 'Untitled'}”?"
+    if name == "change_item":
+        return f"{_t(args.get('why'), 160) or 'Change what is in this app'}?"
     if name == "save_recipe":
         r = args.get("recipe") if isinstance(args.get("recipe"), dict) else {}
         if r.get("title"):

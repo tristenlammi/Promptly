@@ -149,11 +149,11 @@ async function main() {
         location.hash = `#/p/${id}`;
         return true;
       }, added.id);
-      await page.click("button", "New thread");
+      await page.click("button", "New chat");
       await page.waitFor("the message box focused", () => document.activeElement?.id === "nt-message");
       await page.type("write notes.txt");
       await page.click("button", "Create and send");
-      await page.waitFor("the thread", () => location.hash.startsWith("#/t/"));
+      await page.waitFor("the chat", () => location.hash.startsWith("#/t/"));
       await page.text("Change a file?");
       await sleep(1000); // a request that has just come takes no key, so that typing cannot answer it
       await page.press("y", { alt: true });

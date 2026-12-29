@@ -53,7 +53,7 @@ def test_template_and_identity():
     assert SPEC.validate(t) == t
     assert [x["id"] for x in t["lists"]][:1] == ["inbox"] and t["tasks"] == []
     assert (SPEC.kind, SPEC.suffix, SPEC.icon, SPEC.category) == ("tasks", ".tasks", "list-todo", "Productivity")
-    assert 5 <= len(SPEC.highlights) <= 8 and SPEC.replaces.startswith("Replaces")
+    assert 5 <= len(SPEC.highlights) <= 8 and SPEC.replaces.startswith("Instead of")
     assert TasksData.model_validate({}).settings.default_time == "09:00"
 
 

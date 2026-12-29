@@ -1,9 +1,10 @@
 import { ChevronRight, Monitor, Search, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { cn } from "@/utils/cn";
 
 import { iconOf, useFar, type Computer } from "./far";
+import { ProjectsBar } from "./ProjectsBar";
 import { rowsOf, type Project, type Row, type Tone } from "./standing";
 import { ago, since } from "./words";
 
@@ -34,8 +35,9 @@ function useFolds(): [Record<string, boolean>, (key: string, folded: boolean) =>
 }
 
 /** Every computer's projects under its name. With only one computer that is on, its name is left out. */
-export function ProjectList({ computers, at, onOpen, onLetIn }: { computers: Computer[]; at: { computer: string; project: string | null } | null; onOpen: (computer: string, row: Row) => void; onLetIn: (computer: string) => void }) {
+export function ProjectList({ computers, at, bar = false, onOpen, onLetIn }: { /** With the bar of a phone app under it, which has the search. */ bar?: boolean; computers: Computer[]; at: { computer: string; project: string | null } | null; onOpen: (computer: string, row: Row) => void; onLetIn: (computer: string) => void }) {
   const [query, setQuery] = useState("");
+  const list = useRef<HTMLElement>(null);
   const [folds, fold] = useFolds();
   const looking = query.trim() !== "";
   const groups = useMemo(() => computers.map((c) => ({ c, rows: rowsOf(c.projects, Object.values(c.threads), c.arranged, query) })).filter((g) => !looking || g.rows.length > 0), [computers, query, looking]);
@@ -47,29 +49,35 @@ export function ProjectList({ computers, at, onOpen, onLetIn }: { computers: Com
     return () => window.clearInterval(t);
   }, []);
 
+  const search = (
+    <>
+      <Search className="h-4 w-4 shrink-0" aria-hidden />
+      <input
+        type="text"
+        inputMode="search"
+        enterKeyHint="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search projects"
+        aria-label="Search projects"
+        className="min-w-0 flex-1 bg-transparent text-base text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] md:text-sm"
+      />
+      {looking ? (
+        <button type="button" aria-label="Clear the search" onClick={() => setQuery("")} className={cn("-mr-1 rounded-full p-1", ring)}>
+          <X className="h-4 w-4" />
+        </button>
+      ) : null}
+    </>
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 px-3 pb-2 pt-1">
-        <label className="flex h-10 items-center gap-2 rounded-xl bg-[var(--hover)] px-3 text-[var(--text-muted)] focus-within:ring-2 focus-within:ring-[var(--ring)]">
-          <Search className="h-4 w-4 shrink-0" aria-hidden />
-          <input
-            type="text"
-            inputMode="search"
-            enterKeyHint="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search projects"
-            aria-label="Search projects"
-            className="min-w-0 flex-1 bg-transparent text-base text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] md:text-sm"
-          />
-          {looking ? (
-            <button type="button" aria-label="Clear the search" onClick={() => setQuery("")} className={cn("-mr-1 rounded-full p-1", ring)}>
-              <X className="h-4 w-4" />
-            </button>
-          ) : null}
-        </label>
-      </div>
-      <nav aria-label="Projects" className="promptly-scroll min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-2 pb-4">
+      {bar ? null : (
+        <div className="shrink-0 px-3 pb-2 pt-1">
+          <label className="flex h-10 items-center gap-2 rounded-xl bg-[var(--hover)] px-3 text-[var(--text-muted)] focus-within:ring-2 focus-within:ring-[var(--ring)]">{search}</label>
+        </div>
+      )}
+      <nav ref={list} aria-label="Projects" className={cn("promptly-scroll min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-2", bar ? "pb-24" : "pb-4")}>
         {groups.length === 0 && looking ? <p className="px-3 py-6 text-center text-sm text-[var(--text-muted)]">No project matches “{query.trim()}”.</p> : null}
         {groups.map(({ c, rows }) => {
           const folded = named && !looking && (folds[foldKey(c)] ?? asleep(c));
@@ -89,6 +97,11 @@ export function ProjectList({ computers, at, onOpen, onLetIn }: { computers: Com
           );
         })}
       </nav>
+      {bar ? (
+        <ProjectsBar onTop={() => list.current?.scrollTo({ top: 0, behavior: "smooth" })}>
+          <label className="dock-ask">{search}</label>
+        </ProjectsBar>
+      ) : null}
     </div>
   );
 }

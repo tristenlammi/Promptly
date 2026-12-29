@@ -313,7 +313,7 @@ describe("around the plan", () => {
     await expect(env.engine.call("team.plan_answer", { thread_id: TEAM_MAIN_THREAD_ID, item_id: TEAM_PLAN_ITEM_ID, answer: { kind: "drop" } })).rejects.toThrow(/already/);
   });
 
-  it("the mock's agent proposes a plan when asked for one in a thread with a team", async () => {
+  it("the mock's agent proposes a plan when asked for one in a chat with a team", async () => {
     await env.engine.call("turns.start", { thread_id: TEAM_MAIN_THREAD_ID, input: [{ type: "text", text: "Make a plan for the newsletter" }], model: null, effort: null, mode: null });
     await waitFor(() => {
       const plans = env.engine.data.threads.get(TEAM_MAIN_THREAD_ID)!.items.filter((i) => i.kind.type === "team_plan");
@@ -324,18 +324,18 @@ describe("around the plan", () => {
   });
 });
 
-describe("the bar at the top of a helper's thread", () => {
+describe("the bar at the top of a helper's chat", () => {
   it("says whose helper it is, with the way back", async () => {
     await loadThreads(null);
     const user = userEvent.setup();
     render(<HelperThreadBar threadId={TEAM_HELPER_THREAD_IDS.working} />);
-    const bar = await screen.findByRole("note", { name: "Helper thread" });
+    const bar = await screen.findByRole("note", { name: "Helper chat" });
     expect(bar).toHaveTextContent("Helper researcher · Collect last week's meeting notes · working for Main");
     await user.click(within(bar).getByRole("link", { name: "Back to Main" }));
     expect(window.location.hash).toBe(`#/t/${TEAM_MAIN_THREAD_ID}`);
   });
 
-  it("shows the branch of a helper with a worktree of its own, and nothing for any other thread", async () => {
+  it("shows the branch of a helper with a worktree of its own, and nothing for any other chat", async () => {
     await loadThreads(null);
     const rec = env.engine.data.threads.get(TEAM_HELPER_THREAD_IDS.working)!;
     rec.thread.workspace = { kind: "worktree", path: "/wt/h", branch: "pp/helper-collect", base_branch: "main" };

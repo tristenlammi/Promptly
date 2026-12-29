@@ -85,7 +85,7 @@ export function describeSelection(wb: WorkbookInstance | null): { label: string;
   const label = r0 === r1 && c0 === c1 ? `${colName(c0)}${r0 + 1}` : `${colName(c0)}${r0 + 1}:${colName(c1)}${r1 + 1}`;
   const text = lines.join("\n");
   if (!text.trim()) return null;
-  return { label: `Cells ${label}`, text };
+  return { label: `cells ${label}`, text };
 }
 
 export function SheetAiPanel({

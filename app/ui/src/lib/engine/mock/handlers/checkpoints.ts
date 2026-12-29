@@ -31,7 +31,7 @@ export function checkpointHandlers(ctx: HandlerContext): HandlerGroup<Checkpoint
         rec.running ||
         rec.turns.at(-1)?.status === "running" ||
         [...ctx.state.threads.values()].some((r) => r !== rec && r.workspace === rec.workspace && r.running);
-      if (busy) fail("conflict", "A turn is running in this folder (in this thread or another thread of the project). Stop it before going back to a saved point.");
+      if (busy) fail("conflict", "A turn is running in this folder (in this chat or another chat of the project). Stop it before going back to a saved point.");
       // Which turns go, decided before anything is touched (as the engine does).
       let rewind: { index: number } | null = null;
       if (p.rewind_conversation && p.before_turn_id) {

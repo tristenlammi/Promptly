@@ -20,20 +20,20 @@ interface ThinkingBubbleProps {
 export function ThinkingBubble({ label = "Thinking", className }: ThinkingBubbleProps) {
   return (
     <div
-      className={cn("flex gap-3 px-4 py-4", className)}
+      className={cn("promptly-thinking flex gap-3 px-4 py-4", className)}
       aria-live="polite"
       aria-busy="true"
     >
       <div
         className={cn(
-          "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+          "promptly-face flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
           "bg-[var(--accent-strong)] text-white"
         )}
       >
         <Sparkles className="h-4 w-4" />
       </div>
       <div className="min-w-0 flex-1">
-        <div className="mb-1 text-xs font-semibold text-[var(--text-muted)]">
+        <div className="promptly-who mb-1 text-xs font-semibold text-[var(--text-muted)]">
           Promptly
         </div>
         <div className="inline-flex items-center gap-2 rounded-card bg-black/[0.03] px-3 py-2 text-sm text-[var(--text-muted)] dark:bg-white/[0.04]">

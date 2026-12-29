@@ -197,6 +197,12 @@ export class MockEngine implements EngineClient {
 
   private emit<E extends EventName>(event: E, data: EventData<E>): void {
     if (this.connection.status !== "open") return;
+    // As the engine: it stops a chat's agent before it deletes the chat, and then says no more of it.
+    // A turn that was running here still comes to its end, and would put the chat back in the lists.
+    if (event.startsWith("thread.") && event !== "thread.deleted") {
+      const of = data as { id?: string; thread_id?: string };
+      if (!this.data.threads.has(event === "thread.updated" ? of.id! : of.thread_id!)) return;
+    }
     const copy = structuredClone(data);
     this.enqueue(0, () => {
       if (this.connection.status !== "open") return;

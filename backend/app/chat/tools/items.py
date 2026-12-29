@@ -5,9 +5,14 @@ on takeaway last month?", "add Sam's birthday to my contacts".
 * ``read_item`` — one file: its summary text, the actions it offers (with
   their parameters), and its data when it's small.
 * ``use_item`` — run one of a file's actions. It writes straight to the file
-  (keeping the state before as a version, so it can be undone from the
-  file's history) — but not on a turn that has read outside content (a web
-  page, a file someone else wrote): then the person has to ask again.
+  and its card has Undo (``app/items/undo.py``) — but on a turn that has read
+  outside content (a web page, a file someone else wrote) it waits for a yes.
+* ``change_item`` — what no action covers: a checked patch, only in the app
+  the person has open beside the Ask panel.
+
+**The app that's open** (``turn["open_item"]``, set from ``app/looking``) may be
+used the way its own page's assistant always could: every action, a journal's
+own words too, and logging from a file they attached.
 
 A file is named by its app ("trip", "budget"): there is one of each. An action
 that doesn't exist, or whose arguments don't fit, answers with the nearest
@@ -140,8 +145,22 @@ def signature(schema: Any, depth: int = 0) -> str:
     return {"integer": "int", "number": "number", "boolean": "bool"}.get(str(kind), "any")
 
 
-def _acts(spec: Any, *, edit: bool) -> list[Any]:
-    return [a for a in spec.actions if a.chat and (edit or not a.writes)]
+def _acts(spec: Any, *, edit: bool, here: bool = False) -> list[Any]:
+    """The actions a chat may use; ``here``: the app is open beside Ask."""
+    return [a for a in spec.actions if (a.chat or here) and (edit or not a.writes)]
+
+
+def is_open(ctx: ToolContext, file_id: Any) -> bool:
+    return bool(ctx.turn) and ctx.turn.get("open_item") == str(file_id)
+
+
+def documents_ok(ctx: ToolContext, row: Any, spec: Any, action: Any) -> bool:
+    """May this change follow from a file the person attached themselves? What
+    an app says documents may do; and in the app they have open, anything, if
+    it sets no such limit ("add the flights from this booking")."""
+    if action is not None and action.from_documents:
+        return True
+    return is_open(ctx, row.id) and row.user_id == ctx.user.id and not any(a.from_documents for a in spec.actions)
 
 
 def _line(a: Any) -> str:
@@ -150,7 +169,7 @@ def _line(a: Any) -> str:
     return f"- {a.name}{' (changes the file)' if a.writes else ''}: {a.description}\n  args: {signature(action_schema(a))}"
 
 
-def _closest(spec: Any, words: str, *, edit: bool, most: int = 4) -> list[Any]:
+def _closest(spec: Any, words: str, *, edit: bool, most: int = 4, here: bool = False) -> list[Any]:
     """The actions the words are nearest to."""
     from app.chat.tools.select import plain
 
@@ -158,7 +177,7 @@ def _closest(spec: Any, words: str, *, edit: bool, most: int = 4) -> list[Any]:
         return {w.rstrip("s")[:6] for w in plain(text.replace("_", " ")).split() if len(w) > 2}
 
     want = stems(words)
-    scored = [(len(want & stems(a.name)) * 3 + len(want & stems(a.description)), -i, a) for i, a in enumerate(_acts(spec, edit=edit))]
+    scored = [(len(want & stems(a.name)) * 3 + len(want & stems(a.description)), -i, a) for i, a in enumerate(_acts(spec, edit=edit, here=here))]
     return [a for n, _i, a in sorted(scored, key=lambda x: x[:2], reverse=True)[:most] if n > 0]
 
 
@@ -211,6 +230,7 @@ class ReadItemTool(Tool):
             "app": {"type": "string", "description": "tasks, trip, budget, contacts, habits, mealplan (recipes, week's meals, groceries), meals (food log), workout, health, journal, flashcards or boardgames."},
             "about": {"type": "string", "description": "'add to the packing list'"},
             "file_id": {"type": "string", "description": "Instead of `app`, for a particular file."},
+            "path": {"type": "string", "description": "Only this part of its data, as a JSON Pointer ('/sessions/0')."},
         },
     }
 
@@ -224,21 +244,31 @@ class ReadItemTool(Tool):
             raise ToolError("That app isn't available on this server.")
         if ctx.turn is not None and row.user_id != ctx.user.id:
             ctx.turn["untrusted"] = True  # someone else's words
+        from app.items.ai import PatchError, ai_view, pointer_get
+
+        here = is_open(ctx, row.id)
+        path = str(args.get("path") or "").strip()
+        if path and not (spec.chat_raw or here):
+            raise ToolError(f"{spec.name} keeps its details to itself unless it's open beside the chat.")
+        if path:
+            try:
+                part = pointer_get(doc.data, path)
+            except PatchError as e:
+                raise ToolError(str(e)) from e
+            return ToolResult(content=json.dumps(ai_view(spec, part), ensure_ascii=False)[:_READ_CAP], meta={"item": str(row.id), "kind": doc.kind})
         try:
             text = spec.to_text(doc.data)
         except Exception:  # noqa: BLE001
             text = ""
         about = str(args.get("about") or "").strip()
-        picked = _closest(spec, about, edit=access == "edit", most=6) if about else []
-        acts = [_line(a) for a in (picked or _acts(spec, edit=access == "edit"))]
-        others = [a.name for a in _acts(spec, edit=access == "edit") if picked and a not in picked]
+        picked = _closest(spec, about, edit=access == "edit", most=6, here=here) if about else []
+        acts = [_line(a) for a in (picked or _acts(spec, edit=access == "edit", here=here))]
+        others = [a.name for a in _acts(spec, edit=access == "edit", here=here) if picked and a not in picked]
         if others:
             acts.append("Others: " + ", ".join(others))
-        from app.items.ai import ai_view
-
         raw = json.dumps(ai_view(spec, doc.data), ensure_ascii=False, separators=(",", ":"))
-        # Some kinds keep their raw data to their own panel (a journal).
-        data_part = f"\n\nData:\n{raw}" if spec.chat_raw and len(raw) <= _DATA_CAP else ""
+        # Some kinds keep their raw data to their own page (a journal).
+        data_part = f"\n\nData:\n{raw}" if (spec.chat_raw or here) and len(raw) <= _DATA_CAP else ""
         content = (
             f"{service.title_of(row)} — {spec.name} (id {row.id}, you can {'edit' if access == 'edit' else 'only read'} it)\n"
             f"Today is {service.make_context(ctx.db, ctx.user, row.id, spec).now:%Y-%m-%d %A}. Log things on today, unless the user's own message names another day.\n\n{text}\n\n"
@@ -247,12 +277,12 @@ class ReadItemTool(Tool):
         return ToolResult(content=content[:_READ_CAP], meta={"item": str(row.id), "kind": doc.kind})
 
 
-def no_action(spec: Any, name: str, *, edit: bool) -> str:
+def no_action(spec: Any, name: str, *, edit: bool, here: bool = False) -> str:
     if spec is None:
         return "That app isn't available on this server."
-    near = _closest(spec, name, edit=edit)
+    near = _closest(spec, name, edit=edit, here=here)
     if not near:
-        return f"{spec.name} has no action “{name}”. It has: {', '.join(a.name for a in _acts(spec, edit=edit))}."
+        return f"{spec.name} has no action “{name}”. It has: {', '.join(a.name for a in _acts(spec, edit=edit, here=here))}."
     return f"{spec.name} has no action “{name}”. The nearest:\n" + "\n".join(_line(a) for a in near)
 
 
@@ -320,24 +350,26 @@ class UseItemTool(Tool):
         spec = get_spec(doc.kind)
         name = str(args.get("action") or "")
         action = spec.action(name) if spec else None
-        if spec is None or action is None or not action.chat:
-            raise ToolError(no_action(spec, name, edit=access == "edit"))
-        if action.writes:
-            if access != "edit":
-                raise ToolError("The user can only read that file.")
+        here = is_open(ctx, row.id)
+        # A card for the open app may be answered later, from another page.
+        approved = action is not None and (action.writes or action.elsewhere) and bool((ctx.turn or {}).get("user_approved"))
+        if spec is None or action is None or not (action.chat or here or approved):
+            raise ToolError(no_action(spec, name, edit=access == "edit", here=here))
+        if action.writes and access != "edit":
+            raise ToolError("The user can only read that file.")
+        if action.writes or action.elsewhere:
             from app.chat.tools.base import guard_write
 
-            guard_write(ctx, "changing the file", own_attachments_ok=action.from_documents)
+            guard_write(ctx, "changing the file", own_attachments_ok=documents_ok(ctx, row, spec, action))
         data = copy.deepcopy(doc.data)
         sctx = service.make_context(ctx.db, ctx.user, row.id, spec)
         sctx.said = (ctx.turn or {}).get("said")
+        undo = None
         try:
             out = await service.run_action(sctx, spec, data, action.name, args.get("args") or {})
             if action.writes:
-                await service.save_data(
-                    ctx.db, ctx.user, row, doc, data, base_revision=None, source="ai",
-                    keep_version=True, version_label="Before a change from chat",
-                )
+                undo = await _save(ctx, row, doc, data)
+            elif action.elsewhere:
                 await ctx.db.commit()
         except ActionError as e:
             says = str(e)
@@ -354,5 +386,80 @@ class UseItemTool(Tool):
         head = f"{out.summary} — in {where}." if action.writes else f"From {where}:"
         return ToolResult(
             content=f"{head}\n{extra}"[:_READ_CAP],
-            meta={"item": str(row.id), "kind": doc.kind, "url": f"/files/item/{row.id}", "summary": out.summary},
+            meta={
+                "item": str(row.id), "kind": doc.kind, "url": f"/files/item/{row.id}", "summary": out.summary,
+                **({"undo": undo} if undo else {}),
+            },
+        )
+
+
+async def _save(ctx: ToolContext, row: Any, doc: Any, data: dict) -> dict[str, str] | None:
+    """Save a change, with what its card needs for Undo."""
+    from app.items import service, undo
+
+    version = await service.save_data(
+        ctx.db, ctx.user, row, doc, data, base_revision=None, source="ai", keep_version=True, version_label="Before a change from chat"
+    )
+    kept = await undo.remember(ctx.db, ctx.user, row, version, doc)
+    await ctx.db.commit()
+    return kept
+
+
+class ChangeItemTool(Tool):
+    """Only in the app that's open beside the Ask panel (it is offered then,
+    and refuses anywhere else)."""
+
+    name = "change_item"
+    category = "open_app"
+    max_per_turn = 8
+    timeout_seconds = 30.0
+    description = (
+        "Change the app file the user has open, directly, where no use_item action does it: JSON Patch operations on its "
+        "data ('/list/-' appends). It's checked, and refused whole if it doesn't fit."
+    )
+    parameters: dict[str, Any] = {
+        "type": "object",
+        "properties": {
+            "file_id": {"type": "string"},
+            "ops": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "type": "object",
+                    "properties": {"op": {"type": "string", "enum": ["add", "replace", "remove"]}, "path": {"type": "string"}, "value": {}},
+                    "required": ["op", "path"],
+                },
+            },
+            "why": {"type": "string", "description": "A few words for the user: what this changes."},
+        },
+        "required": ["file_id", "ops", "why"],
+    }
+
+    async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
+        from app.chat.tools.base import guard_write
+        from app.items import service
+        from app.items.ai import PatchError, apply_patch
+        from app.items.registry import get_spec
+
+        row, doc, access = await _find(ctx, {"file_id": args.get("file_id")})
+        spec = get_spec(doc.kind)
+        # A yes on its card is the person's own, however long after.
+        approved = bool((ctx.turn or {}).get("user_approved"))
+        if spec is None or not (is_open(ctx, row.id) or approved):
+            raise ToolError("Only the app that's open can be changed this way. Use use_item.")
+        if access != "edit":
+            raise ToolError("The user can only read that file.")
+        guard_write(ctx, "changing the file", own_attachments_ok=documents_ok(ctx, row, spec, None))
+        try:
+            data = spec.validate(apply_patch(doc.data, args.get("ops") or []))
+        except (PatchError, ValueError, TypeError) as e:
+            raise ToolError(f"That change doesn't fit, so nothing was changed: {' '.join(str(e).split())[:500]}") from e
+        try:
+            undo = await _save(ctx, row, doc, data)
+        except service.ItemError as e:
+            raise ToolError(str(e)) from e
+        why = " ".join(str(args.get("why") or "").split())[:160] or f"Changed {spec.name}"
+        return ToolResult(
+            content=f"{why} — saved in {service.title_of(row)}.",
+            meta={"item": str(row.id), "kind": doc.kind, "url": f"/files/item/{row.id}", "summary": why, **({"undo": undo} if undo else {})},
         )

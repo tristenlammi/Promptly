@@ -30,22 +30,22 @@ describe("defaultProviderId", () => {
     expect(defaultProviderId({ providers: [claude, demo], settingsDefault: "fake", threads: [] })).toBe("fake");
   });
 
-  it("skips a choice that cannot be used (not installed, signed out) and falls to the latest thread's agent", () => {
+  it("skips a choice that cannot be used (not installed, signed out) and falls to the latest chat's agent", () => {
     const providers = [claude, codex, signedOut, missing];
     const threads = [thread("claude", 10), thread("codex", 30), thread("claude", 20)];
     expect(defaultProviderId({ providers, projectDefault: "copilot", settingsDefault: "opencode", threads })).toBe("codex");
   });
 
-  it("is none when nothing is chosen and no earlier thread tells: the person picks, even with one real agent", () => {
+  it("is none when nothing is chosen and no earlier chat tells: the person picks, even with one real agent", () => {
     expect(defaultProviderId({ providers: [claude], threads: [] })).toBeNull();
     expect(defaultProviderId({ providers: [claude, codex, demo], threads: [] })).toBeNull();
   });
 
-  it("is none when the latest thread's agent can no longer be used", () => {
+  it("is none when the latest chat's agent can no longer be used", () => {
     expect(defaultProviderId({ providers: [claude, signedOut], threads: [thread("opencode", 5)] })).toBeNull();
   });
 
-  it("never lets the demo agent be found by the latest thread while a real agent is ready", () => {
+  it("never lets the demo agent be found by the latest chat while a real agent is ready", () => {
     expect(defaultProviderId({ providers: [claude, demo], threads: [thread("fake", 5)] })).toBeNull();
   });
 

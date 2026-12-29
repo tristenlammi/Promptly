@@ -29,7 +29,7 @@ export function ByVoice({ home, a, unsaved, onSaved }: { home: Home; a: HomeAuto
   const does = listed(a.opening) || "unlocks or opens something";
   return (
     <div className="hm-list">
-      <Row name="Can be started by voice" note={a.voice ? "Saying it, or asking the assistant, runs it" : unsaved ? "Save your changes first" : "Off: it runs from its button only"}>
+      <Row name="Can be started by voice" note={a.voice ? "Saying it, or asking for it, runs it" : unsaved ? "Save your changes first" : "Off: it runs from its button only"}>
         <Toggle on={a.voice} label="Can be started by voice" disabled={!a.can_edit || busy || (unsaved && !a.voice)} onFlip={() => (a.voice ? void off() : setAsking(!asking))} />
       </Row>
       {asking && !a.voice && (

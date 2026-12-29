@@ -34,7 +34,7 @@ export function Timeline({
 /** What a thread looks like while it loads: a message, some rows, an answer. */
 export function TimelineSkeleton() {
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 py-6" role="status" aria-label="Loading the thread">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 py-6" role="status" aria-label="Loading the chat">
       <div className="flex justify-end">
         <Skeleton className="h-12 w-2/3 rounded-xl" />
       </div>

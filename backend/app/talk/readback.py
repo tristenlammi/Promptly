@@ -195,7 +195,7 @@ async def cant_use(db, user: User, args: dict[str, Any]) -> tuple[str | None, st
         return str(e), None
     spec = get_spec(doc.kind)
     action = spec.action(str(args.get("action") or "")) if spec else None
-    if action is None or not action.chat:
+    if action is None or not (action.chat or action.writes or action.elsewhere):
         return "That file has no such action. Check read_item.", None
     if action.writes and access != "edit":
         return "They can only read that file.", None

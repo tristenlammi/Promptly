@@ -1,6 +1,6 @@
 import { LockKeyhole, Monitor, Moon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { setLayout, toggleSidebar, useLayout } from "@/app/layout";
+import { toggleSidebar, useLayout } from "@/app/layout";
 import { useLook } from "@/app/looks";
 import { navigate, useRoute, type Route } from "@/app/router";
 import { useResolvedTheme } from "@/app/ThemeController";
@@ -134,7 +134,8 @@ function Frame({ computer, at, here }: { computer: Computer; at: NonNullable<At>
           toggleSidebar();
           break;
         case "back":
-          setLayout({ sidebarOpen: true });
+          // On a phone, where the start page has the projects of every computer.
+          navigate({ name: "home" });
           break;
       }
     };

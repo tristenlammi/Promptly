@@ -23,7 +23,7 @@ export function rowLabel(row: Row): string {
     case "project":
       return `Go to ${row.project.name}`;
     case "newThread":
-      return `New thread in ${row.project.name}`;
+      return `New chat in ${row.project.name}`;
     case "file":
       return row.path;
     case "shortcut":
@@ -33,7 +33,7 @@ export function rowLabel(row: Row): string {
     case "answer":
       return row.text;
     case "ask":
-      return `Ask “${row.text}” in a new thread`;
+      return `Ask “${row.text}” in a new chat`;
   }
 }
 
@@ -84,7 +84,7 @@ export function RowContent({ row, heading }: { row: Row; heading: string }) {
     case "project":
       return <Line icon={<Folder />} title={row.project.name} hint="Project" />;
     case "newThread":
-      return <Line icon={<Plus />} title={`New thread in ${row.project.name}`} hint="Thread" />;
+      return <Line icon={<Plus />} title={`New chat in ${row.project.name}`} hint="Chat" />;
     case "file": {
       const dir = row.path.slice(0, Math.max(0, row.path.length - row.name.length - 1));
       return <Line icon={<File />} title={row.name} hint={dir || undefined} />;
@@ -100,7 +100,7 @@ export function RowContent({ row, heading }: { row: Row; heading: string }) {
     case "link":
       return <Line icon={<Keyboard />} title={row.title} />;
     case "ask":
-      return <Line icon={<Sparkles />} title={`Ask “${row.text}”`} hint="In a new thread" />;
+      return <Line icon={<Sparkles />} title={`Ask “${row.text}”`} hint="In a new chat" />;
     case "answer":
       return <Line icon={<CornerDownLeft />} title={row.text} hint="Enter to run" />;
   }

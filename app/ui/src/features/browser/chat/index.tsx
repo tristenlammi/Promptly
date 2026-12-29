@@ -203,7 +203,7 @@ function Head({ state, thread }: { state: PpWebState; thread: Thread | undefined
     : ties.length
       ? ties
       : [{ label: "You have no projects yet", disabled: true }];
-  const name = thread && thread.title !== "New thread" ? thread.title : "Ask";
+  const name = thread && thread.title !== "New chat" ? thread.title : "Ask";
   return (
     <header className="chathead" data-handle {...handle}>
       {project ? <ProjectTile project={project} size="sm" /> : null}
@@ -262,7 +262,7 @@ function List({ state, done }: { state: PpWebState; done: () => void }) {
     void web("profile-chats").then((o) => setOwn((o ?? { only: [], not: [] }) as { only: string[] | null; not: string[] }));
   }, [now]);
   const all = useMemo(
-    () => (now !== undefined && !own ? [] : threads.filter((t) => (t.preview || t.title !== "New thread") && (!own || (own.only ? own.only.includes(t.id) : !own.not.includes(t.id))))),
+    () => (now !== undefined && !own ? [] : threads.filter((t) => (t.preview || t.title !== "New chat") && (!own || (own.only ? own.only.includes(t.id) : !own.not.includes(t.id))))),
     [threads, own, now],
   );
   if (!all.length) return <p className="px-2 py-3 text-fg-muted">{status === "loading" ? "Looking…" : "Your chats show up here once you've sent something."}</p>;

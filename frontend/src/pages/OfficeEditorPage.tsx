@@ -7,7 +7,6 @@ import {
   Eye,
   LayoutTemplate,
   Loader2,
-  MessageSquareText,
   MoreHorizontal,
   Share2,
   Sparkles,
@@ -18,8 +17,8 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { filesApi, type FileItem } from "@/api/files";
 import { officeApi, officeEditorPath, type OfficeEditorInfo } from "@/api/office";
-import { askAboutFiles } from "@/components/files/askAbout";
-import { AskPanel } from "@/components/files/AskPanel";
+import { useAskPage } from "@/components/ask/context";
+import { ask, useAsk } from "@/components/ask/state";
 import { EditorAiBridgeProvider } from "@/lib/editorAiBridge";
 import { DocumentEditorModal } from "@/components/files/documents/DocumentEditorModal";
 import { downloadAuthed, extractError } from "@/components/files/helpers";
@@ -48,6 +47,11 @@ const WorkspaceCanvasPane = lazyWithRetry(
 );
 
 const SUFFIX = /\.(html|sheet|whiteboard)$/i;
+const IDEAS = {
+  document: ["What is this about?", "List the things to do", "What's unclear or missing?"],
+  sheet: ["What does this sheet show?", "Is anything unusual in the numbers?", "Explain the formulas"],
+  whiteboard: ["What is on this board?", "Turn this into a plan"],
+};
 const KIND_WORD = { document: "document", sheet: "spreadsheet", whiteboard: "whiteboard" } as const;
 
 /**
@@ -95,16 +99,9 @@ export function OfficeEditorPage() {
   useEffect(() => {
     if (info) setFile(info.file);
   }, [info]);
-  // Ask about this file (WP-5.5) — a side panel; tools in the editor can
-  // open it with a question (Sheets' "Explain formula").
-  const [askOpen, setAskOpen] = useState(false);
-  const [askQuestion, setAskQuestion] = useState<string | null>(null);
-  // The sheet and whiteboard size themselves from the window — tell them
-  // the room changed when the panel opens or closes.
-  useEffect(() => {
-    const t = window.setTimeout(() => window.dispatchEvent(new Event("resize")), 30);
-    return () => window.clearTimeout(t);
-  }, [askOpen]);
+  // Ask is the one panel beside every page; this says what is open.
+  useAskPage(file && info ? { app: "files", open: { name: file.filename.replace(SUFFIX, ""), ref: { kind: "file", id: fileId } }, ideas: IDEAS[info.kind] } : null);
+
   // Just converted from Word: say what didn't come across (WP-4.3).
   const [importNotes, setImportNotes] = useState<{ from: string; notes: string[] } | null>(null);
   useEffect(() => {
@@ -167,8 +164,6 @@ export function OfficeEditorPage() {
           <OfficeActions
             info={info}
             file={file}
-            askOpen={askOpen}
-            onToggleAsk={() => setAskOpen((o) => !o)}
             onFile={(f) => {
               setFile(f);
               invalidateFileQueries(qc);
@@ -213,15 +208,8 @@ export function OfficeEditorPage() {
           </button>
         </div>
       )}
-      <EditorAiBridgeProvider
-        ask={(q) => {
-          setAskQuestion(q);
-          setAskOpen(true);
-        }}
-      >
-      <div className="flex min-h-0 flex-1">
-      {/* Clipped: the sheet grid draws to the size it measured, so it must
-          not spill under the Ask panel. */}
+      <EditorAiBridgeProvider>
+      {/* Clipped: the sheet grid draws to the size it measured. */}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <Suspense
           fallback={
@@ -263,15 +251,6 @@ export function OfficeEditorPage() {
             />
           )}
         </Suspense>
-      </div>
-      <AskPanel
-        fileId={fileId}
-        kind={info.kind}
-        open={askOpen}
-        onClose={() => setAskOpen(false)}
-        pendingQuestion={askQuestion}
-        onPendingTaken={() => setAskQuestion(null)}
-      />
       </div>
       </EditorAiBridgeProvider>
     </>
@@ -367,16 +346,13 @@ function OfficeActions({
   info,
   file,
   onFile,
-  askOpen,
-  onToggleAsk,
 }: {
   info: OfficeEditorInfo;
   file: FileItem;
   onFile: (f: FileItem) => void;
-  askOpen: boolean;
-  onToggleAsk: () => void;
 }) {
   const navigate = useNavigate();
+  const asking = useAsk((s) => s.open);
   const [shareOpen, setShareOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -418,14 +394,14 @@ function OfficeActions({
     <div className="flex shrink-0 items-center gap-0.5">
       <button
         type="button"
-        className={cn(iconBtn, askOpen && "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]")}
-        aria-pressed={askOpen}
-        aria-label="Ask AI about this file"
-        title="Ask AI about this file"
-        onClick={onToggleAsk}
+        className={cn(iconBtn, asking && "bg-[var(--active)]")}
+        aria-pressed={asking}
+        aria-label="Ask about this file"
+        title="Ask about this file"
+        onClick={() => (asking ? useAsk.getState().setOpen(false) : ask())}
       >
         <Sparkles className="h-4 w-4" />
-        <span className="hidden lg:inline">Ask AI</span>
+        <span className="hidden lg:inline">Ask</span>
       </button>
       {info.workspace_id && (
         <button
@@ -490,17 +466,6 @@ function OfficeActions({
             role="menu"
             className="absolute right-0 top-9 z-40 w-52 overflow-hidden rounded-card border border-[var(--border)] bg-[var(--surface)] py-1 shadow-lg"
           >
-            <button
-              type="button"
-              role="menuitem"
-              className={item}
-              onClick={() => {
-                setMenuOpen(false);
-                askAboutFiles([file], navigate);
-              }}
-            >
-              <MessageSquareText className="h-4 w-4" /> Ask about this
-            </button>
             <button type="button" role="menuitem" className={item} onClick={() => void makeCopy()}>
               <Copy className="h-4 w-4" /> Make a copy
             </button>

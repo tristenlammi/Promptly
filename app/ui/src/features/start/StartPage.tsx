@@ -36,7 +36,7 @@ const SHOWN = 5;
 /** What was last said in it, without the marks of its layout. */
 const lastWords = (i: Item) => i.thread.preview?.replace(/[*`#>]+/g, "").trim() || whose(i);
 /** What it waits for, in a few words. */
-function asking({ thread }: Item): string {
+export function asking({ thread }: Pick<Item, "thread">): string {
   switch (thread.status === "needs_you" ? null : thread.waits_for) {
     case "question":
       return "Has a question for you";
@@ -130,7 +130,7 @@ export function StartPage() {
             </h1>
             <div className="mt-4 flex flex-wrap items-center gap-1">
               <Button variant="primary" icon={<SquarePen />} onClick={() => openNewThread()}>
-                New thread
+                New chat
               </Button>
               <Button variant="ghost" icon={<FolderPlus />} onClick={() => void startAddProject()}>
                 Add project

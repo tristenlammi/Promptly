@@ -438,7 +438,7 @@ async def test_ask_in_the_box(client, pair):  # noqa: F811
 async def test_the_same_number_in_the_app_today_chat_voice_and_the_widget(client, db, pair, monkeypatch):  # noqa: F811
     from app.chat.tools.base import ToolContext, ToolError
     from app.chat.tools.money import MyMoneyTool, take_back
-    from app.items.kinds.budget.glance import describe
+    from app.items.looking import item as looked_at
     from app.talk import instant
     from app.today.hub import budget_section
     from app.widgets import glance
@@ -469,7 +469,9 @@ async def test_the_same_number_in_the_app_today_chat_voice_and_the_widget(client
     assert voice and voice.say == n["say"] and voice.private
     voice = await instant.answer(ana, "Can we afford tyres at $480?", caps=[], tz="Australia/Sydney", away=False)
     assert voice and voice.say == (await MyMoneyTool().run(ctx_, {"do": "afford", "amount": 480})).content
-    assert n["say"] in await describe(db, ana, uuid.UUID(fid))
+    look = await looked_at(db, ana, fid)
+    assert look and n["say"] in look.says and look.tools[0] == "my_money"
+    assert "What's in it now (JSON)" not in look.says
 
     # What they bought, in one call; undo takes it off again.
     out = await MyMoneyTool().run(ctx_, {"do": "add", "lines": ["lunch 14.50", "petrol 82.10 shell yesterday"]})
@@ -483,7 +485,7 @@ async def test_the_same_number_in_the_app_today_chat_voice_and_the_widget(client
 
     # Nobody else, an admin neither.
     with pytest.raises(service.ItemNotFound):
-        await describe(db, admin, uuid.UUID(fid))
+        await looked_at(db, admin, fid)
     with pytest.raises(ToolError):
         await MyMoneyTool().run(ToolContext(db=db, user=admin, conversation_id=uuid.uuid4(), user_message_id=uuid.uuid4(), turn={}), {"do": "left"})
     assert await instant.answer(admin, "How much can I spend?", caps=[], tz="Australia/Sydney", away=False) is None

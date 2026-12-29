@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 describe("desktop", () => {
-  it("keeps the badge equal to the threads that are unread or need the person", async () => {
+  it("keeps the badge equal to the chats that are unread or need the person", async () => {
     const expected = badgeCount(Object.values(useThreadsStore.getState().byId));
     expect(expected).toBeGreaterThan(0);
     expect(shell.setBadge).toHaveBeenLastCalledWith(expected);
@@ -36,7 +36,7 @@ describe("desktop", () => {
     await waitFor(() => expect(shell.setBadge).toHaveBeenLastCalledWith(badgeCount(Object.values(useThreadsStore.getState().byId))));
   });
 
-  it("notifies when a turn ends in a thread the person is not looking at, and not when they are", async () => {
+  it("notifies when a turn ends in a chat the person is not looking at, and not when they are", async () => {
     await call("turns.start", { thread_id: "t-readme", input: [{ type: "text", text: "tidy" }] });
     await waitFor(() => expect(shell.notify).toHaveBeenCalledWith(expect.any(String), expect.any(String), "t-readme"));
 
@@ -87,7 +87,7 @@ describe("desktop", () => {
     expect(shell.notify.mock.calls.filter((c) => c[2] === "t-readme")).toHaveLength(0);
   });
 
-  it("opens the thread a notification was clicked for", () => {
+  it("opens the chat a notification was clicked for", () => {
     window.dispatchEvent(new CustomEvent("pp-shell:open-thread", { detail: { threadId: "t-flaky" } }));
     expect(window.location.hash).toBe("#/t/t-flaky");
   });

@@ -303,7 +303,7 @@ async def create_item(
         if kind in await disabled_kinds(db):
             raise ItemNotFound()
         if kind not in await installed_kinds(db, user):
-            raise ItemError(f"Add {spec.name} from the Item Store first.")
+            raise ItemError(f"Add {spec.name} from Apps first.")
     if not spec.hidden and not extra:
         # One file per app per person. The lock makes two launches at once
         # (a double-tap, two devices) agree on a single file.

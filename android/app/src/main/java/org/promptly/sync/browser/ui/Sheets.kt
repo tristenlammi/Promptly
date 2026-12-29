@@ -1,6 +1,7 @@
 package org.promptly.sync.browser.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -73,9 +75,15 @@ fun BottomSheet(onClose: () -> Unit, content: @Composable (close: () -> Unit) ->
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val close: () -> Unit = { scope.launch { state.hide() }.invokeOnCompletion { onClose() } }
-    ModalBottomSheet(onClose, sheetState = state, containerColor = look.surface, contentColor = look.text, dragHandle = {
-        Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(look.line))
-    }) { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 8.dp)) { content(close) } }
+    val l = look
+    val round = RoundedCornerShape(28.dp)
+    // It lies where the bar is, with the same edges and corners.
+    ModalBottomSheet(onClose, sheetState = state, containerColor = Color.Transparent, contentColor = l.text, dragHandle = null) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp).clip(round).background(l.surface).border(1.dp, l.line, round), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(l.line))
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) { content(close) }
+        }
+    }
 }
 
 @Composable

@@ -1,10 +1,12 @@
-import { createContext, useContext, useEffect, useRef, type MutableRefObject, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import { create } from "zustand";
+
+import { ask } from "@/components/ask/state";
 
 /**
- * How an open editor talks to the Ask panel (WP-5.5) without the page knowing
- * editor internals: the editor registers what's selected (and, for Docs, how
- * to insert an answer); the panel reads it when you ask. Tools inside an
- * editor (Sheets' "Explain formula") open the panel with a question.
+ * What the Ask panel can do with the document or sheet beside it: read what is
+ * selected (when the person puts it in the box), and put an answer at the
+ * cursor. Tools in an editor (Sheets' "Explain formula") ask with a question.
  */
 export interface EditorAiHooks {
   /** What's selected, as text the model can read — or null. */
@@ -13,47 +15,39 @@ export interface EditorAiHooks {
   insert?: (markdown: string) => void;
 }
 
-interface Bridge {
-  hooks: MutableRefObject<EditorAiHooks>;
-  ask: (question: string) => void;
+/** The open editor's, for the panel; null when none is open. */
+export const useOpenEditor = create<{ hooks: EditorAiHooks | null }>(() => ({ hooks: null }));
+
+/** Inside the page that shows one file: what's registered there counts. A
+ *  workspace's pane is outside it. */
+const Ctx = createContext(false);
+
+export function EditorAiBridgeProvider({ children }: { children: ReactNode }) {
+  return <Ctx.Provider value>{children}</Ctx.Provider>;
 }
 
-const Ctx = createContext<Bridge | null>(null);
-
-export function EditorAiBridgeProvider({ ask, children }: { ask: (question: string) => void; children: ReactNode }) {
-  const hooks = useRef<EditorAiHooks>({});
-  const askRef = useRef(ask);
-  askRef.current = ask;
-  const value = useRef<Bridge>({ hooks, ask: (q) => askRef.current(q) }).current;
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
-}
-
-/** The current editor's hooks, for the panel. */
-export function useEditorAiHooks(): MutableRefObject<EditorAiHooks> | null {
-  return useContext(Ctx)?.hooks ?? null;
-}
-
-/** Register this editor's hooks while it's mounted (outside a provider —
- *  a workspace pane — it's a no-op). Pass a stable-enough object; the latest
- *  one is always used. */
+/** Register this editor's hooks while it's mounted; the latest object is
+ *  always the one used. */
 export function useRegisterEditorAi(hooks: EditorAiHooks): void {
-  const ctx = useContext(Ctx);
+  const here = useContext(Ctx);
   const latest = useRef(hooks);
   latest.current = hooks;
+  const canInsert = !!hooks.insert;
   useEffect(() => {
-    if (!ctx) return;
-    const proxy: EditorAiHooks = {
+    if (!here) return;
+    const mine: EditorAiHooks = {
       getSelection: () => latest.current.getSelection?.() ?? null,
-      insert: latest.current.insert ? (md) => latest.current.insert?.(md) : undefined,
+      insert: canInsert ? (md) => latest.current.insert?.(md) : undefined,
     };
-    ctx.hooks.current = proxy;
+    useOpenEditor.setState({ hooks: mine });
     return () => {
-      if (ctx.hooks.current === proxy) ctx.hooks.current = {};
+      if (useOpenEditor.getState().hooks === mine) useOpenEditor.setState({ hooks: null });
     };
-  }, [ctx]);
+  }, [here, canInsert]);
 }
 
-/** Open the Ask panel with a question (null outside an editor page). */
+/** Ask with a question from a tool in the editor (null outside its page). */
 export function useAskEditorAi(): ((question: string) => void) | null {
-  return useContext(Ctx)?.ask ?? null;
+  return useContext(Ctx) ? askNow : null;
 }
+const askNow = (question: string) => ask({ text: question });

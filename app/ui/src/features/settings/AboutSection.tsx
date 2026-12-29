@@ -20,7 +20,7 @@ export function AboutSection() {
       <Row label="Platform">
         <span className="text-sm text-fg-muted">{info ? (PLATFORMS[info.platform] ?? info.platform) : "…"}</span>
       </Row>
-      <Row label="Data folder" hint="Threads, settings, saved points and worktrees.">
+      <Row label="Data folder" hint="Chats, settings, saved points and worktrees.">
         <span className="flex max-w-[22rem] items-center gap-1">
           <code className="min-w-0 break-all font-mono text-xs text-fg-muted" title={info?.data_dir}>
             {info ? tildePath(info.data_dir, info.home_dir) : "…"}

@@ -35,7 +35,7 @@ export function ChatSwitcher({ projectId, threadId, title }: { projectId: string
     })),
     ...(chats.length > listed && !isBare() ? [{ label: `Show all ${chats.length} in the sidebar`, onSelect: () => updateUiSettings({ sidebar: { open: { [projectId]: true } }, layout: { sidebarOpen: true } }) }] : []),
     {},
-    { label: "New thread…", icon: <Plus />, onSelect: () => openNewThread(projectId) },
+    { label: "New chat…", icon: <Plus />, onSelect: () => openNewThread(projectId) },
   ];
 
   return (

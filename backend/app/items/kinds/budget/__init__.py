@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime, time, timedelta
 
-from app.items.kinds.budget import house, kinds, logic, money, subscriptions, upgrade
+from app.items.kinds.budget import glance, house, kinds, logic, money, subscriptions, upgrade
 from app.items.kinds.budget.actions import ACTIONS
 from app.items.kinds.budget.archiving import archive
 from app.items.kinds.budget.models import BudgetData
@@ -211,6 +211,8 @@ SPEC = ItemSpec(
     on_save=upgrade.on_save,
     shared_file=house.file_for,
     remind_also=house.members,
+    looking=glance.looking,
+    looking_tools=("my_money",),
     template=template,
     to_text=to_text,
     actions=ACTIONS,
@@ -229,7 +231,7 @@ SPEC = ItemSpec(
     router=router,
     archive=archive,
     after_restore=_after_restore,
-    replaces="In place of YNAB, PocketSmith or Frollo",
+    replaces="Instead of YNAB, PocketSmith or Frollo",
     highlights=[
         "One number that counts every bill until payday, the same here, on Today, in chat and on your phone",
         "Type it, say it or snap the receipt: the kind is worked out for you",

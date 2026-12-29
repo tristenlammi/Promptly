@@ -48,9 +48,9 @@ describe("SocketEngine", () => {
 
     const q = e.call("threads.get", { thread_id: "nope" });
     const req2 = JSON.parse(FakeSocket.last!.sent[1]!);
-    FakeSocket.last!.receive({ id: req2.id, error: { code: "not_found", message: "No such thread." } });
+    FakeSocket.last!.receive({ id: req2.id, error: { code: "not_found", message: "No such chat." } });
     await expect(q).rejects.toBeInstanceOf(EngineError);
-    await expect(q).rejects.toMatchObject({ code: "not_found", message: "No such thread." });
+    await expect(q).rejects.toMatchObject({ code: "not_found", message: "No such chat." });
   });
 
   it("stays closed when whoever hears that it closed ends it", () => {

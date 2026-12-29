@@ -17,7 +17,7 @@ beforeEach(() => {
 afterEach(() => localStorage.clear());
 
 describe("drafts", () => {
-  it("are kept per thread and come back after a restart", () => {
+  it("are kept per chat and come back after a restart", () => {
     setDraftText("t-1", "first");
     setDraftText("t-2", "second");
     flushDrafts();
@@ -34,7 +34,7 @@ describe("drafts", () => {
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual({});
   });
 
-  it(`keeps at most ${MAX_STORED_DRAFTS} threads, the most recent`, () => {
+  it(`keeps at most ${MAX_STORED_DRAFTS} chats, the most recent`, () => {
     const stored: Record<string, unknown> = {};
     for (let i = 0; i < MAX_STORED_DRAFTS; i++) stored[`old-${i}`] = { text: `old ${i}`, mentions: [], images: [], at: i };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));

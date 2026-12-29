@@ -52,8 +52,8 @@ export function closeNewThread(): void {
  */
 registerCommand({
   id: "thread.new",
-  title: "New thread…",
-  group: "Thread",
+  title: "New chat…",
+  group: "Chat",
   keywords: ["create", "start", "worktree", "agent", "model"],
   shortcut: APP_ACTIONS.newThread,
   icon: createElement(Plus),
@@ -191,7 +191,7 @@ function NewThreadForm({ initialProjectId, initialText }: { initialProjectId: st
     ? `${message.trim() ? "Create and send" : "Create"} with ${provider.name}`
     : message.trim()
       ? "Create and send"
-      : "Create thread";
+      : "Create chat";
   const canCreate = !!project && !!provider && isProviderReady(provider) && !busy && (where === "local" || !!base);
 
   const inFlight = useRef(false);
@@ -244,7 +244,7 @@ function NewThreadForm({ initialProjectId, initialText }: { initialProjectId: st
         });
       } catch (e) {
         // The thread exists: open it, and say why the message did not go.
-        toast.error("The thread was made, but the message wasn't sent", { description: errorMessage(e) });
+        toast.error("The chat was made, but the message wasn't sent", { description: errorMessage(e) });
       }
     }
     closeNewThread();
@@ -294,7 +294,7 @@ function NewThreadForm({ initialProjectId, initialText }: { initialProjectId: st
       onOpenChange={(o) => {
         if (!o && !busy) closeNewThread();
       }}
-      title="New thread"
+      title="New chat"
       description={project ? `In ${project.name}` : "Pick a project to start in."}
       footer={
         <>
@@ -426,7 +426,7 @@ function NewThreadForm({ initialProjectId, initialText }: { initialProjectId: st
           </div>
         ) : null}
 
-        <Field label="First message" htmlFor="nt-message" hint="Optional. Enter creates the thread and sends it; Shift+Enter adds a line.">
+        <Field label="First message" htmlFor="nt-message" hint="Optional. Enter creates the chat and sends it; Shift+Enter adds a line.">
           <Textarea
             id="nt-message"
             autoFocus

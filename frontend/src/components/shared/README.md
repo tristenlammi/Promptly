@@ -79,6 +79,9 @@ below it. What an app has to know:
   lesson) calls `useDockAside()`. On a phone, one with a box to write in at the
   bottom calls `useOwnBar()`. One with its own place to ask calls
   `useOwnAsk()`, and the dock leaves its box out.
+- Ask is one panel beside every page. Don't build your own: say what is open
+  with `useAskPage` (`components/ask/context.ts`), and open it with `ask()`
+  (`components/ask/state.ts`). `useIsMobile(1023)` counts the room it takes.
 - Start with `PageHeader` (`TopNav` looks the same and is on pages not rebuilt
   yet). It has the way back to the board by itself. Where a column beside the
   page has it, wrap the page in `<BoardLead.Provider value={false}>`; where you

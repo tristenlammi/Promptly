@@ -9,19 +9,19 @@ export const COMPOSER_ACTIONS = {
 } as const;
 
 registerActions([
-  { id: COMPOSER_ACTIONS.focus, title: "Focus the message box", defaultChord: "mod+l", group: "Thread" },
+  { id: COMPOSER_ACTIONS.focus, title: "Focus the message box", defaultChord: "mod+l", group: "Chat" },
   {
     id: COMPOSER_ACTIONS.steer,
     title: "Send into the running turn, or queue when that is what Enter does",
     defaultChord: "mod+shift+enter",
-    group: "Thread",
+    group: "Chat",
   },
-  { id: COMPOSER_ACTIONS.cycleModel, title: "Switch to the next model", defaultChord: "mod+alt+m", group: "Thread" },
+  { id: COMPOSER_ACTIONS.cycleModel, title: "Switch to the next model", defaultChord: "mod+alt+m", group: "Chat" },
   {
     id: COMPOSER_ACTIONS.cycleMode,
     title: "Switch between Build and Plan",
     defaultChord: "shift+tab",
-    group: "Thread",
+    group: "Chat",
     whenTyping: true,
   },
 ]);
