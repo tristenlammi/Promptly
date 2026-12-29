@@ -40,6 +40,7 @@ class MailRealStackTest {
 
     @Before fun setUp() {
         Harness.home()
+        Harness.clearScreen()
         Pw.init(ctx)
         runCatching { Pw.forgetDevice() }
         Pw.prefs.lockOnScreenOff = false
@@ -87,7 +88,8 @@ class MailRealStackTest {
         Harness.scrollTap("open-filling")
         Harness.scrollToTag("mail-codes")
         tap("mail-codes")
-        waitFor(By.res("mail-scope-add"), 20_000)
+        waitFor(By.res("mail-scope"), 20_000)
+        Harness.scrollToTag("mail-scope-add")
     }
 
     /** All of it, for real: refused, offered, connected again with the app password, nothing lost, then a
@@ -106,7 +108,7 @@ class MailRealStackTest {
         Store(ctx).account = Store.Account(server, user!!, app!!, "Instrumented test")
         toggleInSettings()
         assertFalse(Pw.prefs.mailCodes)
-        tap("mail-scope-add")
+        Harness.scrollTap("mail-scope-add")
         waitUntil("It's on once the phone has the scope") { Pw.prefs.mailCodes }
 
         assertTrue("The vault stayed open", client.unlocked)
@@ -214,7 +216,8 @@ class MailRealStackTest {
         // What happened shows in the log, from the real server.
         Harness.device.pressBack()
         tap("tab-more", 15_000)
-        tap("open-activity")
+        Harness.scrollTap("open-tools")
+        Harness.scrollTap("open-activity")
         waitFor(By.text("Vault created"), 20_000)
     }
 
@@ -227,7 +230,7 @@ class MailRealStackTest {
         val before = Pw.prefs.deviceId
         Store(ctx).account = null
         toggleInSettings()
-        tap("mail-scope-add")
+        Harness.scrollTap("mail-scope-add")
         val code = waitFor(By.res("mail-scope-code"), 20_000).text
         Pw.lock("test")
         waitFor(By.res("master-password"), 15_000)
@@ -259,7 +262,7 @@ class MailRealStackTest {
         val token = Pw.prefs.deviceToken
         Store(ctx).account = null
         toggleInSettings()
-        tap("mail-scope-add")
+        Harness.scrollTap("mail-scope-add")
         val code = waitFor(By.res("mail-scope-code"), 20_000).text
         val req = Request.Builder().url("$server/api/passwords/connect/code/$code/approve").header("Authorization", "Bearer $someoneElse").post(ByteArray(0).toRequestBody(null)).build()
         OkHttpClient().newCall(req).execute().use { assertEquals(204, it.code) }
@@ -287,7 +290,7 @@ class MailRealStackTest {
         val before = Pw.prefs.deviceId
         Store(ctx).account = null
         toggleInSettings()
-        tap("mail-scope-add")
+        Harness.scrollTap("mail-scope-add")
         val code = waitFor(By.res("mail-scope-code"), 20_000).text
         waitUntil("The browser would have been sent to approve it") { opened.isNotEmpty() }
         assertEquals("$server/passwords/connect?code=$code", opened.single())

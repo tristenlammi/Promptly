@@ -103,7 +103,8 @@ test("the check-up finds weak, reused and breached, through the server's proxy",
   });
   let sent = "";
   page.on("request", (r) => {
-    if (r.url().endsWith("/breach/range")) sent = r.postData() ?? "";
+    // WebKit gives a body only now and then.
+    if (r.url().endsWith("/breach/range")) sent = r.postData() || sent;
   });
 
   await go(page, "check-up");

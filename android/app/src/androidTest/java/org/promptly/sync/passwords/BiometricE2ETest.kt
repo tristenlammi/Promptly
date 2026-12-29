@@ -67,8 +67,11 @@ class BiometricE2ETest {
 
         // "Ask again" items too, and that answer comes through the same key.
         val guarded = client.saveNew(client.personalVaultId(), newBody("login", "Guarded by bio").withText("password", "pw-Guard-1!").withFlag("reprompt", true))
+        // It opened where it was left, in Settings.
+        tap("tab-items", 15_000)
         waitFor(By.res("item-Guarded by bio"), 15_000).click()
-        waitFor(By.res("detail-title"), 30_000)
+        tap("open-closed")
+        waitFor(By.res("detail-password"), 30_000)
         Harness.device.pressBack()
         Harness.note("Reprompt answered by the fingerprint: ${guarded.id.take(4)}")
 
@@ -104,6 +107,7 @@ class BiometricE2ETest {
         // With the key gone, "ask again" is the vault password, not a prompt a new finger answers.
         client.saveNew(client.personalVaultId(), newBody("login", "Guarded after").withText("password", "pw-Guard-2!").withFlag("reprompt", true))
         waitFor(By.res("item-Guarded after"), 15_000).click()
+        tap("open-closed")
         waitFor(By.res("confirm-password"), 15_000)
         assertFalse(Harness.has(By.res("use-biometric"), 500))
     }

@@ -43,6 +43,7 @@ class ImportDeviceTest {
 
     @Before fun setUp() {
         Harness.home()
+        Harness.clearScreen()
         Pw.init(ctx)
         Pw.prefs.lockOnScreenOff = false
         Pw.prefs.setupGuideDone = true
@@ -95,6 +96,7 @@ class ImportDeviceTest {
         ctx.startActivity(Intent(ctx, PasswordsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         tap("tab-more", 30_000)
         tap("open-transfer")
+        Harness.scrollTap("import-from-other")
     }
 
     @Test fun aKeePassFileThroughThePickerWithItsPasswordPrompt() {
@@ -111,10 +113,10 @@ class ImportDeviceTest {
         assertTrue(waitFor(By.res("error"), 60_000).text.contains("didn't open"))
         fill("import-password", password)
         tap("import-open")
-        assertEquals("KeePass: 3 to add, 0 duplicates left out", waitFor(By.res("import-summary"), 60_000).text)
+        assertEquals("3 are new", waitFor(By.res("import-summary"), 60_000).text)
         waitFor(By.res("import-row-Mail"))
         waitFor(By.res("import-row-Nested"))
-        tap("import-confirm")
+        Harness.scrollTap("import-confirm")
         waitFor(By.res("transfer-message"), 20_000)
         val mail = client.allItems().first { it.body.title == "Mail" }
         assertEquals("changed-password-2", mail.body.password)
@@ -131,8 +133,8 @@ class ImportDeviceTest {
         openImport()
         tap("import-pick")
         pickFromSystem(name)
-        assertEquals("1Password: 2 to add, 0 duplicates left out", waitFor(By.res("import-summary"), 20_000).text)
-        tap("import-confirm")
+        assertEquals("2 are new", waitFor(By.res("import-summary"), 20_000).text)
+        Harness.scrollTap("import-confirm")
         waitFor(By.res("transfer-message"), 20_000)
         assertEquals("pw-1p-1", client.allItems().first { it.body.title == "From 1Password" }.body.password)
         assertEquals("note", client.allItems().first { it.body.title == "A note" }.body.kind)
