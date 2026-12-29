@@ -1,7 +1,7 @@
 // Family: who shares what with you, your trusted person, and the shared vaults behind it. Whoever
 // you share with is chosen from the people on this Promptly. Their keys come from the server, so
 // safety words are compared to be sure it's really them.
-import { ChevronRight, Plus, ShieldCheck, UserPlus } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, ShieldCheck, UserPlus } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 
 import { confirm } from "../../components/shared/ConfirmDialog";
@@ -53,6 +53,7 @@ function Family({ helpAsked, onHelped }: { helpAsked: HelpAsked[]; onHelped: () 
   const [myWords, setMyWords] = useState<string[]>([]);
   const [person, setPerson] = useState<Person | null>(null);
   const [adding, setAdding] = useState(false);
+  const [everyone, setEveryone] = useState(false);
   const [making, setMaking] = useState<string | null>(null);
   const trusted = useTrusted();
   const { ready, without } = useCandidates();
@@ -71,7 +72,8 @@ function Family({ helpAsked, onHelped }: { helpAsked: HelpAsked[]; onHelped: () 
   }, [vault, version]);
   const shared = people.vaults.filter((v) => v.kind === "shared");
   const count = (id: string) => items.filter((i) => people.of(i).some((m) => m.id === id)).length;
-  const listed = ready.filter((p) => p.home || count(p.id) > 0 || trusted.mine.some((t) => t.grantee_id === p.id));
+  // Whoever something is shared with comes first; within that the order they came in.
+  const listed = ready.filter((p) => p.home || count(p.id) > 0 || trusted.mine.some((t) => t.grantee_id === p.id)).sort((a, b) => Number(count(b.id) > 0) - Number(count(a.id) > 0));
   const groups = shared
     .map((v) => ({ v, name: people.nameOf(v.id), items: items.filter((i) => i.vaultId === v.id) }))
     // Made for sharing one login and empty again: nothing to see there.
@@ -88,7 +90,7 @@ function Family({ helpAsked, onHelped }: { helpAsked: HelpAsked[]; onHelped: () 
 
       {listed.length > 0 ? (
         <div className="ui-list" data-testid="family-people">
-          {listed.map((p) => {
+          {(everyone || listed.length <= SHOWN + 2 ? listed : listed.slice(0, SHOWN)).map((p) => {
             const n = count(p.id);
             return (
               <button key={p.id} type="button" className="ui-row" data-two="" onClick={() => setPerson(p)}>
@@ -101,6 +103,12 @@ function Family({ helpAsked, onHelped }: { helpAsked: HelpAsked[]; onHelped: () 
               </button>
             );
           })}
+          {!everyone && listed.length > SHOWN + 2 && (
+            <button type="button" className="ui-row" onClick={() => setEveryone(true)}>
+              <span className="ui-row-title flex-1">Show all {listed.length} people</span>
+              <ChevronDown className="h-4 w-4 text-[var(--text-muted)]" />
+            </button>
+          )}
         </div>
       ) : (
         <Callout>{ready.length || without.length ? "Share a login with somebody here: open it and tap their face." : "Nobody else here has set up Passwords yet. Once they have, you can share a login with a tap."}</Callout>

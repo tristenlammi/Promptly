@@ -4,20 +4,25 @@
     <meta charset="UTF-8" />
     <title>Promptly Passwords</title>
     <style>
-      :root { color-scheme: light dark; font: 13px system-ui, sans-serif; }
+      @font-face { font-family: "DM Sans"; font-weight: 400; font-display: optional; src: url("fonts/dm-sans-400.woff2") format("woff2"); }
+      @font-face { font-family: "DM Sans"; font-weight: 500; font-display: optional; src: url("fonts/dm-sans-500.woff2") format("woff2"); }
+      @font-face { font-family: "DM Sans"; font-weight: 600; font-display: optional; src: url("fonts/dm-sans-600.woff2") format("woff2"); }
+      /* The colours are Promptly's own (frontend/src/styles/tokens.css). These pages are drawn inside somebody
+         else's, so they stay small and load nothing else. */
+      :root { color-scheme: light dark; --over: #fff; --sheet: #faf9f7; --text: #1a1a19; --muted: #5f6672; --edge: rgba(122,105,95,.3); --well: rgba(26,26,25,.055); --hover: rgba(26,26,25,.07); --ring: rgba(26,26,25,.5); --accent: #d97757; --accent-hover: #c2613e; --danger: #c81e1e; }
+      @media (prefers-color-scheme: dark) { :root { --over: #2b2721; --sheet: #1c1917; --text: #f5f5f4; --muted: #a8a29e; --edge: rgba(168,148,132,.3); --well: rgba(255,255,255,.07); --hover: rgba(255,255,255,.09); --ring: rgba(245,245,244,.52); --accent-hover: #e08a6e; --danger: #f87171; } }
       /* The engine makes an extension page's body text a quarter smaller. */
-      html, body { margin: 0; background: transparent; font-size: 13px; }
+      html, body { margin: 0; background: transparent; font: 13.5px/1.4 "DM Sans", system-ui, sans-serif; }
       #root:empty { display: none; }
-      #root { background: #fff; color: #1a1a19; border: 1px solid rgba(122,105,95,.3); border-radius: 12px; padding: 12px; box-sizing: border-box; }
+      #root { background: var(--over); color: var(--text); border: 1px solid var(--edge); border-radius: 18px; padding: 14px; box-sizing: border-box; }
       .title { font-weight: 600; overflow-wrap: anywhere; }
-      .sub { color: #5f6672; margin-top: 2px; overflow-wrap: anywhere; }
-      .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-      button { font: inherit; border: 1px solid rgba(122,105,95,.3); background: transparent; color: inherit; border-radius: 8px; padding: 5px 9px; cursor: pointer; }
-      button.primary { background: #d97757; border-color: #d97757; color: #fff; }
-      @media (prefers-color-scheme: dark) {
-        #root { background: #27231e; color: #f2f0ec; }
-        .sub { color: #b8b2a8; }
-      }
+      .sub { color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+      .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+      button { font: inherit; font-weight: 500; border: 0; background: var(--well); color: inherit; border-radius: 10px; padding: 7px 12px; cursor: pointer; }
+      button:hover { background: var(--hover); }
+      button.primary { background: var(--accent); color: #fff; }
+      button.primary:hover { background: var(--accent-hover); }
+      button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
     </style>
   </head>
   <body>

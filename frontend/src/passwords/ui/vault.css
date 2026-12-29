@@ -269,6 +269,12 @@
   .pw-deck > .pw-deckcard[data-n="2"] { transform: translateY(20px) scale(0.92); opacity: 0.4; }
   .pw-deck > .pw-deckcard[data-n="0"] { z-index: 2; box-shadow: var(--shadow-md); animation: pw-deal var(--motion-slow) var(--ease-out); }
   .pw-over { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--sheet); animation: motion-fade-in var(--motion-fast) ease-out; }
+  /* What opens in its place: a small arrow like the ones on rows, not the browser's triangle. */
+  details > summary { list-style: none; cursor: pointer; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 9px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: translateY(-1px) rotate(-45deg); transition: transform var(--motion-fast) var(--ease-out); }
+  details[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
+  @media (pointer: coarse) { details > summary { padding-block: 11px; } }
 }
 
 @keyframes pw-grow { from { opacity: 0.2; border-radius: 60px; transform: translate(var(--gx, 0), var(--gy, 24px)) scale(var(--gs, 0.96)); } }

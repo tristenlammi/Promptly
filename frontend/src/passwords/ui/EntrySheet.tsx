@@ -73,7 +73,7 @@ export function EntrySheet({ id, start, vaultId, note, onClose, onSaved }: { id?
   }, [vault, target]);
 
   const dirty = JSON.stringify(body) !== JSON.stringify(initial) || (!!start.body && !busy);
-  const typed = dirty && (!!id || (body.title !== (start.title ?? "") || body.password !== made.current || !!body.notes || !!otp || (FIELDS[body.kind] ?? []).some((f) => body[f.key])));
+  const typed = dirty && (!!id || (body.title !== (start.title ?? "") || (body.kind === "login" && (body.password !== made.current || (body.username ?? "") !== (usual ?? ""))) || !!body.notes || !!otp || (FIELDS[body.kind] ?? []).some((f) => body[f.key])));
 
   // A lock half-way (or a closed tab) mustn't lose it.
   useEffect(() => {
@@ -192,9 +192,14 @@ export function EntrySheet({ id, start, vaultId, note, onClose, onSaved }: { id?
   const fields = body.fields ?? [];
   const setField = (i: number, next: Partial<CustomField>) => set("fields", fields.map((f, n) => (n === i ? { ...f, ...next } : f)));
   const login = body.kind === "login";
+  // Nobody types a card's brand by hand. It's there when something brought one along, and under More choices.
+  const brand = body.kind === "card" && !initial.cardBrand;
+  const boxes = (FIELDS[body.kind] ?? []).filter((d) => !(brand && d.key === "cardBrand"));
   const suggestions = login && !id && body.title !== picked?.name ? suggestSites(body.title) : [];
   const changeKind = (kind: ItemKind) => {
-    setBody((b) => ({ ...blank(kind, b.title, usual, start.folderId), notes: b.notes }));
+    const next = blank(kind, body.title, usual, start.folderId);
+    made.current = next.password;
+    setBody((b) => ({ ...next, title: b.title, notes: b.notes }));
     setOtp("");
     setMore(false);
     setFiner(false);
@@ -269,9 +274,9 @@ export function EntrySheet({ id, start, vaultId, note, onClose, onSaved }: { id?
           </>
         )}
 
-        {(FIELDS[body.kind] ?? []).length > 0 && (
+        {boxes.length > 0 && (
           <div className="grid grid-cols-2 gap-4">
-            {(FIELDS[body.kind] ?? []).map((d) => (
+            {boxes.map((d) => (
               <div key={String(d.key)} className={d.half ? "min-w-0" : "col-span-2 min-w-0"}>
                 <Label text={d.label} hint={d.hint}>
                   {d.area ? (
@@ -333,6 +338,7 @@ export function EntrySheet({ id, start, vaultId, note, onClose, onSaved }: { id?
           </button>
           {finer && (
             <div className="grid gap-4">
+              {brand && <Label text="Brand"><input className={inputClass} autoComplete="off" value={body.cardBrand ?? ""} onChange={(e) => set("cardBrand", e.target.value)} /></Label>}
               {!id && vaults.length > 1 && (
                 <Label text="Vault">
                   <select className={inputClass} value={target} onChange={(e) => setTarget(e.target.value)}>

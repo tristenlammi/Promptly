@@ -234,6 +234,8 @@ The in-app version tag (in the You menu) reads the injected
 - Passwords: a new vault password has to be a good one everywhere. Changing it used to take ten times the same letter, and Android took eight characters.
 - Passwords: Back on a phone goes back one step and no longer leaves the vault, what you were typing survives a lock, and without a connection there's a Try again.
 - Passwords: when what you copied couldn't be cleared, it says so and clears it as soon as it can. Notes and hidden fields are cleared too.
+- Passwords: a login that asks for your vault password first no longer shows its one-time code in the list of codes.
+- Passwords: with the wallet you can start typing to find something, as in the list. Closing the form for a new login only asks "Throw this away?" when you typed something.
 - Passwords: the vault no longer locks in the middle of your work because its sign-in ran out.
 - Passwords: a wrong password for a file you bring in asks for the password again, not for the file.
 - Settings: a short explanation above a list without a heading shows again.

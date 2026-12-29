@@ -80,6 +80,9 @@ export function OpenVault({ platform, vault, preview, typed, start, answers, onL
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
   const [focusSearch, setFocusSearch] = useState(0);
+  /** The letter that opened the wallet's search. */
+  const [first, setFirst] = useState("");
+  const early = useRef({ text: "", at: 0 });
   const [uses, setUses] = useState<Uses>({});
   const [personalId, setPersonalId] = useState<string | null>(null);
   const [kept, setKept] = useState<Draft | null>(null);
@@ -350,7 +353,8 @@ export function OpenVault({ platform, vault, preview, typed, start, answers, onL
       }
       const next = nextLine(now, line.id, fillOnly);
       const offer = next ? { label: next.as === "code" ? <CodeOffer item={now} /> : next.label, run: () => void copyLine(now, next.id) } : undefined;
-      if (!(await copy(text, line.label, !!line.secret, offer))) return;
+      // A note can hold anything, a PIN or a safe's code too, so it goes from the clipboard as a password does.
+      if (!(await copy(text, line.label, !!line.secret || line.as === "long", offer))) return;
       countUse((u) => used(u, now.id));
     },
     [vault, copy, toast, confirmIt, countUse],
@@ -390,14 +394,19 @@ export function OpenVault({ platform, vault, preview, typed, start, answers, onL
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
       const find = ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey);
-      if (!find || document.querySelector("[role=dialog]")) return;
+      // The wallet has no box to type in until it's needed, so a letter opens it, as the list takes one.
+      const letter = wallet && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && e.key.length === 1 && e.key !== " " && whereIs(routeFromHash()).place === "vault";
+      if (!(find || letter) || document.querySelector("[role=dialog],[role=menu],[data-testid=find]")) return;
       e.preventDefault();
+      // Somebody who types quickly has the next letter down before the box is there.
+      early.current = letter && !find ? { text: (e.timeStamp - early.current.at < 500 ? early.current.text : "") + e.key, at: e.timeStamp } : { text: "", at: 0 };
+      setFirst(early.current.text);
       if (whereIs(routeFromHash()).place !== "vault") go("all");
       setFocusSearch((n) => n + 1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go]);
+  }, [go, wallet]);
 
   const ctx: Ctx = { platform, vault, settings, setSettings, preview, version, bump, go, up, route, toast, copy, copyLine, lock, wide, look, setLook, uses, icons, people, check, confirmIt, open, draft };
   const count = check.list?.length ?? 0;
@@ -458,7 +467,7 @@ export function OpenVault({ platform, vault, preview, typed, start, answers, onL
           <Suspense fallback={<div className="grid h-full place-items-center"><Spinner label="Loading…" /></div>}>
             {where.place === "vault" ? (
               wallet ? (
-                <Wallet filter={filter} openId={openId} onOpen={(id) => go(`item/${id}`)} onClose={() => up(listRoute)} focusSearch={focusSearch} notices={notices} />
+                <Wallet filter={filter} openId={openId} onOpen={(id) => go(`item/${id}`)} onClose={() => up(listRoute)} focusSearch={focusSearch} first={first} notices={notices} />
               ) : (
                 <QuickList filter={filter} openId={openId} onOpen={openItem} onClose={() => up(listRoute)} fresh={fresh} focusSearch={focusSearch} />
               )

@@ -1,5 +1,5 @@
 // Look A: one list, a search box that already has the cursor, and a copy button on every line.
-import { Copy, FileText, Filter as FilterIcon, FolderPlus, Plus, Search, Timer, User, X } from "lucide-react";
+import { Copy, FileText, Filter as FilterIcon, FolderPlus, LockKeyhole, Plus, Search, Timer, User, X } from "lucide-react";
 import { type KeyboardEvent, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { type MenuItem, MenuButton } from "../../components/shared/Menu";
@@ -93,6 +93,13 @@ const Row = memo(function Row({ item, top, selected, query, codes, fresh, fillOn
 export function CodeButton({ item, onCopy }: { item: Item; onCopy: (item: Item, line?: string) => void }) {
   const { code, left, seconds, error } = useCode(item.body.totp);
   if (error) return <span className="ui-small px-2">Doesn't work</span>;
+  // "Ask for my vault password first" counts here too: no numbers, and copying asks.
+  if (item.body.reprompt) return (
+    <button type="button" className="pw-codebtn" aria-label={`Copy the code for ${item.body.title}, asks for your vault password`} onClick={() => onCopy(item, "code")}>
+      <span className="pw-code text-[var(--text-muted)]" aria-hidden="true">••• •••</span>
+      <span className="text-[var(--text-muted)]"><LockKeyhole className="h-[18px] w-[18px]" /></span>
+    </button>
+  );
   return (
     <button type="button" className="pw-codebtn" aria-label={`Copy the code for ${item.body.title}`} onClick={() => onCopy(item, "code")}>
       <span className="pw-code" data-testid="totp-code">{spaced(code)}</span>

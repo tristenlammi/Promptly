@@ -25,12 +25,13 @@ import { findTools } from "./tools";
 const PLASTIC = new Set(["card", "document"]);
 const STEP = 80;
 
-type Props = { filter: Filter; openId: string | null; onOpen: (id: string) => void; onClose: () => void; /** Goes up when Ctrl+K is pressed. */ focusSearch: number; notices: ReactNode };
+type Props = { filter: Filter; openId: string | null; onOpen: (id: string) => void; onClose: () => void; /** Goes up when Ctrl+K is pressed. */ focusSearch: number; /** What was typed to get there. */ first: string; notices: ReactNode };
 
-export function Wallet({ filter, openId, onOpen, onClose, focusSearch, notices }: Props) {
+export function Wallet({ filter, openId, onOpen, onClose, focusSearch, first, notices }: Props) {
   const { vault, version, uses, wide, open, go, lock, check, people, copyLine } = useVault();
   const framed = !!useContext(PromptlyNavContext);
-  const [finding, setFinding] = useState(false);
+  /** The search is open, with this typed already. */
+  const [finding, setFinding] = useState<string | null>(null);
   const [deck, setDeck] = useState(false);
   const from = useRef<DOMRect | null>(null);
   const menu = useFilterMenu(filter);
@@ -59,7 +60,8 @@ export function Wallet({ filter, openId, onOpen, onClose, focusSearch, notices }
     .slice(0, 3);
 
   useEffect(() => {
-    if (focusSearch) setFinding(true);
+    if (focusSearch) setFinding(first);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusSearch]);
   const show = useCallback(
     (id: string, el?: HTMLElement | null) => {
@@ -72,7 +74,7 @@ export function Wallet({ filter, openId, onOpen, onClose, focusSearch, notices }
   const empty = vault.unlocked && !picked && !all.length && !cards.length;
   const n = check.list?.length ?? 0;
 
-  const ask = <button type="button" className="pw-ask" data-wide={wide || undefined} aria-keyshortcuts="Control+K" onClick={() => setFinding(true)}><Search className="h-5 w-5" /> Find a login or a card</button>;
+  const ask = <button type="button" className="pw-ask" data-wide={wide || undefined} aria-keyshortcuts="Control+K" onClick={() => setFinding("")}><Search className="h-5 w-5" /> Find a login or a card</button>;
   const nudge = n > 0 && <button type="button" className="pw-nudge" data-testid="nudge" onClick={() => setDeck(true)}><ShieldCheck className="h-5 w-5" /><span className="flex-1">{n === 1 ? "One password" : `${n} passwords`} to change</span><ChevronRight className="h-4 w-4 text-[var(--text-muted)]" /></button>;
   const tiles = everyDay.length > 0 && (
     <section className="pw-wall">
@@ -114,7 +116,7 @@ export function Wallet({ filter, openId, onOpen, onClose, focusSearch, notices }
   );
   return (
     <>
-      <div className="pw-wallet promptly-scroll" data-testid="wallet" {...off(finding)}>
+      <div className="pw-wallet promptly-scroll" data-testid="wallet" {...off(finding !== null)}>
         <header className="pw-wallet-top" data-framed={framed || undefined}>
           {framed && <PromptlyMenuSlot />}
           <h1>Passwords</h1>
@@ -137,7 +139,7 @@ export function Wallet({ filter, openId, onOpen, onClose, focusSearch, notices }
           <div className="pw-wallet-in"><div className="grid gap-3">{ask}{nudge}</div>{tiles}{stack}{home}{every}</div>
         )}
       </div>
-      {finding && <Find onClose={() => setFinding(false)} onOpen={(id, el) => { setFinding(false); show(id, el); }} />}
+      {finding !== null && <Find first={finding} onClose={() => setFinding(null)} onOpen={(id, el) => { setFinding(null); show(id, el); }} />}
       {opened && <Opened key={opened.id} item={opened} from={from} onClose={onClose} />}
       {deck && <Deck onClose={() => setDeck(false)} />}
     </>
@@ -365,9 +367,10 @@ function WhoFaces({ item, onOnce }: { item: Item; onOnce: () => void }) {
 
 // ---- Find ---------------------------------------------------------------------------------------------
 
-function Find({ onClose, onOpen }: { onClose: () => void; onOpen: (id: string, el: HTMLElement) => void }) {
+function Find({ first, onClose, onOpen }: { first: string; onClose: () => void; onOpen: (id: string, el: HTMLElement) => void }) {
   const { vault, version, uses, copyLine, open, go, wide } = useVault();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(first);
+  useEffect(() => setQuery(first), [first]);
   const [at, setAt] = useState(0);
   const list = useRef<HTMLUListElement>(null);
   const q = query.trim();

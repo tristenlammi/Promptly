@@ -101,7 +101,7 @@ function CheckUp() {
       testId="check-up"
       title={first ? `${list.length} ${list.length === 1 ? "password" : "passwords"} to change` : "Check-up"}
       sub={first ? "The worst is first. It takes about a minute each." : undefined}
-      action={first && <Button kind="primary" onClick={() => open({ t: "fix", id: first.item.id })}aria-label={`Start with ${first.item.body.title}`}>Start<span className="hidden sm:inline">with {first.item.body.title}</span></Button>}
+      action={first && <Button kind="primary" onClick={() => open({ t: "fix", id: first.item.id })}aria-label={`Start with ${first.item.body.title}`}><span>Start<span className="hidden sm:inline"> with {first.item.body.title}</span></span></Button>}
     >
       <MailAlerts onChange={(item) => open({ t: "fix", id: item.id })} />
       {shown.length > 0 ? (
