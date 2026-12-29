@@ -161,6 +161,10 @@ REGISTRY.extend(TALK_PHONE_TOOLS)
 from app.chat.tools.home import HOME_TOOLS  # noqa: E402
 
 REGISTRY.extend(HOME_TOOLS)
+# Everything about a trip, event or person in one go (category "apps").
+from app.chat.tools.together import EverythingAboutTool  # noqa: E402
+
+REGISTRY.append(EverythingAboutTool())
 
 # Quick name -> instance lookup so dispatch isn't an O(n) scan over the
 # registry on every model-emitted call. Built once at import time and

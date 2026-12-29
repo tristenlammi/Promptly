@@ -960,3 +960,8 @@ app.include_router(badges_router, prefix="/api/badges", tags=["badges"])
 from app.clips.router import router as clips_router  # noqa: E402
 
 app.include_router(clips_router, prefix="/api/clips", tags=["clips"])
+
+# --- Everything about a trip, event or person on one page (app/together) ---
+from app.together.router import router as together_router  # noqa: E402
+
+app.include_router(together_router, prefix="/api/together", tags=["together"])

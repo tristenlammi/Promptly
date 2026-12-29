@@ -185,3 +185,5 @@ from app.study.models import (  # noqa: F401
     StudySubject,
     StudyUnit,
 )
+# Together: what someone said doesn't belong on a page (0515).
+from app.together.models import TogetherNo  # noqa: F401
