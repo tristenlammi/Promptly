@@ -111,7 +111,7 @@ export function WorkoutPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Wo
       toast.info("Nothing is done yet. It waits here for you.", { action: { label: "Throw it away", onClick: () => drop(w) } });
       return;
     }
-    if (data.workouts.length >= MAX_WORKOUTS) return void toast.error("This file is full. Move older workouts to a file of their own first: it's in the menu at the top.");
+    if (data.workouts.length >= MAX_WORKOUTS) return void toast.error("This file is full. Archive older workouts first: the button is at the top.");
     const snapshot = structuredClone(w);
     const at = endOf(w, nowISO());
     stopRest(w.id);

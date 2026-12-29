@@ -65,7 +65,7 @@ export function Activity({ kind, onClose, item, ctx, also }: { kind: Kind | null
 
   const save = () => {
     if (!ex) return;
-    if (item.data.workouts.length >= MAX_WORKOUTS) return void toast.error("This file is full. Move older workouts to a file of their own first.");
+    if (item.data.workouts.length >= MAX_WORKOUTS) return void toast.error("This file is full. Archive older workouts first: the button is at the top.");
     const day = addDays(todayISO(), -Number(ago));
     const at = ago === "0" ? nowISO() : dayAt(day);
     const made: Workout = {

@@ -389,7 +389,7 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
         </div>
       </header>}
 
-      <FileBanners doc={doc} item={item} />
+      <FileBanners doc={doc} item={item} filled={module?.filled} />
 
       {!bare && !phoneBar && tabs.length > 1 && !onboarding && (
         <nav aria-label={`${spec?.name ?? "Item"} sections`} className="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--border)] px-2 [scrollbar-width:none] md:px-4">
@@ -472,7 +472,7 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
 }
 
 /** "Offline — this device's copy" and "This file is 85% full — archive". */
-function FileBanners({ doc, item }: { doc: ItemDoc<any>; item: ItemHandle<any> }) {
+function FileBanners({ doc, item, filled }: { doc: ItemDoc<any>; item: ItemHandle<any>; filled?: ItemModule["filled"] }) {
   const [size, setSize] = useState(doc.size_bytes ?? 0);
   const [open, setOpen] = useState(false);
   const yearAgo = (() => {
@@ -483,7 +483,7 @@ function FileBanners({ doc, item }: { doc: ItemDoc<any>; item: ItemHandle<any> }
   const [before, setBefore] = useState(yearAgo);
   const [busy, setBusy] = useState(false);
   const max = doc.max_bytes ?? 0;
-  const pct = max ? Math.round((size / max) * 100) : 0;
+  const pct = Math.min(100, Math.floor(Math.max(max ? size / max : 0, filled?.(item.data) ?? 0) * 100));
   const offline = !item.connected;
   useSaysOffline();
 

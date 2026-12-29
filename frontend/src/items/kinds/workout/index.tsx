@@ -3,6 +3,7 @@ import { CalendarDays, Dumbbell, LineChart } from "lucide-react";
 import type { ItemModule } from "@/items/types";
 
 import { Onboarding } from "./Onboarding";
+import { MAX_WORKOUTS } from "./science";
 import type { WorkoutData } from "./types";
 import { WorkoutPage } from "./WorkoutPage";
 
@@ -22,6 +23,8 @@ const module: ItemModule<WorkoutData> = {
     { id: "plan", label: "Plan", icon: CalendarDays, View: WorkoutPage },
     { id: "progress", label: "Progress", icon: LineChart, View: WorkoutPage },
   ],
+  // Said a year or so before it's full, not three.
+  filled: (d) => ((d.workouts?.length ?? 0) >= MAX_WORKOUTS - 200 ? d.workouts.length / MAX_WORKOUTS : 0),
   needsOnboarding: (d) => !d.settings?.onboarded && !d.workouts?.length && !d.planned?.length && !d.active,
   Onboarding,
 };
