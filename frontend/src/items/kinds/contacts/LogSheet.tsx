@@ -5,14 +5,15 @@ import { Field, ItemButton, Sheet, TextArea, TextInput, addDays, todayISO, uid }
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
-import { displayName, dueOn, fmtDate } from "./model";
-import { INTERACTION_META, editContact, type Handle } from "./shared";
-import { INTERACTION_TYPES, type InteractionType } from "./types";
+import type { Book } from "./book";
+import { shortName } from "./model";
+import { INTERACTION_META } from "./shared";
+import { INTERACTION_TYPES, type Contact, type InteractionType } from "./types";
 
-/* Log a call, message, catch-up or email — and tick off what you covered. */
+/* A catch-up nothing here could know about (you bumped into each other):
+ * what it was, what you talked about, and what you asked. */
 
-export function LogSheet({ item, contactId, open, onClose }: { item: Handle; contactId: string | null; open: boolean; onClose: () => void }) {
-  const c = contactId ? item.data.contacts.find((x) => x.id === contactId) : undefined;
+export function LogSheet({ book, c, open, onClose }: { book: Book; c: Contact; open: boolean; onClose: () => void }) {
   const [type, setType] = useState<InteractionType>("call");
   const [date, setDate] = useState(todayISO());
   const [notes, setNotes] = useState("");
@@ -27,9 +28,8 @@ export function LogSheet({ item, contactId, open, onClose }: { item: Handle; con
       setCovered(new Set());
       setFollowUp("");
     }
-  }, [open, contactId]);
+  }, [open]);
 
-  if (!c) return null;
   const openTopics = c.topics.filter((t) => !t.done);
   const today = todayISO();
 
@@ -39,7 +39,7 @@ export function LogSheet({ item, contactId, open, onClose }: { item: Handle; con
     const tid = uid("t");
     const f = followUp.trim();
     const done = new Set(covered);
-    editContact(item, c.id, (x) => {
+    book.edit(c, (x) => {
       if (x.interactions.some((i) => i.id === iid)) return; // already applied (a replay)
       x.interactions.unshift({ id: iid, date: day, type, notes: notes.trim() });
       x.interactions.sort((a, b) => b.date.localeCompare(a.date));
@@ -48,8 +48,7 @@ export function LogSheet({ item, contactId, open, onClose }: { item: Handle; con
       for (const t of x.topics) if (done.has(t.id)) t.done = true;
       if (f && x.topics.length < 100) x.topics.push({ id: tid, text: f.slice(0, 500), done: false, added: today });
     });
-    const next = c.cadence_days ? dueOn({ ...c, interactions: [...c.interactions, { id: "x", date: day, type, notes: "" }], snoozed_until: null }, today) : null;
-    toast.success(`Logged with ${displayName(c)}${next ? ` · next catch-up ${fmtDate(next, { year: false })}` : ""}`);
+    toast.success(`Written down for ${shortName(c)}`);
     onClose();
   };
 
@@ -57,7 +56,7 @@ export function LogSheet({ item, contactId, open, onClose }: { item: Handle; con
     <Sheet
       open={open}
       onClose={onClose}
-      title={`Log with ${displayName(c)}`}
+      title={`A catch-up with ${shortName(c)}`}
       footer={
         <ItemButton variant="primary" block onClick={save}>
           Save
@@ -101,11 +100,11 @@ export function LogSheet({ item, contactId, open, onClose }: { item: Handle; con
           </ItemButton>
         </div>
         <Field label="What did you talk about?">
-          <TextArea autoFocus value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} placeholder="Her new job at Canva, the trip to Japan…" />
+          <TextArea autoFocus value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} placeholder="Their new job, the trip to Japan" />
         </Field>
         {openTopics.length > 0 && (
           <fieldset className="flex flex-col gap-1">
-            <legend className="mb-1 text-xs font-medium text-[var(--text-muted)]">Did you cover…</legend>
+            <legend className="mb-1 text-xs font-medium text-[var(--text-muted)]">Did you ask</legend>
             {openTopics.map((t) => {
               const on = covered.has(t.id);
               return (
@@ -124,7 +123,7 @@ export function LogSheet({ item, contactId, open, onClose }: { item: Handle; con
                   }
                   className="flex min-h-[44px] items-center gap-3 rounded-xl px-2 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)]"
                 >
-                  <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-md border", on ? "border-[var(--item-accent)] bg-[var(--item-accent-fill)] text-white" : "border-[var(--border)]")}>
+                  <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-md border", on ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--border)]")}>
                     {on && <Check className="h-3.5 w-3.5" />}
                   </span>
                   {t.text}
@@ -133,7 +132,7 @@ export function LogSheet({ item, contactId, open, onClose }: { item: Handle; con
             })}
           </fieldset>
         )}
-        <Field label="Follow up next time" hint="Added to their topics">
+        <Field label="Ask next time" hint="Goes on your list for them">
           <TextInput value={followUp} onChange={(e) => setFollowUp(e.target.value)} placeholder="Ask how the interview went" />
         </Field>
       </div>

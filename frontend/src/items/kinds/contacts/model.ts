@@ -46,7 +46,8 @@ export const AVATAR_COLORS = ["#3B7DD8", "#E2725B", "#4F8A8B", "#7B6CD9", "#C08B
 export function avatarColor(c: Contact): string {
   if (c.color) return c.color;
   let h = 0;
-  for (const ch of c.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  // Someone from House keeps their colour when they become a contact of yours.
+  for (const ch of c.id.replace(/^(house|h)-/, "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return AVATAR_COLORS[h % AVATAR_COLORS.length];
 }
 
@@ -375,39 +376,23 @@ export function inDaysLabel(n: number): string {
 
 // ------------------------------------------------------------ keep in touch
 
-export function lastContacted(c: Contact): string | null {
-  let best: string | null = null;
+/** The last time you were in touch: what you wrote down, or the day the
+ *  server found (a call, an email, a plan, a message), whichever is later. */
+export function lastContacted(c: Contact, touched?: string | null): string | null {
+  let best: string | null = touched ?? null;
   for (const i of c.interactions) if (!best || i.date > best) best = i.date;
   return best;
 }
 
-/** When they're next due a catch-up (null: no rhythm). Never contacted = due today. */
-export function dueOn(c: Contact, today: string = todayISO()): string | null {
+/** When a nudge is next due (null: none asked for). With nothing to count
+ *  from, it first comes round a rhythm after you asked. Mirrors logic.due_on. */
+export function dueOn(c: Contact, today: string = todayISO(), touched?: string | null): string | null {
   if (!c.cadence_days) return null;
-  const last = lastContacted(c);
-  let due = last ? addDays(last, c.cadence_days) : today;
+  const last = lastContacted(c, touched);
+  const from = [last, c.cadence_since].filter((d): d is string => !!d).sort().pop();
+  let due = from ? addDays(from, c.cadence_days) : today;
   if (c.snoozed_until && c.snoozed_until > due) due = c.snoozed_until;
   return due;
-}
-
-export interface Reconnect {
-  contact: Contact;
-  due: string;
-  overdue: number; // days (≥ 0)
-  last: string | null;
-}
-
-export function reconnectList(data: ContactsData, withinDays = 0, today: string = todayISO()): Reconnect[] {
-  const horizon = addDays(today, withinDays);
-  const out: Reconnect[] = [];
-  for (const c of data.contacts) {
-    const due = dueOn(c, today);
-    if (!due || due > horizon) continue;
-    out.push({ contact: c, due, overdue: Math.max(0, daysBetween(due, today)), last: lastContacted(c) });
-  }
-  return out.sort(
-    (a, b) => a.due.localeCompare(b.due) || Number(b.contact.favorite) - Number(a.contact.favorite) || displayName(a.contact).localeCompare(displayName(b.contact)),
-  );
 }
 
 export const CADENCES: { days: number; label: string }[] = [
@@ -421,8 +406,29 @@ export const CADENCES: { days: number; label: string }[] = [
 ];
 
 export function cadenceLabel(days: number | null): string {
-  if (!days) return "No rhythm";
+  if (!days) return "No nudges";
   return CADENCES.find((c) => c.days === days)?.label ?? `Every ${days} days`;
+}
+
+/** One line of what you wrote about someone. The words stay where they were
+ *  in the file (``remember``, ``topics``, ``gifts``, how you met, notes);
+ *  people see one list. Mirrors logic.about. */
+export interface Written {
+  kind: "remember" | "ask" | "gift" | "met" | "note";
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export const WRITTEN_IN = { remember: "remember", ask: "topics", gift: "gifts" } as const;
+
+export function written(c: Contact): Written[] {
+  const out: Written[] = [];
+  for (const kind of ["remember", "ask", "gift"] as const) for (const n of c[WRITTEN_IN[kind]]) out.push({ kind, id: n.id, text: n.text, done: n.done });
+  const met = [c.met_how, c.met_where].filter(Boolean).join(", ");
+  if (met || c.met_date) out.push({ kind: "met", id: "met", text: met || `Met ${fmtDate(c.met_date)}`, done: false });
+  if (c.notes.trim()) out.push({ kind: "note", id: "notes", text: c.notes.trim(), done: false });
+  return out;
 }
 
 export function agoLabel(day: string | null, today: string = todayISO()): string {
@@ -443,7 +449,7 @@ export function haystack(c: Contact, groups: Map<string, string>, byId: Map<stri
   const rel = c.relationships.map((r) => `${r.type} ${r.label} ${r.contact_id && byId.get(r.contact_id) ? displayName(byId.get(r.contact_id)!) : r.name}`);
   return fold(
     [
-      c.prefix, c.first, c.middle, c.last, c.suffix, c.nickname, c.phonetic_first, c.phonetic_last,
+      c.relation, c.prefix, c.first, c.middle, c.last, c.suffix, c.nickname, c.phonetic_first, c.phonetic_last,
       c.company, c.title, c.department, c.pronouns,
       ...c.emails.map((e) => e.value),
       ...c.addresses.map((a) => `${a.street} ${a.city} ${a.region} ${a.postcode} ${a.country}`),
@@ -638,6 +644,10 @@ export function blankContact(defaults: Partial<Contact> = {}): Contact {
     id: uid("c"),
     promptly_user_id: "",
     promptly_username: "",
+    not_user_ids: [],
+    relation: "",
+    house_id: "",
+    hidden_parts: [],
     prefix: "",
     first: "",
     middle: "",
@@ -672,6 +682,7 @@ export function blankContact(defaults: Partial<Contact> = {}): Contact {
     updated_at: now,
     interactions: [],
     cadence_days: null,
+    cadence_since: null,
     snoozed_until: null,
     gifts: [],
     remember: [],

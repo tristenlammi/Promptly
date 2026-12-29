@@ -1,0 +1,177 @@
+/* Contacts: a list, and one person beside it (on a phone: over it). */
+
+.ct { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--sheet); }
+.ct-pane { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--sheet); container-type: inline-size; }
+.ct-pane[data-away] { visibility: hidden; }
+.ct[data-split] { display: grid; grid-template-columns: 372px minmax(0, 1fr); }
+.ct[data-split] > .ct-pane { position: relative; inset: auto; }
+.ct[data-split] > .ct-listpane { border-right: 1px solid var(--border); }
+.ct-listpane { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; background: var(--sheet); }
+.ct-listpane[data-away] { visibility: hidden; }
+.ct[data-split] > .ct-listpane { position: relative; inset: auto; }
+.ct-list { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 18px calc(28px + var(--dock-room, 0px)); }
+.ct button { touch-action: manipulation; }
+.ct :is(button, a):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+/* Faces: a photo, or a calm letter in a colour of their own. */
+.ct-av { display: inline-flex; flex: none; align-items: center; justify-content: center; border-radius: 50%; overflow: hidden; user-select: none; font-weight: 600; object-fit: cover;
+  background: color-mix(in srgb, var(--who) 20%, var(--card)); color: color-mix(in srgb, var(--who) 62%, var(--text)); }
+.ct-face { display: inline-flex; flex: none; border-radius: 50%; }
+
+/* Search */
+.ct-find { position: sticky; top: 0; z-index: 5; background: var(--sheet); padding: 2px 0 10px; }
+.ct-find .ui-field { height: 48px; border-radius: 16px; border-color: transparent; background: var(--inset); font-size: 16px; padding: 0 14px; }
+.ct[data-split] .ct-find { padding-top: 12px; }
+
+/* The people you're closest to */
+.ct-favs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 4px -18px 0; padding: 4px 12px 10px; }
+.ct-favs::-webkit-scrollbar, .ct-tabs::-webkit-scrollbar, .ct-fam::-webkit-scrollbar { display: none; }
+.ct-fav { flex: none; display: flex; width: 76px; flex-direction: column; align-items: center; gap: 7px; padding: 6px 0; border-radius: 18px; font-size: 13.5px; font-weight: 500; transition: transform var(--motion-fast); }
+.ct-fav:active { transform: scale(0.95); }
+.ct-fav > span:last-child { max-width: 100%; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* What's worth a word right now */
+.ct-soon { margin: 6px 0 4px; padding: 4px 6px 4px 14px; border-radius: 20px; background: var(--card); box-shadow: var(--shadow-sm); overflow: hidden; }
+.ct-soon > div { display: flex; align-items: center; gap: 6px; min-height: 62px; transition: opacity 0.3s, transform 0.3s; }
+.ct-soon > div + div { border-top: 1px solid var(--line); }
+.ct-soon > div[data-gone] { opacity: 0; transform: scale(0.97); }
+.ct-soon-who { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 60px; text-align: left; border-radius: 14px; }
+.ct-soon-who b { display: block; font-size: 15px; font-weight: 600; line-height: 1.3; }
+.ct-soon-who small { display: block; font-size: 13.5px; color: var(--text-muted); }
+
+/* Groups */
+.ct-tabs { display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; margin: 14px -18px 0; padding: 0 18px; }
+.ct-tab { position: relative; flex: none; min-height: 44px; font-weight: 500; color: var(--text-muted); transition: color var(--motion-base); }
+.ct-tab[aria-selected="true"] { color: var(--text); }
+.ct-tab[aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 7px; height: 2px; border-radius: 2px; background: var(--text); animation: ct-wipe 0.25s var(--ease-out); }
+.ct-gact { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 4px; animation: ct-pop 0.3s var(--ease-out); }
+
+/* Everyone */
+.ct-let { padding: 16px 0 2px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.ct-row { display: flex; align-items: center; gap: 14px; width: calc(100% + 20px); height: 62px; margin: 0 -10px; padding: 0 10px; border-radius: 16px; text-align: left; transition: background-color var(--motion-fast); -webkit-touch-callout: none; user-select: none; }
+.ct-row[aria-current="true"], .ct-row[aria-pressed="true"] { background: var(--active); }
+.ct-row > span:nth-child(2) { flex: 1; min-width: 0; }
+.ct-row b, .ct-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-row b { font-size: 16px; font-weight: 500; line-height: 1.35; }
+.ct-row small { font-size: 14px; line-height: 1.4; color: var(--text-muted); }
+.ct-row[data-fresh] { animation: ct-fresh 1.8s; }
+.ct-letters { position: absolute; right: 0; top: 96px; bottom: calc(24px + var(--dock-room, 0px)); z-index: 6; display: flex; width: 18px; flex-direction: column; align-items: center; justify-content: center; touch-action: none; user-select: none; font-size: 10.5px; font-weight: 600; line-height: 1.32; color: var(--text-muted); }
+.ct[data-split] .ct-letters { display: none; }
+
+/* One person */
+.ct-person { padding: 0 20px calc(40px + var(--dock-room, 0px)); }
+.ct-body { max-width: 920px; margin: 0 auto; }
+.ct-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: 58px; margin: 0 -12px; padding-top: var(--safe-t, env(safe-area-inset-top, 0px)); background: var(--sheet); }
+.ct-bar > :first-child:not(:last-child)[data-back] { margin-right: auto; }
+.ct-star[data-fav] { color: var(--accent); }
+.ct-star[data-fav] svg { fill: currentColor; animation: ct-bump 0.4s; }
+.ct-hero { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 2px 0 20px; text-align: center; }
+.ct-hero > div { width: 100%; min-width: 0; }
+.ct-hero h2 { font-size: 30px; font-weight: 600; line-height: 1.15; letter-spacing: -0.015em; overflow-wrap: anywhere; }
+.ct-hero p { margin-top: 3px; color: var(--text-muted); font-size: 15px; overflow-wrap: anywhere; }
+.ct-hero p.ct-quiet { font-size: 13.5px; margin-top: 10px; }
+.ct-acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 440px; margin: 20px auto 0; }
+.ct-act { display: flex; height: 68px; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border-radius: 20px; background: var(--inset); font-size: 13.5px; font-weight: 500; transition: transform var(--motion-fast), background-color var(--motion-fast); -webkit-touch-callout: none; user-select: none; }
+.ct-act:active { transform: scale(0.96); }
+.ct-act[data-first] { background: var(--accent); color: var(--on-accent); }
+.ct-act:disabled { opacity: 0.4; pointer-events: none; }
+.ct-next { margin-bottom: 22px; padding: 16px; border-radius: 22px; background: var(--card); box-shadow: var(--shadow-sm); }
+.ct-next-top { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; }
+.ct-next-top > svg { flex: none; color: var(--accent); }
+.ct-next b { display: block; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.ct-next ul { margin: 12px 0 0 40px; display: flex; flex-direction: column; gap: 6px; }
+.ct-next li { display: flex; align-items: baseline; gap: 10px; }
+.ct-next li svg { flex: none; align-self: center; color: var(--text-muted); }
+.ct-btns { display: flex; gap: 10px; margin-top: 14px; }
+.ct-btns > * { flex: 1; }
+.ct-next .ui-btn, .ct-gact .ui-btn, .ct-soon .ui-btn { height: 44px; border-radius: 14px; font-weight: 600; background: var(--inset); }
+.ct-next .ui-btn:where([data-variant="primary"]) { background: var(--accent); }
+.ct-gact .ui-btn { font-size: 14px; }
+.ct-soon .ui-btn { padding: 0 14px; font-size: 14px; }
+.ct-sec { padding: 22px 0; border-top: 1px solid var(--border); }
+.ct-sec > h3 { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+.ct-sec > h3 > :is(button, a) { display: inline-flex; align-items: center; min-height: 44px; margin: -10px 0; padding: 0 4px; font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--text-muted); border-radius: 10px; }
+.ct-small { font-size: 14px; color: var(--text-muted); }
+
+/* What you wrote */
+.ct-rm { display: flex; align-items: flex-start; gap: 14px; min-height: 46px; animation: ct-pop 0.35s var(--ease-out); }
+.ct-rm > :first-child { flex: none; display: grid; place-items: center; width: 20px; height: 46px; color: var(--text-muted); }
+.ct-rm > button:first-child { margin: 0 -7px; width: 34px; border-radius: 10px; }
+.ct-rm-text { flex: 1; min-width: 0; padding: 11px 0; text-align: left; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 8px; }
+.ct-rm[data-done] .ct-rm-text { color: var(--text-muted); text-decoration: line-through; }
+.ct-rm textarea { flex: 1; margin: 4px 0; }
+.ct-x { display: grid; flex: none; place-items: center; width: 44px; height: 46px; margin-right: -12px; border-radius: 12px; color: var(--text-muted); opacity: 0.6; }
+.ct-add { position: relative; margin-top: 8px; }
+.ct-add input { width: 100%; height: 50px; padding: 0 52px 0 15px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); font-size: 16px; outline: 0; transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
+.ct-add input:focus { border-color: var(--highlight); box-shadow: 0 0 0 3px var(--highlight-soft); }
+.ct-add input::placeholder { color: var(--text-muted); opacity: 1; }
+.ct-add-go { position: absolute; top: 3px; right: 3px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 13px; }
+.ct-kinds { display: none; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ct-add:focus-within .ct-kinds, .ct-add[data-has] .ct-kinds { display: flex; animation: ct-pop 0.25s var(--ease-out); }
+.ct-kind { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 13px; border: 1px solid var(--border); border-radius: 14px; font-size: 14px; font-weight: 500; color: var(--text-muted); }
+.ct-kind[aria-checked="true"] { border-color: var(--highlight); color: var(--text); background: var(--highlight-soft); }
+
+/* You and them, and their details */
+.ct-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 8px; }
+.ct-strip > a { aspect-ratio: 1; overflow: hidden; border-radius: 14px; background: var(--inset-strong); transition: transform 0.25s; }
+.ct-strip > a:active { transform: scale(0.97); }
+.ct-strip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ct-ln { position: relative; display: flex; align-items: center; min-height: 56px; }
+.ct-ln-main { flex: 1; display: flex; align-items: center; gap: 14px; min-width: 0; min-height: 56px; padding: 8px 0; text-align: left; border-radius: 12px; }
+.ct-ln-main > svg, .ct-ln-main > .ct-ic { flex: none; width: 20px; margin: 0 2px; color: var(--text-muted); }
+.ct-ln-main > span:last-child { flex: 1; min-width: 0; }
+.ct-ln b { display: block; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.ct-ln small { display: block; font-size: 14px; line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
+.ct-fam { display: flex; gap: 4px; overflow-x: auto; margin: 2px -8px 0; scrollbar-width: none; }
+.ct-fam > :is(button, div) { flex: none; display: flex; width: 88px; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px; border-radius: 18px; font-size: 14px; font-weight: 500; text-align: center; }
+.ct-fam small { font-size: 13px; font-weight: 400; color: var(--text-muted); }
+.ct-fam > * > span:not(:first-child) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+@container (min-width: 620px) {
+  .ct-hero { flex-direction: row; gap: 26px; padding: 4px 0 28px; text-align: left; }
+  .ct-hero > div { flex: 1; }
+  .ct-hero h2 { font-size: 34px; }
+  .ct-acts { margin: 18px 0 0; }
+  .ct-act { height: 60px; }
+}
+@container (min-width: 780px) {
+  .ct-two { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 0 52px; }
+}
+.ct:is([data-split], [data-alone]) .ct-person { padding: 0 44px 60px; }
+.ct:is([data-split], [data-alone]) .ct-bar { min-height: 52px; margin: 0 -14px; }
+
+@media (hover: hover) {
+  .ct-row:hover:not([aria-current="true"]):not([aria-pressed="true"]) { background: var(--hover); }
+  .ct-tab:hover, .ct-sec > h3 > :is(button, a):hover { color: var(--text); }
+  .ct-act:hover { background: var(--inset-strong); }
+  .ct-act[data-first]:hover { background: var(--accent-hover); }
+  .ct-x:hover, .ct-rm > button:first-child:hover { opacity: 1; background: var(--hover); color: var(--text); }
+  .ct-fav:hover > span:last-child { color: var(--text); }
+  .ct-fam > button:hover, .ct-add-go:hover { background: var(--hover); }
+  .ct-ln-main:is(a, button):hover b { text-decoration: underline; text-decoration-color: var(--highlight); text-underline-offset: 3px; }
+}
+
+/* Choosing people for a group */
+.ct-choose { display: flex; flex: none; gap: 8px; padding: 10px 18px calc(10px + max(var(--dock-room, 0px), env(safe-area-inset-bottom, 0px))); border-top: 1px solid var(--border); background: var(--sheet); }
+.ct-choose > :last-child { flex: 1; }
+
+/* A new person, read from a line */
+.ct-read { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 14px; border-radius: 18px; background: var(--inset); animation: ct-pop 0.3s var(--ease-out); }
+.ct-read div { min-width: 0; }
+.ct-read b { font-weight: 600; }
+.ct-read span span, .ct-read small { display: block; font-size: 14px; color: var(--text-muted); overflow-wrap: anywhere; }
+
+@keyframes ct-wipe { from { transform: scaleX(0); } }
+@keyframes ct-pop { from { opacity: 0; transform: translateY(8px) scale(0.985); } }
+@keyframes ct-bump { 40% { transform: scale(1.35); } }
+@keyframes ct-fresh { 0%, 60% { background: var(--active); } }
+
+/* The face glides from the list onto the page; the rest only fades. */
+html[data-ct-glide]::view-transition-group(ct-face) { animation-duration: 0.42s; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+html[data-ct-glide]::view-transition-old(ct-face), html[data-ct-glide]::view-transition-new(ct-face) { height: 100%; width: 100%; object-fit: cover; border-radius: 50%; overflow: clip; }
+html[data-ct-glide]::view-transition-old(root), html[data-ct-glide]::view-transition-new(root) { animation-duration: 0.24s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ct *, .ct *::before, .ct *::after, .ct-read { animation: none !important; transition: none !important; }
+  html[data-ct-glide]::view-transition-group(*), html[data-ct-glide]::view-transition-old(*), html[data-ct-glide]::view-transition-new(*) { animation: none !important; }
+}

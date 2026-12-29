@@ -7,19 +7,20 @@ import { Chip, Field, ItemButton, Select, Sheet, TextArea, TextInput, Toggle, ui
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
-import { AVATAR_COLORS, avatarColor, blankContact, fmtDate, hasIdentity, normalizeWebsite, parseDateInput } from "./model";
+import type { Book } from "./book";
+import { AVATAR_COLORS, avatarColor, blankContact, fmtDate, hasIdentity, normalizeWebsite, parseDateInput, shortName } from "./model";
 import { PHOTO_BUDGET_CHARS, photoChars, shrinkPhoto } from "./photo";
-import { ContactAvatar, type Handle } from "./shared";
-import type { Address, Contact, ImportantDate, Labeled } from "./types";
+import { ContactAvatar } from "./shared";
+import type { Address, Contact, ContactsData, ImportantDate, Labeled } from "./types";
 
-/* Add or edit a person — every field Google Contacts has. A bottom sheet on
+/* Add or edit a person: every field Google Contacts has. A bottom sheet on
  * a phone, a dialog on desktop. */
 
 const EDITABLE = [
   "prefix", "first", "middle", "last", "suffix", "nickname", "pronouns", "phonetic_first", "phonetic_last",
   "company", "title", "department", "phones", "emails", "addresses", "websites", "birthday", "dates",
   "met_how", "met_where", "met_date", "tags", "notes", "favorite", "color", "photo",
-  "promptly_user_id", "promptly_username",
+  "promptly_user_id", "promptly_username", "relation",
 ] as const;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -30,14 +31,14 @@ const ADDRESS_LABELS = ["home", "work", "other"];
 const WEB_LABELS = ["website", "LinkedIn", "Instagram", "X", "Facebook", "GitHub", "Mastodon", "Bluesky", "TikTok", "blog"];
 
 export function ContactForm({
-  item,
+  book,
   open,
   onClose,
   contactId,
   initial,
   onSaved,
 }: {
-  item: Handle;
+  book: Book;
   open: boolean;
   onClose: () => void;
   /** Edit this contact; omit to add a new one. */
@@ -46,7 +47,8 @@ export function ContactForm({
   initial?: Partial<Contact>;
   onSaved?: (id: string) => void;
 }) {
-  const existing = contactId ? item.data.contacts.find((c) => c.id === contactId) : undefined;
+  const { item } = book;
+  const existing = book.find(contactId);
   const [c, setC] = useState<Contact>(() => existing ?? blankContact(initial));
   const [bday, setBday] = useState("");
   const [tagList, setTagList] = useState<string[]>([]);
@@ -55,7 +57,7 @@ export function ContactForm({
   const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shrinking, setShrinking] = useState(false);
-  // What the form opened with — saving writes only the fields that differ
+  // What the form opened with: saving writes only the fields that differ
   // from it, so someone else's edits to other fields survive.
   const opened = useRef<Contact | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -82,12 +84,12 @@ export function ContactForm({
     try {
       const url = await shrinkPhoto(file, { size: 256, maxChars: 40_000 });
       if (!url) {
-        toast.error("That image couldn't be read — try a JPEG or PNG.");
+        toast.error("That image couldn't be read. Try a JPEG or PNG.");
         return;
       }
       const others = photoChars(item.data.contacts.filter((x) => x.id !== c.id));
       if (others + url.length > PHOTO_BUDGET_CHARS) {
-        toast.error("This file has no room for more photos — remove some first.");
+        toast.error("This file has no room for more photos. Remove some first.");
         return;
       }
       set("photo", url);
@@ -111,13 +113,13 @@ export function ContactForm({
       addresses: c.addresses.filter((a) => a.street || a.city || a.region || a.postcode || a.country),
       dates: c.dates.filter((d) => d.date),
     };
-    if (bdayBad) return setError("The birthday isn't a date I can read — try 15 March 1990 or 15 March.");
+    if (bdayBad) return setError("The birthday isn't a date I can read. Try 15 March 1990 or 15 March.");
     if (!hasIdentity(next)) return setError("Add a name, company, phone or email.");
     if (c.websites.some((w) => w.value.trim() && !normalizeWebsite(w.label, w.value)))
-      return setError("One of the websites isn't a web link (http, https, mailto or tel) — fix or remove it.");
+      return setError("One of the websites isn't a web link (http, https, mailto or tel). Change or remove it.");
     const groupName = newGroup.trim().slice(0, 60);
     // Everything decided out here (ids, time, what changed); the update only
-    // applies it — it may run again on someone else's newer copy.
+    // applies it: it may run again on a newer copy.
     const now = new Date().toISOString();
     const newGroupId = uid("g");
     const was = opened.current;
@@ -128,26 +130,32 @@ export function ContactForm({
       onClose();
       return;
     }
-    const values = Object.fromEntries(changed.map((k) => [k, structuredClone(next[k])]));
-    item.update((d) => {
-      let gid: string | null = null;
-      if (groupName) {
-        let g = d.groups.find((x) => x.name.toLowerCase() === groupName.toLowerCase() || x.id === newGroupId);
-        if (!g && d.groups.length < 200) {
-          g = { id: newGroupId, name: groupName, color: null, description: "" };
-          d.groups.push(g);
-        }
-        gid = g?.id ?? null;
-      }
-      const target = d.contacts.find((x) => x.id === next.id);
-      if (target) {
-        Object.assign(target, structuredClone(values));
-        target.groups = [...new Set([...target.groups.filter((g) => !left.includes(g)), ...joined, ...(gid ? [gid] : [])])];
-        target.updated_at = now;
-      } else if (!was) {
-        d.contacts.push({ ...structuredClone(next), groups: [...new Set([...next.groups, ...(gid ? [gid] : [])])], created_at: now, updated_at: now });
-      }
-    });
+    /** The group typed here, made if it isn't there yet. */
+    const groupIn = (d: ContactsData): string | null => {
+      if (!groupName) return null;
+      let g = d.groups.find((x) => x.name.toLowerCase() === groupName.toLowerCase() || x.id === newGroupId);
+      if (!g && d.groups.length < 200) d.groups.push((g = { id: newGroupId, name: groupName, color: null, description: "" }));
+      return g?.id ?? null;
+    };
+    if (was && existing) {
+      const regroup = joined.length || left.length || groupName;
+      book.saveDetails(
+        existing,
+        next,
+        changed,
+        regroup
+          ? (x, d) => {
+              const gid = groupIn(d);
+              x.groups = [...new Set([...x.groups.filter((g) => !left.includes(g)), ...joined, ...(gid ? [gid] : [])])];
+            }
+          : undefined,
+      );
+    } else {
+      item.update((d) => {
+        const gid = groupIn(d);
+        if (!d.contacts.some((x) => x.id === next.id)) d.contacts.push({ ...structuredClone(next), groups: [...new Set([...next.groups, ...(gid ? [gid] : [])])], created_at: now, updated_at: now });
+      });
+    }
     onSaved?.(next.id);
     onClose();
   };
@@ -159,14 +167,14 @@ export function ContactForm({
       open={open}
       onClose={onClose}
       size="lg"
-      title={existing ? "Edit contact" : "New contact"}
+      title={existing ? `Edit ${shortName(existing)}` : "New person"}
       footer={
         <>
           <ItemButton variant="ghost" onClick={onClose}>
             Cancel
           </ItemButton>
           <ItemButton variant="primary" block disabled={shrinking} onClick={save}>
-            {existing ? "Save" : "Add contact"}
+            {existing ? "Save" : "Add"}
           </ItemButton>
         </>
       }
@@ -263,10 +271,13 @@ export function ContactForm({
           <Field label="Nickname">
             <TextInput value={c.nickname} onChange={(e) => set("nickname", e.target.value)} />
           </Field>
+          <Field label="Who they are to you">
+            <TextInput value={c.relation} onChange={(e) => set("relation", e.target.value.slice(0, 40))} placeholder="Mum, dentist, neighbour" autoComplete="off" />
+          </Field>
           <Field label="On Promptly">
             {c.promptly_user_id ? (
               <div className="flex h-10 items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3 text-sm text-[var(--text)]">
-                <span className="min-w-0 truncate">@{c.promptly_username}</span>
+                <span className="min-w-0 truncate">{c.promptly_username}</span>
                 <button type="button" aria-label="Not this person" onClick={() => setC((p) => ({ ...p, promptly_user_id: "", promptly_username: "" }))} className="text-[var(--text-muted)] hover:text-[var(--text)]">
                   <X className="h-4 w-4" />
                 </button>
@@ -291,16 +302,16 @@ export function ContactForm({
               type="button"
               onClick={() => setMore((m) => !m)}
               aria-expanded={more}
-              className="inline-flex h-11 items-center gap-1 rounded-xl px-2 text-sm font-medium text-[var(--item-accent)] hover:bg-[var(--hover)]"
+              className="inline-flex h-11 items-center gap-1 rounded-xl px-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)]"
             >
               <ChevronDown className={cn("h-4 w-4 transition", more && "rotate-180")} />
-              {more ? "Fewer name fields" : "Prefix, middle, pronouns, phonetic…"}
+              {more ? "Less about the name" : "More about the name"}
             </button>
           </div>
         </fieldset>
 
         <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Work</legend>
+          <legend className="mb-2 text-[17px] font-semibold">Work</legend>
           <Field label="Company">
             <TextInput value={c.company} onChange={(e) => set("company", e.target.value)} />
           </Field>
@@ -318,7 +329,7 @@ export function ContactForm({
         <LabeledList title="Website or profile" items={c.websites} labels={WEB_LABELS} inputMode="url" type="text" placeholder="linkedin.com/in/…" defaultLabel="website" onChange={(v) => set("websites", v)} />
 
         <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Dates</legend>
+          <legend className="mb-2 text-[17px] font-semibold">Dates</legend>
           <Field
             label="Birthday"
             hint={bdayBad ? <span className="text-[var(--danger)]">Try “15 March 1990”, “15/03” or “1990-03-15”.</span> : bdayParsed ? fmtDate(bdayParsed) + (bdayParsed.startsWith("--") ? " (no year)" : "") : "Year optional"}
@@ -330,7 +341,7 @@ export function ContactForm({
         </fieldset>
 
         <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">How you met</legend>
+          <legend className="mb-2 text-[17px] font-semibold">How you met</legend>
           <Field label="How" className="sm:col-span-3">
             <TextInput value={c.met_how} onChange={(e) => set("met_how", e.target.value)} placeholder="Intro from Priya" />
           </Field>
@@ -343,7 +354,7 @@ export function ContactForm({
         </fieldset>
 
         <fieldset className="flex flex-col gap-3">
-          <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Organise</legend>
+          <legend className="mb-2 text-[17px] font-semibold">Groups and notes</legend>
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm text-[var(--text)]">Favourite</span>
             <Toggle checked={c.favorite} onChange={(v) => set("favorite", v)} label="Favourite" />
@@ -402,7 +413,7 @@ function LabeledList({
   const used = useMemo(() => new Set(items.map((i) => i.label)), [items]);
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{title}s</legend>
+      <legend className="mb-2 text-[17px] font-semibold">{title}s</legend>
       <datalist id={listId}>
         {labels.map((l) => (
           <option key={l} value={l} />
@@ -438,7 +449,7 @@ function LabeledList({
       <button
         type="button"
         onClick={() => onChange([...items, { label: items.length === 0 ? defaultLabel : labels.find((l) => !used.has(l)) ?? "other", value: "" }])}
-        className="inline-flex h-10 w-fit items-center gap-1.5 rounded-xl px-2 text-sm font-medium text-[var(--item-accent)] hover:bg-[var(--hover)]"
+        className="inline-flex h-10 w-fit items-center gap-1.5 rounded-xl px-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)]"
       >
         <Plus className="h-4 w-4" /> Add {title.toLowerCase()}
       </button>
@@ -451,7 +462,7 @@ function AddressList({ items, onChange }: { items: Address[]; onChange: (v: Addr
   const patch = (i: number, p: Partial<Address>) => onChange(items.map((x, j) => (j === i ? { ...x, ...p } : x)));
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Addresses</legend>
+      <legend className="mb-2 text-[17px] font-semibold">Addresses</legend>
       <datalist id={listId}>
         {ADDRESS_LABELS.map((l) => (
           <option key={l} value={l} />
@@ -480,7 +491,7 @@ function AddressList({ items, onChange }: { items: Address[]; onChange: (v: Addr
       <button
         type="button"
         onClick={() => onChange([...items, { label: items.length ? "work" : "home", street: "", city: "", region: "", postcode: "", country: "" }])}
-        className="inline-flex h-10 w-fit items-center gap-1.5 rounded-xl px-2 text-sm font-medium text-[var(--item-accent)] hover:bg-[var(--hover)]"
+        className="inline-flex h-10 w-fit items-center gap-1.5 rounded-xl px-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)]"
       >
         <Plus className="h-4 w-4" /> Add address
       </button>
@@ -533,7 +544,7 @@ function DateList({ items, onChange }: { items: ImportantDate[]; onChange: (v: I
       <button
         type="button"
         onClick={() => onChange([...items, { id: uid("d"), label: "Anniversary", date: "", kind: "anniversary", remind: true }])}
-        className="inline-flex h-10 w-fit items-center gap-1.5 rounded-xl px-2 text-sm font-medium text-[var(--item-accent)] hover:bg-[var(--hover)]"
+        className="inline-flex h-10 w-fit items-center gap-1.5 rounded-xl px-2 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)]"
       >
         <Plus className="h-4 w-4" /> Add anniversary or date
       </button>

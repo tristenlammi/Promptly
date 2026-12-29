@@ -9,6 +9,7 @@ import {
   History,
   Loader2,
   MoreHorizontal,
+  Pencil,
   Share2,
   Sparkles,
   Star,
@@ -30,6 +31,8 @@ import { useInFrame, useOwnBar } from "@/components/frame/dockState";
 import { useBottomBarInset } from "@/components/shared/ToastViewport";
 import { toast } from "@/store/toastStore";
 import { SkeletonRows } from "@/components/shared/Skeleton";
+import type { MenuItem as MenuRow } from "@/components/shared/Menu";
+import { promptText } from "@/components/shared/PromptDialog";
 import { cn } from "@/utils/cn";
 
 import { itemsApi, loadItemDoc, type ItemDoc } from "./api";
@@ -175,14 +178,15 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
     [isPhone, setTab],
   );
 
-  const rename = async () => {
-    const next = title.trim();
+  const rename = async (to = title) => {
+    const next = to.trim();
     if (!next || next === doc.title) {
       setTitle(doc.title);
       return;
     }
     try {
       await filesApi.renameFile(doc.file_id, `${next}${spec?.suffix ?? ""}`);
+      setTitle(next);
       qc.invalidateQueries({ queryKey: ["files"] });
     } catch (e) {
       toast.error(extractError(e));
@@ -222,9 +226,33 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
   const active = tabs.find((t) => t.id === tab) ?? tabs[0];
   const primary = module?.primaryAction?.(item, { goTo: setTab, ask }) ?? null;
 
+  // A view with its own top gets what this header would have had.
+  const bare = !!module?.bare;
+  const asking = isPhone ? tab === "ask" : aiOpen;
+  const named = title.trim() || doc.title;
+  const shell = useMemo(() => {
+    if (!bare) return undefined;
+    const menu: MenuRow[] = [
+      item.canEdit && { icon: Undo2, label: "Undo my last change", disabled: !item.canUndo, onSelect: item.undo },
+      doc.is_owner && { icon: Share2, label: "Share", onSelect: () => setShare(true) },
+      doc.is_owner && { icon: Star, label: starred ? "Unstar" : "Star", onSelect: () => void toggleStar() },
+      item.canEdit && doc.is_owner && {
+        icon: Pencil,
+        label: "Rename",
+        onSelect: () => void promptText({ title: "Rename", initialValue: named, confirmLabel: "Rename" }).then((t) => void (t && rename(t))),
+      },
+      { icon: History, label: "Earlier versions", onSelect: () => setHistory(true) },
+      standalone
+        ? { icon: ExternalLink, label: "Open in Promptly", onSelect: () => void window.open(`/files/item/${doc.file_id}`, "_blank", "noopener") }
+        : { icon: AppWindow, label: "Install as an app", onSelect: () => navigate(`/app/${doc.file_id}/`) },
+    ];
+    return { menu, asking, toggleAsk: () => (isPhone ? setTab("ask") : toggleAi(!aiOpen)) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bare, item, doc, starred, named, standalone, asking, isPhone, aiOpen, setTab]);
+
   const viewProps = useMemo(
-    () => ({ item, isPhone, ask, goTo: setTab, doc }),
-    [item, isPhone, ask, setTab, doc],
+    () => ({ item, isPhone, ask, goTo: setTab, doc: named === doc.title ? doc : { ...doc, title: named }, shell }),
+    [item, isPhone, ask, setTab, doc, named, shell],
   );
 
   const body = !module ? (
@@ -253,7 +281,7 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
   // In a window of its own a phone has the parts as a bar at the bottom. In
   // Promptly Promptly's own bar is there, and they are under the head.
   const inFrame = useInFrame();
-  const phoneBar = isPhone && !inFrame && !onboarding && phoneTabs.length > 1;
+  const phoneBar = isPhone && !bare && !inFrame && !onboarding && phoneTabs.length > 1;
   const strip = inFrame && isPhone ? phoneTabs : tabs;
   const fromFiles = window.location.pathname.startsWith("/files/");
   // Toasts sit above the phone tab bar, not on top of it.
@@ -266,7 +294,7 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
   return (
     <div style={style} className="flex h-full min-h-0 flex-col bg-[var(--bg)]">
       {/* Header */}
-      <header className="flex h-14 shrink-0 items-center gap-1.5 px-2 pt-safe pl-safe pr-safe md:gap-2 md:px-4">
+      {!bare && <header className="flex h-14 shrink-0 items-center gap-1.5 px-2 pt-safe pl-safe pr-safe md:gap-2 md:px-4">
         {/* As its own app there's nowhere to go back to. */}
         {!(isPhone && fromFiles) && <BoardButton />}
         {!standalone && fromFiles && (
@@ -381,11 +409,11 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
             </div>
           )}
         </div>
-      </header>
+      </header>}
 
       <FileBanners doc={doc} item={item} />
 
-      {!phoneBar && strip.length > 1 && !onboarding && (
+      {!bare && !phoneBar && strip.length > 1 && !onboarding && (
         <nav aria-label={`${spec?.name ?? "Item"} sections`} className="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--border)] px-2 [scrollbar-width:none] md:px-4">
           {strip.map((t) => (
             <button
@@ -410,7 +438,8 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
       <div className="relative flex min-h-0 flex-1">
         <Main
           className={cn(
-            "min-w-0 flex-1 overflow-y-auto",
+            "min-w-0 flex-1",
+            bare ? "overflow-hidden" : "overflow-y-auto",
             phoneBar && "pb-[calc(64px+env(safe-area-inset-bottom,0px))]",
             isPhone && tab === "ask" && "hidden",
           )}
@@ -428,8 +457,9 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
               onPendingTaken={() => setPending(null)}
               variant="tab"
               focusOnOpen={cameToAsk}
-              // During first-run setup there's no tab bar to get back with.
-              onClose={onboarding ? () => setTab(tabs[0]?.id ?? "ask") : undefined}
+              // During first-run setup there's no tab bar to get back with, and a
+              // view with its own top has none at all.
+              onClose={onboarding || bare ? () => setTab(tabs[0]?.id ?? "ask") : undefined}
             />
           </div>
         )}

@@ -1,5 +1,5 @@
 import { Mail, MessageSquare, Phone, Users, Sparkles, type LucideIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useMemo, useState, type CSSProperties, type RefObject } from "react";
 
 import type { ItemHandle } from "@/items/useItem";
 import { useAuthStore } from "@/store/authStore";
@@ -8,43 +8,27 @@ import { cn } from "@/utils/cn";
 import { avatarColor, homeCountry, initials } from "./model";
 import { useLinkedPerson } from "./photosLink";
 import type { Contact, ContactsData, InteractionType } from "./types";
+import "./contacts.css";
 
-/* Contacts — small shared pieces: the initials avatar, the edit helper,
- * cross-tab hand-offs, the download helper. */
+/* Contacts: small shared pieces. The face, the edit helper, the download helper. */
 
 export type Handle = ItemHandle<ContactsData>;
 
-/** Their photo — or, with none of their own, their face from Photos when
+/** Their photo, or with none of their own their face from Photos when
  *  they're linked to someone there (``linked={false}``: only their own,
- *  e.g. the edit form's photo picker) — else coloured initials. */
-export function ContactAvatar({ contact, size = 40, className, linked = true }: { contact: Contact; size?: number; className?: string; linked?: boolean }) {
+ *  e.g. the edit form's photo picker), or ``also``; else a calm letter in a
+ *  colour that stays the same for that person. */
+export function ContactAvatar({ contact, size = 40, className, linked = true, also }: { contact: Contact; size?: number; className?: string; linked?: boolean; also?: string | null }) {
   const person = useLinkedPerson(contact.id);
-  const src = contact.photo || (linked ? person?.face : null) || null;
+  const src = contact.photo || (linked ? person?.face : null) || also || null;
   // A face link that's gone stale falls back to the initials.
   const [broken, setBroken] = useState<string | null>(null);
+  const style = { width: size, height: size, "--who": avatarColor(contact) } as CSSProperties;
   if (src && src !== broken) {
-    return (
-      <img
-        src={src}
-        alt=""
-        aria-hidden
-        width={size}
-        height={size}
-        loading="lazy"
-        decoding="async"
-        draggable={false}
-        onError={() => setBroken(src)}
-        className={cn("inline-block shrink-0 select-none rounded-full object-cover", className)}
-        style={{ width: size, height: size, background: avatarColor(contact) }}
-      />
-    );
+    return <img src={src} alt="" aria-hidden width={size} height={size} loading="lazy" decoding="async" draggable={false} onError={() => setBroken(src)} className={cn("ct-av", className)} style={style} />;
   }
   return (
-    <span
-      aria-hidden
-      className={cn("inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold text-white", className)}
-      style={{ width: size, height: size, background: avatarColor(contact), fontSize: Math.round(size * 0.38) }}
-    >
+    <span aria-hidden className={cn("ct-av", className)} style={{ ...style, fontSize: Math.round(size * 0.35) }}>
       {initials(contact)}
     </span>
   );
@@ -91,55 +75,6 @@ export const REL_LABELS: Record<string, string> = {
   other: "Other",
 };
 
-// --------------------------------------------------- cross-tab hand-offs
-
-export type PeopleFilter =
-  | { kind: "all" }
-  | { kind: "favorites" }
-  | { kind: "due" }
-  | { kind: "group"; id: string }
-  | { kind: "tag"; tag: string };
-
-let pendingFilter: PeopleFilter | null = null;
-
-/** Open People with this filter the next time it mounts. */
-export function setPendingFilter(f: PeopleFilter): void {
-  pendingFilter = f;
-}
-
-export function takePendingFilter(): PeopleFilter | null {
-  const f = pendingFilter;
-  pendingFilter = null;
-  return f;
-}
-
-/* The header's "Add contact": it switches to People (``goTo``) and leaves
- * this request; People opens the form when it mounts, or at once if it's
- * already showing. */
-let pendingNew = false;
-const newListeners = new Set<() => void>();
-
-export function requestNewContact(): void {
-  pendingNew = true;
-  newListeners.forEach((f) => f());
-}
-
-/** People: call ``open`` whenever "Add contact" was asked for. */
-export function useNewContactRequests(open: () => void): void {
-  useEffect(() => {
-    const check = () => {
-      if (!pendingNew) return;
-      pendingNew = false;
-      open();
-    };
-    check();
-    newListeners.add(check);
-    return () => {
-      newListeners.delete(check);
-    };
-  }, [open]);
-}
-
 // ------------------------------------------------------------------ misc
 
 export function downloadText(filename: string, text: string, mime: string): void {
@@ -156,34 +91,6 @@ export function downloadText(filename: string, text: string, mime: string): void
 
 export function safeFilename(s: string): string {
   return (s || "Contacts").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "Contacts";
-}
-
-/** A titled card section in the person page. */
-export function Panel({
-  title,
-  icon: Icon,
-  action,
-  children,
-  className,
-}: {
-  title: ReactNode;
-  icon?: LucideIcon;
-  action?: ReactNode;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={cn("rounded-2xl border border-[var(--border)] bg-[var(--surface)]", className)}>
-      <header className="flex min-h-[44px] items-center justify-between gap-2 px-4 pt-2">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
-          {Icon && <Icon className="h-4 w-4 text-[var(--item-accent)]" />}
-          {title}
-        </h3>
-        {action}
-      </header>
-      <div className="px-4 pb-3 pt-1">{children}</div>
-    </section>
-  );
 }
 
 /** Is focus in something you type into (so single-key shortcuts stay off)? */
@@ -215,21 +122,4 @@ export function useWidth(ref: RefObject<HTMLElement | null>, remeasure?: unknown
     return () => ro.disconnect();
   }, [ref, remeasure]);
   return w;
-}
-
-/** "3 days overdue", "5 weeks overdue", "4 months overdue". */
-export function overdueLabel(days: number): string {
-  if (days <= 0) return "Due today";
-  if (days < 14) return `${days} day${days === 1 ? "" : "s"} overdue`;
-  if (days < 60) return `${Math.round(days / 7)} weeks overdue`;
-  return `${Math.round(days / 30.4)} months overdue`;
-}
-
-// ---------------------------------------------------------------- colour
-
-/* The item shell already points ``--item-accent`` at the suite's terracotta
- * (the app's own colour is its header mark only), so this is a plain wrapper
- * kept for the views that use it. */
-export function ContactsTheme({ children }: { children: ReactNode }) {
-  return <>{children}</>;
 }

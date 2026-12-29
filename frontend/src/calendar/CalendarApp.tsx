@@ -333,8 +333,8 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
     setParams(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkEvent, b ? 1 : 0]);
-  // From a person page: ``?invite=<user id>`` starts a new event with them as
-  // a guest; ``?share=1`` opens who your own calendar is shared with.
+  // From a person page: ``?invite=<user id>`` (or several, with commas; or
+  // ``email``, for people only invited by email) starts a new event with them as guests; ``?share=1`` opens who your own calendar is shared with.
   const inviteId = params.get("invite");
   const shareMine = params.get("share");
   useEffect(() => {
@@ -347,18 +347,20 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
       const mine = b.calendars.find((c) => c.personal && c.role === "owner");
       if (mine) setSettingsId(mine.id);
     }
-    if (inviteId && inviteId !== b.me.id) {
-      const go = (u: CalUser) => {
-        addUsers({ [u.id]: u });
-        setEditor({ mode: "new", start: defaultStart(cursor), allDay: false, prefill: { guests: [u] } });
-      };
-      const known = (location.state as { inviteUser?: CalUser } | null)?.inviteUser;
-      if (known?.id === inviteId) go(known);
-      else
-        void peopleHubApi
-          .get({ kind: "u", userId: inviteId })
-          .then((p) => p.user && go(p.user))
-          .catch(() => toast.error("Couldn't find that person."));
+    const ids = [...new Set((inviteId ?? "").split(",").filter((id) => id && id !== "email" && id !== b.me.id))].slice(0, 50);
+    const said = location.state as { inviteUser?: CalUser; inviteUsers?: CalUser[]; inviteEmails?: string[] } | null;
+    const guestEmails = inviteId ? said?.inviteEmails ?? [] : [];
+    if (ids.length || guestEmails.length) {
+      const known = [...(said?.inviteUsers ?? []), ...(said?.inviteUser ? [said.inviteUser] : [])];
+      void Promise.all(
+        ids.map((id) => known.find((u) => u.id === id) ?? peopleHubApi.get({ kind: "u", userId: id }).then((p) => p.user as CalUser | null).catch(() => null)),
+      ).then((found) => {
+        const guests = found.filter((u): u is CalUser => !!u);
+        if (guests.length < ids.length) toast.error(guests.length ? "Not everybody could be found." : "Couldn't find that person.");
+        if (!guests.length && !guestEmails.length) return;
+        addUsers(Object.fromEntries(guests.map((u) => [u.id, u])));
+        setEditor({ mode: "new", start: defaultStart(cursor), allDay: false, prefill: { guests, guestEmails } });
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inviteId, shareMine, b ? 1 : 0]);
