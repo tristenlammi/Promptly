@@ -7,7 +7,9 @@ a widget is drawn by the launcher, which can't use an app's own fonts.
 """
 from __future__ import annotations
 
+import json
 import math
+import re
 import struct
 from pathlib import Path
 
@@ -297,6 +299,50 @@ def icons() -> None:
     save("wg_drop", 24, 24, fill("M12,3.2C12,3.2 5.8,9.9 5.8,14.6a6.2,6.2 0 0,0 12.4,0C18.2,9.9 12,3.2 12,3.2Z", WHITE))
 
 
+# ------------------------------------------------------------------ the pictures of habits
+
+
+def habit_pictures() -> None:
+    """The line pictures a habit can have (Lucide, ISC), the ones the web app draws:
+    from its own list and its own copy of them. A name Android hasn't got yet shows
+    the habit's first letter there, so run this after adding one."""
+    front = RES.parents[4] / "frontend"
+    page = (front / "src/items/kinds/habits/pictures.tsx").read_text(encoding="utf-8")
+    names = re.findall(r'"([a-z-]+)": [A-Z]', page[page.index("PICTURES: Record") : page.index("FROM_EMOJI")])
+    for name in names:
+        js = (front / f"node_modules/lucide-react/dist/esm/icons/{name}.js").read_text(encoding="utf-8")
+        body = js[js.index("createLucideIcon(") : js.index("export {")]
+        shapes = []
+        for tag, attrs in re.findall(r'"(path|circle|rect|line|polyline|polygon|ellipse)",\s*\{([^}]*)\}', body):
+            a = dict(re.findall(r'(\w+): "([^"]*)"', attrs))
+            n = {k: float(v) for k, v in a.items() if re.fullmatch(r"-?[\d.]+", v)}
+            if tag == "path":
+                shapes.append(a["d"])
+            elif tag == "circle":
+                shapes.append(circle(n["cx"], n["cy"], n["r"]))
+            elif tag == "line":
+                shapes.append(line((n["x1"], n["y1"]), (n["x2"], n["y2"])))
+            elif tag == "rect":
+                r, w, h = n.get("rx", 0), n["width"], n["height"]
+                turn = lambda x, y: f"a{r:g},{r:g} 0 0,1 {x:g},{y:g}" if r else ""  # noqa: E731
+                shapes.append(f"M{n['x'] + r:g},{n['y']:g}h{w - 2 * r:g}{turn(r, r)}v{h - 2 * r:g}{turn(-r, r)}h{2 * r - w:g}{turn(-r, -r)}v{2 * r - h:g}{turn(r, -r)}Z")
+            elif tag in ("polyline", "polygon"):
+                p = a["points"].replace(",", " ").split()
+                shapes.append("M" + "L".join(f"{x},{y}" for x, y in zip(p[::2], p[1::2])) + ("Z" if tag == "polygon" else ""))
+            else:
+                raise ValueError(f"{name}: {tag}")
+        assert len(shapes) == body.count("key: "), name
+        save(f"wh_{name.replace('-', '_')}", 24, 24, *(stroke(d, WHITE, 1.75) for d in shapes))
+    known = "\n".join(f'        "{n}" to R.drawable.wh_{n.replace("-", "_")},' for n in names)
+    (RES.parent / "java/org/promptly/sync/widgets/HabitPictures.kt").write_text(
+        "package org.promptly.sync.widgets\n\nimport org.promptly.sync.R\n\n"
+        "/** The line picture of a habit by its name. Drawn by android/gen_widget_art.py: change it there. */\n"
+        f"object HabitPictures {{\n    val all: Map<String, Int> = mapOf(\n{known}\n    )\n}}\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+
 # ------------------------------------------------------------------ the clocks' layouts
 # TextClock, AnalogClock and Chronometer move by themselves, drawn by the home
 # screen: the app never wakes for them. Glance has none of them, so they come in
@@ -358,3 +404,4 @@ if __name__ == "__main__":
     layouts()
     weather()
     icons()
+    habit_pictures()

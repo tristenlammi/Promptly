@@ -105,11 +105,11 @@ object Samples {
     /** Habits, the month, meals and a budget, on days around today. */
     private fun apps(j: org.json.JSONObject) {
         val t = LocalDate.now()
-        fun habit(id: String, name: String, emoji: String, color: String, done: Boolean, streak: Int, type: String = "yes_no", target: Int = 1, value: Int = if (done) 1 else 0) =
-            """{"id": "$id", "name": "$name", "emoji": "$emoji", "color": "$color", "type": "$type", "target": $target, "value": $value, "done": $done, "streak": $streak, "streak_unit": "day"}"""
+        fun habit(id: String, name: String, icon: String, color: String, done: Boolean, said: String, type: String = "yes_no", target: Int = 1, value: Int = if (done) 1 else 0) =
+            """{"id": "$id", "name": "$name", "icon": "$icon", "color": "$color", "type": "$type", "target": $target, "value": $value, "done": $done, "said": "$said"}"""
         j.put("habits", org.json.JSONObject("""{"state": "ok", "file_id": "f", "day": "$t", "url": "/apps/habits/f", "left": 3, "habits": [
-            ${habit("a", "Read", "📖", "#4F7FE0", true, 12)}, ${habit("b", "Water", "💧", "#3AA6B9", false, 4, "count", 8, 5)}, ${habit("c", "Walk", "🚶", "#3E9E6A", false, 6)},
-            ${habit("d", "Stretch", "🧘", "#9B6BD3", false, 0)}, ${habit("e", "Piano", "🎹", "#D97757", true, 3)}]}"""))
+            ${habit("a", "Read", "book-open", "#5B79CC", true, "24 of the last 30 days")}, ${habit("b", "Water", "glass-water", "#4B8FC4", false, "26 of the last 30 days", "count", 8, 5)}, ${habit("c", "Walk", "footprints", "#5A9E57", false, "18 of the last 30 days")},
+            ${habit("d", "Stretch", "person-standing", "#9A74C4", false, "3 of 5 days")}, ${habit("e", "Piano", "music", "#C9694F", true, "12 times in 30 days")}]}"""))
         val days = org.json.JSONObject()
         val colors = listOf("#4F7FE0", "#23A85A", "#D97757", "#9B6BD3")
         for (i in -25..30) if (i % 3 == 0 || i % 7 == 2) days.put(t.plusDays(i.toLong()).toString(), org.json.JSONArray(colors.shuffled(java.util.Random(i.toLong())).take(1 + Math.floorMod(i, 3))))
