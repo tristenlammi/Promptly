@@ -51,8 +51,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.promptly.sync.R
+import org.promptly.sync.look.Colours
+import org.promptly.sync.look.Tokens
 
-/** Promptly's own colours (frontend/src/index.css), and its font. */
+/** Promptly's own colours (design/tokens.json, through look/Tokens.kt), and its font. */
 @Immutable
 class Look(
     val dark: Boolean, val bg: Color, val surface: Color, val raised: Color, val hover: Color, val line: Color, val text: Color, val muted: Color,
@@ -60,14 +62,12 @@ class Look(
     val track: Color, val lifted: Color, val accent: Color, val accentText: Color, val onAccent: Color, val danger: Color, val good: Color, val warn: Color,
 )
 
-private val Light = Look(
-    false, Color(0xFFFAF9F7), Color(0xFFFFFFFF), Color(0xFFF2F0EC), Color(0x0F000000), Color(0x1A000000), Color(0xFF1A1A19), Color(0xFF5F6672),
-    Color(0xFFF2F0EC), Color.White, Color(0xFFD97757), Color(0xFFA84B2A), Color.White, Color(0xFFC81E1E), Color(0xFF047857), Color(0xFFB45309),
+private fun lookFrom(dark: Boolean, c: Colours) = Look(
+    dark, c.sheet, c.card, c.inset, c.hover, c.border, c.text, c.textMuted,
+    if (dark) c.sheet else c.inset, c.thumb, c.accent, c.accentText, c.onAccent, c.dangerInk, c.successInk, c.warningInk,
 )
-private val Dark = Look(
-    true, Color(0xFF1C1917), Color(0xFF27231E), Color(0xFF2E2A24), Color(0x14FFFFFF), Color(0x2EA89484), Color(0xFFF5F5F4), Color(0xFFA8A29E),
-    Color(0xFF1C1917), Color(0xFF433D35), Color(0xFFD97757), Color(0xFFD97757), Color.White, Color(0xFFF87171), Color(0xFF34D399), Color(0xFFFBBF24),
-)
+private val Light = lookFrom(false, Tokens.light)
+private val Dark = lookFrom(true, Tokens.dark)
 
 /** A private tab looks different at a glance, in light and dark alike. */
 private val Private = Look(
@@ -184,7 +184,7 @@ fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
     Surface(modifier, shape = RoundedCornerShape(16.dp), color = look.surface, contentColor = look.text, border = BorderStroke(1.dp, look.line)) { content() }
 
 /** The first letter of a site on its colour, for sites without a picture: the desktop app's tiles. */
-private val TILES = listOf(0xFFB9583A, 0xFF96690F, 0xFF5B7A3D, 0xFF36797A, 0xFF5A6CA3, 0xFF90587F).map { Color(it) }
+private val TILES = with(Tokens.light) { listOf(tile1, tile2, tile3, tile4, tile5, tile6) }
 
 @Composable
 fun Tile(name: String, size: Dp = 24.dp, modifier: Modifier = Modifier) {

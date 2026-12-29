@@ -7,15 +7,16 @@
  *   /clock/world       the world clock
  *
  * The same as the Android app (``android/…/clock``), on the same data
- * (``backend/app/clock``). Buttons, sheets and the header are thin (``parts.tsx``)
- * until Promptly's shared ones take their place.
+ * (``backend/app/clock``).
  */
-import { ArrowLeft, ArrowUp, Plus, Timer as TimerIcon, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { ArrowLeft, Plus, Timer as TimerIcon, X } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { uses12h } from "@/calendar/dates";
 import { TopNav } from "@/components/layout/TopNav";
+import { Composer } from "@/components/shared/Composer";
+import { IconButton } from "@/components/shared/IconButton";
 
 import { Alarms } from "./Alarms";
 import "./clock.css";
@@ -23,7 +24,7 @@ import { spread } from "./dial";
 import { Face, TONES } from "./Face";
 import { useClockLive } from "./live";
 import { useMinute, useSecond } from "./now";
-import { Head, Icon } from "./parts";
+import { Head, off } from "./parts";
 import { getReady } from "./sound";
 import { MINUTE, nextAlarm, nextDay, nextRing, putAlarm, startTimer, sync, useClock, type Alarm } from "./store";
 import { clockTime, timeWords } from "./times";
@@ -40,9 +41,7 @@ export function ClockApp() {
   const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
   const back = (
-    <Link to="/clock" aria-label="Back to the clock" title="Back to the clock" className="-ml-2 inline-flex h-11 w-11 items-center justify-center rounded-xl transition hover:bg-[var(--hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
-      <ArrowLeft className="h-5 w-5" aria-hidden />
-    </Link>
+    <IconButton label="Back to the clock" icon={ArrowLeft} className="-ml-2" onClick={() => navigate("/clock")} />
   );
   if (pathname.startsWith("/clock/stopwatch"))
     return (
@@ -55,9 +54,7 @@ export function ClockApp() {
       <Page
         title={<span className="flex items-center gap-1">{back}World clock</span>}
         actions={
-          <Icon label={adding ? "Close the search" : "Add a city"} onClick={() => setAdding(!adding)}>
-            {adding ? <X aria-hidden /> : <Plus aria-hidden />}
-          </Icon>
+          <IconButton label={adding ? "Close the search" : "Add a city"} icon={adding ? X : Plus} onClick={() => setAdding(!adding)} />
         }
       >
         <World adding={adding} onAdded={() => setAdding(false)} />
@@ -115,12 +112,8 @@ function Main({ onWatch }: { onWatch: () => void }) {
         className="border-transparent"
         actions={
           <>
-            <Icon label="Stopwatch" onClick={onWatch}>
-              <TimerIcon aria-hidden />
-            </Icon>
-            <Icon label="New alarm" onClick={() => setOpen(alarm({ hour: 7, minute: 0 }))}>
-              <Plus aria-hidden />
-            </Icon>
+            <IconButton label="Stopwatch" icon={TimerIcon} onClick={onWatch} />
+            <IconButton label="New alarm" icon={Plus} onClick={() => setOpen(alarm({ hour: 7, minute: 0 }))} />
           </>
         }
       />
@@ -194,7 +187,6 @@ const RingsAt = ({ ms }: { ms: number }) => <>Rings at {clockTime(useSecond() + 
 /** The one box. It says what it understood while you type, so there's nothing to guess at. */
 function Ask({ hidden, note, onNote, onSet }: { hidden: boolean; note: string; onNote: (s: string) => void; onSet: (t: Typed) => boolean }) {
   const [text, setText] = useState("");
-  const box = useRef<HTMLInputElement>(null);
   const now = useSecond();
   const typed = useMemo(() => read(text, !uses12h()), [text]);
   let says = note;
@@ -211,35 +203,12 @@ function Ask({ hidden, note, onNote, onSet }: { hidden: boolean; note: string; o
   };
   return (
     <div className="clock-ask pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[var(--bg)] from-[calc(100%-2rem)] to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6 transition duration-300 data-[hidden]:translate-y-6 data-[hidden]:opacity-0" data-hidden={hidden || undefined}>
-      <form
-        className="pointer-events-auto relative mx-auto max-w-[35rem] data-[hidden]:pointer-events-none"
-        data-hidden={hidden || undefined}
-        onSubmit={(e) => {
-          e.preventDefault();
-          set();
-        }}
-      >
-        <p role="status" className="px-5 pb-2 empty:p-0 text-center text-[15px] text-[var(--text)]">
+      <div className="pointer-events-auto mx-auto max-w-[35rem]" {...off(hidden)}>
+        <p role="status" className="px-5 pb-2 text-center text-[length:var(--t-read)] text-[var(--text)] empty:p-0">
           {says}
         </p>
-        <div className="flex h-14 items-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] pl-5 pr-1.5 shadow-[var(--shadow-md)] transition focus-within:border-[var(--highlight)]">
-          <input
-            ref={box}
-            value={text}
-            tabIndex={hidden ? -1 : 0}
-            onChange={(e) => (setText(e.target.value), note && onNote(""))}
-            placeholder="Eggs 7 min, or 6:15 weekdays"
-            aria-label="Set a timer or an alarm"
-            maxLength={120}
-            enterKeyHint="done"
-            autoComplete="off"
-            className="h-full min-w-0 flex-1 bg-transparent text-[16px] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
-          />
-          <button type="submit" aria-hidden={!typed} tabIndex={typed ? 0 : -1} data-off={!typed || undefined} aria-label="Set it" title="Set it" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-strong)] text-white transition hover:bg-[var(--accent-strong-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] data-[off]:pointer-events-none data-[off]:scale-75 data-[off]:opacity-0">
-            <ArrowUp className="h-5 w-5" aria-hidden />
-          </button>
-        </div>
-      </form>
+        <Composer label="Set a timer or an alarm" placeholder="Eggs 7 min, or 6:15 weekdays" sendLabel="Set it" value={text} onChange={(v) => (setText(v.slice(0, 120)), note && onNote(""))} onSend={set} className="shadow-[var(--shadow-md)]" />
+      </div>
     </div>
   );
 }

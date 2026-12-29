@@ -18,7 +18,7 @@ import { isAndroidDevice } from "@/lib/installPrompt";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
 
-import { useKeyboardInset } from "@/components/files/documents/useKeyboardInset";
+import { useKeyboardInset } from "@/hooks/useKeyboardInset";
 import { NEARBY, mapsApi, decodeShape, formatDuration, formatKm, routeSeconds, trafficLine, type Charger, type MapsConfig, type Mode, type PlaceMore, type PreferredRoute, type Route, type SavedPlace, type SearchResult, type Spot } from "./api";
 import { MAP_THEMES, saveMapTheme, savedMapTheme, useMapColours, type MapTheme } from "./daylight";
 import { mapsPinLink, mapsRouteLink } from "./links";

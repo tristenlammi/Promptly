@@ -16,7 +16,7 @@ const TONE: Record<CalloutTone, string> = {
     "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)]",
   success:
     "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success)]",
-  info: "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]",
+  info: "border-transparent bg-[var(--well)] text-[var(--text-muted)]",
 };
 
 export function Callout({

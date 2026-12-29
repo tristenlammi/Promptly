@@ -3,7 +3,7 @@ import { ArrowLeft, Laptop, Loader2, LockKeyhole, Moon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-import { useKeyboardInset } from "@/components/files/documents/useKeyboardInset";
+import { useKeyboardInset } from "@/hooks/useKeyboardInset";
 import { Button } from "@/components/shared/Button";
 import { Sheet } from "@/components/shared/Sheet";
 import { useIsMobile } from "@/hooks/useIsMobile";

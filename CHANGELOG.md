@@ -30,6 +30,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Clock: an alarm can start one of your own Home routines when it rings. Never one that touches a lock, a door or the garage.
 - Clock on the web, at /clock: the same face, timers, alarms for your phone, stopwatch and world clock. A timer started in the browser rings on any page of Promptly, and on your phone.
 - Android: when a second alarm or timer goes off while one is ringing, the screen lights again and says what else is done.
+- For who builds screens: one set of shared parts (page top, buttons, rows, tiles, dialogs, sharing, the box you write in) with a page that shows them all in every state, `/dev/parts`.
 - Android: Promptly has its own timers and alarms. They ring without your server or a connection, start softly and get louder, show over the lock screen with big Snooze and Stop buttons, and set themselves again when the phone restarts, even before it's unlocked. A running timer counts down in your notifications, with Pause, 1 more minute and Stop. Without permission for notifications and exact alarms, the phone's own clock app is used as before.
 - Talk: ask about your timers and alarms. "How long's left on the pasta?", "add five minutes", "pause it", "cancel all timers", "what alarms have I got", "skip tomorrow's alarm", "wake me at six every weekday". On a locked phone too.
 - Talk: timers, alarms and the weather are answered at once, without the AI model. "Set a pasta timer for nine minutes", "wake me up at half past six", "will it rain tomorrow", "what's the weather this week". An alarm at a clear time is set straight away and said back with its day; one that could be morning or evening is still asked about. The weather is for your Home place in P Maps, with the hours or days on the phone's screen.
@@ -67,6 +68,11 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ### Changed
 - Recipes: timers in cooking mode are now real ones. They go on when you close the recipe, ring on any page, and show on your phone and in the Clock.
+- A new look, first step: buttons, switches, lists, menus, dialogs and short messages are drawn the same everywhere. Buttons are softly rounded, plain ones are grey, and what you chose is marked in grey.
+- Dialogs come up from the bottom on a phone, everywhere. Pull them down to close them, and they stay above the keyboard.
+- Short messages at the bottom are one dark line with one button, such as Undo.
+- Empty pages say so without a box around it, and grey waiting shapes only show when something takes longer than a moment.
+- The colours of the web app, the Windows app and the Android browser come from one place (`design/tokens.json`), so they can't drift apart.
 - Android widgets: all of them redrawn as one family. Each now has a shape for every size, down to a single place on the home screen: an icon and the number that matters, a line, a small list, or the whole thing. Nothing is cut off any more, also with large text.
 - Android widget: Today shows what comes after the next event too, and the hours ahead when it's tall enough.
 - Android widget: Macros (it was Meals & Macros) shows calories and protein as two rings, one in the other.
@@ -88,6 +94,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
 
 ### Fixed
+- **Phone: calls ring on Android 16 even with other Promptly notifications waiting.** Android put the call in a bundle with them, which can silence it and keep the screen dark.
 - Apps: Undo on one of the assistant's messages takes back only what that message changed. It used to put the whole app back to how it was then, so anything added since went too.
 - Apps: an example in the assistant ("BP 128/82 this morning") goes into the box for you to change. Tapping it used to send it, which could log something that never happened.
 - Today: ticking a counted habit adds one, as it does in Habits, and unticking takes one off. It used to jump to the whole goal, then wipe the day.

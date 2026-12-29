@@ -7,9 +7,10 @@
 import { BellRing } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/shared/Button";
+
 import "./clock.css";
 import { useClockLive } from "./live";
-import { Soft } from "./parts";
 import { ring } from "./sound";
 import { addTime, isOver, MINUTE, stopTimer, sync, unsent, useClock, type Timer } from "./store";
 import { short } from "./words";
@@ -74,13 +75,13 @@ function Bar({ timers }: { timers: Timer[] }) {
         </p>
         <div className="ml-auto flex gap-2">
           {timers.length === 1 && (
-            <Soft aria-label="One more minute" onClick={() => addTime(timers[0].id, MINUTE)}>
+            <Button aria-label="One more minute" onClick={() => addTime(timers[0].id, MINUTE)}>
               +1 min
-            </Soft>
+            </Button>
           )}
-          <Soft main onClick={() => timers.forEach((t) => stopTimer(t.id))}>
+          <Button variant="primary" onClick={() => timers.forEach((t) => stopTimer(t.id))}>
             Stop
-          </Soft>
+          </Button>
         </div>
       </div>
     </div>

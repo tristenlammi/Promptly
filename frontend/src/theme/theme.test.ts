@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const sent = vi.hoisted(() => vi.fn(async (what: unknown) => what));
@@ -37,8 +40,8 @@ it("wears what the account has, and keeps it for the first moment next time", as
   const { takeUp } = await import("./choose");
   takeUp({ theme_mode: "light", theme_colours: { name: "ocean" } });
   expect(at.on.has("dark")).toBe(false);
-  expect(at.style.textContent).toContain("html:not(.dark){--bg:");
-  expect(at.style.textContent).toContain("html.dark{--bg:");
+  expect(at.style.textContent).toContain("html:not(.dark){--ground:");
+  expect(at.style.textContent).toContain("html.dark{--ground:");
   expect(JSON.parse(at.kept.get("promptly.colours") ?? "")).toEqual({ name: "ocean" });
   // Back to Promptly's own: nothing lies over it.
   takeUp({ theme_colours: { name: "promptly" } });
@@ -62,4 +65,18 @@ it("saves a choice once, after it settles", async () => {
   expect(sent).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(600);
   expect(sent.mock.calls).toEqual([[{ theme_mode: "dark", theme_colours: { name: "plum" } }]]);
+});
+
+it("sets no name that the style sheet doesn't have, and starts from its colours", async () => {
+  const tokens = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../design/tokens.json"), "utf8")) as { colour: Record<string, [string, string]> };
+  const { sheetOf } = await import("./wear");
+  const set = [...sheetOf({ name: "ocean" }).matchAll(/--([a-z-]+):/g)].map((m) => m[1]);
+  expect(set.length).toBeGreaterThan(20);
+  for (const n of set) expect(tokens.colour).toHaveProperty(n);
+  const { threeOf } = await import("./palette");
+  (["light", "dark"] as const).forEach((mode, i) => {
+    const plain = threeOf({ name: "promptly" }, mode);
+    const at = (n: string) => tokens.colour[n][i].toLowerCase();
+    expect(plain).toEqual({ back: at("sheet"), panel: at("card"), frame: at("ground"), accent: at("accent") });
+  });
 });

@@ -2,10 +2,12 @@ import { Play, X } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "@/utils/cn";
+import { Button } from "@/components/shared/Button";
+import { IconButton } from "@/components/shared/IconButton";
 
 import { TONES } from "./Face";
 import { useSecond } from "./now";
-import { Choice, Coming, Fold, Icon, NameBox, PauseMark, Soft } from "./parts";
+import { Choice, Coming, Fold, NameBox, PauseMark } from "./parts";
 import { addTime, isMine, isOver, leftOf, MINUTE, pause, renameTimer, resume, shareTimer, startTimer, stopTimer, useClock, type Timer } from "./store";
 import { getReady } from "./sound";
 import { counted, length, short } from "./words";
@@ -65,23 +67,17 @@ function Row({ t, tone, open, onOpen }: { t: Timer; tone: number; open: boolean;
         <div className="ml-auto flex items-center gap-1">
           {mine && (
             <>
-              <Soft className="w-12 !px-0" aria-label={`One more minute, ${name}`} title="One more minute" onClick={() => addTime(t.id, MINUTE)}>
+              <Button className="w-12 !px-0" aria-label={`One more minute, ${name}`} title="One more minute" onClick={() => addTime(t.id, MINUTE)}>
                 +1
-              </Soft>
+              </Button>
               {t.left !== null ? (
-                <Icon label={`Go on, ${name}`} onClick={() => resume(t.id)}>
-                  <Play aria-hidden />
-                </Icon>
+                <IconButton label={`Go on, ${name}`} icon={Play} onClick={() => resume(t.id)} />
               ) : over ? null : (
-                <Icon label={`Pause ${name}`} onClick={() => pause(t.id)}>
-                  <PauseMark />
-                </Icon>
+                <IconButton label={`Pause ${name}`} icon={PauseMark} onClick={() => pause(t.id)} />
               )}
             </>
           )}
-          <Icon label={`${mine ? "Stop" : "Hide"} ${name}`} onClick={() => stopTimer(t.id)}>
-            <X aria-hidden />
-          </Icon>
+          <IconButton label={`${mine ? "Stop" : "Hide"} ${name}`} icon={X} onClick={() => stopTimer(t.id)} />
         </div>
       </div>
       {mine && (
@@ -122,9 +118,9 @@ export function Quick() {
   return (
     <div className="clock-quick -mx-5 flex gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none]" role="group" aria-label="Start a timer">
       {all.map((q) => (
-        <Soft key={q.name} onClick={() => (getReady(), startTimer(q.ms, q.name))}>
+        <Button key={q.name} onClick={() => (getReady(), startTimer(q.ms, q.name))}>
           {q.name} {short(q.ms)}
-        </Soft>
+        </Button>
       ))}
     </div>
   );

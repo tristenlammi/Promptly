@@ -213,7 +213,7 @@ function PersonPicker({
 
   return (
     <Sheet open={open} onClose={onClose} title={`Who is ${name} in Photos?`}>
-      <div className="sticky top-0 z-10 -mx-5 bg-[var(--bg)] px-5 pb-2">
+      <div className="sticky top-0 z-10 -mx-5 bg-[var(--on,var(--bg))] px-5 pb-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
           <input

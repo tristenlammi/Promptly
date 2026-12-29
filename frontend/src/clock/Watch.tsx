@@ -1,7 +1,9 @@
 import { useEffect, useRef } from "react";
 
+import { Button } from "@/components/shared/Button";
+
 import { useSecond } from "./now";
-import { Coming, Soft } from "./parts";
+import { Coming } from "./parts";
 import { lapOrReset, startStop, useClock, watchShown } from "./store";
 import { tenths } from "./words";
 
@@ -25,12 +27,12 @@ export function Watch() {
     <div className="clock-page mx-auto flex w-full max-w-[26rem] flex-col items-center px-5 pb-16 pt-[max(1.5rem,8vh)]">
       <p ref={big} role="timer" className="clock-num text-[clamp(3.5rem,19vw,5.5rem)] leading-none text-[var(--text)]" />
       <div className="flex gap-3 py-8">
-        <Soft big disabled={!running && !w.ran} onClick={lapOrReset}>
+        <Button size="lg" disabled={!running && !w.ran} onClick={lapOrReset}>
           {running || !w.ran ? "Lap" : "Reset"}
-        </Soft>
-        <Soft big main onClick={startStop}>
+        </Button>
+        <Button size="lg" variant="primary" onClick={startStop}>
           {running ? "Stop" : w.ran ? "Go on" : "Start"}
-        </Soft>
+        </Button>
       </div>
       <div className="w-full">
         <Coming

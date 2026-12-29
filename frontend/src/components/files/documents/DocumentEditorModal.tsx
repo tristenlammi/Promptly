@@ -44,7 +44,7 @@ import { CommentBubbleMenu, EditorBubbleMenu } from "./EditorBubbleMenu";
 import { CommentsPanel, type CommentDraft } from "./CommentsPanel";
 import { anchorFromSelection, OPEN_COMMENT_EVENT } from "./CommentsExtension";
 import { useDocComments } from "./useDocComments";
-import { useIsPhone, useKeyboardInset } from "./useKeyboardInset";
+import { useIsPhone, useKeyboardInset } from "@/hooks/useKeyboardInset";
 import { toast } from "@/store/toastStore";
 import DOMPurify from "dompurify";
 import MarkdownIt from "markdown-it";

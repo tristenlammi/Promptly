@@ -134,34 +134,12 @@ export function useBottomBarInset(px: number, active = true): void {
   }, [px, active]);
 }
 
-const TYPE_META: Record<
-  ToastType,
-  { icon: typeof Info; accent: string; iconClass: string; role: "status" | "alert" }
-> = {
-  success: {
-    icon: CheckCircle2,
-    accent: "var(--success)",
-    iconClass: "text-[var(--success)]",
-    role: "status",
-  },
-  error: {
-    icon: XCircle,
-    accent: "var(--danger)",
-    iconClass: "text-[var(--danger)]",
-    role: "alert",
-  },
-  warning: {
-    icon: AlertTriangle,
-    accent: "var(--warning)",
-    iconClass: "text-[var(--warning)]",
-    role: "alert",
-  },
-  info: {
-    icon: Info,
-    accent: "var(--accent)",
-    iconClass: "text-[var(--accent-text)]",
-    role: "status",
-  },
+/** On the toast's own dark ground, so the same in both themes. */
+const TYPE_META: Record<ToastType, { icon: typeof Info | null; colour: string; role: "status" | "alert" }> = {
+  success: { icon: CheckCircle2, colour: "#6EE7B7", role: "status" },
+  error: { icon: XCircle, colour: "#FCA5A5", role: "alert" },
+  warning: { icon: AlertTriangle, colour: "#FCD34D", role: "alert" },
+  info: { icon: null, colour: "", role: "status" },
 };
 
 function ToastItem({ toast, leaving }: { toast: Toast; leaving: boolean }) {
@@ -210,31 +188,25 @@ function ToastItem({ toast, leaving }: { toast: Toast; leaving: boolean }) {
     );
   };
 
-  // A short notice with an action ("Archived · Undo") is one slim line,
-  // with the action at the end, not a card with a button underneath.
-  const slim = !!toast.action && !toast.title && toast.message.length <= 44 && !toast.message.includes("\n");
-  const actions = toast.action && (
-    <div className={cn("flex gap-1.5", slim ? "shrink-0" : "flex-wrap")}>
-      {[toast.action, toast.secondary].map(
-        (a) =>
-          a && (
-            <button
-              key={a.label}
-              type="button"
-              onClick={() => {
-                a.onClick();
-                dismiss(toast.id);
-              }}
-              className={cn(
-                "rounded-md px-2.5 py-1.5 text-xs font-semibold transition",
-                !slim && "mt-1.5",
-                "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)] hover:bg-[color-mix(in_srgb,var(--text)_11%,transparent)]",
-              )}
-            >
-              {a.label}
-            </button>
-          ),
-      )}
+  // The action comes at the end of the line; under it only where the words
+  // need the room.
+  const buttons = [toast.action, toast.secondary].filter((a) => !!a);
+  const under = buttons.length > 1 || (buttons.length === 1 && !!toast.title);
+  const actions = buttons.length > 0 && (
+    <div className={cn("flex shrink-0 gap-1", under && "-ml-2.5 mt-0.5 flex-wrap")}>
+      {buttons.map((a) => (
+        <button
+          key={a.label}
+          type="button"
+          onClick={() => {
+            a.onClick();
+            dismiss(toast.id);
+          }}
+          className="ui-toast-act"
+        >
+          {a.label}
+        </button>
+      ))}
     </div>
   );
 
@@ -250,43 +222,17 @@ function ToastItem({ toast, leaving }: { toast: Toast; leaving: boolean }) {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) resume();
       }}
       aria-hidden={leaving || undefined}
-      className={cn(
-        "flex w-full max-w-sm gap-2.5 rounded-card border shadow-lg",
-        slim ? "items-center py-1.5 pl-3 pr-2" : "items-start p-3",
-        leaving ? "motion-toast-out pointer-events-none" : "motion-toast-in pointer-events-auto",
-        "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]",
-      )}
-      style={{ borderInlineStartWidth: 3, borderInlineStartColor: meta.accent }}
+      className={cn("ui-toast", leaving ? "motion-toast-out pointer-events-none" : "motion-toast-in pointer-events-auto")}
     >
-      <Icon className={cn("h-4 w-4 shrink-0", !slim && "mt-0.5", meta.iconClass)} aria-hidden />
-      <div className="min-w-0 flex-1">
-        {toast.title && (
-          <div className="text-sm font-semibold leading-snug">
-            {toast.title}
-          </div>
-        )}
-        <div
-          className={cn(
-            "whitespace-pre-line text-sm leading-snug",
-            toast.title ? "text-[var(--text-muted)]" : "text-[var(--text)]",
-          )}
-        >
-          {toast.message}
-        </div>
-        {!slim && actions}
+      {Icon && <Icon className="h-[18px] w-[18px] shrink-0" style={{ color: meta.colour }} aria-hidden />}
+      <div className="min-w-0 flex-1 py-1.5">
+        {toast.title && <div className="font-semibold">{toast.title}</div>}
+        <div className={cn("whitespace-pre-line [overflow-wrap:anywhere]", toast.title && "opacity-80")}>{toast.message}</div>
+        {under && actions}
       </div>
-      {slim && actions}
-      <button
-        type="button"
-        onClick={() => dismiss(toast.id)}
-        aria-label="Dismiss notification"
-        className={cn(
-          "shrink-0 rounded-md p-1 text-[var(--text-muted)] transition",
-          !slim && "-m-1",
-          "hover:bg-[var(--hover)] hover:text-[var(--text)]",
-        )}
-      >
-        <X className="h-3.5 w-3.5" />
+      {!under && actions}
+      <button type="button" onClick={() => dismiss(toast.id)} aria-label="Dismiss notification" className="ui-reach grid h-8 w-8 shrink-0 place-items-center self-start opacity-70 hover:opacity-100">
+        <X className="h-4 w-4" />
       </button>
     </div>
   );

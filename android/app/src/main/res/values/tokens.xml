@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by design/generate.mjs from design/tokens.json. Change it there, not here. -->
+<resources>
+    <color name="look_ground">#EFECE7</color>
+    <color name="look_sheet">#FAF9F7</color>
+    <color name="look_card">#FFFFFF</color>
+    <color name="look_text">#1A1A19</color>
+    <color name="look_accent">#D97757</color>
+</resources>

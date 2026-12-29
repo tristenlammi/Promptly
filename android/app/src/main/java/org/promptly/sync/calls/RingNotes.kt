@@ -131,6 +131,9 @@ object RingNotes {
                 .setAutoCancel(false)
                 .setContentIntent(open)
                 .setFullScreenIntent(open, true)
+                // By itself: Android 16 bundles it with any other note of Promptly's in the shade, and
+                // a bundled one is silenced and never lights the screen.
+                .setGroup(CHANNEL_RING)
                 .setTimeoutAfter((ring.until - System.currentTimeMillis()).coerceAtLeast(1_000))
                 .setStyle(NotificationCompat.CallStyle.forIncomingCall(person(ring, picture, context), decline, answer).setIsVideo(ring.video))
                 .build()
@@ -164,6 +167,7 @@ object RingNotes {
             .setOngoing(true)
             .setContentIntent(open)
             .setFullScreenIntent(open, true)
+            .setGroup(CHANNEL_RING)
             .addAction(R.drawable.ic_call_decline, "Decline", decline)
             .addAction(R.drawable.ic_call_answer, CallNote.answerLabel(ring), answer)
             .build()

@@ -13,7 +13,7 @@
 //   --gate                     run nothing: say whether the last check covers this
 //                              exact code (exit 0) or not (exit 3). scripts/release asks.
 //
-// Steps: static (compose file, one Alembic head, script syntax), backend
+// Steps: static (compose file, one Alembic head, script syntax, the look), backend
 // (pytest in the backend image, on throwaway databases of its own), frontend
 // (tsc + eslint + vitest), android (unit tests), and e2e (about 45 minutes: the
 // browser suite against a private copy of Promptly built from this checkout;
@@ -221,6 +221,10 @@ function stepStatic() {
   // Taking out the Home Assistant that used to come with Promptly, on a made-up Docker.
   ran++;
   if (run("static", process.execPath, ["--test", "scripts/old-home.test.mjs"]).code !== 0) problems.push("scripts/old-home.test.mjs fails (see the log)");
+
+  // The look is written once, in design/tokens.json; what it is written out to is up to date.
+  ran++;
+  if (run("static", process.execPath, ["design/generate.mjs", "--check"]).code !== 0) problems.push("the look isn't what design/tokens.json says (node design/generate.mjs writes it)");
 
   // The compose file loads.
   if (has("docker")) {

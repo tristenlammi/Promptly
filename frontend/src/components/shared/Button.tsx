@@ -2,71 +2,47 @@ import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 import { cn } from "@/utils/cn";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
-type Size = "sm" | "md" | "lg";
-
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: Variant;
-  size?: Size;
+/**
+ * THE button. Words, with an icon in front if it helps.
+ *
+ *   <Button variant="primary" leftIcon={<Plus className="h-4 w-4" />} onClick={add}>New event</Button>
+ *
+ * variant   "primary"   the page's one main action (orange). One per screen.
+ *           "secondary" everything else (plain grey). The default.
+ *           "ghost"     quiet: Cancel, or a word in a row of icons.
+ *           "danger"    only where it really deletes, in the dialog that asks.
+ * size      leave it out. "sm" inside a row or a card; "lg" for the one button
+ *           of a whole screen.
+ * loading   shows it is working and can't be pressed twice.
+ * block     as wide as what it is in.
+ *
+ * 34 px high with a mouse and 44 with a finger. A class from outside wins.
+ */
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: "primary" | "secondary" | "ghost" | "danger";
+  size?: "sm" | "md" | "lg";
   leftIcon?: ReactNode;
   rightIcon?: ReactNode;
   loading?: boolean;
+  block?: boolean;
 }
 
-const VARIANTS: Record<Variant, string> = {
-  primary:
-    "bg-[var(--accent-strong)] text-white hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-  secondary:
-    "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-  // Keyboard focus was invisible on secondary and ghost buttons (R-088).
-  ghost:
-    "text-[var(--text)] hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-  danger:
-    "bg-red-600 text-white hover:bg-red-700 focus-visible:ring-2 focus-visible:ring-red-500",
-};
-
-const SIZES: Record<Size, string> = {
-  sm: "h-8 px-3 text-sm gap-1.5",
-  md: "h-10 px-4 text-sm gap-2",
-  lg: "h-11 px-5 text-base gap-2",
-};
-
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  {
-    variant = "secondary",
-    size = "md",
-    leftIcon,
-    rightIcon,
-    loading,
-    className,
-    children,
-    disabled,
-    ...rest
-  },
-  ref
+  { variant = "secondary", size = "md", leftIcon, rightIcon, loading, block, className, children, disabled, ...rest },
+  ref,
 ) {
   return (
     <button
       ref={ref}
       disabled={disabled || loading}
-      className={cn(
-        "inline-flex items-center justify-center rounded-input font-medium transition",
-        "focus:outline-none focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]",
-        "disabled:cursor-not-allowed disabled:opacity-60",
-        VARIANTS[variant],
-        SIZES[size],
-        className
-      )}
+      aria-busy={loading || undefined}
+      data-variant={variant}
+      data-size={size}
+      data-block={block || undefined}
+      className={cn("ui-btn", size === "sm" && "ui-reach", className)}
       {...rest}
     >
-      {loading ? (
-        <span
-          aria-hidden
-          className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
-        />
-      ) : (
-        leftIcon
-      )}
+      {loading ? <span aria-hidden className="ui-spin" /> : leftIcon}
       {children}
       {!loading && rightIcon}
     </button>

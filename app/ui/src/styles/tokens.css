@@ -1,193 +1,228 @@
-/*
- * Design tokens. The colours, the type and the radii follow Promptly, the web app
- * (`frontend/src/index.css`): warm paper and brown surfaces, terracotta, DM Sans. Raw values live here as CSS variables, per theme; `index.css` maps them into
- * Tailwind (`bg-surface`, `text-fg-muted`, `border-border`, ...). Change a colour here and it
- * changes everywhere. Never hard-code a colour in a component.
- *
- * Theme: <html data-theme="light|dark">, set by the app from Settings.theme ("system" follows
- * the OS).
- */
+/* Written by design/generate.mjs from design/tokens.json. Change it there, not here. */
 
 :root {
-  /* Type: DM Sans comes with the app (see index.css), nothing from the network. */
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Ubuntu",
-    "Cantarell", "Noto Sans", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Code", "Cascadia Mono", "JetBrains Mono", "SF Mono", Menlo, Consolas,
-    "DejaVu Sans Mono", "Liberation Mono", monospace;
-
-  /* Radius. */
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Ubuntu", "Cantarell", "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "Cascadia Mono", "JetBrains Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 10px;
   --radius-xl: 14px;
-
-  /* Sizes the frame uses. */
   --topbar-height: 48px;
-
-  /* Motion. */
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --duration-fast: 120ms;
-  --duration-base: 180ms;
+  --r-row: 8px; /* Rows, and the thumb inside a switch */
+  --r-btn: 10px; /* Buttons and fields: softly rounded */
+  --r-mark: 9px; /* An app's little square */
+  --r-box: 16px; /* The box you write in: a button inside it follows its corner */
+  --r-card: 18px; /* Cards and lists */
+  --r-dlg: 22px; /* Dialogs */
+  --r-tile: 24px; /* Tiles on the board, and a phone's sheets */
+  --h-control: 34px; /* Buttons, fields, icon buttons */
+  --h-small: 28px; /* A small button. On a phone the part that can be touched is still 44 */
+  --h-row: 46px; /* One line in a list */
+  --h-row2: 54px; /* Two lines in a list */
+  --h-head: 54px; /* The top of a page */
+  --t-small: 12.5px; /* Second lines. Nothing is smaller, but a count is 11 */
+  --t-body: 14px; /* Buttons, rows, most things */
+  --t-read: 15px; /* Chat and longer reading */
+  --t-title: 18px; /* The name of a page */
+  --t-brief: 25px; /* Today, in words */
+  --motion-fast: 120ms; /* Hover, fades, things leaving */
+  --motion-base: 200ms; /* Menus, dialogs, a change of page */
+  --motion-slow: 320ms; /* Sheets, a switch's thumb, a tile that grows */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1); /* Nearly everything */
+  --ease-in: cubic-bezier(0.4, 0, 1, 1); /* Things leaving */
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1); /* From one place to another */
+  --ease-spring: cubic-bezier(0.3, 1.35, 0.5, 1); /* A tick, and nothing else */
 }
 
-/* ---------- Light ---------- */
+/* A phone, or anything else that is used with a finger. */
+@media (max-width: 767px), (pointer: coarse) {
+  :root {
+    --h-control: 44px;
+    --h-small: 34px;
+    --h-row: 52px;
+    --h-row2: 60px;
+    --t-small: 13.5px;
+    --t-body: 15px;
+    --t-title: 22px;
+    --t-brief: 23px;
+  }
+}
+
 :root,
 [data-theme="light"] {
   color-scheme: light;
-
-  /* Surfaces, from back to front. */
-  --canvas: #faf9f7; /* the thread, the main reading area */
-  --sidebar: #ffffff; /* the sidebar and side panels */
-  --surface: #ffffff; /* cards, items on the timeline */
-  --subtle: #f2f0ec; /* insets: code, inputs at rest, table heads */
-  --muted: #ebe8e3; /* stronger insets, tracks, skeletons */
-  --overlay: #ffffff; /* popovers, menus, dialogs */
-  --frame: #ebe8e3; /* behind the panels, at the window's edge */
-  --hover: rgb(0 0 0 / 0.04);
-  --active: rgb(0 0 0 / 0.07);
-  --backdrop: rgb(28 25 23 / 0.4);
-
-  /* Lines. */
-  --border: rgb(122 105 95 / 0.18);
-  --border-strong: rgb(122 105 95 / 0.34);
-  --border-subtle: rgb(122 105 95 / 0.11);
-
-  /* Text. */
-  --fg: #1a1a19;
-  --fg-muted: #5f6672;
-  --fg-subtle: #737882;
-  --fg-disabled: #b0b3b9;
-
-  /* The one accent: a warm terracotta. `accent` is for fills (white text on it), `accent-text`
-     for words and icons in the accent colour, `accent-soft` for tinted backgrounds. */
-  --accent: #d97757;
-  --accent-hover: #c2613e;
-  --accent-text: #a84b2a;
-  --accent-soft: rgb(217 119 87 / 0.12);
-  --on-accent: #ffffff;
-  /* What is chosen, aimed at or written in, and where the keyboard is: the app's own grey.
-     The accent is for fills and small marks, never for a line around something. */
-  --highlight: rgb(26 26 25 / 0.34);
-  --highlight-soft: rgb(26 26 25 / 0.06);
-  --ring: rgb(26 26 25 / 0.5);
-  --selection: rgb(217 119 87 / 0.24);
-
-  /* The projects' marks in the sidebar. White letters read on each, on light and dark alike. */
-  --tile-1: #b9583a;
-  --tile-2: #96690f;
-  --tile-3: #5b7a3d;
-  --tile-4: #36797a;
-  --tile-5: #5a6ca3;
-  --tile-6: #90587f;
-
-  /* Meaning. `-text` reads on canvas and surface; `-soft` is a tint; `-border` an outline. */
-  --success: #059669;
-  --success-text: #047857;
-  --success-soft: rgb(5 150 105 / 0.1);
-  --success-border: rgb(5 150 105 / 0.35);
-  --warning: #d97706;
-  --warning-text: #a14a08;
-  --warning-soft: rgb(217 119 6 / 0.12);
-  --warning-border: rgb(217 119 6 / 0.4);
-  --danger: #dc2626;
-  --danger-text: #c81e1e;
-  --danger-soft: rgb(220 38 38 / 0.08);
-  --danger-border: rgb(220 38 38 / 0.35);
-  --info: #2f6fd0;
-  --info-text: #2059b0;
-  --info-soft: rgb(47 111 208 / 0.09);
-  --info-border: rgb(47 111 208 / 0.35);
-
-  /* Diffs: whole lines and the words that changed in them. */
-  --diff-add-bg: rgb(46 160 67 / 0.1);
-  --diff-add-word: rgb(46 160 67 / 0.3);
-  --diff-add-fg: #1a7f37;
-  --diff-add-gutter: rgb(46 160 67 / 0.18);
-  --diff-del-bg: rgb(218 54 51 / 0.08);
-  --diff-del-word: rgb(218 54 51 / 0.26);
-  --diff-del-fg: #c0302a;
-  --diff-del-gutter: rgb(218 54 51 / 0.16);
-  --diff-hunk-bg: rgb(47 111 208 / 0.07);
-  --diff-hunk-fg: #4a6a9a;
-
-  /* Elevation. */
-  --shadow-xs: 0 1px 2px rgb(28 25 23 / 0.04);
-  --shadow-sm: 0 1px 3px rgb(28 25 23 / 0.06);
-  --shadow-md: 0 4px 14px -2px rgb(28 25 23 / 0.1), 0 2px 4px rgb(28 25 23 / 0.04);
-  --shadow-lg: 0 16px 40px -12px rgb(28 25 23 / 0.22), 0 4px 10px rgb(28 25 23 / 0.06);
-
-  --scrollbar: rgb(122 105 95 / 0.28);
-  --scrollbar-hover: rgb(122 105 95 / 0.48);
+  --ground: #EFECE7; /* Behind everything: the board, the window's edge */
+  --sheet: #FAF9F7; /* A page */
+  --card: #FFFFFF; /* A card, a tile or a list on it */
+  --over: #FFFFFF; /* What floats: menus, dialogs */
+  --inset: #F2F0EC; /* Sunk into a card: code, table heads */
+  --inset-strong: #EBE8E3; /* The same, stronger: tracks, waiting shapes */
+  --text: #1A1A19; /* Words */
+  --text-muted: #5F6672; /* Second lines and icons */
+  --text-subtle: #656973; /* Hints, counts, times */
+  --text-disabled: #B0B3B9; /* What can't be used now */
+  --accent: #D97757; /* The one accent, for fills and small marks. Never for a line around something */
+  --accent-hover: #C2613E; /* The accent under the pointer */
+  --accent-text: #A84B2A; /* Words in the accent's colour */
+  --accent-soft: rgba(217, 119, 87, 0.12); /* A tint of it */
+  --on-accent: #FFFFFF; /* Words on the accent */
+  --hover: rgba(0, 0, 0, 0.04); /* Under the pointer */
+  --active: rgba(0, 0, 0, 0.07); /* Chosen or pressed: always grey */
+  --well: rgba(26, 26, 25, 0.055); /* Plain buttons, fields and tracks */
+  --thumb: #FFFFFF; /* The part of a switch that lies on its track */
+  --border: rgba(122, 105, 95, 0.18); /* The thin edge of a card */
+  --border-strong: rgba(122, 105, 95, 0.34); /* An edge that has to be seen */
+  --line: rgba(122, 105, 95, 0.13); /* Between two rows */
+  --highlight: rgba(26, 26, 25, 0.34); /* What is chosen or written in: grey */
+  --highlight-soft: rgba(26, 26, 25, 0.06); /* The same as a tint */
+  --ring: rgba(26, 26, 25, 0.5); /* Where the keyboard is: grey */
+  --selection: rgba(217, 119, 87, 0.24); /* Marked text */
+  --veil: rgba(28, 25, 23, 0.4); /* Over the page, under a dialog */
+  --scroll: rgba(122, 105, 95, 0.28); /* Scroll bars */
+  --scroll-hover: rgba(122, 105, 95, 0.48); /* Scroll bars under the pointer */
+  --danger-ink: #C81E1E; /* Words and icons for what can't come back */
+  --danger-fill: #C81E1E; /* A red to put white words on */
+  --danger-soft: rgba(220, 38, 38, 0.1); /* A tint of it */
+  --danger-border: rgba(220, 38, 38, 0.38); /* Around a warning */
+  --warning-ink: #B45309; /* Words and icons for something to look at */
+  --warning-fill: #D97706; /* Marks and dots */
+  --warning-soft: rgba(245, 158, 11, 0.12); /* A tint of it */
+  --warning-border: rgba(245, 158, 11, 0.38); /* Around it */
+  --success-ink: #047857; /* Words and icons for what went well */
+  --success-fill: #059669; /* Marks and dots */
+  --success-soft: rgba(16, 185, 129, 0.12); /* A tint of it */
+  --success-border: rgba(16, 185, 129, 0.38); /* Around it */
+  --info-ink: #2059B0; /* Words and icons that only tell */
+  --info-fill: #2F6FD0; /* Marks and dots */
+  --info-soft: rgba(47, 111, 208, 0.09); /* A tint of it */
+  --info-border: rgba(47, 111, 208, 0.38); /* Around it */
+  --toast: #2B2622; /* The short message at the bottom: dark on both */
+  --on-toast: #F7F4F1; /* Words on it */
+  --toast-action: #F2B49E; /* Its one button */
+  --tile-1: #B9583A; /* Marks for things without a picture. White letters read on each */
+  --tile-2: #96690F;
+  --tile-3: #5B7A3D;
+  --tile-4: #36797A;
+  --tile-5: #5A6CA3;
+  --tile-6: #90587F;
+  --shadow-xs: 0 1px 2px rgba(26, 26, 25, 0.04);
+  --shadow-sm: 0 1px 2px rgba(26, 26, 25, 0.06); /* A hair of depth */
+  --shadow-md: 0 4px 16px -2px rgba(26, 26, 25, 0.1), 0 2px 4px rgba(26, 26, 25, 0.05); /* A tile under the pointer */
+  --shadow-lg: 0 14px 34px -10px rgba(26, 26, 25, 0.18), 0 4px 8px rgba(26, 26, 25, 0.06); /* Only what floats */
+  --shadow-thumb: 0 1px 2px rgba(0, 0, 0, 0.13), 0 0 0 0.5px rgba(0, 0, 0, 0.07); /* The part of a switch that moves */
+  --diff-add-bg: rgba(46, 160, 67, 0.1); /* Changes in code: whole lines, and the words that changed in them */
+  --diff-add-word: rgba(46, 160, 67, 0.3);
+  --diff-add-fg: #1A7F37;
+  --diff-add-gutter: rgba(46, 160, 67, 0.18);
+  --diff-del-bg: rgba(218, 54, 51, 0.08);
+  --diff-del-word: rgba(218, 54, 51, 0.26);
+  --diff-del-fg: #C0302A;
+  --diff-del-gutter: rgba(218, 54, 51, 0.16);
+  --diff-hunk-bg: rgba(47, 111, 208, 0.07);
+  --diff-hunk-fg: #4A6A9A;
 }
 
-/* ---------- Dark ---------- */
 [data-theme="dark"] {
   color-scheme: dark;
+  --ground: #141110;
+  --sheet: #1C1917;
+  --card: #27231E;
+  --over: #2B2721;
+  --inset: #2E2A24;
+  --inset-strong: #36312A;
+  --text: #F5F5F4;
+  --text-muted: #A8A29E;
+  --text-subtle: #A19A93;
+  --text-disabled: #5E5750;
+  --accent: #D97757;
+  --accent-hover: #E08A6E;
+  --accent-text: #E08A6E;
+  --accent-soft: rgba(217, 119, 87, 0.14);
+  --on-accent: #FFFFFF;
+  --hover: rgba(255, 255, 255, 0.06);
+  --active: rgba(255, 255, 255, 0.1);
+  --well: rgba(255, 255, 255, 0.07);
+  --thumb: rgba(255, 255, 255, 0.14);
+  --border: rgba(168, 148, 132, 0.18);
+  --border-strong: rgba(168, 148, 132, 0.34);
+  --line: rgba(168, 148, 132, 0.13);
+  --highlight: rgba(245, 245, 244, 0.34);
+  --highlight-soft: rgba(245, 245, 244, 0.08);
+  --ring: rgba(245, 245, 244, 0.52);
+  --selection: rgba(217, 119, 87, 0.32);
+  --veil: rgba(0, 0, 0, 0.55);
+  --scroll: rgba(168, 148, 132, 0.3);
+  --scroll-hover: rgba(168, 148, 132, 0.5);
+  --danger-ink: #F87171;
+  --danger-fill: #DC2626;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+  --danger-border: rgba(248, 113, 113, 0.38);
+  --warning-ink: #FBBF24;
+  --warning-fill: #F5B32A;
+  --warning-soft: rgba(251, 191, 36, 0.12);
+  --warning-border: rgba(251, 191, 36, 0.38);
+  --success-ink: #34D399;
+  --success-fill: #34D399;
+  --success-soft: rgba(52, 211, 153, 0.12);
+  --success-border: rgba(52, 211, 153, 0.38);
+  --info-ink: #7FB0F5;
+  --info-fill: #4F8FE8;
+  --info-soft: rgba(79, 143, 232, 0.13);
+  --info-border: rgba(79, 143, 232, 0.45);
+  --toast: #3D362F;
+  --on-toast: #F7F4F1;
+  --toast-action: #F2B49E;
+  --tile-1: #B9583A;
+  --tile-2: #96690F;
+  --tile-3: #5B7A3D;
+  --tile-4: #36797A;
+  --tile-5: #5A6CA3;
+  --tile-6: #90587F;
+  --shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 16px -2px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.25);
+  --shadow-lg: 0 16px 42px -12px rgba(0, 0, 0, 0.6), 0 4px 10px rgba(0, 0, 0, 0.35);
+  --shadow-thumb: inset 0 0.5px 0 rgba(255, 255, 255, 0.09), 0 1px 2px rgba(0, 0, 0, 0.22);
+  --diff-add-bg: rgba(46, 160, 67, 0.13);
+  --diff-add-word: rgba(46, 160, 67, 0.38);
+  --diff-add-fg: #56D364;
+  --diff-add-gutter: rgba(46, 160, 67, 0.22);
+  --diff-del-bg: rgba(248, 81, 73, 0.12);
+  --diff-del-word: rgba(248, 81, 73, 0.36);
+  --diff-del-fg: #F47067;
+  --diff-del-gutter: rgba(248, 81, 73, 0.2);
+  --diff-hunk-bg: rgba(79, 143, 232, 0.1);
+  --diff-hunk-fg: #8AA8D6;
+}
 
-  --canvas: #1c1917;
-  --sidebar: #27231e;
-  --surface: #27231e;
-  --subtle: #2e2a24;
-  --muted: #36312a;
-  --overlay: #2b2721;
-  --frame: #161311;
-  --hover: rgb(255 255 255 / 0.06);
-  --active: rgb(255 255 255 / 0.1);
-  --backdrop: rgb(0 0 0 / 0.55);
-
-  --border: rgb(168 148 132 / 0.18);
-  --border-strong: rgb(168 148 132 / 0.34);
-  --border-subtle: rgb(168 148 132 / 0.11);
-
-  --fg: #f5f5f4;
-  --fg-muted: #a8a29e;
-  --fg-subtle: #8f8882;
-  --fg-disabled: #5e5750;
-
-  --accent: #d97757;
-  --accent-hover: #e08a6e;
-  --accent-text: #e08a6e;
-  --accent-soft: rgb(217 119 87 / 0.14);
-  --on-accent: #ffffff;
-  --highlight: rgb(245 245 244 / 0.34);
-  --highlight-soft: rgb(245 245 244 / 0.08);
-  --ring: rgb(245 245 244 / 0.52);
-  --selection: rgb(217 119 87 / 0.32);
-
-  --success: #34d399;
-  --success-text: #34d399;
-  --success-soft: rgb(52 211 153 / 0.12);
-  --success-border: rgb(52 211 153 / 0.35);
-  --warning: #f5b32a;
-  --warning-text: #fbbf24;
-  --warning-soft: rgb(251 191 36 / 0.12);
-  --warning-border: rgb(251 191 36 / 0.35);
-  --danger: #dc2626;
-  --danger-text: #f87171;
-  --danger-soft: rgb(248 113 113 / 0.12);
-  --danger-border: rgb(248 113 113 / 0.4);
-  --info: #4f8fe8;
-  --info-text: #7fb0f5;
-  --info-soft: rgb(79 143 232 / 0.13);
-  --info-border: rgb(79 143 232 / 0.45);
-
-  --diff-add-bg: rgb(46 160 67 / 0.13);
-  --diff-add-word: rgb(46 160 67 / 0.38);
-  --diff-add-fg: #56d364;
-  --diff-add-gutter: rgb(46 160 67 / 0.22);
-  --diff-del-bg: rgb(248 81 73 / 0.12);
-  --diff-del-word: rgb(248 81 73 / 0.36);
-  --diff-del-fg: #f47067;
-  --diff-del-gutter: rgb(248 81 73 / 0.2);
-  --diff-hunk-bg: rgb(79 143 232 / 0.1);
-  --diff-hunk-fg: #8aa8d6;
-
-  --shadow-xs: 0 1px 1px rgb(0 0 0 / 0.3);
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.03);
-  --shadow-md: 0 6px 16px -4px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.04);
-  --shadow-lg: 0 20px 48px -12px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(255 255 255 / 0.05);
-
-  --scrollbar: rgb(168 148 132 / 0.3);
-  --scrollbar-hover: rgb(168 148 132 / 0.5);
+/* The names these had before. They follow the ones above, also under a theme. */
+:root,
+[data-theme="light"],
+[data-theme="dark"] {
+  --canvas: var(--sheet);
+  --sidebar: var(--card);
+  --surface: var(--card);
+  --subtle: var(--inset);
+  --muted: var(--inset-strong);
+  --overlay: var(--over);
+  --frame: var(--ground);
+  --backdrop: var(--veil);
+  --border-subtle: var(--line);
+  --fg: var(--text);
+  --fg-muted: var(--text-muted);
+  --fg-subtle: var(--text-subtle);
+  --fg-disabled: var(--text-disabled);
+  --success: var(--success-fill);
+  --success-text: var(--success-ink);
+  --warning: var(--warning-fill);
+  --warning-text: var(--warning-ink);
+  --danger: var(--danger-fill);
+  --danger-text: var(--danger-ink);
+  --info: var(--info-fill);
+  --info-text: var(--info-ink);
+  --scrollbar: var(--scroll);
+  --scrollbar-hover: var(--scroll-hover);
+  --duration-fast: var(--motion-fast);
+  --duration-base: var(--motion-base);
 }

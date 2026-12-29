@@ -125,7 +125,9 @@ html.dark .study {
     height: auto;
     overflow: visible;
     --bg: #fff;
+    --sheet: #fff;
     --surface: #fff;
+    --card: #fff;
     --text: #111;
     --text-muted: #555;
     --border: #d4d4d4;

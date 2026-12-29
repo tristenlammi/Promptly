@@ -1,0 +1,596 @@
+/* The shared parts (README.md beside this file says what each is for).
+
+   They are in Tailwind's "components" layer and each rule weighs one class
+   (hence ``:where``), so a class given to a part from outside wins. States are data- and aria-
+   attributes, never class names put together in code: Tailwind drops a class
+   it can't read in the source.
+
+   Colours, measures and motion come from styles/tokens.css. No other values. */
+
+@layer components {
+  /* ---- Button and IconButton ------------------------------------------- */
+  .ui-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: var(--h-control);
+    padding: 0 13px;
+    border-radius: var(--r-btn);
+    background: var(--well);
+    color: var(--text);
+    font-size: var(--t-body);
+    line-height: 1.25;
+    font-weight: 500;
+    white-space: nowrap;
+    text-decoration: none;
+    user-select: none;
+    touch-action: manipulation;
+    transition: background-color var(--motion-fast), color var(--motion-fast), transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast);
+  }
+  .ui-btn > svg { flex: none; }
+  .ui-btn:where([data-size="sm"]) { height: var(--h-small); padding: 0 11px; font-size: var(--t-small); gap: 6px; }
+  .ui-btn:where([data-size="lg"]) { height: calc(var(--h-control) + 6px); padding: 0 18px; }
+  .ui-btn:where([data-variant="primary"]) { background: var(--accent); color: var(--on-accent); }
+  .ui-btn:where([data-variant="danger"]) { background: var(--danger-fill); color: #fff; }
+  .ui-btn:where([data-variant="ghost"]) { background: transparent; }
+  .ui-btn:active:not(:disabled) { transform: scale(0.97); }
+  .ui-btn:disabled { cursor: not-allowed; opacity: 0.45; }
+  .ui-btn:where([aria-busy="true"]):disabled { cursor: progress; opacity: 0.75; }
+  .ui-btn:where([data-block]) { display: flex; width: 100%; }
+
+  .ui-ib {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: var(--h-control);
+    height: var(--h-control);
+    border-radius: var(--r-btn);
+    color: var(--text-muted);
+    touch-action: manipulation;
+    transition: background-color var(--motion-fast), color var(--motion-fast), transform var(--motion-fast) var(--ease-out);
+  }
+  .ui-ib:where([data-on]) { background: var(--active); color: var(--text); }
+  .ui-ib:where([data-danger]) { color: var(--danger-ink); }
+  .ui-ib:active:not(:disabled) { transform: scale(0.94); }
+  .ui-ib:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .ui-spin {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    animation: ui-turn 0.8s linear infinite;
+  }
+
+  /* What is drawn small can still be touched on 44 by 44. Give the element
+     itself ``position: relative``. */
+  @media (max-width: 767px), (pointer: coarse) {
+    .ui-reach::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
+  }
+
+  @media (hover: hover) {
+    .ui-btn:hover:not(:disabled) { background: var(--active); }
+    .ui-btn:where([data-variant="primary"]):hover:not(:disabled) { background: var(--accent-hover); }
+    .ui-btn:where([data-variant="danger"]):hover:not(:disabled) { background: color-mix(in srgb, var(--danger-fill) 88%, #000); }
+    .ui-btn:where([data-variant="ghost"]):hover:not(:disabled) { background: var(--hover); }
+    .ui-ib:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+    .ui-ib:where([data-danger]):hover:not(:disabled) { background: var(--danger-soft); color: var(--danger-ink); }
+    .ui-ib:where([data-on]):hover:not(:disabled) { background: var(--active); }
+  }
+
+  /* ---- Counts, marks, small words -------------------------------------- */
+  .ui-count {
+    display: inline-block;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    flex: none;
+    border-radius: 9px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-count:where([data-quiet]) { background: var(--well); color: var(--text-muted); }
+  .ui-count:where([data-dot]) { min-width: 8px; width: 8px; height: 8px; padding: 0; }
+  .ui-corner { position: absolute; right: -4px; top: -4px; box-shadow: 0 0 0 2px var(--on, var(--sheet)); }
+  .ui-corner:where([data-dot]) { right: 6px; top: 6px; }
+
+  .ui-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--mark, 30px);
+    height: var(--mark, 30px);
+    border-radius: calc(var(--mark, 30px) * 0.3);
+    background: var(--c, var(--text-muted));
+    color: #fff;
+    font-weight: 600;
+    font-size: calc(var(--mark, 30px) * 0.46);
+    line-height: 1;
+  }
+  .ui-mark > svg { width: 57%; height: 57%; }
+
+  .ui-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    flex: none;
+    padding: 0 11px;
+    border-radius: var(--r-btn);
+    background: var(--well);
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
+  }
+  .ui-chip:where([data-on]) { color: var(--text); background: var(--active); box-shadow: inset 0 0 0 1px var(--highlight); }
+  @media (hover: hover) {
+    .ui-chip:is(button):hover { color: var(--text); }
+  }
+
+  .ui-people { display: inline-flex; flex: none; }
+  .ui-people > * { box-shadow: 0 0 0 2px var(--on, var(--sheet)); }
+  .ui-people > * + * { margin-left: -8px; }
+  .ui-people-more { display: inline-grid; place-items: center; border-radius: 50%; background: var(--inset-strong); color: var(--text-muted); font-size: 11px; font-weight: 600; }
+
+  .ui-heading { font-size: var(--t-body); font-weight: 600; line-height: 1.35; color: var(--text); }
+  .ui-small { font-size: var(--t-small); line-height: 1.4; color: var(--text-muted); }
+
+  /* ---- Segmented -------------------------------------------------------- */
+  .ui-seg {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    flex: none;
+    max-width: 100%;
+    height: var(--h-control);
+    padding: 2px;
+    border-radius: var(--r-btn);
+    background: var(--well);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ui-seg::-webkit-scrollbar { display: none; }
+  .ui-seg:where([data-size="sm"]) { height: var(--h-small); }
+  .ui-seg > button {
+    display: inline-flex;
+    flex: 1 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 12px;
+    border-radius: var(--r-row);
+    color: var(--text-muted);
+    font-size: var(--t-body);
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+    touch-action: manipulation;
+    transition: color var(--motion-fast);
+  }
+  .ui-seg:where([data-size="sm"]) > button { padding: 0 10px; font-size: var(--t-small); }
+  /* The whole height of the track can be touched, and with a finger the small one is as high as the other. */
+  .ui-seg > button { position: relative; }
+  .ui-seg > button::after { content: ""; position: absolute; inset: -2px 0; }
+  @media (max-width: 767px), (pointer: coarse) {
+    .ui-seg:where([data-size]) { height: var(--h-control); }
+  }
+  .ui-seg > button[data-on] { color: var(--text); }
+  .ui-seg > button:disabled { opacity: 0.4; }
+  .ui-seg > button:focus-visible { outline-offset: -2px; }
+  /* In a column on a computer: as wide as its words, not as the column. */
+  @media (min-width: 768px) {
+    .ui-seg { width: fit-content; }
+  }
+  /* Before it has been measured (and where it can't be), the chosen one is its own thumb. */
+  .ui-seg:not([data-measured]) > button[data-on] { background: var(--thumb); box-shadow: var(--shadow-thumb); }
+  .ui-seg-thumb {
+    position: absolute;
+    z-index: -1;
+    left: 0;
+    top: 2px;
+    bottom: 2px;
+    border-radius: var(--r-row);
+    background: var(--thumb);
+    box-shadow: var(--shadow-thumb);
+    transition: transform var(--motion-slow) var(--ease-out), width var(--motion-slow) var(--ease-out);
+  }
+  @media (hover: hover) {
+    .ui-seg > button:hover:not(:disabled) { color: var(--text); }
+  }
+
+  /* ---- Toggle ----------------------------------------------------------- */
+  .ui-toggle {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    border-radius: 999px;
+    touch-action: manipulation;
+  }
+  .ui-toggle:disabled { cursor: not-allowed; opacity: 0.45; }
+  .ui-toggle-track {
+    --tw: 42px;
+    --th: 25px;
+    display: block;
+    width: var(--tw);
+    height: var(--th);
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--track, color-mix(in srgb, var(--text) 16%, transparent));
+    transition: background-color var(--motion-base);
+  }
+  .ui-toggle-track::after {
+    content: "";
+    display: block;
+    width: calc(var(--th) - 4px);
+    height: calc(var(--th) - 4px);
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    transition: transform var(--motion-slow) var(--ease-out);
+  }
+  [aria-checked="true"] > .ui-toggle-track { background: var(--accent); }
+  [aria-checked="true"] > .ui-toggle-track::after { transform: translateX(calc(var(--tw) - var(--th))); }
+  @media (max-width: 767px), (pointer: coarse) {
+    .ui-toggle-track { --tw: 50px; --th: 30px; }
+  }
+
+  /* ---- Rows ------------------------------------------------------------- */
+  .ui-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: var(--h-row);
+    padding: 7px 12px;
+    border-radius: var(--r-btn);
+    color: var(--text);
+    text-align: left;
+    text-decoration: none;
+    transition: background-color var(--motion-fast);
+  }
+  .ui-row:where([data-two]) { min-height: var(--h-row2); }
+  .ui-row:is(button, a) { touch-action: manipulation; }
+  .ui-row:is(button, a):focus-visible { outline-offset: -2px; }
+  .ui-row:disabled { opacity: 0.45; }
+  .ui-row:where([data-selected]),
+  .ui-rowbox:where([data-selected]) { background: var(--active); }
+  .ui-row-title { font-size: var(--t-body); font-weight: 500; line-height: 1.35; }
+  .ui-row:where([data-unread]) .ui-row-title { font-weight: 600; }
+  .ui-row-second { font-size: var(--t-small); line-height: 1.4; color: var(--text-muted); }
+  .ui-row-right { display: flex; flex: none; align-items: center; gap: 8px; font-size: var(--t-small); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .ui-rowbox { position: relative; display: flex; align-items: center; border-radius: var(--r-btn); transition: background-color var(--motion-fast); }
+  .ui-rowbox > .ui-row { flex: 1; min-width: 0; }
+  @media (hover: hover) {
+    .ui-row:is(button, a):hover:not(:disabled):not([data-selected]) { background: var(--hover); }
+  }
+
+  /* A card with rows in it, and a line between each two. */
+  .ui-list {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    background: var(--card);
+  }
+  .ui-list > * + * { border-top: 1px solid var(--line); }
+  .ui-list > .ui-row,
+  .ui-list > .ui-rowbox,
+  .ui-list > * > .ui-row { border-radius: 0; }
+
+  .ui-check { display: flex; align-items: center; min-height: var(--h-row); padding-right: 8px; }
+  .ui-check-hit { display: flex; align-items: center; min-height: var(--h-row); min-width: 0; text-align: left; border-radius: var(--r-btn); touch-action: manipulation; }
+  .ui-check-hit:disabled { cursor: default; }
+  .ui-check-hit:focus-visible { outline-offset: -2px; }
+  .ui-tick { display: grid; place-items: center; flex: none; width: 40px; height: 44px; }
+  @media (max-width: 767px), (pointer: coarse) {
+    .ui-tick { width: 44px; }
+  }
+  .ui-tick > svg { overflow: visible; }
+  .ui-tick circle { fill: transparent; stroke: var(--highlight); stroke-width: 1.6; transition: fill var(--motion-base), stroke var(--motion-base); }
+  .ui-tick path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 14; stroke-dashoffset: 14; transition: stroke-dashoffset var(--motion-slow) var(--ease-out); }
+  .ui-tick:where([data-done]) circle { fill: var(--tick, var(--accent)); stroke: var(--tick, var(--accent)); }
+  .ui-tick:where([data-done]) path { stroke-dashoffset: 0; }
+  /* Only for the one that was just ticked, not for a whole list of done things on arrival. */
+  .ui-tick:where([data-pop]) > svg { animation: ui-pop var(--motion-slow) var(--ease-spring); }
+  .ui-strike { background: linear-gradient(currentColor, currentColor) 0 55% / 0 1px no-repeat; transition: background-size var(--motion-slow) var(--ease-out), color var(--motion-base); }
+  [data-done] > * .ui-strike,
+  .ui-strike:where([data-done]) { background-size: 100% 1px; color: var(--text-subtle); }
+  @media (hover: hover) {
+    .ui-check-hit:hover:not(:disabled) .ui-tick:not([data-done]) circle { fill: var(--hover); }
+  }
+
+  /* ---- Cards and tiles --------------------------------------------------- */
+  .ui-card {
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    background: var(--card);
+    color: var(--text);
+  }
+  .ui-card:where([data-go]) { cursor: pointer; transition: box-shadow var(--motion-base), transform var(--motion-base) var(--ease-out); }
+  .ui-card:where([data-go]):active { transform: scale(0.985); }
+
+  .ui-act { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 12px 14px; }
+  .ui-act-words { flex: 1 1 180px; min-width: 0; }
+  .ui-act-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+  .ui-tile {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-tile);
+    background: var(--card);
+    color: var(--text);
+    text-align: left;
+    transition: transform var(--motion-base) var(--ease-out), box-shadow var(--motion-base);
+  }
+  .ui-tile:where([data-wide]) { grid-column: span 2; }
+  .ui-tile:where([data-tall]) { grid-row: span 2; }
+  .ui-tile:where([data-bare]) { border-color: transparent; background: none; overflow: visible; }
+  .ui-tile:where([data-go]):not([data-bare]):active:not(:has(button:active:not(.ui-tile-open))) { transform: scale(0.985); }
+  .ui-tile-cap { display: flex; align-items: center; gap: 8px; min-height: 24px; margin-bottom: 6px; font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+  /* The name opens the tile, and what it answers to is the whole tile. */
+  .ui-tile-open { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font: inherit; }
+  .ui-tile-open::after { content: ""; position: absolute; inset: 0; }
+  .ui-tile-open:focus-visible { outline: none; }
+  .ui-tile-open:focus-visible::after { border-radius: calc(var(--r-tile) - 1px); outline: 2px solid var(--ring); outline-offset: -2px; }
+  /* Buttons and rows inside lie above that. */
+  .ui-tile :is(button, a, input, textarea, label):not(.ui-tile-open) { position: relative; z-index: 1; }
+  .ui-tile-foot { margin-top: auto; padding-top: 10px; font-size: var(--t-small); color: var(--text-muted); }
+  .ui-tile-pic { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .ui-tile:where([data-pic]) { justify-content: flex-end; color: #fff; }
+  .ui-tile:where([data-pic]) .ui-tile-cap { margin: 0; }
+  /* Under the words, and so that white ones can be read on any picture. */
+  .ui-tile-shade { position: absolute; z-index: -1; inset: auto 0 0; height: 84px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.55)); }
+  @media (hover: hover) {
+    .ui-card:where([data-go]):hover { box-shadow: var(--shadow-md); }
+    .ui-tile:where([data-go]):not([data-bare]):hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+  }
+
+  /* ---- Fields ------------------------------------------------------------ */
+  .ui-field {
+    width: 100%;
+    min-width: 0;
+    height: var(--h-control);
+    padding: 0 11px;
+    border: 1px solid transparent;
+    border-radius: var(--r-btn);
+    background-color: var(--well);
+    color: var(--text);
+    font-size: var(--t-body);
+    outline: none;
+    transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
+  }
+  .ui-field:where(textarea) { height: auto; min-height: 84px; padding: 8px 11px; line-height: 1.5; }
+  .ui-field:where(select) { padding-right: 6px; }
+  .ui-field::placeholder { color: var(--text-subtle); opacity: 1; }
+  .ui-field:focus,
+  .ui-fieldbox:focus-within { border-color: var(--highlight); box-shadow: 0 0 0 0.5px var(--highlight); }
+  .ui-field:where([aria-invalid="true"]) { border-color: var(--danger-ink); }
+  .ui-field:disabled { opacity: 0.5; }
+  .ui-fieldbox { display: flex; align-items: center; gap: 8px; cursor: text; }
+  .ui-fieldbox > input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; padding: 0; font-size: inherit; color: inherit; }
+  .ui-fieldbox > input::placeholder { color: var(--text-subtle); opacity: 1; }
+  /* iOS zooms into a smaller one. */
+  @media (max-width: 767px), (pointer: coarse) {
+    .ui-field { font-size: 16px; }
+  }
+
+  /* ---- Composer ---------------------------------------------------------- */
+  .ui-composer {
+    width: 100%;
+    padding: 5px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-box);
+    background: var(--card);
+    box-shadow: var(--shadow-sm);
+    transition: border-color var(--motion-fast);
+  }
+  .ui-composer:focus-within { border-color: var(--highlight); }
+  .ui-composer-line { display: flex; align-items: flex-end; gap: 2px; }
+  .ui-composer textarea {
+    flex: 1;
+    min-width: 0;
+    min-height: var(--h-control);
+    max-height: 200px;
+    padding: calc((var(--h-control) - 1.45em) / 2) 8px;
+    resize: none;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--text);
+    font-size: var(--t-read);
+    line-height: 1.45;
+  }
+  @media (max-width: 767px), (pointer: coarse) {
+    .ui-composer textarea { font-size: 16px; }
+  }
+  .ui-composer textarea::placeholder { color: var(--text-subtle); opacity: 1; }
+  .ui-composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ---- Page top ----------------------------------------------------------- */
+  .ui-head { flex: none; padding-top: env(safe-area-inset-top, 0px); }
+  .ui-head-line { display: flex; align-items: center; gap: 12px; height: var(--h-head); padding: 0 16px 0 20px; }
+  .ui-head-line:where([data-back]) { padding-left: 10px; gap: 6px; }
+  .ui-head-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-title); font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
+  .ui-head-end { display: flex; flex: none; align-items: center; gap: 4px; margin-left: auto; }
+  .ui-head-under { padding: 2px 16px 8px; }
+  .ui-float {
+    position: fixed;
+    z-index: 30;
+    right: 18px;
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px) + var(--bottom-bar-height, 0px));
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: var(--r-box);
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: var(--shadow-lg);
+    animation: ui-grow var(--motion-slow) var(--ease-out);
+    transition: transform var(--motion-fast) var(--ease-out);
+    touch-action: manipulation;
+  }
+  .ui-float:active { transform: scale(0.94); }
+
+  /* ---- List and detail ----------------------------------------------------- */
+  .ui-ld { height: 100%; min-height: 0; min-width: 0; }
+  .ui-ld:where([data-both]) { display: grid; grid-template-columns: var(--ld-list, minmax(240px, 320px)) minmax(0, 1fr); }
+  .ui-ld-list,
+  .ui-ld-detail { min-width: 0; min-height: 0; height: 100%; overflow-y: auto; overflow-x: hidden; outline: none; }
+  .ui-ld:where([data-both]) > .ui-ld-list { border-right: 1px solid var(--line); }
+  .ui-ld-list:where([hidden]),
+  .ui-ld-detail:where([hidden]) { display: none; }
+
+  /* ---- Dialog ---------------------------------------------------------------- */
+  .ui-veil { position: absolute; inset: 0; background: var(--veil); }
+  .ui-dlg {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    max-height: min(86dvh, 860px);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--r-dlg);
+    background: var(--over);
+    color: var(--text);
+    box-shadow: var(--shadow-lg);
+    outline: none;
+    /* What is written with these inside it stands on --over, not on a page. */
+    --on: var(--over);
+  }
+  .ui-dlg:where([data-tall]) { height: 86dvh; }
+  .ui-dlg:where([data-sheet]) {
+    max-width: none;
+    max-height: calc(100% - max(24px, env(safe-area-inset-top, 0px)));
+    border-width: 1px 0 0;
+    border-radius: var(--r-tile) var(--r-tile) 0 0;
+  }
+  .ui-dlg:where([data-sheet][data-settling]) { transition: transform var(--motion-base) var(--ease-out); }
+  .ui-dlg-handle { display: grid; flex: none; place-items: center; height: 22px; cursor: grab; touch-action: none; }
+  .ui-dlg-handle::after { content: ""; width: 38px; height: 5px; border-radius: 3px; background: var(--border-strong); }
+  .ui-dlg-head { display: flex; flex: none; align-items: flex-start; gap: 8px; padding: 16px 12px 4px 20px; }
+  .ui-dlg:where([data-sheet]) .ui-dlg-head { padding-top: 2px; }
+  .ui-dlg-title { font-size: 18px; font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+  .ui-dlg-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 20px 20px; font-size: var(--t-body); }
+  .ui-dlg:where([data-tall]) .ui-dlg-body { flex: 1; }
+  .ui-dlg-foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px 18px; }
+  /* One size of button at the foot of every dialog, whatever it was asked for. */
+  .ui-dlg-foot .ui-btn { height: var(--h-control); padding: 0 14px; font-size: var(--t-body); }
+  .ui-dlg:has(> .ui-dlg-foot) .ui-dlg-body { padding-bottom: 6px; }
+  .ui-dlg:where([data-sheet]) .ui-dlg-foot { padding-bottom: max(env(safe-area-inset-bottom, 0px), 16px); }
+  .ui-dlg:where([data-sheet]) .ui-dlg-foot > .ui-btn { flex: 1 1 0; }
+  .ui-dlg:where([data-sheet]):not(:has(> .ui-dlg-foot)) .ui-dlg-body { padding-bottom: max(env(safe-area-inset-bottom, 0px), 20px); }
+
+  /* ---- Menu, popover, toast ----------------------------------------------------- */
+  .ui-pop {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--over);
+    color: var(--text);
+    box-shadow: var(--shadow-lg);
+    outline: none;
+    --on: var(--over);
+  }
+  .ui-menu { min-width: 11rem; max-width: min(20rem, calc(100vw - 16px)); padding: 4px; }
+  .ui-menu-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: var(--h-control);
+    padding: 4px 10px;
+    border-radius: var(--r-btn);
+    font-size: var(--t-body);
+    line-height: 1.3;
+    text-align: left;
+    outline: none;
+  }
+  .ui-menu-row:focus { background: var(--hover); }
+  .ui-menu-row:focus-visible { background: var(--active); }
+  .ui-menu-row:disabled { opacity: 0.4; cursor: default; }
+  .ui-menu-row:where([data-danger]) { color: var(--danger-ink); }
+
+  .ui-toast {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: min(420px, 100%);
+    min-height: 44px;
+    padding: 6px 6px 6px 14px;
+    border-radius: 14px;
+    background: var(--toast);
+    color: var(--on-toast);
+    box-shadow: var(--shadow-lg);
+    font-size: var(--t-body);
+    line-height: 1.35;
+  }
+  .ui-toast button { color: inherit; border-radius: var(--r-row); transition: background-color var(--motion-fast); position: relative; }
+  .ui-toast button:focus-visible { outline-color: currentColor; outline-offset: -2px; }
+  .ui-toast-act { min-height: 32px; padding: 0 10px; font-weight: 600; color: var(--toast-action) !important; white-space: nowrap; }
+  @media (max-width: 767px), (pointer: coarse) {
+    .ui-toast-act { min-height: 40px; }
+  }
+  @media (hover: hover) {
+    .ui-toast button:hover { background: rgba(255, 255, 255, 0.1); }
+  }
+
+  /* ---- Nothing here, and not here yet -------------------------------------------- */
+  .ui-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; padding: 48px 24px; color: var(--text-muted); }
+  .ui-empty:where([data-compact]) { padding: 20px 16px; }
+  .ui-empty-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 8px; border-radius: 50%; background: var(--well); color: var(--text-muted); }
+  .ui-empty:where([data-compact]) .ui-empty-icon { width: 34px; height: 34px; margin-bottom: 4px; }
+  .ui-empty-title { font-size: 16px; font-weight: 600; line-height: 1.35; color: var(--text); }
+  .ui-empty:where([data-compact]) .ui-empty-title { font-size: var(--t-body); }
+
+  /* ---- How far along ----------------------------------------------------------------- */
+  .ui-bar { height: 6px; width: 100%; overflow: hidden; border-radius: 3px; background: var(--well); }
+  .ui-bar > i { display: block; height: 100%; border-radius: 3px; background: var(--c, var(--accent)); transition: width var(--motion-slow) var(--ease-out); }
+  .ui-ring circle { fill: none; transition: stroke-dashoffset var(--motion-slow) var(--ease-out); }
+}
+
+/* A waiting shape. Nothing shows for the first 300 ms: most things are there by
+   then, and a flash of grey reads as slower than nothing. */
+.promptly-skeleton {
+  background: var(--well);
+  opacity: 0;
+  animation: motion-fade-in var(--motion-base) 300ms var(--ease-out) forwards, ui-bone 1.2s 500ms ease-in-out infinite alternate;
+}
+
+@keyframes ui-turn { to { transform: rotate(1turn); } }
+@keyframes ui-pop { 40% { transform: scale(0.8); } }
+@keyframes ui-grow { from { transform: scale(0); } }
+@keyframes ui-bone { from { opacity: 1; } to { opacity: 0.45; } }

@@ -4,10 +4,12 @@ import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { cn } from "@/utils/cn";
+import { Button } from "@/components/shared/Button";
+import { IconButton } from "@/components/shared/IconButton";
 
 import { dayShift, find, hourIn, light, mood, QUARTER, suits } from "./cities";
 import { useMinute } from "./now";
-import { Coming, Fold, Icon, NameBox, Soft } from "./parts";
+import { Coming, Fold, NameBox } from "./parts";
 import { setCities, useClock } from "./store";
 import { clockTime, parts } from "./times";
 import { cap, short } from "./words";
@@ -53,7 +55,7 @@ export function World({ adding, onAdded }: { adding: boolean; onAdded: () => voi
         <>
           <div className="flex min-h-[48px] flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-1">
             <p className="text-[15px] text-[var(--text-muted)]">{shift === 0 ? "Pull a strip to look ahead" : shift > 0 ? `In ${short(shift)}` : `${short(-shift)} ago`}</p>
-            {shift !== 0 ? <Soft onClick={() => glide(0)}>Now</Soft> : <Soft onClick={() => glide(best.at - now)}>{best.everyone ? "Find an hour for everyone" : "Find the best hour"}</Soft>}
+            {shift !== 0 ? <Button onClick={() => glide(0)}>Now</Button> : <Button onClick={() => glide(best.at - now)}>{best.everyone ? "Find an hour for everyone" : "Find the best hour"}</Button>}
           </div>
           <Fold open={found}>
             <p role="status" className="pb-3 text-[15px] font-medium text-[var(--text)]">
@@ -76,9 +78,7 @@ export function World({ adding, onAdded }: { adding: boolean; onAdded: () => voi
                   <Fold open={open === id}>
                     <div className="flex items-center gap-2 pb-4">
                       <NameBox value={c.who} label="Whose time is it?" onChange={(who) => setCities((l) => l.map((x) => (x.zone + x.name === id ? { ...x, who } : x)))} />
-                      <Icon label={`Remove ${c.name}`} className="text-[var(--text-muted)]" onClick={() => setCities((l) => l.filter((x) => x.zone + x.name !== id))}>
-                        <Trash2 aria-hidden />
-                      </Icon>
+                      <IconButton label={`Remove ${c.name}`} icon={Trash2} onClick={() => setCities((l) => l.filter((x) => x.zone + x.name !== id))} />
                     </div>
                   </Fold>
                 </div>

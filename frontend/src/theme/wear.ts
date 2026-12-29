@@ -1,22 +1,31 @@
 import { roles, type Colours, type Roles } from "./palette";
 
 /**
- * Lays a theme over `index.css`. Its rules are for light and dark at once, so what turns `html.dark`
+ * Lays a theme over `styles/tokens.css`. Its rules are for light and dark at once, so what turns `html.dark`
  * on or off needs to know nothing of it. Used by Promptly itself and by the vault's page, which
  * shares nothing else with it: this imports no store.
  */
 
-const names = (r: Roles): Record<string, string> => ({
-  bg: r.back,
-  surface: r.panel,
-  "surface-1": r.inset,
-  "surface-2": r.inset2,
+/** By the names of design/tokens.json: the older ones (`--bg`, `--surface`) point at these. */
+const names = (r: Roles, dark: boolean): Record<string, string> => ({
+  ground: r.frame,
+  sheet: r.back,
+  card: r.panel,
+  over: r.over,
+  inset: r.inset,
+  "inset-strong": r.inset2,
   border: `rgb(${r.line} / 0.18)`,
+  "border-strong": `rgb(${r.line} / 0.34)`,
+  line: `rgb(${r.line} / 0.13)`,
   text: r.fg,
   "text-muted": r.fgMuted,
+  "text-subtle": r.fgSubtle,
+  "text-disabled": r.fgDisabled,
   accent: r.accent,
   "accent-hover": r.accentHover,
   "accent-text": r.accentText,
+  "accent-soft": `rgb(${r.accentRgb} / ${dark ? 0.14 : 0.12})`,
+  selection: `rgb(${r.accentRgb} / ${dark ? 0.32 : 0.24})`,
 });
 
 export function sheetOf(colours: Colours): string {
@@ -24,7 +33,7 @@ export function sheetOf(colours: Colours): string {
     .map((mode) => {
       const r = roles(colours, mode);
       if (!r) return "";
-      const all = Object.entries(names(r)).map(([k, v]) => `--${k}:${v}`);
+      const all = Object.entries(names(r, mode === "dark")).map(([k, v]) => `--${k}:${v}`);
       return `html${mode === "dark" ? ".dark" : ":not(.dark)"}{${all.join(";")}}`;
     })
     .join("");

@@ -182,7 +182,7 @@ export function Tooltip({
             style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: "hidden" }}
             className={cn(
               "pointer-events-none fixed z-[100] flex max-w-[16rem] items-center gap-2 rounded-lg px-2 py-1 text-xs font-medium",
-              "bg-[var(--text)] text-[var(--bg)] shadow-[var(--shadow-md)]",
+              "bg-[var(--toast)] text-[var(--on-toast)] shadow-[var(--shadow-md)]",
               pos && "motion-fade-in",
             )}
           >

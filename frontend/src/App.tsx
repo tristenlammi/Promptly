@@ -26,7 +26,7 @@ import { useModelStore } from "@/store/modelStore";
 import { applyTheme } from "@/store/themeStore";
 import { takeUp } from "@/theme/choose";
 import { lazyWithRetry } from "@/utils/lazyWithRetry";
-import { voiceHarnessEnabled } from "@/pages/dev/flags";
+import { partsPageEnabled, voiceHarnessEnabled } from "@/pages/dev/flags";
 import { useDesktopApp } from "@/hooks/useDesktopApp";
 import { VoiceRoot } from "@/rtc/ui/VoiceRoot";
 import { ProjectsHost } from "@/projects/ProjectsHost";
@@ -295,6 +295,10 @@ const WorkspacesPage = lazyWithRetry(
 // Calls WP-V3: the voice engine's developer harness (dev builds, or with
 // localStorage "promptly.dev" = "voice").
 const VoiceHarnessPage = lazyWithRetry(() => import("@/pages/dev/VoiceHarnessPage"), "VoiceHarnessPage");
+
+// Every shared part in every state, for who builds screens (dev builds, or
+// with localStorage "promptly.dev" = "parts").
+const PartsPage = lazyWithRetry(() => import("@/pages/dev/PartsPage"), "PartsPage");
 
 const RoomsApp = lazyWithRetry(
   () => import("@/rooms/RoomsApp").then((m) => ({ default: m.RoomsApp })),
@@ -1024,6 +1028,16 @@ export default function App() {
           element={
             <Suspense fallback={<FullScreenLoading />}>
               <VoiceHarnessPage />
+            </Suspense>
+          }
+        />
+      )}
+      {partsPageEnabled() && (
+        <Route
+          path="/dev/parts"
+          element={
+            <Suspense fallback={<FullScreenLoading />}>
+              <PartsPage />
             </Suspense>
           }
         />

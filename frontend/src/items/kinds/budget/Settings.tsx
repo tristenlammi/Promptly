@@ -20,7 +20,7 @@ export function SettingsSheet({ item, open, onClose, start = "accounts" }: { ite
   }, [open, start]);
   return (
     <Sheet open={open} onClose={onClose} title="Accounts & settings" size="full">
-      <div className="sticky top-0 z-10 -mx-5 mb-3 bg-[var(--bg)] px-5 pb-2">
+      <div className="sticky top-0 z-10 -mx-5 mb-3 bg-[var(--on,var(--bg))] px-5 pb-2">
         <Segmented
           className="w-full"
           value={tab}

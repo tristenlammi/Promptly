@@ -40,8 +40,8 @@ export default {
         },
       },
       borderRadius: {
-        card: "0.75rem",
-        input: "1.5rem",
+        card: "var(--r-card)",
+        input: "var(--r-btn)",
       },
     },
   },

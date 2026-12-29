@@ -18,7 +18,7 @@ export function prefersReducedMotion(): boolean {
  *   return <div className={closing ? "motion-pop-out" : "motion-pop-in"}>…</div>;
  *
  * ``exitMs`` should be at least as long as the "out" animation (the
- * ``--motion-fast`` exits are 120ms; sheets use ``--motion-base``, 180ms).
+ * ``--motion-fast`` exits are 120ms; sheets use ``--motion-base``, 200ms).
  * With reduced motion on, it unmounts straight away.
  */
 export function usePresence(open: boolean, exitMs = 130): { mounted: boolean; closing: boolean } {

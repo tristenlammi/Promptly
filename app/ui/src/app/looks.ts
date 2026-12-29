@@ -83,25 +83,25 @@ export function useBrowserMode(): "system" | Mode {
   return shade !== "app" ? shade : all === "light" || all === "dark" ? all : "system";
 }
 
+/** By the names of design/tokens.json: this app's older ones (`--canvas`, `--fg`) point at these. */
 const NAMES = (r: Roles, dark: boolean): Record<string, string> => {
   const line = (n: number) => `rgb(${r.line} / ${n})`;
   const tint = (n: number) => `rgb(${r.accentRgb} / ${n})`;
   const over = (n: number) => `color-mix(in srgb, ${r.fg} ${Math.round(n * 100)}%, transparent)`;
   return {
-    canvas: r.back,
-    sidebar: r.panel,
-    surface: r.panel,
-    subtle: r.inset,
-    muted: r.inset2,
-    overlay: r.over,
-    frame: r.frame,
-    border: line(dark ? 0.2 : 0.18),
+    ground: r.frame,
+    sheet: r.back,
+    card: r.panel,
+    over: r.over,
+    inset: r.inset,
+    "inset-strong": r.inset2,
+    border: line(0.18),
     "border-strong": line(0.34),
-    "border-subtle": line(dark ? 0.13 : 0.11),
-    fg: r.fg,
-    "fg-muted": r.fgMuted,
-    "fg-subtle": r.fgSubtle,
-    "fg-disabled": r.fgDisabled,
+    line: line(0.13),
+    text: r.fg,
+    "text-muted": r.fgMuted,
+    "text-subtle": r.fgSubtle,
+    "text-disabled": r.fgDisabled,
     accent: r.accent,
     "accent-hover": r.accentHover,
     "accent-text": r.accentText,
@@ -110,8 +110,8 @@ const NAMES = (r: Roles, dark: boolean): Record<string, string> => {
     "highlight-soft": over(dark ? 0.08 : 0.06),
     ring: over(dark ? 0.52 : 0.5),
     selection: tint(dark ? 0.32 : 0.24),
-    scrollbar: line(0.3),
-    "scrollbar-hover": line(0.5),
+    scroll: line(0.3),
+    "scroll-hover": line(0.5),
   };
 };
 

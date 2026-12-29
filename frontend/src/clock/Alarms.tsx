@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { apiClient } from "@/api/client";
 import { uses12h } from "@/calendar/dates";
 import { cn } from "@/utils/cn";
+import { Button } from "@/components/shared/Button";
+import { IconButton } from "@/components/shared/IconButton";
+import { Toggle } from "@/components/shared/Toggle";
 
 import { useMinute } from "./now";
-import { Choice, Coming, Fold, Icon, NameBox, Soft, Toggle } from "./parts";
+import { Choice, Coming, Fold, NameBox } from "./parts";
 import { quiet, soundOf, SOUNDS, tryOut } from "./sound";
 import { changeAlarm, keyDate, nextDay, nextRing, removeAlarm, turnAlarm, useClock, type Alarm, type Named } from "./store";
 import { parts } from "./times";
@@ -52,7 +55,7 @@ export function Alarms({ alarms, open, onOpen }: { alarms: Alarm[]; open: string
                 <span className="block text-[15px] text-[var(--text-muted)] [overflow-wrap:anywhere]">{says(a, now)}</span>
                 {phones.length > 1 && <span className="block text-[13px] text-[var(--text-muted)]">Rings on {a.deviceName || "your phone"}</span>}
               </button>
-              <Toggle on={a.on} label={`${a.label || "Alarm"}, ${time} ${half}`.trim()} onChange={(on) => turnAlarm(a.id, on)} />
+              <Toggle checked={a.on} label={`${a.label || "Alarm"}, ${time} ${half}`.trim()} onChange={(on) => turnAlarm(a.id, on)} />
             </div>
             <Fold open={open === a.id}>
               <Editor a={a} now={now} phones={phones} onDone={() => onOpen(null)} />
@@ -99,9 +102,9 @@ function Editor({ a, now, phones, onDone }: { a: Alarm; now: number; phones: Nam
         })}
       </div>
       {next && (
-        <Soft onClick={() => changeAlarm(a.id, { skip: skipping ? null : next })}>
+        <Button onClick={() => changeAlarm(a.id, { skip: skipping ? null : next })}>
           {skipping ? `Ring ${whichDay(keyDate(next), new Date(now))} after all` : `Skip it ${whichDay(keyDate(next), new Date(now))}`}
-        </Soft>
+        </Button>
       )}
       <div>
         <Choice label="Sound" value={soundOf(a.sound).name} title="Sound" about="A tap plays it here. The alarm rings on your phone, at its alarm volume." all={SOUNDS.map((s) => ({ id: s.key, name: s.name }))} chosen={soundOf(a.sound).key} onClose={quiet} onPick={(s) => (tryOut(s.id), changeAlarm(a.id, { sound: s.id }))} />
@@ -121,12 +124,10 @@ function Editor({ a, now, phones, onDone }: { a: Alarm; now: number; phones: Nam
       </div>
       <div className="flex items-center gap-2">
         <NameBox value={a.label} label="Name" onChange={(label) => changeAlarm(a.id, { label })} />
-        <Icon label="Delete alarm" className="text-[var(--text-muted)]" onClick={() => (onDone(), removeAlarm(a.id))}>
-          <Trash2 aria-hidden />
-        </Icon>
-        <Soft main onClick={onDone}>
+        <IconButton label="Delete alarm" icon={Trash2} onClick={() => (onDone(), removeAlarm(a.id))} />
+        <Button variant="primary" onClick={onDone}>
           Done
-        </Soft>
+        </Button>
       </div>
     </div>
   );

@@ -137,7 +137,7 @@ const preset = (name: string) => THEMES.find((t) => t.id === name);
 export function threeOf(colours: Colours, mode: Mode): { back: string; panel: string; frame: string; accent: string } {
   const r = roles(colours, mode);
   if (r) return { back: r.back, panel: r.panel, frame: r.frame, accent: r.accent };
-  return { ...PROMPTLY[mode], frame: mode === "dark" ? "#161311" : "#ebe8e3", accent: PROMPTLY.accent };
+  return { ...PROMPTLY[mode], frame: mode === "dark" ? "#141110" : "#efece7", accent: PROMPTLY.accent };
 }
 
 /** Where one's own begins: with the look one has. */
