@@ -37,9 +37,9 @@ async function bearer(page: Page): Promise<string> {
 }
 
 /** The teacher is the fake model for the length of a test. */
-async function withTeacher(admin: Page, body: () => Promise<void>): Promise<void> {
+async function withTeacher(admin: Page, body: () => Promise<void>, model = "e2e-mock-chat"): Promise<void> {
   const headers = { Authorization: await bearer(admin) };
-  const set = await admin.request.patch("/api/admin/app-settings", { headers, data: { study_provider_id: readRun().provider_id, study_model_id: "e2e-mock-chat" } });
+  const set = await admin.request.patch("/api/admin/app-settings", { headers, data: { study_provider_id: readRun().provider_id, study_model_id: model } });
   expect(set.ok(), await set.text()).toBeTruthy();
   try {
     await body();
@@ -247,7 +247,7 @@ test.describe("study", () => {
       await page.getByTestId("study-show").click();
       await expect(page.getByTestId("study-way")).toBeVisible({ timeout: 30_000 });
       await scan(page, "the way");
-    });
+    }, "e2e-mock-vision"); // reading a photo takes a model that sees
   });
 
   test("figures you can work, and code you can run, checked by the app", async ({ bob: page, dana }) => {
