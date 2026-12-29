@@ -32,6 +32,8 @@ import org.promptly.sync.passwords.autofill.FillTarget
 import org.promptly.sync.passwords.autofill.FormParser
 import org.promptly.sync.passwords.autofill.IndexEntry
 import org.promptly.sync.passwords.autofill.TrustedBrowsers
+import org.promptly.sync.passwords.core.CheckUp
+import org.promptly.sync.passwords.core.SiteDirectory
 import org.promptly.sync.passwords.core.Generator
 import org.promptly.sync.passwords.core.Item
 import org.promptly.sync.passwords.core.ItemBody
@@ -666,28 +668,29 @@ class CoreTest {
         )
         val pwned = org.promptly.sync.passwords.core.Health.sha1Hex("password")
         val asked = ArrayList<String>()
-        val r = org.promptly.sync.passwords.core.Health.run(items, { prefix ->
+        val r = CheckUp.run(items, CheckUp.EMPTY, { prefix ->
             asked += prefix
             if (prefix == pwned.substring(0, 5)) "0000000000000000000000000000000000A:0\r\n${pwned.substring(5)}:9000\r\n" else "0000000000000000000000000000000000A:0\r\n"
-        }, mapOf("has2fa.example" to "https://doc.example"), now)
-        assertEquals(8, r.checked)
-        assertEquals(listOf("weak"), r.weak.map { it.id })
-        assertEquals(setOf("r1", "r2"), r.reused.single().map { it.id }.toSet())
-        assertEquals(listOf("old"), r.old.map { it.id })
-        assertEquals(listOf("http"), r.http.map { it.id })
-        assertEquals(listOf("no2fa" to "https://doc.example"), r.no2fa.map { it.first.id to it.second })
-        assertEquals(listOf("nototp"), r.noTotp.map { it.id })
-        assertEquals(listOf("weak" to 9000), r.breached.map { it.first.id to it.second })
+        }, now = now)
+        assertTrue(r.reached)
+        assertEquals("Only what's a login, has a password and isn't in the Trash", 8, r.note.known.size)
+        val found = CheckUp.toChange(items, r.note, now)
+        // Each once, under the worst thing about it, and the worst first.
+        assertEquals(listOf("weak" to CheckUp.Reason.Leaked, "r1" to CheckUp.Reason.Reused, "r2" to CheckUp.Reason.Reused, "old" to CheckUp.Reason.Old), found.map { it.item.id to it.reason })
+        assertEquals(9000, found.first().times)
+        val better = CheckUp.better(items, SiteDirectory(mapOf("has2fa.example" to "https://doc.example"), emptySet()))
+        assertEquals(listOf("http"), better.http.map { it.id })
+        assertEquals(listOf("no2fa" to "https://doc.example"), better.codes.map { it.first.id to it.second })
         // Only five characters ever leave, and each password's asked about once.
         assertTrue(asked.all { it.length == 5 })
         assertEquals(7, asked.size)
     }
 
-    @Test fun healthSaysWhenBreachesWerentChecked() {
+    @Test fun aLeakCheckThatIsOffDoesntPassForAGoodAnswer() {
         val i = Item("a", "v", 1, false, "", newBody("login", "a").withText("password", "x"))
-        val off = org.promptly.sync.passwords.core.Health.run(listOf(i), { throw org.promptly.sync.passwords.core.ApiError(403, "Breach checks are off on this server.") })
-        assertEquals("Breach checks are off on this server.", off.breachSkipped)
-        assertTrue(org.promptly.sync.passwords.core.Health.run(listOf(i)).breachSkipped != null)
+        val off = CheckUp.run(listOf(i), CheckUp.EMPTY, { throw org.promptly.sync.passwords.core.ApiError(403, "Breach checks are off on this server.") })
+        assertFalse(off.reached)
+        assertTrue(CheckUp.due(off.note))
     }
 
     @Test fun csvParserHandlesTheMesses() {

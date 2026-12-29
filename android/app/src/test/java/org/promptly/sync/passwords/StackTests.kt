@@ -1150,17 +1150,19 @@ class StackTests {
 
             // Security check against the same items as the web client's.
             useSimpleBaseDomains()
-            val h = org.promptly.sync.passwords.core.Health.run(phone.allItems())
+            val all = phone.allItems()
+            val h = org.promptly.sync.passwords.core.CheckUp.run(all, org.promptly.sync.passwords.core.CheckUp.EMPTY, null)
+            val counts = org.promptly.sync.passwords.core.CheckUp.counts(org.promptly.sync.passwords.core.CheckUp.toChange(all, h.note))
             val tsH = st.getValue("health").jsonObject
-            assertEquals(tsH.getValue("checked").jsonPrimitive.content.toInt(), h.checked)
-            assertEquals(tsH.getValue("reused").jsonPrimitive.content.toInt(), h.reusedCount)
-            assertEquals(tsH.getValue("http").jsonPrimitive.content.toInt(), h.http.size)
-            assertEquals(tsH.getValue("old").jsonPrimitive.content.toInt(), h.old.size)
-            assertEquals(tsH.getValue("weak").jsonPrimitive.content.toInt(), h.weak.size)
+            assertEquals(tsH.getValue("checked").jsonPrimitive.content.toInt(), h.note.known.size)
+            assertEquals(tsH.getValue("reused").jsonPrimitive.content.toInt(), counts.reused)
+            assertEquals(tsH.getValue("http").jsonPrimitive.content.toInt(), org.promptly.sync.passwords.core.CheckUp.better(all, org.promptly.sync.passwords.core.SiteDirectory.EMPTY).http.size)
+            assertEquals(tsH.getValue("old").jsonPrimitive.content.toInt(), counts.old)
+            assertEquals(tsH.getValue("weak").jsonPrimitive.content.toInt(), counts.weak)
             // The real breach route: "password" is in every list there is.
-            val breached = org.promptly.sync.passwords.core.Health.run(phone.allItems(), { phone.api.breachRange(it) })
-            if (breached.breachSkipped == null) assertTrue("password should be breached", breached.breached.any { it.first.body.title == "Weak one" })
-            println("BREACH: " + (breached.breachSkipped ?: "checked, ${breached.breached.size} hits"))
+            val leaked = org.promptly.sync.passwords.core.CheckUp.run(all, h.note, { phone.api.breachRange(it) }, full = true)
+            if (leaked.reached) assertTrue("password should be leaked", org.promptly.sync.passwords.core.CheckUp.toChange(all, leaked.note).any { it.item.body.title == "Weak one" && it.reason == org.promptly.sync.passwords.core.CheckUp.Reason.Leaked })
+            println("BREACH: " + if (leaked.reached) "checked" else "not reached")
 
             // Strength next to zxcvbn-ts on the same list. Reported, and held to a floor.
             val scores = st.getValue("scores").jsonObject

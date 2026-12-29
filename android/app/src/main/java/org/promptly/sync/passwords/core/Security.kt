@@ -238,34 +238,10 @@ object StrengthCheck {
     }
 }
 
-class HealthReport(
-    val weak: List<Item>,
-    val reused: List<List<Item>>,
-    val old: List<Item>,
-    val http: List<Item>,
-    val breached: List<Pair<Item, Int>>,
-    /** Saved with no 2FA, on a site the directory says supports it. The doc is its how-to. */
-    val no2fa: List<Pair<Item, String?>>,
-    /** Saved with no 2FA, on a site the directory says nothing about. */
-    val noTotp: List<Item>,
-    val checked: Int,
-    /** The breach service couldn't be asked, or it's off on this server. */
-    val breachSkipped: String?,
-    /** Saved with no passkey, on a site the directory says supports them. */
-    val noPasskey: List<Item> = emptyList(),
-) {
-    val reusedCount: Int get() = reused.sumOf { it.size }
-}
-
 /** The only thing about a vault that goes to the Today card. Counts, never names. */
 data class CoarseCounts(val weak: Int, val reused: Int, val breached: Int, val old: Int)
 
 object Health {
-    fun coarseCounts(r: HealthReport) = CoarseCounts(r.weak.size, r.reused.sumOf { it.size }, r.breached.size, r.old.size)
-
-    private const val OLD_MS = 365L * 24 * 3600 * 1000
-    private val LOCAL_HTTP = Regex("^http://(localhost|127\\.|192\\.168\\.|10\\.|\\[?::1)")
-
     fun sha1Hex(s: String): String = hex(MessageDigest.getInstance("SHA-1").digest(utf8(s))).uppercase()
 
     /** Padding entries come back with a count of 0 and are ignored. */
@@ -282,63 +258,5 @@ object Health {
     fun supports2fa(host: String, dir: Map<String, String?>): Boolean {
         val d = Match.baseDomain(host) ?: host
         return d in dir || host in dir
-    }
-
-    fun run(
-        items: Collection<Item>,
-        range: ((String) -> String)? = null,
-        twofa: Map<String, String?> = emptyMap(),
-        now: Long = System.currentTimeMillis(),
-        passkeys: Set<String> = emptySet(),
-        onProgress: (Int, Int) -> Unit = { _, _ -> },
-    ): HealthReport {
-        val logins = items.filter { it.body.kind == "login" && !it.body.password.isNullOrEmpty() && !it.deleted && !it.body.archived }
-        val reused = logins.groupBy { it.body.password!! }.values.filter { it.size > 1 }
-        val weak = ArrayList<Item>()
-        val old = ArrayList<Item>()
-        val http = ArrayList<Item>()
-        val no2fa = ArrayList<Pair<Item, String?>>()
-        val noTotp = ArrayList<Item>()
-        val noPasskey = ArrayList<Item>()
-        val strength = HashMap<String, Int>()
-        for ((done, i) in logins.withIndex()) {
-            val pw = i.body.password!!
-            val s = strength.getOrPut(pw) { StrengthCheck.check(pw, listOf(i.body.username ?: "", i.body.title)).score }
-            if (s <= 1) weak += i
-            val changed = i.body.str("passwordChangedAt") ?: i.body.str("createdAt")
-            val at = changed?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
-            if (at != null && now - at > OLD_MS) old += i
-            if (i.body.urls.any { it.url.startsWith("http://") && !LOCAL_HTTP.containsMatchIn(it.url) }) http += i
-            val host = i.body.urls.firstOrNull()?.url?.let { Match.hostOf(it) }
-            if (i.body.totp == null) {
-                if (host != null && supports2fa(host, twofa)) {
-                    val d = Match.baseDomain(host) ?: host
-                    no2fa += i to (twofa[d] ?: twofa[host])
-                } else {
-                    noTotp += i
-                }
-            }
-            if (host != null && i.body.passkeys.isEmpty() && (Match.baseDomain(host) ?: host) in passkeys) noPasskey += i
-            onProgress(done + 1, logins.size)
-        }
-        val breached = ArrayList<Pair<Item, Int>>()
-        var skipped: String? = null
-        if (range != null) {
-            val seen = HashMap<String, Int>()
-            try {
-                for (i in logins) {
-                    val pw = i.body.password!!
-                    val c = seen.getOrPut(pw) { breachCount(pw, range) }
-                    if (c > 0) breached += i to c
-                }
-            } catch (e: ApiError) {
-                skipped = e.detail ?: "The breach check didn't work."
-            } catch (e: OfflineError) {
-                skipped = "The server can't be reached, so breaches weren't checked."
-            }
-        } else {
-            skipped = "Breaches weren't checked."
-        }
-        return HealthReport(weak, reused, old, http, breached, no2fa, noTotp, logins.size, skipped, noPasskey)
     }
 }

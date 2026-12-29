@@ -29,6 +29,7 @@ import org.promptly.sync.passwords.core.ActivityLog
 import org.promptly.sync.passwords.core.Attachments
 import org.promptly.sync.passwords.core.DriveFiles
 import org.promptly.sync.passwords.core.Generator
+import org.promptly.sync.passwords.core.CheckUp
 import org.promptly.sync.passwords.core.Health
 import org.promptly.sync.passwords.core.Item
 import org.promptly.sync.passwords.core.ItemBody
@@ -314,8 +315,9 @@ Call 555","from_domain":"Mail.Instagram.com","subject":"${"x".repeat(500)}","at"
         val a = item(login("Reused A", "CorrectHorseBatteryStaple99!", "https://a.example"))
         val b = item(login("Reused B", "CorrectHorseBatteryStaple99!", "https://c.example"))
         val fine = item(login("Fine", "Another-Long-Passphrase-77", "https://d.example"))
-        val r = Health.run(listOf(fine, a, b, breached), { p -> if (p == Health.sha1Hex("bbbbbb").take(5)) Health.sha1Hex("bbbbbb").substring(5) + ":9" else "" })
-        assertEquals(listOf("Breached", "Reused A", "Reused B"), PasswordChange.toChange(r).map { it.body.title })
+        val all = listOf(fine, a, b, breached)
+        val note = CheckUp.run(all, CheckUp.EMPTY, { p -> if (p == Health.sha1Hex("bbbbbb").take(5)) Health.sha1Hex("bbbbbb").substring(5) + ":9" else "" }).note
+        assertEquals(listOf("Breached", "Reused A", "Reused B"), CheckUp.toChange(all, note).map { it.item.body.title })
     }
 
     @Test fun aKnownChangePageMustBeHttps() {
@@ -404,14 +406,14 @@ Call 555","from_domain":"Mail.Instagram.com","subject":"${"x".repeat(500)}","at"
         val a = item(login("Secret bank", "aaaaaa", "https://bank.example"))
         val b = item(login("Secret shop", "aaaaaa", "https://shop.example"))
         val c = item(login("Secret mail", "CorrectHorseBatteryStaple99!", "https://mail.example"))
-        val r = Health.run(listOf(a, b, c), { "" })
+        val r = CheckUp.toChange(listOf(a, b, c), CheckUp.run(listOf(a, b, c), CheckUp.EMPTY, { "" }).note)
         val api = Canned("")
-        api.api.putHealth(Health.coarseCounts(r))
+        api.api.putHealth(CheckUp.counts(r))
         assertEquals("PUT /api/passwords/health", api.asked.single())
         val sent = Json.parseToJsonElement(api.bodies.single()).jsonObject
         assertEquals(setOf("weak", "reused", "breached", "old"), sent.keys)
         assertEquals("2", sent.getValue("weak").jsonPrimitive.content)
-        assertEquals("Both logins of the reused pair count, as on the web", "2", sent.getValue("reused").jsonPrimitive.content)
+        assertEquals("Each login counts once, under the worst thing about it, as on the web", "0", sent.getValue("reused").jsonPrimitive.content)
         for (word in listOf("Secret", "bank", "shop", "example", "aaaaaa", "ana")) assertFalse(api.bodies.single().contains(word))
         for (v in sent.values) assertTrue(v.jsonPrimitive.content.toIntOrNull() != null)
     }

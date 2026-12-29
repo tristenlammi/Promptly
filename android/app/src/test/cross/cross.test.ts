@@ -12,7 +12,7 @@ import { decryptBitwardenExport } from "../../../../../frontend/src/passwords/co
 import { encryptedExport, plainCsvExport, plainJsonExport, readEncryptedExport } from "../../../../../frontend/src/passwords/core/exporter";
 import { changePageUrl, commitPending, dropPending, linkIsSafe, mergeDuplicates, rankMailCodes, securityAlerts, withPending } from "../../../../../frontend/src/passwords/core/connections";
 import { plusAddress } from "../../../../../frontend/src/passwords/core/generator";
-import { coarseCounts, runHealth } from "../../../../../frontend/src/passwords/core/health";
+import { checkUp, couldBeBetter, countsOf, EMPTY_CHECK, toChange } from "../../../../../frontend/src/passwords/core/checkup";
 import { dedupe, fromBitwardenJson, fromGenericCsv, importFile } from "../../../../../frontend/src/passwords/core/importers";
 import { openSend, sendMeta } from "../../../../../frontend/src/passwords/core/send";
 import { strengthOf } from "../../../../../frontend/src/passwords/core/strength";
@@ -462,7 +462,7 @@ it(`step ${STEP}`, async () => {
     await c.saveNew(vault, newBody("note", "A note", { notes: "formula =1+1, \"quoted\"" }));
     await c.sync();
     const items = c.exportable();
-    const health = await runHealth(c.allItems());
+    const note = await checkUp(c.allItems(), EMPTY_CHECK);
     const scores: Record<string, number> = {};
     for (const pw of state.strengthList as string[]) scores[pw] = (await strengthOf(pw)).score;
     const csvCases: Record<string, unknown> = {};
@@ -476,7 +476,7 @@ it(`step ${STEP}`, async () => {
     write({
       ...state,
       secretKey: b64u(secretKey),
-      health: { checked: health.checked, reused: health.reused.reduce((n, g) => n + g.items.length, 0), http: health.http.length, old: health.old.length, weak: health.weak.length, coarse: coarseCounts(health) },
+      health: { ...countsOf(toChange(c.allItems(), note)), checked: Object.keys(note.known).length, http: couldBeBetter(c.allItems(), {}).http.length },
       scores,
       csvCases,
       bw: { warnings: bw.warnings, items: bw.items.map((i) => ({ folder: i.folder ?? null, body: i.body })) },

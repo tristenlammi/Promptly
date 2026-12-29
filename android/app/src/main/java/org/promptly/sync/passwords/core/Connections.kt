@@ -503,9 +503,6 @@ object PasswordChange {
         val old = (body["passwordHistory"] as? JsonArray) ?: JsonArray(emptyList())
         return body.with("pendingPassword" to null, "passwordHistory" to JsonArray((listOf<JsonElement>(entry) + old).take(20)))
     }
-
-    /** Worst first, each once. */
-    fun toChange(r: HealthReport): List<Item> = (r.breached.map { it.first } + r.reused.flatten() + r.weak).distinctBy { it.id }
 }
 
 // ---- Documents from Files (plan 5.12) ------------------------------------------------------

@@ -35,7 +35,7 @@ import org.promptly.sync.passwords.core.ApiError
 import org.promptly.sync.passwords.core.Attachments
 import org.promptly.sync.passwords.core.Duplicates
 import org.promptly.sync.passwords.core.ExportReminder
-import org.promptly.sync.passwords.core.Health
+import org.promptly.sync.passwords.core.CheckUp
 import org.promptly.sync.passwords.core.Item
 import org.promptly.sync.passwords.core.ItemBody
 import org.promptly.sync.passwords.core.LoginUrl
@@ -457,8 +457,8 @@ class FinishingTest {
         val hasOne = item(login("Has one", "u", "kX9!vQ2#mL7pR4zQ", "https://example.com").with("passkeys" to JsonArray(listOf(buildJsonObject { put("credentialId", "c"); put("rpId", "example.com"); put("userHandle", "h"); put("key", "k") }))))
         val noDirectoryEntry = item(login("Elsewhere", "u", "kX9!vQ2#mL7pR4zQ", "https://other.example"))
         val noUrl = item(login("No address", "u", "kX9!vQ2#mL7pR4zQ"))
-        val r = Health.run(listOf(could, hasOne, noDirectoryEntry, noUrl), null, emptyMap(), passkeys = passkeys)
-        assertEquals(listOf("Could"), r.noPasskey.map { it.body.title })
-        assertTrue(Health.run(listOf(could)).noPasskey.isEmpty())
+        val r = CheckUp.better(listOf(could, hasOne, noDirectoryEntry, noUrl), SiteDirectory(emptyMap(), passkeys))
+        assertEquals(listOf("Could"), r.passkeys.map { it.body.title })
+        assertTrue(CheckUp.better(listOf(could), SiteDirectory.EMPTY).passkeys.isEmpty())
     }
 }

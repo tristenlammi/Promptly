@@ -8,7 +8,7 @@ import { argon2id } from "hash-wasm";
 import { buf, concat, utf8 } from "./bytes";
 import { decryptBitwardenExport } from "./bitwarden";
 import { encryptedExport, plainCsvExport, plainJsonExport, readEncryptedExport } from "./exporter";
-import { breachCount, coarseCounts, runHealth, sha1Hex } from "./health";
+import { breachCount, sha1Hex } from "./health";
 import { dedupe, from2fasJson, fromAegisJson, fromBitwardenJson, fromCxf, fromGenericCsv, fromLastPassCsv, fromProtonJson, importFile, NeedsPasswordError, parseCsv, sanitizeImport } from "./importers";
 import { type ItemBody, newBody } from "./model";
 
@@ -360,36 +360,6 @@ describe("dedupe", () => {
 });
 
 describe("Security check", () => {
-  const login = (title: string, password: string, extra: Partial<ItemBody> = {}) => ({ id: title, vaultId: "v", revision: 1, deleted: false, updatedAt: "", body: newBody("login", title, { password, ...extra }) });
-
-  it("finds weak, reused, old, breached, http, and missing 2FA", async () => {
-    const strong = "correct-horse-battery-staple-99!x";
-    const items = [
-      login("Weak", "password"),
-      login("R1", strong),
-      login("R2", strong),
-      login("Old", "uG7#kP9$qL2@vX5!", { passwordChangedAt: "2020-01-01T00:00:00Z" }),
-      login("Http", "tH4%mN8&bC1*zQ6!", { urls: [{ url: "http://shop.example.com" }] }),
-      login("NoTwoFa", "wE3^rT6(yU9)iO2!", { urls: [{ url: "https://github.com" }] }),
-      login("HasTwoFa", "aS1!dF4@gH7#jK0$", { urls: [{ url: "https://github.com" }], totp: { secret: "AA" } }),
-      { ...login("Deleted", "password"), deleted: true },
-    ];
-    const hash = await sha1Hex("password");
-    const r = await runHealth(items, {
-      twofa: { "github.com": { documentation: "https://docs" } },
-      passkeys: { "github.com": true },
-      range: async (prefix) => (prefix === hash.slice(0, 5) ? `${hash.slice(5)}:12345\r\nFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF:0` : "AAAA:0"),
-    });
-    expect(r.weak.map((i) => i.id)).toEqual(["Weak"]);
-    expect(r.reused[0].items.map((i) => i.id).sort()).toEqual(["R1", "R2"]);
-    expect(r.old.map((i) => i.id)).toEqual(["Old"]);
-    expect(r.http.map((i) => i.id)).toEqual(["Http"]);
-    expect(r.breached).toEqual([{ item: items[0], count: 12345 }]);
-    expect(r.no2fa.map((x) => x.item.id)).toEqual(["NoTwoFa"]);
-    expect(r.noPasskey.map((i) => i.id)).toContain("NoTwoFa");
-    expect(coarseCounts(r)).toEqual({ weak: 1, reused: 2, breached: 1, old: 1 });
-  });
-
   it("only ever sends five hash characters, and ignores padding", async () => {
     const seen: string[] = [];
     const n = await breachCount("hunter2", async (p) => {
