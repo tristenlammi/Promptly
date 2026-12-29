@@ -7,11 +7,13 @@ import remarkMath from "remark-math";
 import { safeHref } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
+import { rehypeFractions } from "./fractions";
+
 /* The teacher's text: Markdown with $…$ maths. No raw HTML is rendered
    (react-markdown drops it), and links open in a new tab. */
 
 const REMARK: Options["remarkPlugins"] = [remarkGfm, [remarkMath, { singleDollarTextMath: true }]];
-const REHYPE: Options["rehypePlugins"] = [[rehypeKatex, { throwOnError: false, strict: false }]];
+const REHYPE: Options["rehypePlugins"] = [[rehypeKatex, { throwOnError: false, strict: false }], rehypeFractions];
 
 const components: Components = {
   a({ href, children }) {

@@ -601,21 +601,18 @@ async def report_view(db: AsyncSession, s: StudySubject) -> dict[str, Any]:
     sessions_n = (await db.execute(select(func.count(StudySession.id)).where(StudySession.subject_id == s.id, StudySession.kind == "lesson"))).scalar_one()
 
     def shaky_why(c: StudyConcept) -> str | None:
-        if c.state not in ("mastered", "known"):
-            return "Still being learned"
         if str(c.id) in open_misc:
-            return "A mix-up showed up here: " + open_misc[str(c.id)][0]
+            return "Easy to mix up: " + open_misc[str(c.id)][0]
+        if c.state not in ("mastered", "known"):
+            return "You've made a start on it" if c.steps_done else None
         if int((c.fsrs or {}).get("lapses") or 0) > 0:
-            return "Slipped in a review"
-        if c.mastery < 0.75:
-            return "Only just over the line"
+            return "It slipped away once, so it comes back a little sooner"
         return None
 
     def row(c: StudyConcept) -> dict[str, Any]:
         return {"id": str(c.id), "title": c.title, "summary": c.summary, "mastery": round(c.mastery, 3), "state": c.state, "mastered_at": _iso(c.mastered_at), "steps": c.steps_done}
 
     shaky = [{**row(c), "why": w} for c in concepts if (w := shaky_why(c))]
-    shaky_ids = {x["id"] for x in shaky}
     srcs = await service.sources_of(db, s.id)
     return {
         "subject": subject_card(s, concepts),
@@ -623,7 +620,7 @@ async def report_view(db: AsyncSession, s: StudySubject) -> dict[str, Any]:
         "totals": {"concepts": len(concepts), "known_before": sum(1 for c in concepts if c.state == "known"), "steps": int(steps_n), "lessons": int(sessions_n)},
         "units": [
             {"id": str(u.id), "title": u.title, "capstone": _cap_view(u.capstone),
-             "solid": [row(c) for c in concepts if c.unit_id == u.id and str(c.id) not in shaky_ids]}
+             "solid": [row(c) for c in concepts if c.unit_id == u.id and c.state in ("mastered", "known")]}
             for u in units
         ],
         "shaky": shaky,

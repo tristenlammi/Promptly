@@ -184,6 +184,14 @@
   .sl-ask { margin-bottom: 14px; }
 }
 
+@media (min-width: 900px) and (min-height: 720px) {
+  .sl-card { padding-top: 15vh; }
+  .sl-card[data-pad] { padding-top: 7vh; }
+  .sl-ask { font-size: 27px; margin-bottom: 28px; }
+  .sl-ask[data-long] { font-size: 22px; }
+  .sl-read .study-md { font-size: 21px; }
+}
+
 /* ---- Choices ------------------------------------------------------------- */
 .sc-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sc-opts[data-long] { grid-template-columns: 1fr; }
@@ -229,6 +237,12 @@
 .sf-fr > b { font-weight: 600; padding: 0 4px; }
 .sf-fr > b:first-child { border-bottom: 2px solid currentColor; padding-bottom: 2px; }
 .sf-fr > b:last-child { padding-top: 2px; }
+/* In the middle of a sentence. */
+.sf-in { display: inline-block; vertical-align: middle; margin: -0.3em 0.12em; position: relative; top: -0.06em; }
+.sf-in .sf-fr { font-size: 0.8em; }
+.sf-in .sf-fr > b { font-weight: inherit; padding: 0 3px; }
+.sf-in .sf-fr > b:first-child { border-bottom-width: 1.5px; padding-bottom: 1px; }
+.sf-in .sf-fr > b:last-child { padding-top: 1px; }
 .sf-rows { display: grid; gap: 12px; }
 .sf-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 18px; }
 .sf-bar { position: relative; height: 48px; border-radius: 12px; overflow: hidden; border: 1.5px solid var(--highlight); background: var(--surface); }
@@ -297,6 +311,8 @@
 .st-keys[data-won] .st-note[data-on] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); transform: translateY(-14px); }
 .st-keys[data-won] .st-note[data-black][data-on] { transform: translate(-50%, -10px); }
 .st-keys[data-won] .st-note:not([data-on]) { opacity: 0.4; }
+/* These lie on top of others: they fade in colour, so nothing shows through. */
+.st-keys[data-won] .st-note[data-black]:not([data-on]) { opacity: 1; color: var(--highlight); }
 @media (min-width: 900px) { .st-note { height: 140px; font-size: 20px; } .st-octave { gap: 10px; } .st-note[data-black] { width: calc((100% - 60px) / 7 * 0.74); height: 84px; } }
 
 /* ---- Something to do ------------------------------------------------------------ */
@@ -354,11 +370,13 @@
 .sh-low { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 26px 16px calc(10px + var(--dock-room, env(safe-area-inset-bottom, 0px))); background: linear-gradient(transparent, var(--bg) 34%); pointer-events: none; }
 .sh-low > * { max-width: 560px; margin: 0 auto; pointer-events: auto; }
 
-.sh-notes { width: 100%; max-width: 440px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: -12px; }
+.sh-notes { width: 100%; max-width: 440px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: -22px; }
 .sh-notes .st-note { height: 150px; }
 .sh-notes .st-note[data-on] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); transform: translateY(-14px); }
 .sh-notes .st-note[data-on]::before { background: var(--on-accent); opacity: 0.55; }
-.sh-notes .st-note:not([data-on]) { padding-bottom: 26px; color: var(--text-muted); }
+.sh-notes .st-note { padding-bottom: 38px; }
+.sh-notes .st-note::before { bottom: 74px; }
+.sh-notes .st-note:not([data-on]) { color: var(--text-muted); }
 .sh-bars { width: 100%; max-width: 420px; align-self: center; display: grid; gap: 14px; }
 .sh-bar { display: flex; height: 40px; border-radius: 12px; overflow: hidden; border: 1.5px solid var(--highlight); background: var(--surface); }
 .sh-bar i { flex: 1; border-right: 1.5px solid var(--highlight); }

@@ -313,7 +313,7 @@ async def plan_more(subject_id: uuid.UUID, user_id: uuid.UUID) -> bool:
             return False
         concepts = await base.concepts_of(db, subject_id)
         unit = await next_chapter(db, subject, concepts)
-        if unit is None or len(concepts) >= MAX_CONCEPTS:
+        if unit is None or len(concepts) >= MAX_CONCEPTS or not wants_more(concepts):  # planned while this one was asked for
             return False
         unit_id = unit.id
         about = StudyConcept(title=unit.title, summary=unit.summary, objectives=[], pages=[])

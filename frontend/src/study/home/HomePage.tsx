@@ -80,7 +80,7 @@ export function HomePage() {
     setLearn(null);
     if (asked) navigate("/study", { replace: true });
   };
-  const box = <LearnBox onLearn={(title) => setLearn({ title })} onPhoto={() => setPhoto(true)} autoFocus={!phone && !!q.data && !live.length} />;
+  const box = <LearnBox onLearn={(title) => setLearn({ title })} onPhoto={() => setPhoto(true)} autoFocus={!phone && !!q.data && !live.length} placeholder={q.data && !live.length ? "Type anything" : undefined} />;
   const stats = q.data?.stats;
   return (
     <div className="study flex h-full min-h-0 flex-1 flex-col">

@@ -5,7 +5,7 @@ import { IconButton } from "@/components/shared/IconButton";
 
 /** "What do you want to learn?", with the camera for homework. Once something
  *  is written the camera makes room for the arrow. */
-export function LearnBox({ onLearn, onPhoto, autoFocus }: { onLearn: (what: string) => void; onPhoto: () => void; autoFocus?: boolean }) {
+export function LearnBox({ onLearn, onPhoto, autoFocus, placeholder = "What do you want to learn?" }: { onLearn: (what: string) => void; onPhoto: () => void; autoFocus?: boolean; placeholder?: string }) {
   const [text, setText] = useState("");
   const go = () => {
     const t = text.trim();
@@ -23,7 +23,7 @@ export function LearnBox({ onLearn, onPhoto, autoFocus }: { onLearn: (what: stri
     >
       <input
         aria-label="What do you want to learn?"
-        placeholder="What do you want to learn?"
+        placeholder={placeholder}
         value={text}
         maxLength={200}
         enterKeyHint="go"

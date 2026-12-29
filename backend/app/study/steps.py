@@ -451,7 +451,7 @@ def grade_local(kind: str, payload: dict[str, Any], answer: dict[str, Any]) -> d
     key = payload["key"]
     if answer.get("dont_know"):
         detail = {"dont_know": True, **({"answer": key["answer"]} if key.get("answer") else {})}
-        return {"outcome": "wrong", "feedback_md": key.get("explain_md", ""), "misconception": None, "detail": detail}
+        return {"outcome": "wrong", "feedback_md": key.get("explain_md") or "\n\n".join(x for x in (key.get("notes") or {}).values() if x and kind == "worked_example"), "misconception": None, "detail": detail}
     if kind in hands.KINDS:
         return {k: v for k, v in hands.grade(kind, payload, answer).items() if k not in ("nudge", "kept")}
     if kind in ("mcq", "predict"):
