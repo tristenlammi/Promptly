@@ -148,11 +148,11 @@ export function GamesTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
             <EmptyState
               icon={BookOpen}
               title="No games yet"
-              text="Add from the templates, set one up yourself, or ask the assistant to build the score sheet for any game."
+              text="Add from the templates, set one up yourself, or ask for the score sheet of any game."
               action={
                 item.canEdit && (
                   <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Help me set up the score sheet for a game that isn't in the templates — ask me which game.")}>
-                    Ask the assistant
+                    Ask
                   </ItemButton>
                 )
               }
@@ -463,7 +463,7 @@ function TemplatesSheet({ open, onClose, item, onAdded }: { open: boolean; onClo
           </>
         )}
         <p className="flex items-center gap-1.5 px-1 text-xs text-[var(--text-muted)]">
-          <Trophy className="h-3.5 w-3.5" /> Not here? Ask the assistant — it can set up the scoring for any game and check the rulebook.
+          <Trophy className="h-3.5 w-3.5" /> Not here? Ask can set up the scoring for any game and check the rulebook.
         </p>
       </div>
     </Sheet>

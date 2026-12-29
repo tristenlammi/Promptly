@@ -205,9 +205,13 @@ async def decide(
             meta["show_result"] = True
         else:
             meta["result"] = (content or "")[:RESULT_PREVIEW_CHARS]
-        for key in ("url", "summary"):
+        # What a card shows once it's done, as if it had run at once: where it
+        # went, and how to take it back (``undo.py``).
+        for key in ("url", "summary", "item", "note", "event"):
             if isinstance(result_meta.get(key), str):
                 meta[key] = result_meta[key]
+        if isinstance(result_meta.get("undo"), dict):
+            meta["undo"] = result_meta["undo"]
         if action:
             meta["device_action"] = action
         call["ok"] = True

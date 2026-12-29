@@ -106,13 +106,8 @@ How to work:
 SPEC = ItemSpec(
     kind="tasks",
     name="Tasks & Reminders",
-    tagline="To-dos, reminders and repeats — on every device.",
-    description=(
-        "Lists for everything you need to do, with due days and times, reminder pushes to your phone, "
-        "repeats (every weekday, the 1st of each month, three days after you last did it), priorities, tags and steps. "
-        "Type it the way you'd say it — “Pay rent every month on the 1st #home” — and it fills in the rest. "
-        "A morning push lists the day, and the assistant can plan your day, reschedule what slipped, or review your week."
-    ),
+    tagline="What you need to do, and a reminder in time.",
+    description="Lists for home, work and everything else. Type it the way you'd say it, “Pay rent every month on the 1st”, and the day and the repeat fill in themselves.",
     category="Productivity",
     icon="list-todo",
     color="#DB4C3F",
@@ -132,14 +127,13 @@ SPEC = ItemSpec(
     reminders=reminders,
     archive=archive,
     remind_collaborators=True,
-    replaces="Replaces Todoist, Google Tasks, Apple Reminders and TickTick",
+    replaces="Instead of Todoist, Google Tasks, Apple Reminders or TickTick",
     highlights=[
-        "Quick add in plain words: dates, times, repeats, #lists, !priority",
-        "Reminder pushes at the time, or a day or a week before",
-        "Repeats: daily, weekdays, monthly on a date, yearly, or N days after done",
-        "Today, Upcoming and per-list views; steps, notes, tags and priorities",
-        "One morning summary push of your day — tasks due, events and more",
-        "Share a list with the household — everyone gets its reminders",
-        "Ask the assistant to plan your day, reschedule, or review your week",
+        "Dates and repeats from plain words",
+        "A reminder on your phone, on time or a day before",
+        "Today, what's coming, and each list on its own",
+        "One message in the morning with your day",
+        "Share a list with the house",
+        "Ask to plan your day, or move what you didn't get to",
     ],
 )

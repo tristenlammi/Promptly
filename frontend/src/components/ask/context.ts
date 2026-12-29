@@ -1,3 +1,7 @@
+import { useEffect, useState } from "react";
+
+import { forgetPage, showPage, takeTurn } from "./page";
+
 /** What the open page tells the Ask panel. A small reference, never the page's text. */
 export interface AskPage {
   /** The app's id in the dock ("notes", "contacts"), or an open thing's kind. */
@@ -10,6 +14,17 @@ export interface AskPage {
   closed?: boolean;
 }
 
-/** Register what the page shows, while it is shown. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function useAskPage(_page: AskPage | null): void {}
+/** Register what the page shows, while it is shown. A part of a page (one
+ *  opened note) may call it too: the innermost one counts. The name is only
+ *  for the person's own screen; the server gets `app` and `open.ref`, and each
+ *  kind needs its small function there (backend/app/looking). */
+export function useAskPage(page: AskPage | null): void {
+  // Taken while drawing, so a part of a page always comes after the page.
+  const [turn] = useState(takeTurn);
+  const says = page ? JSON.stringify(page) : "";
+  useEffect(() => {
+    if (!says) return;
+    showPage(turn, JSON.parse(says) as AskPage);
+    return () => forgetPage(turn);
+  }, [turn, says]);
+}

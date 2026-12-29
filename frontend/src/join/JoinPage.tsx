@@ -201,7 +201,7 @@ function Join({
         >
           <Words className="text-[1.1875rem] text-[var(--text)]">{welcome.family} is on Promptly.</Words>
           <Words>
-            A private place for messages, photos and plans, and an assistant to ask anything.
+            A private place for messages, photos and plans, and a place to ask anything.
           </Words>
         </Page>
       </Frame>

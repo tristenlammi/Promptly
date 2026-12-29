@@ -190,15 +190,8 @@ AI_BRIEF = """You are a sharp, kind personal-finance coach and bookkeeper inside
 SPEC = ItemSpec(
     kind="budget",
     name="Budget",
-    tagline="An Up-first budget — know where every dollar goes, with a subscription radar.",
-    description=(
-        "An Up-first personal budget in one file. Connect Up Bank with a personal access token and your accounts, "
-        "balances and transactions sync on their own (pending → settled, round-ups and transfers handled); other banks "
-        "come in by CSV import. Rules learn how you categorise, budgets roll over like envelopes and can follow your payday, "
-        "and every recurring charge is found automatically — with next charge dates, monthly totals and price-rise alerts. "
-        "The built-in assistant categorises, builds budgets from your real spending and answers questions with real numbers. "
-        "Not there yet: account reconciliation, net-worth history, scheduled transactions and live sync for banks other than Up."
-    ),
+    tagline="Where your money goes, and what's left.",
+    description="See what you spend and what's left this month. Connect Up Bank and it fills itself in; from other banks you bring in a file. It learns where each payment belongs, and finds what you pay for every month, also when the price goes up.",
     category="Money",
     icon="wallet",
     color="#2F8F83",
@@ -222,16 +215,13 @@ SPEC = ItemSpec(
     router=router,
     archive=archive,
     after_restore=_after_restore,
-    replaces="An Up-first alternative to YNAB, PocketSmith and Frollo",
+    replaces="Instead of YNAB, PocketSmith or Frollo",
     highlights=[
-        "Up Bank sync with a personal access token — balances, pending and settled transactions, round-ups, transfers (other banks: CSV import)",
-        "Automatic subscription & bill radar: next charge, monthly cost, price-rise and charged-after-cancel alerts",
-        "Envelope or simple budgets with rollover, move-money and optional zero-based “to be budgeted”",
-        "Payday budgeting: months can start on any day, fortnightly pay aware",
-        "Rules and payee learning — categorise once, “always for this payee”",
-        "Import any bank's CSV with column mapping and duplicate protection",
-        "Savings goals linked to savers, emergency-fund cover, cash-flow and forecasts",
-        "Archive older years into their own file when this one fills up — budgets carry over",
-        "An assistant that budgets with real numbers — not financial advice, never moves money",
+        "Up Bank comes in on its own; other banks as a CSV file",
+        "Finds your subscriptions, and says when one gets dearer",
+        "An amount for each kind of spending; what's left goes along to next month",
+        "A month can start on your payday",
+        "Saving goals, and how long they'll take",
+        "Ask where the money went, or for a budget to start with. It never moves money",
     ],
 )

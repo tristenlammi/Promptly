@@ -173,7 +173,7 @@ export function SettingsSheet({ item, open, onClose, ask }: { item: ItemHandle<D
               <Toggle checked={s.streak_nudge} onChange={(v) => set({ streak_nudge: v })} label="Streak nudge" />
             </div>
           </Row>
-          <Row label="Exam date" hint="The assistant plans around it">
+          <Row label="Exam date" hint="Ask plans around it">
             <TextInput type="date" value={s.exam_date ?? ""} onChange={(e) => set({ exam_date: e.target.value || null })} className="w-40" aria-label="Exam date" />
           </Row>
         </div>

@@ -163,12 +163,17 @@ export function Popover(props: PopoverProps) {
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("pointerdown", onPress, true);
     window.addEventListener("resize", onMove);
+    // What it shows can still be loading: a list that arrives makes it wider
+    // or taller, and it must stay on screen.
+    const size = typeof ResizeObserver === "undefined" || !panel.current ? null : new ResizeObserver(() => place());
+    if (panel.current) size?.observe(panel.current);
     window.addEventListener("scroll", onMove, true);
     return () => {
       removeLayer(me);
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("pointerdown", onPress, true);
       window.removeEventListener("resize", onMove);
+      size?.disconnect();
       window.removeEventListener("scroll", onMove, true);
       // Hand focus back, unless something else has already taken it (a
       // dialog the chosen action opened, a field the person clicked).

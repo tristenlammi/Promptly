@@ -319,7 +319,7 @@ export function InsightsView({ item, ask }: ItemViewProps<JournalData>) {
         </Card>
       </Section>
 
-      <Section title="Go deeper with the assistant">
+      <Section title="Go deeper">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {[
             ["Does my sleep relate to my mood?", "Read my health data and check whether my sleep relates to my mood (with caveats)."],

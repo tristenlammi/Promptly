@@ -217,7 +217,7 @@ export function NewTripSheet({ file, open, onClose, ask }: { file: ItemHandle<Tr
               ask("Start a new trip: ask me where, when and who's coming, then create it.");
             }}
           >
-            Ask AI
+            Ask
           </ItemButton>
           <ItemButton
             variant="primary"
@@ -267,7 +267,7 @@ export function OnboardingView({ item, ask }: { item: ItemHandle<TripFile>; ask:
             ask("Help me start a trip: ask me where, when and who's coming, then create it.");
           }}
         >
-          Set it up with the assistant
+          Set it up with Ask
         </ItemButton>
         <ItemButton variant="ghost" onClick={skip}>
           Skip

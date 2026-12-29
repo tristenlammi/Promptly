@@ -61,7 +61,7 @@ function EntryBadges({ entry }: { entry: Entry }) {
   return (
     <>
       {(entry.ai_drafted || entry.ai_edited) && (
-        <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--item-accent)]" aria-label={entry.ai_drafted ? "AI-drafted" : "Edited by the assistant"} />
+        <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--item-accent)]" aria-label={entry.ai_drafted ? "Drafted by Ask" : "Edited by Ask"} />
       )}
       {entry.starred && <Star className="h-3.5 w-3.5 shrink-0 fill-current text-[var(--item-accent)]" aria-label="Starred" />}
     </>
@@ -238,7 +238,7 @@ export function EntryReader({
       {(entry.ai_drafted || entry.ai_edited) && (
         <p className="flex items-center gap-2 rounded-xl bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--text-muted)]">
           <Sparkles className="h-3.5 w-3.5 text-[var(--item-accent)]" />{" "}
-          {entry.ai_drafted ? "Drafted by the assistant at your request." : "Text edited by the assistant at your request."}
+          {entry.ai_drafted ? "Drafted by Ask, for you." : "Changed by Ask, for you."}
         </p>
       )}
       {entry.prompt && <blockquote className="border-l-[3px] border-[var(--item-accent)] pl-3 text-sm italic text-[var(--text-muted)]">{entry.prompt}</blockquote>}

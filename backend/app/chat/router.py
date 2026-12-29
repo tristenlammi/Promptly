@@ -8,7 +8,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
@@ -153,6 +153,7 @@ from app.chat.tools import (
 from app.chat.tools.base import HoldForApproval, Tool, TurnState
 from app.chat.tools.validation import ToolArgsInvalid, validate_tool_args
 from app.background import spawn as spawn_background
+from app.looking import Look, clean as clean_looking_at, look as look_at
 from app.database import SessionLocal, get_db
 from app.files.generated import GeneratedFileError, persist_generated_file
 from app.files.models import UserFile
@@ -180,6 +181,7 @@ from app.models_config.provider import (
 from app.rate_limit import enforce_user_message_rate
 from app.models_config.provider import _model_tool_support
 from app.computer_models import service as computer_service
+from app.chat import ask_panel
 from app.chat.context_usage import build_context_usage, history_chars
 from app.chat.base_prompt import PROMPTLY_BASE_PROMPT, VOICE_SYSTEM_PROMPT
 from app.search.service import (
@@ -189,6 +191,8 @@ from app.search.service import (
 )
 
 logger = logging.getLogger("promptly.chat")
+
+NO_MODEL = "There's no AI model to answer with yet. An admin can add one in Settings, under Models."
 # How long a send waits for its attachments to index before inlining them
 # instead (R-320) — well under the client's 30 s request timeout.
 _ATTACHMENT_INDEX_WAIT_SECONDS = 15.0
@@ -989,6 +993,8 @@ async def list_conversations(
             | (Conversation.expires_at > now)
         )
         .where(Conversation.id.not_in(select(non_crowned_compare)))
+        # The Ask panel's conversations live in the panel.
+        .where(Conversation.ask_state.is_(None))
     )
     # Archive split: the active list hides archived chats; the archive
     # list shows only them, newest-archived first.
@@ -1771,10 +1777,7 @@ async def send_message(
     if provider_id is None or not model_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "No model configured. Send provider_id + model_id in the request "
-                "or PATCH the conversation with defaults first."
-            ),
+            detail=NO_MODEL,
         )
 
     provider = await db.get(ModelProvider, provider_id)
@@ -1829,6 +1832,9 @@ async def send_message(
         [attachment_snapshot(f) for f in attached_files] if attached_files else None
     )
 
+    if conv.ask_state and not ask_panel.claim(conv.id):
+        raise HTTPException(status_code=status.HTTP_425_TOO_EARLY, detail="Still answering your last question.")
+
     # Persist the user message immediately so the client can optimistically
     # render it before the stream opens.
     #
@@ -1845,6 +1851,7 @@ async def send_message(
         # Phase 4b — record who actually sent the turn so the UI can
         # render "from Jane" chips on shared chats.
         author_user_id=user.id,
+        looking_at=clean_looking_at(payload.looking_at) if conv.ask_state else None,
     )
     db.add(user_msg)
     await db.flush()
@@ -1982,6 +1989,8 @@ async def send_message(
     await db.commit()
     await enqueue_stream(stream_id, ctx)
     await _start_generation(stream_id, conv.id, user, request)
+    if conv.ask_state:
+        ask_panel.sent(conv.id)
 
     return SendMessageResponse(
         stream_id=stream_id,
@@ -2064,10 +2073,7 @@ async def edit_and_resend_message(
     if provider_id is None or not model_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "No model configured for this conversation. Pick one from "
-                "the model selector before retrying."
-            ),
+            detail=NO_MODEL,
         )
 
     provider = await db.get(ModelProvider, provider_id)
@@ -2128,6 +2134,7 @@ async def edit_and_resend_message(
         attachments=target.attachments,
         parent_id=target.parent_id,
         author_user_id=user.id,
+        looking_at=target.looking_at,
     )
     db.add(edited)
     await db.flush()
@@ -2403,10 +2410,7 @@ async def regenerate_assistant_message(
     if provider_id is None or not model_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "No model configured for this conversation. Pick one from "
-                "the model selector before retrying."
-            ),
+            detail=NO_MODEL,
         )
 
     provider = await db.get(ModelProvider, provider_id)
@@ -2576,10 +2580,7 @@ async def continue_assistant_message(
     if provider_id is None or not model_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "No model configured for this conversation. Pick one from "
-                "the model selector before retrying."
-            ),
+            detail=NO_MODEL,
         )
 
     provider = await db.get(ModelProvider, provider_id)
@@ -3701,6 +3702,7 @@ async def _choose_tools(
     files: list[Any],
     *,
     spoken: bool = False,
+    also: Sequence[str] = (),
 ) -> None:
     """Pick what this message is sent with (``chat/tools/select.py``)."""
     from app.chat.tools import select as tool_select
@@ -3725,7 +3727,7 @@ async def _choose_tools(
         message=message,
         asked=replies[-1].content if replies else None,
         before=tool_select.had_before(replies),
-        also=tool_select.for_files(files),
+        also=[*tool_select.for_files(files), *also],
         own_words=own,
         spoken=spoken,
     )
@@ -5655,6 +5657,23 @@ async def _stream_generator(
         if not model_can_call_tools:
             enabled_categories = set()
 
+        # The Ask panel: what's open beside it, checked now and described
+        # (``app.looking``). Its tools come along, and in an open app of
+        # theirs the assistant may do what the app's own page can.
+        looking: Look | None = None
+        looking_ref: dict[str, Any] | None = None
+        if conv.ask_state:
+            looking_ref = next((m.looking_at for m in history_rows if m.id == triggering_user_msg_id), None)
+            looking = await look_at(db, user, looking_ref)
+            if looking is not None and looking.item is not None:
+                turn_state["open_item"] = str(looking.item)
+                if ctx.get("tools_enabled") and model_can_call_tools:
+                    enabled_categories |= {"items", "open_app"}
+            if looking is not None and looking.private:
+                # A journal: out of memory and other chats, the question now
+                # and the reply when it's saved.
+                conv.memory_private_until = datetime.now(timezone.utc)
+
         # What this turn may use; which of it the model is shown is chosen
         # below, once everything that could be offered is known (chat/tools/select.py).
         from app.chat import context_fit
@@ -5720,7 +5739,8 @@ async def _stream_generator(
                 )
 
         await _choose_tools(
-            db, user, offer, history_rows, triggering_user_msg_id, triggering_files, spoken=talk_turn is not None
+            db, user, offer, history_rows, triggering_user_msg_id, triggering_files, spoken=talk_turn is not None,
+            also=looking.tools if looking is not None else (),
         )
         turn_state["offer"] = offer
         tools_payload: list[dict[str, Any]] | None = offer.schemas() or None
@@ -5783,6 +5803,13 @@ async def _stream_generator(
         if conv_instructions:
             system_prompt = merge_system_prompt(
                 conv_instructions, system_prompt or ""
+            )
+        if conv.ask_state:
+            system_prompt = merge_system_prompt(ask_panel.NOTE, system_prompt or "")
+            turn_context.append(
+                ask_panel.turn_note(
+                    looking, ask_panel.earlier_refs([m for m in history_rows if m.id != triggering_user_msg_id], looking_ref)
+                )
             )
         # Sources accumulator (Phase D1). Drained from any web_search /
         # fetch_url tool call this turn (whether forced via "always" or
@@ -5905,6 +5932,7 @@ async def _stream_generator(
         # over hops (billing); the context meter wants this (WP-1.4).
         last_hop_prompt_tokens: int | None = None
         last_hop_shape: dict[str, int] = {}
+        history_left_out = False
         # Sum of provider-reported USD cost across hops + tool
         # invocations. ``None`` until at least one hop / tool actually
         # reports a cost so we can distinguish "free / unknown" from
@@ -5937,6 +5965,9 @@ async def _stream_generator(
             per_tool_caps["web_search"] = (
                 app_settings_row.chat_max_web_searches_per_turn
             )
+        if turn_state.get("open_item"):
+            # Working in an open app takes many small steps ("plan my week").
+            per_tool_caps.update(use_item=24, change_item=12, read_item=12)
 
         def _record_tool_cost(c: float) -> None:
             # Mutates the enclosing ``cost_usd`` accumulator without
@@ -6529,6 +6560,8 @@ async def _stream_generator(
                         conv_row.active_leaf_message_id = uuid.UUID(restore_leaf_raw)
                         await fdb.commit()
                     return False
+                if looking is not None and looking.private:
+                    conv_row.memory_private_until = datetime.now(timezone.utc) + timedelta(seconds=1)
                 suffix = _INTERRUPTED_SUFFIXES.get(reason, _INTERRUPTED_SUFFIXES["shutdown"])
                 body = text + suffix if text else suffix.strip()
                 reasoning = (
@@ -6725,6 +6758,7 @@ async def _stream_generator(
                         answer_tokens=ctx["max_tokens"],
                     )
                     if _left_out:
+                        history_left_out = True
                         hop_system = f"{hop_system or ''}\n\n{context_fit.LEFT_OUT}"
                 last_hop_shape = {
                     "system": len(hop_system or ""),
@@ -7363,6 +7397,8 @@ async def _stream_generator(
         # commit is in flight saw the reply in the database but not the mark,
         # and saved it a second time as "Stopped".
         saved_reply["id"] = assistant.id
+        if looking is not None and looking.private:
+            conv.memory_private_until = datetime.now(timezone.utc) + timedelta(seconds=1)
         try:
             await db.commit()
         except BaseException:
@@ -7430,6 +7466,11 @@ async def _stream_generator(
                 _attachment_rag.index_turn_attachments(conv.id, turn_docs),
                 name=f"index-turn-files-{conv.id}",
             )
+
+        # The Ask conversation never ends by itself: condense a long one (with
+        # a small model, as soon as part of it no longer fitted).
+        if conv.ask_state and (history_left_out or ask_panel.too_long(context_usage, provider, ctx["model_id"])):
+            spawn_background(ask_panel.condense(conv.id), name=f"ask-condense-{conv.id}")
 
         # Post-commit: snapshot the user's new spend posture and, if
         # they just crossed 80% of monthly, fire a one-shot warning

@@ -437,7 +437,7 @@ def add_starter_recipes(ctx: ItemContext, data: dict, p: AddStarters) -> ActionO
         ings = _ingredients_from(r.ingredient_lines, [i.model_dump() for i in r.ingredients])
         (skipped if foods.allergen_report(ings, allergies) else safe).append(r)
     if not safe:
-        raise ActionError("Every starter recipe contains something on your allergy list — ask the assistant for safe recipes instead.")
+        raise ActionError("Every starter recipe contains something on your allergy list — ask for safe recipes instead.")
     out = add_recipes(ctx, data, AddRecipes(recipes=safe))
     if skipped:
         names = ", ".join(f"“{r.title}”" for r in skipped)

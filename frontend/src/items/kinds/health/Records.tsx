@@ -201,7 +201,7 @@ function Visits({ item, ask }: ItemViewProps<HealthData>) {
                   Prepare for my next visit
                 </ItemButton>
                 <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Make me a one-page summary of the last 3 months to take to my GP")}>
-                  Ask the assistant
+                  Ask
                 </ItemButton>
               </div>
             }

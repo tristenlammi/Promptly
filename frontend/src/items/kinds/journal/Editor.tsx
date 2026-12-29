@@ -833,7 +833,7 @@ ${text}
             <div role="alert" className="flex flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm">
               <span className="flex items-center gap-2 text-[var(--text)]">
                 <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--item-accent)]" />
-                This entry was deleted somewhere else (another device or the assistant). Your text is still here.
+                This entry was deleted somewhere else (another device, or Ask). Your text is still here.
               </span>
               <div className="flex gap-2">
                 <ItemButton size="sm" variant="primary" onClick={saveAsNew}>
@@ -869,7 +869,7 @@ ${text}
             <div className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm">
               <Sparkles className="h-4 w-4 shrink-0 text-[var(--item-accent)]" />
               <span className="min-w-0 flex-1 text-[var(--text-muted)]">
-                {draft.ai_drafted ? "Drafted by the assistant" : "Edited by the assistant"} — edit it into your own words.
+                {draft.ai_drafted ? "Drafted by Ask" : "Edited by Ask"} — edit it into your own words.
               </span>
               <ItemButton size="sm" variant="ghost" onClick={() => patch({ ai_drafted: false, ai_edited: false }, 200)}>
                 Mark as mine

@@ -156,7 +156,7 @@ function Overview({
         <EmptyState
           icon={Layers}
           title="No cards yet"
-          text="Write a few cards, bring a deck over from Anki or Quizlet, or let the assistant build one from your notes."
+          text="Write a few cards, bring a deck over from Anki or Quizlet, or have Ask make one from your notes."
           action={
             <div className="flex flex-col items-stretch gap-2 sm:flex-row">
               {item.canEdit && (
@@ -170,7 +170,7 @@ function Overview({
                 </ItemButton>
               )}
               <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Make me a deck from my notes — ask which file or topic first.")}>
-                Ask AI
+                Ask
               </ItemButton>
             </div>
           }

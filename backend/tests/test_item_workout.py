@@ -663,7 +663,7 @@ async def _new_file(client, user) -> dict:
 async def test_end_to_end_api_flow(client, db, user):
     store = (await client.get("/api/items/store", headers=_auth(user))).json()["items"]
     entry = next(i for i in store if i["kind"] == "workout")
-    assert "Strong/Hevy" in entry["replaces"] and "import" in entry["description"] and entry["color"] == "#E2725B"
+    assert "Hevy" in entry["replaces"] and entry["color"] == "#E2725B"
     item = await _new_file(client, user)
     fid = item["file_id"]
     assert item["filename"] == "Training.workout" and item["data"]["settings"]["onboarded"] is False

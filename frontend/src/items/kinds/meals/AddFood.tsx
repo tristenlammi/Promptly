@@ -393,7 +393,7 @@ export function AddFood({
                           onClose();
                         }}
                       >
-                        Ask AI to estimate it
+                        Estimate it for me
                       </ItemButton>
                     </div>
                   </>
@@ -565,7 +565,7 @@ function BrowseLists({
             ))}
           </List>
         ) : (
-          <EmptyState icon={History} title="Nothing logged yet" text="Search above, scan a barcode, or describe your meal and the assistant will log it." />
+          <EmptyState icon={History} title="Nothing logged yet" text="Search above, scan a barcode, or describe your meal and Ask logs it." />
         ))}
       {browse === "favourites" &&
         (favFoods.length ? (
@@ -901,7 +901,7 @@ function Describe({ slotName, onSend }: { slotName: string; onSend: (text: strin
   const [text, setText] = useState("");
   return (
     <div className="flex flex-col gap-3">
-      <Field label={`Describe your ${slotName.toLowerCase()}`} hint="The assistant matches your foods where it can and estimates the rest — estimates are marked “est.”">
+      <Field label={`Describe your ${slotName.toLowerCase()}`} hint="Ask matches your foods where it can and estimates the rest — estimates are marked “est.”">
         <TextArea autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="2 eggs, toast with butter and a flat white" />
       </Field>
       <div className="flex flex-wrap gap-2">

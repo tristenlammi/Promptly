@@ -5,7 +5,7 @@ import type { SetupChecklist as Checklist, SetupRow } from "@/api/setup";
 import { cn } from "@/utils/cn";
 
 const GROUPS: { id: SetupRow["group"]; title: string; note: string }[] = [
-  { id: "essential", title: "The assistant", note: "Needed before Promptly can answer or find things for you." },
+  { id: "essential", title: "Asking", note: "Needed before Promptly can answer or find things for you." },
   { id: "recommended", title: "Worth doing soon", note: "Promptly works without these, but a family will want them." },
   { id: "outside", title: "Outside Promptly", note: "Things only you can do, on your router." },
   { id: "extra", title: "Apps and extras", note: "What this server has switched on." },

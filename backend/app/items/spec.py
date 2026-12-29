@@ -16,7 +16,7 @@ What a spec gives the framework:
   text, what Drive AI indexes, and what chat reads, so write it for a
   reader: the facts that matter, newest first, bounded.
 * **Actions** — named operations on the data with a Pydantic ``params``
-  model. The item's AI panel and normal chats call them as tools; the UI can
+  model. Chats (the Ask panel beside the item too) call them as tools; the UI can
   call them too (``POST /api/items/{id}/actions/{name}``). An action mutates
   ``data`` in place and returns an :class:`ActionOutcome`; read-only ones
   set ``writes=False``. Actions must be deterministic for (data, args, now):
@@ -132,8 +132,12 @@ class ItemAction:
     run: Callable[[ItemContext, dict, Any], ActionOutcome | Awaitable[ActionOutcome]]
     writes: bool = True
     # Offered to normal chats (list/read/use_item). False keeps it to the
-    # item's own panel and UI — e.g. reading a journal entry's full text.
+    # item's own page and the Ask panel beside it — e.g. reading a journal
+    # entry's full text.
     chat: bool = True
+    # Leaves this file as it is but changes another of the person's apps
+    # ("send the groceries to Tasks"): a chat guards it like any write.
+    elsewhere: bool = False
     # Only adds what a document says (a blood test), and can be undone: allowed on a
     # turn whose only outside content is a file the person attached themselves.
     from_documents: bool = False

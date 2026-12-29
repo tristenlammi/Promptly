@@ -339,7 +339,10 @@ class CreateNoteTool(Tool):
         what = f"a list with {len(items)} item{'' if len(items) == 1 else 's'}" if items else "a note"
         return ToolResult(
             content=f"Made {what}: “{service.display_title(note)}” (id {note.id}).",
-            meta={"note": str(note.id), "url": _url(note.id), "summary": f"Made the note “{service.display_title(note)}”"},
+            meta={
+                "note": str(note.id), "url": _url(note.id), "summary": f"Made the note “{service.display_title(note)}”",
+                "undo": {"note": str(note.id), "made": True},
+            },
         )
 
 
@@ -464,15 +467,17 @@ class TickNoteItemsTool(Tool):
                 missing.append(w)
             elif hit not in picked:
                 picked.append(hit)
-        changed = 0
+        did_change: list[str] = []
         try:
             for it in picked:
                 _, did = await service.update_item(ctx.db, ctx.user, note, it.id, {"checked": checked})
-                changed += int(did)
+                if did:
+                    did_change.append(str(it.id))
             await ctx.db.commit()
         except HTTPException as e:
             await ctx.db.rollback()
             raise ToolError(str(e.detail)) from e
+        changed = len(did_change)
         if changed:
             await _tell(ctx, note)
         verb = "Ticked" if checked else "Unticked"
@@ -480,7 +485,8 @@ class TickNoteItemsTool(Tool):
         said += f" ({', '.join(i.text for i in picked)})." if picked else "."
         if missing:
             said += " Not on the list: " + ", ".join(missing) + "."
-        return ToolResult(content=said, meta={"note": str(note.id), "url": _url(note.id), "summary": said})
+        undo = {"undo": {"note": str(note.id), "ticks": did_change, "checked": checked}} if did_change else {}
+        return ToolResult(content=said, meta={"note": str(note.id), "url": _url(note.id), "summary": said, **undo})
 
 
 __all__ = ["AddToNoteTool", "CreateNoteTool", "FindNotesTool", "ReadNoteTool", "TickNoteItemsTool"]
