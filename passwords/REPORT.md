@@ -41,7 +41,18 @@ Old addresses (`/passwords#/…`) still lead to the right place.
 
 ### What was tested
 
-@@TESTED@@
+On this computer, against a server of its own with made-up people.
+
+- **Known answers.** The vectors for every format, old and new, pass on the web and on Android, and so do the shared cases for what a line shows and copies.
+- **The server:** 426 tests that touch Passwords, its notices and who may see what. A request to get back in that is refused, stopped, asked twice or too early, and one in a server's own false time, are among them. The migration was run up, down and up again.
+- **The web:** the whole suite, 2121 tests. The two clients against the real server: 23 on the web and 41 on Android, with both of them sharing, adding devices and changing keys with each other. A hostile server: 46 tests.
+- **In browsers, from the first screen to the last:** 59 stories in Chromium, 57 in Firefox and 56 in WebKit. Two are left out in Firefox: they need a pretend passkey that only Chromium has, and WebKit also leaves out the one without a connection.
+- **The vault inside the Windows app,** as the extension it is there: about 280 tests in Chromium for filling, saving, passkeys, locking, bookmarks, and pages that try to trick it, and 40 in Firefox.
+- **Android:** 1089 tests without a phone, and 150 on an emulator: every screen, filling in and saving, passkeys, a pretend fingerprint, and the two people of a sharing story on the real server.
+- **Speed with 2,000 logins:** open in 0.47 seconds after the vault password, and found and copied with the keyboard in 0.16. Before this was looked at it was 4.1 and 1.5.
+- **By eye:** every page in light and dark, on a phone and a computer, empty and full, next to the pictures it was built from.
+
+What failed on the way was mostly tests that still looked for the old words. The real faults that came out of it are fixed and listed above or in the changelog. A few stories failed once and passed when run again by themselves: one in Firefox and one in WebKit.
 
 ### What wasn't
 
