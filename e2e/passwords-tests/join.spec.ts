@@ -83,9 +83,10 @@ test("a new browser opens the vault with only the vault password", async ({ brow
   expect(await guess(p3, MASTER)).toBe(200);
 });
 
-test("a vault opened without a copy on the server says so, and typing the password makes one", async ({ browser }) => {
+test("a vault opened without a copy on the server says so, and typing the password makes one", async ({ browser, browserName }) => {
   const [u] = makeUsers(["pwnone"]);
-  const ctx = await signedIn(browser, u);
+  // In WebKit, what goes through a service worker passes the test by.
+  const ctx = await signedIn(browser, u, browserName === "webkit" ? { serviceWorkers: "block" } : {});
   const page = await ctx.newPage();
   // As it was before the server knew of this: the vault is there, the copy isn't.
   await page.route("**/api/passwords/account/join", (r) => (r.request().method() === "PUT" ? r.abort() : r.continue()));
