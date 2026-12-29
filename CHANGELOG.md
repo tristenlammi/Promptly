@@ -123,6 +123,7 @@ The in-app version tag (in the You menu) reads the injected
 - Recipes: "Send to list" goes to your shopping list or another list in Notes. Sending it to Tasks is gone, so there is one list.
 
 ### Fixed
+- With no reception, a page that is open stays open: Promptly no longer reloads itself when a part of it can't be fetched.
 - **Phone: calls ring on Android 16 even with other Promptly notifications waiting.** Android put the call in a bundle with them, which can silence it and keep the screen dark.
 - Apps: Undo on one of the assistant's messages takes back only what that message changed. It used to put the whole app back to how it was then, so anything added since went too.
 - Apps: an example in the assistant ("BP 128/82 this morning") goes into the box for you to change. Tapping it used to send it, which could log something that never happened.

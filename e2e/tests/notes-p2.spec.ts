@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, run, stamp, test } from "../fixtures";
-import { card, notesReady, scan } from "../lib/notes";
+import { card, closeNote, line, notesReady, pick, scan } from "../lib/notes";
 
 /** Notes phase 2: shopping lists by aisle (Sort by aisle, Keep sorted by
  *  aisle), the Meal Plan's grocery list sent to the Shopping note with the
@@ -24,8 +24,8 @@ async function itemsOf(page: Page, auth: string, id: string): Promise<{ text: st
   return items.sort((a, b) => a.position - b.position);
 }
 
-/** What the open list's item boxes hold, top to bottom. */
-const values = (scope: import("@playwright/test").Locator) => scope.locator("textarea").evaluateAll((els) => els.map((e) => (e as HTMLTextAreaElement).value));
+/** What the open list's lines say, top to bottom. */
+const values = (scope: import("@playwright/test").Locator) => scope.getByRole("checkbox").allInnerTexts();
 
 const list = (items: string[]) => ({ kind: "list", items: items.map((text) => ({ id: crypto.randomUUID(), text })) });
 
@@ -36,38 +36,45 @@ test.describe("notes phase 2", () => {
     const title = `Aisles ${stamp}`; // not "Shop": notes.spec makes a list of that name in the same run
     const id = await newNote(page, auth, { title, ...list(["Frozen peas", "Bread", "Apples"]) });
     await page.goto("/notes");
-    await card(page, title).getByRole("button", { name: `Open ${title}` }).click();
+    await card(page, title).getByRole("button", { name: `Open ${title}` }).click({ position: { x: 20, y: 12 } });
     const dlg = page.getByRole("dialog", { name: title });
-    await dlg.getByRole("button", { name: "More" }).click();
-    await page.getByRole("menuitemcheckbox", { name: "Keep sorted by aisle" }).click();
+    await pick(page, "Change the list…", "Keep sorted by aisle");
     // Sorted at once, with thin aisle lines.
-    await expect(dlg.getByText("Produce", { exact: true })).toBeVisible();
+    await expect(dlg.getByText("Fruit and veg", { exact: true })).toBeVisible();
     await expect(dlg.getByText("Bakery", { exact: true })).toBeVisible();
     await expect(dlg.getByText("Frozen", { exact: true })).toBeVisible();
     await expect.poll(async () => (await itemsOf(page, auth, id)).map((i) => i.text).join(",")).toBe("Apples,Bread,Frozen peas");
 
     // Typed and Enter: it goes under Dairy, not at the bottom.
-    const add = dlg.getByRole("textbox", { name: "New list item" });
+    const add = dlg.getByRole("textbox", { name: "Add to the list" });
     await add.fill("Milk");
     await add.press("Enter");
     await expect(add).toHaveValue("");
-    await expect(dlg.getByText("Dairy & eggs", { exact: true })).toBeVisible();
+    await expect(dlg.getByText("Milk, cheese and eggs", { exact: true })).toBeVisible();
     await expect.poll(async () => (await itemsOf(page, auth, id)).map((i) => i.text).join(",")).toBe("Apples,Bread,Milk,Frozen peas");
     // Added from somewhere else (the API stands in for chat and the widget): its aisle too.
     const r = await page.request.post(`/api/notes/${id}/items`, { headers: { Authorization: auth }, data: { id: crypto.randomUUID(), text: "Bananas" } });
     expect(r.ok()).toBe(true);
     await expect.poll(async () => (await itemsOf(page, auth, id)).map((i) => i.text).join(",")).toBe("Apples,Bananas,Bread,Milk,Frozen peas");
     // …and the open note shows it there too, live.
-    await expect.poll(async () => (await values(dlg)).filter((v) => v !== title).slice(0, 2).join(","), { timeout: 10_000 }).toBe("Apples,Bananas");
+    await expect.poll(async () => (await values(dlg)).slice(0, 2).join(","), { timeout: 10_000 }).toBe("Apples,Bananas");
     await page.screenshot({ path: shots("aisles") });
     expect(await scan(page, "list kept by aisle", "[role=dialog]")).toEqual([]);
 
+    // Moved to another aisle by hand: the list remembers.
+    await line(dlg, "Milk").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Another aisle" }).click();
+    await page.getByRole("menuitemradio", { name: "Frozen" }).click();
+    await expect(dlg.getByText("Milk, cheese and eggs", { exact: true })).toHaveCount(0);
+    await expect.poll(async () => (await itemsOf(page, auth, id)).find((i) => i.text === "Milk")?.aisle).toBe("frozen");
+
     // The tick shows in the menu; Sort by aisle is for lists not kept sorted.
-    await dlg.getByRole("button", { name: "More" }).click();
-    await expect(page.getByRole("menuitemcheckbox", { name: "Keep sorted by aisle" })).toHaveAttribute("aria-checked", "true");
+    await dlg.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Change the list…" }).click();
+    await expect(page.getByRole("menuitemradio", { name: "Keep sorted by aisle" })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByRole("menuitem", { name: "Sort by aisle" })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await dlg.getByRole("button", { name: "Close", exact: true }).click();
+    await closeNote(page);
   });
 
   test("the Meal Plan's grocery list goes to the shared Shopping note, live", async ({ alice, bob }) => {
@@ -101,8 +108,8 @@ test.describe("notes phase 2", () => {
 
     await alice.goto(`/apps/mealplan/${plan}?tab=groceries`);
     await alice.getByRole("button", { name: /Send to list/ }).click();
-    await expect(alice.getByText("Adds to your Shopping note, by aisle. Everyone on it sees the changes.")).toBeVisible();
-    await alice.getByRole("menuitem", { name: "Shopping (note)" }).click();
+    await expect(alice.getByText("Adds to Shopping in Notes, by aisle. Everyone on it sees the changes.")).toBeVisible();
+    await alice.getByRole("menuitem", { name: "Shopping", exact: true }).click();
     await expect(alice.getByText(/to buy in the note “Shopping”/)).toBeVisible({ timeout: 15_000 });
     await alice.screenshot({ path: shots("sent") });
 
@@ -115,7 +122,7 @@ test.describe("notes phase 2", () => {
 
     // Sending again adds nothing twice.
     await alice.getByRole("button", { name: /Send to list/ }).click();
-    await alice.getByRole("menuitem", { name: "Shopping (note)" }).click();
+    await alice.getByRole("menuitem", { name: "Shopping", exact: true }).click();
     await expect(alice.getByText(/nothing new/)).toBeVisible({ timeout: 15_000 });
     expect((await itemsOf(bob, bobAuth, shop)).length).toBe(texts.length);
   });
@@ -155,11 +162,11 @@ test.describe("notes phase 2", () => {
     await page.goto("/notes");
     await card(page, title).getByRole("button", { name: `Open ${title}` }).click();
     const dlg = page.getByRole("dialog", { name: title });
-    await dlg.getByRole("button", { name: "More" }).click();
-    await page.getByRole("menuitem", { name: "Copy to a workspace…" }).click();
+    await pick(page, "Make a copy…", "In a workspace…");
     const sheet = page.getByRole("dialog", { name: "Copy to a workspace" });
     await sheet.getByRole("combobox", { name: "Workspace" }).selectOption({ label: `Reno ${stamp}` });
     await expect(sheet.getByText(`People in Reno ${stamp} will see this copy. Your note stays as it is.`)).toBeVisible();
+    await page.waitForTimeout(400); // the sheet has settled
     expect(await scan(page, "copy to a workspace", "[role=dialog][aria-labelledby]")).toEqual([]);
     await sheet.getByRole("button", { name: "Copy", exact: true }).click();
     await expect(page.getByText(`Copied to Reno ${stamp}`)).toBeVisible({ timeout: 15_000 });

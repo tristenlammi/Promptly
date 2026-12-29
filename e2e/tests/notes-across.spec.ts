@@ -1,12 +1,12 @@
 import type { Page } from "@playwright/test";
 
 import { box, expect, ready, stamp, test } from "../fixtures";
-import { notesReady, scan } from "../lib/notes";
+import { line, notesReady, scan } from "../lib/notes";
 
 /** Promptly Notes (N1.5): across Promptly — the Today card, Ctrl+K, a [[
  *  mention, adding to the shopping list from a chat (the fake model calls
- *  the tool for a [tool:…] marker), AI Tidy up with Undo, Make an event,
- *  Turn into tasks (+ Undo), Make a copy (+ Undo). */
+ *  the tool for a [tool:…] marker), AI Tidy up with Undo, a day in a note put
+ *  in the calendar (+ Undo), Make tasks (+ Undo), Make a copy (+ Undo). */
 
 const shots = (name: string) => `test-results/notes-across-${name}.png`;
 
@@ -29,9 +29,9 @@ async function openNote(page: Page, id: string, title: string) {
   return dlg;
 }
 
-async function more(page: Page, dlg: ReturnType<Page["getByRole"]>, item: string | RegExp) {
+async function more(page: Page, dlg: ReturnType<Page["getByRole"]>, ...items: string[]) {
   await dlg.getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name: item }).click();
+  for (const name of items) await page.getByRole("menuitem", { name }).click();
 }
 
 test.describe("notes: across Promptly", () => {
@@ -112,11 +112,11 @@ test.describe("notes: across Promptly", () => {
     expect((n.items as { text: string }[]).map((i) => i.text)).toEqual([`Bread ${stamp}`, ...items]);
     // And it's there in Notes.
     const dlg = await openNote(page, listId, "Shopping");
-    await expect(dlg.getByRole("checkbox", { name: `Tick Eggs ${stamp}` })).toBeVisible();
-    await expect(dlg.getByRole("checkbox", { name: `Tick Oat milk ${stamp}` })).toBeVisible();
+    await expect(line(dlg, `Eggs ${stamp}`)).toBeVisible();
+    await expect(line(dlg, `Oat milk ${stamp}`)).toBeVisible();
   });
 
-  test("AI tidy with Undo, Make an event, Turn into tasks, Make a copy", async ({ alice: page }) => {
+  test("AI tidy with Undo, a day into the calendar, Make tasks, Make a copy", async ({ alice: page }) => {
     test.setTimeout(240_000);
     const auth = await notesReady(page);
 
@@ -125,7 +125,7 @@ test.describe("notes: across Promptly", () => {
     const words = "um so the plumber comes tuesday at ten";
     const id = await newNote(page, auth, { title, text: words });
     let dlg = await openNote(page, id, title);
-    await more(page, dlg, "Tidy up");
+    await more(page, dlg, "With AI…", "Tidy up the words");
     const sheet = page.getByRole("dialog", { name: "Tidy up" });
     await expect(sheet.getByLabel("Tidied note")).toContainText("The plumber comes tuesday at ten.", { timeout: 30_000 });
     expect((await serverNote(page, auth, id)).body_text).toBe(words);
@@ -138,44 +138,43 @@ test.describe("notes: across Promptly", () => {
     await expect.poll(async () => (await serverNote(page, auth, id)).body_text, { timeout: 20_000 }).toBe(words);
     await expect(dlg.getByRole("textbox", { name: "Note text" })).toContainText(words);
 
-    // Make an event: the day and time are read, Calendar's new event opens filled in.
-    await more(page, dlg, "Make an event");
-    await expect(page).toHaveURL(/\/calendar/, { timeout: 30_000 });
-    const ev = page.getByRole("dialog", { name: "New event" });
-    await expect(ev).toBeVisible({ timeout: 20_000 });
-    await expect(ev.getByLabel("Title")).toHaveValue("E2E event");
-    await expect(ev.getByPlaceholder("Add a place")).toHaveValue("The workshop");
-    // Calendar's own time picker: a button that says the time it holds.
-    await expect(ev.getByRole("button", { name: /^Start time: 10:00(?!\d)/ })).toBeVisible();
-    await expect(ev.getByPlaceholder("Add notes")).toHaveValue(words);
+    // A day in a note, found without a model: into the calendar, and out again.
+    const recital = `Recital ${stamp}`;
+    const rid = await newNote(page, auth, { title: recital, text: "Doors open on 21 January at 6pm, 12 Smith Street, Baringa" });
+    dlg = await openNote(page, rid, recital);
+    const found = dlg.getByRole("region", { name: "What you can do with this note" });
+    await expect(found.getByText("12 Smith Street, Baringa")).toBeVisible();
     await page.screenshot({ path: shots("event") });
-    await page.keyboard.press("Escape");
+    await found.getByRole("button", { name: "Add to calendar" }).click();
+    await expect(found.getByRole("status").filter({ hasText: "calendar" })).toBeVisible();
+    await found.getByRole("button", { name: "Undo" }).click();
+    await expect(found.getByRole("button", { name: "Add to calendar" })).toBeVisible();
 
-    // Turn into tasks: a list's unticked items, to a list you pick; Undo takes them back.
+    // Make tasks: a list's unticked items, to a list you pick; Undo takes them back.
     const hw = `Hardware ${stamp}`;
     const hwId = await newNote(page, auth, {
       kind: "list", title: hw,
       items: [`Pipe tape ${stamp}`, `Washers ${stamp}`, `Old bulb ${stamp}`].map((text, i) => ({ id: crypto.randomUUID(), text, checked: i === 2 })),
     });
     dlg = await openNote(page, hwId, hw);
-    await more(page, dlg, "Turn into tasks");
-    const ts = page.getByRole("dialog", { name: "Turn into tasks" });
+    await more(page, dlg, "Make tasks…");
+    const ts = page.getByRole("dialog", { name: "Make tasks" });
     const rows = ts.getByRole("list", { name: "Tasks to add" }).getByRole("checkbox");
     await expect(rows).toHaveCount(2);
     await ts.getByRole("combobox").selectOption("Home");
     await page.screenshot({ path: shots("tasks") });
     await ts.getByRole("button", { name: "Add 2 tasks" }).click();
     await expect(page.getByText("Added 2 tasks to Home in Tasks")).toBeVisible();
-    const found = async () => {
+    const inTasks = async () => {
       const r = await page.request.get(`/api/today/search?q=${encodeURIComponent(stamp)}&limit=20`, { headers: { Authorization: auth } });
       return ((await r.json()).tasks as { title: string; list: string; done: boolean }[]).filter((t) => !t.done).map((t) => `${t.title}|${t.list}`).sort();
     };
-    await expect.poll(found).toEqual([`Pipe tape ${stamp}|Home`, `Washers ${stamp}|Home`]);
+    await expect.poll(inTasks).toEqual([`Pipe tape ${stamp}|Home`, `Washers ${stamp}|Home`]);
     await page.getByRole("button", { name: "Undo" }).click();
-    await expect.poll(found).toEqual([]);
+    await expect.poll(inTasks).toEqual([]);
 
     // Make a copy: yours, opened; Undo deletes it.
-    await more(page, dlg, "Make a copy");
+    await more(page, dlg, "Make a copy…", "In Notes");
     await expect(page).not.toHaveURL(new RegExp(`/notes/n/${hwId}`), { timeout: 20_000 });
     const copyId = /\/notes\/n\/([0-9a-f-]{36})/.exec(page.url())?.[1] as string;
     expect(copyId).toBeTruthy();

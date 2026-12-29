@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, run, stamp, test } from "../fixtures";
-import { card, notesReady, scan } from "../lib/notes";
+import { card, goTo, line, notesReady, scan } from "../lib/notes";
 
 /** Promptly Notes (N1.4): sharing with people on this server (both tick
  *  live, both edit the body at once and see the merge, leave, removed
@@ -48,7 +48,7 @@ test.describe("notes: sharing and reminders", () => {
     const items = ["Oat milk", "Eggs", "Bread"].map((text) => ({ id: crypto.randomUUID(), text }));
     const id = await newNote(alice, auth, { kind: "list", title: list, items });
     await alice.goto("/notes");
-    await card(alice, list).getByRole("button", { name: `Open ${list}` }).click();
+    await card(alice, list).getByRole("button", { name: `Open ${list}` }).click({ position: { x: 20, y: 12 } });
     const ad = alice.getByRole("dialog", { name: list });
     await ad.getByRole("button", { name: "Share", exact: true }).click();
     const dlg = await shareInDialog(alice, bobName);
@@ -62,15 +62,16 @@ test.describe("notes: sharing and reminders", () => {
 
     // It turns up on Bob's grid without a reload, as shared by Alice.
     await expect(card(bob, list)).toBeVisible({ timeout: 15_000 });
-    await card(bob, list).getByRole("button", { name: `Open ${list}` }).click();
+    await card(bob, list).getByRole("button", { name: `Open ${list}` }).click({ position: { x: 20, y: 12 } });
     const bd = bob.getByRole("dialog", { name: list });
-    await expect(bd.getByRole("button", { name: new RegExp(`Shared with you by ${aliceName}`) })).toBeVisible();
+    await expect(bd.getByRole("button", { name: `${aliceName}'s note` })).toBeVisible();
 
     // Both tick; each sees the other's within seconds.
-    await ad.getByRole("checkbox", { name: "Tick Eggs" }).check();
-    await expect(bd.getByRole("button", { name: "1 ticked item" })).toBeVisible({ timeout: 8_000 });
-    await bd.getByRole("checkbox", { name: "Tick Bread" }).check();
-    await expect(ad.getByRole("button", { name: "2 ticked items" })).toBeVisible({ timeout: 8_000 });
+    await expect(ad.getByText(`${bobName} is here`)).toBeVisible({ timeout: 30_000 });
+    await line(ad, "Eggs").click();
+    await expect(bd.getByRole("button", { name: /^Done\s*1$/ })).toBeVisible({ timeout: 8_000 });
+    await line(bd, "Bread").click();
+    await expect(ad.getByRole("button", { name: /^Done\s*2$/ })).toBeVisible({ timeout: 8_000 });
     await alice.screenshot({ path: shots("shared-list") });
     await ad.getByRole("button", { name: "Close", exact: true }).click();
     await bd.getByRole("button", { name: "Close", exact: true }).click();
@@ -133,7 +134,7 @@ test.describe("notes: sharing and reminders", () => {
     // Bob leaves the list: it goes from his notes; Alice's note no longer lists him.
     await bob.goto(`/notes/n/${id}`);
     const bl = bob.getByRole("dialog", { name: list });
-    await bl.getByRole("button", { name: "People on this note" }).click();
+    await bl.getByRole("button", { name: /'s note$/ }).click();
     const people = bob.getByRole("dialog", { name: "People on this note" });
     await expect(people.getByText(aliceName).first()).toBeVisible();
     await people.getByRole("button", { name: "Leave", exact: true }).click();
@@ -191,8 +192,8 @@ test.describe("notes: sharing and reminders", () => {
 
     // On the card, and in the Reminders view.
     await expect(card(alice, title).locator("[data-note-reminder]")).toContainText("Tomorrow");
-    await alice.getByRole("navigation", { name: "Notes" }).getByRole("link", { name: "Reminders" }).click();
-    await expect(alice.getByRole("heading", { name: "Upcoming" })).toBeVisible();
+    await goTo(alice, "Reminders");
+    await expect(alice.getByRole("heading", { name: "Reminders" })).toBeVisible();
     await expect(card(alice, title)).toBeVisible();
     await alice.screenshot({ path: shots("reminders-view") });
     expect(await scan(alice, "reminders view", "main")).toEqual([]);
@@ -233,12 +234,12 @@ test.describe("notes sharing on a phone", () => {
 
     await bob.goto("/notes");
     await expect(card(bob, title)).toBeVisible({ timeout: 15_000 });
-    await card(bob, title).getByRole("button", { name: `Open ${title}` }).tap();
+    await card(bob, title).getByRole("button", { name: `Open ${title}` }).tap({ position: { x: 20, y: 12 } });
     await expect(bob.getByRole("button", { name: "Back to notes" })).toBeVisible();
     await bob.getByRole("button", { name: "Remind me" }).tap();
     await bob.getByRole("dialog", { name: "Remind me" }).getByRole("button", { name: /^Tomorrow/ }).tap();
     await expect(bob.locator("[data-note-reminder]").first()).toContainText("Tomorrow");
-    await bob.getByRole("button", { name: "People on this note" }).tap();
+    await bob.locator(".note-sheet").getByRole("button", { name: /'s note$/ }).tap();
     const people = bob.getByRole("dialog", { name: "People on this note" });
     await expect(people.getByRole("button", { name: "Leave", exact: true })).toBeVisible();
     const width = await bob.evaluate(() => document.documentElement.scrollWidth);

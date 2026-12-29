@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { box, expect, ready, stamp, test } from "../fixtures";
-import { notesReady } from "../lib/notes";
+import { line, notesReady } from "../lib/notes";
 
 /** Promptly Notes (N1.7): one thing is called a note. A workspace's
  *  documents are Pages; Files' New → Note and its home tile, and the box's
@@ -68,9 +68,9 @@ test.describe("notes: one thing called a note", () => {
     await page.screenshot({ path: "test-results/notes-one-note-box.png" });
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(NOTE_URL, { timeout: 20_000 });
-    const dlg = page.getByRole("dialog").filter({ has: page.getByText(milk) });
+    const dlg = page.getByRole("dialog", { name: milk, exact: true });
     await expect(dlg).toBeVisible({ timeout: 20_000 });
-    await expect(dlg.getByText("Bread", { exact: true })).toBeVisible();
+    await expect(line(dlg, "Bread")).toBeVisible();
     await dlg.getByRole("button", { name: "Close", exact: true }).click();
     // By its own name: a Shopping list elsewhere can have a "Milk …" item too.
     await expect(page.getByRole("article", { name: milk, exact: true })).toBeVisible({ timeout: 20_000 });
