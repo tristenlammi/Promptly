@@ -148,9 +148,9 @@ from app.chat.tools import (
     ToolError,
     build_tools_system_prompt,
     get_tool,
-    list_openai_tools,
+    tools_in,
 )
-from app.chat.tools.base import HoldForApproval, TurnState
+from app.chat.tools.base import HoldForApproval, Tool, TurnState
 from app.chat.tools.validation import ToolArgsInvalid, validate_tool_args
 from app.background import spawn as spawn_background
 from app.database import SessionLocal, get_db
@@ -3692,6 +3692,45 @@ async def _run_native_tool(
         return ("unexpected", type(e).__name__, _ms())
 
 
+async def _choose_tools(
+    db: AsyncSession,
+    user: User,
+    offer: Any,
+    history_rows: list[Message],
+    user_message_id: uuid.UUID,
+    files: list[Any],
+    *,
+    spoken: bool = False,
+) -> None:
+    """Pick what this message is sent with (``chat/tools/select.py``)."""
+    from app.chat.tools import select as tool_select
+    from app.chat.tools.registry import get_tool
+
+    if not offer.available and not offer.connectors:
+        return
+    if offer.available:
+        offer.available[tool_select.MORE] = get_tool(tool_select.MORE)
+    replies = [m for m in history_rows if m.role == "assistant"]
+    message = next((m.content or "" for m in history_rows if m.id == user_message_id), "")
+    own: dict[str, list[str]] = {}
+    for tool in offer.available.values():
+        if type(tool).own_words is Tool.own_words:
+            continue
+        try:
+            own[tool.name] = await tool.own_words(db, user)
+        except Exception:  # noqa: BLE001 — only a hint; ``more_tools`` still finds it
+            logger.exception("own words of %s failed", tool.name)
+    tool_select.choose(
+        offer,
+        message=message,
+        asked=replies[-1].content if replies else None,
+        before=tool_select.had_before(replies),
+        also=tool_select.for_files(files),
+        own_words=own,
+        spoken=spoken,
+    )
+
+
 async def _talk_categories(
     db: AsyncSession, user: User, memory_mode: str, talk: dict[str, Any]
 ) -> set[str]:
@@ -4317,7 +4356,12 @@ async def _dispatch_tools(
                         # Its own short session, like Talk's gate: the
                         # lookups mustn't hold locks the approval waits on.
                         async with SessionLocal() as hdb:
-                            asked, problem = await holds.ask(hdb, user, name, call_args)
+                            # Its words become exact things first ("the
+                            # dentist" → that event), so what's asked about
+                            # is what runs.
+                            call_args, problem = await holds.settle(hdb, user, name, call_args, ctx.turn)
+                            if not problem:
+                                asked, problem = await holds.ask(hdb, user, name, call_args)
                     except Exception:  # noqa: BLE001 - fall back to the refusal
                         logger.exception("holding %s for approval failed", name)
                         asked = None
@@ -5584,10 +5628,13 @@ async def _stream_generator(
         if not model_can_call_tools:
             enabled_categories = set()
 
-        tools_payload: list[dict[str, Any]] | None = (
-            list_openai_tools(enabled_categories) if enabled_categories else None
-        )
-        if talk_turn is not None and tools_payload:
+        # What this turn may use; which of it the model is shown is chosen
+        # below, once everything that could be offered is known (chat/tools/select.py).
+        from app.chat import context_fit
+        from app.chat.tools import select as tool_select
+
+        available = {t.name: t for t in tools_in(enabled_categories) if t.name not in excluded_tools}
+        if talk_turn is not None and available:
             from app.talk.tools import VoiceGate, voice_tool_names
 
             _voice_names = voice_tool_names(
@@ -5596,17 +5643,16 @@ async def _stream_generator(
                 trip=bool(talk_turn.get("trip")),
                 locked=bool(talk_turn.get("locked")),
             )
-            tools_payload = [
-                t for t in tools_payload if t.get("function", {}).get("name") in _voice_names
-            ] or None
-            if tools_payload:
+            available = {n: t for n, t in available.items() if n in _voice_names}
+            if available:
                 voice_gate = VoiceGate(user=user, talk=talk_turn)
-        if tools_payload and excluded_tools:
-            tools_payload = [
-                t
-                for t in tools_payload
-                if t.get("function", {}).get("name") not in excluded_tools
-            ] or None
+        # A model with a small window gets a set share of it for tools, and
+        # everything else is fitted too (chat/context_fit.py).
+        small_window = context_fit.window_for(provider, ctx["model_id"])
+        offer = tool_select.Offer(
+            available=available,
+            budget=context_fit.tool_budget(small_window) if small_window else None,
+        )
 
         # Phase 10 — external MCP connector tools, gated on the Tools toggle.
         # Resolve the connectors available this turn (global + this chat's
@@ -5639,14 +5685,19 @@ async def _stream_generator(
                     _mcp_schemas, mcp_dispatch = build_tools_from_connectors(
                         _mcp_connectors, ask_first=True
                     )
-                    if _mcp_schemas:
-                        tools_payload = (tools_payload or []) + _mcp_schemas
+                    offer.connect(_mcp_schemas, mcp_dispatch, _mcp_connectors)
             except Exception:
                 logger.exception(
                     "MCP tool resolution failed (conversation_id=%s); "
                     "proceeding without connectors",
                     conv.id,
                 )
+
+        await _choose_tools(
+            db, user, offer, history_rows, triggering_user_msg_id, triggering_files, spoken=talk_turn is not None
+        )
+        turn_state["offer"] = offer
+        tools_payload: list[dict[str, Any]] | None = offer.schemas() or None
 
         # Phase P1 — workspace-level instructions are the baseline
         # system prompt. Tool-aware + personal-context prompts are
@@ -5665,7 +5716,6 @@ async def _stream_generator(
         # reuse it; the base guidelines are added in front at the end.
         system_prompt: str | None = workspace_system_prompt or None
         turn_context: list[str] = []
-        tools_prompt_text: str | None = None
         if workspace_knowledge_block:
             turn_context.append(workspace_knowledge_block)
         # Phase 9 — retrieved chunks from this chat's indexed attachments.
@@ -6036,31 +6086,33 @@ async def _stream_generator(
         # the tool". Sidesteps the common refusal pattern (Gemini in
         # particular) where the model insists it can't produce binary
         # artefacts even with a valid tools[] payload in scope.
-        if talk_turn is not None and tools_payload:
-            from app.talk.tools import prompt as _talk_tools_prompt
+        # A function, because a turn can be given more tools halfway
+        # (``more_tools``) and the guidance follows what's shown.
+        def _tools_prompt() -> str | None:
+            if not tools_payload:
+                return None
+            if talk_turn is not None:
+                from app.talk.tools import prompt as _talk_tools_prompt
 
-            tools_prompt_text = _talk_tools_prompt(
-                {t.get("function", {}).get("name") for t in tools_payload},
-                device=str(talk_turn.get("device") or "web"),
-                driving=bool(talk_turn.get("driving")),
-                locked=bool(talk_turn.get("locked")),
-            )
-        elif enabled_categories and tools_payload:
-            tools_prompt_text = (
-                build_tools_system_prompt(
-                    enabled_categories,
-                    excluded_tools,
-                    # Two user-facing promises, one decision: "Self-managed"
-                    # mode and the per-chat capture pause both mean "never
-                    # captures on its own". The pause used to gate only the
-                    # post-turn extraction pass, so the tools walked
-                    # straight through a switch the UI said was off.
-                    memory_explicit_only=(
-                        memory_mode == "manual"
-                        or bool(conv.memory_capture_paused)
-                    ),
+                return _talk_tools_prompt(
+                    set(offer.names),
+                    device=str(talk_turn.get("device") or "web"),
+                    driving=bool(talk_turn.get("driving")),
+                    locked=bool(talk_turn.get("locked")),
                 )
-            )
+            return build_tools_system_prompt(
+                enabled_categories,
+                # Two user-facing promises, one decision: "Self-managed"
+                # mode and the per-chat capture pause both mean "never
+                # captures on its own". The pause used to gate only the
+                # post-turn extraction pass, so the tools walked
+                # straight through a switch the UI said was off.
+                memory_explicit_only=(
+                    memory_mode == "manual"
+                    or bool(conv.memory_capture_paused)
+                ),
+                chosen=offer.chosen(),
+            ) or None
 
         # Ambient personal context (date, time, location). Phrased as
         # background knowledge with an explicit "do not call attention
@@ -6216,8 +6268,13 @@ async def _stream_generator(
                     if fresh:
                         _schemas, _disp = build_tools_from_connectors(fresh, ask_first=True)
                         if _schemas:
-                            tools_payload = (tools_payload or []) + _schemas
                             mcp_dispatch.update(_disp)
+                            offer.connect(_schemas, _disp, fresh)
+                    if invoked:
+                        # Asked for by name: shown, however many there are.
+                        _ids = {c.id for c in invoked}
+                        offer.grow([n for n, (cid, _t) in mcp_dispatch.items() if cid in _ids])
+                        tools_payload = offer.schemas() or None
                     if invoked:
                         note = (
                             "The user explicitly invoked these connectors via "
@@ -6349,25 +6406,37 @@ async def _stream_generator(
                 turn_context.append(_send_said)
 
         # Standing layers first (cacheable), this turn's context last.
-        _turn_text = "\n\n".join(p.strip() for p in turn_context if p and p.strip())
-        system_prompt = "\n\n".join(
-            part.strip()
-            for part in (tools_prompt_text, PROMPTLY_BASE_PROMPT, system_prompt, _turn_text)
-            if part and part.strip()
-        ) or None
+        _turn_blocks = [p.strip() for p in turn_context if p and p.strip()]
+        if small_window:
+            _turn_blocks = context_fit.trim_blocks(_turn_blocks, small_window)
+        _turn_text = "\n\n".join(_turn_blocks)
+        standing_prompt = system_prompt
+
+        def _whole_prompt() -> str | None:
+            return "\n\n".join(
+                part.strip()
+                for part in (_tools_prompt(), PROMPTLY_BASE_PROMPT, standing_prompt, _turn_text)
+                if part and part.strip()
+            ) or None
+
+        system_prompt = _whole_prompt()
         turn_context_chars = len(_turn_text)
 
         def _context_usage_now() -> dict[str, Any] | None:
             """The last request's size and make-up (see context_usage.py)."""
             if not last_hop_shape:
                 return None
-            return build_context_usage(
+            usage = build_context_usage(
                 measured_prompt_tokens=last_hop_prompt_tokens,
                 instructions_chars=max(0, last_hop_shape["system"] - turn_context_chars),
                 turn_chars=turn_context_chars,
                 tools_chars=last_hop_shape["tools"],
                 history_chars=last_hop_shape["history"],
             )
+            if offer.names:
+                # Read back by the next message of this line (select.had_before).
+                usage["offered"] = list(offer.names)
+            return usage
 
         # Phase 3.2 — in-chat transparency. Emit which facts were injected
         # this turn so the UI can show a "🧠 N memories in context" chip.
@@ -6615,15 +6684,26 @@ async def _stream_generator(
                 # failed. Tools below re-acquire a connection on demand.
                 await db.commit()
 
+                hop_history = running_history
+                _tools_chars = len(json.dumps(hop_tools)) if hop_tools else 0
+                if small_window:
+                    hop_history, _left_out = context_fit.fit_history(
+                        running_history,
+                        window=small_window,
+                        fixed_chars=len(hop_system or "") + _tools_chars,
+                        answer_tokens=ctx["max_tokens"],
+                    )
+                    if _left_out:
+                        hop_system = f"{hop_system or ''}\n\n{context_fit.LEFT_OUT}"
                 last_hop_shape = {
                     "system": len(hop_system or ""),
-                    "tools": len(json.dumps(hop_tools)) if hop_tools else 0,
-                    "history": history_chars(running_history),
+                    "tools": _tools_chars,
+                    "history": history_chars(hop_history),
                 }
                 async for ev in model_router.stream_chat_events(
                     provider=provider,
                     model_id=ctx["model_id"],
-                    messages=running_history,
+                    messages=hop_history,
                     system=hop_system,
                     temperature=ctx["temperature"],
                     max_tokens=ctx["max_tokens"],
@@ -6801,10 +6881,9 @@ async def _stream_generator(
                     per_tool_caps=per_tool_caps,
                     dedup_cache=tool_dedup_cache,
                     mcp_dispatch=mcp_dispatch,
-                    allowed_tool_names={
-                        t.get("function", {}).get("name")
-                        for t in (tools_payload or [])
-                    },
+                    # Everything this person has here, shown or not: a model
+                    # that names a tool it wasn't shown is right that it exists.
+                    allowed_tool_names=offer.allowed(),
                     voice_gate=voice_gate,
                 ):
                     # Always forward the SSE event. ``tool_history_msg``
@@ -6838,6 +6917,12 @@ async def _stream_generator(
                                     "content": f"{tool_history_msg['content']}\n\n[Saying it: {_note}]",
                                 }
                         running_history.append(tool_history_msg)
+                # Tools it asked for (``more_tools``) or used without being
+                # shown them: there from the next step on.
+                offer.grow([c.get("name") or "" for c in pending_calls.values()])
+                if [t["function"]["name"] for t in tools_payload or []] != offer.names:
+                    tools_payload = offer.schemas() or None
+                    system_prompt = _whole_prompt()
                 # Talk (WP-T3): a change held for a yes, refused, or done on
                 # the phone ends the turn here, with the read-back (or what
                 # happened) as the rest of the reply: no second model call.

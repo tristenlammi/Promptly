@@ -98,51 +98,26 @@ class GenerateImageTool(Tool):
     # minutes marks the line between "slow" and "hung".
     timeout_seconds = 180.0
     description = (
-        "Generate (or edit) an image and attach it to your reply. "
-        "Call this whenever the user asks for an image, picture, "
-        "illustration, drawing, photo, artwork, diagram, logo, icon, "
-        "wallpaper, sketch, painting, render, mockup, poster, or "
-        "anything else they want to *see*. Also call it when the user "
-        "uploads an image and asks you to edit, modify, restyle, "
-        "recolour, remove the background, change the lighting, add or "
-        "remove objects, or generally produce a variation of it. "
-        "Examples that should trigger this tool: 'draw me a...', "
-        "'generate an image of...', 'create a picture of...', 'make a "
-        "logo for...', 'turn this photo into watercolour', 'remove the "
-        "background of the image I attached', 'show me what X would "
-        "look like'. The image is saved into the user's "
-        "'Generated Files / Media' folder and surfaced as a clickable "
-        "thumbnail in chat. Do NOT call this for ASCII art, emoji "
-        "compositions, or text-only descriptions of an image — only "
-        "when an actual rendered image is the goal."
+        "Make a picture, or change one they attached (restyle, remove the background, add or remove things), and "
+        "attach it. For anything they want to see: a drawing, logo, poster, photo. Not for ASCII art or a described image."
+    )
+    words = (
+        "draw*|image*|picture*|illustrat*|logo*|poster*|wallpaper*|sketch*|painting*|icon|icons|artwork|cartoon*|meme*|mockup*|"
+        "diagram*|infographic*|portrait*|sticker*|colouring page|coloring page|avatar*",
+        "photo*|pic|pics|this|it|background + edit|retouch|restyle|watercolo*|remove the|take out the|recolo*|blur|crop|black and white|"
+        "look like|in the style of|turn ~ into",
     )
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
             "prompt": {
                 "type": "string",
-                "description": (
-                    "Detailed description of the image to generate. "
-                    "Be specific about subject, style, lighting, "
-                    "composition, mood, colours. When editing an "
-                    "uploaded image, describe what should *change* "
-                    "(\"replace the sky with a sunset\", \"remove the "
-                    "lamp on the left\"); the model already sees the "
-                    f"source. Maximum {_MAX_PROMPT_CHARS:,} characters."
-                ),
+                "description": "Subject, style, light, composition, colours. For a change to a picture: only what should change.",
                 "maxLength": _MAX_PROMPT_CHARS,
             },
             "source_file_id": {
                 "type": "string",
-                "description": (
-                    "Optional UUID of a previously uploaded or "
-                    "generated image to use as the edit source. Leave "
-                    "unset to auto-pick the most recent image the user "
-                    "attached on this turn — that's the right answer "
-                    "in almost every case. Only set this when the user "
-                    "explicitly references a different file (e.g. "
-                    "\"edit the image you generated earlier\")."
-                ),
+                "description": "The picture to change, when it isn't the one attached to this message.",
             },
         },
         "required": ["prompt"],

@@ -73,44 +73,22 @@ class RunAgentsTool(Tool):
     # string bounded regardless of how chatty the agents were.
     max_content_chars = 14_000
     description = (
-        "Run several focused research tasks IN PARALLEL as independent "
-        "sub-agents, then get back a merged brief with citations. Each "
-        "sub-agent has web search + page-reading tools and works on ONE "
-        "task you give it. Use this when a request naturally splits into "
-        "distinct, independent lines of research that would otherwise "
-        "need many sequential searches — e.g. comparing several products "
-        "or entities, gathering different facets of a topic, or "
-        "researching multiple candidates at once. Give each agent a "
-        "specific, self-contained task (it can't see the others or ask "
-        "you questions). Do NOT use it for a single simple lookup (call "
-        "web_search directly) or for tasks that depend on each other's "
-        "results (do those in sequence yourself)."
+        "Run 2–4 web research tasks at the same time, each by its own helper, and get one brief with citations. Only "
+        "when a request splits into independent parts (comparing several products, places or people). For one fact, "
+        "use web_search."
     )
+    words = ("compar*|versus|vs|each of|research*|in parallel|side by side|alternatives|options for|shortlist*",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
             "tasks": {
                 "type": "array",
-                "description": (
-                    "The independent research tasks, one per sub-agent "
-                    f"(1–{_MAX_AGENTS}). Each must be specific and "
-                    "self-contained — the agent sees only its own task."
-                ),
                 "minItems": 1,
                 "maxItems": _MAX_AGENTS,
                 "items": {
                     "type": "object",
                     "properties": {
-                        "task": {
-                            "type": "string",
-                            "description": (
-                                "A specific, self-contained research "
-                                "instruction for one sub-agent, phrased "
-                                "so it makes sense with no other context. "
-                                "Keep it under ~600 characters; anything "
-                                "longer is truncated."
-                            ),
-                        }
+                        "task": {"type": "string", "description": "Complete on its own: a helper sees nothing else. Under 600 characters."}
                     },
                     "required": ["task"],
                     "additionalProperties": False,

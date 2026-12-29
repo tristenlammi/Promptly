@@ -8,6 +8,11 @@ Mum's Sunday 6pm and invite Sam".
 * ``calendar_free_times`` — when the user and others are all free (other
   people's calendars only ever say "not available", never what).
 
+Everything takes the person's own words: an event is "the dentist", a guest is
+"mum", a day is "thursday 3pm" in their own time zone. ``settle`` turns those
+into the exact event, account and time before anyone is asked to confirm, and
+two events that fit are never picked between: the error lists them.
+
 The writes act straight away (invites send notifications), so — like
 ``use_item`` — they refuse on a turn that read outside content; the person
 has to ask again. Event notes written by someone else count as outside
@@ -31,11 +36,11 @@ _REPEAT_SCHEMA: dict[str, Any] = {
     "description": "Only for a repeating event.",
     "properties": {
         "freq": {"type": "string", "enum": ["daily", "weekly", "monthly", "yearly"]},
-        "interval": {"type": "integer", "description": "Every N days/weeks/… (default 1)."},
-        "weekdays": {"type": "array", "items": {"type": "string"}, "description": "Weekly: e.g. ['mon','wed']."},
-        "monthly": {"type": "string", "enum": ["day", "weekday"], "description": "Monthly on the same date, or the same weekday (e.g. 2nd Tuesday)."},
-        "until": {"type": "string", "description": "Last date, YYYY-MM-DD."},
-        "count": {"type": "integer", "description": "Number of times."},
+        "interval": {"type": "integer"},
+        "weekdays": {"type": "array", "items": {"type": "string"}, "description": "['mon','wed']"},
+        "monthly": {"type": "string", "enum": ["day", "weekday"], "description": "Same date, or same weekday (2nd Tuesday)."},
+        "until": {"type": "string", "description": "Last date."},
+        "count": {"type": "integer"},
     },
     "required": ["freq"],
 }
@@ -43,7 +48,7 @@ _REPEAT_SCHEMA: dict[str, Any] = {
 
 _LABEL_SCHEMA: dict[str, Any] = {
     "type": "string",
-    "description": "One of the user's own calendar labels by name (e.g. 'Work'); calendar_events lists them. Only the user sees it.",
+    "description": "One of the user's own labels ('Work').",
 }
 # The fields that change the event itself (a label alone is the user's own).
 _CHANGE_KEYS = ("title", "start", "end", "all_day", "location", "description", "add_guests", "remove_guests", "repeat", "stop_repeating")
@@ -77,26 +82,128 @@ def _repeat(raw: Any) -> dict[str, Any] | None:
 
 
 async def _resolve_people(ctx: ToolContext, names: list[str]) -> list[uuid.UUID]:
-    """Usernames (or emails) → user ids, exact match, case-insensitive."""
-    from sqlalchemy import func, or_, select
-
-    from app.auth.models import User
+    """The accounts these people are: usernames, emails, or what the person
+    calls them ("mum"). See ``who.py``."""
+    from app.chat.tools import who
 
     ids: list[uuid.UUID] = []
     for raw in names:
-        n = str(raw).strip().lstrip("@").lower()
+        n = str(raw).strip().lstrip("@")
         if not n:
             continue
-        rows = (
-            await ctx.db.execute(
-                select(User).where(User.disabled.is_(False), or_(func.lower(User.username) == n, func.lower(User.email) == n))
-            )
-        ).scalars().all()
-        if len(rows) != 1:
-            raise ToolError(f"No one on this Promptly is called “{raw}” — use their exact username.")
-        if rows[0].id != ctx.user.id:
-            ids.append(rows[0].id)
+        if n.lower() in {"me", "myself", ctx.user.username.lower(), (ctx.user.email or "").lower()}:
+            continue
+        uid = (await who.account(ctx, raw)).id
+        if uid != ctx.user.id and uid not in ids:
+            ids.append(uid)
     return ids
+
+
+async def _usernames(ctx: ToolContext, names: Any) -> list[str]:
+    """The same people by username: what a held change is saved with."""
+    from sqlalchemy import select
+
+    from app.auth.models import User
+
+    ids = await _resolve_people(ctx, [str(x) for x in names or []])
+    rows = dict((await ctx.db.execute(select(User.id, User.username).where(User.id.in_(ids)))).all()) if ids else {}
+    return [rows[i] for i in ids if i in rows]
+
+
+def _when_of(ctx: ToolContext, raw: Any):  # noqa: ANN202
+    """A day and/or time in the person's own time zone."""
+    from app.calendars import core, recur
+    from app.chat import when
+
+    try:
+        return when.parse(raw, recur.zone(core.user_tz(ctx.user)), month_first=when.month_first(ctx.user))
+    except when.NotADay as e:
+        raise ToolError(str(e)) from e
+
+
+def _date_of(ctx: ToolContext, raw: Any, default: date) -> date:
+    if not raw:
+        return default
+    got = _when_of(ctx, raw)
+    return got.day or default
+
+
+# Said about any event: not what tells two of them apart.
+_PLAIN_WORDS = {
+    "the", "a", "an", "my", "our", "his", "her", "their", "with", "at", "on", "for", "to", "of", "in", "and", "from", "this", "that", "next",
+    "appointment", "appointments", "appt", "meeting", "event", "booking", "thing", "session", "calendar", "one",
+}
+
+
+def _tokens(text: str) -> set[str]:
+    import re
+
+    from app.chat.tools.select import plain
+
+    return {re.sub(r"'?s$", "", w) if len(w) > 3 else w for w in re.findall(r"[\w']+", plain(text))}
+
+
+async def find_event(ctx: ToolContext, words: str, on: Any = None) -> dict[str, Any]:
+    """The one event the words mean: ``{event_id, occurrence, start, …}`` of
+    its next occurrence (or the one ``on`` that day). Several, or none, is an
+    error that says what to do."""
+    from app.calendars import core, recur
+
+    tz_name = core.user_tz(ctx.user)
+    tz = recur.zone(tz_name)
+    now = datetime.now(tz)
+    said = " ".join(str(words).split())[:80]
+    every = _tokens(said)
+    want = every - _PLAIN_WORDS or every
+    if not want:
+        raise ToolError("Say which event, by its name.")
+
+    async def between(first: datetime, last: datetime) -> list[dict]:
+        a, b = first.astimezone(UTC), last.astimezone(UTC)
+        return [
+            o for o in await core.occurrences_out(ctx.db, ctx.user, await core.visible_events(ctx.db, ctx.user, a, b), a, b)
+            if not o.get("busy_only")
+        ]
+
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    if on:
+        day = _when_of(ctx, on).day or now.date()
+        d0 = datetime.combine(day, datetime.min.time(), tz)
+        spans = [(d0, d0 + timedelta(days=1))]
+    else:
+        # What's coming first; then what was, not long ago.
+        spans = [(midnight, midnight + timedelta(days=400)), (midnight - timedelta(days=60), midnight)]
+    near: list[dict] = []
+    for first, last in spans:
+        rows = await between(first, last)
+        ids = {uuid.UUID(a["user_id"]) for o in rows for a in o["attendees"]}
+        users = await core.users_map(ctx.db, ids)
+        best: dict[str, dict] = {}
+        rank = 9
+        for o in rows:
+            title = _tokens(o["title"])
+            rest = title | _tokens(o["location"]) | {
+                w for a in o["attendees"] for w in _tokens(users.get(a["user_id"], {}).get("username", ""))
+            }
+            r = 0 if o["title"].strip().lower() == said.lower() else 1 if want <= title else 2 if want <= rest else 9
+            if r == 9:
+                if want & title and len(near) < 6 and all(n["event_id"] != o["event_id"] for n in near):
+                    near.append(o)
+                continue
+            if r < rank:
+                best, rank = {}, r
+            if r == rank:
+                best.setdefault(o["event_id"], o)  # a series: its next time
+        if len(best) == 1:
+            return next(iter(best.values()))
+        if best:
+            listed = "\n".join(_fmt_occ(o, tz_name, users, {}) for o in list(best.values())[:8])
+            raise ToolError(f"{len(best)} events match “{said}”. Ask the user which one, then call again with its event_id:\n{listed}")
+    where = f" on {spans[0][0]:%a %d %b}" if on else ""
+    if near:
+        listed = "\n".join(_fmt_occ(o, tz_name, {}, {}) for o in near[:5])
+        raise ToolError(f"No event called “{said}”{where}. The nearest, if it's one of these ask first:\n{listed}")
+    raise ToolError(f"No event called “{said}”{where} on their calendar. Look with calendar_events, or offer to add it.")
 
 
 async def _calendar_id(ctx: ToolContext, name: str | None) -> uuid.UUID | None:
@@ -162,15 +269,22 @@ class CalendarEventsTool(Tool):
     timeout_seconds = 15.0
     max_content_chars = 16_000
     description = (
-        "Look at the user's calendar: their events (own and shared calendars, and events they're invited to) "
-        "between two dates, with guests and answers. Use for 'what's on…', 'am I free…', 'when is…'. "
-        "Returns event_id and occurrence for calendar_change_event."
+        "The user's events between two days (own and shared calendars, invitations), with guests and answers. For "
+        "what's on, when something is, whether they're free."
+    )
+    everyday = True
+    words = (
+        "calendar*|diary|agenda|appointment*|appt*|event|events|meeting*|dentist*|doctor*|reservation*|busy|free|available|what's on|whats on|"
+        "anything on|coming up|happening|calendario|kalender|agenda|termin*|rendez-vous|cita|evento*|reunion*",
+        "when's|when is|when are|when do|when does|what time + the|my|our|we|i|next",
+        "am i|are we|do i have|do we have|have i got|what have + {day}|{time}",
+        "{verb} + {day}|{time}",
     )
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "start": {"type": "string", "description": "First day, YYYY-MM-DD (default today)."},
-            "end": {"type": "string", "description": "Last day, YYYY-MM-DD (default a week after start)."},
+            "start": {"type": "string", "description": "First day (default today)."},
+            "end": {"type": "string", "description": "Last day (default a week later)."},
             "query": {"type": "string", "description": "Only events whose title, place or notes contain this."},
         },
     }
@@ -184,11 +298,8 @@ class CalendarEventsTool(Tool):
         tz_name = core.user_tz(ctx.user)
         tz = recur.zone(tz_name)
         today = datetime.now(tz).date()
-        try:
-            first = date.fromisoformat(str(args.get("start"))[:10]) if args.get("start") else today
-            last = date.fromisoformat(str(args.get("end"))[:10]) if args.get("end") else first + timedelta(days=7)
-        except ValueError as e:
-            raise ToolError("Dates must be YYYY-MM-DD.") from e
+        first = _date_of(ctx, args.get("start"), today)
+        last = _date_of(ctx, args.get("end"), first + timedelta(days=7))
         if last < first or (last - first).days > 370:
             raise ToolError("Pick a range of up to a year.")
         start = datetime.combine(first, datetime.min.time(), tz).astimezone(UTC)
@@ -232,18 +343,21 @@ class CalendarFreeTimesTool(Tool):
     timeout_seconds = 15.0
     max_content_chars = 8_000
     description = (
-        "Find times when the user and other people on this Promptly are all free, e.g. 'when are Sam and I both free "
-        "this weekend for 2 hours?'. Other people's calendars only say when they're not available — never what they're doing."
+        "When the user and others on this Promptly are all free. It only knows when people are busy, never with what."
+    )
+    words = (
+        "both free|all free|everyone free|everyone's free|we're free|time that works|times that work|suits everyone|suit everyone|find a time|find time|free time",
+        "free|available + we|and i|with|everyone|us|both|all|together",
     )
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "people": {"type": "array", "items": {"type": "string"}, "description": "Usernames of the others (the user is always included)."},
-            "start": {"type": "string", "description": "First day, YYYY-MM-DD (default today)."},
-            "end": {"type": "string", "description": "Last day, YYYY-MM-DD (default 6 days after start; at most 14 days)."},
-            "minutes": {"type": "integer", "description": "How long it needs, in minutes (default 60)."},
-            "from_hour": {"type": "integer", "description": "Earliest start hour of day, 0-23 (default 8)."},
-            "to_hour": {"type": "integer", "description": "Latest end hour of day, 1-24 (default 21)."},
+            "people": {"type": "array", "items": {"type": "string"}, "description": "The others, by name."},
+            "start": {"type": "string", "description": "First day (default today)."},
+            "end": {"type": "string", "description": "Last day (at most 14 days)."},
+            "minutes": {"type": "integer", "description": "How long (default 60)."},
+            "from_hour": {"type": "integer", "description": "Default 8."},
+            "to_hour": {"type": "integer", "description": "Default 21."},
         },
         "required": ["people"],
     }
@@ -254,11 +368,8 @@ class CalendarFreeTimesTool(Tool):
         tz_name = core.user_tz(ctx.user)
         tz = recur.zone(tz_name)
         now = datetime.now(tz)
-        try:
-            first = date.fromisoformat(str(args.get("start"))[:10]) if args.get("start") else now.date()
-            last = date.fromisoformat(str(args.get("end"))[:10]) if args.get("end") else first + timedelta(days=6)
-        except ValueError as e:
-            raise ToolError("Dates must be YYYY-MM-DD.") from e
+        first = _date_of(ctx, args.get("start"), now.date())
+        last = _date_of(ctx, args.get("end"), first + timedelta(days=6))
         if last < first or (last - first).days > 13:
             raise ToolError("Pick a range of up to two weeks.")
         minutes = max(15, min(int(args.get("minutes") or 60), 24 * 60))
@@ -309,33 +420,67 @@ class CalendarAddEventTool(Tool):
     max_per_turn = 6
     timeout_seconds = 20.0
     description = (
-        "Add an event to the user's calendar, optionally on a shared calendar and/or inviting people on this "
-        "Promptly (they get a notification and can answer). Times are the user's local time unless they say "
-        "otherwise. Only add what the user asked for."
+        "Add an event, on their own or a shared calendar, inviting people if they say so (they're notified). Days and "
+        "times are the user's own: '2027-01-14T15:00' or 'thursday 3pm'. Only what they asked for."
+    )
+    everyday = True
+    brings = ("calendar_events",)
+    words = (
+        "{verb}|we're having|i'm having|i have|we have|i've got|we've got|there's a|new|invit*|block + {day}|{time}|calendar|diary",
+        "invite*|appointment*|appt*|meeting|event|dentist*|reservation + {verb}|book|new|make",
+        "calendario|kalender|termin|rendez-vous|cita|evento + {verb}|{day}|{time}",
     )
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
             "title": {"type": "string"},
-            "start": {"type": "string", "description": "Local start, YYYY-MM-DDTHH:MM (or YYYY-MM-DD for all-day)."},
-            "end": {"type": "string", "description": "Local end (default an hour after start; for all-day, the last day)."},
+            "start": {"type": "string", "description": "Day and time; only a day for all day."},
+            "end": {"type": "string", "description": "Default an hour later; for all day, the last day."},
             "all_day": {"type": "boolean"},
             "location": {"type": "string"},
             "description": {"type": "string"},
-            "calendar": {"type": "string", "description": "A shared calendar's name (default: the user's own)."},
-            "guests": {"type": "array", "items": {"type": "string"}, "description": "Usernames to invite."},
+            "calendar": {"type": "string", "description": "A shared calendar's name (default their own)."},
+            "guests": {"type": "array", "items": {"type": "string"}, "description": "People to invite, by name."},
             "repeat": _REPEAT_SCHEMA,
-            "reminders": {"type": "array", "items": {"type": "integer"}, "description": "Minutes before (default [10]; all-day default none)."},
+            "reminders": {"type": "array", "items": {"type": "integer"}, "description": "Minutes before."},
             "label": _LABEL_SCHEMA,
         },
         "required": ["title", "start"],
     }
+
+    async def settle(self, ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
+        out = dict(args)
+        at = _when_of(ctx, args.get("start"))
+        if at.day is None:
+            raise ToolError("Which day? Give `start` a day as well as the time.")
+        # A day on its own is all day, unless an end time says otherwise.
+        end = _when_of(ctx, args["end"]) if args.get("end") else None
+        all_day = bool(args.get("all_day")) or (at.at is None and (end is None or end.at is None))
+        if all_day:
+            at.at = None
+            out["all_day"] = True
+        elif at.at is None:
+            raise ToolError("What time does it start?")
+        out["start"] = at.iso()
+        if end is not None:
+            end.day = end.day or at.day
+            if all_day:
+                end.at = None
+            elif end.at is None:
+                raise ToolError("What time does it end?")
+            elif end.day == at.day and end.at <= at.at:
+                end.day += timedelta(days=1)  # "9pm to 1am"
+            out["end"] = end.iso()
+        if args.get("guests"):
+            out["guests"] = await _usernames(ctx, args["guests"])
+        return out
 
     async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
         from fastapi import HTTPException
 
         from app.calendars import core, service
 
+        args = await self.settle(ctx, args)
         _untrusted(ctx)
         label = await _label(ctx, args.get("label"))
         f = service.EventFields(
@@ -374,20 +519,30 @@ class CalendarChangeEventTool(Tool):
     max_per_turn = 6
     timeout_seconds = 20.0
     description = (
-        "Change an event from calendar_events: move or edit it, invite or uninvite people, delete it, or answer "
-        "an invitation (going / maybe / declined). For a repeating event, scope says whether it's just this "
-        "occurrence, this and following, or all. Only do what the user asked."
+        "Move, edit or delete an event, invite or uninvite people, or answer an invitation. Name the event in `event` "
+        "('dentist'): it's found for you, and if several fit you get the list to ask from. A new `start` can be only a "
+        "day (keeps the time) or only a time. Only what they asked for."
+    )
+    brings = ("calendar_events",)
+    words = (
+        "mov*|resched*|shift|push*|postpone|delay|bring forward|chang*|cancel*|call off|delete|remove|drop|swap|rename|update|edit|can't make|cannot make|"
+        "running late|instead|no longer + {day}|{time}|calendar|appointment*|appt*|meeting*|event*|dentist*|doctor*|dinner|lunch|party|booking|invit*|"
+        "class|lesson*|practice|training|game|match|visit|trip to|call with",
+        "invit*|uninvite|rsvp|accept|decline|say yes to|say no to|i'm going to|can't make it|cannot make it|cancel*|resched*",
+        "cancela*|annule*|absagen|verschieb*|mueve|cambia|deplace*|sposta + {day}|cita|termin|rendez-vous|evento|reunion",
     )
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "event_id": {"type": "string"},
-            "occurrence": {"type": "string", "description": "The occurrence from calendar_events (repeating events)."},
-            "scope": {"type": "string", "enum": ["this", "following", "all"], "description": "Repeating events only (default this)."},
+            "event": {"type": "string", "description": "What it's called."},
+            "on": {"type": "string", "description": "The day it's on now, if that tells it apart."},
+            "event_id": {"type": "string", "description": "Instead of `event`, when you have it."},
+            "occurrence": {"type": "string", "description": "From calendar_events, for a repeating event."},
+            "scope": {"type": "string", "enum": ["this", "following", "all"], "description": "Repeating events (default this)."},
             "action": {"type": "string", "enum": ["update", "delete", "answer"]},
             "answer": {"type": "string", "enum": ["going", "maybe", "declined"]},
             "title": {"type": "string"},
-            "start": {"type": "string", "description": "New local start, YYYY-MM-DDTHH:MM (or a date for all-day)."},
+            "start": {"type": "string", "description": "New: 'thursday', '3pm', '2027-01-14T15:00'."},
             "end": {"type": "string"},
             "all_day": {"type": "boolean"},
             "location": {"type": "string"},
@@ -396,10 +551,78 @@ class CalendarChangeEventTool(Tool):
             "remove_guests": {"type": "array", "items": {"type": "string"}},
             "repeat": _REPEAT_SCHEMA,
             "stop_repeating": {"type": "boolean"},
-            "label": {**_LABEL_SCHEMA, "description": _LABEL_SCHEMA["description"] + " Use 'none' to take it off."},
+            "label": {**_LABEL_SCHEMA, "description": _LABEL_SCHEMA["description"] + " 'none' takes it off."},
         },
-        "required": ["event_id", "action"],
+        "required": ["action"],
     }
+
+    async def settle(self, ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
+        """``event`` words → its id and occurrence; a bare day keeps the
+        event's time, a bare time keeps its day; people → usernames."""
+        from app.calendars import core, recur
+
+        out = {k: v for k, v in args.items() if k not in ("event", "on")}
+        tz = recur.zone(core.user_tz(ctx.user))
+        found: dict[str, Any] | None = None
+        if not args.get("event_id"):
+            if not str(args.get("event") or "").strip():
+                raise ToolError("Say which event: `event` with its name, or `event_id`.")
+            found = await find_event(ctx, str(args["event"]), args.get("on"))
+            out["event_id"] = found["event_id"]
+            if found["repeat"] and not args.get("occurrence"):
+                out["occurrence"] = found["occurrence"]
+        for key in ("add_guests", "remove_guests"):
+            if args.get(key):
+                out[key] = await _usernames(ctx, args[key])
+        if args.get("action", "update") != "update" or not (args.get("start") or args.get("end")):
+            return out
+        start = _when_of(ctx, args["start"]) if args.get("start") else None
+        end = _when_of(ctx, args["end"]) if args.get("end") else None
+        whole = args.get("all_day")
+        if whole is not True and any(w is not None and (w.day is None or w.at is None) for w in (start, end)):
+            was_s, was_e, was_all_day = await self._times(ctx, out, found, tz)
+            all_day = was_all_day if whole is None else bool(whole)
+            if start is not None:
+                start.day = start.day or was_s.date()
+                if start.at is None and not all_day:
+                    if was_all_day:
+                        raise ToolError("What time should it start?")
+                    start.at = was_s.time()
+                elif start.at is not None and all_day and whole is None:
+                    out["all_day"] = False  # an all-day event that now has a time
+            if end is not None:
+                end.day = end.day or (start.day if start is not None else was_s.date())
+                if end.at is None and not all_day:
+                    end.at = was_e.time()
+        for key, w in (("start", start), ("end", end)):
+            if w is not None:
+                if whole is True:
+                    w.at = None
+                    w.day = w.day or datetime.now(tz).date()
+                out[key] = w.iso()
+        return out
+
+    async def _times(self, ctx: ToolContext, args: dict[str, Any], found: dict[str, Any] | None, tz: Any) -> tuple[datetime, datetime, bool]:
+        """When the event (this occurrence of it) is now, in their time zone."""
+        from fastapi import HTTPException
+
+        from app.calendars import core, service
+
+        try:
+            ev, _m, _a = await core.load_event(ctx.db, uuid.UUID(str(args.get("event_id"))), ctx.user)
+        except (ValueError, HTTPException) as e:
+            raise ToolError("That event wasn't found. Use `event` with its name, or an id from calendar_events.") from e
+        s, e = ev.start_at, ev.end_at
+        occurrence = args.get("occurrence") or (found or {}).get("occurrence")
+        if ev.repeat and occurrence and args.get("scope") != "all":
+            try:
+                s0 = service._occurrence(ev, occurrence)  # noqa: SLF001 — the same reading the change itself uses
+            except HTTPException as ex:
+                raise ToolError(str(ex.detail)) from ex
+            s, e = s0, s0 + (e - s)
+        if ev.all_day:
+            return s, e, True
+        return s.astimezone(tz), e.astimezone(tz), False
 
     async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
         from fastapi import HTTPException
@@ -408,12 +631,13 @@ class CalendarChangeEventTool(Tool):
         from app.calendars import core, service
         from app.calendars.models import CalAttendee
 
+        args = await self.settle(ctx, args)
         _untrusted(ctx)
         try:
             eid = uuid.UUID(str(args.get("event_id")))
         except ValueError as e:
-            raise ToolError("event_id isn't an id — use calendar_events.") from e
-        action = args.get("action")
+            raise ToolError("event_id isn't an id. Use `event` with its name, or an id from calendar_events.") from e
+        action = args.get("action") or "update"
         occurrence = args.get("occurrence")
         try:
             ev, _m, _a = await core.load_event(ctx.db, eid, ctx.user)
@@ -441,8 +665,10 @@ class CalendarChangeEventTool(Tool):
                 await labels.set_on_event(ctx.db, ctx.user, ev.id, label.id if label else None)
                 await ctx.db.commit()
                 return ToolResult(content=(f"Labelled “{ev.title}” {label.name}." if label else f"Took the label off “{ev.title}”."))
+            if ev.all_day and args.get("all_day") is None and "T" in str(args.get("start") or ""):
+                args["all_day"] = False  # it has a time now
             f = service.EventFields(
-                title=args.get("title"), start=args.get("start"), end=args.get("end"),
+                title=args.get("title"), start=_in_zone(ctx, args.get("start")), end=_in_zone(ctx, args.get("end")),
                 all_day=args.get("all_day"), location=args.get("location"), description=args.get("description"),
             )
             if args.get("stop_repeating"):
@@ -466,6 +692,18 @@ class CalendarChangeEventTool(Tool):
             content=f"Updated “{ev.title}” — {_when(ev, core.user_tz(ctx.user))}. (event_id {ev.id})",
             meta={"url": f"/calendar?event={ev.id}", "summary": f"Updated {ev.title}"},
         )
+
+
+def _in_zone(ctx: ToolContext, raw: Any) -> str | None:
+    """A local time as an instant: an event keeps the time zone it was made
+    in, and "3pm" is the person's own."""
+    from app.calendars import core, recur
+
+    text = str(raw or "")
+    if "T" not in text:
+        return text or None
+    dt = datetime.fromisoformat(text)
+    return (dt if dt.tzinfo else dt.replace(tzinfo=recur.zone(core.user_tz(ctx.user)))).isoformat()
 
 
 def _when(ev, tz_name: str) -> str:  # noqa: ANN001

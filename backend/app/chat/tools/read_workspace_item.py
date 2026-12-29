@@ -34,30 +34,15 @@ class ReadWorkspaceItemTool(Tool):
     # dominate every subsequent hop's re-fed context.
     max_content_chars = 20_000
     description = (
-        "Read the FULL current content of a note, board, sheet, canvas or roster in "
-        "this chat's workspace, by its title exactly as it appears in the "
-        "workspace map. Use this when an item exists (it's in the map or was "
-        "mentioned above) but its full text wasn't included — e.g. the user "
-        "asks about a specific note or board that was omitted or only "
-        "summarised for length. Returns the item's live content."
+        "Read a note, board, sheet, canvas or roster of this workspace in full, by its title in the workspace map. "
+        "For when it was left out or only summarised above."
     )
-    parameters = {
+    core = True
+    parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "title": {
-                "type": "string",
-                "maxLength": 200,
-                "description": (
-                    "The item's title, exactly as shown in the workspace map."
-                ),
-            },
-            "kind": {
-                "type": "string",
-                "enum": list(_READABLE_KINDS),
-                "description": (
-                    "Optional — narrow to a kind when two items share a title."
-                ),
-            },
+            "title": {"type": "string", "maxLength": 200},
+            "kind": {"type": "string", "enum": list(_READABLE_KINDS), "description": "When two share a title."},
         },
         "required": ["title"],
     }

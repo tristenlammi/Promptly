@@ -143,14 +143,16 @@ class FindNotesTool(Tool):
     timeout_seconds = 15.0
     max_content_chars = 8_000
     description = (
-        "Find the user's notes in Notes (their Keep-style notes and checklists, including ones shared with them) "
-        "by words or label. With neither: their pinned and recent notes. Then read_note for the whole note."
+        "Find the user's notes and checklists (theirs and shared ones) by words or label; with neither, the pinned and "
+        "recent ones."
     )
+    brings = ("read_note",)
+    words = ("note|notes|jotted|wrote down|written down|checklist*|{verb}|what's|whats|read|show + list|lists|nota|notas|notiz*",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "query": {"type": "string", "description": "Words in the title, text, items or recordings."},
-            "label": {"type": "string", "description": "A label (#tag) name."},
+            "query": {"type": "string"},
+            "label": {"type": "string", "description": "A label (#tag)."},
         },
     }
 
@@ -245,10 +247,11 @@ class ReadNoteTool(Tool):
     max_per_turn = 6
     timeout_seconds = 15.0
     max_content_chars = _READ_CAP
-    description = "Open one of the user's notes: its title, text or checklist (with item ids and ticks), labels and its recordings' words."
+    description = "Open a note: its text, or its list with ticks and item ids, and its recordings' words."
+    words = ("shopping list|grocery list|groceries|shopping|on the list|on my list|on our list|lista de la compra|liste de courses|einkaufsliste|boodschappenlijst",)
     parameters: dict[str, Any] = {
         "type": "object",
-        "properties": {"note": {"type": "string", "description": "The note's id from find_notes, or its title, or 'shopping list'."}},
+        "properties": {"note": {"type": "string", "description": "Its id, its title, or 'shopping list'."}},
         "required": ["note"],
     }
 
@@ -296,16 +299,15 @@ class CreateNoteTool(Tool):
     category = "notes"
     max_per_turn = 4
     timeout_seconds = 15.0
-    description = (
-        "Make a new note in the user's Notes: a text note, or a checklist when you pass items. Only when the user "
-        "asks for a note (\"make a note of…\", \"start a packing list\")."
-    )
+    description = "Make a new note, or a checklist when you pass items. Only when they ask for one."
+    brings = ("find_notes",)
+    words = ("make|new|create|start|write|take|save|jot|add|put|crea|neue|nouvelle + note|notes|list|checklist|nota|notiz|liste|lista", "jot|note down|write down|make a note|note to self")
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
             "title": {"type": "string"},
-            "text": {"type": "string", "description": "The note's text (a text note)."},
-            "items": {"type": "array", "items": {"type": "string"}, "description": "Checklist items (makes a list)."},
+            "text": {"type": "string"},
+            "items": {"type": "array", "items": {"type": "string"}, "description": "Makes a checklist."},
             "pinned": {"type": "boolean"},
         },
     }
@@ -347,14 +349,19 @@ class AddToNoteTool(Tool):
     max_per_turn = 6
     timeout_seconds = 20.0
     description = (
-        "Add items to one of the user's notes (a line each on a text note). For their shopping or grocery list pass "
-        "note='shopping list': it goes to their Shopping/Groceries note, or to the Shopping list in Tasks when they "
-        "have no such note — say which in your reply."
+        "Add items to a note or list. Their shopping list is note='shopping list' (it may live in Notes or in Tasks): "
+        "say where it went."
+    )
+    everyday = True
+    brings = ("read_note",)
+    words = (
+        "shopping|groceries|grocery list|we need|we're out of|we are out of|out of|run out of|running low|lista de la compra|liste de courses|einkaufsliste|boodschappenlijst",
+        "add|put|stick|pop|anade|agrega|ajoute|aggiungi|schreib* + list|note|notes|lista|liste|nota|notiz",
     )
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "note": {"type": "string", "description": "The note's id, its title, or 'shopping list'."},
+            "note": {"type": "string", "description": "Its id, its title, or 'shopping list'."},
             "items": {"type": "array", "items": {"type": "string"}},
         },
         "required": ["note", "items"],
@@ -418,12 +425,14 @@ class TickNoteItemsTool(Tool):
     category = "notes"
     max_per_turn = 6
     timeout_seconds = 20.0
-    description = "Tick items off a checklist note (or untick them with checked=false). Items by id from read_note, or by their words."
+    description = "Tick items off a list (or untick them with checked=false), by their words or ids."
+    brings = ("read_note",)
+    words = ("tick*|untick*|check off|cross off|crossed off|take ~ off|got|bought|i've got|done|remove + list|note|shopping|groceries|milk|bread|eggs",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "note": {"type": "string", "description": "The note's id, its title, or 'shopping list'."},
-            "items": {"type": "array", "items": {"type": "string"}, "description": "Item ids or the items' words."},
+            "note": {"type": "string", "description": "Its id, its title, or 'shopping list'."},
+            "items": {"type": "array", "items": {"type": "string"}},
             "checked": {"type": "boolean", "description": "Default true."},
         },
         "required": ["note", "items"],

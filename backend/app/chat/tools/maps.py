@@ -44,8 +44,11 @@ class MapsSearchTool(Tool):
     max_per_turn = 4
     timeout_seconds = 20.0
     max_content_chars = 4_000
-    description = (
-        "Find a place or address, including saved places, 'my car' and people in Contacts. Shows them on a map."
+    description = "Find a place or address, also saved places, 'my car' and people in Contacts. Shows a map."
+    area = "maps"
+    words = (
+        "where is|where's|wheres|where are|address*|map|maps|near|nearby|nearest|closest|around here|close by|parked|my car|"
+        "restaurant*|cafe*|coffee|pharmacy|chemist|petrol|fuel|hospital|supermarket*|parking|donde esta|ou est|wo ist",
     )
     parameters: dict[str, Any] = {
         "type": "object",
@@ -77,8 +80,12 @@ class MapsDirectionsTool(Tool):
     max_per_turn = 3
     timeout_seconds = 25.0
     max_content_chars = 2_000
-    description = (
-        "Distance and time between places, by car, bike or on foot, with live traffic and any crashes or closures on the way when available. Shows the trip on a map."
+    description = "Time and distance between places by car, bike or on foot, with live traffic and closures. Shows a map."
+    area = "maps"
+    brings = ("maps_search",)
+    words = (
+        "directions|route|how far|how long ~ get|how long ~ drive|how long ~ walk|how long ~ to|drive to|driving|get to|get there|traffic|commute|leave by|"
+        "when should i leave|when do i need to leave|what time should|on the way|miles to|kilometres|detour",
     )
     parameters: dict[str, Any] = {
         "type": "object",
@@ -159,9 +166,9 @@ class MapsChargersTool(Tool):
     max_per_turn = 2
     timeout_seconds = 20.0
     max_content_chars = 3_000
-    description = (
-        "EV charging stations near a place, closest first. Live availability isn't known. Shows them on a map."
-    )
+    description = "EV chargers near a place, closest first (not whether they're free). Shows a map."
+    area = "maps"
+    words = ("charger*|charging|charge the car|charge up|ev|supercharger*|kw",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
@@ -223,9 +230,9 @@ class TimelineDayTool(Tool):
     max_per_turn = 3
     timeout_seconds = 25.0
     max_content_chars = 8_000
-    description = (
-        "Where the user went on a day or days, from their private timeline: stays and journeys, with times and distances. Shows it on a map."
-    )
+    description = "Where the user went on a day or days, from their private timeline. Shows a map."
+    area = "places they've been"
+    words = ("where was i|where were we|where did i|where did we|where have i|where i went|timeline|what did i do on|places i|been to",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
@@ -282,9 +289,9 @@ class TimelineVisitsTool(Tool):
     max_per_turn = 3
     timeout_seconds = 25.0
     max_content_chars = 5_000
-    description = (
-        "When the user was at a place, from their private timeline, newest first."
-    )
+    description = "When the user was at a place, from their private timeline, newest first."
+    area = "places they've been"
+    words = ("when was i|when were we|last at|last time i was|last time we were|last went|last been|how often ~ go|how many times|have i been|have we been|did i go to|timeline|visited",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {

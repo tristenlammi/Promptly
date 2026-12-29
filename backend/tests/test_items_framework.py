@@ -382,7 +382,7 @@ async def test_a_chat_can_read_and_use_an_item(client, db, user):
     listed = await ListMyItemsTool().run(ctx, {})
     assert fid in listed.content and "Test Todo" in listed.content
     read = await ReadItemTool().run(ctx, {"title": "groceries"})
-    assert "add_entry" in read.content and "params" in read.content
+    assert "add_entry" in read.content and "args: {id}" in read.content
     used = await UseItemTool().run(ctx, {"file_id": fid, "action": "add_entry", "args": {"text": "tea"}})
     assert "Added “tea”" in used.content
     got = (await client.get(f"/api/items/{fid}", headers=_auth(user))).json()

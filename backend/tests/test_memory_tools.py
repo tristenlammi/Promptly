@@ -676,8 +676,8 @@ def test_memory_tools_are_invisible_in_the_chat_surface():
     from app.chat.tools.registry import SILENT_TOOL_NAMES
 
     assert {"remember", "forget", "recall"} <= SILENT_TOOL_NAMES
-    # Nothing else should have opted in by accident.
-    assert SILENT_TOOL_NAMES == {"remember", "forget", "recall"}
+    # Nothing else should have opted in by accident (more_tools only brings other tools in).
+    assert SILENT_TOOL_NAMES == {"remember", "forget", "recall", "more_tools"}
 
 
 # ------------------------------------------------------------------ recall

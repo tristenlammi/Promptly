@@ -246,6 +246,8 @@ async def run(db: AsyncSession, user: User, name: str, args: dict[str, Any], *, 
     except ToolArgsInvalid as e:
         raise ToolError(f"Invalid arguments: {e}") from e
     turn = TurnState(untrusted=True, user_approved=allowed)
+    # People are found among the accounts here, never in their contacts (PRIVATE).
+    turn["accounts_only"] = True
     ctx = ToolContext(db=db, user=user, conversation_id=uuid.uuid4(), user_message_id=uuid.uuid4(), turn=turn)
     try:
         async with asyncio.timeout(tool.timeout_seconds or 20.0):
@@ -257,6 +259,8 @@ async def run(db: AsyncSession, user: User, name: str, args: dict[str, Any], *, 
                 files = name in ("list_my_files", "read_file")
                 result = await (_files(ctx, name, args) if files else tool.run(ctx, args))
             except HoldForApproval:
+                # Exact things first ("the dentist" → that event), so the card says what runs.
+                args = await tool.settle(ctx, args)
                 asked = await _question(ctx, name, args)
                 await db.rollback()
                 return {"ask": asked}

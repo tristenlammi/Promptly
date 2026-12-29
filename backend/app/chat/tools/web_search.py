@@ -55,40 +55,16 @@ class WebSearchTool(Tool):
     name = "web_search"
     category = "search"
     description = (
-        "Search the public web for up-to-date information and return "
-        "structured citations. Call this whenever the user's question "
-        "depends on facts that change after your training cutoff "
-        "(news, prices, sports scores, software versions, recent events, "
-        "people's current roles, etc.) or asks for sources / 'look up' / "
-        "'check the web'. Each result includes a title, URL, and a short "
-        "snippet — cite them inline using [1], [2], ... in your reply. "
-        "Prefer ONE focused query over several broad ones; you can call "
-        "this tool again with a refined query if the first pass missed."
+        "Search the web. For what may have changed since your training (news, prices, scores, versions, who holds a "
+        "job, opening hours) or when asked to look something up. One focused query; search again if it missed. Cite "
+        "results inline as [1], [2]."
     )
+    core = True
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "query": {
-                "type": "string",
-                "description": (
-                    "The search query. Keep it concise and keyword-y "
-                    "(under 15 words is ideal); a search engine, not a "
-                    "chat assistant, is reading this. Drop pleasantries "
-                    "and conversational filler. Overly long queries are "
-                    "truncated to ~400 characters."
-                ),
-            },
-            "count": {
-                "type": "integer",
-                "description": (
-                    "Number of results to return (1-10). Defaults to "
-                    "the admin-configured search-result count if "
-                    "omitted; bump only when the question genuinely "
-                    "needs a wide net."
-                ),
-                "minimum": 1,
-                "maximum": _MAX_RESULTS,
-            },
+            "query": {"type": "string", "description": "Keywords, under 15 words."},
+            "count": {"type": "integer", "minimum": 1, "maximum": _MAX_RESULTS},
         },
         "required": ["query"],
         "additionalProperties": False,

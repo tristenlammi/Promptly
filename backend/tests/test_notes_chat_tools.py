@@ -49,7 +49,7 @@ async def test_the_tools_are_offered_as_their_own_category():
 
     assert {t.name for t in tools_in({"notes"})} == {"find_notes", "read_note", "create_note", "add_to_note", "tick_note_items"}
     p = build_tools_system_prompt({"apps", "notes"})
-    assert "add_to_note" in p and "shopping list" in p
+    assert "add_to_note" in p and "shopping list" in next(t for t in tools_in({"notes"}) if t.name == "add_to_note").description
     assert "add_to_note" not in build_tools_system_prompt({"apps", "calendar"})
 
 

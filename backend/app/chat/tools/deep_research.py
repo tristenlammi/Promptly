@@ -74,29 +74,15 @@ class DeepResearchTool(Tool):
     # for the instruction preamble.
     max_content_chars = 36_000
     description = (
-        "Run a thorough, multi-source web investigation on a question and get "
-        "back structured, cited evidence to write your answer from. It breaks "
-        "the question into several angles, searches and reads multiple sources "
-        "per angle IN PARALLEL, checks for gaps, and returns the collected "
-        "evidence with numbered citations. Use it when a question is genuinely "
-        "open-ended or comparative and benefits from broad, current coverage "
-        "across many sources — e.g. 'the state of X', 'compare A vs B vs C', a "
-        "landscape / impact / history overview. Do NOT use it for a single "
-        "fact (call `web_search`) or to read one specific page (call "
-        "`fetch_url`). One call does the whole investigation; you then write "
-        "the final report yourself from the evidence it returns."
+        "Investigate one open question on the web from several angles and get numbered evidence to write the answer "
+        "from. For broad or comparative questions ('the state of X', 'A or B or C'), not a single fact (web_search) "
+        "or one page (fetch_url)."
     )
+    words = ("research*|deep dive|in depth|in detail|thorough*|comprehensive*|investigat*|the state of|overview of|landscape|pros and cons|literature|report on",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "query": {
-                "type": "string",
-                "description": (
-                    "The research question or topic to investigate, phrased as "
-                    "a self-contained question. Keep it under ~600 characters; "
-                    "anything longer is truncated."
-                ),
-            },
+            "query": {"type": "string", "description": "The question, complete on its own. Under 600 characters."},
         },
         "required": ["query"],
         "additionalProperties": False,

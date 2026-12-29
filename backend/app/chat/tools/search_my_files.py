@@ -225,31 +225,15 @@ class SearchMyFilesTool(Tool):
     name = "search_my_files"
     category = "drive"
     description = (
-        "Search inside the user's own files — their documents, spreadsheets, "
-        "PDFs and Office files in Files, plus files shared with them — and "
-        "return the most relevant passages with citations. Call this when "
-        "the question is about something the user has written down or "
-        "saved (\"when does my car insurance renew?\", \"what did the "
-        "Q3 budget say about travel?\", \"find my notes on …\"), or when "
-        "they say 'my files', 'my documents', 'in my drive'. Cite the "
-        "passages you use inline with [1], [2], …"
+        "Search inside the user's own and shared files (documents, sheets, PDFs, Office) for passages. For what they "
+        "wrote down or saved: 'when does my car insurance renew?'. Cite passages inline as [1], [2]. Not for general knowledge."
     )
+    core = True
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "query": {
-                "type": "string",
-                "description": (
-                    "What to look for, as keywords or a short question "
-                    "(e.g. 'car insurance renewal date')."
-                ),
-            },
-            "limit": {
-                "type": "integer",
-                "description": f"How many passages to return (1-{_MAX_LIMIT}, default {_DEFAULT_LIMIT}).",
-                "minimum": 1,
-                "maximum": _MAX_LIMIT,
-            },
+            "query": {"type": "string", "description": "Keywords or a short question."},
+            "limit": {"type": "integer", "minimum": 1, "maximum": _MAX_LIMIT},
             # Narrow the search (WP-5.3) — same filters as list_my_files.
             **_FILTER_PROPS,
         },

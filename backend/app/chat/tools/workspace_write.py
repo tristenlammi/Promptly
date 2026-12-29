@@ -73,38 +73,16 @@ class ProposeWorkspaceNoteTool(Tool):
     # Pure DB write — anything past 30s means the pool is wedged.
     timeout_seconds = 30.0
     description = (
-        "Propose creating a new note in this chat's workspace from Markdown "
-        "content. Use when the user asks to save, capture, or turn the "
-        "discussion into a note/brief/summary document. Optionally pass "
-        "`notebook` to file the note inside a named notebook (a grouping "
-        "folder) — reuse the same name across notes to keep them together "
-        "(e.g. all campaign records under 'Campaign Archive'); the notebook "
-        "is created if it doesn't exist. The note is NOT created immediately "
-        "— the user sees a preview card and must approve it, so never claim "
-        "the note already exists."
+        "Propose a new note in this workspace from Markdown (saving or writing up the discussion). They approve it "
+        "from a card, so never say it exists already."
     )
-    parameters = {
+    words = ("note*|write up|write this up|save|capture|brief|document*|summar*|minutes|record|notebook*|draft*|turn this into",)
+    parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "title": {
-                "type": "string",
-                "maxLength": 200,
-                "description": "Note title.",
-            },
-            "markdown": {
-                "type": "string",
-                "description": "Full note body as Markdown.",
-            },
-            "notebook": {
-                "type": "string",
-                "maxLength": 200,
-                "description": (
-                    "Optional. Name of a notebook (grouping folder) to file "
-                    "this note under. Reuse the same name to keep related "
-                    "notes together; created automatically if it doesn't "
-                    "exist. Omit to place the note at the workspace top level."
-                ),
-            },
+            "title": {"type": "string", "maxLength": 200},
+            "markdown": {"type": "string"},
+            "notebook": {"type": "string", "maxLength": 200, "description": "The notebook to file it in; made if new. Leave out for the top level."},
         },
         "required": ["title", "markdown"],
     }
@@ -161,23 +139,15 @@ class ProposeBoardCardsTool(Tool):
     # Pure DB write — anything past 30s means the pool is wedged.
     timeout_seconds = 30.0
     description = (
-        "Propose adding NEW task cards to this workspace's board. Use when the "
-        "user asks to capture action items, to-dos, or next steps as board "
-        "cards. Cards are NOT created immediately — the user approves them "
-        "from a preview card, so never claim they already exist. To CHANGE "
-        "existing cards (mark done, move column, priority, due date), use "
-        "propose_board_updates instead — do NOT re-add them as new cards."
+        "Propose NEW cards for this workspace's board (action items, to-dos). They approve them from a card, so never "
+        "say they exist already. To change existing cards use propose_board_updates."
     )
-    parameters = {
+    brings = ("query_board_cards",)
+    words = ("card*|board*|kanban|task*|to-do*|todo*|action item*|next step*|backlog|ticket*",)
+    parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "board": {
-                "type": "string",
-                "description": (
-                    "Board title. Optional — omit when the workspace has one "
-                    "board; required to pick when it has several."
-                ),
-            },
+            "board": {"type": "string", "description": "Its title, when there are several."},
             "cards": {
                 "type": "array",
                 "minItems": 1,
@@ -187,14 +157,8 @@ class ProposeBoardCardsTool(Tool):
                     "properties": {
                         "title": {"type": "string", "maxLength": 200},
                         "description": {"type": "string", "maxLength": 2000},
-                        "priority": {
-                            "type": "string",
-                            "enum": list(_PRIORITIES),
-                        },
-                        "due_date": {
-                            "type": "string",
-                            "description": "YYYY-MM-DD (optional)",
-                        },
+                        "priority": {"type": "string", "enum": list(_PRIORITIES)},
+                        "due_date": {"type": "string", "description": "YYYY-MM-DD"},
                     },
                     "required": ["title"],
                 },
@@ -287,75 +251,34 @@ class ProposeBoardUpdatesTool(Tool):
     max_per_turn = 3
     timeout_seconds = 30.0
     description = (
-        "Propose changes to EXISTING cards on this workspace's board — move "
-        "them to a different column/status (e.g. mark done), or change their "
-        "priority or due date. Use for requests like 'mark the in-progress "
-        "ones as done', 'move X to done', 'set these to high priority', or "
-        "'clear the due dates'. Pick which cards with a filter "
-        "(status / assignee / priority / due) or by exact titles, then give "
-        "the change(s) in 'set'. Nothing changes until the user approves the "
-        "preview card, so never claim the cards are already updated. To ADD "
-        "new cards, use propose_board_cards instead."
+        "Propose changes to EXISTING cards on this workspace's board: another column, priority or due date. Pick the "
+        "cards by filter or exact titles. Nothing changes until they approve the card you get."
     )
-    parameters = {
+    brings = ("query_board_cards",)
+    words = ("card*|board*|kanban|ticket*|in progress|backlog|overdue|assigned|high priority",)
+    parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "board": {
-                "type": "string",
-                "description": (
-                    "Board title. Optional when the workspace has one board."
-                ),
-            },
+            "board": {"type": "string", "description": "Its title, when there are several."},
             "match": {
                 "type": "object",
-                "description": (
-                    "Which cards to change — filters combine (AND). Give at "
-                    "least one of status / assignee / priority / due / titles."
-                ),
+                "description": "Which cards; filters combine. At least one.",
                 "properties": {
-                    "status": {
-                        "type": "string",
-                        "description": (
-                            "Current column/status, e.g. 'in progress', "
-                            "'todo', 'done', or a custom column name."
-                        ),
-                    },
-                    "assignee": {
-                        "type": "string",
-                        "description": "A member username, or 'me', or 'unassigned'.",
-                    },
+                    "status": {"type": "string", "description": "Column: 'todo', 'in progress', 'done' or its own name."},
+                    "assignee": {"type": "string", "description": "A username, 'me' or 'unassigned'."},
                     "priority": {"type": "string", "enum": list(_PRIORITIES)},
                     "due": {"type": "string", "enum": list(_DUE_MODES)},
-                    "titles": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": "Exact card titles to change.",
-                    },
+                    "titles": {"type": "array", "items": {"type": "string"}},
                 },
             },
             "set": {
                 "type": "object",
-                "description": (
-                    "The change(s) to apply to every matched card. Give at "
-                    "least one."
-                ),
+                "description": "At least one.",
                 "properties": {
-                    "status": {
-                        "type": "string",
-                        "description": (
-                            "Move to this column/status, e.g. 'done', "
-                            "'in progress', 'todo'."
-                        ),
-                    },
+                    "status": {"type": "string"},
                     "priority": {"type": "string", "enum": list(_PRIORITIES)},
-                    "due_date": {
-                        "type": "string",
-                        "description": "New due date, YYYY-MM-DD.",
-                    },
-                    "clear_due": {
-                        "type": "boolean",
-                        "description": "Remove the due date.",
-                    },
+                    "due_date": {"type": "string", "description": "YYYY-MM-DD"},
+                    "clear_due": {"type": "boolean"},
                 },
             },
         },

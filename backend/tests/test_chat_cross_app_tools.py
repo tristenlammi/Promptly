@@ -199,13 +199,13 @@ def test_routing_prompt_and_untrusted_marking():
 
     names = {t.name for t in tools_in({"apps", "rooms"})}
     assert names == {
-        "my_day", "find_person", "search_apps", "post_to_room",
+        "my_day", "find_person", "search_apps", "post_to_room", "tell_person",
         "maps_search", "maps_directions", "maps_chargers", "timeline_day", "timeline_visits",
         # Forms (WP-F1.7).
         "draft_form", "read_form_responses",
     }
     p = build_tools_system_prompt({"apps", "calendar", "items", "rooms"})
-    assert "`my_day`" in p and "in one step" in p and "forecast_month_end" in p and "post_to_room" in p and "read_room" not in p
+    assert "`my_day`" in p and "in one step" in p and "post_to_room" in p and "tell_person" in p and "read_room" not in p
     # Only apps whose tools are offered are named.
     lean = build_tools_system_prompt({"apps", "calendar"})
     assert "use_item" not in lean and "search_photos" not in lean and "read_room" not in lean

@@ -277,17 +277,17 @@ async def test_an_expired_card_cant_be_approved(db, user, conversation, sidecars
 
 
 @pytest.mark.parametrize(
-    ("name", "args"),
+    ("name", "args", "asking"),
     [
-        ("calendar_add_event", THURSDAY),
-        ("calendar_change_event", {"event_id": str(uuid.UUID(int=1)), "action": "update", "start": "2026-11-20T10:00"}),
-        ("use_item", {"file_id": str(uuid.UUID(int=2)), "action": "add_task", "args": {"title": "Milk"}}),
-        ("mail_reply", {"message_id": str(uuid.UUID(int=3)), "text": "See you then"}),
-        ("remember", {"content": "User's locker code is 4412"}),
+        ("calendar_add_event", THURSDAY, "Please do the thing."),
+        ("calendar_change_event", {"event_id": str(uuid.UUID(int=1)), "action": "update", "start": "2026-11-20T10:00"}, "Move the dentist to Friday at ten."),
+        ("use_item", {"file_id": str(uuid.UUID(int=2)), "action": "add_task", "args": {"title": "Milk"}}, "Put two eggs in my macros."),
+        ("mail_reply", {"message_id": str(uuid.UUID(int=3)), "text": "See you then"}, "Reply to that email."),
+        ("remember", {"content": "User's locker code is 4412"}, "Please do the thing."),
     ],
 )
 @pytest.mark.parametrize("answer", ["Sure, wait no", "yes"])
-async def test_no_change_runs_without_a_yes(db, user, conversation, sidecars, talk_app, monkeypatch, name, args, answer):
+async def test_no_change_runs_without_a_yes(db, user, conversation, sidecars, talk_app, monkeypatch, name, args, asking, answer):
     """Every write on the allowlist: held, read back, never run on anything
     but a clear yes, and run exactly once (with the held arguments) on one."""
     from app.chat.tools import items as items_tools
@@ -314,7 +314,7 @@ async def test_no_change_runs_without_a_yes(db, user, conversation, sidecars, ta
     model = use_model(monkeypatch, Model([{"tool": name, "args": args}, "Okay."]))
     c = await open_talk(talk_app, user, conversation)
     live = await sidecars.live()
-    await live.say(1, "Please do the thing.")
+    await live.say(1, asking)
     ask = await c.expect("ask", timeout=10)
     assert ask["question"] == f"Should I do {name}?"
     await c.expect("state", state="listening", timeout=15)

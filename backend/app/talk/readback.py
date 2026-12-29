@@ -251,11 +251,77 @@ async def _message(db, user: User, args: dict[str, Any]) -> tuple[str, str | Non
     return f"Post in {room}: “{text}” Send it?", None
 
 
+def tasks_question(args: dict[str, Any], names: list[str]) -> str:
+    """What ``my_tasks`` would change: "Remind you to ring the plumber on
+    Tuesday 5 January at 9 AM?". ``names`` are the tasks' real titles."""
+    do = args.get("do")
+    due = str(args.get("due") or "").strip()
+    when = f" for {spoken_time(due)}" if due and due.lower() not in _NO_DATE else ""
+    again = f", repeating {text(args['repeat'], 40)}" if args.get("repeat") and str(args["repeat"]).lower() not in _NO_DATE else ""
+    if do == "add":
+        put = f" to {text(args['list'], 40)}" if args.get("list") else " to your tasks"
+        return f"Add {listed(names)}{put}{when}{again}?"
+    which = listed(names) if names else "all your overdue tasks"
+    if do == "done":
+        return f"Mark {which} as done?"
+    if do == "reopen":
+        return f"Put {which} back on your list?"
+    parts = []
+    if when:
+        parts.append(f"move it to {spoken_time(due)}" if len(names) == 1 else f"move them to {spoken_time(due)}")
+    elif due:
+        parts.append("take its date off")
+    if args.get("title"):
+        parts.append(f"call it {text(args['title'])}")
+    if args.get("list"):
+        parts.append(f"put it in {text(args['list'], 40)}")
+    if args.get("repeat"):
+        parts.append("make it repeat " + text(args["repeat"], 40) if again else "stop it repeating")
+    if args.get("notes"):
+        parts.append(f"note: {text(args['notes'], 120)}")
+    return f"Change {which}: {', '.join(parts)}?"
+
+
+_NO_DATE = {"none", "never", "no date", "clear", "null"}
+
+
+async def _tasks(db, user: User, args: dict[str, Any]) -> tuple[str, str | None]:  # noqa: ANN001
+    from app.chat.tools.base import ToolContext
+    from app.chat.tools.tasks import titles
+
+    names = [str(t) for t in args.get("tasks") or []]
+    if args.get("do") != "add" and names:
+        ctx = ToolContext(db=db, user=user, conversation_id=uuid.uuid4(), user_message_id=uuid.uuid4(), turn={})
+        names = await titles(ctx, names)
+        if not names:
+            return "", "that task wasn't found"
+    return tasks_question(args, names), None
+
+
+async def _tell(db, user: User, args: dict[str, Any]) -> tuple[str, str | None]:  # noqa: ANN001
+    """Only someone on this Promptly can be told by voice."""
+    from app.chat.tools import who
+    from app.chat.tools.base import ToolContext, ToolError
+
+    ctx = ToolContext(db=db, user=user, conversation_id=uuid.uuid4(), user_message_id=uuid.uuid4(), turn={})
+    try:
+        person = await who.one(ctx, args.get("who"))
+    except ToolError as e:
+        return "", str(e)
+    if person.user is None:
+        return "", f"{person.name} isn't on this Promptly, so they can't be messaged here"
+    return await _message(db, user, {"to": person.user.username, "message": args.get("message")})
+
+
 async def read_back(db, user: User, name: str, args: dict[str, Any]) -> tuple[str, str | None]:  # noqa: ANN001
     """``(question, problem)``. A problem means don't ask: it can't be done,
     and the model is told why instead."""
     if name == "post_to_room":
         return await _message(db, user, args)
+    if name == "tell_person":
+        return await _tell(db, user, args)
+    if name == "my_tasks":
+        return await _tasks(db, user, args)
     if name == "add_to_note":
         # Notes phase 2 (N2.4): named from the real note, or why it can't.
         called, problem = await note_called(db, user, args)
@@ -289,6 +355,8 @@ _DONE = {
     "save_recipe": "Saved to Recipes.",
     # Held on a chat turn that read outside content (chat/holds.py).
     "post_to_room": "Sent.",
+    "tell_person": "Sent.",
+    "my_tasks": "Done.",
     "create_note": "Saved.",
     "add_to_note": "Added.",
     "tick_note_items": "Done.",
