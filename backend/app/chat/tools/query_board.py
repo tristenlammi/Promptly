@@ -120,55 +120,20 @@ class QueryBoardCardsTool(Tool):
     timeout_seconds = 15.0
     max_content_chars = 8_000
     description = (
-        "Query the cards on a workspace board with real filters instead of "
-        "guessing from text — use this for anything countable or filterable: "
-        "'how many cards are in progress', 'what's overdue for Jane', 'high "
-        "priority cards', 'what's assigned to me', 'unassigned cards'. Returns "
-        "an accurate count and the matching cards. Filters combine (AND)."
+        "Count or filter the cards on a workspace board ('how many are in progress', 'what's overdue for Jane'). "
+        "Filters combine."
     )
-    parameters = {
+    core = True
+    parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "board": {
-                "type": "string",
-                "description": (
-                    "Board title. Optional — omit when the workspace has one "
-                    "board; required to disambiguate when it has several."
-                ),
-            },
-            "status": {
-                "type": "string",
-                "description": (
-                    "Column/status to match, e.g. 'todo', 'in progress', "
-                    "'done', or a custom column name."
-                ),
-            },
-            "assignee": {
-                "type": "string",
-                "description": (
-                    "A member's username, or 'me', or 'unassigned'."
-                ),
-            },
+            "board": {"type": "string", "description": "Its title, when there are several."},
+            "status": {"type": "string", "description": "Column: 'todo', 'in progress', 'done' or its own name."},
+            "assignee": {"type": "string", "description": "A username, 'me' or 'unassigned'."},
             "priority": {"type": "string", "enum": list(_PRIORITIES)},
-            "label": {
-                "type": "string",
-                "description": "A label name defined on the board.",
-            },
-            "due": {
-                "type": "string",
-                "enum": list(_DUE_MODES),
-                "description": (
-                    "overdue = past due & not done; upcoming = due in the next "
-                    "7 days; has_due / no_due = whether a due date is set."
-                ),
-            },
-            "include_done": {
-                "type": "boolean",
-                "description": (
-                    "Include completed cards. Defaults to false (open cards "
-                    "only); implied true when status is 'done'."
-                ),
-            },
+            "label": {"type": "string"},
+            "due": {"type": "string", "enum": list(_DUE_MODES), "description": "upcoming = in the next 7 days."},
+            "include_done": {"type": "boolean"},
         },
         "required": [],
     }

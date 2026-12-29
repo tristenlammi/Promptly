@@ -69,7 +69,7 @@ async def test_a_message_is_read_back_and_sent_on_a_yes(db, phone_user, sam, sid
     assert ask["listen_s"] == 6
     await c.expect("state", state="listening", timeout=15)
     assert await sent_to(db, sam_id) == []
-    assert "post_to_room" in model.tools_offered()
+    assert {"post_to_room", "tell_person"} & model.tools_offered()
     await live.say(2, "Yes.")
     assert (await c.expect("ask_done", timeout=10))["outcome"] == "approved"
     await c.expect("state", state="listening", timeout=15)

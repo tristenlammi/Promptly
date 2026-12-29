@@ -50,8 +50,13 @@ class ListMyFilesTool(Tool):
     # SQL about ``f`` for files to leave out (``clips/apps.py``); none in Promptly's own chats.
     without = ""
     description = (
-        "List the user's files (own and shared), newest first, with ids, by type, folder, "
-        "owner, date or name; also the folders at that level."
+        "List the user's files (own and shared) with their ids, newest first, by type, folder, owner, date or name; "
+        "also the folders at that level."
+    )
+    brings = ("read_file",)
+    words = (
+        "file*|folder*|document*|doc|docs|spreadsheet*|sheet|sheets|pdf*|upload*|my drive|whiteboard*|slides|presentation*|contract*|"
+        "receipt*|invoice*|warrant*|manual|passport*|insurance|lease|statement*|tax|taxes|paperwork|scan*|fichier*|archivo*|datei*|documento*",
     )
     parameters: dict[str, Any] = {
         "type": "object",
@@ -118,10 +123,8 @@ class ReadFileTool(Tool):
     category = "files"
     max_per_turn = 6
     timeout_seconds = 30.0
-    description = (
-        "Read a file's text by id (docs, sheets with row numbers, PDFs, Office, text). Long "
-        "files come in parts: call again with `start`."
-    )
+    description = "Read a file's text by id. Long files come in parts: call again with `start`."
+    brings = ("list_my_files",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
@@ -196,9 +199,11 @@ class ProposeFileChangesTool(Tool):
     max_per_turn = 3
     timeout_seconds = 30.0
     description = (
-        "Propose new folders, moves and renames of the user's own files; they apply it from a "
-        "preview card. `to` is a folder path ('' = My files); missing folders are created."
+        "Propose new folders, moves and renames of the user's own files: they apply it from a card, so say it's ready "
+        "to review, not done. `to` is a folder path ('' = My files); missing folders are made."
     )
+    brings = ("list_my_files",)
+    words = ("rename|move|organi*|tidy*|clean up|sort|put|create|make|new|group|file away + file*|folder*|document*|docs|downloads|pdf*|receipt*|scan*|paperwork",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {

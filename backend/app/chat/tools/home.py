@@ -122,20 +122,29 @@ def _one(found: list[dict[str, Any]], target: str, what: str, many_homes: bool, 
     raise ToolError(f"More than one {what} could be “{target}”: {names}. Ask which one they mean.")
 
 
+async def _their_names(db: Any, user: Any) -> list[str]:
+    """The names of the home's rooms and devices."""
+    from app.home.assistant import devices_for
+
+    found = await devices_for(db, user.id)
+    return list({str(d.get("name") or "") for d in found} | {str(d.get("room") or "") for d in found})
+
+
 class HomeDevicesTool(Tool):
     name = "home_devices"
     category = "home"
     max_per_turn = 4
     timeout_seconds = 10.0
     max_content_chars = 12_000
-    description = (
-        "The user's home: its rooms and smart devices (lights, speakers, scenes, plugs…) and what each is doing right "
-        "now. Use for 'are the lights on?', 'what's playing?', or to find the exact name before home_control."
-    )
+    description = "The user's home: its rooms and devices, and what each is doing now ('are the lights on?', 'what's playing?')."
+    words = ("at home|the house|temperature|humidity|warm is it|cold is it|which lights|devices|what's playing|is the|are the|did i leave|left on + lights|light|door|garage|heater|heating|aircon|house|home|on|off|open|locked|inside|playing",)
     parameters: dict[str, Any] = {
         "type": "object",
-        "properties": {"room": {"type": "string", "description": "Only this room (its name)."}},
+        "properties": {"room": {"type": "string", "description": "Only this room."}},
     }
+
+    async def own_words(self, db: Any, user: Any) -> list[str]:
+        return await _their_names(db, user)
 
     async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
         from app.home import assistant, quick
@@ -175,24 +184,32 @@ class HomeControlTool(Tool):
     max_per_turn = 8
     timeout_seconds = 20.0
     description = (
-        "Switch or set something in the user's home: lights (on, off, brightness, colour, warm or cool white), plugs "
-        "and fans (on, off), a scene, or a speaker (play, pause, next, previous, volume, mute, a saved preset number). "
-        "`target` is a device's name or, for lights, a room's name ('Kitchen' means all the kitchen's lights). It "
-        "happens straight away. If more than one thing fits, it tells you; ask the user which. It cannot unlock, open "
-        "or disarm anything."
+        "Switch something in the user's home: lights, plugs, fans, scenes, speakers (play, pause, volume). `target` is a "
+        "device, or a room for its lights. It happens at once. If several fit it says so: ask which. It can't unlock, "
+        "open or disarm anything: that's on the Home page."
+    )
+    brings = ("home_devices",)
+    words = (
+        "light|lights|lamp*|bulb*|dim|brighter|brightness|plug|fan|fans|heater|heating|aircon|air con|thermostat|scene|speaker*|volume|louder|quieter|turn it up|turn it down|"
+        "mute|unmute|pause|skip|next song|next track|stop the music|lock|unlock|garage|front door|back door",
+        "turn|switch + on|off|up|down",
+        "luces|luz|licht|lichter|lumiere*|luci|lampe*",
     )
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "target": {"type": "string", "description": "A device name, a room name (lights), or 'all lights'. May be left out for a speaker when only one is playing."},
+            "target": {"type": "string", "description": "A device, a room, or 'all lights'. A speaker can be left out when only one is playing."},
             "action": {"type": "string", "enum": list(ACTIONS)},
-            "brightness": {"type": "integer", "description": "set_light / turn_on: 1 to 100."},
-            "colour": {"type": "string", "description": "set_light: a colour name (red, blue, warm white, cool white, daylight…) or #rrggbb."},
-            "volume": {"type": "integer", "description": "set_volume: 0 to 100."},
-            "preset": {"type": "integer", "description": "play_preset: the number of a favourite saved on the speaker, 1 to 20."},
+            "brightness": {"type": "integer", "description": "1 to 100."},
+            "colour": {"type": "string", "description": "A name ('warm white', 'blue') or #rrggbb."},
+            "volume": {"type": "integer", "description": "0 to 100."},
+            "preset": {"type": "integer", "description": "A favourite's number on the speaker."},
         },
         "required": ["action"],
     }
+
+    async def own_words(self, db: Any, user: Any) -> list[str]:
+        return await _their_names(db, user)
 
     async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
         from app.home import assistant, quick
@@ -334,24 +351,21 @@ class HomeMusicTool(Tool):
     timeout_seconds = 60.0
     max_content_chars = 4_000
     description = (
-        "Play music by name on a speaker in the user's home, through Music Assistant: an "
-        "artist, an album, a song or a playlist. `query` is what to play, in their words ('Miles Davis', 'Kind of Blue', "
-        "'Yesterday by The Beatles'); set `kind` when they said which it is. `target` is the speaker's or room's name. "
-        "It starts straight away when one result is plainly what they asked for. Otherwise it returns a short list: ask "
-        "the user which one, then call again with that result's `uri`. Never pick from the list yourself. "
-        "When they asked for a kind of music or a mood rather than a named thing ('some jazz', 'something relaxing', "
-        "'90s rock', or just 'music'), set `mix` true: it picks a fitting mix and starts it straight away. Never ask them "
-        "what exactly they'd like first. For pause, skip and volume use home_control."
+        "Play music on a speaker at home: an artist, album, song or playlist in their words. If it returns a list, ask "
+        "which, then call again with that `uri`; never pick yourself. For a kind of music or a mood ('some jazz', just "
+        "'music') set `mix` and it starts at once: don't ask what exactly. Pause, skip and volume are home_control."
     )
+    brings = ("home_control",)
+    words = ("play|music|song*|playlist*|album*|listen to|put on|radio|jazz|tunes|musica|musik|musique|spiel",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "query": {"type": "string", "description": "What to play, e.g. 'Miles Davis' or 'Blue in Green by Miles Davis'; with `mix`, the kind of music ('jazz', 'relaxing', '90s rock'), or leave it out for just 'music'."},
-            "mix": {"type": "boolean", "description": "True when they asked for a kind of music, a mood or just 'music', not a named artist, album, song or playlist."},
-            "kind": {"type": "string", "enum": ["artist", "album", "track", "playlist"], "description": "Only when the user said which it is."},
-            "target": {"type": "string", "description": "The speaker's name or a room's name, only if they said one. May be left out when the home has one speaker that plays music, or one that is playing now."},
-            "uri": {"type": "string", "description": "A result's uri from an earlier home_music answer, once the user has said which one."},
-            "shuffle": {"type": "boolean", "description": "Shuffle it (playlists, an artist)."},
+            "query": {"type": "string", "description": "'Kind of Blue by Miles Davis'; with `mix`, the kind: '90s rock'."},
+            "mix": {"type": "boolean", "description": "A kind of music or a mood, not a named thing."},
+            "kind": {"type": "string", "enum": ["artist", "album", "track", "playlist"], "description": "Only if they said."},
+            "target": {"type": "string", "description": "The speaker or room, only if they said."},
+            "uri": {"type": "string"},
+            "shuffle": {"type": "boolean"},
         },
     }
 
@@ -479,15 +493,19 @@ class HomeAutomationTool(Tool):
     max_per_turn = 3
     timeout_seconds = 15.0
     description = (
-        "The automations (routines) their home has set up, each with a name and phrases: 'movie time', 'it's morning "
-        "time', 'bedtime'. When what they said sounds like one of these rather than one device, call this with their "
-        "words as `name`: it runs it if it is one of theirs, and tells you if it isn't. With no `name` it lists them "
-        "('what automations do we have?'). Automations are made and changed on the Home page, not here."
+        "Run one of the home's own routines by its name or phrase ('movie time', 'bedtime'): pass their words as `name`; "
+        "it says if it isn't one of theirs, and then just answer them. With no `name` it lists them. They're made on the Home page."
     )
+    words = ("automation*|routine*|movie time|bedtime|bed time|good night|goodnight|good morning|morning time|i'm home|we're home|i'm leaving|leaving now|dinner time|run the|run my",)
     parameters: dict[str, Any] = {
         "type": "object",
-        "properties": {"name": {"type": "string", "description": "The automation's name or phrase, in their words. Leave out to list them."}},
+        "properties": {"name": {"type": "string", "description": "Leave out to list them."}},
     }
+
+    async def own_words(self, db: Any, user: Any) -> list[str]:
+        from app.home import automations
+
+        return [w for t, _h in await automations.mine(db, user.id) for w in (t.title, *(t.phrases or []))]
 
     async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
         from app.home import automations

@@ -6,6 +6,9 @@ JSON for the live set, then dispatches by name when the model picks
 one. Keeping the registry a plain list (rather than a dict keyed by
 name) lets the chat router preserve a deterministic order across
 ``tools[]`` payloads, which some providers cache on.
+
+A chat isn't sent all of them: each tool says in its own file which messages
+need it, and ``select.py`` picks. A new tool is one file and one line here.
 """
 from __future__ import annotations
 
@@ -170,6 +173,18 @@ REGISTRY.extend(FAMILY_TOOLS)
 from app.chat.tools.together import EverythingAboutTool  # noqa: E402
 
 REGISTRY.append(EverythingAboutTool())
+
+# Whole jobs in one call: tasks by their words, telling someone, a new email.
+from app.chat.tools.mail import MailWriteTool  # noqa: E402
+from app.chat.tools.people import TellPersonTool  # noqa: E402
+from app.chat.tools.tasks import MyTasksTool  # noqa: E402
+
+REGISTRY.extend([MyTasksTool(), TellPersonTool(), MailWriteTool()])
+# What else there is, when a message was sent without the tool it needed
+# (category "more", app/chat/tools/select.py). Only the chat router offers it.
+from app.chat.tools.more import MoreTools  # noqa: E402
+
+REGISTRY.append(MoreTools())
 
 # Quick name -> instance lookup so dispatch isn't an O(n) scan over the
 # registry on every model-emitted call. Built once at import time and

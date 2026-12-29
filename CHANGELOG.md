@@ -36,6 +36,10 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - On a shared trip or event everyone sees their own things only. Nobody sees your emails, files or photos there, and Add says who will see it.
 - Ask the assistant "what do I need for the trip?" and it looks at all of that in one go. Rooms, Porch, Journal and Health stay out of it.
 - Ctrl+K finds trips and people and opens their page.
+- Chat: ask for your tasks the way you'd say it. "Paid the rego", "move the overdue ones to Monday", "remind me to ring the plumber tomorrow at 9": it finds the task by its words, and asks which one when two fit.
+- Chat: "tell Sam I'm running late" sends Sam a message in Rooms. Someone who isn't on your Promptly gets an email written for you to check and send, or you're given their number. A name that only partly matches someone is asked about before anything is sent.
+- Chat: writes a new email for you to check and send, not only replies.
+- Chat: puts things on a trip's packing list, and tells you what's still on it.
 
 ### Changed
 - "Read me my day" reads the same sentences you see on Today, instead of counting things up.
@@ -43,6 +47,11 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Today: "Finish setting up" and "Install Promptly" moved under the sentences about your day.
 - Signing in with your name no longer minds capitals: "sam" finds "Sam".
 - A trip's photo album now sits in its Overview. The itinerary and ideas are one tap away, and links to a trip open that trip.
+- Chat: each message is sent with only the tools it needs, picked by its words without asking a model, instead of all fifty every time. Answers start sooner, cost less and mix tools up less often. If the pick was wrong, the model can bring in the rest itself.
+- Chat: moving, changing or cancelling something in your calendar works from its name ("move the dentist to Thursday"). Days are read in your own time zone, the length is kept, and when two events fit it asks which one instead of picking. It also asks when the only one that fits is already over.
+- Chat and the car's voice assistant: a yes to a change it asks about is for that exact event, task or person, named in the question.
+- Chat: the line under an answer says what was done ("Moved Dentist and told Sam") instead of "ran 2 tool calls".
+- Chat: small models, such as ones on your own computer, get a set share of tools, and long chats and looked-up text are shortened to fit, oldest first, and the model is told something was left out.
 - Windows app, browser: a tab you drag stays on the bar and slides along it, into groups and among the pinned ones, instead of floating anywhere. Pull it clearly away, onto the page or the bookmarks, and it comes off as before.
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
 

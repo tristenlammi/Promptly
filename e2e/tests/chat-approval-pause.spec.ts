@@ -32,7 +32,7 @@ async function ask(page: Page, text: string): Promise<void> {
 
 test.describe("a page the reply wants to open", () => {
   test("the reply stops at the card, and a yes carries on with the page", async ({ alice: page }) => {
-    await ask(page, "pausecheck what does that page say");
+    await ask(page, "pausecheck look at my files, then what does that page say");
 
     await expect(card(page)).toBeVisible();
     await expect(card(page)).toContainText("https://example.com/?ref=held-open");
@@ -56,7 +56,7 @@ test.describe("a page the reply wants to open", () => {
   });
 
   test("a no carries on without it", async ({ alice: page }) => {
-    await ask(page, "pausecheck and then tell me");
+    await ask(page, "pausecheck look at my files and then tell me");
 
     await card(page).getByRole("button", { name: "No", exact: true }).click();
     await expect(lastReply(page)).toContainText("Tool said: The user was asked and said no");
@@ -64,7 +64,7 @@ test.describe("a page the reply wants to open", () => {
   });
 
   test("leaving and coming back mid-wait still shows the card, and it still answers", async ({ alice: page }) => {
-    await ask(page, "pausecheck while I look away");
+    await ask(page, "pausecheck look at my files while I look away");
     await expect(card(page)).toBeVisible();
 
     await page.reload();
@@ -76,7 +76,7 @@ test.describe("a page the reply wants to open", () => {
   });
 
   test("an address made of your own words opens without asking", async ({ alice: page }) => {
-    await ask(page, "plaincheck on example please");
+    await ask(page, "plaincheck my files on example please");
 
     await expect(lastReply(page)).toContainText("Tool said:");
     await expect(page.getByRole("button", { name: "Send message" })).toBeVisible();

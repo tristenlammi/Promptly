@@ -29,6 +29,10 @@ import {
   Navigation,
   StickyNote,
   House,
+  CalendarDays,
+  ListTodo,
+  Mail,
+  Send,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -266,7 +270,142 @@ const TOOL_INFO: Record<
     noun: (n) => (n === 1 ? "list" : "lists"),
     icon: StickyNote,
   },
+  // Your day, people and apps. Once done, what was done is said instead
+  // (doneSummary): "Moved Dentist and told Sam".
+  my_day: {
+    verb: "Looking at your day",
+    past: "looked at your day",
+    once: true,
+    noun: (n) => (n === 1 ? "look" : "looks"),
+    icon: CalendarDays,
+  },
+  calendar_events: {
+    verb: "Looking at your calendar",
+    past: "looked at your calendar",
+    once: true,
+    noun: (n) => (n === 1 ? "look" : "looks"),
+    icon: CalendarDays,
+  },
+  calendar_free_times: {
+    verb: "Looking for a free time",
+    past: "looked for a free time",
+    once: true,
+    noun: (n) => (n === 1 ? "look" : "looks"),
+    icon: CalendarDays,
+  },
+  calendar_add_event: {
+    verb: "Adding to your calendar",
+    past: "added to your calendar",
+    once: true,
+    noun: (n) => (n === 1 ? "event" : "events"),
+    icon: CalendarDays,
+  },
+  calendar_change_event: {
+    verb: "Changing your calendar",
+    past: "changed your calendar",
+    once: true,
+    noun: (n) => (n === 1 ? "event" : "events"),
+    icon: CalendarDays,
+  },
+  my_tasks: {
+    verb: "Looking at your tasks",
+    past: "looked at your tasks",
+    once: true,
+    noun: (n) => (n === 1 ? "task" : "tasks"),
+    icon: ListTodo,
+  },
+  tell_person: {
+    verb: "Passing it on",
+    past: "passed it on",
+    once: true,
+    noun: (n) => (n === 1 ? "message" : "messages"),
+    icon: Send,
+  },
+  post_to_room: {
+    verb: "Posting it",
+    past: "posted it",
+    once: true,
+    noun: (n) => (n === 1 ? "message" : "messages"),
+    icon: Send,
+  },
+  mail_search: {
+    verb: "Looking through your email",
+    past: "looked through your email",
+    once: true,
+    noun: (n) => (n === 1 ? "look" : "looks"),
+    icon: Mail,
+  },
+  mail_read: {
+    verb: "Reading an email",
+    past: "read an email",
+    once: true,
+    noun: (n) => (n === 1 ? "email" : "emails"),
+    icon: Mail,
+  },
+  mail_draft_reply: {
+    verb: "Writing a reply",
+    past: "wrote a reply",
+    once: true,
+    noun: (n) => (n === 1 ? "reply" : "replies"),
+    icon: Mail,
+  },
+  mail_write: {
+    verb: "Writing an email",
+    past: "wrote an email",
+    once: true,
+    noun: (n) => (n === 1 ? "email" : "emails"),
+    icon: Mail,
+  },
+  mail_send_reply: {
+    verb: "Sending a reply",
+    past: "sent a reply",
+    once: true,
+    noun: (n) => (n === 1 ? "reply" : "replies"),
+    icon: Mail,
+  },
+  read_item: {
+    verb: "Looking in your apps",
+    past: "looked in your apps",
+    once: true,
+    noun: (n) => (n === 1 ? "look" : "looks"),
+    icon: LayoutGrid,
+  },
+  use_item: {
+    verb: "Saving to your apps",
+    past: "saved to your apps",
+    once: true,
+    noun: (n) => (n === 1 ? "change" : "changes"),
+    icon: LayoutGrid,
+  },
+  search_apps: {
+    verb: "Looking through your apps",
+    past: "looked through your apps",
+    once: true,
+    noun: (n) => (n === 1 ? "search" : "searches"),
+    icon: LayoutGrid,
+  },
+  save_recipe: {
+    verb: "Saving the recipe",
+    past: "saved the recipe",
+    once: true,
+    noun: (n) => (n === 1 ? "recipe" : "recipes"),
+    icon: LayoutGrid,
+  },
 };
+
+/** Tools whose result is best told as what was done ("told Sam"). */
+const SAYS_ITSELF = new Set([
+  "calendar_add_event",
+  "calendar_change_event",
+  "my_tasks",
+  "tell_person",
+  "post_to_room",
+  "mail_draft_reply",
+  "mail_write",
+  "mail_send_reply",
+  "use_item",
+  "save_recipe",
+]);
 
 const GENERIC_INFO = {
   verb: "Running tool",
@@ -317,13 +456,27 @@ function actsOutside(step: ActivityStep): boolean {
   return (connectorOf(step) !== null && step.meta?.acts === true) || isCommandRun(step);
 }
 
+/** What a step did in the tool's own words ("Told Sam"), if it said. */
+function doneSummary(step: ActivityStep): string | null {
+  const said = step.meta?.summary;
+  return isUseful(step) && typeof said === "string" && said.trim() ? said.trim() : null;
+}
+
 /** How a step is named on its row: the connector or command, else the
  *  tool's past-tense verb. */
 function stepVerb(step: ActivityStep): string {
   const connector = connectorOf(step);
   if (connector) return connector;
   if (isCommandRun(step)) return `Ran “${step.name}”`;
-  return pastVerb(infoFor(step.name).verb);
+  const said = doneSummary(step);
+  if (said) return said;
+  const info = infoFor(step.name);
+  if ("once" in info && info.once && info.past) return capital(step.status === "ok" ? info.past : info.verb);
+  return pastVerb(info.verb);
+}
+
+function capital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** The badge argument for a step — the search query or the fetched
@@ -423,12 +576,20 @@ function summarise(steps: ActivityStep[]): string {
   // Sum of agents fanned out across any run_agents calls, from meta.
   let agentTotal = 0;
   const outside: string[] = [];
+  const done: string[] = [];
   for (const s of steps) {
     if (!isUseful(s)) continue;
     const connector = connectorOf(s);
     if (connector || isCommandRun(s)) {
       const label = connector ? `used ${connector}` : `ran “${s.name}”`;
       if (!outside.includes(label)) outside.push(label);
+      continue;
+    }
+    // Up to three things done are said as they are; more are counted below.
+    const said = SAYS_ITSELF.has(s.name) ? doneSummary(s) : null;
+    if (said && done.length < 3) {
+      const clause = said.charAt(0).toLowerCase() + said.slice(1);
+      if (!done.includes(clause)) done.push(clause);
       continue;
     }
     okByTool.set(s.name, (okByTool.get(s.name) ?? 0) + 1);
@@ -451,7 +612,7 @@ function summarise(steps: ActivityStep[]): string {
       clauses.push(`${past} ${count} ${info.noun(count)}`);
     }
   }
-  clauses.push(...outside);
+  clauses.push(...done, ...outside);
   if (!clauses.length) return "";
   const sentence = joinClauses(clauses);
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);

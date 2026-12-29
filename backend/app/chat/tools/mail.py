@@ -56,14 +56,33 @@ class MailSearchTool(Tool):
     timeout_seconds = 15.0
     max_content_chars = 12_000
     description = (
-        "Search the user's own email, or list what's recent or waiting on them. Use for 'did Dana send…', 'any email about…', "
-        "'what's in my inbox', 'what needs a reply'. Returns message_id for mail_read."
+        "Search the user's email, or list what's new or waiting for a reply. Returns message_id for mail_read."
     )
+    brings = ("mail_read",)
+    words = (
+        "email*|e-mail*|mail|mails|inbox|correo*|courriel*|posteingang",
+        "reply|respond|write back|wrote back|heard back|get back to",
+        "did|has|have|any|anything + sent|send|written|replied|confirm*|hear from|heard from|from|say about|said about",
+        "newsletter*|order confirmation|tracking number|delivery|booking confirmation",
+    )
+
+    async def own_words(self, db: Any, user: Any) -> list[str]:
+        """Who wrote lately ("what did the school say")."""
+        from app.chat.tools.select import telling
+        from app.mail.models import MailAccount, MailMessage
+
+        names = await db.scalars(
+            select(MailMessage.from_name).join(MailAccount, MailAccount.id == MailMessage.account_id)
+            .where(MailAccount.user_id == user.id, MailMessage.sent_at > datetime.now(timezone.utc) - timedelta(days=30))
+            .distinct().limit(300)
+        )
+        return telling(names)
+
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "query": {"type": "string", "description": "Words or a sender to look for. Leave out for the newest in the Inbox."},
-            "needs_reply": {"type": "boolean", "description": "Only conversations waiting on a reply."},
+            "query": {"type": "string", "description": "Words or a sender; leave out for the newest."},
+            "needs_reply": {"type": "boolean"},
         },
     }
 
@@ -118,7 +137,8 @@ class MailReadTool(Tool):
     max_per_turn = 4
     timeout_seconds = 15.0
     max_content_chars = 16_000
-    description = "Read one email's whole conversation, oldest first, from a message_id that mail_search gave you."
+    description = "Read an email's whole conversation, oldest first, by its message_id from mail_search."
+    brings = ("mail_search",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {"message_id": {"type": "string"}},
@@ -150,14 +170,16 @@ class MailDraftReplyTool(Tool):
     max_per_turn = 2
     timeout_seconds = 10.0
     description = (
-        "Prepare a reply for the user to review and send themselves in Mail. Nothing is sent. "
-        "Give them the link it returns, and show them the draft too."
+        "Prepare a reply for the user to check and send themselves in Mail; nothing is sent. Give them the link it "
+        "returns and show them the draft."
     )
+    brings = ("mail_search", "mail_read")
+    words = ("reply|respond|answer|write back|get back to|responde*|reponds|antwort* + email*|e-mail*|mail|him|her|them|to|message|inbox",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "message_id": {"type": "string", "description": "The email being replied to."},
-            "text": {"type": "string", "description": "The body of the reply."},
+            "message_id": {"type": "string"},
+            "text": {"type": "string"},
         },
         "required": ["message_id", "text"],
     }
@@ -172,6 +194,69 @@ class MailDraftReplyTool(Tool):
         return ToolResult(content=f"Draft ready for a reply to {reply_address(row)}. Nothing has been sent. Open it to check and send: {url}", meta={"url": url, "summary": f"Drafted a reply to {row.from_name or row.from_addr}"})
 
 
+def compose_url(to: str, subject: str, text: str) -> str:
+    """Opens Mail's composer filled in (``frontend/src/mail/composeLink.ts``).
+    After the #, so it stays out of any server's logs."""
+    fields = [("to", to), ("subject", subject), ("body", text)]
+    return "/mail?compose=1#" + "&".join(f"{k}={quote(v, safe='@')}" for k, v in fields if v)
+
+
+class MailWriteTool(Tool):
+    """A new email, for the person to check and send. Nothing is sent."""
+
+    name = "mail_write"
+    category = "mail"
+    max_per_turn = 3
+    timeout_seconds = 15.0
+    description = (
+        "Prepare a new email for the user to check and send themselves in Mail; nothing is sent. Give them the link it "
+        "returns. To answer an email they got, use mail_draft_reply."
+    )
+    words = (
+        "email|e-mail|mail|correo|courriel|mejl + write|send|draft|compose|to|let|tell|ask|escrib*|envoy*|schreib*",
+        "write to|drop ~ a line",
+    )
+    parameters: dict[str, Any] = {
+        "type": "object",
+        "properties": {
+            "to": {"type": "string", "description": "A person in their contacts, or an address."},
+            "subject": {"type": "string"},
+            "text": {"type": "string", "description": "The whole email, as the user would write it."},
+        },
+        "required": ["to", "subject", "text"],
+    }
+
+    async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
+        text = str(args.get("text") or "").strip()[:8000]
+        if not text:
+            raise ToolError("There's nothing in that email.")
+        to = str(args.get("to") or "").strip()
+        name = to
+        if "@" not in to or " " in to:
+            from app.chat.tools import who
+
+            person = await who.one(ctx, to)
+            name, address = person.name, email_of(person)
+            if address is None:
+                raise ToolError(f"There's no email address for {person.name} in the user's contacts. Ask them for it.")
+            to = address
+        url = compose_url(to, str(args.get("subject") or "").strip()[:300], text)
+        whom = f"{name} ({to})" if name != to else to
+        return ToolResult(
+            content=f"Email to {whom} is ready. Nothing has been sent. Give the user this link to check and send it: {url}",
+            meta={"url": url, "summary": f"Wrote an email to {name}"},
+        )
+
+
+def email_of(person: Any) -> str | None:
+    """The address on the person's own card (never an account's)."""
+    for e in (person.contact or {}).get("emails", []):
+        value = str(e.get("value") or "").strip()
+        if "@" in value:
+            return value
+    return None
+
+
 class MailReplyTool(Tool):
     """Only the phone uses this, after reading it back and hearing a yes."""
 
@@ -180,6 +265,8 @@ class MailReplyTool(Tool):
     max_per_turn = 1
     timeout_seconds = 10.0
     description = "Reply to an email, after the person says yes. Goes to whoever the email asks replies to go to."
+    brings = ("mail_search", "mail_read")
+    words = ("reply|respond|answer|write back|get back to|tell|email*|mail",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {

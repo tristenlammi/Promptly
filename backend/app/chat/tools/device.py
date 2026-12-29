@@ -43,6 +43,7 @@ class _DeviceTool(Tool):
 class SetTimerTool(_DeviceTool):
     name = "set_timer"
     description = "Set a timer on their phone. Happens straight away."
+    core = True
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
@@ -63,6 +64,7 @@ class SetTimerTool(_DeviceTool):
 class SetAlarmTool(_DeviceTool):
     name = "set_alarm"
     description = "Set an alarm on their phone, on a 24-hour clock. They're asked to confirm first."
+    core = True
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
@@ -100,6 +102,7 @@ class _ReachTool(_DeviceTool):
 class DialTool(_ReachTool):
     name = "dial"
     description = "Open the phone's dialler to call someone from their contacts, or a number they said. They press call themselves."
+    core = True
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
@@ -113,6 +116,7 @@ class MessageTool(_ReachTool):
     name = "message"
     calling = False
     description = "Start a text message to someone from their contacts, or a number they said. They press send themselves."
+    core = True
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
@@ -126,6 +130,7 @@ class MessageTool(_ReachTool):
 class OpenAppTool(_DeviceTool):
     name = "open_app"
     description = "Open one of their Promptly apps on the phone."
+    core = True
     @property  # type: ignore[override]
     def parameters(self) -> dict[str, Any]:  # the apps list lives with the phone assistant
         from app.maps.assistant import APPS
@@ -147,6 +152,7 @@ class OpenAppTool(_DeviceTool):
 class NavigateTool(_DeviceTool):
     name = "navigate"
     description = "Start directions in P Maps to a place, a saved place (home, work) or an address. Happens straight away."
+    core = True
     timeout_seconds = 15.0
     parameters: dict[str, Any] = {
         "type": "object",

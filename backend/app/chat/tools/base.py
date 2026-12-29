@@ -189,6 +189,41 @@ class Tool(abc.ABC):
     # still logs server-side.
     silent: bool = False
 
+    # ---- When a chat gets this tool (``select.py``). A message is sent with
+    # the tools it needs, not all of them, and each tool says here which
+    # messages those are. Everything about a tool stays in its own file.
+    #
+    # ``words``: what a message says when it needs this tool, in the small
+    # pattern language of ``select.py``: "pdf|printable" (any of these),
+    # "invoice*" (words that start so), "add|put + calendar" (both parts, in
+    # any order), "let ~ know" (a few words may stand between), and the
+    # classes {day} {time} {url} {verb}.
+    words: tuple[str, ...] = ()
+    # Tools that come along when this one is picked (reading before changing).
+    brings: tuple[str, ...] = ()
+    # Always there when its category is on. Keep these few and short.
+    core: bool = False
+    # Also there when nothing in the message says what's needed ("sort out
+    # Saturday", or a language ``words`` doesn't know).
+    everyday: bool = False
+    # What ``more_tools`` lists it under. Empty: its category's own name.
+    area: str = ""
+    # One line for the tool guidance, only sent while this tool is offered.
+    hint: str = ""
+
+    async def own_words(self, db: AsyncSession, user: User) -> list[str]:
+        """Names only this person's messages would have (their rooms and
+        lamps, a routine's phrase): saying one picks the tool too. Asked once
+        a turn, so it must be quick."""
+        return []
+
+    async def settle(self, ctx: "ToolContext", args: dict[str, Any]) -> dict[str, Any]:
+        """Words turned into the exact thing they mean ("the dentist" into an
+        event id), before a held call is shown to the person: what they say
+        yes to is then what runs. Raises :class:`ToolError` when it can't be
+        done or could mean several things. Settling twice changes nothing."""
+        return args
+
     def to_openai_schema(self) -> dict[str, Any]:
         """Render this tool as an entry in OpenAI's ``tools[]`` array."""
         return {

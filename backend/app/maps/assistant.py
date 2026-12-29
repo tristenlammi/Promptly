@@ -25,6 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
+from app.chat import holds
 from app.talk import confirm, readback
 
 from . import data, engine, incidents, nearby, traffic
@@ -621,6 +622,11 @@ async def _conversation(db: AsyncSession, user: User, heard: str, state: DriveSt
                     # Read back who it really goes to, from the email itself.
                     args, problem = await _reply_to_whom(db, user, args)
                 called = None
+                if name in ("calendar_add_event", "calendar_change_event"):
+                    # "The dentist" and "thursday" made exact, so the yes is for just that.
+                    args, problem = await holds.settle(db, user, name, args, turn)
+                    if problem is None and name == "calendar_change_event":
+                        called, problem = await readback.event_called(db, user, args)
                 if name == "add_to_note":
                     # Named from the note itself ("your Shopping note").
                     called, problem = await readback.note_called(db, user, args)

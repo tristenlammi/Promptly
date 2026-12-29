@@ -35,13 +35,10 @@ UTC = timezone.utc
 _MAX_DAYS = 31
 
 
-def _day(raw: Any, default: date) -> date:
-    if not raw:
-        return default
-    try:
-        return date.fromisoformat(str(raw)[:10])
-    except ValueError as e:
-        raise ToolError("Dates must be YYYY-MM-DD.") from e
+def _day(ctx: ToolContext, raw: Any, default: date) -> date:
+    from app.chat.tools.calendar import _date_of
+
+    return _date_of(ctx, raw, default)
 
 
 def _md(raw: str | None) -> tuple[int, int] | None:
@@ -79,16 +76,15 @@ class MyDayTool(Tool):
     timeout_seconds = 25.0
     max_content_chars = 14_000
     description = (
-        "The user's day or week across all their apps in one call: calendar events, tasks due (and overdue), "
-        "bills due, planned workouts and meals, work shifts, birthdays, trips, and for today habits left and "
-        "unread rooms. Use for 'what's my day/week look like', 'what's on tomorrow', 'am I busy Friday'. "
-        "Returns each app's file id for use_item."
+        "The user's day or days across all their apps at once: events, tasks due and overdue, bills, workouts, meals, "
+        "shifts, birthdays, trips, habits left. For 'what's on tomorrow', 'what's my week like', 'am I busy Friday'."
     )
+    core = True
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "start": {"type": "string", "description": "First day, YYYY-MM-DD (default today)."},
-            "end": {"type": "string", "description": "Last day, YYYY-MM-DD (default = start; at most 31 days)."},
+            "start": {"type": "string", "description": "First day (default today)."},
+            "end": {"type": "string", "description": "Last day (default the first; at most 31 days)."},
         },
     }
 
@@ -98,8 +94,8 @@ class MyDayTool(Tool):
         tz = today_core.zone_of(ctx.user)
         now = datetime.now(UTC).astimezone(tz)
         today = now.date()
-        first = _day(args.get("start"), today)
-        last = _day(args.get("end"), first)
+        first = _day(ctx, args.get("start"), today)
+        last = _day(ctx, args.get("end"), first)
         if last < first or (last - first).days >= _MAX_DAYS:
             raise ToolError(f"Pick a range of up to {_MAX_DAYS} days.")
         days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
@@ -319,10 +315,10 @@ class FindPersonTool(Tool):
     timeout_seconds = 20.0
     max_content_chars = 8_000
     description = (
-        "Look someone up by name, nickname or what they are to the user ('Sam', 'my wife', 'mum'): their "
-        "contact details, their username on this Promptly (for invites and messages), birthday, events coming "
-        "up with them and rooms you share."
+        "Look someone up by name, nickname or what they are to the user ('Sam', 'mum'): contact details, whether "
+        "they're on this Promptly, birthday, what's coming up with them."
     )
+    core = True
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {"name": {"type": "string"}},
@@ -410,10 +406,9 @@ class SearchAppsTool(Tool):
     timeout_seconds = 20.0
     max_content_chars = 8_000
     description = (
-        "Search the user's everyday apps by words: calendar events, contacts, tasks, trips and recipes. Use when "
-        "you don't know which app holds something ('when's the dentist?', 'the lasagne recipe'). Documents are "
-        "search_my_files; photos are search_photos."
+        "Search events, contacts, tasks, trips and recipes by words, when you don't know which app has it."
     )
+    core = True
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {"query": {"type": "string"}},
@@ -551,24 +546,35 @@ class PostToRoomTool(Tool):
     max_per_turn = 3
     timeout_seconds = 20.0
     description = (
-        "Send a message in Rooms as the user — in a room ('general', 'Family/general') or as a direct message to "
-        "a username. It's sent straight away and everyone there sees it, so only send what the user asked to, "
-        "in their words."
+        "Send a message as the user in a room of theirs ('general', 'Family/general'). It goes at once and everyone there "
+        "sees it: only what they asked to say, in their words. For one person use tell_person. You can't read Rooms."
+    )
+    area = "messages"
+    words = (
+        "room|rooms|group chat|family chat|the chat|channel|#* + post|tell|message|send|say|ask|share|let|write",
+        "tell everyone|tell everybody|let everyone|let everybody|tell the family|let the family|tell them all|post in|post to|announce",
     )
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "room": {"type": "string", "description": "Room id or name."},
-            "to": {"type": "string", "description": "Or: a username, for a direct message."},
+            "room": {"type": "string", "description": "Its name."},
+            "to": {"type": "string", "description": "Or one person, by name."},
             "message": {"type": "string"},
         },
         "required": ["message"],
     }
 
+    async def settle(self, ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
+        """A person by name → their username."""
+        if not str(args.get("to") or "").strip():
+            return args
+        from app.chat.tools import who
+
+        return {**args, "to": (await who.account(ctx, args["to"])).username}
+
     async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
         from fastapi import HTTPException
 
-        from app.auth.models import User
         from app.rooms import router as rooms_router
 
         from app.chat.tools.base import guard_write
@@ -581,16 +587,11 @@ class PostToRoomTool(Tool):
         ref = str(args.get("room") or "").strip()
         try:
             if to:
-                n = to.lower()
-                rows = (
-                    await ctx.db.execute(
-                        select(User).where(User.disabled.is_(False), or_(func.lower(User.username) == n, func.lower(User.email) == n))
-                    )
-                ).scalars().all()
-                if len(rows) != 1 or rows[0].id == ctx.user.id:
-                    raise ToolError(f"No one on this Promptly is called “{to}” — use find_person for their username.")
-                dm = await rooms_router.open_dm(rooms_router.DmIn(user_ids=[rows[0].id]), db=ctx.db, user=ctx.user)
-                room_id, label = uuid.UUID(dm["id"]), f"your DM with @{rows[0].username}"
+                from app.chat.tools import who
+
+                other = await who.account(ctx, to, sending=True)
+                dm = await rooms_router.open_dm(rooms_router.DmIn(user_ids=[other.id]), db=ctx.db, user=ctx.user)
+                room_id, label = uuid.UUID(dm["id"]), f"your DM with @{other.username}"
             elif ref:
                 room = await _find_room(ctx, ref)
                 room_id = room.id

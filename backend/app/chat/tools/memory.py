@@ -309,56 +309,20 @@ class RememberTool(Tool):
     # asking for restraint, which is how Self-managed mode came to
     # capture facts it had promised not to.
     description = (
-        "Save a durable fact about the user to long-term memory, so it "
-        "carries across every future conversation: their name or what to "
-        "call them, their role, tools and languages they use, stable "
-        "preferences (tone, format, units), or an ongoing project. When "
-        "the fact CORRECTS or CONTRADICTS something already in memory — "
-        "they changed jobs, switched languages, no longer want something "
-        "— pass `replaces` describing the old fact so it is rewritten in "
-        "place rather than left to contradict the new one. Never save "
-        "one-off task details, the answer to their question, transient "
-        "state ('I'm tired today'), or anything sensitive they didn't ask "
-        "you to remember (passwords, card or ID numbers)."
+        "Save a durable fact about the user for every future chat: name, role, preferences, an ongoing project. When it "
+        "corrects something saved, pass `replaces`. Never one-off details, passing moods, or passwords, card or ID numbers."
     )
+    core = True
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "content": {
-                "type": "string",
-                "description": (
-                    "The fact, as one concise third-person sentence "
-                    "starting with 'User' — e.g. 'User prefers metric "
-                    "units'."
-                ),
-            },
-            "category": {
-                "type": "string",
-                "enum": list(MEMORY_CATEGORIES),
-                "description": (
-                    "identity = name, role, location. preferences = tools, "
-                    "languages, formats, style. projects = active work and "
-                    "goals. context = other durable background."
-                ),
-            },
+            "content": {"type": "string", "description": "One short sentence starting with 'User': 'User prefers metric units'."},
+            "category": {"type": "string", "enum": list(MEMORY_CATEGORIES)},
             "sensitive": {
                 "type": "boolean",
-                "description": (
-                    "True for health, medical or mental health details, allergies, "
-                    "sexuality, religion, politics or money troubles. If they've chosen "
-                    "to approve those first, it's offered to them rather than saved."
-                ),
+                "description": "True for health, allergies, sexuality, religion, politics or money troubles.",
             },
-            "replaces": {
-                "type": "string",
-                "description": (
-                    "Optional. A short description of the existing saved "
-                    "fact this supersedes, e.g. 'that they work at Acme'. "
-                    "Use whenever the new fact contradicts something "
-                    "already known. If nothing matches, the fact is saved "
-                    "as new."
-                ),
-            },
+            "replaces": {"type": "string", "description": "The saved fact this corrects: 'that they work at Acme'."},
         },
         "required": ["content"],
     }
@@ -502,24 +466,13 @@ class ForgetTool(Tool):
     category = "memory"
     silent = True
     description = (
-        "Delete a fact from the user's long-term memory. Call this when "
-        "they ask you to forget something, or when they say a saved fact is "
-        "no longer true and there is nothing to replace it with. If there "
-        "IS a replacement — they moved, switched tools, changed their mind "
-        "about a preference — call `remember` with `replaces` instead, so "
-        "the fact is corrected rather than lost."
+        "Delete a saved fact: when they ask you to forget it, or it's no longer true and nothing replaces it (else "
+        "`remember` with `replaces`)."
     )
+    words = ("forget*|no longer|not anymore|not any more|isn't true|wrong about me|stop remembering|don't remember|delete|remove|clear + memory|memories|about me|you know|told you",)
     parameters: dict[str, Any] = {
         "type": "object",
-        "properties": {
-            "about": {
-                "type": "string",
-                "description": (
-                    "A short description of the fact to remove, e.g. 'that "
-                    "they use Vim' or 'their old job at Acme'."
-                ),
-            },
-        },
+        "properties": {"about": {"type": "string", "description": "The fact: 'that they use Vim'."}},
         "required": ["about"],
     }
     max_per_turn = 4
@@ -619,31 +572,15 @@ class RecallTool(Tool):
     category = "memory"
     silent = True
     description = (
-        "Search everything saved in the user's long-term memory. The few "
-        "facts in your system prompt are only the ones judged relevant to "
-        "this turn — they are not the whole store. Call this when the user "
-        "asks what you know or remember about them, when they refer to "
-        "something they told you before that isn't in front of you, or "
-        "before saying you don't know something personal about them. "
-        "Set `past` for what used to be true ('where did I use to work?'). "
-        "Read-only: it never changes what is saved."
+        "Search everything saved about the user; the facts in your prompt are only a few of them. Use before saying "
+        "what you know about them, or that you don't know something personal."
     )
+    core = True
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "query": {
-                "type": "string",
-                "description": (
-                    "What to look for, as a short topic phrase — 'their "
-                    "job', 'dietary requirements', 'what they are "
-                    "building'. Pass an empty string to review everything "
-                    "saved."
-                ),
-            },
-            "past": {
-                "type": "boolean",
-                "description": "Look in what's no longer true: old jobs, old addresses, plans that have been and gone.",
-            },
+            "query": {"type": "string", "description": "A topic: 'their job'. Empty for everything."},
+            "past": {"type": "boolean", "description": "What used to be true: old jobs, old addresses."},
         },
         "required": ["query"],
     }

@@ -28,8 +28,10 @@ HOLDABLE: dict[str, str] = {
     "calendar_add_event": "Add to your calendar",
     "calendar_change_event": "Change your calendar",
     "use_item": "Change an app file",
+    "my_tasks": "Change your tasks",
     "save_recipe": "Save a recipe",
     "post_to_room": "Send a message in Rooms",
+    "tell_person": "Send a message in Rooms",
     "remember": "Save to memory",
     "create_note": "Make a note",
     "add_to_note": "Add to a note",
@@ -132,6 +134,8 @@ def question(name: str, args: dict[str, Any]) -> str:
         to = str(args.get("to") or "").strip().lstrip("@")
         where = f"@{to}" if to else (_t(args.get("room"), 60) or "the room")
         return f"Send {where} this message: “{str(args.get('message') or '').strip()[:300]}”?"
+    if name == "tell_person":
+        return question("post_to_room", {"to": args.get("who"), "message": args.get("message")})
     if name == "create_note":
         title = _t(args.get("title"), 80)
         items = args.get("items") if isinstance(args.get("items"), list) else []
@@ -184,11 +188,30 @@ def question(name: str, args: dict[str, Any]) -> str:
     return read_back_question(name, args)
 
 
+async def settle(db, user: User, name: str, args: dict[str, Any], turn: dict[str, Any] | None) -> tuple[dict[str, Any], str | None]:  # noqa: ANN001
+    """``(the call with its words made exact, problem)``: which event, which
+    task, which person and which day (``Tool.settle``). It happens before the
+    question, so the question names the real thing and a yes runs just that."""
+    import uuid
+
+    from app.chat.tools.base import ToolContext, ToolError
+    from app.chat.tools.registry import get_tool
+
+    tool = get_tool(name)
+    if tool is None:
+        return args, None
+    ctx = ToolContext(db=db, user=user, conversation_id=uuid.uuid4(), user_message_id=uuid.uuid4(), turn=turn if turn is not None else {})
+    try:
+        return await tool.settle(ctx, args), None
+    except ToolError as e:
+        return args, str(e)
+
+
 async def ask(db, user: User, name: str, args: dict[str, Any]) -> tuple[str, str | None]:  # noqa: ANN001
     """``(question, problem)``. A problem means don't ask: it can't be done,
     and the model is told why instead (Talk's read-back checks: the file has
     no such action, the event wasn't found)."""
-    if name in ("use_item", "calendar_change_event", "calendar_add_event", "remember"):
+    if name in ("use_item", "calendar_change_event", "calendar_add_event", "remember", "my_tasks"):
         from app.talk.readback import read_back
 
         return await read_back(db, user, name, args)

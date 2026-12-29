@@ -104,6 +104,12 @@ class SearchPhotosTool(Tool):
         "Search the user's own photos and videos (who, where, when, what's in them; \"when did we get Max?\" = "
         "pet Max, sort oldest). Results show as a gallery; describe only what it returned, never guess."
     )
+    brings = ("refine_photo_results",)
+    words = (
+        "photo*|picture*|pic|pics|video*|selfie*|album*|snap|snaps|camera roll|screenshot*|foto*|bilder|images of|image of",
+        "show me|find + us at|us in|the kids at|the kids in|me and|me with",
+        "when did we get|when did i get|what did ~ look like",
+    )
     parameters = {"type": "object", "properties": _FILTERS, "additionalProperties": False}
 
     async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
@@ -120,6 +126,8 @@ class RefinePhotoResultsTool(Tool):
     timeout_seconds = 60.0
     max_content_chars = 6000
     description = "Follow-ups on photos just found: add conditions (\"the beach ones\", \"only 2023\") or drop some (\"without Sarah\")."
+    words = ("without|only the|just the|the ones|also the|more like|not the + photo*|picture*|pics|ones|video*",)
+    brings = ("search_photos",)
     parameters = {
         "type": "object",
         "properties": {
@@ -179,6 +187,8 @@ class InspectPhotosTool(Tool):
     max_content_chars = 4000
     max_per_turn = 2
     description = "Look at up to 12 photos of a result set to answer what search can't (\"where we're both smiling\")."
+    words = ("smiling|eyes closed|blurry|wearing|holding|looking at|which one|which of|best one|colour|color|what are|who is in + photo*|picture*|pic|pics|ones|selfie*|video*",)
+    brings = ("search_photos",)
     parameters = {
         "type": "object",
         "properties": {
@@ -293,6 +303,8 @@ class ProposePhotoActionTool(Tool):
         "matches) or album to add to; share — album, people (usernames/emails), role; relationship — person, label "
         "(\"my wife\")."
     )
+    words = ("album*|share|send|make|create|add|put|group + photo*|picture*|pic|pics|video*|album*|them|these", "is my wife|is my husband|is my partner|is my son|is my daughter|is my mum|is my mom|is my dad|is my brother|is my sister|is my friend")
+    brings = ("search_photos",)
     parameters = {
         "type": "object",
         "properties": {

@@ -51,18 +51,21 @@ class SearchPastChatsTool(Tool):
     name = "search_past_chats"
     category = "memory"
     description = (
-        "Search the user's earlier conversations, by the words in them and by meaning. "
-        "Saved memory only holds what was judged worth keeping; this finds everything "
-        "else. Call it when they refer to something discussed before ('that recipe you "
-        "gave me', 'what did we decide about…', 'like last time'), or before saying you "
-        "don't remember something they say they told you. Read-only."
+        "Search the user's earlier conversations: 'that recipe you gave me', 'what did we decide about…'. Use before "
+        "saying you don't remember something they told you."
+    )
+    words = (
+        "last time|you said|you told|you gave|you suggested|you recommended|you mentioned|you wrote|we talked|we discussed|we decided|we spoke|"
+        "did we decide|did we say|did you say|did i tell you|i told you|i asked you|do you remember|remember when|other chat|another chat|"
+        "previous chat*|old chat*|past chat*|earlier chat*|earlier conversation*|previous conversation*|past conversation*|our conversation|"
+        "a while ago|the other day|weeks ago|months ago",
     )
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "query": {"type": "string", "description": "What to look for: a topic or the words likely to have been used."},
-            "after": {"type": "string", "description": "Optional. Only chats from this date on, YYYY-MM-DD."},
-            "before": {"type": "string", "description": "Optional. Only chats up to this date, YYYY-MM-DD."},
+            "query": {"type": "string", "description": "A topic, or the words likely used."},
+            "after": {"type": "string", "description": "YYYY-MM-DD"},
+            "before": {"type": "string", "description": "YYYY-MM-DD"},
         },
         "required": ["query"],
     }

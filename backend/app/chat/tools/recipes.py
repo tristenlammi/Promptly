@@ -16,12 +16,11 @@ class SaveRecipeTool(Tool):
     max_per_turn = 6
     timeout_seconds = 40.0
     description = (
-        "Save a recipe to the user's Recipes app, when they ask to keep, save or add one. Give exactly one of: "
-        "url (the page it's on), text (what they pasted, unchanged), or recipe (one you wrote or read, in fields). "
-        "Keep the recipe's own amounts, units and temperatures: the app shows them in the user's measures. If the "
-        "page or text has several recipes it answers with a numbered list: ask which one, then call again with pick. "
-        "If it's already saved it says so; pass anyway only if they want a second copy."
+        "Save a recipe to the user's Recipes, when they ask to keep one: exactly one of url (its page), text (what they "
+        "pasted, unchanged) or recipe (one you wrote or read). Keep its own amounts and units. If a page has several it "
+        "answers with a numbered list: ask which, then call again with pick."
     )
+    words = ("recipe*|receta*|recette*|rezept* + save|keep|add|store|put|import|{url}|remember|this|guard*|enregistr*|speicher*",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
@@ -34,20 +33,20 @@ class SaveRecipeTool(Tool):
                     "servings": {"type": "number"},
                     "ingredient_lines": {
                         "type": "array", "items": {"type": "string"},
-                        "description": "One per line as a cook writes them; 'For the sauce:' starts a section.",
+                        "description": "One each; 'For the sauce:' starts a section.",
                     },
-                    "steps": {"type": "array", "items": {"type": "string"}, "description": "One or two actions each, in order."},
+                    "steps": {"type": "array", "items": {"type": "string"}},
                     "prep_min": {"type": "integer"},
                     "cook_min": {"type": "integer"},
                     "tags": {"type": "array", "items": {"type": "string"}},
                     "cuisine": {"type": "string"},
-                    "source_url": {"type": "string", "description": "Where it came from, if it's from a page."},
+                    "source_url": {"type": "string"},
                     "notes": {"type": "string"},
                 },
                 "required": ["title", "ingredient_lines", "steps"],
             },
             "pick": {"type": "integer", "description": "Which of several, by its number."},
-            "anyway": {"type": "boolean", "description": "Save it even though it's already there."},
+            "anyway": {"type": "boolean", "description": "A second copy of one that's already there."},
         },
     }
 

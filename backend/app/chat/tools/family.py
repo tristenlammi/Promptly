@@ -41,6 +41,11 @@ class FamilySetupTool(Tool):
     max_per_turn = 2
     timeout_seconds = 10.0
     max_content_chars = 6_000
+    area = "who has joined, setting up"
+    words = (
+        "joined|invited|invite link|invite someone|signed up|set up|setting up|setup|finish joining",
+        "invite|add + mum|mom|dad|someone|him|her|them|family|promptly|guest|child|kids|account",
+    )
     description = (
         "Who has been invited to this Promptly, who has joined, and which setup steps are left (the app, photo backup, "
         "notifications…). Use for 'has Sam joined yet?', 'how do I add my mum?', 'what do I still have to set up?'."

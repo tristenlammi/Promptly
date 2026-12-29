@@ -64,6 +64,7 @@ class SendToPhoneTool(Tool):
         "Send something from this conversation to their phone as a notification they can open later: an email, an event, "
         "a note, a room or a place. Pick it by its number in the list you were given (1 is the latest)."
     )
+    core = True
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {"item": {"type": "integer", "description": "Its number in the list (1 = the latest)."}},

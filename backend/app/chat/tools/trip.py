@@ -37,6 +37,7 @@ class TripStatusTool(_DriveTool):
         "Their trip right now: when they'll arrive, how long and how far is left, the traffic delay and the next stop. "
         "Use it for 'how long to go?', 'when will I get there?', 'will I make it by five?'."
     )
+    core = True
     parameters: dict[str, Any] = {"type": "object", "properties": {}}
 
     async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
@@ -49,6 +50,7 @@ class TripStatusTool(_DriveTool):
 class CheckRouteTool(_DriveTool):
     name = "check_route"
     description = "Is the way ahead clear: closures, crashes and delays on the rest of their route, from live traffic."
+    core = True
     parameters: dict[str, Any] = {"type": "object", "properties": {}}
     timeout_seconds = 20.0
 
@@ -70,6 +72,7 @@ class AddStopTool(_DriveTool):
         "Add a stop on the way: the best place of a kind (fuel, food, coffee, groceries, chemist, toilets, parking, atm, "
         "hotel), or a named or saved place. Happens straight away and says what it adds; one tap takes it off."
     )
+    core = True
     timeout_seconds = 25.0
 
     @property  # type: ignore[override]
@@ -122,6 +125,7 @@ class AddStopTool(_DriveTool):
 class EndTripTool(_DriveTool):
     name = "end_trip"
     description = "Stop navigating, when they say so ('stop navigating', 'end the trip')."
+    core = True
     parameters: dict[str, Any] = {"type": "object", "properties": {}}
 
     async def run(self, ctx: ToolContext, args: dict[str, Any]) -> ToolResult:

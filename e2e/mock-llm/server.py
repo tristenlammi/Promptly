@@ -313,6 +313,8 @@ def _tool_call_for(body: dict) -> tuple[str, str] | None:
     chained = _chain_for(body)
     if chained is not None:
         return chained
+    if (both := _haircut_call(body)) is not None:
+        return both
     if messages and messages[-1].get("role") == "tool":
         return None
     last_user = next((m for m in reversed(messages) if m.get("role") == "user"), {})
@@ -920,6 +922,25 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass  # the backend stopped listening — that's what Stop does
         self.close_connection = True
+
+
+def _haircut_call(body: dict) -> tuple[str, str] | None:
+    """"Move my haircut to … and tell bob" (tests/assistant.spec.ts): two
+    tools, one after the other, each only when it was offered at once."""
+    messages = body.get("messages") or []
+    at = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=-1)
+    text = _text_of(messages[at].get("content"))[0] if at >= 0 else ""
+    if not re.search(r"move my haircut .*tell", text, re.I):
+        return None
+    steps = [
+        ("calendar_change_event", {"action": "update", "event": "haircut", "start": "thursday 4pm"}),
+        ("tell_person", {"who": "e2e_bob", "message": "The haircut is on Thursday at 4 now."}),
+    ]
+    offered = {(t.get("function") or {}).get("name") for t in body.get("tools") or []}
+    done = sum(1 for m in messages[at:] if m.get("role") == "tool")
+    if done >= len(steps) or steps[done][0] not in offered:
+        return None
+    return steps[done][0], json.dumps(steps[done][1])
 
 
 if __name__ == "__main__":

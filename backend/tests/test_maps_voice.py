@@ -637,3 +637,21 @@ async def test_the_general_route_and_scopes(db, user, monkeypatch):
             assert (await c.post("/api/assistant", data={"text": "open tasks"}, headers=headers)).status_code == 200
     finally:
         rate_limit._settings.RATE_LIMIT_ENABLED = True
+
+
+async def test_an_event_is_moved_by_its_name_and_the_question_says_which(db, monkeypatch):
+    """A yes is for that event at that time; with two that fit, nothing is asked."""
+    from evals.everyday.family import build
+
+    who = await build(db)
+    _script(monkeypatch, {"do": "use", "tool": "calendar_change_event", "args": {"action": "update", "event": "dentist", "start": "4pm"}})
+    asked = await talk.reply(db, who.alex, "move the dentist to four", talk.DriveState())
+    assert asked["say"].startswith("Change Dentist: move it to") and "4 PM" in asked["say"], asked
+    assert asked["pending"]["args"]["event_id"] and "event" not in asked["pending"]["args"]
+    _script(
+        monkeypatch,
+        {"do": "use", "tool": "calendar_change_event", "args": {"action": "delete", "event": "swimming"}},
+        {"do": "answer", "say": "The lesson or the carnival?"},
+    )
+    asked = await talk.reply(db, who.alex, "cancel swimming", talk.DriveState())
+    assert not asked.get("pending") and asked["say"] == "The lesson or the carnival?", asked

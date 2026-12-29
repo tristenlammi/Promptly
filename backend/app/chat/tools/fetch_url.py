@@ -270,43 +270,15 @@ class FetchUrlTool(Tool):
     name = "fetch_url"
     category = "search"
     description = (
-        "Fetch a public web page and return its readable main-content "
-        "text (boilerplate, nav, ads, and scripts stripped). Use this "
-        "as a follow-up to `web_search` when a snippet looks like the "
-        "right page but you need the full article to answer accurately. "
-        "Refuses non-public addresses (localhost, RFC1918, etc.). Long "
-        "pages come back one chunk at a time: if the result says it was "
-        "truncated, it tells you the exact `offset` to pass to read the "
-        "next chunk — do that when the answer might be further down, and "
-        "never invent content you haven't read. Returns the "
-        "URL as a citation row so the chip stays in sync with `web_search`, "
-        "and lists other links found on the page — call `fetch_url` again on "
-        "one of those to follow a source deeper when the page cites or links "
-        "the detail you actually need."
+        "Read a public web page's text, e.g. when a search snippet is too thin. A long page comes in parts: pass the "
+        "`offset` it tells you. It also lists the page's links, to follow a source further. Never invent what you haven't read."
     )
+    core = True
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "url": {
-                "type": "string",
-                "description": (
-                    "The fully-qualified http(s) URL to fetch. Must be "
-                    "a public address — internal / loopback URLs are "
-                    "refused."
-                ),
-                "format": "uri",
-                "maxLength": 2048,
-            },
-            "offset": {
-                "type": "integer",
-                "minimum": 0,
-                "description": (
-                    "Character offset to start reading from. Omit (or 0) "
-                    "for the top of the page. When a previous call reports "
-                    "it was truncated it gives you the exact offset to pass "
-                    "here to continue — use that rather than guessing."
-                ),
-            },
+            "url": {"type": "string", "format": "uri", "maxLength": 2048},
+            "offset": {"type": "integer", "minimum": 0},
         },
         "required": ["url"],
         "additionalProperties": False,

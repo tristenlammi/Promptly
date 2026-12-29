@@ -25,6 +25,20 @@ class EverythingAboutTool(Tool):
     max_per_turn = 3
     timeout_seconds = 20.0
     max_content_chars = 6_000
+    words = (
+        "everything about|all about|everything for|everything i have|what do i need|what do we need|what's left for|ready for|get ready",
+        "trip|trips|holiday*|vacation*|travel*|viaje|voyage|reise|viaggio",
+    )
+
+    async def own_words(self, db: Any, user: Any) -> list[str]:
+        """Where they're going ("what do I need for Byron")."""
+        from app.chat.tools.select import telling
+        from app.items import service
+
+        found = await service.primary_file(db, user, "trip")
+        trips = (found[1].data or {}).get("trips", []) if found else []
+        return telling(x for t in trips for x in (t.get("title"), *(d.get("name") for d in t.get("destinations", []))))
+
     description = (
         "Everything the user has about one trip, event or person, in one call: what's next, bookings, packing, emails, tasks, files, notes. "
         "Use for 'what do I need for Saturday's trip?' or 'everything about Sam'."

@@ -60,55 +60,23 @@ class GeneratePdfTool(Tool):
     # deep in "something is wedged" territory.
     timeout_seconds = 120.0
     description = (
-        "Render a PDF file from Markdown and attach it to your reply. "
-        "ONLY call this when the user explicitly asks for an actual "
-        "downloadable / printable file — e.g. 'make me a PDF of...', "
-        "'export this as a PDF', 'save this as a PDF', 'give me a "
-        "printable version', 'turn this into a downloadable document'. "
-        "The request must clearly be for a FILE, not just for written "
-        "content. Do NOT call this for ordinary chat answers, even when "
-        "the user says 'report', 'summary', 'write-up', 'brief', 'memo', "
-        "or 'document' — those words almost always describe text they "
-        "want to read inline, not a file. When in doubt, answer inline "
-        "and let the user ask for a PDF if they actually want one. "
-        "The Markdown source is saved alongside (in 'Generated Files / "
-        "Files') so the user can edit it later in the side-panel editor "
-        "and re-render. Supports headings, bold/italic/strikethrough, "
-        "ordered + bulleted lists, GFM tables, fenced code blocks with "
-        "syntax labels, blockquotes, and links."
+        "Make a PDF from Markdown and attach it. Only when they ask for a file to download or print "
+        "('make me a PDF', 'a printable version'); a report, summary or document they just want to read "
+        "is an ordinary reply."
     )
+    words = ("pdf*|printable*|print|print out|downloadable|export|certificate|worksheet*|as a file|as a document|to download|handout*|flyer*",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "filename": {
-                "type": "string",
-                "description": (
-                    "Output PDF filename. Must end in .pdf. Pick "
-                    "something the user will recognise in their files "
-                    f"list. Maximum {_MAX_FILENAME} characters."
-                ),
-                "maxLength": _MAX_FILENAME,
-            },
+            "filename": {"type": "string", "description": "Ends in .pdf.", "maxLength": _MAX_FILENAME},
             "markdown": {
                 "type": "string",
-                "description": (
-                    "The full Markdown source to render. Use standard "
-                    "GitHub-flavoured Markdown — headings (#, ##, ...), "
-                    "**bold**, *italic*, lists, | tables |, ```fenced "
-                    "code```, > block quotes, and [links](url). Keep "
-                    f"under {_MAX_MARKDOWN_CHARS:,} characters."
-                ),
+                "description": "The whole document: headings, lists, tables, code blocks, quotes, links.",
                 "maxLength": _MAX_MARKDOWN_CHARS,
             },
             "title": {
                 "type": "string",
-                "description": (
-                    "Optional document title rendered above the body "
-                    "in a larger weight. Omit if the Markdown body "
-                    "already starts with a top-level heading the user "
-                    f"will read as the title. Maximum {_MAX_TITLE} "
-                    "characters."
-                ),
+                "description": "Shown above the text. Leave out when the Markdown starts with a heading.",
                 "maxLength": _MAX_TITLE,
             },
         },
