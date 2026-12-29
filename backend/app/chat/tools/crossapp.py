@@ -189,6 +189,12 @@ class MyDayTool(Tool):
                     continue
                 at = s.get("time") or ""
                 put(d, at or "23:57", f"{at + ' ' if at else ''}workout: {s.get('name') or 'Workout'}" + (" (done)" if s.get("status") == "done" else ""))
+            from app.items.kinds.workout import science as training
+
+            for w in training.unplanned(found[1].data or {}, "0000", "9999"):  # a run, a class: nothing planned it
+                d = date.fromisoformat(w["date"])
+                at, short = training.began(w) or "", training.in_short(w, found[1].data)
+                put(d, at or "23:57", f"{at + ' ' if at else ''}workout: {w.get('name') or 'Workout'} (done{', ' + short if short else ''})")
 
         # ---- meals
         found = await _primary(ctx, "mealplan")

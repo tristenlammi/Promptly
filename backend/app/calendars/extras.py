@@ -166,10 +166,12 @@ def _in(day: str | None, start: date, end: date) -> bool:
 
 
 async def workouts_in(db: AsyncSession, user: User, start: date, end: date) -> list[dict]:
-    """Planned training sessions in [start, end), and (from today on) the
+    """Training in [start, end): what's planned, what was done without a plan
+    (a run, a class), and (from today on) the
     person's usual training days (``settings.training_days``) that have no
     session planned yet, with what the day is for ("Legs")."""
     from app.items import service
+    from app.items.kinds.workout import science as training
 
     out: list[dict] = []
     today = _local_today(user)
@@ -186,6 +188,12 @@ async def workouts_in(db: AsyncSession, user: User, start: date, end: date) -> l
                 "kind": "session", "file_id": fid, "id": s.get("id"), "day": day, "time": s.get("time"),
                 "name": s.get("name") or "Workout", "done": s.get("status") == "done",
                 "exercises": len(s.get("exercises") or []),
+            })
+        for w in training.unplanned(data, start.isoformat(), end.isoformat()):
+            planned_days.add(w["date"])
+            out.append({
+                "kind": "session", "file_id": fid, "id": w.get("id"), "day": w["date"], "time": training.began(w),
+                "name": w.get("name") or "Workout", "done": True, "exercises": len(w.get("exercises") or []),
             })
         settings = data.get("settings") or {}
         focus = settings.get("day_focus") or {}

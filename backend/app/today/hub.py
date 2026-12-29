@@ -416,7 +416,7 @@ def build_schedule(sec: dict, today: date, tz: ZoneInfo) -> dict:
     if w:
         for s in w["sessions"]:
             if s.get("time"):
-                items.append({"time": s["time"], "kind": "workout", "title": s["name"], "detail": f"{s['exercises']} exercises" if s["exercises"] else "",
+                items.append({"time": s["time"], "kind": "workout", "title": s["name"], "detail": s.get("detail") or (f"{s['exercises']} exercises" if s["exercises"] else ""),
                               "url": w["url"], "done": s["status"] == "done"})
             else:
                 all_day.append({"kind": "workout", "title": s["name"], "url": w["url"], "done": s["status"] == "done"})

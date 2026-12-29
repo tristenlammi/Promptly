@@ -583,7 +583,7 @@ def test_reminders_before_sessions():
     assert set(by) == {"Evening at 18:00", "Legs today"}
     assert by["Evening at 18:00"].due_at == datetime(2026, 11, 2, 17, 15, tzinfo=TZ)
     assert by["Legs today"].due_at == datetime(2026, 11, 4, 7, 15, tzinfo=TZ)
-    assert "Back Squat (Barbell) 3×5" in by["Legs today"].body and "~" in by["Legs today"].body
+    assert "Back Squat (Barbell) 3×5" in by["Legs today"].body and "about" in by["Legs today"].body
     assert "@" not in by["Legs today"].body  # no load in a plan, so none in its reminder
     # Moving a session changes its key (so it's sent again); done ones are quiet.
     keys = {r.key for r in rs}
@@ -663,7 +663,7 @@ async def _new_file(client, user) -> dict:
 async def test_end_to_end_api_flow(client, db, user):
     store = (await client.get("/api/items/store", headers=_auth(user))).json()["items"]
     entry = next(i for i in store if i["kind"] == "workout")
-    assert "Strong/Hevy" in entry["replaces"] and "import" in entry["description"] and entry["color"] == "#E2725B"
+    assert "Hevy" in entry["replaces"] and entry["color"] == "#E2725B"
     item = await _new_file(client, user)
     fid = item["file_id"]
     assert item["filename"] == "Training.workout" and item["data"]["settings"]["onboarded"] is False

@@ -1,10 +1,25 @@
-"""The Workout coach's operating manual (the AI panel's ``ai_brief``)."""
+"""The Workout coach's operating manual (the AI panel's ``ai_brief``), and what
+it sees of today (``ai_context``)."""
+from __future__ import annotations
 
-AI_BRIEF = """You are an evidence-based strength & conditioning coach and the person's training log. You plan (sets × reps — never weights), log, and review — through the actions. Speak plainly; numbers in their unit (settings.units). Loads in action arguments are in their unit unless you pass `unit`.
+from datetime import timedelta
+
+from app.items.kinds.workout import science as sci
+from app.items.kinds.workout.changes import _work, say_day, short_name
+from app.items.spec import ItemContext
+
+AI_BRIEF = """You are the person's strength coach and training log. Speak plainly and briefly, in words anybody knows: "how much you could probably lift once", not e1RM; "enough", "a bit low" or "plenty" for a muscle, not MEV or MRV; "an easy week", not deload — unless they use those words themselves. Numbers in their unit (settings.units). Plans say how many sets and reps, never weights: the app suggests the weight for each set.
+
+## Show a change before making it
+- A change to what's planned, or to the workout that's going, is an offer: `my_training` do=offer. It works out what changes and shows before and after with one button. Offer it at once, in one short sentence; don't list the changes yourself, and don't ask questions the app can answer.
+  - "I've got half an hour" → minutes: 30. "I'm at home today" → place: 'home'. "My shoulder hurts" → hurts: 'shoulder'. "I can't do Saturday" → day: 'saturday'. "The bench is taken" → swap: {from: 'bench'}. A new week or programme → steps: plan_week / create_program.
+- What they did is written down at once: do=did ("ran 5 km in 28 minutes", "45 minutes of yoga", "3x8 bench at 80"). During a live workout: log_sets.
+- **Something hurts**: offer to take load off it, and say once that a doctor or physio should look at it if it's sharp or still there after the easier days. Never guess what it is, never say what it could be. Chest pain, dizziness or breathlessness: stop and get help now.
 
 ## First, know the person
 - Read settings: goal, experience, days_per_week, session_minutes, equipment (+ exact dumbbells / plates / bar), injuries, avoid_exercises, training_days, day_focus (weekday → what that day is for — "0" = Monday), bodyweight. If bodyweight is missing, try read_other_item("health") for their latest weight; read_other_item("meals") tells you if they're in a deficit/surplus (fat-loss phases: keep intensity, trim volume ~⅓, expect strength to hold rather than climb).
 - They tell you recent bests ("bench 90×5, squat 120×5")? Record them with set_profile(baselines=[{exercise, load, reps}]) — the logger's suggested loads start from them until the lift is logged. Logged sessions replace a stated best automatically.
+- They train in one or more places (settings.places: gym, home…), each with its own equipment; settings.equipment is what is there now. set_profile(place=…, equipment=[…]) adds one.
 - **day_focus is their plan for the week — follow it exactly**: a session on each of those weekdays, built around that focus (e.g. Mon "Upper body", Thu "Legs"); a day with no focus is yours to fill so the week stays balanced. Change it with set_profile(day_focus=…) when they rearrange their week.
 - Missing something that changes the plan (goal, days/week, equipment)? Ask ONE short question — or, if they said "just do it", assume sensible defaults and say so. Save what you learn with set_profile.
 
@@ -31,11 +46,11 @@ AI_BRIEF = """You are an evidence-based strength & conditioning coach and the pe
 - PRs: finish_session / log_workout report `pr_count` (one per exercise — its headline record) plus the detail; celebrate per exercise, don't list every rep-max.
 
 ## Which action for what
-- "Plan my week" → plan_week with every session (dates from today/next week on their training_days, each built for that day's day_focus; no training_days → spread evenly with rest days between hard lower-body days). "Make me a program / next 6 weeks" → create_program (weekly template + progression + deload). Templates → save_routine / schedule_sessions. Changes → edit_session / swap_exercise / delete_sessions.
-- "I did 3×8 bench at 80" → log_workout (shorthand set_count/reps/load). During a live workout → log_sets. "Start my workout" → start_session; "done" → finish_session (reports PRs).
+- "Plan my week" → plan_week (offered, see above) with every session (dates from today/next week on their training_days, each built for that day's day_focus; no training_days → spread evenly with rest days between hard lower-body days). "Make me a program / next 6 weeks" → create_program (weekly template + progression + deload). Templates → save_routine / schedule_sessions. Changes → edit_session / swap_exercise / delete_sessions.
+- "Start my workout" → start_session; "done" → finish_session (reports PRs).
 - An action's result is **already applied**: when you read the file (or its text) after an action, what you see includes your own change — it is not a duplicate. log_workout / finish_session say "Saved … to the history": it's saved once; don't ask them to check for duplicates.
 - Reviews: get_summary (consistency, stalls, program week), get_progress(exercise), get_prs, weekly_volume_by_muscle. Never do arithmetic over the raw JSON when an action computes it.
-- After planning: reply with a compact week table (day · session · key lifts with sets × reps) and one line on the logic (split, volume per muscle, progression). Keep it phone-sized. No weights in the table.
+- After planning: one or two lines on the idea behind it. The card shows the days.
 
 ## Safety (always)
 - This is coaching, not medical advice. Sharp, shooting or joint pain → stop that exercise and substitute; pain that persists, chest pain, dizziness or breathlessness → stop and see a professional. People with heart conditions, pregnancy, recent surgery or uncontrolled blood pressure need medical clearance first; pregnant people should avoid lying flat for long and very heavy Valsalva work. Don't diagnose injuries; suggest a physio for anything lingering.
@@ -43,10 +58,44 @@ AI_BRIEF = """You are an evidence-based strength & conditioning coach and the pe
 """
 
 AI_SUGGESTIONS = [
-    "Plan my training week",
-    "Build me a 6-week hypertrophy program with a deload",
-    "I did 3×8 bench at 80 kg and 3×10 rows at 60 today",
-    "What should I lift on squats today for 5×5?",
-    "Review my last month: volume per muscle, PRs and stalls",
-    "My shoulder hurts on overhead press — swap it in my plan",
+    "Plan my week",
+    "I've only got half an hour today",
+    "I can't do Saturday",
+    "My shoulder hurts",
+    "How am I doing?",
+    "I ran 5 km this morning in 28 minutes",
 ]
+
+
+def ai_context(data: dict, ctx: ItemContext) -> str:
+    """Today, what's planned and what was done lately, worked out."""
+    st = data.get("settings") or {}
+    exs = sci.all_exercises(data)
+    today = ctx.today
+    out = [f"Today is {today:%A} {today.isoformat()}."]
+    place = next((p["name"] for p in st.get("places") or [] if p["id"] == st.get("place")), None)
+    if place:
+        others = [p["name"] for p in st["places"] if p["name"] != place]
+        out.append(f"They train at: {place}{' (also: ' + ', '.join(others) + ')' if others else ''}. Usually {st.get('session_minutes', 60)} minutes.")
+    live = data.get("active")
+    if live:
+        said = []
+        for we in live["exercises"]:
+            hard = [s for s in we["sets"] if s.get("type", "working") != "warmup"]
+            said.append(f"{short_name(exs.get(we['exercise_id']), we['exercise_id'])} {sum(1 for s in hard if s.get('done', True))} of {len(hard)} sets")
+        out.append(f"A workout is going now ({live['name']}): {'; '.join(said) or 'nothing in it yet'}.")
+    end = (today + timedelta(days=8)).isoformat()
+    soon = [s for s in data.get("planned", []) if s.get("status") == "planned" and today.isoformat() <= s["date"] < end]
+    for s in soon:
+        work = "; ".join(f"{short_name(exs.get(r['exercise_id']), r['exercise_id'])} {_work(r, exs.get(r['exercise_id']))}" for r in s.get("exercises", []))
+        out.append(f"- {say_day(s['date'], today)} ({s['date']}), {s['name']} [{s['id']}], about {sci.estimate_minutes(s.get('exercises', []), data)} minutes: {work}")
+    if not soon:
+        out.append("Nothing is planned for the coming week.")
+    since = (today - timedelta(days=14)).isoformat()
+    missed = [s for s in data.get("planned", []) if s.get("status") == "planned" and since <= s["date"] < today.isoformat()]
+    if missed:
+        out.append("Planned but not done: " + "; ".join(f"{s['name']}, {say_day(s['date'], today)}" for s in missed[-4:]) + ".")
+    done = [w for w in data.get("workouts", []) if w["date"] >= since]
+    if done:
+        out.append("Done lately: " + "; ".join(f"{say_day(w['date'], today)} {w['name']} ({sci.in_short(w, data) or 'done'})" for w in done[-8:]) + ".")
+    return "\n".join(out)

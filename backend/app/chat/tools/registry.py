@@ -179,8 +179,9 @@ from app.chat.tools.habits import MyHabitsTool  # noqa: E402
 from app.chat.tools.mail import MailWriteTool  # noqa: E402
 from app.chat.tools.people import TellPersonTool  # noqa: E402
 from app.chat.tools.tasks import MyTasksTool  # noqa: E402
+from app.chat.tools.training import MyTrainingTool  # noqa: E402
 
-REGISTRY.extend([MyTasksTool(), MyHabitsTool(), TellPersonTool(), MailWriteTool()])
+REGISTRY.extend([MyTasksTool(), MyHabitsTool(), MyTrainingTool(), TellPersonTool(), MailWriteTool()])
 # What else there is, when a message was sent without the tool it needed
 # (category "more", app/chat/tools/select.py). Only the chat router offers it.
 from app.chat.tools.more import MoreTools  # noqa: E402

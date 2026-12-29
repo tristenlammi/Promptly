@@ -30,6 +30,7 @@ HOLDABLE: dict[str, str] = {
     "use_item": "Change an app file",
     "my_tasks": "Change your tasks",
     "my_habits": "Change your habits",
+    "my_training": "Change your training",
     "save_recipe": "Save a recipe",
     "post_to_room": "Send a message in Rooms",
     "tell_person": "Send a message in Rooms",
@@ -179,6 +180,10 @@ def question(name: str, args: dict[str, Any]) -> str:
         from app.chat.tools.habits import question as about_habits
 
         return about_habits(args)
+    if name == "my_training":
+        from app.chat.tools.training import question as about_training
+
+        return about_training(args)
     if name == "fetch_url":
         url = str(args.get("url") or "").strip()
         try:
@@ -241,7 +246,7 @@ def meta_for(name: str, args: dict[str, Any], asked: str, *, spoken: bool, outsi
         "arguments": args,
         "asked_at": now.isoformat(),
     }
-    if name == "my_habits" and str(args.get("button") or "").strip():
+    if name in ("my_habits", "my_training") and str(args.get("button") or "").strip():
         meta["yes"] = str(args["button"]).strip()[:40]  # what the button says
     if spoken:
         # Asked out loud in Talk: the same clock as its own read-backs.

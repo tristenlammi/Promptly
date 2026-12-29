@@ -10,12 +10,15 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import get_current_user
+from app.auth.models import User
+from app.database import get_db
 from app.items.kinds.workout import science as sci
 from app.items.kinds.workout.actions import ACTIONS
-from app.items.kinds.workout.brief import AI_BRIEF, AI_SUGGESTIONS
+from app.items.kinds.workout.brief import AI_BRIEF, AI_SUGGESTIONS, ai_context
 from app.items.kinds.workout.catalog import MUSCLES, catalog_payload
 from app.items.kinds.workout.models import WorkoutData, expand
 from app.items.spec import ActionError, ItemContext, ItemSpec, Reminder, text_now
@@ -33,7 +36,8 @@ def template(ctx: ItemContext) -> dict:
 def _set_txt(s: dict, ex: dict, st: dict) -> str:
     log = ex.get("log")
     if log == "duration":
-        core = f"{s.get('seconds') or 0}s"
+        secs = s.get("seconds") or 0
+        core = f"{round(secs / 60)} min" if secs >= 180 else f"{secs}s"
         if s.get("kg"):
             core += f" @ {sci.fmt_kg(s['kg'], st)}"
     elif log == "distance":
@@ -87,6 +91,9 @@ def to_text(data: dict) -> str:
         prof.append("day plan: " + ", ".join(days[d] + (f" {focus[str(d)]}" if focus.get(str(d)) else " (coach's choice)") for d in st["training_days"] if 0 <= d <= 6))
     if st.get("bodyweight_kg"):
         prof.append(f"bodyweight {sci.fmt_kg(st['bodyweight_kg'], st)}")
+    place = next((x.get("name") for x in st.get("places") or [] if x.get("id") == st.get("place")), None)
+    if place:
+        prof.append(f"trains at: {place}")
     prof.append("equipment: " + ", ".join(st.get("equipment") or ["full_gym"]))
     if st.get("injuries"):
         prof.append(f"injuries/limitations: {st['injuries']}")
@@ -135,7 +142,7 @@ def to_text(data: dict) -> str:
         lines.append(f"\nWorkout history ({len(ws)} total, newest first):")
         for w in reversed(ws[-40:]):
             mins = f", {round(w['duration_s'] / 60)} min" if w.get("duration_s") else ""
-            lines.append(f"- {w['date']} {w['name']}{mins}" + (" [deload]" if sci.is_deload(data, w) else "") + (f" — {w['notes'][:120]}" if w.get("notes") else ""))
+            lines.append(f"- {w['date']} {w['name']}{mins}" + (f", {w['how']}" if w.get("how") else "") + (" [deload]" if sci.is_deload(data, w) else "") + (f" — {w['notes'][:120]}" if w.get("notes") else ""))
             for we in w["exercises"]:
                 ex = exs.get(we["exercise_id"], {"name": we["exercise_id"]})
                 sets = [s for s in we["sets"] if sci.is_hard(s)]
@@ -192,8 +199,8 @@ def reminders(data: dict, ctx: ItemContext) -> list[Reminder]:
         rxs = s.get("exercises", [])
         est = sci.estimate_minutes(rxs, data)
         first = _rx_txt(rxs[0], exs.get(rxs[0]["exercise_id"], {}), st) if rxs else ""
-        body = f"{len(rxs)} exercise{'s' if len(rxs) != 1 else ''} · ~{est} min" + (f" · {first}" if first else "")
-        out.append(Reminder(key=f"session:{s['id']}:{s['date']}:{s.get('time') or st.get('reminder_time')}", due_at=due, title=f"{s['name']} {when}{' (deload)' if s.get('deload') and 'deload' not in s['name'].lower() else ''}", body=body))
+        body = f"{len(rxs)} exercise{'s' if len(rxs) != 1 else ''}, about {est} minutes" + (f". First: {first}" if first else "")
+        out.append(Reminder(key=f"session:{s['id']}:{s['date']}:{s.get('time') or st.get('reminder_time')}", due_at=due, title=f"{s['name']} {when}{' (easy week)' if s.get('deload') and 'deload' not in s['name'].lower() else ''}", body=body))
     return out
 
 
@@ -243,18 +250,31 @@ async def catalog(_user=Depends(get_current_user)) -> dict:  # noqa: ANN001
     return catalog_payload()
 
 
+@router.get("/lately")
+async def lately(days: int = Query(default=7, ge=1, le=31), user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> dict:
+    """What the person trained in the last days, newest first, in a few words
+    each: Health shows it beside sleep and weight."""
+    from app.items import service
+
+    found = await service.primary_file(db, user, "workout")
+    if found is None:
+        return {"file_id": None, "workouts": []}
+    row, doc = found
+    today = service.make_context(db, user, row.id, SPEC).today
+    since = (today - timedelta(days=days - 1)).isoformat()
+    ws = [w for w in doc.data.get("workouts", []) if since <= w.get("date", "") <= today.isoformat()]
+    return {
+        "file_id": str(row.id),
+        "today": today.isoformat(),
+        "workouts": [{"id": w["id"], "date": w["date"], "name": w.get("name") or "Workout", "short": sci.in_short(w, doc.data)} for w in reversed(ws[-20:])],
+    }
+
+
 SPEC = ItemSpec(
     kind="workout",
     name="Workout",
-    tagline="A Strong/Hevy-style lifting log with an AI coach that plans your week.",
-    description=(
-        "A phone-first strength log with an AI coach, in one file. Start today's session and the logger has the "
-        "weights ready — last time's numbers, double-progression loads, warm-ups, a plate calculator and a rest "
-        "timer — and it works offline at the gym. Programs run in mesocycles with double progression and deloads; progress "
-        "shows estimated 1RMs, PRs and weekly sets per muscle against volume landmarks. Ask the coach to plan your "
-        "week and it prescribes concrete loads from your own history, fitted to your goal, schedule, equipment and "
-        "injuries. Not included yet: importing from other apps, exercise instructions or videos, and a watch app."
-    ),
+    tagline="Your training, with the weights ready for you.",
+    description="Start today's session and last time's numbers are there, with a suggestion for each set and a timer for the rest between. Ask for a plan, and it fits your days, your equipment and what you've lifted.",
     category="Health & fitness",
     icon="dumbbell",
     color="#E2725B",
@@ -265,20 +285,20 @@ SPEC = ItemSpec(
     actions=ACTIONS,
     ai_brief=AI_BRIEF,
     ai_suggestions=AI_SUGGESTIONS,
+    ai_context=ai_context,
     reads=("health", "meals"),
     reminders=reminders,
     archive=archive,
     router=router,
-    replaces="A Strong/Hevy-style logger with an AI coach",
+    replaces="Instead of Strong, Hevy or Fitbod",
     highlights=[
-        "Live logger with last time's numbers, a suggested weight on every set, warm-ups and a rest timer — works offline",
-        "AI coach plans your week around the days you pick — sets × reps, double progression, deloads",
-        "Suggested weights come only from what you've actually lifted (or a best you tell it) — never a guess",
-        "Programs: mesocycles, routines, scheduled sessions and reminders before each workout",
-        "~170 built-in exercises (names and muscles) plus your own, filtered to the equipment you have",
-        "Plate calculator rounded to your bar and plates (kg or lb)",
-        "Estimated 1RM charts, a PR board and weekly sets per muscle vs MEV / MAV / MRV",
-        "Logs from chat: “I did 3×8 bench at 80” just works",
+        "Works without internet, at the gym",
+        "A suggested weight only from what you've really lifted",
+        "A plan for the week, with lighter weeks in between",
+        "About 170 exercises, and your own",
+        "Which plates to put on the bar",
+        "Your best lifts, and how much each muscle did",
+        "“I did 3×8 bench at 80” writes it down",
     ],
 )
 
