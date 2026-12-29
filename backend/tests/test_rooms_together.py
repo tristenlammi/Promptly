@@ -290,8 +290,8 @@ async def test_everyone_reads_their_own_names_and_nobody_learns_anothers(client,
     m = await say(client, bob, room, "hello")
     await fan_out(uuid.UUID(m["id"]))
     got = {p["user_id"]: (p["title"], p["body"]) for p in pushes}
-    assert got[ann.id] == ("Dad and Catherine", "Dad: hello")
-    assert got[cat.id] == (f"{ann.username} and The Boss", "The Boss: hello")
+    assert got[ann.id][0] in ("Dad and Catherine", "Catherine and Dad") and got[ann.id][1] == "Dad: hello"
+    assert got[cat.id][0] in (f"{ann.username} and The Boss", f"The Boss and {ann.username}") and got[cat.id][1] == "The Boss: hello"
     # What goes to several people at once has no name of anybody's in it.
     shared = json.dumps([e for _u, e in events if e["type"] == "message"])
     assert shared != "[]" and not [n for n in ("Dad", "The Boss", "Catherine") if n in shared]

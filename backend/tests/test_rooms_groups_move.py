@@ -338,3 +338,33 @@ async def test_two_hundred_thousand_messages_take_no_longer(db, folk):
     assert await db.scalar(select(func.count()).select_from(RoomMessage)) == 200_000
     assert await db.scalar(select(func.count()).select_from(RoomSpace).where(RoomSpace.main_room_id.is_(None))) == 0
     assert cat
+
+
+async def test_the_bell_says_the_same_before_and_after(db, folk):
+    """What waits in the bell: the same chats, the same addresses, and what was
+    muted or only for mentions stays that way. A line read before stays read
+    (it's kept under the chat's id, which doesn't change)."""
+    from app.auth.models import User
+    from app.bell import service
+    from app.notifications.models import BellMark
+
+    ann, ben = folk[0], folk[1]
+    s = await space(db, "Family", ann, ben)
+    general = await room(db, s, said=[(ann, "one"), (ann, "two")], creator=ann)
+    trip = await room(db, s, "trip-planning", position=1, said=[(ann, "boat")], creator=ann)
+    muted = await room(db, s, "noise", position=2, said=[(ann, "noise")], members=[{"user_id": ben, "notify": "none"}], creator=ann)
+    picky = await room(db, s, "picky", position=3, said=[(ann, "not for you")], members=[{"user_id": ben, "notify": "mentions"}], creator=ann)
+    quiet = await space(db, "Quiet", ann, ben, at=30)
+    still = await room(db, quiet, said=[(ann, "shh")], creator=ann)
+    await db.execute(text("UPDATE room_space_members SET notify = 'none' WHERE space_id = :s AND user_id = :u"), {"s": quiet, "u": ben})
+    old = await room(db, None, "", kind="group", said=[(ann, "lunch?")], members=[ann, ben], at=40, creator=ann)
+    db.add(BellMark(user_id=ben, key=f"room:{trip}", upto=datetime.now(timezone.utc)))
+    await db.commit()
+    await run_move(db)
+    await run_move(db)
+    me = await db.get(User, ben)
+    lines = {x["url"]: x for x in (await service.collect(db, me))["lines"] if x["app"] == "rooms"}
+    assert set(lines) == {f"/rooms/r/{general}", f"/rooms/r/{trip}", f"/rooms/r/{old}"}
+    assert lines[f"/rooms/r/{general}"]["count"] == 2 and lines[f"/rooms/r/{general}"]["unread"]
+    assert lines[f"/rooms/r/{trip}"]["title"] == "Family, Trip planning" and not lines[f"/rooms/r/{trip}"]["unread"]
+    assert not {f"/rooms/r/{r}" for r in (muted, picky, still)} & set(lines)

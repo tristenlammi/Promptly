@@ -54,7 +54,7 @@ async def bootstrap(db: AsyncSession = Depends(get_db), user: User = Depends(get
             select(RoomSpaceMember.space_id, RoomSpaceMember.user_id, RoomSpaceMember.role, User.disabled)
             .join(User, User.id == RoomSpaceMember.user_id)
             .where(RoomSpaceMember.space_id.in_(space_ids))
-            .order_by(RoomSpaceMember.joined_at)
+            .order_by(RoomSpaceMember.joined_at, RoomSpaceMember.user_id)
         )
         led: set[uuid.UUID] = set()
         for sid, uid, role, off in rows.all():

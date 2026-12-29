@@ -102,12 +102,12 @@ async def labels(db: AsyncSession, viewer: User | uuid.UUID, rooms: list[Room]) 
     spaces = {s.id: s for s in (await db.execute(select(RoomSpace).where(RoomSpace.id.in_(space_ids)))).scalars()} if space_ids else {}
     members: dict[uuid.UUID, list[uuid.UUID]] = {}
     if space_ids:
-        q = select(RoomSpaceMember.space_id, RoomSpaceMember.user_id).where(RoomSpaceMember.space_id.in_(space_ids), RoomSpaceMember.user_id != me).order_by(RoomSpaceMember.joined_at)
+        q = select(RoomSpaceMember.space_id, RoomSpaceMember.user_id).where(RoomSpaceMember.space_id.in_(space_ids), RoomSpaceMember.user_id != me).order_by(RoomSpaceMember.joined_at, RoomSpaceMember.user_id)
         for sid, uid in (await db.execute(q)).all():
             members.setdefault(sid, []).append(uid)
     dms = [r.id for r in rooms if r.space_id is None]
     if dms:
-        q = select(RoomMember.room_id, RoomMember.user_id).where(RoomMember.room_id.in_(dms), RoomMember.user_id != me).order_by(RoomMember.joined_at)
+        q = select(RoomMember.room_id, RoomMember.user_id).where(RoomMember.room_id.in_(dms), RoomMember.user_id != me).order_by(RoomMember.joined_at, RoomMember.user_id)
         for rid, uid in (await db.execute(q)).all():
             members.setdefault(rid, []).append(uid)
     nameless = {i for r in rooms for i in members.get(r.space_id or r.id, []) if r.space_id is None or not getattr(spaces.get(r.space_id), "name", "")}

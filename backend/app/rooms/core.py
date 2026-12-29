@@ -447,7 +447,7 @@ async def rooms_out(db: AsyncSession, rooms: list[Room], user: User) -> list[dic
             in_group.setdefault(sid, set()).add(uid)
     small = {r.id for r in rooms if r.space_id is None or len(in_group.get(r.space_id, ())) <= receipts.MOST_PEOPLE}
     members_of: dict[uuid.UUID, list[RoomMember]] = {}
-    for m in (await db.execute(select(RoomMember).where(RoomMember.room_id.in_(small if show_receipts else dm_ids)).order_by(RoomMember.joined_at))).scalars():
+    for m in (await db.execute(select(RoomMember).where(RoomMember.room_id.in_(small if show_receipts else dm_ids)).order_by(RoomMember.joined_at, RoomMember.user_id))).scalars():
         members_of.setdefault(m.room_id, []).append(m)
     last = (
         select(RoomMessage)

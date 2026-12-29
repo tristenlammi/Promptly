@@ -109,8 +109,9 @@ export function groupTitle(b: Bootstrap | undefined, group: Space): string {
   if (group.name) return group.name;
   const names = group.member_ids.filter((id) => id !== b?.me.id).map((id) => shortName(b?.users, id));
   if (!names.length) return "Just you";
+  // (The same words as the server's notifications: ``names.people_words``.)
   if (names.length <= 3) return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} others`;
+  return `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
 }
 
 export function effectiveNotify(room: Room, space: Space | null): NotifyLevel {
