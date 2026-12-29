@@ -1,9 +1,12 @@
 """Passwords: a trusted person helps somebody back in, and never sees the vault
 (app/passwords/backin.py, D189).
 
-Everybody who was an emergency contact stays, as a trusted person. The vault
-keys that were sealed to them ahead of time go: nobody may read a vault that
-way any more. What had already been opened stays until its owner ends it.
+Everybody who was an emergency contact is asked once whether they'll be a
+trusted person. It's another promise than before, and saying yes is also when
+their device takes down the owner's keys: without those it couldn't help, and
+nobody would find out until it was needed. The vault keys that were sealed to
+them ahead of time go: nobody may read a vault that way any more. What had
+already been opened stays until its owner ends it.
 
 Revision ID: 0630_pw_backin
 """
@@ -21,9 +24,8 @@ depends_on = None
 def upgrade() -> None:
     for name in ("keyset_box", "share", "share_sig"):
         op.add_column("pw_emergency", sa.Column(name, sa.LargeBinary(), nullable=True))
-    # Set up again by the owner's own device, the next time it syncs.
     op.execute(
-        "UPDATE pw_emergency SET wrapped = NULL, requested_at = NULL, state = 'accepted' "
+        "UPDATE pw_emergency SET wrapped = NULL, requested_at = NULL, state = 'invited' "
         "WHERE state IN ('accepted', 'ready', 'requested', 'refused')"
     )
     # Three days for everybody; a longer wait somebody chose stays.

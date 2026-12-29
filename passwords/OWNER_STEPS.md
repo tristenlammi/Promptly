@@ -10,7 +10,7 @@ Read [REPORT.md](REPORT.md), mainly "What wasn't tested" and "What wasn't built"
 
 ## 2. After updating to the rebuilt version
 
-- **Migration `0630_pw_backin`** adds the tables for getting back in. It deletes the vault keys that were sealed to emergency contacts in advance, because a trusted person never gets to see a vault. The people themselves stay on as trusted persons. Their devices make the new half by themselves the next time your vault opens.
+- **Migration `0630_pw_backin`** adds the tables for getting back in. It deletes the vault keys that were sealed to emergency contacts in advance, because a trusted person never gets to see a vault. The people themselves are asked once more, in Passwords under Family, because it's another promise than before. Once they say yes, the owner's device makes the new half by itself the next time their vault opens.
 - **Open your vault once on each device** and type your vault password. That makes the locked copy a new device needs, so a new phone or computer asks for nothing but the password.
 - **Save a new recovery sheet** if yours is older. The new one says what it can and can't do, and has a line to write your vault password on.
 - If your vault password has fewer than 10 characters it keeps working, and the check-up asks for a better one.

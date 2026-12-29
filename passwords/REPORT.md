@@ -27,7 +27,7 @@ Two parts: the rebuild of December 2026 comes first, and below it the report of 
 | Passkeys, linked files, attachments, reminders, history of passwords and versions | On the entry |
 | Match settings, ask-first, site icon, fill as the page opens | The entry's "More choices" |
 | Shared vaults with roles, safety words, invitations, new key | Family |
-| Emergency access | Replaced by the trusted person. Whoever was a contact stays on as one, and the vault keys that were sealed to them in advance are deleted from the server. Access that had already been opened stays until its owner ends it |
+| Emergency access | Replaced by the trusted person. Whoever was a contact is asked once whether they'll be one, and the vault keys that were sealed to them in advance are deleted from the server. Access that had already been opened stays until its owner ends it |
 | Send something once | Settings, More tools, and on an entry |
 | Health check, breach alerts, two-factor and passkey hints, duplicates, stray passwords, accounts not in the vault | Check-up |
 | Generator | On every password box, and Settings, More tools |

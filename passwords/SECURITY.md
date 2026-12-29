@@ -206,7 +206,7 @@ What this rests on:
 
 If they reset their own vault, their old half stops working and you have to compare words again. If their account is removed, or you take them off, the box is deleted from the server. Getting back in uses the key up; your device makes a new one by itself.
 
-Until the end of 2026 this was "emergency access", which let a contact read your vaults after a wait. Those people are trusted persons now, and the keys that were waiting for them are deleted. If someone had already opened your vault that way, it stays open to them until you end it in Settings, and you should change the keys and your passwords then.
+Until the end of 2026 this was "emergency access", which let a contact read your vaults after a wait. Those people are asked once whether they'll be a trusted person, and the keys that were waiting for them are deleted. If someone had already opened your vault that way, it stays open to them until you end it in Settings, and you should change the keys and your passwords then.
 
 Sharing a login or a vault still works on trust on first use: the words are shown the first time you share with someone and offered again after that, not required, and a key that changes later is flagged. So a dishonest server that lies at the first share can read what you share with that one person, unless you compare the words. Your own vault isn't touched by that. It's worth comparing them for anything that matters.
 

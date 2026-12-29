@@ -198,7 +198,7 @@ The in-app version tag (in the You menu) reads the injected
 - Passwords: what you delete is in the Trash, and Restore brings it back, as in the other apps.
 - Passwords: adding a login asks for the website and your username. The password is made for you, and the rest is behind More choices.
 - Passwords on Android: a new phone needs only your vault password, then your fingerprint. Approving from another device and the recovery sheet are behind Other ways.
-- Passwords: emergency access is now a trusted person, who helps you back in and never sees your vault. Whoever you had chosen stays on.
+- Passwords: emergency access is now a trusted person, who helps you back in and never sees your vault. Whoever you had chosen is asked once whether they'll do that.
 - Passwords: the setup key behind a one-time code is only shown when you ask for it.
 - Passwords speaks of Promptly for Windows and Android and no longer of a browser extension, always says "vault password", and gives its preview warning once.
 - Calendar, Chats, Clock, Files, Flashcards, Forms, Home, Journal, Maps, Photos, Places, Porch, Recipes, Tasks & Reminders, Trash, Trips, Workspaces and the store have the same calm top as the other apps: the name, its parts in one grey switch, one orange button for the main thing, and the rest under More.
