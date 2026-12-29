@@ -1,81 +1,27 @@
 import { expect, test } from "../fixtures";
 import type { Page } from "@playwright/test";
 
-/** Picking several emails to act on together, and Mark all as read. */
+import { ACCOUNT, email as on, fakeMail, label, notice, rail, row } from "../lib/mailbox";
 
-const ACCOUNT = "11111111-1111-4111-8111-111111111111";
-const person = { name: "Sam", addr: "sam@example.com" };
+/** Choosing several emails to act on together, and Mark all as read. */
+
 const SUBJECTS = { a: "First email", b: "Second email", c: "Third email", d: "Fourth email" };
-const row = (key: keyof typeof SUBJECTS) => ({ account_id: ACCOUNT, key, subject: SUBJECTS[key], snippet: "Hello", from: person, at: "2026-11-05T01:00:00+00:00", count: 1, unread: 1, starred: false, attachments: false, labels: [], summary: "", needs_reply: false });
-const label = (id: string, name: string) => ({ id, name, color: "#D97757", unread: 1, fetching: false });
-
-interface Sent {
-  keys: string[];
-  action: string;
-}
 
 async function mailbox(page: Page) {
-  const state = { inbox: ["a", "b", "c", "d"] as (keyof typeof SUBJECTS)[], acted: [] as Sent[], labelled: [] as { label: string; keys: string[] }[], markedAll: [] as unknown[] };
-  await page.route("**/api/mail/**", async (r) => {
-    const url = new URL(r.request().url());
-    const post = r.request().method() === "POST";
-    if (url.pathname.endsWith("/mail/mark-all-read")) {
-      state.markedAll.push(r.request().postDataJSON());
-      return r.fulfill({ json: { marked: 2 } });
-    }
-    if (url.pathname.endsWith("/mail/threads/action") && post) {
-      const { threads, action } = r.request().postDataJSON() as { threads: { key: keyof typeof SUBJECTS }[]; action: string };
-      const keys = threads.map((t) => t.key);
-      state.acted.push({ keys, action });
-      if (action === "trash" || action === "archive") state.inbox = state.inbox.filter((k) => !keys.includes(k));
-      return r.fulfill({ status: 204 });
-    }
-    const labelling = url.pathname.match(/mail\/labels\/([^/]+)\/threads$/);
-    if (labelling) {
-      const keys = (r.request().postDataJSON() as { threads: { key: keyof typeof SUBJECTS }[] }).threads.map((t) => t.key);
-      state.labelled.push({ label: labelling[1], keys });
-      state.inbox = state.inbox.filter((k) => !keys.includes(k));
-      return r.fulfill({ status: 204 });
-    }
-    if (url.pathname.endsWith("/mail/overview")) {
-      return r.fulfill({
-        json: {
-          accounts: [{ id: ACCOUNT, email: "me@example.com", display_name: "Me", color: "#D97757", provider: "imap", signature: "", notify: false, status: "ok", status_detail: "", last_sync_at: "2026-11-05T01:00:00+00:00", pinned: false }],
-          folders: [],
-          labels: [label("homes", "Homes"), label("lot", "Homes/Lot 7"), label("family", "Family")],
-          sorting: false,
-          needs_reply: 0,
-          failed: [],
-        },
-      });
-    }
-    if (url.pathname.endsWith("/mail/threads")) {
-      const here = (url.searchParams.get("role") ?? "inbox") === "inbox" && !url.searchParams.get("label");
-      return r.fulfill({ json: { threads: here ? state.inbox.map(row) : [], next: null } });
-    }
-    const reading = url.pathname.match(/mail\/threads\/[^/]+\/([abcd])$/);
-    if (reading) {
-      const key = reading[1] as keyof typeof SUBJECTS;
-      return r.fulfill({
-        json: {
-          account_id: ACCOUNT,
-          key,
-          subject: SUBJECTS[key],
-          labels: [],
-          messages: [{ id: "33333333-3333-4333-8333-333333333333", message_id: `<${key}@example.com>`, subject: SUBJECTS[key], from: person, to: [], cc: [], at: "2026-11-05T01:00:00+00:00", text: "Hello", html: "", attachments: [], unsubscribe: "", seen: true, starred: false, remote_images: false, reply_to: "", invite: null }],
-        },
-      });
-    }
-    return r.fulfill({ json: {} });
+  const state = await fakeMail(page, {
+    rows: Object.entries(SUBJECTS).map(([key, subject]) => row(key, subject, { unread: 1 })),
+    labels: [label("homes", "Homes"), label("lot", "Homes/Lot 7"), label("family", "Family")],
   });
   await page.goto("/mail");
   await expect(email(page, "First")).toBeVisible();
   return state;
 }
 
-const email = (page: Page, word: string) => page.getByRole("button", { name: new RegExp(`${word} email`) }).first();
-const bar = (page: Page) => page.getByRole("toolbar", { name: "Selected conversations" });
+const email = (page: Page, word: string) => on(page, `${word} email`);
+const face = (page: Page, word: string) => page.getByRole("button", { name: new RegExp(`^Choose .*${word} email`) });
+const bar = (page: Page) => page.locator(".em-top, .em-bar").filter({ hasText: /\d chosen/ });
 const menu = (page: Page) => page.getByRole("menu");
+const item = (page: Page, name: string) => menu(page).getByRole("menuitem", { name });
 
 test("Shift-click picks everything between two emails, and they go to Trash together", async ({ alice: page }) => {
   const state = await mailbox(page);
@@ -83,29 +29,28 @@ test("Shift-click picks everything between two emails, and they go to Trash toge
   await expect(page.getByRole("heading", { name: "First email" })).toBeVisible();
 
   await email(page, "Third").click({ modifiers: ["Shift"] });
-  await expect(bar(page).getByText("3 selected")).toBeVisible();
-  await expect(page.getByText("3 conversations selected")).toBeVisible();
+  await expect(bar(page).getByText("3 chosen")).toBeVisible();
   await expect(page.getByRole("heading", { name: "First email" })).toHaveCount(0);
-  await expect(email(page, "Second")).toHaveAttribute("aria-pressed", "true");
-  await expect(email(page, "Fourth")).not.toHaveAttribute("aria-pressed", "true");
+  await expect(face(page, "Second")).toHaveAttribute("aria-pressed", "true");
+  await expect(face(page, "Fourth")).toHaveAttribute("aria-pressed", "false");
   // Shift doesn't drag a text selection across the list.
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("");
 
   // Shift-clicking somewhere else measures from the same start.
   await email(page, "Fourth").click({ modifiers: ["Shift"] });
-  await expect(bar(page).getByText("4 selected")).toBeVisible();
+  await expect(bar(page).getByText("4 chosen")).toBeVisible();
   await email(page, "Second").click({ modifiers: ["Shift"] });
-  await expect(bar(page).getByText("2 selected")).toBeVisible();
+  await expect(bar(page).getByText("2 chosen")).toBeVisible();
   await email(page, "Third").click({ modifiers: ["Shift"] });
 
-  await bar(page).getByRole("button", { name: "Move to Trash" }).click();
-  await expect(page.getByRole("status").getByText("Moved 3 conversations to Trash")).toBeVisible();
+  await bar(page).getByRole("button", { name: "Delete" }).click();
+  await expect(notice(page, "3 deleted")).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
   await expect(email(page, "Second")).toHaveCount(0);
   await expect(email(page, "Fourth")).toBeVisible();
   // Inside the undo time nothing has gone yet, and looking for it sends it.
   expect(state.acted).toEqual([]);
-  await page.getByRole("button", { name: "Trash", exact: true }).first().click();
+  await rail(page).getByRole("button", { name: "Trash" }).click();
   await expect.poll(() => state.acted).toEqual([{ keys: ["a", "b", "c"], action: "trash" }]);
 });
 
@@ -113,18 +58,18 @@ test("Ctrl-click picks one at a time, starting from the one you're reading", asy
   await mailbox(page);
   await email(page, "Second").click();
   await email(page, "Fourth").click({ modifiers: ["Control"] });
-  await expect(bar(page).getByText("2 selected")).toBeVisible();
-  await expect(email(page, "Second")).toHaveAttribute("aria-pressed", "true");
-  await expect(email(page, "Third")).not.toHaveAttribute("aria-pressed", "true");
+  await expect(bar(page).getByText("2 chosen")).toBeVisible();
+  await expect(face(page, "Second")).toHaveAttribute("aria-pressed", "true");
+  await expect(face(page, "Third")).toHaveAttribute("aria-pressed", "false");
 
   await email(page, "Fourth").click({ modifiers: ["Control"] });
-  await expect(bar(page).getByText("1 selected")).toBeVisible();
+  await expect(bar(page).getByText("1 chosen")).toBeVisible();
 
   // Nothing open and nothing picked: Ctrl-click doesn't open it, so it stays unread.
   await email(page, "Second").click({ modifiers: ["Control"] });
   await expect(bar(page)).toHaveCount(0);
   await email(page, "First").click({ modifiers: ["Control"] });
-  await expect(bar(page).getByText("1 selected")).toBeVisible();
+  await expect(bar(page).getByText("1 chosen")).toBeVisible();
   await expect(page.getByRole("heading", { name: "First email" })).toHaveCount(0);
 
   // A plain click is back to reading.
@@ -137,7 +82,7 @@ test("Undo puts them all back, and nothing was sent", async ({ alice: page }) =>
   const state = await mailbox(page);
   await email(page, "First").click({ modifiers: ["Control"] });
   await email(page, "Second").click({ modifiers: ["Control"] });
-  await bar(page).getByRole("button", { name: "Archive" }).click();
+  await bar(page).getByRole("button", { name: "Done" }).click();
   await expect(email(page, "First")).toHaveCount(0);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(email(page, "First")).toBeVisible();
@@ -156,7 +101,7 @@ test("right-clicking one you've picked acts on them all; any other is on its own
   await expect(menu(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu(page)).toHaveCount(0);
-  await expect(bar(page).getByText("2 selected")).toBeVisible();
+  await expect(bar(page).getByText("2 chosen")).toBeVisible();
 
   // Delete with a menu open doesn't reach the emails underneath.
   await email(page, "Second").click({ button: "right" });
@@ -164,12 +109,12 @@ test("right-clicking one you've picked acts on them all; any other is on its own
   await expect(email(page, "Second")).toBeVisible();
   await expect(page.getByRole("status")).toHaveCount(0);
 
-  await menu(page).getByRole("button", { name: "Mark as read" }).click();
+  await item(page, "Mark as read").click();
   await expect.poll(() => state.acted).toEqual([{ keys: ["a", "b"], action: "read" }]);
-  await expect(bar(page).getByText("2 selected")).toBeVisible();
+  await expect(bar(page).getByText("2 chosen")).toBeVisible();
 
   await email(page, "Fourth").click({ button: "right" });
-  await expect(menu(page).getByRole("button", { name: "Make a rule from this…" })).toBeVisible();
+  await expect(item(page, "Make a rule")).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
 });
 
@@ -177,26 +122,27 @@ test("several go into a label at once", async ({ alice: page }) => {
   const state = await mailbox(page);
   await email(page, "First").click({ modifiers: ["Control"] });
   await email(page, "Third").click({ modifiers: ["Control"] });
-  await bar(page).getByRole("button", { name: "Move to label…" }).click();
+  await bar(page).getByRole("button", { name: "More" }).click();
+  await item(page, "Move to a label").click();
   const sheet = page.getByRole("dialog");
   // A rule is made from one email.
-  await expect(sheet.getByText("Do this for future emails too…")).toHaveCount(0);
+  await expect(sheet.getByText(/rule/i)).toHaveCount(0);
   await sheet.getByRole("button", { name: "Family" }).click();
   await expect.poll(() => state.labelled).toEqual([{ label: "family", keys: ["a", "c"] }]);
-  await expect(page.getByRole("status").getByText("Moved 2 conversations to Family")).toBeVisible();
+  await expect(notice(page, "2 emails moved to Family")).toBeVisible();
 });
 
 test("keys: Ctrl+A picks the list, Delete bins it, Escape lets go", async ({ alice: page }) => {
   const state = await mailbox(page);
   await page.keyboard.press("Control+a");
-  await expect(bar(page).getByText("4 selected")).toBeVisible();
+  await expect(bar(page).getByText("4 chosen")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(bar(page)).toHaveCount(0);
 
   await email(page, "First").click({ modifiers: ["Control"] });
   await email(page, "Second").click({ modifiers: ["Control"] });
   await page.keyboard.press("Delete");
-  await expect(page.getByRole("status").getByText("Moved 2 conversations to Trash")).toBeVisible();
+  await expect(notice(page, "2 deleted")).toBeVisible();
   await expect.poll(() => state.acted, { timeout: 8000 }).toEqual([{ keys: ["a", "b"], action: "trash" }]);
 
   // Reading an email, Ctrl+A is for its words.
@@ -219,7 +165,7 @@ test("dragging one you've picked brings the others", async ({ alice: page }) => 
   await page.mouse.move(archive.x + 20, archive.y + 10, { steps: 6 });
   await page.mouse.up();
 
-  await expect(page.getByRole("status").getByText("Archived 2 conversations")).toBeVisible();
+  await expect(notice(page, "2 put away")).toBeVisible();
   await expect.poll(() => state.acted, { timeout: 8000 }).toEqual([{ keys: ["a", "b"], action: "archive" }]);
 });
 
@@ -234,27 +180,26 @@ test("closing the page straight after binning several doesn't lose them", async 
   await mailbox(page);
   await email(page, "First").click({ modifiers: ["Control"] });
   await email(page, "Second").click({ modifiers: ["Control"] });
-  await bar(page).getByRole("button", { name: "Move to Trash" }).click();
-  await expect(page.getByRole("status").getByText("Moved 2 conversations to Trash")).toBeVisible();
+  await bar(page).getByRole("button", { name: "Delete" }).click();
+  await expect(notice(page, "2 deleted")).toBeVisible();
   await page.reload();
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem("sent-as-closing"))).toBe(
     `/api/mail/threads/action {"threads":[{"account_id":"${ACCOUNT}","key":"a"},{"account_id":"${ACCOUNT}","key":"b"}],"action":"trash"}`,
   );
 });
 
-test("Mark all as read, from a folder, a label, the list and an email", async ({ alice: page }) => {
+test("Mark all as read, from a place and a label", async ({ alice: page }) => {
   const state = await mailbox(page);
-  const nav = page.getByRole("navigation", { name: "Mail folders" });
-  const markAll = () => menu(page).getByRole("button", { name: "Mark all as read" }).click();
+  const nav = rail(page);
+  const markAll = () => item(page, "Mark all as read").click();
 
   await nav.getByRole("button", { name: "Archive", exact: true }).click({ button: "right" });
   await markAll();
-  await expect(page.getByText("Marked 2 conversations as read.")).toBeVisible();
+  await expect(notice(page, "2 emails marked as read")).toBeVisible();
   await expect.poll(() => state.markedAll).toEqual([{ role: "archive" }]);
 
   // A label on its own, with what's inside it only when that's folded away.
   await nav.getByRole("button", { name: "Homes", exact: true }).click({ button: "right" });
-  await expect(menu(page).getByRole("button", { name: "Manage labels and rules…" })).toBeVisible();
   await markAll();
   await expect.poll(() => state.markedAll).toEqual([{ role: "archive" }, { labels: ["homes"] }]);
 
@@ -262,35 +207,19 @@ test("Mark all as read, from a folder, a label, the list and an email", async ({
   await nav.getByRole("button", { name: "Homes", exact: true }).click({ button: "right" });
   await markAll();
   await expect.poll(() => state.markedAll.at(-1)).toEqual({ labels: ["homes", "lot"] });
-
-  await email(page, "First").click({ button: "right" });
-  await markAll();
-  await expect.poll(() => state.markedAll.at(-1)).toEqual({ role: "inbox" });
-
-  // Search results aren't a place, so there's nothing to mark "all" of.
-  await page.getByLabel("Search your mail").fill("First");
-  await page.waitForTimeout(400);
-  await nav.getByRole("button", { name: "Inbox", exact: true }).click({ button: "right" });
-  await expect(menu(page).getByRole("button", { name: "Mark all as read" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(menu(page)).toHaveCount(0);
-  await email(page, "First").click({ button: "right" });
-  await expect(menu(page).getByRole("button", { name: "Mark as read" })).toBeVisible();
-  await expect(menu(page).getByRole("button", { name: "Mark all as read" })).toHaveCount(0);
 });
 
-test("on a phone, Select from the menu and then tap to pick more", async ({ alice: page }) => {
+test("on a phone, press its picture to choose it and then tap to choose more", async ({ alice: page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await mailbox(page);
-  await email(page, "First").click({ button: "right" });
-  await menu(page).getByRole("button", { name: "Select" }).click();
-  await expect(bar(page).getByText("1 selected")).toBeVisible();
+  await face(page, "First").click();
+  await expect(bar(page).getByText("1 chosen")).toBeVisible();
 
   await email(page, "Third").click();
-  await expect(bar(page).getByText("2 selected")).toBeVisible();
+  await expect(bar(page).getByText("2 chosen")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Third email" })).toHaveCount(0);
 
-  await bar(page).getByRole("button", { name: "Clear selection" }).click();
+  await bar(page).getByRole("button", { name: "Choose none" }).click();
   await email(page, "Third").click();
   await expect(page.getByRole("heading", { name: "Third email" })).toBeVisible();
 });

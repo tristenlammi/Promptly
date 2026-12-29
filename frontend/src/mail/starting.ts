@@ -13,6 +13,8 @@ export interface Start {
   thread_key?: string;
   /** Who a reply goes to, as people call them. */
   name?: string;
+  /** Who's behind an address, by address in small letters. */
+  names?: Record<string, string>;
   /** What the sent email will include below what you write. */
   quoting?: string;
   /** A reply to mail sent to one of your aliases goes out from that alias. */
@@ -43,7 +45,7 @@ export function addresses(raw: string): string[] {
 }
 
 export const fromServer = (d: ServerDraft): Start => ({
-  draft: d, account_id: d.account_id, to: d.to, cc: d.cc, bcc: d.bcc, subject: d.subject, html: d.html,
+  draft: d, account_id: d.account_id, to: d.to, names: d.names, name: d.names?.[addresses(d.to)[0]?.toLowerCase() ?? ""], cc: d.cc, bcc: d.bcc, subject: d.subject, html: d.html,
   reply_to: d.reply_to ?? undefined, forward_of: d.forward_of ?? undefined, thread_key: d.thread_key || undefined, from_alias: d.from_alias || undefined,
   quoting: d.reply_to ? "The email you're answering goes below this." : d.forward_of ? "The email you're forwarding goes below this." : undefined,
 });

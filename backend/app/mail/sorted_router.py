@@ -3,6 +3,7 @@ once, what matters in an email, and your drafts."""
 from __future__ import annotations
 
 import asyncio
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Literal
@@ -215,8 +216,9 @@ async def list_drafts(account: uuid.UUID | None = None, db: AsyncSession = Depen
         .order_by(MailDraft.updated_at.desc()).limit(drafts.MAX_DRAFTS)
     )).all()
     files = await drafts.files_of(db, [r[0].id for r in found])
+    who = await drafts.names(db, user, [r[0].to_line for r in found])
     out = [{
-        "id": str(d.id), "message_id": None, "account_id": str(d.account_id), "thread_key": d.thread_key, "to": d.to_line, "subject": d.subject, "snippet": " ".join(d.text.split())[:200],
+        "id": str(d.id), "message_id": None, "account_id": str(d.account_id), "thread_key": d.thread_key, "to": ", ".join(who.get(a.lower(), a) for a in re.split(r"[,;\s]+", d.to_line) if a), "subject": d.subject, "snippet": " ".join(d.text.split())[:200],
         "at": d.updated_at.isoformat(), "device": d.device, "files": len(files.get(d.id, [])) + len(d.file_ids), "reply": bool(d.thread_key and not d.forward_of), "version": d.version,
         "going": {"id": str(d.outbox_id), "status": state, "at": send_at.isoformat(), "error": error} if d.outbox_id else None,
     } for d, state, send_at, error, _later in found]

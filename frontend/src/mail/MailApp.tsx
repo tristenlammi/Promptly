@@ -307,7 +307,7 @@ export function MailApp() {
     let next: Set<string>;
     if (e?.shiftKey) {
       const to = rows.findIndex((r) => idOf(r) === id);
-      const start = rows.findIndex((r) => idOf(r) === (anchor.current ?? openId ?? id));
+      const start = rows.findIndex((r) => idOf(r) === (openId ?? anchor.current ?? id));
       const from = start < 0 ? to : start;
       const range = rows.slice(Math.min(from, to), Math.max(from, to) + 1).map(idOf);
       next = new Set(e.ctrlKey || e.metaKey ? [...picked, ...range] : range);
@@ -321,7 +321,8 @@ export function MailApp() {
     }
     if (next.size > MAX_PICKED) toast.info(`That's the first ${MAX_PICKED}: the most at one time.`);
     setPicked(new Set([...next].slice(0, MAX_PICKED)));
-    if (layout === "full") setOpen(null);
+    // Choosing takes over from reading.
+    if (openId) { anchor.current = openId; setOpen(null); }
   };
 
   const inPlace = search || view.label ? null : view.role;
@@ -346,7 +347,12 @@ export function MailApp() {
       setOpen({ account_id: row.account_id, key: row.key });
     },
     pick,
-    menu: (row, e) => { if (phone) e.preventDefault(); else rowMenu.open(e, row); },
+    menu: (row, e) => {
+      // Holding a finger on it chooses it: that's in the row itself.
+      if (phone) return e.preventDefault();
+      if (!picked.has(idOf(row))) setPicked(NONE);
+      rowMenu.open(e, row);
+    },
     act: doOne,
     file: (row, file) => setSheet({ kind: "files", ...sameEmail(row.files ?? [], file) }),
   };
@@ -413,6 +419,16 @@ export function MailApp() {
   };
   const rowItems = (row: ThreadRow): MenuItem[] => {
     const back = inPlace === "archive" || inPlace === "trash" || inPlace === "spam";
+    // On one of the chosen ones, it's for all of them.
+    if (picked.has(idOf(row)) && pickedRows.length > 1) {
+      return [
+        back ? { label: "Back to the inbox", icon: Inbox, onSelect: () => toInbox(pickedRows) } : { label: "Done", icon: Check, hint: "e", onSelect: () => moveAway(pickedRows, "archive") },
+        inPlace !== "spam" && inPlace !== "trash" && { label: "Later", icon: Clock, hint: "l", onSelect: () => setSheet({ kind: "later", rows: pickedRows }) },
+        inPlace !== "trash" && { label: "Delete", icon: Trash2, hint: "#", danger: true, onSelect: () => moveAway(pickedRows, "trash") },
+        { type: "divider" },
+        ...pickedMore,
+      ];
+    }
     return [
       back ? { label: inPlace === "spam" ? "Not spam" : "Back to the inbox", icon: inPlace === "spam" ? ShieldCheck : Inbox, onSelect: () => toInbox([row]) } : { label: "Done", icon: Check, hint: "e", onSelect: () => doOne(row, "done") },
       inPlace === "snoozed" && { label: "Bring it back now", icon: Inbox, onSelect: () => void later([row], null) },
@@ -448,6 +464,7 @@ export function MailApp() {
 
   const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keys.current = (e) => {
+    if (e.defaultPrevented) return;
     const target = e.target as HTMLElement;
     // What you're writing has its own keys.
     if (target.closest("input, textarea, select, [contenteditable], [data-mail-composer]")) return;
@@ -503,7 +520,7 @@ export function MailApp() {
       <div className="em">
         <BoardButton className="absolute left-2 top-2" />
         <div className="m-auto">
-          <EmptyState icon={<Mail className="h-5 w-5" />} title="All your email, in one calm place" description="Gmail, Outlook, your work address: add as many as you like. Your mail stays where it is." action={<Button variant="primary" leftIcon={<Plus size={18} />} onClick={() => setSheet({ kind: "add" })}>Add a mailbox</Button>} />
+          <EmptyState icon={<Mail className="h-5 w-5" />} title="All your email, in one calm place" description="Gmail, iCloud, your work address: add as many as you like. Your mail stays where it is." action={<Button variant="primary" leftIcon={<Plus size={18} />} onClick={() => setSheet({ kind: "add" })}>Add a mailbox</Button>} />
         </div>
         {sheet?.kind === "add" && <AccountSheet onClose={close} onSaved={added} />}
       </div>
@@ -607,6 +624,7 @@ export function MailApp() {
     const empty = view.label ? { title: "Nothing in this label yet", description: phone ? "Open an email, press the three dots, and move it here." : "Drag an email here, or move it from its menu." } : EMPTY[view.role];
     body = (
       <>
+        {shownLabel?.fetching && <p className="em-hint" role="status">Still fetching the older ones from your mailbox.</p>}
         {inPlace === "owed" && plain.length > 0 && <p className="em-hint">You wrote to them and haven't heard back.</p>}
         {inPlace === "spam" && plain.length > 0 && <p className="em-hint">Your mail service or you put these here. They go by themselves after a while.</p>}
         {outgoing.map((o) => <OnItsWay key={o.id} send={o} onUndo={() => void writing.takeBack(o.id)} />)}

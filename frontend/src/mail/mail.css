@@ -85,7 +85,9 @@
 .em-tick { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 50%; background: var(--text); color: var(--sheet); animation: em-pop 0.22s var(--ease-spring); }
 @keyframes em-pop { from { transform: scale(0.2); } }
 .em-rb { display: block; flex: 1; min-width: 0; padding: 12px 0 13px; border-bottom: 1px solid var(--line); text-align: left; }
-.em-rb:focus-visible { border-radius: 8px; }
+/* The ring goes round the whole line. */
+.em .em-rb:focus-visible { outline: none; }
+.em-row:has(> .em-main > .em-rb:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 10px; }
 .em-wrap[data-last] .em-rb { border-color: transparent; }
 .em-l1 { display: flex; align-items: baseline; gap: 8px; }
 .em-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 500; line-height: 1.4; }
@@ -119,10 +121,12 @@
   .em-row:hover .em-quick { opacity: 1; pointer-events: auto; }
   .em-pf:hover .em-face { outline: 1.5px solid var(--highlight); outline-offset: 1px; }
 }
+/* Never over the names of the files. */
+.em-row[data-files] .em-quick { bottom: auto; top: 6px; }
 .em[data-picking] .em-quick, .em[data-phone] .em-quick { display: none; }
 
 /* The whole width: one line each */
-.em[data-layout="full"] .em-rb { display: grid; grid-template-columns: 190px minmax(0, 1fr) auto; height: 48px; align-items: center; gap: 16px; padding: 0; }
+.em[data-layout="full"] .em-rb { display: grid; flex: none; grid-template-columns: 190px minmax(0, 1fr) auto; height: 48px; align-items: center; gap: 16px; padding: 0; }
 .em[data-layout="full"] .em-l1 { display: contents; }
 .em[data-layout="full"] .em-who { order: 1; font-size: 15px; }
 .em[data-layout="full"] .em-when { order: 3; }
@@ -135,7 +139,6 @@
 .em[data-layout="full"] .em-box { left: 34px; top: 30px; }
 .em[data-layout="full"] .em-quick { bottom: 6px; }
 .em[data-layout="full"] .em-files { margin: -4px 0 0; padding-bottom: 10px; padding-left: 206px; }
-.em[data-layout="full"] .em-row[data-files] .em-quick { bottom: auto; top: 6px; }
 
 /* Newsletters, receipts: one line you open */
 .em-bundles { display: grid; gap: 8px; padding: 14px 12px 4px; }
@@ -169,8 +172,6 @@
 .em-pill:active { transform: scale(0.96); }
 .em-pill:disabled { opacity: 0.6; }
 .em-pill[aria-pressed="true"] { border-color: transparent; background: var(--text); color: var(--sheet); }
-.em-pill[data-done] { border-color: transparent; background: var(--success-soft); color: var(--success-ink); }
-.em-pill[data-done] svg { animation: em-pop 0.3s var(--ease-spring); }
 @media (hover: hover) { .em-pill:hover:not(:disabled) { border-color: var(--highlight); } }
 
 /* Nobody is waiting */
@@ -200,6 +201,8 @@
 /* ---- An open email ---- */
 .em-read { position: relative; display: flex; flex: 1; min-width: 0; flex-direction: column; background: var(--sheet); outline: none; }
 .em[data-layout="full"] .em-read { position: absolute; inset: 0; z-index: 20; animation: em-over 0.24s var(--ease-out); }
+/* Over the list, with the places still beside it. */
+.em[data-layout="full"]:has(> .em-rail) .em-read { left: 228px; }
 @keyframes em-over { from { transform: translateX(3%); opacity: 0; } }
 .em-rtop { display: flex; flex: none; align-items: center; gap: 2px; min-height: 58px; padding: 8px 20px 4px 20px; }
 .em-ab { display: inline-flex; height: 40px; align-items: center; gap: 8px; padding: 0 13px; border-radius: 12px; font-size: 14px; font-weight: 500; white-space: nowrap; transition: background-color var(--motion-fast), transform var(--motion-fast) var(--ease-out); }
@@ -226,6 +229,9 @@
 .em-facts li + li { border-top: 1px solid var(--line); }
 .em-facts li > svg { flex: none; color: var(--text-muted); }
 .em-facts li > :nth-child(2) { flex: 1; min-width: 0; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.em-facts em { display: inline-flex; flex: none; align-items: center; gap: 5px; color: var(--success-ink); font-size: 14px; font-style: normal; font-weight: 500; white-space: nowrap; }
+.em-facts em svg { animation: em-pop 0.3s var(--ease-spring); }
+.em-facts .ui-ib { margin: -4px -6px -4px -8px; }
 .em-facts li > a:hover { text-decoration: underline; text-decoration-color: var(--highlight); text-underline-offset: 3px; }
 
 .em-msg { padding: 10px 0; border-top: 1px solid var(--border); }

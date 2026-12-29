@@ -28,6 +28,7 @@ export const FindBox = forwardRef<HTMLInputElement, { value: string; canAsk: boo
       <input
         ref={ref}
         id="mail-search"
+        data-own-find
         type="search"
         enterKeyHint="search"
         autoComplete="off"

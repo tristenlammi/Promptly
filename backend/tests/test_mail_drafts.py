@@ -58,6 +58,24 @@ async def test_a_draft_is_there_on_the_other_device_with_its_files(client, db): 
     assert (await save(client, other, did, theirs)).status_code == 404
 
 
+async def test_a_draft_says_who_its_for_on_every_device(client, db):  # noqa: F811
+    u, other = await mk_user(db, "namer"), await mk_user(db, "stranger")
+    account, theirs = await mk_account(db, u), await mk_account(db, other, email="other@example.com")
+    did = uuid.uuid4()
+    await save(client, u, did, account)
+    # How somebody else's mailbox knows them is nobody's business here.
+    m = await mk_message(db, theirs)
+    m.from_addr, m.from_name = "bob@mailtest.example", "Bob at work"
+    await db.commit()
+    assert (await client.get(f"/api/mail/drafts/{did}", headers=H(u))).json()["names"] == {}
+    m = await mk_message(db, account)
+    m.from_addr, m.from_name = "Bob@mailtest.example", "Bob Miles"
+    await db.commit()
+    assert (await client.get(f"/api/mail/drafts/{did}", headers=H(u))).json()["names"] == {"bob@mailtest.example": "Bob Miles"}
+    row, = (await client.get("/api/mail/drafts", headers=H(u))).json()["drafts"]
+    assert row["to"] == "Bob Miles"
+
+
 async def test_two_devices_never_write_over_each_other(client, db):  # noqa: F811
     u = await mk_user(db, "two")
     account = await mk_account(db, u)

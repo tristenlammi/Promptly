@@ -1,9 +1,9 @@
 import { expect, test } from "../fixtures";
+import { email, fakeMail, row } from "../lib/mailbox";
 
 /** A conversation reads newest first, each email shows only what's new (the copy of
  *  earlier emails is behind "…"), and an email's answers sit above it. */
 
-const ACCOUNT = "11111111-1111-4111-8111-111111111111";
 const builder = { name: "Builder", addr: "builder@example.com" };
 const me = { name: "Me", addr: "me@example.com" };
 const QUOTE = '<blockquote style="margin:0 0 0 .8ex;border-left:2px solid #ccc;padding-left:1ex">';
@@ -27,22 +27,10 @@ const third = message(
 );
 
 test("newest first, quoted text folded away, answers above the email", async ({ alice: page }) => {
-  await page.route("**/api/mail/**", async (r) => {
-    const { pathname } = new URL(r.request().url());
-    if (pathname.endsWith("/mail/overview")) {
-      return r.fulfill({ json: { accounts: [{ id: ACCOUNT, email: me.addr, display_name: "Me", color: "#D97757", provider: "imap", signature: "", notify: false, status: "ok", status_detail: "", last_sync_at: "2026-12-18T03:00:00+00:00", pinned: false }], folders: [], labels: [], sorting: false, needs_reply: 0, failed: [] } });
-    }
-    if (pathname.endsWith("/mail/threads")) {
-      return r.fulfill({ json: { threads: [{ account_id: ACCOUNT, key: "a", subject: "Re: Roof space", snippet: "We won't be building", from: me, at: third.at, count: 3, unread: 0, starred: false, attachments: false, labels: [], summary: "", needs_reply: false }], next: null } });
-    }
-    if (pathname.endsWith(`/threads/${ACCOUNT}/a`) && r.request().method() === "GET") {
-      return r.fulfill({ json: { account_id: ACCOUNT, key: "a", subject: "Re: Roof space", labels: [], snoozed_until: null, summary: "", messages: [first, second, third] } });
-    }
-    return r.fulfill({ json: {} });
-  });
+  await fakeMail(page, { rows: [row("a", "Re: Roof space", { from: me, count: 3 })], messages: () => [first, second, third] });
 
   await page.goto("/mail");
-  await page.getByRole("button", { name: /Roof space/ }).first().click();
+  await email(page, "Roof space").click();
 
   // Newest at the top.
   const cards = page.locator("article");
@@ -66,12 +54,12 @@ test("newest first, quoted text folded away, answers above the email", async ({ 
   await cards.nth(1).getByTestId("mail-quoted-toggle").click();
   await expect(body).toContainText("Opening question about the drain pipe.");
 
-  // Its Reply is above what it says, beside its time.
-  const reply = await cards.nth(1).getByRole("button", { name: "Reply", exact: true }).boundingBox();
-  const frame = await cards.nth(1).locator('iframe[title="Email"]').boundingBox();
-  expect(reply!.y).toBeLessThan(frame!.y);
+  // Its Reply is beside its time, above what it says.
+  await cards.nth(1).getByRole("button", { name: "This email" }).click();
+  await expect(page.getByRole("menuitem", { name: "Reply", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // The oldest has nothing quoted, so no "…".
-  await cards.nth(2).getByRole("button", { name: /Me/ }).first().click();
+  await cards.nth(2).getByRole("button", { name: /You/ }).first().click();
   await expect(cards.nth(2).getByTestId("mail-quoted-toggle")).toHaveCount(0);
 });

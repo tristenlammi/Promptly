@@ -242,6 +242,8 @@ export interface DraftFile {
 /** One draft, as the server keeps it for all your devices. */
 export interface ServerDraft {
   id: string;
+  /** Who's behind the addresses in it, by address in small letters. */
+  names?: Record<string, string>;
   version: number;
   device: string;
   updated_at: string;

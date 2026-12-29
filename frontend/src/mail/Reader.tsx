@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, BellRing, Ban, CalendarPlus, Check, CheckSquare, ChevronDown, ChevronUp, Clock, Forward, Hourglass, Inbox, ListFilter, MailOpen, Paperclip, Phone, Reply, ReplyAll, Share2, ShieldAlert, ShieldCheck, Sparkles, Star, Tag, Trash2, UserPlus, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BellRing, Ban, CalendarPlus, Check, CheckSquare, ChevronDown, ChevronUp, Clock, Forward, Hourglass, Inbox, ListFilter, MailOpen, Paperclip, Phone, Reply, ReplyAll, Share2, ShieldAlert, ShieldCheck, Sparkles, Star, Tag, Trash2, Undo2, UserPlus, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 
@@ -67,9 +67,10 @@ function Facts({ at, facts }: { at: ThreadRef; facts: Fact[] }) {
           <li key={f.key}>
             <Icon size={18} aria-hidden />
             {f.done && f.url ? <RouterLink to={f.url}>{f.words}</RouterLink> : <span>{f.words}</span>}
-            <button type="button" className="em-pill" data-done={f.done || undefined} disabled={busy.has(f.key)} title={f.done ? "Tap to take it back" : undefined} aria-label={f.done ? `${done}. Take it back: ${f.words}` : `${add}: ${f.words}`} onClick={() => void tap(f)}>
-              {f.done ? <><Check size={15} strokeWidth={2.5} />{done}</> : add}
-            </button>
+            {f.done && <em role="status"><Check size={15} strokeWidth={2.5} aria-hidden />{done}</em>}
+            {f.done
+              ? <IconButton label={`Undo: ${f.words}`} icon={Undo2} disabled={busy.has(f.key)} onClick={() => void tap(f)} />
+              : <button type="button" className="em-pill" disabled={busy.has(f.key)} aria-label={`${add}: ${f.words}`} onClick={() => void tap(f)}>{add}</button>}
           </li>
         );
       })}

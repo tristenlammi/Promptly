@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -69,6 +70,23 @@ async def _names(db: AsyncSession, user: User, ids: list[str]) -> list[dict[str,
     return out
 
 
+async def names(db: AsyncSession, user: User, lines: list[str]) -> dict[str, str]:
+    """Who's behind the addresses in these: as in your contacts, else as they sign their email."""
+    from . import apps
+
+    addrs = {a.lower() for line in lines for a in re.split(r"[,;\s]+", line) if "@" in a}
+    if not addrs:
+        return {}
+    low = func.lower(MailMessage.from_addr)
+    rows = await db.execute(
+        select(low, MailMessage.from_name).distinct(low)
+        .where(MailMessage.account_id.in_(select(MailAccount.id).where(MailAccount.user_id == user.id)), low.in_(addrs), MailMessage.from_name != "")
+        .order_by(low, MailMessage.sent_at.desc())
+    )
+    found = {addr: name for addr, name in rows.all()}
+    return found | {a: p["name"] for a, p in (await apps.known_people(db, user, sorted(addrs))).items() if p["name"]}
+
+
 async def out(db: AsyncSession, user: User, d: MailDraft) -> dict[str, Any]:
     """All of one draft, to carry on writing."""
     reply_to = d.reply_to
@@ -83,6 +101,7 @@ async def out(db: AsyncSession, user: User, d: MailDraft) -> dict[str, Any]:
         "reply_to": str(reply_to) if reply_to else None, "forward_of": str(d.forward_of) if d.forward_of else None, "thread_key": d.thread_key,
         "to": d.to_line, "cc": d.cc_line, "bcc": d.bcc_line, "subject": d.subject, "html": d.html, "from_alias": d.from_alias,
         "files": [file_out(f) for f in (await files_of(db, [d.id])).get(d.id, [])], "from_files": await _names(db, user, d.file_ids),
+        "names": await names(db, user, [d.to_line, d.cc_line, d.bcc_line]),
     }
 
 

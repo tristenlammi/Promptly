@@ -1,122 +1,102 @@
-import type { Page } from "@playwright/test";
-
 import { expect, test } from "../fixtures";
+import { email, fakeMail, label, notice, rail, reader, row } from "../lib/mailbox";
 
-/** The mail list, on a made-up mailbox: quick actions as you point at an email, and
- *  an email you delete stays gone. */
+/** The sorted inbox: who's waiting first, then what's new, newsletters and receipts in one
+ *  line each; quick buttons as you point; and an email you delete stays gone. */
 
-const ACCOUNT = "11111111-1111-4111-8111-111111111111";
-const row = (key: string, subject: string, unread = 1) => ({
-  account_id: ACCOUNT,
-  key,
-  subject,
-  snippet: "Hello there",
-  from: { name: "Sam", addr: "sam@example.com" },
-  at: "2026-11-05T01:00:00+00:00",
-  count: 1,
-  unread,
-  starred: false,
-  attachments: false,
-  labels: [],
-  summary: "",
-  needs_reply: false,
+const two = () => [row("a", "First email", { unread: 1 }), row("b", "Second email")];
+
+test("people who wait for you come first, and newsletters are one line you open", async ({ alice: page }) => {
+  const stopped: string[] = [];
+  await fakeMail(page, {
+    rows: [
+      row("a", "Lunch on Sunday?", { waiting: true, unread: 1, from: { name: "Kate", addr: "kate@example.org" } }), row("b", "Photos", { unread: 1 }), row("c", "An old one"),
+      row("n", "Gardens in January", { kind: "news", place: "folded", from: { name: "The Garden Post", addr: "news@garden.example" } }),
+    ],
+    folded: [{ kind: "news", total: 1, unread: 1, at: "2026-11-05T01:00:00+00:00", names: ["The Garden Post"] }],
+    first: async (r, path, url) => {
+      if (url.searchParams.get("kind") === "news") { await r.fulfill({ json: { threads: [row("n", "Gardens in January", { kind: "news", from: { name: "The Garden Post", addr: "news@garden.example" } })], next: null } }); return true; }
+      if (path.endsWith("/stop")) { stopped.push(path); await r.fulfill({ json: { way: "done", put_away: [], from: { name: "The Garden Post", addr: "news@garden.example" } } }); return true; }
+      return false;
+    },
+  });
+  await page.goto("/mail");
+  await expect(page.getByRole("region", { name: "Waiting for your answer" })).toContainText("Lunch on Sunday?");
+  await expect(page.getByRole("region", { name: "New", exact: true })).toContainText("Photos");
+  await expect(page.getByRole("region", { name: "Earlier" })).toContainText("An old one");
+  await expect(page.getByText("Gardens in January")).toHaveCount(0);
+
+  await page.getByRole("button", { name: /Newsletters/ }).click();
+  await expect(page.getByText("Gardens in January")).toBeVisible();
+  // It says what will happen, and does nothing until you say so.
+  await page.getByRole("button", { name: "Stop these" }).first().click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toContainText("The Garden Post");
+  expect(stopped).toEqual([]);
+  await sheet.getByRole("button", { name: /^Stop/ }).last().click();
+  await expect(notice(page, "The Garden Post was told to stop")).toBeVisible();
+  expect(stopped).toHaveLength(1);
 });
 
-async function fakeMailbox(page: Page, labels: unknown[] = []) {
-  const state = { threads: [row("a", "First email"), row("b", "Second email", 0)], acted: [] as { key: string; action: string }[] };
-  await page.route("**/api/mail/**", async (r) => {
-    const url = new URL(r.request().url());
-    if (url.pathname.endsWith("/mail/overview")) {
-      return r.fulfill({
-        json: {
-          accounts: [{ id: ACCOUNT, email: "me@example.com", display_name: "Me", color: "#D97757", provider: "imap", signature: "", notify: false, status: "ok", status_detail: "", last_sync_at: "2026-11-05T01:00:00+00:00", pinned: false }],
-          folders: [],
-          labels,
-          sorting: false,
-          needs_reply: 0,
-          failed: [],
-        },
-      });
-    }
-    if (url.pathname.endsWith("/mail/threads")) {
-      // Slow enough that a row put back too early would be seen.
-      await new Promise((done) => setTimeout(done, 700));
-      return r.fulfill({ json: { threads: state.threads, next: null } });
-    }
-    const acting = url.pathname.match(/threads\/[^/]+\/([^/]+)\/action$/);
-    if (acting) {
-      const { action } = r.request().postDataJSON();
-      state.acted.push({ key: acting[1], action });
-      if (action === "trash" || action === "archive") state.threads = state.threads.filter((t) => t.key !== acting[1]);
-      if (action === "read") state.threads = state.threads.map((t) => (t.key === acting[1] ? { ...t, unread: 0 } : t));
-      return r.fulfill({ status: 204 });
-    }
-    return r.fulfill({ json: {} });
-  });
-  return state;
-}
-
-test("an email has quick actions as you point at it", async ({ alice: page }) => {
-  const state = await fakeMailbox(page);
+test("an email has quick buttons as you point at it", async ({ alice: page }) => {
+  const state = await fakeMail(page, { rows: two() });
   await page.goto("/mail");
-  const first = page.getByRole("button", { name: /First email/ });
-  await expect(first).toBeVisible();
+  await expect(email(page, "First email")).toBeVisible();
+  const quick = page.getByRole("group", { name: "Quick buttons" }).first();
+  await expect(quick).toHaveCSS("opacity", "0");
+  await email(page, "First email").hover();
+  await expect(quick).toHaveCSS("opacity", "1");
+  for (const name of ["Done", "Later", "Delete"]) await expect(quick.getByRole("button", { name })).toBeVisible();
 
-  const actions = page.getByRole("group", { name: "Quick actions" }).first();
-  await expect(actions).toHaveCSS("opacity", "0");
-  await first.hover();
-  await expect(actions).toHaveCSS("opacity", "1");
-  for (const name of ["Archive", "Move to Trash", "Mark as read", "Snooze"]) {
-    await expect(actions.getByRole("button", { name })).toBeVisible();
-  }
-
-  // An action doesn't open the email as well.
-  await actions.getByRole("button", { name: "Mark as read" }).click();
-  await expect.poll(() => state.acted).toEqual([{ key: "a", action: "read" }]);
-  await expect(page.getByRole("heading", { name: "First email" })).toHaveCount(0);
-
-  await first.hover();
-  await actions.getByRole("button", { name: "Snooze" }).click();
+  // A button doesn't open the email as well.
+  await quick.getByRole("button", { name: "Later" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(reader(page)).toHaveCount(0);
+  await page.getByRole("dialog").getByRole("button", { name: /^Tomorrow/ }).first().click();
+  await expect.poll(() => state.later.map((l) => l.keys)).toEqual([["a"]]);
+  await expect(email(page, "First email")).toHaveCount(0);
+  // One tap back.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(email(page, "First email")).toBeVisible();
+  expect(state.later.at(-1)).toEqual({ until: null, keys: ["a"] });
 });
 
 test("a deleted email doesn't flash back when the undo time runs out", async ({ alice: page }) => {
-  const state = await fakeMailbox(page);
+  const state = await fakeMail(page, {
+    rows: two(),
+    // Slow enough that a row put back too early would be seen.
+    first: async (_r, path) => { if (path === "/inbox") await new Promise((done) => setTimeout(done, 700)); return false; },
+  });
   await page.goto("/mail");
-  await expect(page.getByRole("button", { name: /First email/ })).toBeVisible();
-
+  await expect(email(page, "First email")).toBeVisible();
   // Anything that puts the row back, however briefly, is caught here.
   await page.evaluate(() => {
     const w = window as unknown as { __seen: number; __on: boolean };
     w.__seen = 0;
     w.__on = false;
     const tick = () => {
-      if (w.__on) {
-        const hit = [...document.querySelectorAll("button")].some(
-          (b) => b.textContent?.includes("First email") && b.getBoundingClientRect().height > 20 && getComputedStyle(b.parentElement!.parentElement!.parentElement!).opacity !== "0",
-        );
-        if (hit) w.__seen++;
-      }
+      if (w.__on && [...document.querySelectorAll<HTMLElement>("[data-mail-row]")].some((b) => b.textContent?.includes("First email") && b.getBoundingClientRect().height > 20)) w.__seen++;
       requestAnimationFrame(tick);
     };
     tick();
   });
-
-  await page.getByRole("button", { name: /First email/ }).hover();
-  await page.getByRole("group", { name: "Quick actions" }).first().getByRole("button", { name: "Move to Trash" }).click();
-  await page.waitForTimeout(400); // the row closing
+  await email(page, "First email").hover();
+  await page.getByRole("group", { name: "Quick buttons" }).first().getByRole("button", { name: "Delete" }).click();
+  await page.waitForTimeout(500); // the row closing
   await page.evaluate(() => { (window as unknown as { __on: boolean }).__on = true; });
-
-  await expect.poll(() => state.acted, { timeout: 8000 }).toEqual([{ key: "a", action: "trash" }]);
+  await expect.poll(() => state.acted, { timeout: 8000 }).toEqual([{ keys: ["a"], action: "trash" }]);
   await page.waitForTimeout(1500); // the slow list arriving, and after
   expect(await page.evaluate(() => (window as unknown as { __seen: number }).__seen)).toBe(0);
-  await expect(page.getByRole("button", { name: /Second email/ })).toBeVisible();
+  await expect(email(page, "Second email")).toBeVisible();
 });
 
-test("a label still being fetched says so", async ({ alice: page }) => {
-  await fakeMailbox(page, [{ id: "22222222-2222-4222-8222-222222222222", name: "Work", color: "#D97757", unread: 0, fetching: true }]);
-  await page.route("**/api/mail/threads*", (r) => r.fulfill({ json: { threads: [], next: null } }));
+test("a label still being fetched says so, and search finds half a word", async ({ alice: page }) => {
+  await fakeMail(page, { rows: two(), labels: [label("work", "Work", { fetching: true })] });
   await page.goto("/mail");
-  await page.getByRole("navigation", { name: "Mail folders" }).getByRole("button", { name: "Work" }).click();
-  await expect(page.getByText("Fetching this label's mail")).toBeVisible();
+  await rail(page).getByRole("button", { name: "Work" }).click();
+  await expect(page.getByText("Still fetching the older ones from your mailbox.")).toBeVisible();
+  await page.keyboard.press("/");
+  await page.keyboard.type("seco");
+  await expect(email(page, "Second email")).toContainText("Inbox");
+  await expect(email(page, "First email")).toHaveCount(0);
 });

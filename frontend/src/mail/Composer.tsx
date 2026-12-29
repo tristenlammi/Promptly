@@ -330,7 +330,7 @@ export function Composer({ start, accounts, shape, onClose, onMinimise, onExpand
     else { void keeper.save().catch(() => undefined); onMinimise(); }
   };
 
-  const names = start.name && start.to ? { [addresses(start.to)[0].toLowerCase()]: start.name } : undefined;
+  const names = { ...start.names, ...(start.name && start.to && { [addresses(start.to)[0].toLowerCase()]: start.name }) };
   const title = start.reply_to ? `Reply to ${start.name || addresses(to)[0] || "…"}` : start.forward_of ? "Forward" : "New email";
   const line = subject.trim() || title;
   if (shape === "line") {
@@ -395,8 +395,8 @@ export function Composer({ start, accounts, shape, onClose, onMinimise, onExpand
             {shape === "inline" && onPopOut && <IconButton label="Open in its own window" icon={PictureInPicture2} onClick={onPopOut} />}
           </>
         )} />
-        {showCc && <PeopleInput label="Cc" value={cc} onChange={setCc} />}
-        {showCc && <PeopleInput label="Bcc" value={bcc} onChange={setBcc} />}
+        {showCc && <PeopleInput label="Cc" value={cc} names={names} onChange={setCc} />}
+        {showCc && <PeopleInput label="Bcc" value={bcc} names={names} onChange={setBcc} />}
         {shape !== "inline" && !start.reply_to && <div className="em-wrow"><span>Subject</span><input value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject" maxLength={2000} /></div>}
         <EditorContent editor={editor} />
         {signature && <p className="em-wsmall whitespace-pre-wrap">{signature}</p>}

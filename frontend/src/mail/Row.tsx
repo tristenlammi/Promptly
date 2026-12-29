@@ -229,7 +229,7 @@ export const Row = memo(function Row(props: RowProps) {
             <button
               type="button"
               className="em-rb"
-              aria-current={on ? "true" : undefined}
+              aria-current={on || was ? "true" : undefined}
               // Shift would otherwise select the text between the two rows.
               onMouseDown={(e) => { if (e.shiftKey || e.ctrlKey || e.metaKey) e.preventDefault(); }}
               onClick={(e) => does.open(row, e)}
