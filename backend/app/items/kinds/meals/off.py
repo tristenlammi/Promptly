@@ -478,7 +478,9 @@ async def trends_endpoint(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
     from app.items.kinds.meals.models import hydrate
 
-    ctx = service.make_context(db, user, row.id)
+    from app.items.registry import get_spec
+
+    ctx = service.make_context(db, user, row.id, get_spec("meals"))
     data = hydrate(doc.data or {})
     own = [(w["date"], float(w["kg"])) for w in data.get("weighins") or []]
     health: list[tuple[str, float]] = []

@@ -1037,6 +1037,69 @@ def delete_saved_meal(ctx: ItemContext, data: dict, p: MealRef) -> ActionOutcome
     return ActionOutcome(summary=f"Deleted the meal “{m['name']}”. Days you already logged keep it")
 
 
+# ----------------------------------------------------------------- the box
+
+
+class BoxLine(BaseModel):
+    """One line of the box: one of these, ``count`` times (``reading.py``)."""
+
+    count: float = Field(default=1, gt=0, le=100_000)
+    meal: str | None = Field(default=None, max_length=40)
+    entry_id: str | None = Field(default=None, max_length=40)
+    per: float = Field(default=1, gt=0, le=100_000)
+    food_id: str | None = Field(default=None, max_length=120)
+    unit: Literal["g", "ml", "oz", "serving", "cup", "tbsp", "tsp", "floz"] = "serving"
+    serving_id: str | None = Field(default=None, max_length=40)
+    name: str = Field(default="", max_length=120)
+    portion: str = Field(default="", max_length=60)
+    grams: float | None = Field(default=None, ge=0, le=100_000)
+    why: str = Field(default="", max_length=120)
+    guess: bool = True
+    one: dict[str, float] | None = None  # the numbers of one, for a described food
+
+
+class LogLines(BaseModel):
+    lines: list[BoxLine] = Field(min_length=1, max_length=30)
+    slot: str | None = Field(default=None, max_length=40)
+    date: str | None = None
+    time: str | None = None
+
+
+async def log_lines(ctx: ItemContext, data: dict, p: LogLines) -> ActionOutcome:
+    """What the box shows, logged as it shows it. Its foods become one line of
+    the day; a saved meal stays a line of its own."""
+    d = _day_str(ctx, p.date)
+    slot = _slot(data, ctx, p.slot) if p.slot else _guess_slot(data, ctx)
+    known = await _recipes_in(ctx, p.lines)
+    made: list[dict] = []
+    loose: list[dict] = []
+    for x in p.lines:
+        if x.meal:
+            m = next((m for m in data["meals"] if m["id"] == x.meal), None)
+            if m is None:
+                raise ActionError("That meal isn't there any more.")
+            made += put(ctx, data, d, slot, m["items"], source="meal", times=x.count, time=p.time, meal_id=m["id"], meal_name=m["name"], meal_scale=x.count)
+            continue
+        if x.entry_id:
+            por = _portion(data, FoodLine(repeat_entry_id=x.entry_id, repeat_times=x.count / x.per))
+        elif x.food_id:
+            por = _portion(data, FoodLine(food_id=x.food_id, amount=x.count, unit=x.unit, serving_id=x.serving_id), known)
+        else:
+            n = x.one or {}
+            line = FoodLine(
+                name=x.name, portion=x.portion or "1 portion", grams=round((x.grams or 0) * x.count, 1) or None, estimate=x.guess, why=x.why or None,
+                kcal=n.get("kcal"), protein=n.get("protein"), carbs=n.get("carbs"), fat=n.get("fat"), fibre=n.get("fibre"), sodium_mg=n.get("sodium"),
+            )
+            por = _portion(data, line)
+            por["n"], por["amount"] = science.scale_totals(por["n"], x.count), _neat(x.count)
+        loose.append(por)
+    if loose:
+        made += put(ctx, data, d, slot, loose, source="quick", time=p.time)
+    out = logged_out(ctx, data, d, made)
+    out.result["entry_ids"] = [e["id"] for e in made]
+    return out
+
+
 # ------------------------------------------------------------- suggestions
 
 
@@ -1705,6 +1768,7 @@ ACTIONS = [
     ItemAction("edit_saved_meal", "Change a saved meal: its name, nicknames, usual time, or what's in it. Days already logged don't change.", EditSavedMeal, edit_saved_meal),
     ItemAction("change_logged", "Change something logged as one (a saved meal, or several foods together): how much of it, which meal of the day, or which day.", ChangeLogged, change_logged),
     ItemAction("log_usual", "Log what they usually have at a meal, learned from the diary: for 'my usual lunch' when no saved meal fits.", LogUsual, log_usual),
+    ItemAction("log_lines", "Log what the box on the page shows.", LogLines, log_lines, chat=False),
     ItemAction("log_suggestion", "The suggestion on the page that was tapped.", Suggested, log_suggestion, chat=False),
     ItemAction("wave_away", "Take a suggestion off today's page (back=true puts it back).", Wave, wave_away, chat=False),
     ItemAction("delete_saved_meal", "Delete a saved meal.", MealRef, delete_saved_meal),
