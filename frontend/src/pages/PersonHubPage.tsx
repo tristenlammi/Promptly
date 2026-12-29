@@ -61,7 +61,8 @@ function usePersonRef(): PersonRef | null {
 /**
  * One person, everywhere (``/people/…``): their contact card, photos of
  * them, your conversations, and everything gathered about them (events,
- * trips, tasks, emails, files, notes: see ``together/``) — whichever of Contacts, Photos or their Promptly account you came
+ * trips, tasks, emails, files, notes: see ``together/``) — whichever of Contacts, Photos or
+ * their Promptly account you came
  * from. Only what you can already see anywhere else shows up here.
  */
 export function PersonHubPage() {
@@ -114,6 +115,8 @@ export function PersonHubPage() {
   );
 }
 
+const OWN_NOTES = ["notes"] as const;
+
 function PersonBody({ p }: { p: PersonPage }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -138,7 +141,9 @@ function PersonBody({ p }: { p: PersonPage }) {
     () => (contactRef ? { kind: "contact", id: contactRef } : photoRef ? { kind: "person", id: photoRef } : userRef ? { kind: "user", id: userRef } : null),
     [contactRef, photoRef, userRef],
   );
-  const t = useTogether(about);
+  // Notes you share with them have their own section here, with "See all".
+  const ownNotes = (p.sections ?? []).some((x) => x.key === "notes" && x.items.length > 0);
+  const t = useTogether(about, { hide: ownNotes ? OWN_NOTES : undefined });
   const other = p.user && !p.is_me ? p.user : null;
   // Call / Text / Email / Directions from the contact card's first number,
   // email and address.
@@ -379,9 +384,8 @@ function PersonBody({ p }: { p: PersonPage }) {
             </div>
           </Section>
 
-          {/* Other apps' sections ("On Porch"), as you're allowed to see them. Notes
-              are among what was gathered above. */}
-          {(p.sections ?? []).filter((x) => x.key !== "notes").map((s) => (
+          {/* Other apps' sections ("On Porch", "Notes"), as you're allowed to see them. */}
+          {(p.sections ?? []).map((s) => (
             <AppSection key={s.key} s={s} />
           ))}
         </>
