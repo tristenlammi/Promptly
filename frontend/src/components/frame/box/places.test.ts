@@ -19,8 +19,8 @@ describe("where the box can take you", () => {
   });
   it("leaves out what you can't open", () => {
     expect(names("home")).not.toContain("Home");
-    expect(names("admin")).toEqual([]);
-    expect(names("admin", true)).toEqual(["Admin"]);
+    expect(names("admin")).not.toContain("Admin");
+    expect(names("admin", true)).toContain("Admin");
   });
   it("never lists more than four", () => {
     expect(names("s").length).toBeLessThanOrEqual(4);

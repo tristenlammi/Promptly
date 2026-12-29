@@ -30,7 +30,7 @@ import { ErrorState } from "@/components/shared/Callout";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { usePopoverDismiss } from "@/hooks/usePopoverDismiss";
 import { BoardButton } from "@/components/frame/BoardButton";
-import { useInFrame } from "@/components/frame/dockState";
+import { useInFrame, useIsApp } from "@/components/frame/dockState";
 import { Button } from "@/components/shared/Button";
 import { IconButton } from "@/components/shared/IconButton";
 import { useBottomBarInset } from "@/components/shared/ToastViewport";
@@ -110,6 +110,7 @@ function ItemShell({ doc, module, standalone }: { doc: ItemDoc<any>; module: Ite
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const item = useItem<any>(doc);
+  useIsApp(doc.kind);
   const spec = doc.spec;
   const tabs = module?.tabs ?? [];
   const tabParam = params.get("tab");

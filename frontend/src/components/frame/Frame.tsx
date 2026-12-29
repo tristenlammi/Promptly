@@ -22,7 +22,7 @@ import { useUIStore } from "@/store/uiStore";
 import { AppsSheet } from "./AppsSheet";
 import { BOARD, openedFromBoard } from "./BoardButton";
 import { Dock } from "./Dock";
-import { InFrame } from "./dockState";
+import { InFrame, placeOf } from "./dockState";
 import { FrameDialogs } from "./FrameDialogs";
 import { comesFrom, goesTo, growFrom, rememberTile, shrinkInto } from "./grow";
 import { LiveFeeds } from "./live/LiveFeeds";
@@ -77,7 +77,7 @@ export function Frame({ board, pages }: { board: ReactNode; pages: ReactNode }) 
     before.current = phase;
     if (was === phase) return;
     if (was === "board") openedFromBoard();
-    const path = at.current?.pathname ?? "/";
+    const path = placeOf(at.current?.pathname ?? "/");
     const page = paper.current;
     if (phase === "opening" || phase === "closing") {
       const wall = under.current;
