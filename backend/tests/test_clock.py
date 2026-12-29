@@ -176,6 +176,26 @@ async def test_what_the_android_app_really_sends_is_understood(client, db):  # n
     assert got["alarms"][0]["sound"] == "dawn" and got["alarms"][0]["routine"] == ""  # not one of theirs
 
 
+async def test_what_the_web_page_really_sends_is_understood(client, db):  # noqa: F811
+    """Word for word from the page (``frontend/src/clock/store.ts``): a timer of the browser's, and
+    an alarm for the phone that has opened the Clock."""
+    ann = await mk_user(db, "ann")
+    phone = "aaaaaaaaaaaa"
+    await say(client, ann, phone)
+    body = (
+        '{"device":"web","timers":[{"id":"c25b7634-5fce-4b61-8da7-bd66814f1fe6","label":"Eggs","total_ms":420000,"left_ms":420000,"paused":false,'
+        '"device":"web","group":null,"ago_ms":0,"rev":0}],"alarms":[{"id":"bf1990ec-76c4-454d-96a1-db121b0f807a","label":"","hour":6,"minute":15,'
+        '"days":[1,2,3,4,5],"on":true,"skip":null,"sound":"","routine":null,"device":"aaaaaaaaaaaa","ago_ms":0,"rev":0}],"gone_timers":[],"gone_alarms":[]}'
+    )
+    r = await client.post("/api/clock/sync", headers={**_hdr(ann), "Content-Type": "application/json"}, content=body)
+    got = r.json()
+    assert r.status_code == 200 and [(t["label"], t["device"]) for t in got["timers"]] == [("Eggs", "web")]
+    assert [(a["hour"], a["minute"], a["days"], a["device"]) for a in got["alarms"]] == [(6, 15, [1, 2, 3, 4, 5], phone)]
+    # And the phone gets both.
+    seen = await say(client, ann, phone)
+    assert len(seen["timers"]) == 1 and seen["alarms"][0]["device"] == phone
+
+
 # ------------------------------------------------------------------ shared
 
 

@@ -142,6 +142,17 @@ class ClockTest {
     }
 
     @Test
+    fun what_rings_behind_the_one_on_the_screen() {
+        val eggs = ClockTimer("e", "eggs", 1000, 0, ringing = true)
+        val tea = eggs.copy(id = "t", label = "tea")
+        val wake = ClockAlarm("a", "", 6, 30, ringing = true)
+        assertNull(Ringer.behind(ClockState(listOf(eggs), emptyList(), 1)))
+        assertEquals("Also done: Tea", Ringer.behind(ClockState(listOf(eggs, tea), emptyList(), 1)))
+        assertEquals("Also done: Eggs", Ringer.behind(ClockState(listOf(eggs), listOf(wake), 1)))
+        assertEquals("2 more timers are done", Ringer.behind(ClockState(listOf(eggs, tea), listOf(wake), 1)))
+    }
+
+    @Test
     fun the_day_after_the_alarm() {
         assertEquals(listOf(false, true, true, false), listOf(3, 4, 11, 12).map(MorningActivity::wakes))
         val d = Day.of(org.json.JSONObject("""{"greeting":"Good morning, Alex","script":"All of it.","sections":[{"key":"weather","text":"Sunny."},{"key":"x","text":""}]}"""))

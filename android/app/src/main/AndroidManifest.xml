@@ -476,6 +476,7 @@
         <!-- Timers and alarms other apps ask for. Android has you choose which clock answers. -->
         <activity
             android:name=".clock.AskedActivity"
+            android:documentLaunchMode="always"
             android:excludeFromRecents="true"
             android:exported="true"
             android:icon="@mipmap/ic_clock"

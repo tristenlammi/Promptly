@@ -29,7 +29,10 @@ object Ringer {
     const val CHANNEL_TIMERS = "clock_timers"
     const val CHANNEL_MISSED = "clock_missed"
     const val CHANNEL_SHARED = "clock_shared"
-    const val NOTE_RING = 7401
+    /** The ringing note. Android lights the screen for a new note only, never for a changed one,
+     *  so another alarm joining gets the other number ([ringNote]'s `first`). */
+    @Volatile var noteRing = 7401
+        private set
     const val NOTE_TIMERS = 7402
     private const val NOTE_MISSED = 7403
     private const val NOTE_SHARED = 7404
@@ -68,7 +71,10 @@ object Ringer {
         wakeUps(context, s)
         timers(context, s)
         ClockWidgets.changed(context, s.version)
-        if (ringing(s)) ring(context) else context.stopService(Intent(context, RingService::class.java))
+        if (ringing(s)) ring(context) else {
+            context.stopService(Intent(context, RingService::class.java))
+            context.getSystemService(NotificationManager::class.java).cancel(noteRing)
+        }
     }
 
     // ------------------------------------------------------------ waking up
@@ -101,7 +107,7 @@ object Ringer {
         // Not allowed to start in the background (only when it's late, after a restart):
         // the notification still tells you, and makes the phone's own sound.
         Log.w(TAG, "Couldn't start ringing", e)
-        context.getSystemService(NotificationManager::class.java).notify(NOTE_RING, ringNote(context, Clock.state.value, first = true))
+        context.getSystemService(NotificationManager::class.java).let { val note = ringNote(context, Clock.state.value, first = true); it.notify(noteRing, note) }
     }
 
     // ------------------------------------------------------------ notifications
@@ -165,20 +171,35 @@ object Ringer {
     }
 
     /** [RingActivity] is on the screen: the note goes into the shade instead of lying over it. */
-    @Volatile private var seen = false
+    @Volatile var seen = false
+        private set
 
     fun seen(context: Context, on: Boolean) {
         seen = on
         val s = Clock.load(context)
-        if (on && ringing(s)) context.getSystemService(NotificationManager::class.java).notify(NOTE_RING, ringNote(context, s))
+        if (on && ringing(s)) context.getSystemService(NotificationManager::class.java).notify(noteRing, ringNote(context, s))
     }
 
     fun ringing(s: ClockState) = s.timers.any { it.ringing } || s.alarms.any { it.ringing }
 
+    /** What rings behind the one on the screen: "Also done: Tea". */
+    fun behind(s: ClockState): String? {
+        val timers = s.timers.filter { it.ringing }.let { if (s.alarms.any { a -> a.ringing }) it else it.drop(1) }
+        return when (timers.size) {
+            0 -> null
+            1 -> "Also done: " + timers[0].label.replaceFirstChar { it.uppercase() }.ifEmpty { "another timer" }
+            else -> "${timers.size} more timers are done"
+        }
+    }
+
     /** [first]: it only starts to ring, so the note has to wake the screen, whatever was
      *  on it before. */
     internal fun ringNote(context: Context, s: ClockState, first: Boolean = false): Notification {
-        if (first) seen = false
+        if (first) {
+            seen = false
+            context.getSystemService(NotificationManager::class.java).cancel(noteRing)
+            noteRing = if (noteRing == 7401) 7405 else 7401
+        }
         channels(context)
         val alarm = s.alarms.firstOrNull { it.ringing }
         val timer = s.timers.firstOrNull { it.ringing }
@@ -206,7 +227,7 @@ object Ringer {
             b.setContentTitle(alarm.label.replaceFirstChar { it.uppercase() }.ifEmpty { "Alarm" }).setContentText(time(context, System.currentTimeMillis()))
                 .addAction(0, "Snooze", press(context, SNOOZE, id))
         } else {
-            b.setContentTitle(timer?.label?.takeIf { it.isNotEmpty() }?.let { "${it.replaceFirstChar { c -> c.uppercase() }} timer" } ?: "Timer").setContentText("Time's up")
+            b.setContentTitle(timer?.label?.takeIf { it.isNotEmpty() }?.let { "${it.replaceFirstChar { c -> c.uppercase() }} timer" } ?: "Timer").setContentText(behind(s) ?: "Time's up")
                 .addAction(0, "1 more minute", press(context, MORE, id))
         }
         return b.addAction(0, "Stop", press(context, STOP, id)).build()

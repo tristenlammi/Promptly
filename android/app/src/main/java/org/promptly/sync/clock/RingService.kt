@@ -29,6 +29,7 @@ class RingService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var player: MediaPlayer? = null
     private var playing: Int = 0
+    private var known = emptySet<String>()
     private var gently = false
     private var focus: AudioFocusRequest? = null
     private var wake: PowerManager.WakeLock? = null
@@ -53,8 +54,13 @@ class RingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val s = Clock.load(this)
+        // Another one starting while this rings lights the screen again, and gets its own ten minutes.
+        val ids = (s.alarms.filter { it.ringing }.map { it.id } + s.timers.filter { it.ringing }.map { it.id }).toSet()
+        val more = (ids - known).isNotEmpty()
+        known = ids
         try {
-            ServiceCompat.startForeground(this, Ringer.NOTE_RING, Ringer.ringNote(this, s, first = playing == 0), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            val note = Ringer.ringNote(this, s, first = playing == 0 || more && !Ringer.seen) // decides the number too
+            ServiceCompat.startForeground(this, Ringer.noteRing, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } catch (e: IllegalStateException) {
             Log.w("PromptlyClock", "Couldn't ring in the background", e)
             stopSelf()
@@ -64,6 +70,12 @@ class RingService : Service() {
         if (alarm == null && s.timers.none { it.ringing }) {
             stopSelf()
             return START_NOT_STICKY
+        }
+        if (more) {
+            main.removeCallbacks(giveUp)
+            main.postDelayed(giveUp, GIVE_UP_MS)
+            val lock = wake ?: getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "promptly:clock").apply { setReferenceCounted(false) }.also { wake = it }
+            lock.acquire(GIVE_UP_MS + 30_000)
         }
         sound(alarm?.let { Sounds.of(it.sound).file } ?: R.raw.clock_timer, alarm != null)
         // Not sticky: if the phone ends it, the next start of the app settles what's due.
@@ -79,9 +91,7 @@ class RingService : Service() {
         // On a call, a soft sound in your ear is enough.
         val calling = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION
         if (first) {
-            wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "promptly:clock").apply { acquire(GIVE_UP_MS + 30_000) }
             focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(Sounds.HOW).build().also(audio::requestAudioFocus)
-            main.postDelayed(giveUp, GIVE_UP_MS)
             buzz(calling)
         }
         player?.release()

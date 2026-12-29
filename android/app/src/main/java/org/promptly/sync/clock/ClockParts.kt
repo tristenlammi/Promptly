@@ -110,11 +110,11 @@ fun clockTime(twentyFour: Boolean, at: Long, zone: ZoneId = ZoneId.systemDefault
 /** The time, and "am" or "pm" on a phone that uses them. */
 fun clockParts(twentyFour: Boolean, at: Long, zone: ZoneId = ZoneId.systemDefault()): Pair<String, String> {
     val t = Instant.ofEpochMilli(at).atZone(zone)
-    return if (twentyFour) t.format(DateTimeFormatter.ofPattern("H:mm")) to "" else t.format(DateTimeFormatter.ofPattern("h:mm")) to t.format(DateTimeFormatter.ofPattern("a", Locale.getDefault())).lowercase()
+    return if (twentyFour) t.format(DateTimeFormatter.ofPattern("HH:mm")) to "" else t.format(DateTimeFormatter.ofPattern("h:mm")) to t.format(DateTimeFormatter.ofPattern("a", Locale.getDefault())).lowercase()
 }
 
 fun hourParts(twentyFour: Boolean, hour: Int, minute: Int): Pair<String, String> =
-    if (twentyFour) "%d:%02d".format(hour, minute) to "" else "%d:%02d".format((hour + 11) % 12 + 1, minute) to if (hour < 12) "am" else "pm"
+    if (twentyFour) "%02d:%02d".format(hour, minute) to "" else "%d:%02d".format((hour + 11) % 12 + 1, minute) to if (hour < 12) "am" else "pm"
 
 internal fun is24(context: Context) = DateFormat.is24HourFormat(context)
 

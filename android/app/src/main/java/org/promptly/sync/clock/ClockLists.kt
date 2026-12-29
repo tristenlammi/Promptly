@@ -283,7 +283,7 @@ private fun Editor(a: ClockAlarm, now: Now, onDone: () -> Unit, more: (@Composab
         Box(Modifier.widthIn(max = 420.dp).fillMaxWidth(), Alignment.Center) {
             Box(Modifier.fillMaxWidth().height(wheelRow).background(SOFT, RoundedCornerShape(14.dp)))
             Row {
-                if (as24) Wheel(24, hour, "Hour", { it.toString() }, 84.dp) { hour = it }
+                if (as24) Wheel(24, hour, "Hour", { "%02d".format(it) }, 84.dp) { hour = it }
                 else Wheel(12, hour % 12, "Hour", { if (it == 0) "12" else it.toString() }, 84.dp) { hour = it + if (hour >= 12) 12 else 0 }
                 Wheel(60, minute, "Minute", { "%02d".format(it) }, 84.dp) { minute = it }
                 if (!as24) Wheel(2, if (hour < 12) 0 else 1, "Morning or afternoon", { if (it == 0) "am" else "pm" }, 84.dp, loops = false) { hour = hour % 12 + it * 12 }

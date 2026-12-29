@@ -22,6 +22,14 @@ The in-app version tag (bottom of the sidebar) reads the injected
 ## [Unreleased]
 
 ### Added
+- Android: the Clock app. One living clock face for everything: pull its edge to start a timer, see each running timer as an arc round it, your alarms, a stopwatch with laps, and the time where your people are. Or type "eggs 7 min" or "6:15 weekdays". It has its own icon.
+- Android: slide to stop an alarm, tap to snooze. After a morning alarm your day comes up in a few lines, and it can be read to you. On a locked phone only after you unlock it.
+- Android: seven soft sounds of our own for alarms and timers.
+- Android: other apps, and the phone's assistant, can set timers and alarms in Promptly.
+- Clock: your timers and alarms are on all your devices, and stop everywhere when you stop them. You can share one timer with a group; nobody else sees any of it, admins included.
+- Clock: an alarm can start one of your own Home routines when it rings. Never one that touches a lock, a door or the garage.
+- Clock on the web, at /clock: the same face, timers, alarms for your phone, stopwatch and world clock. A timer started in the browser rings on any page of Promptly, and on your phone.
+- Android: when a second alarm or timer goes off while one is ringing, the screen lights again and says what else is done.
 - Android: Promptly has its own timers and alarms. They ring without your server or a connection, start softly and get louder, show over the lock screen with big Snooze and Stop buttons, and set themselves again when the phone restarts, even before it's unlocked. A running timer counts down in your notifications, with Pause, 1 more minute and Stop. Without permission for notifications and exact alarms, the phone's own clock app is used as before.
 - Talk: ask about your timers and alarms. "How long's left on the pasta?", "add five minutes", "pause it", "cancel all timers", "what alarms have I got", "skip tomorrow's alarm", "wake me at six every weekday". On a locked phone too.
 - Talk: timers, alarms and the weather are answered at once, without the AI model. "Set a pasta timer for nine minutes", "wake me up at half past six", "will it rain tomorrow", "what's the weather this week". An alarm at a clear time is set straight away and said back with its day; one that could be morning or evening is still asked about. The weather is for your Home place in P Maps, with the hours or days on the phone's screen.
@@ -58,6 +66,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Chat: puts things on a trip's packing list, and tells you what's still on it.
 
 ### Changed
+- Recipes: timers in cooking mode are now real ones. They go on when you close the recipe, ring on any page, and show on your phone and in the Clock.
 - Android widgets: all of them redrawn as one family. Each now has a shape for every size, down to a single place on the home screen: an icon and the number that matters, a line, a small list, or the whole thing. Nothing is cut off any more, also with large text.
 - Android widget: Today shows what comes after the next event too, and the hours ahead when it's tall enough.
 - Android widget: Macros (it was Meals & Macros) shows calories and protein as two rings, one in the other.

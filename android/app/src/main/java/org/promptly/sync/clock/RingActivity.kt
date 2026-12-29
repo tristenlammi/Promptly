@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,10 +116,11 @@ class RingActivity : ComponentActivity() {
             val s by Clock.state.collectAsState()
             val alarm = s.alarms.firstOrNull { it.ringing }
             val timer = s.timers.firstOrNull { it.ringing }
-            if (alarm != null) {
-                Ringing(null, alarm.label.replaceFirstChar { it.uppercase() }.ifEmpty { "Alarm" }, "Snooze", { Clock.snooze(this, alarm.id) }, slides = true) { stopped(alarm.id) }
-            } else if (timer != null) {
-                Ringing(timer.endsAt, timer.label.replaceFirstChar { it.uppercase() }.ifEmpty { "Timer" }, "1 more minute", { Clock.add(this, timer.id, 60_000) }) { Clock.cancelTimer(this, timer.id) }
+            // A page of its own for each: the handle of the next alarm starts at the beginning again.
+            if (alarm != null) key(alarm.id) {
+                Ringing(null, alarm.label.replaceFirstChar { it.uppercase() }.ifEmpty { "Alarm" }, "Snooze", { Clock.snooze(this, alarm.id) }, slides = true, behind = Ringer.behind(s)) { stopped(alarm.id) }
+            } else if (timer != null) key(timer.id) {
+                Ringing(timer.endsAt, timer.label.replaceFirstChar { it.uppercase() }.ifEmpty { "Timer" }, "1 more minute", { Clock.add(this, timer.id, 60_000) }, behind = Ringer.behind(s)) { Clock.cancelTimer(this, timer.id) }
             } else if (greeting) {
                 Ringing(null, "Good morning", "Close", { finish() }, "Show my day") { unlock() }
             }
@@ -178,9 +180,9 @@ private val Dim = Color(0xFFB5ADA4)
 private val Terracotta = Color(0xFFD97757)
 
 /** [since]: when a timer ran out (it counts on from there); null for an alarm, which shows the time.
- *  [slides]: [stop] takes a slide, not a tap. */
+ *  [slides]: [stop] takes a slide, not a tap. [behind]: what comes up after this one. */
 @Composable
-internal fun Ringing(since: Long?, label: String, second: String, onSecond: () -> Unit, stop: String = "Stop", slides: Boolean = false, onStop: () -> Unit) {
+internal fun Ringing(since: Long?, label: String, second: String, onSecond: () -> Unit, stop: String = "Stop", slides: Boolean = false, behind: String? = null, onStop: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -204,9 +206,10 @@ internal fun Ringing(since: Long?, label: String, second: String, onSecond: () -
             val most = min(maxWidth.value * (if (low) 0.46f else 0.86f) / (if (since != null) 3.1f else 2.6f), if (low) maxHeight.value * 0.34f else maxHeight.value * 0.2f).coerceIn(48f, 128f) / scale
             val words: @Composable () -> Unit = {
                 val context = LocalContext.current
-                val big = if (since != null) "-" + Ringer.shown((now - since).coerceAtLeast(0) / 1000 * 1000) else DateFormat.format(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", now).toString()
+                val big = if (since != null) "-" + Ringer.shown((now - since).coerceAtLeast(0) / 1000 * 1000) else DateFormat.format(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm", now).toString()
                 Text(big, color = Paper, maxLines = 1, softWrap = false, style = TextStyle(fontFamily = Sans, fontSize = (if (big.length > 5) most * 0.76f else most).sp, lineHeight = (most * 1.1f).sp, letterSpacing = (-3).sp, fontFeatureSettings = "tnum"))
                 Text(label, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Medium, fontSize = 22.sp, lineHeight = 28.sp), modifier = Modifier.padding(top = 4.dp))
+                if (behind != null) Text(behind, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = TextStyle(fontFamily = Sans, fontSize = 17.sp, lineHeight = 24.sp), modifier = Modifier.padding(top = 10.dp))
             }
             val buttons: @Composable () -> Unit = {
                 Big(second, Color(0x1FFFFFFF), Paper, if (low) 72 else 84, onSecond)

@@ -266,7 +266,7 @@ class ClockWidget : ClockBase() {
         if (face == ClockFace.ORBIT) {
             return RemoteViews(ctx.packageName, if (glass) R.layout.wc_face_orbit_glass else R.layout.wc_face_orbit).sized(R.id.wc_text, d * 0.155f).apply {
                 setCharSequence(R.id.wc_text, "setFormat12Hour", "h:mm")
-                setCharSequence(R.id.wc_text, "setFormat24Hour", "H:mm")
+                setCharSequence(R.id.wc_text, "setFormat24Hour", "HH:mm")
             }
         }
         if (d < 96f) return RemoteViews(ctx.packageName, if (glass) R.layout.wc_face_plain_glass else R.layout.wc_face_plain)
