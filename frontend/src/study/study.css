@@ -244,6 +244,7 @@
 .sf-in .sf-fr > b:first-child { border-bottom-width: 1.5px; padding-bottom: 1px; }
 .sf-in .sf-fr > b:last-child { padding-top: 1px; }
 .sf-rows { display: grid; gap: 12px; }
+.sf-row > :first-child { justify-self: center; }
 .sf-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 18px; }
 .sf-bar { position: relative; height: 48px; border-radius: 12px; overflow: hidden; border: 1.5px solid var(--highlight); background: var(--surface); }
 .sf-fill { position: absolute; inset: 0 auto 0 0; transition: width 0.45s var(--st-glide), left 0.45s var(--st-glide), background 0.3s; }

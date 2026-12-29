@@ -114,7 +114,7 @@ export function QuestionPage() {
       <div className="sl-line" role="progressbar" aria-label="How much of the sheet is done" aria-valuenow={did} aria-valuemin={0} aria-valuemax={total || 1}>
         <i style={{ width: `${total ? Math.max(3, (did / total) * 100) : 3}%` }} />
       </div>
-      {it && <span className="sl-left">Number {it.number}</span>}
+      {it && <span className="sl-left">{at + 1} of {total}</span>}
       {it?.ready && (
         <button ref={askButton} type="button" className="ui-btn !px-3" data-variant="ghost" aria-expanded={teacher} aria-label="Ask your teacher" onClick={() => setTeacher(!teacher)} data-testid="study-ask">
           <MessageCircle className="h-5 w-5" aria-hidden />
