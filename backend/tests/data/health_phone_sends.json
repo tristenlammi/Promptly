@@ -1,0 +1,163 @@
+{
+ "now": "2026-12-30T10:00:00+11:00",
+ "sends": [
+  {
+   "days": [
+    {
+     "day": "2026-12-29",
+     "metric": "steps",
+     "value": 9100,
+     "source": {
+      "name": "Pixel Watch 4",
+      "kind": "watch"
+     },
+     "changed": "2026-12-29T22:00:00Z"
+    },
+    {
+     "day": "2026-12-30",
+     "metric": "steps",
+     "value": 4200,
+     "source": {
+      "name": "Pixel Watch 4",
+      "kind": "watch"
+     },
+     "changed": "2026-12-29T22:00:00Z"
+    },
+    {
+     "day": "2026-12-30",
+     "metric": "heart",
+     "value": 102,
+     "low": 61,
+     "high": 143,
+     "source": {
+      "name": "Pixel Watch 4",
+      "kind": "watch"
+     },
+     "changed": "2026-12-29T22:00:00Z"
+    },
+    {
+     "day": "2026-12-30",
+     "metric": "resting_hr",
+     "value": 57,
+     "source": {
+      "name": "Pixel Watch 4",
+      "kind": "watch"
+     },
+     "changed": "2026-12-29T22:00:00Z"
+    },
+    {
+     "day": "2026-12-30",
+     "metric": "spo2",
+     "value": 96,
+     "low": 96,
+     "high": 96,
+     "source": {
+      "name": "Pixel Watch 4",
+      "kind": "watch"
+     },
+     "changed": "2026-12-29T22:00:00Z"
+    }
+   ],
+   "records": [
+    {
+     "id": "s1",
+     "type": "sleep",
+     "start": "2026-12-28T23:00:00+11:00",
+     "end": "2026-12-29T07:00:00+11:00",
+     "deep": 60,
+     "rem": 60,
+     "light": 360,
+     "source": {
+      "name": "Pixel Watch 4",
+      "kind": "watch"
+     },
+     "changed": "2026-12-28T20:05:00Z"
+    },
+    {
+     "id": "s0",
+     "type": "sleep",
+     "start": "2026-12-29T23:00:00+11:00",
+     "end": "2026-12-30T07:00:00+11:00",
+     "deep": 60,
+     "rem": 60,
+     "light": 360,
+     "source": {
+      "name": "Pixel Watch 4",
+      "kind": "watch"
+     },
+     "changed": "2026-12-29T20:05:00Z"
+    },
+    {
+     "id": "e1",
+     "type": "move",
+     "start": "2026-12-30T08:00:00+11:00",
+     "end": "2026-12-30T08:42:00+11:00",
+     "what": "Walk",
+     "km": 3.4,
+     "kcal": 182,
+     "source": {
+      "name": "Pixel Watch 4",
+      "kind": "watch"
+     },
+     "changed": "2026-12-29T21:43:00Z"
+    },
+    {
+     "id": "w1",
+     "type": "weight",
+     "start": "2026-12-30T07:00:00+11:00",
+     "value": 71.9,
+     "source": {
+      "name": "Withings Body Smart",
+      "kind": "scale"
+     },
+     "changed": "2026-12-29T20:00:00Z"
+    }
+   ],
+   "deleted": []
+  },
+  {
+   "days": [
+    {
+     "day": "2026-12-29",
+     "metric": "steps",
+     "value": null,
+     "source": {
+      "name": "Pixel Watch 4",
+      "kind": "watch"
+     },
+     "changed": "2026-12-29T23:00:00Z"
+    }
+   ],
+   "records": [
+    {
+     "id": "s0",
+     "type": "sleep",
+     "start": "2026-12-29T22:00:00+11:00",
+     "end": "2026-12-30T07:00:00+11:00",
+     "deep": 60,
+     "rem": 60,
+     "light": 420,
+     "source": {
+      "name": "Pixel Watch 4",
+      "kind": "watch"
+     },
+     "changed": "2026-12-29T23:00:00Z"
+    },
+    {
+     "id": "w1",
+     "type": "weight",
+     "start": "2026-12-30T07:00:00+11:00",
+     "value": 72.4,
+     "source": {
+      "name": "Withings Body Smart",
+      "kind": "scale"
+     },
+     "changed": "2026-12-29T23:00:00Z"
+    }
+   ],
+   "deleted": [
+    "e1"
+   ]
+  }
+ ]
+}

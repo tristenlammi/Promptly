@@ -218,9 +218,10 @@ public class SuiteLauncher extends LauncherActivity {
         // the path already has.
         // camera: this app has the Rooms camera (promptly://rooms/camera), so the camera
         // button in a conversation opens it and not the page's own.
+        // watch: this app reads Health Connect (promptly://health/watch), so Health offers it.
         // projects: P Projects has its icon on this phone, so Promptly's own pages have no
         // switch to it.
-        String query = sep + "source=android&caps=voice,calls,callout,sound,camera,rest" + (projectsOn() ? ",projects" : "") + nativePush();
+        String query = sep + "source=android&caps=voice,calls,callout,sound,camera,rest" + (projectsOn() ? ",projects" : "") + (watchHere() ? ",watch" : "") + nativePush();
         String frag = "pl=" + pageLocationKey();
         int hash = path.indexOf('#');
         String url = hash < 0
@@ -235,6 +236,16 @@ public class SuiteLauncher extends LauncherActivity {
             return getPackageManager().getActivityInfo(new android.content.ComponentName(this, ProjectsLauncher.class), 0).isEnabled();
         } catch (PackageManager.NameNotFoundException off) {
             return false; // A switched-off one isn't found.
+        }
+    }
+
+    /** Whether this build has "Watch and phone" (app/build.gradle.kts: not every one may). */
+    private boolean watchHere() {
+        try {
+            getPackageManager().getActivityInfo(new android.content.ComponentName(this, "org.promptly.sync.watch.WatchActivity"), 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException without) {
+            return false;
         }
     }
 

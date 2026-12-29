@@ -14,6 +14,8 @@ is how many, never what.
 from __future__ import annotations
 
 import copy
+import hashlib
+import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -28,13 +30,14 @@ from app.database import get_db
 from app.items import service
 from app.items.registry import get_spec
 
-from . import neighbours, watch
+from . import neighbours, phones, watch
 
 router = APIRouter()
 
 SCOPE = "health"
 MAX_BYTES = 4 * 1024 * 1024
 HEARD = "sources_heard"  # {source id: when}, server-only state beside the file
+AGAIN = "sources_again"  # when a source was last turned on again
 
 
 async def phone_user(
@@ -62,6 +65,12 @@ async def _save(db: AsyncSession, user: User, row: Any, doc: Any, data: dict) ->
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
 
+async def _mark(db: AsyncSession, file_id: Any) -> str:
+    """Which Health this is, and since when everything is wanted again. A phone
+    only sends what's new; when this changes, it sends all it has."""
+    return hashlib.sha256(f"{file_id}|{await service.get_state(db, file_id, AGAIN) or ''}".encode()).hexdigest()[:16]
+
+
 class ImportIn(BaseModel):
     """Everything since last time, or everything there is: sending the same
     thing again is always fine. See ``watch.DayIn`` and ``watch.RecordIn`` for
@@ -87,8 +96,9 @@ async def bring(payload: ImportIn, request: Request, db: AsyncSession = Depends(
         heard = dict(await service.get_state(db, row.id, HEARD) or {})
         heard.update({s: now.isoformat(timespec="seconds") for s in out["heard"]})
         await service.set_state(db, row.id, HEARD, heard)
+    mark = await _mark(db, row.id)
     await db.commit()
-    return {"saved": out["saved"], "removed": out["removed"], "skipped": out["skipped"][:200], "revision": doc.revision}
+    return {"saved": out["saved"], "removed": out["removed"], "skipped": out["skipped"][:200], "revision": doc.revision, "mark": mark}
 
 
 @router.get("/around")
@@ -109,6 +119,8 @@ async def around(db: AsyncSession = Depends(get_db), user: User = Depends(get_cu
     mine = await service.primary_file(db, user, "health")
     if mine is not None:
         out["heard"] = await service.get_state(db, mine[0].id, HEARD) or {}
+        if out["heard"]:
+            await phones.ask(user.id)
     return out
 
 
@@ -133,5 +145,7 @@ async def again(source_id: str, db: AsyncSession = Depends(get_db), user: User =
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That isn't there any more.")
     src["off"] = False
     await _save(db, user, row, doc, data)
+    # What it sent before went when it was turned off: the phone sends it again.
+    await service.set_state(db, row.id, AGAIN, uuid.uuid4().hex)
     await db.commit()
     return {"revision": doc.revision}

@@ -51,7 +51,8 @@ The in-app version tag (in the You menu) reads the injected
 - Health: Taken and Skip on the reminder for a medicine itself and in the bell, on Android too, and a reminder a month before a vaccination is due.
 - Health: under an answer in Ask you can show what it's about, keep it as a question for your doctor, or be reminded.
 - Health: how you feel is asked once for Health and Journal.
-- Health is ready for watches: your own phone may bring steps, sleep, heart rate and more, marked with where they came from and never counted twice. You allow it for each phone in Settings, Phones and apps. The Android app can't send them yet.
+- Health is ready for watches: your own phone may bring steps, sleep, heart rate and more, marked with where they came from and never counted twice. You allow it for each phone in Settings, Phones and apps.
+- Watch and phone, in Promptly for Android: your sleep, steps, heart rate, resting heart rate and exercise fill in Health by themselves, from any watch that shares with Google's Health Connect. Weight, body fat, blood pressure, blood oxygen, glucose and temperature too, if you turn them on. It only reads, and it goes to your own server and nowhere else. The app from Google Play gets this later.
 - One Settings for everything: you, how it looks, notifications, your apps, the browser, Projects, your passwords and devices, and for an admin the server. The list is at the left and one part at the right; on a phone one after the other. Search at the top finds a single setting and takes you to it, and so does Ctrl+K.
 - One bell. Messages, reminders, invitations, missed calls, Projects that need you, pages sent from your phone and mail that waits are in one list, newest first, with their buttons right there: Done, Later, Join, Yes. What you deal with in its own app leaves the list by itself.
 - Read on one device is read on all, at once, and the notification goes from your other screens too. "Mark all as read" can be undone.

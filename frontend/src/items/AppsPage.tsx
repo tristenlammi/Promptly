@@ -391,7 +391,9 @@ export function AppOpen() {
         if (!live) return;
         // Launched from its home-screen icon: this window is that app.
         rememberLaunchedApp(`open:${kind}`, `app:${file_id}`);
-        navigate(`/app/${file_id}/`, { replace: true });
+        // Asked for a part of it (the app's own screens do): there.
+        const tab = new URLSearchParams(window.location.search).get("tab");
+        navigate(`/app/${file_id}/${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`, { replace: true });
       })
       .catch((err) => live && setFailed(extractError(err)));
     return () => {

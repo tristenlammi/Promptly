@@ -9,6 +9,7 @@ import { Segmented } from "@/components/shared/Segmented";
 import { Toggle, ToggleRow } from "@/components/shared/Toggle";
 import { toast } from "@/store/toastStore";
 
+import { ConnectWatch } from "./Connect";
 import { AROUND, healthApi, type Around } from "./api";
 import { round, tell, type Item } from "./edit";
 import { FormDialog, NumberInput, useFresh } from "./forms";
@@ -189,6 +190,7 @@ function Watches({ item, around }: { item: Item; around: Around | undefined }) {
       ) : (
         <p className="text-[15px] text-[var(--text-muted)]">Nothing is connected yet. A watch or phone that sends sleep, steps or heart rate shows up here.</p>
       )}
+      {item.canEdit && <ConnectWatch label={sources.length > 0 ? "What this phone sends" : undefined} hint={!sources.length} />}
     </>
   );
 }

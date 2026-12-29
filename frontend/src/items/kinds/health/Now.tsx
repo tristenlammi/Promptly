@@ -13,6 +13,7 @@ import { addDays, uid } from "@/items/ui/format";
 import { NO_QUESTION, questionOf } from "./acts";
 import type { Around } from "./api";
 import { Chart, Spark } from "./Chart";
+import { ConnectWatch } from "./Connect";
 import { tell, type Item } from "./edit";
 import { how, type How } from "./how";
 import { countryFor, lineFor } from "./lines";
@@ -191,7 +192,7 @@ function Body({ data, mid, w, today, wide, canEdit, doctor, tools }: { data: Hea
   );
 }
 
-function Watching({ item, today, wide, open, setOpen, macros, doctor, tools }: { item: Item; today: string; wide: boolean; open: string | null; setOpen: (m: string | null) => void; macros: boolean; doctor: string; tools: Tools }) {
+function Watching({ item, own, today, wide, open, setOpen, macros, doctor, tools }: { item: Item; own: boolean; today: string; wide: boolean; open: string | null; setOpen: (m: string | null) => void; macros: boolean; doctor: string; tools: Tools }) {
   const { data } = item;
   const [more, setMore] = useState(false);
   const line = useMemo(() => lineFor(data, countryFor(data), today), [data, today]);
@@ -236,6 +237,7 @@ function Watching({ item, today, wide, open, setOpen, macros, doctor, tools }: {
             Choose
           </Button>
         )}
+        {own && item.canEdit && !item.data.sources?.length && <ConnectWatch />}
       </section>
     );
   return (
@@ -409,7 +411,7 @@ export function Now({ item, now, wide, around, tools, asked }: { item: Item; now
   }, [asked]);
   const next = data.appointments.find((a) => !a.done && a.at.slice(0, 10) >= today);
   const doctor = next ? next.who || "your visit" : "";
-  const watching = <Watching item={item} today={today} wide={wide} open={open} setOpen={setOpen} macros={macros} doctor={doctor} tools={tools} />;
+  const watching = <Watching own={!!around} item={item} today={today} wide={wide} open={open} setOpen={setOpen} macros={macros} doctor={doctor} tools={tools} />;
 
   return (
     <div className="he-now">
