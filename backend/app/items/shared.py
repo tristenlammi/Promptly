@@ -147,15 +147,17 @@ async def _own(db: AsyncSession, user: User, kinds: tuple[str, ...], skip=None):
 
     out = []
     for kind in kinds:
-        found = await primary_file(db, user, kind)
+        found = await primary_file(db, user, kind, recent=True)
         if found is not None and found[0].id != skip:
             out.append(found)
     return out
 
 
 async def _push(db: AsyncSession, user: User, facet: Facet, value: Any, skip=None) -> None:
+    from app.items.service import copy_of
+
     for row, doc in await _own(db, user, facet.kinds, skip=skip):
-        data = copy.deepcopy(doc.data or {})
+        data = copy_of(doc.data or {})
         if facet.write(doc.kind, data, value):
             await body._write(db, user, row, doc, data)
 
@@ -214,6 +216,8 @@ async def seed(db: AsyncSession, user: User) -> None:
     already set is overwritten), and an empty account setting takes it too."""
     from datetime import datetime, timezone
 
+    from app.items.service import copy_of
+
     s = _settings(user)
     for facet in FACETS:
         if not facet.two_way:
@@ -228,7 +232,7 @@ async def seed(db: AsyncSession, user: User) -> None:
             _set(user, facet.key, newest)
         for row, doc, value in held:
             if value is None:
-                data = copy.deepcopy(doc.data or {})
+                data = copy_of(doc.data or {})
                 if facet.write(doc.kind, data, newest):
                     await body._write(db, user, row, doc, data)
     _set(user, SEED_FLAG, True)

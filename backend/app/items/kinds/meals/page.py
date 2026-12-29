@@ -12,11 +12,14 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel, Field
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import get_current_user
 from app.auth.models import User
 from app.database import get_db
+
+from app.items.parts import ask
 
 from . import guess, quick, reading, recipes, suggest
 from .models import DAY_ENDS_AT, DAY_RE, hydrate
@@ -28,16 +31,17 @@ NO_EYES = "None of the AI models here can look at a photo. You can type what it 
 
 
 async def _open(db: AsyncSession, user: User, file_id: uuid.UUID, *, edit: bool = False) -> tuple[Any, dict, Any]:
+    """(file, its data for ``ask``, context)."""
     from app.items import service
     from app.items.registry import get_spec
 
     try:
-        row, doc, _ = await service.load(db, user, file_id, **({"need": "edit"} if edit else {}))
+        row, doc, _ = await service.load(db, user, file_id, need="edit" if edit else "read", recent=True)
     except service.ItemNotFound:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found") from None
     if doc.kind != "meals":
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
-    return row, hydrate(doc.data or {}), service.make_context(db, user, row.id, get_spec("meals"))
+    return row, doc.data or {}, service.make_context(db, user, row.id, get_spec("meals"))
 
 
 @router.get("/today/{file_id}")
@@ -46,11 +50,28 @@ async def today_endpoint(file_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     from their habits, their Recipes and their Workout."""
     row, data, ctx = await _open(db, user, file_id)
     mine = row.user_id == user.id
-    offers = await suggest.of(ctx, data) if mine else []
+    offers = await ask(db, data, lambda d: suggest.of(ctx, hydrate(d))) if mine else []
     return {
         "today": ctx.today.isoformat(), "day_ends_at": DAY_ENDS_AT,
         "suggestions": [{k: v for k, v in s.items() if k not in ("items", "at")} | {"foods": [i["name"] for i in s["items"]][:12]} for s in offers],
     }
+
+
+@router.get("/older/{file_id}")
+async def older_endpoint(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """What the page counts over the months it hasn't got: how often each food
+    and each part of the day was used, and the last days with something in them."""
+    await _open(db, user, file_id)
+    days = "(SELECT d.key AS day, coalesce(d.value -> 'entries', '[]'::jsonb) AS had FROM item_parts p, jsonb_each(p.data) d WHERE p.file_id = :f AND p.current) x"
+    foods: dict[str, int] = {}
+    slots: dict[str, int] = {}
+    for food, slot, n in (await db.execute(text(f"SELECT e ->> 'food_ref', e ->> 'slot', count(*) FROM {days}, jsonb_array_elements(x.had) e GROUP BY 1, 2"), {"f": file_id})).all():
+        if food:
+            foods[food] = foods.get(food, 0) + n
+        if slot:
+            slots[slot] = slots.get(slot, 0) + n
+    logged = (await db.execute(text(f"SELECT x.day FROM {days} WHERE jsonb_array_length(x.had) > 0 ORDER BY 1 DESC LIMIT 400"), {"f": file_id})).scalars().all()
+    return {"foods": foods, "slots": slots, "days": logged}
 
 
 class BoxIn(BaseModel):
@@ -65,7 +86,7 @@ class BoxIn(BaseModel):
 async def box_endpoint(file_id: uuid.UUID, body: BoxIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     row, data, ctx = await _open(db, user, file_id)
     known = {f["id"]: f for f in await recipes.recipe_foods(db, user)} if row.user_id == user.id else {}
-    return reading.read(body.text, data, ctx, known, just=body.just, shown=body.day)
+    return await ask(db, data, lambda d: reading.read(body.text, hydrate(d), ctx, known, just=body.just, shown=body.day))
 
 
 class DoIn(BoxIn):
@@ -73,13 +94,13 @@ class DoIn(BoxIn):
 
 
 @router.post("/do/{file_id}")
-async def do_endpoint(file_id: uuid.UUID, body: DoIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
+async def do_endpoint(file_id: uuid.UUID, body: DoIn, recent: bool = False, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
     pending = None
     words = body.text
     if body.pick:
         _, data, ctx = await _open(db, user, file_id, edit=True)
-        got = reading.read(body.text, data, ctx, {}, just=body.just, shown=body.day)
-        meal = next((m for m in data["meals"] if m["id"] == body.pick), None)
+        got = await ask(db, data, lambda d: reading.read(body.text, hydrate(d), ctx, {}, just=body.just, shown=body.day))
+        meal = next((m for m in data.get("meals") or [] if m["id"] == body.pick), None)
         if got.get("kind") != "which" or meal is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That meal isn't there any more.")
         pending, words = {"choices": [{"id": meal["id"], "name": meal["name"]}], "then": got["then"]}, meal["name"]
@@ -89,9 +110,12 @@ async def do_endpoint(file_id: uuid.UUID, body: DoIn, db: AsyncSession = Depends
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That changed in the meantime. Try it again.")
     if not said.ok:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=said.says)
-    from app.items.router import with_file
+    from app.items.parts import open_months
+    from app.items.router import held, with_file
 
-    return with_file({"says": said.says, "undo": said.undo, "logged": said.logged, "data": said.doc.data, "revision": said.doc.revision})
+    if not recent:
+        await open_months(db, said.doc)
+    return with_file({"says": said.says, "undo": said.undo, "logged": said.logged, **held(said.doc, recent), "revision": said.doc.revision})
 
 
 class GuessIn(BaseModel):
@@ -110,8 +134,8 @@ async def guess_endpoint(file_id: uuid.UUID, body: GuessIn, request: Request, db
     await _quota(request, user, db)
     try:
         return {"lines": await guess.words(db, user, body.foods)}
-    except guess.NoModel:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=NO_MODEL) from None
+    except guess.NoModel:  # nothing went wrong: there is just no guess
+        return {"lines": [None] * len(body.foods), "why": NO_MODEL}
     except guess.CantGuess:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="No guess this time. Try again, or type the calories yourself.") from None
 

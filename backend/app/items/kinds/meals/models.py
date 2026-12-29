@@ -16,6 +16,8 @@ from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field, SerializationInfo, field_validator, model_serializer, model_validator
 
+from app.items.parts import Days, like
+
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -387,7 +389,7 @@ class MealsData(BaseModel):
     profile: Profile = Field(default_factory=Profile)
     targets: Targets = Field(default_factory=Targets)
     settings: Settings = Field(default_factory=Settings)
-    days: dict[str, Day] = Field(default_factory=dict, max_length=4000)
+    days: dict[str, Day] = Field(default_factory=dict, max_length=40_000)
     foods: list[Food] = Field(default_factory=list, max_length=3000)
     favourites: list[str] = Field(default_factory=list, max_length=500)
     meals: list[SavedMeal] = Field(default_factory=list, max_length=300)
@@ -427,6 +429,9 @@ def hydrate(data: dict) -> dict:
     entries, and the model takes a second over those. They were checked when
     they were saved, so here only what was left out is put back."""
     days = data.get("days") or {}
+    if isinstance(days, Days):  # of the months at hand
+        full = hydrate({**data, "days": days.open_days()})
+        return {**full, "days": like(days, full["days"])}
     if any(map(_odd, days.values())):
         return MealsData.model_validate(data).model_dump(mode="json", context={"full": True})
     full = MealsData.model_validate({**data, "days": {}}).model_dump(mode="json", context={"full": True})

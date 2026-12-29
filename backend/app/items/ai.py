@@ -264,12 +264,21 @@ def pointer_get(data: Any, path: str) -> Any:
 
 
 def apply_patch(data: dict, ops: list[dict]) -> dict:
-    """RFC 6902 add / replace / remove on a copy of ``data``."""
-    out = copy.deepcopy(data)
+    """RFC 6902 add / replace / remove on a copy of ``data``. Raises
+    ``parts.NeedsOlder`` when it changes a month that is closed there."""
+    from .parts import Days, NeedsOlder
+
+    def whole(v: Any) -> None:
+        if isinstance(v, Days) and v.closed:
+            raise NeedsOlder(v.closed)
+
+    out = service.copy_of(data)
     for op in ops or []:
         kind, path = op.get("op"), op.get("path", "")
         toks = _tokens(path)
         if not toks:
+            for v in out.values():
+                whole(v)
             if kind == "replace" and isinstance(op.get("value"), dict):
                 out = copy.deepcopy(op["value"])
                 continue
@@ -295,6 +304,7 @@ def apply_patch(data: dict, ops: list[dict]) -> dict:
                 else:
                     raise PatchError(f"unsupported op {kind!r}")
         elif isinstance(parent, dict):
+            whole(parent.get(last))
             if kind in ("add", "replace"):
                 if kind == "replace" and last not in parent:
                     raise PatchError(f"nothing to replace at {path!r}")
@@ -390,13 +400,15 @@ def _thread_key(user: User) -> str:
 _MADE_MAX = 60_000
 
 
-def _undo_note(version: Any, doc: Any) -> dict[str, Any]:
+async def _undo_note(db: AsyncSession, version: Any, doc: Any) -> dict[str, Any]:
     from .jsonpatch import diff
+    from .parts import pair
 
     if version is None:
         return {}
     note: dict[str, Any] = {"rev": doc.revision}
-    made = diff(version.data, doc.data)
+    then, now, _whole = await pair(db, version, doc)
+    made = diff(then, now)
     if len(json.dumps(made, ensure_ascii=False, default=str)) <= _MADE_MAX:
         note["made"] = made
     return note
@@ -885,7 +897,7 @@ async def run_turn(
                 db, user, row, doc, target, base_revision=None, source="ai", keep_version=True, version_label=label
             )
             version_id = str(version.id) if version is not None else None
-            undo = _undo_note(version, doc)
+            undo = await _undo_note(db, version, doc)
             await db.commit()
             done = {"type": "done", "changed": True, "revision": doc.revision, "version_id": version_id, "data": doc.data}
         except (service.ItemError, service.ItemNotFound) as e:

@@ -37,6 +37,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
+from app.items.parts import opened
 
 from . import engine as E
 
@@ -89,7 +90,8 @@ def _entries(data: dict, day_of: DayOf, timed: bool) -> dict[date, float]:
 def _eaten(what: str) -> Callable[[dict, DayOf, bool], dict[date, float]]:
     def amounts(data: dict, day_of: DayOf, timed: bool) -> dict[date, float]:
         out: dict[date, float] = {}
-        for d, day in (data.get("days") or {}).items():
+        # No further back than the days at hand (parts.py): further than WINDOW.
+        for d, day in opened(data.get("days")).items():
             n = float(day.get("water_ml") or 0) if what == "water_ml" else sum(float((x.get("n") or {}).get(what) or 0) for x in day.get("entries") or [])
             _add(out, day_of(d, None), n)
         return out
@@ -331,7 +333,7 @@ async def fill(db: AsyncSession, owner: User, data: dict, ids: list[str], *, day
             for day, amount in total.items():
                 put_day(h, day, value_for(h, day, amount, None), "lesson", at)
         else:
-            found = await primary_file(db, owner, rule.kind)
+            found = await primary_file(db, owner, rule.kind, recent=True)
             if found is not None:
                 _follow(h, {}, found[1].data or {}, day_of, today, at, since=since)
         n += sum(1 for x in h["logs"] if had.get(x["day"]) != (x["value"], x["skipped"]))
@@ -407,7 +409,7 @@ async def offers(db: AsyncSession, owner: User) -> dict[str, dict]:
             if (await db.execute(select(StudySubject.id).where(StudySubject.user_id == owner.id).limit(1))).first() is None:
                 continue
         else:
-            found = await primary_file(db, owner, rule.kind)
+            found = await primary_file(db, owner, rule.kind, recent=True)
             if found is None:
                 continue
             goal = rule.goal(found[1].data or {}, today) if rule.goal else None

@@ -206,6 +206,9 @@ class ItemSpec:
     router: APIRouter | None = None
     # What one file may hold, serialised. Big enough for years of logging.
     max_bytes: int = 8 * 1024 * 1024
+    # The key of a diary by day (``{"YYYY-MM-DD": …}``) whose older months are
+    # kept apart, so a file of years is as quick as a new one (parts.py).
+    months: str = ""
     # Not in the Store (tests, internal kinds).
     hidden: bool = False
     # Shown under the name in the Store ("Replaces Strong, Hevy, Fitbod").
@@ -255,5 +258,11 @@ class ItemSpec:
 
     def validate(self, data: Any) -> dict:
         """``data`` checked and normalised through the model (raises
-        ``pydantic.ValidationError``)."""
+        ``pydantic.ValidationError``). Of a diary, the months at hand: the
+        others were checked when they were written."""
+        if self.months and isinstance(data, dict) and (days := data.get(self.months)):
+            from .parts import like, opened
+
+            out = self.model.model_validate({**data, self.months: opened(days)}).model_dump(mode="json")
+            return {**out, self.months: like(days, out[self.months])}
         return self.model.model_validate(data).model_dump(mode="json")

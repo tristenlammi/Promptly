@@ -17,6 +17,7 @@ from app.items.kinds.meals import match, recipes, science
 from app.items.kinds.meals import search as food_search
 from app.items.kinds.meals.foods_db import builtin_foods
 from app.items.kinds.meals.models import DAY_ENDS_AT, DAY_RE, MACRO_KEYS, MAX_VISIBLE_SLOTS, MICROS, TIME_RE, WEEKDAYS, _odd, fill_days, hydrate
+from app.items.parts import Days, opened, seek, since
 from app.items.spec import ActionError, ActionOutcome, ItemAction, ItemContext
 
 LB = 0.45359237
@@ -27,7 +28,7 @@ LB = 0.45359237
 
 def _mkid(prefix: str, taken: set[str], *parts: Any) -> str:
     raw = json.dumps(parts, sort_keys=True, default=str)
-    base = prefix + hashlib.sha1(raw.encode("utf-8")).hexdigest()[:8]
+    base = prefix + hashlib.sha1(raw.encode("utf-8")).hexdigest()[:12]
     out, n = base, 2
     while out in taken:
         out, n = f"{base}{n}", n + 1
@@ -36,7 +37,7 @@ def _mkid(prefix: str, taken: set[str], *parts: Any) -> str:
 
 
 def _all_entry_ids(data: dict) -> set[str]:
-    return {e["id"] for d in data["days"].values() for e in d.get("entries", [])}
+    return {e["id"] for d in opened(data["days"]).values() for e in d.get("entries", [])}
 
 
 def _day_str(ctx: ItemContext, d: str | None) -> str:
@@ -203,7 +204,8 @@ class FoodLine(BaseModel):
 def _portion(data: dict, line: FoodLine, recipe_foods: dict[str, dict] | None = None) -> dict:
     """A portion dict (name, amount, n…) from a line."""
     if line.repeat_entry_id:
-        was = next((e for day in data["days"].values() for e in day["entries"] if e["id"] == line.repeat_entry_id), None)
+        found = seek(data["days"], lambda day: next((e for e in day["entries"] if e["id"] == line.repeat_entry_id), None))
+        was = found[1] if found else None
         if was is None:
             raise ActionError(f"No diary entry {line.repeat_entry_id!r} — use search_foods (eaten_before) or day_summary for its id.")
         k = line.repeat_times
@@ -416,10 +418,8 @@ def _find_entry(data: dict, d: str, eid: str) -> tuple[str, dict, dict]:
     e = next((e for e in (day or {}).get("entries", []) if e["id"] == eid), None)
     if e is None:
         # Be forgiving: find it on any day.
-        for dd, dy in data["days"].items():
-            e = next((x for x in dy.get("entries", []) if x["id"] == eid), None)
-            if e is not None:
-                return dd, dy, e
+        if found := seek(data["days"], lambda dy: next((x for x in dy.get("entries", []) if x["id"] == eid), None)):
+            return found[0], data["days"][found[0]], found[1]
         raise ActionError(f"No entry {eid!r} on {d}.")
     return d, day, e  # type: ignore[return-value]
 
@@ -497,11 +497,11 @@ def _move(ctx: ItemContext, data: dict, day: dict, entries: list[dict], to: str)
 def group_of(data: dict, ref: str) -> tuple[str, dict, list[dict]]:
     """(day, that day, entries) of something logged as one: by its group id,
     or the id of any entry in it."""
-    for d, day in data["days"].items():
-        es = day.get("entries", [])
-        one = next((e for e in es if e["id"] == ref or e.get("group") == ref), None)
-        if one is not None:
-            return d, day, [e for e in es if e is one or (one.get("group") and e.get("group") == one["group"])]
+    found = seek(data["days"], lambda day: next((e for e in day.get("entries", []) if e["id"] == ref or e.get("group") == ref), None))
+    if found:
+        d, one = found
+        day = data["days"][d]
+        return d, day, [e for e in day["entries"] if e is one or (one.get("group") and e.get("group") == one["group"])]
     raise ActionError("That isn't in the diary any more.")
 
 
@@ -571,7 +571,8 @@ class DeleteEntries(BaseModel):
 def delete_entries(ctx: ItemContext, data: dict, p: DeleteEntries) -> ActionOutcome:
     d = _day_str(ctx, p.date)
     gone = []
-    ids = [e["id"] for eid in p.entry_ids if eid.startswith("g") for day in data["days"].values() for e in day["entries"] if e.get("group") == eid]
+    groups = [seek(data["days"], lambda day, g=g: [e["id"] for e in day["entries"] if e.get("group") == g]) for g in p.entry_ids if g.startswith("g")]
+    ids = [i for found in groups if found for i in found[1]]
     for eid in [*ids, *(i for i in p.entry_ids if not i.startswith("g") and i not in ids)]:
         try:
             d, day, e = _find_entry(data, d, eid)
@@ -866,7 +867,9 @@ async def _meal_items(ctx: ItemContext, data: dict, p: Any) -> list[dict]:
         return [_portion(data, line, known) for line in p.items][:40]
     wanted = set(p.entry_ids or [])
     if wanted:
-        es = [e for day in data["days"].values() for e in day["entries"] if e["id"] in wanted or e.get("group") in wanted]
+        es = [e for day in opened(data["days"]).values() for e in day["entries"] if e["id"] in wanted or e.get("group") in wanted]
+        if wanted - {x for e in es for x in (e["id"], e.get("group"))}:  # not a recent one, then
+            es = [e for day in data["days"].values() for e in day["entries"] if e["id"] in wanted or e.get("group") in wanted]
     else:
         es = (data["days"].get(_day_str(ctx, p.from_date)) or {"entries": []})["entries"]
         if p.from_slot:
@@ -988,7 +991,7 @@ def put(ctx: ItemContext, data: dict, d: str, slot: str, items: list[dict], *, s
     if len(day["entries"]) + len(items) > 80:
         raise ActionError("That day is full.")
     taken = _all_entry_ids(data)
-    groups = {e.get("group") for x in data["days"].values() for e in x["entries"]} - {None}
+    groups = {e.get("group") for x in opened(data["days"]).values() for e in x["entries"]} - {None}
     group = _mkid("g", groups, d, more.get("meal_id") or slot, ctx.now.isoformat()) if more or len(items) > 1 else None
     now_hm = time if time and TIME_RE.match(time) else ctx.now.strftime("%H:%M") if d == ctx.today.isoformat() else None
     made = []
@@ -1594,10 +1597,8 @@ def top_foods_by_nutrient(ctx: ItemContext, data: dict, p: TopFoods) -> ActionOu
     start = (end - timedelta(days=p.days - 1)).isoformat()
     groups: dict[str, dict] = {}
     total_amt = 0.0
-    for d, day in data["days"].items():
-        if not (start <= d <= end.isoformat()):
-            continue
-        for e in day["entries"]:
+    for d in since(data["days"], start, end.isoformat()):
+        for e in data["days"][d]["entries"]:
             v = float(e["n"].get(key) or 0) if key in MACRO_KEYS else float((e["n"].get("micros") or {}).get(key) or 0)
             if v <= 0:
                 continue
@@ -1667,10 +1668,9 @@ def _portion_words(e: dict) -> str:
 def eaten_before(data: dict, ctx: ItemContext, q: str, limit: int = 4) -> list[dict]:
     """What the diary has by this name from the last few weeks, newest first
     and one of each: how "another scotch finger" finds the first one."""
-    since = (ctx.today - timedelta(days=45)).isoformat()
     seen: set[tuple] = set()
     out: list[dict] = []
-    for d in sorted((d for d in data["days"] if since <= d <= ctx.today.isoformat()), reverse=True):
+    for d in reversed(since(data["days"], (ctx.today - timedelta(days=45)).isoformat(), ctx.today.isoformat())):
         for e in reversed(data["days"][d]["entries"]):
             if _score(e["name"], e.get("brand", ""), q) <= 0:
                 continue
@@ -1810,9 +1810,13 @@ def _hydrating(a: ItemAction) -> ItemAction:
 
     def run(ctx: ItemContext, data: dict, p: Any) -> Any:
         days = data.get("days")
-        if isinstance(days, dict) and not any(map(_odd, days.values())):
-            fill_days(days)
+        if isinstance(days, dict) and not any(map(_odd, opened(days).values())):
+            fill_days(opened(days))
             _fill(data, {k: v for k, v in hydrate({**data, "days": {}}).items() if k != "days" or not days})
+        elif isinstance(days, Days):
+            full = hydrate(data)
+            _fill(data, {k: v for k, v in full.items() if k != "days"})
+            data["days"] = full["days"]
         else:
             _fill(data, hydrate(data))
         return fn(ctx, data, p)
