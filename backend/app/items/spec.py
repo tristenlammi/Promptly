@@ -120,10 +120,12 @@ class ItemContext:
     said: str | None = None
     # What ``reminder_facts`` found, for ``reminders``.
     facts: dict = field(default_factory=dict)
+    # ``ItemSpec.day_ends_at``: the hour the app's day ends.
+    day_ends_at: int = 0
 
     @property
     def today(self):  # noqa: ANN201 — datetime.date
-        return self.now.date()
+        return (self.now - timedelta(hours=self.day_ends_at)).date()
 
 
 @dataclass
@@ -222,6 +224,9 @@ class ItemSpec:
     # Names this app used to have. A file (or its Apps folder) still called
     # one of them, because nobody renamed it, follows to ``name``.
     was: tuple[str, ...] = ()
+    # The hour (0-6) this app's day ends: 3 = a snack at 1 in the night still
+    # belongs to the evening before. ``ItemContext.today`` goes by it.
+    day_ends_at: int = 0
     # Reminders also go to everyone the file is shared with for editing
     # (a shared trip, a household grocery list), not just the owner.
     remind_collaborators: bool = False

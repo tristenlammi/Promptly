@@ -270,7 +270,8 @@ test.describe("files", () => {
     ).json();
     await page.goto(`/files/folder/${folder.id}`);
     await ready(page);
-    await page.getByRole("button", { name: "New", exact: true }).click();
+    // An empty folder has a New of its own too.
+    await page.getByRole("button", { name: "New", exact: true }).first().click();
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("menuitem", { name: "Upload files" }).click();
     await (await chooser).setFiles(pdf(`${name}.pdf`, "details pane"));
@@ -307,9 +308,10 @@ test.describe("files", () => {
     await page.getByLabel(`Pick ${name} to ask about`).check();
     await page.getByLabel("Ask about your files").fill("What is this about?");
     await page.getByRole("button", { name: "Ask", exact: true }).click();
-    const panel = page.getByRole("complementary", { name: "Ask" });
-    await expect(panel.getByText(`${name}.pdf`).first()).toBeVisible();
-    await expect(panel.getByText(/Echo #/).last()).toBeVisible({ timeout: 30_000 });
+    const ask = page.getByRole("complementary", { name: "Ask" });
+    await expect(ask.getByText(`${name}.pdf`).last()).toBeVisible();
+    await expect(ask.getByText(/Echo #/).last()).toBeVisible({ timeout: 30_000 });
+    await expect(page).toHaveURL(/\/files\/home/);
   });
 
 

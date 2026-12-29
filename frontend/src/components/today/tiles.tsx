@@ -18,6 +18,8 @@ import { useBellActions } from "@/hooks/useBell";
 import { itemsApi } from "@/items/api";
 import { tileHeight } from "@/items/kinds/habits/fit";
 import { HabitTile, toGo } from "@/items/kinds/habits/Strip";
+import { Plate } from "@/items/kinds/meals/plate/Plate";
+import { onDay } from "@/items/kinds/meals/rows";
 import { mailApi } from "@/mail/api";
 import { joinVoice } from "@/rtc/ui/uiStore";
 import { namesList } from "@/rtc/ui/words";
@@ -409,13 +411,23 @@ function MacrosTile({ n, room }: { n: Has<"nutrition">; room: Room }) {
   const { busy, run } = useRun();
   const left = n.kcal_target ? n.kcal_target - n.kcal : null;
   const litres = (ml: number) => (ml / 1000).toFixed(2).replace(/0$/, "");
+  const logUsual = async (u: NonNullable<typeof n.usual>) => {
+    let ids: string[] = [];
+    let day = u.day;
+    const ok = await run("usual", async () => {
+      const r = (await itemsApi.action(n.file_id, "log_suggestion", { key: u.key })) as { result: { entry_ids?: string[]; group: string; date: string } };
+      ids = r.result.entry_ids ?? [r.result.group];
+      day = r.result.date;
+    });
+    if (ok) toast.success(`${u.name} is in, ${onDay(day, u.day)}`, { action: { label: "Undo", onClick: () => void run("undo", () => itemsApi.action(n.file_id, "delete_entries", { date: day, entry_ids: ids })) } });
+  };
   // High and narrow: the ring on top, what it is made of below it.
   const stacked = room.w === 1 && !room.phone;
   const ring = (
-    <ProgressRing value={n.kcal_target ? n.kcal / n.kcal_target : 0} size={stacked ? 104 : 88} stroke={8} color={left !== null && left < 0 ? "var(--danger-fill)" : undefined}>
+    <ProgressRing value={n.kcal_target ? n.kcal / n.kcal_target : 0} size={stacked ? 104 : 88} stroke={8}>
       <span className="text-center leading-tight">
         <span className="block text-[17px]">{Math.abs(Math.round(left ?? n.kcal)).toLocaleString()}</span>
-        <span className="block font-normal text-[var(--text-muted)]">{left === null ? "kcal" : left >= 0 ? "left" : "over"}</span>
+        <span className="block font-normal text-[var(--text-muted)]">{left === null ? "calories" : left >= 0 ? "left" : "over"}</span>
       </span>
     </ProgressRing>
   );
@@ -443,7 +455,17 @@ function MacrosTile({ n, room }: { n: Has<"nutrition">; room: Room }) {
           </div>
         )}
       </div>
-      <div className="mt-auto flex items-center gap-2 pt-3">
+      {n.usual && (
+        <div className="mt-auto flex items-center gap-3 pt-3">
+          <Plate foods={n.usual.foods.length ? n.usual.foods.map((name) => ({ name })) : [{ name: n.usual.name }]} size={40} className="opacity-60" />
+          <span className="min-w-0 flex-1">
+            <span className="ui-row-title block truncate">{n.usual.name}</span>
+            <span className="ui-row-second block truncate">{n.usual.why}</span>
+          </span>
+          <IconButton label={`I had it: ${n.usual.name}, today`} icon={busy === "usual" ? Loader2 : Plus} disabled={!!busy} onClick={() => void logUsual(n.usual!)} />
+        </div>
+      )}
+      <div className={n.usual ? "flex items-center gap-2 pt-2" : "mt-auto flex items-center gap-2 pt-3"}>
         <Droplets className="h-[18px] w-[18px] shrink-0 text-[var(--text-muted)]" aria-hidden />
         <span className="min-w-0 flex-1 truncate text-[13.5px] tabular-nums">
           <span className="sr-only">Water: </span>

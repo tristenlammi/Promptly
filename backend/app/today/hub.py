@@ -38,7 +38,7 @@ DISCOVER = (
     ("tasks", "Tasks & Reminders", "Tasks due today, ticked off here"),
     ("health", "Body & Health", "Medication reminders, weight and more"),
     ("habits", "Habits", "Today's habits, one tap each"),
-    ("meals", "Meals & Macros", "Calories, macros and water at a glance"),
+    ("meals", "Macros", "What's left to eat today, and your usual meal one tap away"),
     ("workout", "Workout", "Today's session"),
     ("budget", "Budget", "What's free to spend until payday"),
     ("mealplan", "Recipes", "What's for dinner"),
@@ -188,6 +188,22 @@ def nutrition_section(file_id: uuid.UUID, data: dict, today: date) -> dict | Non
         "water_target": tgt.get("water_ml"),
         "entries": len(entries),
         "meals_left": [s["name"] for s in A._slots(data) if s["id"] not in logged],
+    }
+
+
+async def usual_meal(db: AsyncSession, user: User, file_id: uuid.UUID, data: dict) -> dict | None:
+    """The one thing Macros has pencilled in for about now, to log with a tap."""
+    from app.items import service
+    from app.items.kinds.meals import suggest
+    from app.items.kinds.meals.models import hydrate
+    from app.items.registry import get_spec
+
+    ctx = service.make_context(db, user, file_id, get_spec("meals"))
+    full = hydrate(data)
+    s = suggest.now_one(await suggest.of(ctx, full), ctx.now)
+    return None if s is None else {
+        "key": s["key"], "name": s["name"], "why": s["why"], "kcal": round(s["n"]["kcal"]), "guess": s["guess"], "day": ctx.today.isoformat(),
+        "foods": [i["name"] for i in s["items"]][:8],
     }
 
 
@@ -640,7 +656,14 @@ async def extend(db: AsyncSession, user: User, out: dict[str, Any]) -> dict[str,
         return found[1].data
 
     await add("health", "health", lambda fid, d, _f: health_section(fid, d, now))
-    await add("nutrition", "meals", lambda fid, d, _f: nutrition_section(fid, d, today))
+    # Macros' day ends at 3 in the morning.
+    macros_day = service.make_context(db, user, None, get_spec("meals"))
+    food = await add("nutrition", "meals", lambda fid, d, _f: nutrition_section(fid, d, macros_day.today))
+    if food is not None and sec.get("nutrition"):
+        try:
+            sec["nutrition"]["usual"] = await usual_meal(db, user, uuid.UUID(sec["nutrition"]["file_id"]), food)
+        except Exception:  # noqa: BLE001 — the numbers are worth showing without it
+            await trouble(db, user, out, "nutrition")
     await add("budget", "budget", lambda fid, d, _f: budget_section(fid, d, today))
     await add("trip", "trip", lambda fid, d, _f: trip_section(fid, d, now, tz))
     await add("study", "flashcards", lambda fid, d, _f: study_section(fid, d, now, service.make_context(db, user, fid, get_spec("flashcards"))))

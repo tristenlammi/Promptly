@@ -293,6 +293,8 @@ export interface TodayHub {
     water_target: number | null;
     entries: number;
     meals_left: string[];
+    /** What they usually have about now, one tap from being logged. */
+    usual?: { key: string; name: string; why: string; kcal: number; guess: boolean; day: string; foods: string[] } | null;
   };
   budget?: {
     file_id: string;

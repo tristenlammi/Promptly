@@ -93,6 +93,14 @@ def doc_out(row: UserFile, doc: ItemDocument, access: str, user: User) -> dict[s
     }
 
 
+def with_file(answer: dict[str, Any]) -> JSONResponse:
+    """An answer that carries a whole file as ``data``. That is plain JSON
+    already; FastAPI would walk through it value by value first, seconds of
+    it for years of days."""
+    rest = jsonable_encoder({k: v for k, v in answer.items() if k != "data"})
+    return JSONResponse({**rest, "data": answer["data"]})
+
+
 def _not_found() -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
 
@@ -393,7 +401,7 @@ async def create(payload: CreateItem, db: AsyncSession = Depends(get_db), user: 
 
 
 @router.get("/{file_id}")
-async def get_item(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+async def get_item(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
     try:
         row, doc, access = await service.load(db, user, file_id)
     except service.ItemNotFound:
@@ -406,7 +414,7 @@ async def get_item(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user:
     if row.user_id == user.id and (spec := get_spec(doc.kind)) is not None:
         await service.follow_new_name(db, user, spec)
     await db.commit()  # an upgrade of an old file sticks
-    return doc_out(row, doc, access, user)
+    return with_file(doc_out(row, doc, access, user))
 
 
 @router.get("/{file_id}/revision")
@@ -474,10 +482,9 @@ async def action(
     payload: RunAction,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-) -> dict:
+) -> Any:
     """Run a kind's action as the person (from the UI). A read-only action
     works with read access; one that writes needs edit."""
-    import copy
 
     try:
         row, doc, access = await service.load(db, user, file_id, lock=True)
@@ -489,7 +496,7 @@ async def action(
         raise _not_found()
     if act.writes and access != "edit":
         raise _not_found()
-    data = copy.deepcopy(doc.data)
+    data = service.copy_of(doc.data)
     ctx = service.make_context(db, user, row.id, spec)
     try:
         out = await service.run_action(ctx, spec, data, name, payload.args)
@@ -500,7 +507,7 @@ async def action(
     except service.ItemError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     await db.commit()
-    return {"summary": out.summary, "result": out.result, "revision": doc.revision, "data": doc.data}
+    return with_file({"summary": out.summary, "result": out.result, "revision": doc.revision, "data": doc.data})
 
 
 @router.post("/{file_id}/undo/{version_id}")

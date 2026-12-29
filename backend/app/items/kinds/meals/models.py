@@ -48,6 +48,10 @@ ACTIVITY_LEVELS = ("sedentary", "light", "moderate", "active", "very_active")
 DIET_STYLES = ("balanced", "high_protein", "low_carb", "keto", "low_fat")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 MAX_VISIBLE_SLOTS = 8
+# The diary's day ends at 3 in the morning: a snack at 1 belongs to the evening
+# before. The one place that says so (``ItemSpec.day_ends_at`` takes it from
+# here); the page has it in ``clock.ts``.
+DAY_ENDS_AT = 3
 
 
 def _r1(v: float) -> float:
@@ -183,7 +187,7 @@ class Portion(_SlimDefaults):
     """What was eaten: a food (or a free-text item) and how much. Empty /
     default fields aren't stored (see :class:`_SlimDefaults`)."""
 
-    SLIM_FIELDS: ClassVar[tuple[str, ...]] = ("brand", "food_ref", "amount", "unit", "serving_id", "serving_label", "grams", "estimate")
+    SLIM_FIELDS: ClassVar[tuple[str, ...]] = ("brand", "food_ref", "amount", "unit", "serving_id", "serving_label", "grams", "estimate", "why")
 
     name: str = Field(min_length=1, max_length=120)
     brand: str = Field(default="", max_length=80)
@@ -195,16 +199,26 @@ class Portion(_SlimDefaults):
     grams: float | None = Field(default=None, ge=0, le=100_000)
     n: Nutrients = Field(default_factory=Nutrients)  # totals for this portion
     estimate: bool = False
+    why: str = Field(default="", max_length=120)  # what a guess assumes: "usual size burger"
 
 
 class Entry(Portion):
-    SLIM_FIELDS: ClassVar[tuple[str, ...]] = (*Portion.SLIM_FIELDS, "source", "time", "note")
+    """One food in the diary. Foods logged together (a saved meal, one
+    message) share a ``group`` and are one line in the day; the entries stay
+    entries, so every total, search and undo keeps working on them."""
+
+    SLIM_FIELDS: ClassVar[tuple[str, ...]] = (*Portion.SLIM_FIELDS, "source", "time", "note", "group", "meal_id", "meal_name", "meal_scale")
 
     id: str = Field(max_length=40)
     slot: str = Field(default="snacks", max_length=40)
     source: EntrySource = "food"
     time: str | None = Field(default=None, max_length=5)
     note: str = Field(default="", max_length=200)
+    group: str | None = Field(default=None, max_length=40)
+    # The saved meal it came from, as it was called then, and how much of it.
+    meal_id: str | None = Field(default=None, max_length=40)
+    meal_name: str = Field(default="", max_length=80)
+    meal_scale: float = Field(default=1, gt=0, le=20)
 
     @field_validator("time")
     @classmethod
@@ -212,11 +226,14 @@ class Entry(Portion):
         return v if v and TIME_RE.match(v) else None
 
 
-class Day(BaseModel):
+class Day(_SlimDefaults):
+    SLIM_FIELDS: ClassVar[tuple[str, ...]] = ("waved",)
+
     entries: list[Entry] = Field(default_factory=list, max_length=80)
     water_ml: int = Field(default=0, ge=0, le=20_000)
     note: str = Field(default="", max_length=2000)
     complete: bool = False
+    waved: list[str] = Field(default_factory=list, max_length=20)  # suggestions waved away that day
 
 
 class SavedMeal(BaseModel):
@@ -225,6 +242,12 @@ class SavedMeal(BaseModel):
     slot: str | None = Field(default=None, max_length=40)
     items: list[Portion] = Field(default_factory=list, max_length=40)
     created: str | None = Field(default=None, max_length=40)
+    nicknames: list[str] = Field(default_factory=list, max_length=8)  # other words for it: "brekkie"
+
+    @field_validator("nicknames")
+    @classmethod
+    def _nicks(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(n for n in (" ".join(str(x).split())[:60] for x in v or []) if n))
 
 
 class WeighIn(BaseModel):
@@ -336,6 +359,8 @@ class Settings(BaseModel):
     close_day_at: str | None = Field(default=None, max_length=5)
     water_step_ml: int = Field(default=250, ge=50, le=1000)
     show_micros: bool = True
+    # Pencil in what they usually eat, tonight's dinner, a shake after training.
+    suggestions: bool = True
 
     @field_validator("close_day_at")
     @classmethod
@@ -396,5 +421,47 @@ class MealsData(BaseModel):
 
 def hydrate(data: dict) -> dict:
     """The file with every default filled in (the stored JSON leaves empty
-    fields out) — what actions, ``to_text`` and the trends feed work on."""
-    return MealsData.model_validate(data).model_dump(mode="json", context={"full": True})
+    fields out) — what actions, ``to_text`` and the trends feed work on.
+
+    The diary is nearly all of a file: five years of it is twenty thousand
+    entries, and the model takes a second over those. They were checked when
+    they were saved, so here only what was left out is put back."""
+    days = data.get("days") or {}
+    if any(map(_odd, days.values())):
+        return MealsData.model_validate(data).model_dump(mode="json", context={"full": True})
+    full = MealsData.model_validate({**data, "days": {}}).model_dump(mode="json", context={"full": True})
+    full["days"] = {k: _full_day(days[k]) for k in sorted(days)}
+    return full
+
+
+def _odd(day: Any) -> bool:
+    """Not as this app writes it (a test, a file from elsewhere): the model looks at it."""
+    return not isinstance(day, dict) or not all(isinstance(e, dict) and "id" in e and "name" in e and isinstance(e.get("n", {}), dict) for e in day.get("entries") or [])
+
+
+_PLAIN_N = {k: v for k, v in Nutrients().model_dump(context={"full": True}).items() if k != "micros"}
+_PLAIN_ENTRY = {k: v for k, v in Entry(id="x", name="x").model_dump(context={"full": True}).items() if k not in ("id", "name", "n")}
+_PLAIN_DAY = {k: v for k, v in Day().model_dump(context={"full": True}).items() if k not in ("entries", "waved")}
+
+
+def _full_day(day: dict) -> dict:
+    entries = []
+    for e in day.get("entries") or []:
+        n = e.get("n") or {}
+        entries.append({**_PLAIN_ENTRY, **e, "n": {**_PLAIN_N, **n, "micros": dict(n.get("micros") or {})}})
+    return {**_PLAIN_DAY, **day, "entries": entries, "waved": list(day.get("waved") or [])}
+
+
+def fill_days(days: dict) -> None:
+    """The same, in place: the days, entries and numbers stay the same objects."""
+    for day in days.values():
+        for k, v in _PLAIN_DAY.items():
+            day.setdefault(k, v)
+        day.setdefault("waved", [])
+        for e in day.setdefault("entries", []):
+            for k, v in _PLAIN_ENTRY.items():
+                e.setdefault(k, v)
+            n = e.setdefault("n", {})
+            for k, v in _PLAIN_N.items():
+                n.setdefault(k, v)
+            n.setdefault("micros", {})

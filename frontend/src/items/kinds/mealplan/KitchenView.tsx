@@ -128,7 +128,7 @@ export function KitchenView({ item, isPhone, ask }: ItemViewProps<MealPlanData>)
                 </Field>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Calories / day (per person)" hint="Optional — or set targets in Meals & Macros">
+                <Field label="Calories / day (per person)" hint="If you like. Or set targets in Macros">
                   <TextInput inputMode="numeric" disabled={!can} value={p.calories_per_day ?? ""} onChange={(e) => { const n = parseInt(e.target.value, 10); set({ calories_per_day: n >= 800 && n <= 6000 ? n : null }); }} placeholder="2000" />
                 </Field>
                 <Field label="Protein g / day">

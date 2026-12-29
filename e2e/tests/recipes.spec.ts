@@ -111,7 +111,8 @@ test.describe("recipes", () => {
     const item = await (await page.request.get(`/api/items/${macros}`, { headers })).json();
     await page.request.put(`/api/items/${macros}`, { headers, data: { data: { ...item.data, profile: { ...item.data.profile, onboarded: true } }, base_revision: item.revision } });
     await page.goto(`/apps/meals/${macros}`);
-    await page.getByRole("button", { name: "Add food" }).first().click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Add from the food list" }).click();
     const sheet = page.getByRole("dialog");
     await sheet.getByRole("searchbox", { name: "Search foods" }).fill("lemon chicken");
     await expect(sheet.getByText("Recipe", { exact: true }).first()).toBeVisible({ timeout: 15_000 });
@@ -127,7 +128,7 @@ test.describe("recipes", () => {
     await expect(sheet.getByRole("button", { name: "Estimate nutrition" })).toBeVisible();
     await shot(page, "9-macros-no-nutrition");
     await page.keyboard.press("Escape");
-    await expect(page.getByText("1.5 servings").first()).toBeVisible();
+    await expect(page.getByText("1½ times").first()).toBeVisible();
     await shot(page, "10-macros-diary");
   });
 

@@ -1983,6 +1983,9 @@ async def send_message(
         # getattr. Drives the brevity system-prompt + token backstop.
         "voice": bool(getattr(payload, "voice", False)),
         "reasoning_effort": effective_reasoning,
+        # A new message may be answered by rule (chat/instant.py). An edit or
+        # a "try again" never is: that would do it a second time.
+        "instant": bool(payload.tools_enabled),
     }
     # The reply is generated from its own DB session, so this turn must be
     # on disk before generation starts.
@@ -4723,6 +4726,17 @@ async def _stream_generator(
             yield _sse({"error": "Conversation not found"})
             yield _sse({"done": True})
             return
+
+        if ctx.get("instant"):
+            from app.chat import instant
+
+            quick = await instant.events(db, user, conv_id, triggering_user_msg_id)
+            if quick is not None:
+                await db.close()
+                for event in quick:
+                    yield _sse(event)
+                return
+            conv = await db.get(Conversation, conv_id)
 
         provider = await db.get(ModelProvider, provider_id)
         if provider is None:

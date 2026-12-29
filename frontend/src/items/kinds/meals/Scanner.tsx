@@ -31,7 +31,7 @@ export function canScan(): boolean {
 }
 
 const NO_CAMERA_SCAN =
-  "Camera scanning needs Chrome or Edge on Android (iPhone, iPad and this browser can't read barcodes from the camera yet). Type the digits printed under the barcode instead — it's checked before it's looked up.";
+  "Camera scanning needs Chrome or Edge on Android (iPhone, iPad and this browser can't read barcodes from the camera yet). Type the digits printed under the barcode instead. It's checked before it's looked up.";
 
 export function Scanner({
   onCode,
@@ -99,7 +99,7 @@ export function Scanner({
       } catch (e) {
         setStarting(false);
         const name = (e as { name?: string })?.name;
-        setError(name === "NotAllowedError" ? "Camera access was refused — allow it in your browser settings, or type the number below." : "The camera couldn't start — type the number below instead.");
+        setError(name === "NotAllowedError" ? "The camera isn't allowed. Allow it in your browser settings, or type the number below." : "The camera couldn't start. Type the number below instead.");
       }
     })();
     return () => {

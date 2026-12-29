@@ -102,11 +102,10 @@ test.describe("editor AI", () => {
     await page.keyboard.type("The launch moves to the first of May.");
     await page.getByRole("button", { name: "Ask about this file" }).click();
     const ask = page.getByRole("complementary", { name: "Ask" });
-    const fresh = ask.getByRole("button", { name: "Start fresh" });
-    if (await fresh.count()) await fresh.click();
+    // Earlier questions of the one conversation may stand above it: the last answer is ours.
     await ask.getByRole("textbox", { name: "Ask" }).fill("When is the launch?");
     await ask.getByRole("button", { name: "Send" }).click();
-    await expect(ask.getByText(/Echo #\d+: When is the launch\?/)).toBeVisible({ timeout: 30_000 });
+    await expect(ask.getByText(/Echo #\d+: When is the launch\?/).last()).toBeVisible({ timeout: 30_000 });
     await ask.getByRole("button", { name: "Put it in" }).last().click();
     await expect(editor).toContainText("Echo #");
     await expect(editor).toContainText("When is the launch?");
