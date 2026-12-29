@@ -1,4 +1,3 @@
-import { Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { useWorkspace } from "@/hooks/useWorkspaces";
@@ -46,12 +45,6 @@ export function EmptyState({
 
   return (
     <div className="flex h-full flex-col items-center justify-center px-6 pb-10 text-center">
-      <div
-        className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)]"
-        aria-hidden
-      >
-        <Sparkles className="h-6 w-6 text-[var(--accent-text)]" />
-      </div>
       <h2 className="text-2xl font-semibold tracking-tight">
         {inWorkspace && workspace
           ? `New chat in ${workspace.title || "this workspace"}`
@@ -61,20 +54,21 @@ export function EmptyState({
         {modelStatus === "loading"
           ? "Loading models…"
           : modelStatus === "error"
-            ? "Couldn't reach the server to load models. Check your connection — this will update when it's back."
+            ? "Couldn't reach the server to load models. Check your connection. This comes back by itself."
             : modelStatus === "none"
               ? isAdmin
-                ? "No models are available yet — connect a provider, or refresh an existing provider's models in Settings, This Promptly, Models."
-                : "You don't have access to any models yet. Ask an administrator to add one or give you access."
+                ? "There is no model yet. Add one in Settings, This Promptly, Models."
+                : "You don't have access to any models yet. Ask an admin."
               : inWorkspace
-            ? "This chat uses the workspace's instructions and files. Ask anything, or attach more — answers stream in as they're written."
-            : "Ask anything, attach a file, or turn on web search. Answers stream in as they're written."}
+            ? "It knows the files and instructions of this workspace."
+            : "Ask anything, or add a file."}
       </p>
 
       {modelStatus === "none" && isAdmin && (
         <Link
           to="/settings/server/models"
-          className="mt-5 inline-flex items-center gap-1.5 rounded-input bg-[var(--accent-strong)] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90"
+          data-variant="primary"
+          className="ui-btn mt-5"
         >
           Set up models
         </Link>
@@ -86,7 +80,7 @@ export function EmptyState({
             <button
               key={s}
               onClick={() => onSuggestion?.(s)}
-              className="rounded-card border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-sm text-[var(--text)] transition hover:border-[var(--highlight)] hover:bg-[var(--hover)]"
+              className="rounded-[14px] bg-[var(--well)] px-4 py-3 text-left text-sm transition hover:bg-[var(--active)]"
             >
               {s}
             </button>

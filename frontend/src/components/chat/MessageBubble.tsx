@@ -247,7 +247,7 @@ function ThingMentionChip({ title, href }: { title: string; href: string }) {
       onClick={(e) => e.stopPropagation()}
       className={cn(
         "mx-[1px] inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0 align-baseline text-[12px] font-medium leading-5 no-underline transition",
-        "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]",
+        "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]",
         "hover:bg-[var(--highlight-soft)] hover:border-[var(--highlight)]"
       )}
       title={clean}
@@ -338,7 +338,7 @@ function MentionChip({
       }}
       className={cn(
         "mx-[1px] inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0 align-baseline text-[12px] font-medium leading-5 transition",
-        "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]",
+        "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]",
         "hover:bg-[var(--highlight-soft)] hover:border-[var(--highlight)]"
       )}
       title={`Go to chat: ${clean}`}
@@ -378,7 +378,7 @@ function ConnectorMentionChip({ title }: { title: string }) {
     <span
       className={cn(
         "mx-[1px] inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0 align-baseline text-[12px] font-medium leading-5",
-        "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]"
+        "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]"
       )}
       title={`Connector invoked: ${clean}`}
     >
@@ -540,7 +540,7 @@ function CollapsibleCodeBlock({
             {label}
           </span>
           <span className="truncate">
-            · {lineCount} {lineCount === 1 ? "line" : "lines"}
+            {lineCount} {lineCount === 1 ? "line" : "lines"}
           </span>
         </button>
         <div className="flex shrink-0 items-center gap-1">
@@ -766,7 +766,7 @@ function Avatar({ role }: { role: ChatMessage["role"] }) {
       <div
         className={cn(
           "promptly-face flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-          "bg-[color-mix(in_srgb,var(--text)_11%,transparent)] text-[var(--accent-text)]"
+          "bg-[var(--active)]"
         )}
       >
         <UserIcon className="h-4 w-4" />
@@ -1108,20 +1108,20 @@ function MessageBubbleImpl({
           {voice?.spoken && !streaming && (
             <span
               className={cn(
-                "inline-flex items-center gap-0.5 rounded px-1.5 py-px text-[10px] font-medium",
+                "inline-flex items-center gap-0.5 rounded px-1.5 py-px text-xs font-medium",
                 "bg-black/[0.05] text-[var(--text-muted)]",
                 "dark:bg-white/[0.06]"
               )}
               title={voice.interrupted ? "Spoken, and cut off when you talked over it" : "Spoken in Talk"}
             >
               <AudioLines className="h-2.5 w-2.5" aria-hidden />
-              {voice.interrupted ? "Spoken · interrupted" : "Spoken"}
+              {voice.interrupted ? "Spoken, interrupted" : "Spoken"}
             </span>
           )}
           {editedAt && !streaming && (
             <span
               className={cn(
-                "rounded px-1.5 py-px text-[10px] font-medium",
+                "rounded px-1.5 py-px text-xs font-medium",
                 "bg-black/[0.05] text-[var(--text-muted)]",
                 "dark:bg-white/[0.06]"
               )}
@@ -1615,10 +1615,10 @@ function AttachmentChips({
               }
               className={cn(
                 "group/chip inline-flex min-w-0 items-center gap-1.5 px-2 py-1 text-left",
-                "cursor-pointer transition hover:bg-[var(--accent)]/[0.08]"
+                "cursor-pointer transition hover:bg-[var(--hover)]"
               )}
             >
-              <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+              <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
               <span className="truncate">{a.filename}</span>
               {HoverIcon && (
                 <HoverIcon
@@ -1718,7 +1718,7 @@ function ImageAttachmentTile({
       <button
         type="button"
         onClick={onPreview}
-        title={`${attachment.filename} · click to preview`}
+        title={`${attachment.filename}, click to preview`}
         aria-label={`Preview ${attachment.filename}`}
         className={cn(
           "relative flex h-40 w-full items-center justify-center overflow-hidden",
@@ -1869,7 +1869,7 @@ function SourcesFooter({
                     <span className="truncate">{s.title || "Untitled"}</span>
                   </Link>
                   <div className="truncate text-[var(--text-muted)]">
-                    {s.location ? `Your files · ${s.location}` : "Your files"}
+                    {s.location ? `Your files, ${s.location}` : "Your files"}
                   </div>
                   {s.snippet && (
                     <div className="mt-0.5 line-clamp-2 text-[var(--text)] opacity-80">
@@ -2005,7 +2005,7 @@ function VersionPager({
         aria-label="Previous version"
         className={cn(
           "inline-flex h-6 w-6 items-center justify-center rounded-md transition",
-          "hover:bg-[var(--accent)]/[0.08] disabled:opacity-30 disabled:hover:bg-transparent"
+          "hover:bg-[var(--hover)] disabled:opacity-30 disabled:hover:bg-transparent"
         )}
       >
         <ChevronLeft className="h-3.5 w-3.5" />
@@ -2020,7 +2020,7 @@ function VersionPager({
         aria-label="Next version"
         className={cn(
           "inline-flex h-6 w-6 items-center justify-center rounded-md transition",
-          "hover:bg-[var(--accent)]/[0.08] disabled:opacity-30 disabled:hover:bg-transparent"
+          "hover:bg-[var(--hover)] disabled:opacity-30 disabled:hover:bg-transparent"
         )}
       >
         <ChevronRight className="h-3.5 w-3.5" />
@@ -2096,8 +2096,7 @@ function MessageActionOverflow({
         <div
           role="menu"
           className={cn(
-            "absolute right-0 z-20 min-w-[150px] overflow-hidden rounded-md border py-1 shadow-lg",
-            "border-[var(--border)] bg-[var(--surface)]",
+            "ui-pop ui-menu motion-pop-in absolute right-0 z-20 min-w-[150px]",
             flipUp ? "bottom-full mb-1" : "top-full mt-1"
           )}
         >
@@ -2109,10 +2108,7 @@ function MessageActionOverflow({
                 setOpen(false);
                 onRemember();
               }}
-              className={cn(
-                "flex w-full items-center gap-2 px-3 py-2 text-left text-xs",
-                "text-[var(--text)] hover:bg-[var(--hover)]"
-              )}
+              className="ui-menu-row"
             >
               <Brain className="h-3.5 w-3.5 text-[var(--text-muted)]" />
               Save to memory
@@ -2126,10 +2122,7 @@ function MessageActionOverflow({
                 setOpen(false);
                 onReadAloud();
               }}
-              className={cn(
-                "flex w-full items-center gap-2 px-3 py-2 text-left text-xs",
-                "text-[var(--text)] hover:bg-[var(--hover)]"
-              )}
+              className="ui-menu-row"
             >
               <Volume2 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
               Read aloud
@@ -2143,10 +2136,7 @@ function MessageActionOverflow({
                 setOpen(false);
                 onEdit();
               }}
-              className={cn(
-                "flex w-full items-center gap-2 px-3 py-2 text-left text-xs",
-                "text-[var(--text)] hover:bg-[var(--hover)]"
-              )}
+              className="ui-menu-row"
             >
               <Pencil className="h-3.5 w-3.5 text-[var(--text-muted)]" />
               {editLabel}
@@ -2160,10 +2150,7 @@ function MessageActionOverflow({
                 setOpen(false);
                 void onBranch();
               }}
-              className={cn(
-                "flex w-full items-center gap-2 px-3 py-2 text-left text-xs",
-                "text-[var(--text)] hover:bg-[var(--hover)]"
-              )}
+              className="ui-menu-row"
             >
               <GitBranch className="h-3.5 w-3.5 text-[var(--text-muted)]" />
               Branch from here
@@ -2177,10 +2164,7 @@ function MessageActionOverflow({
                 setOpen(false);
                 void onDelete();
               }}
-              className={cn(
-                "flex w-full items-center gap-2 px-3 py-2 text-left text-xs",
-                "text-rose-500 hover:bg-rose-500/10"
-              )}
+              className="ui-menu-row text-[var(--danger-ink)]"
             >
               <Trash2 className="h-3.5 w-3.5" />
               Delete message
@@ -2308,14 +2292,13 @@ function RegenerateControl({
         <div
           role="menu"
           className={cn(
-            "absolute left-0 z-20 min-w-[240px] max-w-[320px] overflow-hidden rounded-md border shadow-lg",
-            "border-[var(--border)] bg-[var(--surface)] py-1",
+            "ui-pop ui-menu motion-pop-in absolute left-0 z-20 min-w-[240px] max-w-[320px]",
             flipUp ? "bottom-full mb-1" : "top-full mt-1"
           )}
         >
           <div
             className={cn(
-              "px-3 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wide",
+              "px-3 pb-1 pt-1.5 text-xs font-semibold",
               "text-[var(--text-muted)]"
             )}
           >
@@ -2343,9 +2326,8 @@ function RegenerateControl({
                       });
                     }}
                     className={cn(
-                      "flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs",
+                      "ui-menu-row justify-between",
                       "text-[var(--text)] transition",
-                      "hover:bg-[var(--accent)]/[0.08]"
                     )}
                     role="menuitem"
                   >
@@ -2353,12 +2335,12 @@ function RegenerateControl({
                       <span className="truncate font-medium">
                         {m.display_name}
                       </span>
-                      <span className="truncate text-[10px] text-[var(--text-muted)]">
+                      <span className="truncate text-xs text-[var(--text-muted)]">
                         {m.provider_name}
                       </span>
                     </span>
                     {isCurrent && (
-                      <Check className="h-3 w-3 shrink-0 text-[var(--accent-text)]" />
+                      <Check className="h-4 w-4 shrink-0" />
                     )}
                   </button>
                 </li>

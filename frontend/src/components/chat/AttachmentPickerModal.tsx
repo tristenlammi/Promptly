@@ -503,9 +503,9 @@ function FileRowCompact({
         <FileTypeIconCompact mime={file.mime_type} />
         <div className="min-w-0 flex-1">
           <div className="truncate">{file.filename}</div>
-          <div className="text-[11px] text-[var(--text-muted)]">
+          <div className="text-xs text-[var(--text-muted)]">
             {humanSize(file.size_bytes)}
-            {disabled ? " · already attached" : ""}
+            {disabled ? ", already attached" : ""}
           </div>
         </div>
       </button>
@@ -770,7 +770,7 @@ function UploadTab({
           {upload.isPending ? "Uploading..." : "Choose files to upload"}
         </span>
         <span className="text-xs text-[var(--text-muted)]">
-          Up to {MAX_ATTACHMENTS} files · 40 MB each
+          Up to {MAX_ATTACHMENTS} files, 40 MB each
         </span>
       </button>
 

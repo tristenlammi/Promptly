@@ -5,14 +5,12 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
-  Check,
   Clock,
   LayoutGrid,
   Ghost,
   GitBranch,
   Loader2,
   MessageSquare,
-  Zap,
 } from "lucide-react";
 
 // The PDF side-panel editor is TipTap — about 230 KB gzipped that every
@@ -1053,7 +1051,7 @@ export function ChatPage({
       } catch (err) {
         const detail2 =
           err instanceof Error ? err.message : "Couldn't switch version.";
-        window.alert(detail2);
+        toast.error(detail2);
       }
     },
     [id, setMessages, queryClient]
@@ -1399,7 +1397,7 @@ export function ChatPage({
         }
         subtitle={subtitle}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             {/* Share + export moved off the top-nav and onto the
                 sidebar row's right-click / long-press context menu —
                 they weren't frequent enough to keep paying for header
@@ -1416,14 +1414,13 @@ export function ChatPage({
               hasMessages && (
                 <SummariseToWorkspaceButton
                   conversationId={id}
-                  compact={isMobile}
                 />
               )}
             {id &&
               isOwner &&
               !effectiveTemporaryMode &&
               conversation?.workspace_id && (
-                <WorkspaceFilesToggle conversationId={id} compact={isMobile} />
+                <WorkspaceFilesToggle conversationId={id} />
               )}
             {id &&
               isOwner &&
@@ -1439,7 +1436,6 @@ export function ChatPage({
               <ConversationInstructionsButton
                 conversationId={id}
                 value={conversation?.system_prompt ?? null}
-                compact={isMobile}
                 onSaved={(next) => {
                   queryClient.setQueryData<ConversationDetail>(
                     ["conversation", id],
@@ -1457,7 +1453,6 @@ export function ChatPage({
                 conversationId={id}
                 capturePaused={memoryCapturePaused}
                 onCapturePausedChange={setMemoryCapturePaused}
-                compact={isMobile}
               />
             )}
             {!isMobile && (
@@ -1653,7 +1648,7 @@ export function ChatPage({
                 className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3 text-center text-sm text-[var(--text-muted)]"
                 role="status"
               >
-                Read-only ·{" "}
+                Read only.{" "}
                 {conversation?.owner?.username
                   ? `only ${conversation.owner.username} can send messages in this chat`
                   : "only the chat's creator can send messages"}
@@ -1821,8 +1816,7 @@ function WorkspaceBreadcrumb({
     if (!workspace?.retrieval_active && indexing === 0) return null;
     return (
       <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--bg)] px-4 py-1.5 text-xs">
-        {workspace?.retrieval_active && <RetrievalBadge />}
-        {indexing > 0 && <IndexingBadge count={indexing} />}
+          {indexing > 0 && <IndexingBadge count={indexing} />}
       </div>
     );
   }
@@ -1856,7 +1850,6 @@ function WorkspaceBreadcrumb({
           {workspace?.title ?? "Workspace"}
         </span>
       </span>
-      {workspace?.retrieval_active && <RetrievalBadge />}
       {indexing > 0 && <IndexingBadge count={indexing} />}
     </div>
   );
@@ -1868,23 +1861,11 @@ function WorkspaceBreadcrumb({
 function IndexingBadge({ count }: { count: number }) {
   return (
     <span
-      title={`${count} workspace file${count === 1 ? "" : "s"} still indexing — they'll join this chat's context once ready`}
-      className="inline-flex items-center gap-1 rounded-full bg-[var(--hover-strong)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)]"
+      title="They can be used in the answers once they have been read"
+      className="inline-flex items-center gap-1 rounded-full bg-[var(--hover-strong)] px-2 py-0.5 text-xs font-medium text-[var(--text-muted)]"
     >
       <Loader2 className="h-2.5 w-2.5 animate-spin" />
-      {count} indexing
-    </span>
-  );
-}
-
-function RetrievalBadge() {
-  return (
-    <span
-      title="This workspace uses semantic retrieval — only the most relevant chunks are included in context each turn"
-      className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-text)]"
-    >
-      <Zap className="h-2.5 w-2.5" />
-      Retrieval on
+      Reading {count === 1 ? "a file" : `${count} files`}
     </span>
   );
 }
@@ -1901,14 +1882,14 @@ function BranchBanner({ parentId, parentMessageId }: BranchBannerProps) {
     : `/chat/${parentId}`;
   return (
     <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-xs text-[var(--text-muted)]">
-      <GitBranch className="h-3 w-3 text-[var(--accent-text)]" />
-      <span>Branched from a previous chat.</span>
+      <GitBranch className="h-3.5 w-3.5" />
+      <span>This began in another chat.</span>
       <button
         type="button"
         onClick={() => navigate(target)}
-        className="font-medium text-[var(--accent-text)] underline-offset-2 hover:underline"
+        className="font-medium text-[var(--text)] underline decoration-[var(--border-strong)] underline-offset-2"
       >
-        Jump to original →
+        Go to it
       </button>
     </div>
   );
@@ -1948,46 +1929,38 @@ function TemporaryChatBanner({
 
   const Icon = mode === "ephemeral" ? Ghost : Clock;
   const title =
-    mode === "ephemeral" ? "Temporary chat" : "Temporary chat (1 hour)";
+    mode === "ephemeral" ? "A chat that isn't kept" : "A chat for one hour";
 
-  let detail = "Disappears when you navigate away.";
+  let detail = "Gone when you leave it.";
   if (mode === "one_hour") {
     if (expiresAt) {
       const deltaMs = new Date(expiresAt).getTime() - Date.now();
       if (deltaMs <= 0) {
-        detail = "Expiring now…";
+        detail = "Gone any moment";
       } else {
         const mins = Math.max(1, Math.round(deltaMs / 60_000));
         if (mins < 60) {
-          detail = `Expires in ${mins}m. Sliding TTL — every message resets the timer.`;
+          detail = `Gone in ${mins} minutes. Each message starts the hour again.`;
         } else {
           const hrs = Math.floor(mins / 60);
           const remMins = mins % 60;
-          detail = `Expires in ${hrs}h ${remMins}m. Sliding TTL — every message resets the timer.`;
+          detail = `Gone in ${hrs} h ${remMins} min. Each message starts the hour again.`;
         }
       }
     } else {
-      detail = "Auto-deletes 1 hour after your last message.";
+      detail = "Gone one hour after your last message.";
     }
   }
 
   return (
     <div
       role="status"
-      className={cn(
-        "flex items-center gap-2 border-b px-4 py-2 text-xs",
-        // Chrome-style tinted bar — distinct enough that you can't
-        // miss it, calm enough that it doesn't scream. Uses amber
-        // for the warm "temporary" feel so it doesn't clash with the
-        // app's blue/violet accent.
-        "border-amber-500/30 bg-amber-500/10 text-amber-800",
-        "dark:text-amber-200"
-      )}
+      className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--well)] px-4 py-1.5 text-sm"
     >
       <Icon className="h-3.5 w-3.5 shrink-0" />
       <span className="font-semibold">{title}</span>
-      <span className="hidden text-amber-700/80 dark:text-amber-200/70 sm:inline">
-        · {detail}
+      <span className="hidden text-[var(--text-muted)] sm:inline">
+        {detail}
       </span>
       {onKeep && (
         <button
@@ -2000,13 +1973,9 @@ function TemporaryChatBanner({
             // unmounts on success, so this mostly matters on failure).
             void Promise.resolve(onKeep()).finally(() => setKeeping(false));
           }}
-          className={cn(
-            "ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 font-semibold transition",
-            "border-amber-500/40 hover:bg-amber-500/20",
-            "disabled:cursor-not-allowed disabled:opacity-60"
-          )}
+          className="ui-btn ml-auto"
+          data-size="sm"
         >
-          <Check className="h-3 w-3" />
           Keep this chat
         </button>
       )}

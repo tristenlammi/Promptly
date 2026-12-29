@@ -51,12 +51,12 @@ export function CompactedSummaryRow({ content }: Props) {
           <span className="font-medium text-[var(--text)]">
             Compacted summary
           </span>
-          <span className="text-[10px] text-[var(--text-muted)]">
+          <span className="text-xs text-[var(--text-muted)]">
             {count
-              ? `· ${count} earlier messages collapsed`
-              : "· earlier messages collapsed"}
+              ? `${count} earlier messages collapsed`
+              : "Earlier messages collapsed"}
           </span>
-          <span className="ml-auto flex items-center gap-1 text-[10px]">
+          <span className="ml-auto flex items-center gap-1 text-xs">
             {open ? "Hide" : "Show"}
             {open ? (
               <ChevronUp className="h-3 w-3" />

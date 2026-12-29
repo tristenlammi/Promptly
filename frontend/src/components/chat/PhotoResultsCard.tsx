@@ -45,7 +45,7 @@ function Gallery({ results }: { results: PhotoResults }) {
       <p className="mb-1.5 flex items-center gap-1.5 px-1 text-xs text-[var(--text-muted)]">
         <Images className="h-3.5 w-3.5" />
         {results.total === 0 ? "No photos found" : `${results.total} ${results.total === 1 ? "photo" : "photos"}`}
-        {results.relaxed.length > 0 && <span> · widened: {results.relaxed.join(", ")}</span>}
+        {results.relaxed.length > 0 && <span>, widened: {results.relaxed.join(", ")}</span>}
       </p>
       {results.unresolved.map((u) => (
         <p key={u} className="px-1 text-xs text-amber-600 dark:text-amber-400">Couldn't find {u}.</p>
@@ -54,7 +54,7 @@ function Gallery({ results }: { results: PhotoResults }) {
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-1.5" aria-label="Found photos">
           {shown.map((p) => {
             const c = chips.get(p.id);
-            const label = (c?.chips ?? []).map((x) => x.label).filter(Boolean).join(" · ");
+            const label = (c?.chips ?? []).map((x) => x.label).filter(Boolean).join(", ");
             return (
               <li key={p.id}>
                 <button type="button" title={label} aria-label={label || p.filename} data-photo={p.id}
@@ -65,7 +65,7 @@ function Gallery({ results }: { results: PhotoResults }) {
                     <span className="block aspect-square" />
                   )}
                   {c && c.similar > 0 && (
-                    <span className="absolute bottom-1 right-1 rounded bg-black/60 px-1 text-[10px] text-white">+{c.similar}</span>
+                    <span className="absolute bottom-1 right-1 rounded bg-black/60 px-1 text-xs text-white">+{c.similar}</span>
                   )}
                 </button>
               </li>

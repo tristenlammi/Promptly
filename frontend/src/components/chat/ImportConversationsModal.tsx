@@ -142,8 +142,8 @@ export function ImportConversationsModal({
                 <div className="text-sm font-medium text-[var(--text)]">
                   {file.name}
                 </div>
-                <div className="text-[11px] text-[var(--text-muted)]">
-                  {(file.size / 1024).toFixed(1)} KB · click to change
+                <div className="text-xs text-[var(--text-muted)]">
+                  {(file.size / 1024).toFixed(1)} KB, click to change
                 </div>
               </>
             ) : (
@@ -151,8 +151,8 @@ export function ImportConversationsModal({
                 <div className="text-sm font-medium text-[var(--text)]">
                   Drop a file here, or click to browse
                 </div>
-                <div className="text-[11px] text-[var(--text-muted)]">
-                  JSON, ZIP, or Markdown · up to 100 MB
+                <div className="text-xs text-[var(--text-muted)]">
+                  JSON, ZIP, or Markdown, up to 100 MB
                 </div>
               </>
             )}
@@ -210,12 +210,12 @@ function ImportSummary({ result }: { result: ImportConversationsResponse }) {
             {result.imported} conversation
             {result.imported === 1 ? "" : "s"} imported
           </div>
-          <div className="text-[11px] opacity-80">
+          <div className="text-xs opacity-80">
             {result.total_messages} message
             {result.total_messages === 1 ? "" : "s"}
-            {result.skipped > 0 ? ` · ${result.skipped} skipped (empty)` : ""}
+            {result.skipped > 0 ? `, ${result.skipped} skipped (empty)` : ""}
             {result.duplicates
-              ? ` · ${result.duplicates} already imported`
+              ? `, ${result.duplicates} already imported`
               : ""}
           </div>
         </div>
@@ -256,8 +256,8 @@ function ImportSummary({ result }: { result: ImportConversationsResponse }) {
                 >
                   {c.title}
                 </a>
-                <span className="shrink-0 text-[10px] text-[var(--text-muted)]">
-                  {c.source} · {c.message_count} msg
+                <span className="shrink-0 text-xs text-[var(--text-muted)]">
+                  {c.source}, {c.message_count} msg
                 </span>
               </li>
             ))}

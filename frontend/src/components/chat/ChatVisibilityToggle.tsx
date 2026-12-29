@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Lock, Users } from "lucide-react";
+import { Lock, Users } from "lucide-react";
 
 import { chatApi } from "@/api/chat";
 import type { ConversationDetail } from "@/api/types";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
-import { cn } from "@/utils/cn";
+import { Button } from "@/components/shared/Button";
 
 /**
  * Creator-only toggle for a workspace chat's visibility. "Private" keeps the
@@ -39,9 +39,8 @@ export function ChatVisibilityToggle({
         message: (
           <>
             Everyone in this workspace will be able to{" "}
-            <strong>open and read</strong> this chat, including its whole
-            history. It stays <strong>read-only</strong> for them — only you
-            can send messages in it.
+            <strong>open and read</strong> this chat, from its beginning.
+            Only you can write in it.
             <br />
             <br />
             You can switch it back to private at any time.
@@ -73,30 +72,8 @@ export function ChatVisibilityToggle({
   };
 
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      disabled={busy}
-      title={
-        shared
-          ? "Shared with the workspace — members can read it (only you can send). Click to make private."
-          : "Private to you. Click to share it (read-only) with the workspace."
-      }
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition disabled:opacity-60",
-        shared
-          ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)] hover:bg-[var(--highlight-soft)]"
-          : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]"
-      )}
-    >
-      {busy ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-      ) : shared ? (
-        <Users className="h-3.5 w-3.5" />
-      ) : (
-        <Lock className="h-3.5 w-3.5" />
-      )}
+    <Button size="sm" variant="ghost" onClick={() => void toggle()} loading={busy} aria-pressed={shared} aria-label={shared ? "Shared with the workspace" : "Private"} title={shared ? "Everyone in the workspace can read it. Press to keep it to yourself" : "Only you can read it. Press to share it with the workspace"} leftIcon={shared ? <Users className="h-4 w-4" /> : <Lock className="h-4 w-4" />}>
       {!compact && (shared ? "Shared" : "Private")}
-    </button>
+    </Button>
   );
 }

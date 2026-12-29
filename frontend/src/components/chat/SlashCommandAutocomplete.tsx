@@ -159,7 +159,7 @@ export function SlashCommandAutocomplete({
           "border-[var(--border)] bg-[var(--surface)]"
         )}
       >
-        <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2 text-[11px] text-[var(--text-muted)]">
+        <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2 text-xs text-[var(--text-muted)]">
           <CommandIcon className="h-3 w-3" />
           <span>
             Prompts &amp; commands —{" "}
@@ -228,12 +228,12 @@ export function SlashCommandAutocomplete({
                         // Says what picking this will DO, before it's
                         // picked. The whole risk of one menu holding both
                         // is someone expecting text and getting an action.
-                        <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-[var(--accent-text)]">
+                        <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-0.5 text-xs font-medium first-letter:uppercase text-[var(--accent-text)]">
                           Runs
                         </span>
                       )}
                     </span>
-                    <span className="mt-0.5 block truncate text-[10px] text-[var(--text-muted)]">
+                    <span className="mt-0.5 block truncate text-xs text-[var(--text-muted)]">
                       {c.action_type === "prompt"
                         ? c.body
                         : c.action_type === "automation"
@@ -246,8 +246,8 @@ export function SlashCommandAutocomplete({
             })}
           </div>
         )}
-        <div className="border-t border-[var(--border)] px-3 py-1.5 text-[10px] text-[var(--text-muted)]">
-          ↑↓ navigate · Enter or Tab to use · Esc to close
+        <div className="border-t border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text-muted)]">
+          ↑↓ navigate, Enter or Tab to use, Esc to close
         </div>
       </div>
     </div>

@@ -12,14 +12,12 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { chatApi, type SummariseToWorkspaceResult } from "@/api/chat";
 import { Modal } from "@/components/shared/Modal";
+import { IconButton } from "@/components/shared/IconButton";
 import { cn } from "@/utils/cn";
 import { apiErrorMessage } from "@/utils/apiError";
 
 interface SummariseToWorkspaceButtonProps {
   conversationId: string;
-  /** Rendered icon-only when true (mobile treatment matches the
-   *  other TopNav action buttons). Desktop shows a label. */
-  compact?: boolean;
 }
 
 /** Header button that generates a Markdown memo of the whole chat
@@ -42,7 +40,6 @@ interface SummariseToWorkspaceButtonProps {
  */
 export function SummariseToWorkspaceButton({
   conversationId,
-  compact = false,
 }: SummariseToWorkspaceButtonProps) {
   const [open, setOpen] = useState(false);
 
@@ -50,19 +47,7 @@ export function SummariseToWorkspaceButton({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title={label}
-        aria-label={label}
-        className={cn(
-          "inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] font-medium text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--text)] disabled:opacity-60",
-          compact ? "h-9 w-9 justify-center" : "px-2.5 py-1.5 text-xs"
-        )}
-      >
-        <BookmarkPlus className={compact ? "h-4 w-4" : "h-3.5 w-3.5"} />
-        {!compact && "Save to workspace"}
-      </button>
+      <IconButton label={label} icon={BookmarkPlus} onClick={() => setOpen(true)} />
       <SummariseToWorkspaceModal
         open={open}
         conversationId={conversationId}

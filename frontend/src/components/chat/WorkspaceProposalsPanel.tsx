@@ -238,7 +238,7 @@ function ProposalCard({
           onClick={openApplied}
           title={
             appliedContext
-              ? `${appliedLabel} · ${appliedContext} — open`
+              ? `${appliedLabel}, ${appliedContext} — open`
               : `${appliedLabel} — open`
           }
           className={cn(
@@ -251,7 +251,7 @@ function ProposalCard({
           <span className="truncate font-medium">{appliedLabel}</span>
           {appliedContext && (
             <span className="truncate text-[var(--success)]">
-              · {appliedContext}
+              {appliedContext}
             </span>
           )}
           <span
@@ -308,7 +308,7 @@ function ProposalCard({
           ) : isFiles ? (
             <>
               organise your files{" "}
-              <span className="text-[var(--text-muted)]">· {p.payload.summary}</span>
+              <span className="text-[var(--text-muted)]">{p.payload.summary}</span>
             </>
           ) : isNote ? (
             <>
@@ -324,7 +324,7 @@ function ProposalCard({
                 “{p.payload.board_title ?? "the board"}”
               </span>
               {changeSummary && (
-                <span className="text-[var(--text-muted)]"> · {changeSummary}</span>
+                <span className="text-[var(--text-muted)]">, {changeSummary}</span>
               )}
             </>
           ) : (
@@ -446,7 +446,7 @@ function ProposalCard({
                     )}
                   </span>
                   {c.due_date && (
-                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-[var(--text-muted)]">
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-[var(--text-muted)]">
                       <Clock className="h-3 w-3" />
                       {c.due_date}
                     </span>
@@ -455,7 +455,7 @@ function ProposalCard({
               ))}
             </ul>
           )}
-          <p className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
             {isFiles ? (
               <Folder className="h-3 w-3" />
             ) : isNote ? (
@@ -537,7 +537,7 @@ function describeChanges(
   if (changes.priority) bits.push(`${changes.priority} priority`);
   if (changes.due_date === null) bits.push("clear due date");
   else if (changes.due_date) bits.push(`due ${changes.due_date}`);
-  return bits.length ? bits.join(" · ") : null;
+  return bits.length ? bits.join(", ") : null;
 }
 
 const PHOTO_DONE: Record<string, string> = {

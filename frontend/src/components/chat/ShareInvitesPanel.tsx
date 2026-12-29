@@ -47,7 +47,7 @@ export function ShareInvitesPanel({ open, onClose }: Props) {
       ) : (
         <div className="space-y-5">
           <section>
-            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
               <LayoutGrid className="h-3 w-3" />
               Workspace invites ({wsInvites.length})
             </h3>

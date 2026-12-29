@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Gauge, Scissors } from "lucide-react";
+import { Scissors } from "lucide-react";
 
+import { Popover } from "@/components/shared/Popover";
+import { Tooltip } from "@/components/shared/Tooltip";
 import { useSelectedModel } from "@/store/modelStore";
 import { useChatStore } from "@/store/chatStore";
 import {
@@ -44,14 +46,12 @@ interface Props {
   /** No-confirm compaction used by the opt-in auto-compact trigger.
    *  Undefined disables auto-compaction (e.g. unsaved chats). */
   onAutoCompact?: () => void;
-  compact?: boolean;
 }
 
 export function ContextWindowPill({
   conversationId,
   onCompact,
   onAutoCompact,
-  compact: mobileCompact,
 }: Props) {
   const model = useSelectedModel();
   const messages = useChatStore((s) => s.messages);
@@ -61,6 +61,7 @@ export function ContextWindowPill({
   const toggleAutoCompact = useAutoCompactStore((s) => s.toggle);
 
   const [open, setOpen] = useState(false);
+  const [button, setButton] = useState<HTMLButtonElement | null>(null);
   // Guards the auto-compact trigger so a single high-usage episode fires
   // exactly once; re-armed when usage falls back below the rearm floor.
   const autoFiredRef = useRef(false);
@@ -144,75 +145,33 @@ export function ContextWindowPill({
     ratio >= 0.85 ? "red" : ratio >= 0.6 ? "amber" : "green";
 
   return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        title={`Context: ${pct}% of ${formatTokens(ctx)} window`}
-        className={cn(
-          "inline-flex items-center gap-1.5 rounded-full border font-medium transition",
-          "border-[var(--border)] hover:border-[var(--highlight)]",
-          mobileCompact ? "h-9 px-2.5 text-[10px]" : "h-8 px-2.5 text-xs",
-          tone === "green" &&
-            "text-[var(--text-muted)] hover:text-[var(--text)]",
-          tone === "amber" &&
-            "border-amber-400/60 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-          tone === "red" &&
-            "border-red-500/60 bg-red-500/10 text-red-600 dark:text-red-400"
-        )}
-      >
-        {tone === "red" ? (
-          <AlertTriangle className="h-3 w-3 shrink-0" />
-        ) : (
-          <Gauge className="h-3 w-3 shrink-0" />
-        )}
-        <span className="font-mono tabular-nums">
-          {formatTokens(budget.totalTokens)} / {formatTokens(ctx)}
-        </span>
-        <span
-          className={cn(
-            "relative h-1 w-6 overflow-hidden rounded-full",
-            "bg-black/[0.08] dark:bg-white/[0.08]"
-          )}
-          aria-hidden="true"
+    <>
+      <Tooltip label={`${pct}% full`}>
+        <button
+          ref={setButton}
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-label={`How full this chat is: ${pct}%, ${formatTokens(budget.totalTokens)} / ${formatTokens(ctx)}`}
+          data-on={open || undefined}
+          className="ui-ib ui-reach"
         >
-          <span
-            className={cn(
-              "absolute inset-y-0 left-0 rounded-full transition-[width] duration-300",
-              tone === "green" && "bg-emerald-500/70",
-              tone === "amber" && "bg-amber-500",
-              tone === "red" && "bg-red-500"
-            )}
-            style={{ width: `${pct}%` }}
-          />
-        </span>
-      </button>
-
-      {open && (
-        <>
-          {/* Click-outside scrim (invisible) */}
-          <div
-            aria-hidden="true"
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 z-40"
-          />
-          <div
-            role="dialog"
-            className={cn(
-              "absolute right-0 top-full z-50 mt-1 w-72 rounded-xl border p-3 shadow-xl",
-              "border-[var(--border)] bg-[var(--bg)] text-[var(--text)]"
-            )}
-          >
+          <span className="relative grid h-[18px] w-[18px] place-items-center">
+            <svg viewBox="0 0 18 18" className="h-[18px] w-[18px] -rotate-90" aria-hidden>
+              <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" strokeWidth="2.25" opacity="0.25" />
+              <circle cx="9" cy="9" r="7" fill="none" stroke={tone === "red" ? "var(--danger)" : tone === "amber" ? "var(--warning-fill)" : "currentColor"} strokeWidth="2.25" strokeLinecap="round" strokeDasharray={`${Math.max(2, ratio * 44)} 44`} />
+            </svg>
+          </span>
+        </button>
+      </Tooltip>
+      <Popover open={open} onClose={() => setOpen(false)} anchor={button} placement="bottom-end" role="dialog" aria-label="How full this chat is" className="w-80 p-4">
             <div className="flex items-center justify-between gap-2">
-              <div className="text-xs font-semibold">
-                {model.display_name}
-              </div>
-              <div className="text-[10px] text-[var(--text-muted)]">
-                {pct}% full
+              <div className="text-sm font-semibold">
+                This chat is {pct}% full
               </div>
             </div>
-            <div className="mt-1 flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+            <div className="mt-1 flex items-center gap-2 text-xs text-[var(--text-muted)]">
               <span className="font-mono tabular-nums">
                 {formatTokens(budget.totalTokens, false)}
               </span>
@@ -222,7 +181,7 @@ export function ContextWindowPill({
               </span>
             </div>
 
-            <div className="mt-3 space-y-1 text-[11px]">
+            <div className="mt-3 space-y-1 text-xs">
               {budget.parts ? (
                 <>
                   {/* What the last request was made of (WP-1.4). */}
@@ -252,10 +211,10 @@ export function ContextWindowPill({
               />
             </div>
 
-            <div className="mt-3 border-t border-[var(--border)] pt-2 text-[10px] text-[var(--text-muted)]">
+            <div className="mt-3 border-t border-[var(--border)] pt-2 text-xs text-[var(--text-muted)]">
               {budget.measured
-                ? "Based on the size of the last request the model received. The breakdown is approximate. The pill turns amber at 60% and red at 85%."
-                : "Estimated — actual token counts vary by model. The pill turns amber at 60% and red at 85%."}
+                ? "Based on the size of the last request the model received. The parts are roughly right."
+                : "A guess: every model counts a little differently."}
             </div>
 
             {onCompact && (
@@ -266,24 +225,21 @@ export function ContextWindowPill({
                   onCompact();
                 }}
                 disabled={!conversationId || messages.length < 8}
-                className={cn(
-                  "mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition",
-                  "border-[var(--border)] hover:border-[var(--highlight)] hover:bg-[var(--surface-2)]",
-                  "disabled:cursor-not-allowed disabled:opacity-50"
-                )}
+                data-block=""
+                className="ui-btn mt-3"
                 title={
                   messages.length < 8
-                    ? "Not enough history to compact yet"
-                    : "Summarise older messages to free up context"
+                    ? "Not enough written yet to shorten"
+                    : "Keeps the start and the end, and sums up what is between"
                 }
               >
                 <Scissors className="h-3 w-3" />
-                Compact conversation
+                Make room: shorten the older part
               </button>
             )}
 
             {onAutoCompact && (
-              <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-md px-1 py-1 text-[11px] text-[var(--text-muted)]">
+              <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-md px-1 py-1 text-xs text-[var(--text-muted)]">
                 <input
                   type="checkbox"
                   checked={autoCompactEnabled}
@@ -292,18 +248,15 @@ export function ContextWindowPill({
                 />
                 <span>
                   <span className="font-medium text-[var(--text)]">
-                    Auto-compact at {Math.round(AUTO_COMPACT_THRESHOLD * 100)}%
+                    Do that by itself at {Math.round(AUTO_COMPACT_THRESHOLD * 100)}%
                   </span>
                   <br />
-                  Automatically summarise older messages once this chat
-                  fills up, so it never runs out of room.
+                  So a long chat never runs out of room.
                 </span>
               </label>
             )}
-          </div>
-        </>
-      )}
-    </div>
+      </Popover>
+    </>
   );
 }
 

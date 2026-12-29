@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { ScrollText } from "lucide-react";
 
 import { chatApi } from "@/api/chat";
+import { Button } from "@/components/shared/Button";
+import { IconButton } from "@/components/shared/IconButton";
 import { Modal } from "@/components/shared/Modal";
-import { cn } from "@/utils/cn";
 import { apiErrorMessage } from "@/utils/apiError";
 
 const MAX_LEN = 8000;
@@ -12,8 +13,6 @@ interface Props {
   conversationId: string;
   /** Current per-conversation instructions (system prompt). */
   value: string | null | undefined;
-  /** Collapse the trigger to icon-only for tight (mobile) headers. */
-  compact?: boolean;
   /** Called with the saved value so the parent can update its cache
    *  without a hard refetch. */
   onSaved: (next: string | null) => void;
@@ -23,14 +22,13 @@ interface Props {
  * Per-conversation custom instructions (Phase 1). A small header
  * affordance that opens a modal with a free-text steer ("answer
  * concisely", "you're a Rust expert") persisted on the conversation.
- * The backend merges it into the outbound system prompt. A filled dot
- * on the trigger signals when instructions are active so the user
+ * The backend merges it into the outbound system prompt. The button is grey
+ * while there are some so the user
  * isn't surprised by steered replies.
  */
 export function ConversationInstructionsButton({
   conversationId,
   value,
-  compact = false,
   onSaved,
 }: Props) {
   const [open, setOpen] = useState(false);
@@ -63,68 +61,21 @@ export function ConversationInstructionsButton({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label="Conversation instructions"
-        title={
-          hasInstructions
-            ? "Edit this chat's instructions"
-            : "Add instructions for this chat"
-        }
-        className={cn(
-          "relative inline-flex items-center gap-1.5 rounded-input border text-xs",
-          "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]",
-          "hover:bg-[var(--hover)]",
-          compact ? "h-9 w-9 justify-center" : "px-3 py-1.5"
-        )}
-      >
-        <ScrollText className="h-4 w-4 shrink-0" />
-        {!compact && <span>Instructions</span>}
-        {hasInstructions && (
-          <span
-            aria-hidden
-            className={cn(
-              "rounded-full bg-[var(--accent-strong)]",
-              compact
-                ? "absolute right-1 top-1 h-1.5 w-1.5"
-                : "h-1.5 w-1.5"
-            )}
-          />
-        )}
-      </button>
+      <IconButton label={hasInstructions ? "Instructions for this chat, set" : "Instructions for this chat"} icon={ScrollText} active={hasInstructions} onClick={() => setOpen(true)} />
 
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title="Chat instructions"
-        description="A steer applied to every reply in this chat — e.g. “answer concisely” or “you're a senior Rust engineer.” Leave blank to remove."
+        title="Instructions for this chat"
+        description="Promptly keeps to this in every answer here. Leave it empty to take it away."
         footer={
           <>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              disabled={saving}
-              className={cn(
-                "rounded-md px-3 py-1.5 text-sm",
-                "text-[var(--text-muted)] hover:text-[var(--text)]",
-                "disabled:opacity-60"
-              )}
-            >
+            <Button variant="ghost" onClick={() => setOpen(false)} disabled={saving}>
               Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => void save()}
-              disabled={saving || draft === (value ?? "")}
-              className={cn(
-                "rounded-md px-3 py-1.5 text-sm font-medium",
-                "bg-[var(--accent-strong)] text-white hover:opacity-90",
-                "disabled:cursor-not-allowed disabled:opacity-60"
-              )}
-            >
-              {saving ? "Saving…" : "Save"}
-            </button>
+            </Button>
+            <Button variant="primary" onClick={() => void save()} loading={saving} disabled={draft === (value ?? "")}>
+              Save
+            </Button>
           </>
         }
       >
@@ -133,15 +84,12 @@ export function ConversationInstructionsButton({
           onChange={(e) => setDraft(e.target.value.slice(0, MAX_LEN))}
           rows={8}
           autoFocus
-          placeholder="e.g. Always answer concisely and include a short code example when relevant."
-          className={cn(
-            "w-full resize-y rounded-md border bg-[var(--bg)] px-3 py-2 text-sm",
-            "border-[var(--border)] text-[var(--text)]",
-            "outline-none focus:border-[var(--highlight)]"
-          )}
+          placeholder="Keep answers short. Use Australian spelling."
+          aria-label="Instructions for this chat"
+          className="ui-field w-full resize-y"
         />
-        <div className="mt-1.5 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-          <span>Applies to this chat only — not your other conversations.</span>
+        <div className="mt-1.5 flex items-center justify-between text-xs text-[var(--text-muted)]">
+          <span>For this chat only</span>
           <span>
             {draft.length} / {MAX_LEN}
           </span>

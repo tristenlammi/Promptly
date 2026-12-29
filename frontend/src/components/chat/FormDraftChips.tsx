@@ -34,7 +34,7 @@ export function FormDraftChips({ steps }: { steps: ActivityStep[] }) {
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold text-[var(--text)]">{c.title} (draft)</span>
             <span className="block text-xs text-[var(--text-muted)]">
-              {c.questions === 1 ? "1 question" : `${c.questions} questions`} · Open to check and send
+              {c.questions === 1 ? "1 question" : `${c.questions} questions`}, Open to check and send
             </span>
           </span>
         </Link>

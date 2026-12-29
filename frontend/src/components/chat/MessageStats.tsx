@@ -201,7 +201,7 @@ export function MessageStats({
             "group-hover/stats:opacity-100 group-focus-within/stats:opacity-100"
           )}
         >
-          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <div className="mb-1 text-xs font-semibold text-[var(--text-muted)]">
             Response stats
           </div>
           <ul className="space-y-1 text-xs">
@@ -221,7 +221,7 @@ export function MessageStats({
             ))}
           </ul>
           {cost && (
-            <div className="mt-1.5 border-t border-[var(--border)] pt-1.5 text-[10px] text-[var(--text-muted)]">
+            <div className="mt-1.5 border-t border-[var(--border)] pt-1.5 text-xs text-[var(--text-muted)]">
               Cost as reported by the provider, in US dollars. Replies
               from providers that don't report one show no cost here; the
               Usage screen has estimates for those.

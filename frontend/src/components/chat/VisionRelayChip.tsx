@@ -99,14 +99,14 @@ export function VisionRelayChip({ invocation }: VisionRelayChipProps) {
           className="hidden truncate text-[var(--text-muted)] sm:inline"
           title={modelLabel}
         >
-          · via {modelLabel}
+          via {modelLabel}
         </span>
         {invocation.status === "error" && invocation.error && (
           <span
             className="truncate text-[var(--text-muted)]"
             title={invocation.error}
           >
-            · {invocation.error}
+            {invocation.error}
           </span>
         )}
         {canExpand && (
@@ -126,7 +126,7 @@ export function VisionRelayChip({ invocation }: VisionRelayChipProps) {
             "border-indigo-500/20 bg-indigo-500/[0.04] text-[var(--text-muted)]",
           )}
         >
-          <div className="mb-1 flex items-center gap-1.5 text-[10px] uppercase tracking-wide opacity-70">
+          <div className="mb-1 flex items-center gap-1.5 text-xs opacity-70">
             <Eye className="h-3 w-3" aria-hidden />
             <span>Caption sent to chat model</span>
             {invocation.filename && (

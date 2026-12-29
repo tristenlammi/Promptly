@@ -292,9 +292,9 @@ export function SubchatModal({
             Subchat
             <GripHorizontal className="h-3 w-3 text-[var(--text-muted)]" />
           </div>
-          <div className="truncate text-[10px] text-[var(--text-muted)]">
+          <div className="truncate text-xs text-[var(--text-muted)]">
             Context from {parentTitle ? `“${parentTitle}”` : "this chat"}
-            {modelName ? ` · ${modelName}` : ""}
+            {modelName ? `, ${modelName}` : ""}
           </div>
         </div>
         <button
@@ -309,7 +309,7 @@ export function SubchatModal({
         <button
           type="button"
           onClick={onKeep}
-          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[var(--border)] px-2 text-[11px] font-medium text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--accent-text)]"
+          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[var(--border)] px-2 text-xs font-medium text-[var(--text-muted)] transition hover:border-[var(--highlight)] hover:text-[var(--accent-text)]"
           title="Keep this subchat as a permanent chat"
         >
           <Save className="h-3 w-3" />
@@ -358,7 +358,7 @@ export function SubchatModal({
               <button
                 type="button"
                 onClick={() => onInsert(m.content)}
-                className="self-start text-[10px] text-[var(--text-muted)] opacity-0 transition hover:text-[var(--accent-text)] group-hover:opacity-100"
+                className="self-start text-xs text-[var(--text-muted)] opacity-0 transition hover:text-[var(--accent-text)] group-hover:opacity-100"
                 title="Insert this answer into the main composer"
               >
                 <span className="inline-flex items-center gap-1">

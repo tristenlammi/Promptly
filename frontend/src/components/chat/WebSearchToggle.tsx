@@ -108,7 +108,7 @@ export function WebSearchToggle({
             <span className="font-medium">Web</span>
             <span
               className={cn(
-                "rounded-full px-1.5 py-px text-[10px] uppercase tracking-wide",
+                "rounded-full px-1.5 py-px text-xs",
                 active
                   ? "bg-[color-mix(in_srgb,var(--text)_11%,transparent)] text-[var(--accent-text)]"
                   : "bg-black/[0.04] text-[var(--text-muted)] dark:bg-white/[0.06]"
@@ -124,9 +124,7 @@ export function WebSearchToggle({
         <div
           role="menu"
           className={cn(
-            "absolute bottom-full left-0 z-30 mb-2 w-72 origin-bottom-left",
-            "rounded-card border border-[var(--border)] bg-[var(--surface)] shadow-lg",
-            "p-1 text-sm"
+            "ui-pop ui-menu motion-pop-in absolute bottom-full left-0 z-30 mb-2 w-72 origin-bottom-left",
           )}
         >
           {MODE_ORDER.map((value) => {
@@ -142,11 +140,7 @@ export function WebSearchToggle({
                   onChange(value);
                   setOpen(false);
                 }}
-                className={cn(
-                  "flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left transition",
-                  "hover:bg-[var(--accent)]/[0.08]",
-                  selected && "bg-[var(--accent)]/[0.06]"
-                )}
+                className="ui-menu-row items-start"
               >
                 <span
                   className={cn(
