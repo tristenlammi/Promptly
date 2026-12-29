@@ -8,7 +8,7 @@ What this protects against, what it doesn't, and how. Written for someone decidi
 
 Opaque blobs, the size of each blob (padded into buckets), timestamps, revision numbers, which user belongs to which vault, public keys, device names you gave, and activity events (device added, vault shared, export) with no item names.
 
-Not on the server: titles, URLs, usernames, passwords, notes, folders, tags, item types, the master password, the Secret Key.
+Not on the server: titles, URLs, usernames, passwords, notes, folders, tags, item types, the vault password, the Secret Key.
 
 Two things you can turn on are exceptions, and each says so first:
 
@@ -19,8 +19,8 @@ Two things you can turn on are exceptions, and each says so first:
 
 | Attacker | Result | How |
 |---|---|---|
-| Stolen database dump, backup or off-site restic copy | **Holds** | Ciphertext only. Guessing the master password also needs the 128-bit Secret Key. If you let new devices in with the password alone, the database has a copy of that key, locked with your password and with the server's `join.key`. That file is in no dump, backup or off-site copy Promptly makes, so there is still nothing to guess against. **A copy of the whole `data` folder that you make yourself does have it:** leave out `data/pw-join`. |
-| Whole server taken over, `join.key` too | **Rests on your master password, unless you turned the password-only way off** | They can guess at the password as fast as Argon2id lets them, with nobody counting. That's why a copy is only made for a password rated Good or better. Turned off, they'd need the Secret Key as well. |
+| Stolen database dump, backup or off-site restic copy | **Holds** | Ciphertext only. Guessing the vault password also needs the 128-bit Secret Key. If you let new devices in with the password alone, the database has a copy of that key, locked with your password and with the server's `join.key`. That file is in no dump, backup or off-site copy Promptly makes, so there is still nothing to guess against. **A copy of the whole `data` folder that you make yourself does have it:** leave out `data/pw-join`. |
+| Whole server taken over, `join.key` too | **Rests on your vault password, unless you turned the password-only way off** | They can guess at the password as fast as Argon2id lets them, with nobody counting. That's why a copy is only made for a password rated Good or better. Turned off, they'd need the Secret Key as well. |
 | Stolen Promptly session (cookie, XSS in another part of the app) | **Holds unless the vault is unlocked in that browser** | Vault endpoints need a vault session, issued only after proving `auth_key`. It gets ten guesses at the vault password in all, with growing waits, and then new devices are locked out until that account's password is replaced or one of your own devices lifts it. You're told when it locks, and whenever a device gets in this way. The vault runs on its own page with its own CSP, and the main bundle never imports vault crypto. See "Web vault" below for what remains. |
 | Curious server admin | **Holds, within the limits below** | End-to-end encryption. Admin can't read, can't reset into a vault, can only destroy it. An admin who goes further and changes what the server says is covered in "A hostile server against a good client", with what it can still do. A review on 2026-11-08 found one way such a server, with a member of a shared vault you'd made, could have got your own vault's key; that's fixed. |
 | Malicious website | **Partly** | Origin and gesture rules, and an isolated extension frame. On Chromium an inline click counts only if the browser reported the frame visible for 300 ms before the press. On Firefox the inline menu and save bar never fill or save: a click there opens the toolbar panel with that login or question at the top, and the panel fills or saves on one more click, which it only takes from a person who's moved to it. Values go only into boxes at least 10x10 that are on screen and on top at their centre. An independent review broke the first version of these. They raise the bar and aren't a proof. |
@@ -30,9 +30,11 @@ Two things you can turn on are exceptions, and each says so first:
 | Lost laptop, browser set to Never lock | **Does not hold** | Never is the owner's choice, and warned about when it's made. The key to the vault stays on the computer, so whoever gets into that browser or its files has the vault. Signing in with its passkeys also takes the passkey PIN, with five guesses before the vault locks (D88), but someone who can read the browser's files can take the passkeys' keys without it. Removing the device locks it the next time it reaches the server, which a thief can avoid by staying offline. Choosing Never asks for no password, as in Bitwarden, so anyone at a browser that's unlocked can turn it on and keep access until the next Lock. |
 | The extension's lock timing | **Partly** | "When the browser closes" depends on the browser really stopping. If it stays running in the background with no windows, the vault stays unlocked. Lock on sleep notices a sleep of over 3 minutes on Firefox, which doesn't report a locked screen, so a shorter one goes unseen. |
 | Removed member of a shared vault | **Partly** | Vault key and item keys are rotated. What they already saw can't be unseen, so the app lists the passwords to change. |
-| Trusted contact, with the server on their side | **Does not hold** | Emergency keys are sealed to them in advance, and the wait is kept by the server, so someone who runs the server and is your contact could skip the wait. Pick someone you'd trust with it all. |
+| Trusted person, alone | **Holds** | They have one half of a lock and the server the other. They never get a vault key or your locked keys, and what they do have is handed to them only after you asked and the wait is over. |
+| Trusted person, with the server on their side | **Does not hold** | Together they have both halves and could open your vault without asking you. Pick someone you'd trust with that, and nobody who runs your server if you can choose. |
+| Someone signed in to Promptly as you, who asks your trusted person | **Rests on the wait, your devices and six words** | All your devices are told at once and any of them can stop it for 3 days. After that your trusted person has to hear the same six words from you, by voice. If they read them to someone else, that person gets in. |
 | Secure Send link posted through Rooms or Mail | **Partly** | The link holds the key and passes through the server this way, and the screen warns about it. With a password, the server can still try guessing it offline, at the cost of the key stretching. Without one, it can just open it. Copying the link somewhere end-to-end encrypted avoids this. Chat tools and @promptly never see the key part of a link. |
-| Compromised server shipping malicious web JS | **Does not hold for the web vault** | Inherent to any web client: the next page load could steal the master password. **Holds for the extension, Android and Windows clients**, which never load code from the server. A cautious user should unlock only in those clients. |
+| Compromised server shipping malicious web JS | **Does not hold for the web vault** | Inherent to any web client: the next page load could steal the vault password. **Holds for the extension, Android and Windows clients**, which never load code from the server. A cautious user should unlock only in those clients. |
 | Malware on an unlocked device | **Out of scope** | It can read memory and watch the keyboard. |
 
 ## A hostile server against a good client
@@ -44,36 +46,39 @@ A review that ran the real client against a hostile server found that the first 
 | Send weak KDF parameters to make a captured `auth_key` easier to attack | Clients refuse anything below the floor, or below what they've already seen. |
 | Send huge KDF parameters to hang a client | Clients refuse anything above the ceiling. |
 | Swap blobs between items or vaults | AAD binds each blob to vault, item and field. |
-| List a made-up emergency contact | Keys are only ever sealed to a contact you named on one of your own devices, on the keys you saw then. |
+| List a made-up trusted person | Something is only ever sealed to a person you named on one of your own devices, on the keys you compared words for. |
 | Offer a vault key it knows, as a vault of yours or a shared one | Your own vault's grant must be signed by you. A vault from anyone else stays shut until you accept it, and what the server says about acceptance doesn't count. A signer you've never dealt with gets a prompt, not silent trust. |
 | Replace someone's public key when sharing | Trust on first use, with safety words to compare, and a warning on change or when a known name turns up under other keys. **A first contact can be intercepted unless people compare words.** |
 | Change the member list so a new vault key goes to someone else | Every recipient goes through the same check. A changed key stops it, and anyone you haven't dealt with is shown to you first. |
 | Bring back an old vault key after someone's removed | Clients remember the highest key generation seen per vault, including across your devices, and refuse a lower one. |
 | Serve an old copy of an item | Each item carries a counter inside the encryption, and a lower one is refused. |
-| Hand a new device a Secret Key of its own, to learn something about the master password | The client opens the keyset locally before anything derived from the password is sent. |
+| Hand a new device a Secret Key of its own, to learn something about the vault password | The client opens the keyset locally before anything derived from the password is sent. |
 | Claim a different account, to wipe a device's trust and unsynced edits | Nothing's wiped unless the new keyset really opens. |
 | Swap device approval keys in the middle | Both sides show words derived from both public keys, and the QR route binds the new device's key out of band. |
 | Roll back a vault to an old state | Clients remember the highest revision they've seen, and warn on a lower one. |
 | Call a shared vault you made "personal", so a trust book a member wrote in it counts as yours | Which vault is yours is kept on your devices, not taken from what the server calls it. A new device learns it from a statement signed with your identity key inside that vault, which no member or server can make. Trust books are read only from that vault, and another vault turning "personal" is warned about and treated as shared. |
-| Say you're alone in a vault, so other members' logins go to your emergency contact | Emergency keys cover your own vault, and vaults you made and have never added anyone to, as recorded on your devices. The server's member count isn't used. |
-| Bring back an emergency contact you removed, from another device's older list | A removal is recorded so that it wins over any device's older list. Naming them again is the only way back. |
+| Say a login is shared with fewer people than it is | Who a shared login's vault was locked to is recorded on your own devices. If the server's list says anything else, a new vault with a new key is made for exactly the people you pick. |
+| Bring back a trusted person you removed, from another device's older list | A removal is recorded so that it wins over any device's older list. Naming them again is the only way back. |
+| Lie about the time when someone asks to be let back in, or not tell your devices | It can. The wait and the notices are the server's to keep, so a dishonest server can skip both. It gains nothing by that alone: your trusted person still has to compare the six words with whoever asked. Their device also refuses a wait under 3 days or one that isn't over by its own clock, and says when it only just heard of a request that claims to be old. |
+| Swap the key of the device that asks to be let back in | The six words come from that key, so they don't match, and your trusted person is told not to go on. |
+| Give a device that gets back in a made-up, empty vault | It can't on a device that knew your vault. On a brand new one it can: you'd see an empty vault. Your real one is still locked and nobody has read it. Don't save anything there, and ask your trusted person again. |
 
 What it can still do, stated plainly:
 
 - **Withhold or destroy.** It can hide new changes from a device, or delete or tombstone anything. Encryption can't stop that, which is why exports and more than one device matter. A forged delete can remove an item from a device's copy.
 - **A member working with the server.** Grants aren't checked against a signed member list, so someone you've already accepted keys from, if they also control the server, could give you a vault key they know for a vault they're in. Items have no author signature either, so a view-only member working with the server can forge items in that vault.
 - **Safety words are a finite comparison.** Device approval words are about 2^64 of search, which is a lot in the 15 minutes a request lasts, but not a proof. The QR route doesn't have this limit.
-- **Your identity keys don't rotate.** A new Secret Key or master password re-wraps them. Someone with your old kit, your old password and an old copy of your wrapped keyset still has the same private keys. If those keys may have leaked, make a new vault and move across.
+- **Your identity keys don't rotate.** A new Secret Key or vault password re-wraps them. Someone with your old kit, your old password and an old copy of your wrapped keyset still has the same private keys. If those keys may have leaked, make a new vault and move across.
 - **A fresh device starts from what the server gives it** until it has synced your personal vault, though that vault's grant must be signed by you. It knows which vault is yours once it finds the signed statement in it, which every updated device writes on its next sync. A new device set up before any of your devices has done that saves new items to the one vault the server calls personal, as before, but reads no trust book from it and seals nothing from it until it's sure. A server that hides your real vault from a new device at that moment could get those new items into a shared vault you made.
 - **Pause your unlock.** Ten wrong unlock tries pause unlocking on the account for 15 minutes, wherever they come from, so someone with a stolen Promptly session or device token can keep a vault's unlock paused. You get a push when it happens. Wrong tries from one address are also limited per person and address.
-- **Guess at your master password, if you let new devices in with it alone.** It holds both locks on that copy. Turning the switch off deletes the copy on an honest server; a hostile one could have kept it, so make a new Secret Key afterwards if that's your worry.
+- **Guess at your vault password, if you let new devices in with it alone.** It holds both locks on that copy. Turning the switch off deletes the copy on an honest server; a hostile one could have kept it, so make a new Secret Key afterwards if that's your worry.
 - **Ask for the password alone after you turned that off.** A new device knows nothing of your settings yet. What it sends in answer isn't the password, but can be guessed against. If you turned it off and a new device still asks for only the password, don't type it.
 - **Forged history.** The member list and activity log are server-reported.
 - **What leaves through the server.** A breach check sends the first 20 bits of each password's SHA-1 hash through your server to the breach service; a hostile server could log those. An icon fetch tells it the site's name at that moment. Neither goes to the logs, but neither is hidden from a server that's looking.
 
 ## Stolen sign-in
 
-- A stolen Promptly session or device token can read the wrapped keyset, which needs the master password and the Secret Key together to be any use. It can guess at the master password on the "new device" screen, ten times in all. Without a right guess it can't get a vault session, and can't download items.
+- A stolen Promptly session or device token can read the wrapped keyset, which needs the vault password and the Secret Key together to be any use. It can guess at the vault password on the "new device" screen, ten times in all. Without a right guess it can't get a vault session, and can't download items.
 - It could set up a vault if the account has none. You get a push when one's set up, and when one's reset.
 - A stolen device token can only remove itself.
 
@@ -83,8 +88,8 @@ The vault page is a separate full-page navigation with a stricter CSP than the r
 
 Limits we accept and state plainly:
 
-- It's still the same origin as the main app. Script running in a main-app tab could `window.open('/passwords')`. COOP (`same-origin`) severs the opener link in supporting browsers, so it can't reach into the opened page, but it could navigate a tab, or draw a convincing fake unlock page of its own. **A fake unlock page on the same origin can phish the master password.** It still wouldn't have the Secret Key unless it can also read the IndexedDB copy, which is same-origin. Serving the vault from its own hostname closes this; see the README section on that.
-- Same-origin scripts can read and delete the IndexedDB store. It holds ciphertext and the Secret Key under a browser-held device key. That key can't be exported by script, but as far as we know browsers keep its bytes in the profile files, and same-origin script can simply use it. So on the web and in extensions, a copied browser profile should be assumed to give up the Secret Key, leaving the master password as the protection. Android and Windows use OS-backed wrapping.
+- It's still the same origin as the main app. Script running in a main-app tab could `window.open('/passwords')`. COOP (`same-origin`) severs the opener link in supporting browsers, so it can't reach into the opened page, but it could navigate a tab, or draw a convincing fake unlock page of its own. **A fake unlock page on the same origin can phish the vault password.** It still wouldn't have the Secret Key unless it can also read the IndexedDB copy, which is same-origin. Serving the vault from its own hostname closes this; see the README section on that.
+- Same-origin scripts can read and delete the IndexedDB store. It holds ciphertext and the Secret Key under a browser-held device key. That key can't be exported by script, but as far as we know browsers keep its bytes in the profile files, and same-origin script can simply use it. So on the web and in extensions, a copied browser profile should be assumed to give up the Secret Key, leaving the vault password as the protection. Android and Windows use OS-backed wrapping.
 - Browser extensions with access to the page can read anything on it.
 
 ## Extension
@@ -117,11 +122,13 @@ Limits we accept and state plainly:
 
 - Anything you've filled into a page belongs to that page.
 - A shared vault's "fill-only" role hides passwords in the UI. It's not secure against a determined member, since their client holds the key, and the app says so.
-- Emergency access opens automatically after the wait period if you don't refuse it. That's the point, and the risk.
+- A trusted person's help takes at least 3 days, on purpose. If you need your vault sooner, use your recovery sheet or a device that still opens.
+- Taking a shared login back stops anything new from reaching that person. It can't make them forget the password, or delete what their device already showed them. Change it on the site.
+- A copied password stays in the clipboard if you close the page before it's cleared, and in the clipboard history of Windows or your phone if that's on. The app clears it when it can and says so when it couldn't.
 
 ## Recovery
 
-If you lose both the master password and the recovery kit, the vault is gone. Nobody can recover it, including the admin. "Reset vault" destroys the data.
+If you lose both the vault password and the recovery kit, the vault is gone. Nobody can recover it, including the admin. "Reset vault" destroys the data.
 
 ## Things that must never happen (tested)
 
@@ -145,7 +152,7 @@ It runs the same extension, in a build of its own (`node build.mjs chrome --app`
 
 - The extension reaches the app through one hidden page of its own, `bridge.html`. Its web view can go to no other address, and nothing on a website can speak to it: only the extension's background and its own full pages are answered (`mayAsk` in `toapp.ts`), never a frame inside a site.
 - Over it the app is told: whether the vault is open, how many logins a tab's address has, which page wants a passkey, and the unlock secret while Windows Hello is being turned on or has just been used. It isn't told a login, a password or a code.
-- Windows Hello is a gate, not a crypto boundary, exactly as in the Windows app: the unlock secret is wrapped with DPAPI in the app's folder, and another program running as you could ask Windows to unwrap it. The master password is still what the vault's keys come from. Hello is off until you turn it on, and turning it off deletes the file.
+- Windows Hello is a gate, not a crypto boundary, exactly as in the Windows app: the unlock secret is wrapped with DPAPI in the app's folder, and another program running as you could ask Windows to unwrap it. The vault password is still what the vault's keys come from. Hello is off until you turn it on, and turning it off deletes the file.
 - Hello is asked only while one of the Passwords panels is open in front of you, and starts by itself only when you pressed the key button and the vault was locked. A panel opened from a page's own menu waits for a click.
 - A yes from Hello counts as "it's really you" for one passkey, the one on screen. It's used up by the answer.
 - The passkey sheet is drawn by the app over the page, says which site asks, and opens only for a page you're looking at. A click beside it is a no.
@@ -161,16 +168,16 @@ It runs the same extension, in a build of its own (`node build.mjs chrome --app`
 - What's in an email is untrusted. Codes are shown as text and fill on a click. A sign-in link is offered only if it's https and goes to the sender's own domain, and not at all from a look-alike of a site you have.
 - Mail codes in an extension are off until you turn them on.
 - A reminder added from the move-from-Files screen, or from Android, says "Document expires soon", because Calendar isn't end-to-end encrypted. "Remind me" on an item uses the label you see, such as "Passport expires", and the date. See "What's on the server".
-- The extension's unlock PIN is weaker than the master password. A new one has 6 to 12 digits; an older shorter one keeps working until it's changed, and the settings say to change it. It lasts until the browser closes, or 8 hours after the vault locks, whichever comes first. Five wrong tries in the extension remove it, and tries are taken one at a time, so sending many at once doesn't get round that. What the limit doesn't stop: the PIN's record (the unlock secret, wrapped under a key stretched from the PIN) sits in the browser's session storage, and someone at the computer who opens the extension's developer tools can copy it, then guess offline with no limit. Six digits is a million guesses at the cost of the key stretching each, which takes hours to days on one ordinary computer, not years. So the PIN protects against someone trying it at the unlock screen, not against someone who can use your unlocked computer for a minute. Locking the screen when you step away matters more than the PIN. The Windows app's PIN is held only in the app's memory, with the same 6 digits and five tries, and goes when the app closes.
+- The extension's unlock PIN is weaker than the vault password. A new one has 6 to 12 digits; an older shorter one keeps working until it's changed, and the settings say to change it. It lasts until the browser closes, or 8 hours after the vault locks, whichever comes first. Five wrong tries in the extension remove it, and tries are taken one at a time, so sending many at once doesn't get round that. What the limit doesn't stop: the PIN's record (the unlock secret, wrapped under a key stretched from the PIN) sits in the browser's session storage, and someone at the computer who opens the extension's developer tools can copy it, then guess offline with no limit. Six digits is a million guesses at the cost of the key stretching each, which takes hours to days on one ordinary computer, not years. So the PIN protects against someone trying it at the unlock screen, not against someone who can use your unlocked computer for a minute. Locking the screen when you step away matters more than the PIN. The Windows app's PIN is held only in the app's memory, with the same 6 digits and five tries, and goes when the app closes.
 - A copied secret is cleared from the clipboard after the time you chose, and the clear is tried again if the browser refuses it. It can't reach copies the system keeps elsewhere: Windows clipboard history (Win+V) and cloud clipboard, and clipboard managers, keep their own. Turn those off if that matters.
 - The HIBP key is Fernet-encrypted with the server's `SECRET_KEY`, like the SMTP password, so the server can read it. Anyone with the database and that key can use your HIBP plan. It's kept outside the Passwords code, which never uses server-side encryption.
 - A breach alert's push shows the breach, what it exposed, and your address with all but its first letter hidden.
-- Travel mode takes a vault off the device. It's still on your server, and your master password brings it back, so it only helps if you don't do that in front of whoever's asking.
+- Travel mode takes a vault off the device. It's still on your server, and your vault password brings it back, so it only helps if you don't do that in front of whoever's asking.
 
 ## Android
 
 - The autofill index, sealed with a Keystore key, holds titles and usernames so a locked phone can offer logins and ask for a fingerprint. No passwords are in it, and a setting drops the names. While the vault's open, some of this sits in plain memory.
-- A removed device stops syncing, and can still open what it already has with the master password.
+- A removed device stops syncing, and can still open what it already has with the vault password.
 - Decrypted strings can't be wiped from Java memory until they're collected.
 - What the browser or app reports about a form is all the service has. Fields it can't see as hidden can't be refused.
 - Saving from an app updates an existing login only when the app's signing certificate matches the one saved with it. A login imported with no certificate is never offered as "this app", so a sideloaded app with the same package name can't overwrite its password.
@@ -179,19 +186,31 @@ It runs the same extension, in a build of its own (`node build.mjs chrome --app`
 - Not confirmed: the stock AOSP browser entry (`com.android.browser`) in the privileged browser list comes from Google's list. If its certificate is the public AOSP test key, anyone could sign an app with that name and have it trusted to name websites. Worth checking, and removing it costs little.
 - The share sheet can start a new login with a web address filled in from another app. It's still a new login the person saves on purpose. Same-site and plain-http pages can ask "Update this login?" with no warning that the page isn't https.
 
-## Emergency contacts and safety words
+## A trusted person, and safety words
 
-Emergency access seals the keys to your own vault, and to vaults you made and have never added anyone to, to your contact's public key. Which vaults those are is recorded on your devices; a vault you once shared stays out even after the others leave. Before, that key was simply whichever one the server gave at the time, which let a hostile server name itself and collect them with no wait. Now nothing's sealed to a contact until a person has compared safety words with them and said they match. It's synced in the encrypted trust book, so it holds across devices.
+You can name someone who helps you back in if you forget your vault password. They don't see your vault, then or ever. What they keep opens a small box of your keys, and only your server has that box. When you ask, your server waits 3 days, tells all your devices and theirs straight away, and lets any device that's signed in as you stop it. After that you both read out six words. If they match, their device passes the key to the device you asked from, and you choose a new vault password there.
 
-Sharing a vault still works on trust on first use, as the plan says: the words are offered, not required, and a key that changes afterwards is flagged. So a hostile server that lies at the first share can get that one shared vault's key, unless someone compares the words. It's worth comparing them for anything that matters.
+Compare safety words with them, in person or by phone, before you rely on this. Nothing is locked to them until you have, because a dishonest server could otherwise hand your device its own key and call it theirs.
+
+What this rests on:
+
+- **Your trusted person.** Someone who pretends to be you has to talk them through the six words. Agree that they always hear your voice first.
+- **Your server, for the wait.** It keeps the clock and sends the notices. A dishonest one can skip both. It still can't open anything without your trusted person.
+- **Not both together.** Your server and your trusted person, working together, can open your vault without you. If the person who runs your server is the only one you could name, use your recovery sheet instead.
+
+If they reset their own vault, their old half stops working and you have to compare words again. If their account is removed, or you take them off, the box is deleted from the server. Getting back in uses the key up; your device makes a new one by itself.
+
+Until the end of 2026 this was "emergency access", which let a contact read your vaults after a wait. Those people are trusted persons now, and the keys that were waiting for them are deleted. If someone had already opened your vault that way, it stays open to them until you end it in Settings, and you should change the keys and your passwords then.
+
+Sharing a login or a vault still works on trust on first use: the words are shown the first time you share with someone and offered again after that, not required, and a key that changes later is flagged. So a dishonest server that lies at the first share can read what you share with that one person, unless you compare the words. Your own vault isn't touched by that. It's worth comparing them for anything that matters.
 
 ## Passkeys and user verification
 
-A passkey tells a site whether the person proved who they are, and sites take a yes as a whole sign-in, with no password and no second step. Every passkey sign-in and every new passkey asks for a passkey PIN first, in the extension's own passkey window or Android's sheet, and the site hears yes only after a right one (D86). Five wrong in a row lock the vault, and then only the master password opens it (D88).
+A passkey tells a site whether the person proved who they are, and sites take a yes as a whole sign-in, with no password and no second step. Every passkey sign-in and every new passkey asks for a passkey PIN first, in the extension's own passkey window or Android's sheet, and the site hears yes only after a right one (D86). Five wrong in a row lock the vault, and then only the vault password opens it (D88).
 
-What the PIN protects against: someone at a computer or phone where the vault is unlocked, including with the browser set to Never lock, signing in to your sites with your passkeys without knowing the PIN. They get five guesses, then need the master password. A page can't see the PIN, type it, or answer for the window: the window belongs to the extension, and the background takes answers only from it. Nor can a page reset the count, which is kept where pages and content scripts can't reach.
+What the PIN protects against: someone at a computer or phone where the vault is unlocked, including with the browser set to Never lock, signing in to your sites with your passkeys without knowing the PIN. They get five guesses, then need the vault password. A page can't see the PIN, type it, or answer for the window: the window belongs to the extension, and the background takes answers only from it. Nor can a page reset the count, which is kept where pages and content scripts can't reach.
 
-What it doesn't protect against: it's a check that the person is there and means it while the vault is unlocked, not encryption. Nothing is sealed under it, and the passkeys' keys are in memory whenever the vault's unlocked. Malware on the device, or anyone who can read the extension's or app's memory, doesn't need it. Only a verifier is stored, inside the encrypted vault, but a short PIN is easy to guess offline from that verifier for anyone who already has the vault key, so it adds nothing once the vault itself is open to them. The count is per device, so a thief with two unlocked devices gets five guesses on each. Until a PIN is chosen, anyone at an unlocked vault can choose it, the first time a passkey is used. An item marked to ask for the master password still asks, after the PIN. A site that says it doesn't want verification is told it happened anyway, since it did.
+What it doesn't protect against: it's a check that the person is there and means it while the vault is unlocked, not encryption. Nothing is sealed under it, and the passkeys' keys are in memory whenever the vault's unlocked. Malware on the device, or anyone who can read the extension's or app's memory, doesn't need it. Only a verifier is stored, inside the encrypted vault, but a short PIN is easy to guess offline from that verifier for anyone who already has the vault key, so it adds nothing once the vault itself is open to them. The count is per device, so a thief with two unlocked devices gets five guesses on each. Until a PIN is chosen, anyone at an unlocked vault can choose it, the first time a passkey is used. An item marked to ask for the vault password still asks, after the PIN. A site that says it doesn't want verification is told it happened anyway, since it did.
 
 ## Passkey offers
 

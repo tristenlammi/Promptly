@@ -91,7 +91,7 @@ Every edit sets `seq = max(prev.seq, next.seq) + 1` in the body, and a merge tak
 ## 5. Key hierarchy
 
 ```
-pw_stretched = Argon2id(NFKC(master password), salt, m, t, p)         32 bytes
+pw_stretched = Argon2id(NFKC(vault password), salt, m, t, p)         32 bytes
 ikm          = HKDF(pw_stretched || secret_key, empty, "promptly-pw/v1/root",   32)
 unlock_key   = HKDF(ikm,                       empty, "promptly-pw/v1/unlock", 32)
 auth_key     = HKDF(ikm,                       empty, "promptly-pw/v1/auth",   32)
@@ -118,7 +118,7 @@ wrapped      = symmetric(unlock_key, keyset_plain, aad(account_id, "", "keyset")
 
 The account id is a UUIDv4 chosen by the client at setup.
 
-### Master password change
+### Vault password change
 
 Generate a new salt, derive new keys, re-wrap the keyset, upload the new verifier and wrapped keyset together, with the old `auth_key` as proof. Vault keys don't change. Same path for Secret Key rotation and a KDF upgrade.
 
@@ -149,7 +149,8 @@ trustBook = {
 trustState = {                 // beside trustBook: older clients rebuild trustBook and would drop new fields
   contacts: { user_id: n },    // odd = named, even = removed; the higher number wins on merge
   made:     [ vault_id ],      // vaults this person made themselves; only grows
-  shared:   [ vault_id ]       // of those, ones they've ever added someone to; only grows
+  shared:   [ vault_id ],      // of those, ones they've ever added someone to; only grows
+  direct:   { vault_id: [ user_id ] } // vaults for one set of people (section 15)
 }
 homeSig = b64u(Ed25519(identity, signing_input("personal_vault", [user_id, vault_id])))
           // vault_id is the vault this item is in
@@ -173,7 +174,7 @@ Rules every client follows:
 
 - A person's keys are remembered only when they act: accepting an invitation, adding a member, naming a contact, marking safety words as checked. Never from a background sync.
 - A vault opens only if it's self-granted or in `accepted`. The server's own flag doesn't count.
-- Emergency keys are sealed only to someone named by their contact counter, only while their live keys match what's remembered and their words have been compared, and only for your pinned vault plus vaults in `made` and not in `shared`. A member count from the server doesn't count.
+- Nothing is sealed to a trusted person (section 14) unless they're named by their contact counter, their live keys match what's remembered and their words have been compared. Until D189 this sealed vault keys ("emergency access"); no client does that any more.
 - Every recipient of a rotation goes through the same check, and your own key comes from your keyset, not the list.
 - A lower `member_generation` than the highest seen is refused and warned about.
 
@@ -195,11 +196,11 @@ Words come from the EFF large wordlist (7776 words, index order from the file). 
 1. The new device generates an ephemeral X25519 key `D` and posts `D_pub` with a short code.
 2. An unlocked device fetches the request and generates an ephemeral key `A`. Both sides compute the words from `(D_pub, A_pub)`. The approver posts `A_pub` first; the new device then shows the same words.
 3. Once the person confirms the words match, the approver posts `sealed_to(D_pub, payload, aad(request_id, "", "device_payload"))`. The payload is JSON with the Secret Key and account id. Sealed boxes are anonymous, so this payload proves nothing by itself; see the next step.
-4. The new device opens it, and asks for the master password as usual. Before anything derived from that password is sent, it unwraps `wrapped_keyset` (from prelogin) locally. A Secret Key a server made up can't open it, so a forged payload gets nothing. The server only ever saw public keys and an opaque blob.
+4. The new device opens it, and asks for the vault password as usual. Before anything derived from that password is sent, it unwraps `wrapped_keyset` (from prelogin) locally. A Secret Key a server made up can't open it, so a forged payload gets nothing. The server only ever saw public keys and an opaque blob.
 
 A QR on the new device's screen carries `pwdev:<request id>:<D_pub>`, which the approver compares with the server's copy, so `D_pub` is bound out of band. The recovery kit path types or scans the Secret Key directly.
 
-### With only the master password
+### With only the vault password
 
 The server may hold a locked copy of the Secret Key, made by one of the person's devices (D150). It has its own salt, and nothing here is shared with the keys of section 5.
 
@@ -216,7 +217,7 @@ The server stores neither as sent. With keys derived from `join.key` it keeps `H
 2. If it's right the server returns `box`. The device opens it with `lock`, then goes on exactly as in step 4 above: the Secret Key has to open `wrapped_keyset` locally before anything else derived from the password is sent.
 3. If it's wrong, it is counted. See `backend/app/passwords/join.py` for the waits and the lock.
 
-A device makes the copy only after its owner typed the password and the first sync worked, when the server has none, the password's strength is 3 or more, and the switch isn't off. The switch, `joinOff`, is in the trust book: odd is off, and the higher number wins, so a server can't turn it back on. A master password change or a new Secret Key sends a new copy in the same request, or the server drops the old one.
+A device makes the copy only after its owner typed the password and the first sync worked, when the server has none, the password's strength is 3 or more, and the switch isn't off. The switch, `joinOff`, is in the trust book: odd is off, and the higher number wins, so a server can't turn it back on. A vault password change or a new Secret Key sends a new copy in the same request, or the server drops the old one.
 
 ## 9. Attachments
 
@@ -256,7 +257,7 @@ Same KDF limits as section 2.
 
 ## 12. Vectors
 
-`vectors.json` has RFC known answers (HKDF, AES-GCM, X25519, Ed25519, Argon2id), and our own formats generated from fixed inputs: Secret Key text, padding, root keys, blobs, sealed boxes, signatures (a vault key grant, and the `personal_vault` statement), keysets, item blobs, safety words, and a list of negative cases that must fail. Regenerate only with a format change. The `personal_vault` vector was added on 2026-11-08; regenerating left every other vector byte for byte as it was.
+`vectors.json` has RFC known answers (HKDF, AES-GCM, X25519, Ed25519, Argon2id), and our own formats generated from fixed inputs: Secret Key text, padding, root keys, blobs, sealed boxes, signatures (a vault key grant, and the `personal_vault` statement), keysets, item blobs, safety words, and a list of negative cases that must fail. Regenerate only with a format change. The `personal_vault` vector was added on 2026-11-08, and `backin` and `device_notes` (sections 14 and 16) on 2026-12-30; regenerating left every other vector byte for byte as it was.
 
 ## 13. Browser sync
 
@@ -282,3 +283,59 @@ blob     = symmetric(tabs_key, pad(json(record)), aad(personal_vault_id, kind ||
 ```
 
 `kind` is `sent` (device: the one it's for; slot: the record's id), `open` (device: whose tabs) or `shared` (slot: `tabs` or `settings`).
+
+## 14. Back in, with a trusted person
+
+Someone who forgot their vault password chooses a new one with help from a person they named beforehand (D189). An addition: nothing above changes. The trusted person never gets a vault key, the keyset or anything from the vault. They keep one half of a lock, and the server keeps the other.
+
+**Setting it up**, on an unlocked device of the owner, for a person named by their contact counter whose safety words were compared (section 6), and whose live keys match those:
+
+```
+R          = 32 random bytes, new for every trusted person and every time this is made
+wrap       = HKDF(R, empty, "promptly-pw/v1/backin", 32)
+keyset_box = symmetric(wrap, keyset_plain, aad(account_id, "", "backin_keyset"))
+share      = sealed_to(trusted.x25519_pub, R, aad(account_id, "", "backin_share:" || trusted_user_id))
+signature  = Ed25519(owner, signing_input("backin_share", [account_id, owner_user_id, trusted_user_id, share]))
+```
+
+The server keeps `keyset_box`, `share` and `signature`. It never has `R`, so it can't open `keyset_box`. It hands `share` to the trusted person only while a request is open and its wait is over, and never hands them `keyset_box`. The keyset doesn't change with the vault password, so this stays good until it is used or taken away.
+
+**Getting back in:**
+
+1. The owner, signed in to Promptly on any device, makes an ephemeral X25519 key `D`, keeps `D_sk` on that device, and posts `D_pub`, naming the trusted person. The server notes the time, starts the wait (3 days) and tells all of the owner's devices and the trusted person at once.
+2. Until it is finished, any device signed in as the owner can stop it, and the trusted person can refuse it.
+3. After the wait, the trusted person's unlocked device fetches the request. It refuses one whose wait was under 3 days, or whose wait isn't over by its own clock too. It checks `signature` against the owner's key in its own trust book, and opens `share`.
+4. Both screens show `SHA-256("promptly-pw/v1/backin-words" || 0x00 || lp(D_pub) || lp(owner_user_id) || lp(request_id))`, first 6 words (section 7). The owner's device computes them from the key it made, the other from the one the server sent. The two people compare them, by voice or in person.
+5. Once the trusted person says they match, their device posts `payload = sealed_to(D_pub, json({"r": b64u(R), "x25519": ..., "ed25519": ...}), aad(request_id, "", "backin_payload"))`, with the owner's public keys as its own trust book has them.
+6. The owner's device gets `payload` and `keyset_box`, opens the first with `D_sk` and the second with `R`, and stops unless the keyset's public keys are the ones named in the payload and, where the device knew this account before, the ones it knew.
+7. The owner chooses a new vault password. The device makes a new Secret Key and salt, wraps the keyset (section 5), and sends the new values with `Ed25519(owner, signing_input("backin_finish", [account_id, request_id, "argon2id:" || m || ":" || t || ":" || p, new_salt, new_auth_key, new_wrapped_keyset]))`. The server checks that against the account's identity key, so nobody finishes without the keyset.
+8. The server ends every open vault session and drops `keyset_box`, `share` and the copy for new devices (unless a new one came along). `R` is used up. The owner's device makes a new one at its next sync.
+
+A request can be finished for 7 days after its wait. One at a time, and at most 3 in 24 hours. The answer to a request goes only to who holds its poll secret.
+
+## 15. Sharing one login
+
+Sharing a login with a set of people puts it in a shared vault for exactly that set (D190). Such a vault is an ordinary shared vault of section 6: same key, grants, signatures, pins and acceptance. Two things are new.
+
+**Which vault is for whom.** `trustState.direct = { vault_id: [ user_id ] }`, in the owner's own vault, names the people the owner's own device sealed that vault's key to. Entries never change; merging is a union. A device reuses such a vault only if this record, the server's member list and `rotate_needed == false` all agree. Anything else means a new vault. So a server can't get a login into a vault with one more reader than the person picked. Inside the vault a system item (`kind: "prefs"`, title `"direct"`) tells members' apps to show it by its people instead of by a name; it decides nothing else.
+
+**Moving an item.** An item's blob is bound to its vault and id (section 3), so a move is a new item:
+
+- The device decrypts the item and its kept versions, and encrypts them under the other vault's key, with a new item id and new item keys.
+- It sends these as one request. The server, in one transaction, adds the new item with its versions, hands over the attachments' rows and files, empties the old item (leaving the tombstone sync needs) and drops its versions. Either all of it happens or none.
+- Attachment chunks aren't encrypted again. Their key travels inside the item's body, and `AttachmentRef.sealedIn = { vault, item }` records the ids their AAD (section 9) was made with. Without it, the item's own ids count.
+
+Taking someone off is a move to the vault of the smaller set, or back to the owner's own vault. The key there is one that person never had, so everything saved afterwards is out of their reach.
+
+## 16. What a device notes for itself
+
+How often a login is used here, and what the last check-up found (D191), stay on the device:
+
+```
+notes_key = HKDF(personal_vault_key, utf8(personal_vault_id), "promptly-pw/v1/device-notes", 32)
+blob      = symmetric(notes_key, pad(json(value)), aad(personal_vault_id, "", "notes:" || name))
+```
+
+It is kept beside the offline copy and never sent. It opens only while the vault is open.
+
+The choice of layout and other preferences that go along to other devices are an ordinary item (`kind: "prefs"`, title `"look"`) in the person's own vault.
