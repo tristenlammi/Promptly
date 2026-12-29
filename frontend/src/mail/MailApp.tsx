@@ -186,6 +186,9 @@ export function MailApp() {
   const [eventFor, setEventFor] = useState<(Open & { subject: string }) | null>(null);
   const [remindFor, setRemindFor] = useState<(Open & { subject: string }) | null>(null);
   const labels = useMemo(() => overview?.labels ?? [], [overview]);
+  // One mailbox picked: Ask names it and looks there first. An open email says so itself.
+  const picking = view.account ? accounts.find((a) => a.id === view.account) : undefined;
+  useAskPage(picking ? { app: "mail", open: { name: picking.email, ref: { kind: "mailbox", id: picking.id } }, ideas: ["What's new in this mailbox?", "Who is waiting for an answer from me?"] } : null);
 
   /** Start writing, or go back to what you'd started: one draft per email you're answering. */
   const write = useCallback((d: Draft) => {

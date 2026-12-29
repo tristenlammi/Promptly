@@ -5669,6 +5669,8 @@ async def _stream_generator(
                 turn_state["open_item"] = str(looking.item)
                 if ctx.get("tools_enabled") and model_can_call_tools:
                     enabled_categories |= {"items", "open_app"}
+            if looking is not None and looking.mailbox is not None:
+                turn_state["open_mailbox"] = str(looking.mailbox)
             if looking is not None and looking.private:
                 # A journal: out of memory and other chats, the question now
                 # and the reply when it's saved.
