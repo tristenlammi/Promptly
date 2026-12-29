@@ -69,7 +69,8 @@ def test_every_tool_can_be_reached():
     """Each is always there, or has words, or comes with another; and every
     one of them is in an area ``more_tools`` can bring in."""
     for t in REGISTRY:
-        if t.category in ("phone", "device", "trip", "talk", "workspace", "workspace_write") or t.name in ("echo", "attach_demo_file"):
+        # ``open_app``: brought by the page beside the Ask panel (app/looking).
+        if t.category in ("phone", "device", "trip", "talk", "workspace", "workspace_write", "open_app") or t.name in ("echo", "attach_demo_file"):
             continue
         assert t.core or t.words or any(t.name in o.brings for o in REGISTRY), t.name
     offer = _offer()

@@ -90,6 +90,7 @@ NOT_ON_VOICE = (
     "deep_research", "run_agents", "generate_image", "generate_pdf", "fetch_url",
     "propose_file_changes", "propose_photo_action", "propose_workspace_note", "propose_board_cards",
     "propose_board_updates", "forget", "mail_draft_reply", "mail_write",
+    "change_item",
 )
 # Writes whose tools hold on a turn that read outside content (R-019); the
 # gate asks first, out loud, like any change, and marks the card as held for
