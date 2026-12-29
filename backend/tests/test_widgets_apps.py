@@ -49,7 +49,7 @@ async def test_todays_habits_and_their_runs(db):
     got = (await glance.build(db, ann, ["habits"], NOW))["habits"]
     assert got["state"] == "ok" and got["day"] == day.isoformat() and got["left"] == 2
     read = next(h for h in got["habits"] if h["id"] == "read")
-    assert read["streak"] == 3 and not read["done"]
+    assert read["said"].startswith("3 of ") and read["streak"] == 0 and not read["done"]
     assert datetime.fromisoformat(got["until"]) > NOW
     assert (await glance.build(db, bob, ["habits"], NOW))["habits"] == {"state": "none"}
 

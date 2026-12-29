@@ -1396,6 +1396,11 @@ async def _end(db: AsyncSession, se: StudySession, subject: StudySubject) -> Non
     se.status, se.ended_at = "done", _now()
     await db.flush()
     se.summary = await _summary(db, se, subject)
+    if se.kind != "placement" and (se.summary.get("steps") or se.summary.get("reviewed")):
+        # A habit can follow Study ("a lesson a day"): it ticks itself.
+        from app.items.kinds.habits import follow
+
+        await follow.happened(db, subject.user_id, "lesson", when=se.ended_at, minutes=follow.lesson_minutes(se.started_at, se.ended_at))
     await db.commit()
 
 

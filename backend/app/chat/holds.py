@@ -29,6 +29,7 @@ HOLDABLE: dict[str, str] = {
     "calendar_change_event": "Change your calendar",
     "use_item": "Change an app file",
     "my_tasks": "Change your tasks",
+    "my_habits": "Change your habits",
     "save_recipe": "Save a recipe",
     "post_to_room": "Send a message in Rooms",
     "tell_person": "Send a message in Rooms",
@@ -174,6 +175,10 @@ def question(name: str, args: dict[str, Any]) -> str:
         return f"Look at your timeline for {_t(args.get('date'), 20)}{f' to {end[:10]}' if end else ''}?"
     if name == "timeline_visits":
         return f"Look up when you were at {_t(args.get('place'), 80)}?"
+    if name == "my_habits":
+        from app.chat.tools.habits import question as about_habits
+
+        return about_habits(args)
     if name == "fetch_url":
         url = str(args.get("url") or "").strip()
         try:
@@ -236,6 +241,8 @@ def meta_for(name: str, args: dict[str, Any], asked: str, *, spoken: bool, outsi
         "arguments": args,
         "asked_at": now.isoformat(),
     }
+    if name == "my_habits" and str(args.get("button") or "").strip():
+        meta["yes"] = str(args["button"]).strip()[:40]  # what the button says
     if spoken:
         # Asked out loud in Talk: the same clock as its own read-backs.
         from datetime import timedelta

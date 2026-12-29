@@ -361,7 +361,7 @@ async def _own(db: AsyncSession, user: User, kind: str) -> tuple[Any, dict[str, 
 
 
 async def habits(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
-    """Today's habits, each with its run. ``until``: when this day ends for the
+    """Today's habits, each with how it's going. ``until``: when this day ends for the
     person (theirs can run past midnight); after that the phone waits for the next."""
     from app.items.kinds.habits import engine as E
     from app.today.core import habits_section
@@ -384,11 +384,11 @@ async def habits(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
     rows = []
     for h in sec["habits"][:24]:
         try:
-            run, _best = E.streaks(E.unit_statuses(by_id[h["id"]], day, int(settings.get("week_start") or 0)))
-            unit = E.streak_unit(by_id[h["id"]])
-        except Exception:  # noqa: BLE001 — the run is an extra
-            run, unit = 0, "day"
-        rows.append({**h, "name": h["name"][:80], "streak": run, "streak_unit": unit})
+            said = E.say_hits(by_id[h["id"]], day)
+        except Exception:  # noqa: BLE001 — how it's going is an extra
+            said = "new"
+        # ``streak``: phones before 1.24 read it; there are no runs any more, and 0 shows nothing.
+        rows.append({**h, "name": h["name"][:80], "said": "" if said == "new" else said, "streak": 0, "streak_unit": "day"})
     return {**out, "file_id": sec["file_id"], "day": sec["day"], "habits": rows, "left": sec["left"]}
 
 

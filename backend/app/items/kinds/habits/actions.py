@@ -7,13 +7,26 @@ from __future__ import annotations
 
 import re
 from datetime import date, timedelta
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from app.items.spec import ActionError, ActionOutcome, ItemAction, ItemContext
 
 from . import engine as E
 from . import importer
-from .models import DAY, HEX, HHMM, MAX_HABITS, MAX_LOGS, HabitType, ScheduleKind, TimeOfDay
+from .models import DAY, HEX, HHMM, MAX_HABITS, MAX_LOGS, HabitType, Log, Rule, ScheduleKind, TimeOfDay
+
+# The line pictures a circle can hold (the page draws the same ones,
+# ``pictures.ts``), and the colours a new habit takes turns with.
+ICONS = (
+    "alarm-clock", "apple", "bath", "bed", "bike", "book-open", "brain", "briefcase", "brush", "calendar-heart", "carrot", "cigarette-off",
+    "coffee", "dog", "droplets", "dumbbell", "flower", "footprints", "glass-water", "graduation-cap", "guitar", "hand-heart", "heart",
+    "heart-pulse", "house", "languages", "leaf", "moon", "music", "notebook-pen", "palette", "pencil", "person-standing", "phone", "piggy-bank",
+    "pill", "salad", "shopping-basket", "shower-head", "smartphone", "smile", "sparkles", "sprout", "sun", "target", "timer", "trash", "tv",
+    "users", "utensils", "washing-machine", "waves", "wine-off", "wind",
+)
+COLOURS = ("#5A9E57", "#4B8FC4", "#C08A35", "#C9694F", "#9A74C4", "#3D9A86", "#CC6688", "#5B79CC")
 
 # ------------------------------------------------------------------ helpers
 
@@ -74,18 +87,19 @@ def _new_id(data: dict, name: str) -> str:
 
 
 def _label(h: dict) -> str:
-    return f"{h.get('emoji') + ' ' if h.get('emoji') else ''}{h['name']}"
+    return h["name"]
 
 
-def _fmt_value(h: dict, v: float) -> str:
+def fmt_value(h: dict, v: float, day: date) -> str:
+    """How a day went, in words: "3 of 8 glasses", "20 minutes", "done"."""
     t = h.get("type")
     if t == "duration":
-        return f"{E.fmt(v)} min"
+        return f"{E.fmt(v)} minutes"
     if t == "count":
-        return f"{E.fmt(v)}/{E.fmt(h.get('target'))}{(' ' + h['unit']) if h.get('unit') else ''}"
+        return f"{E.fmt(v)} of {E.fmt(E.target_on(h, day))} {h.get('unit') or 'times'}"
     if t == "avoid":
-        return "clean" if v == 0 else f"{E.fmt(v)} slip{'s' if v != 1 else ''}"
-    return "done"
+        return "a good day" if v == 0 else f"{E.fmt(v)} slip{'s' if v != 1 else ''}"
+    return "done" if v > 0 else "not done"
 
 
 # ------------------------------------------------------------- habit fields
@@ -103,7 +117,11 @@ class ScheduleIn(BaseModel):
 
 
 class HabitFields(BaseModel):
-    emoji: str | None = Field(default=None, max_length=16, description="One emoji, e.g. 💧")
+    icon: str | None = Field(
+        default=None, max_length=40, pattern=r"^[a-z0-9-]*$",
+        description="Its line picture, one of: " + ", ".join(ICONS) + ". Leave out to have it matched from the name",
+    )
+    emoji: str | None = Field(default=None, max_length=16, description="Only when they ask for an emoji instead of a line picture")
     color: str | None = Field(default=None, pattern=HEX, description="Hex colour like #4E9F5B")
     area: str | None = Field(default=None, max_length=40, description="Life area: Health, Mind, Work…")
     type: HabitType | None = Field(
@@ -113,6 +131,15 @@ class HabitFields(BaseModel):
     )
     target: float | None = Field(default=None, gt=0, le=100_000, description="count: per day; duration: minutes per day")
     unit: str | None = Field(default=None, max_length=24, description="count unit: glasses, pages, steps…")
+    day_targets: dict[str, float] | None = Field(
+        default=None, description='count/duration: another goal on some weekdays (0=Mon … 6=Sun). {"5": 10, "6": 10} = ten at the weekend; {} = the same every day'
+    )
+    follows: Rule | Literal["none"] | None = Field(
+        default=None,
+        description="Ticks itself from their other apps: workout (a finished workout), protein or water (their goal reached in Macros), "
+        "entry (a journal entry), lesson (a Study lesson), steps or sleep (Health); 'none' stops it",
+    )
+    in_tasks: bool | None = Field(default=None, description="Its circle also shows above their tasks, in Today and Tasks (default yes)")
     limit: int | None = Field(default=None, ge=0, le=1000, description="avoid: slips allowed per day (default 0)")
     schedule: ScheduleIn | None = None
     time_of_day: TimeOfDay | None = Field(default=None, description="morning | afternoon | evening | anytime")
@@ -139,13 +166,19 @@ class NewHabit(HabitFields):
 def _apply_fields(h: dict, p: HabitFields) -> None:
     for key in (
         "emoji", "color", "area", "type", "unit", "limit", "time_of_day", "intention", "identity", "why", "notes", "start_date",
-        "remind_when_behind",
+        "remind_when_behind", "icon", "in_tasks",
     ):
         v = getattr(p, key)
         if v is not None:
             h[key] = v
     if p.target is not None:
         h["target"] = p.target
+    if p.day_targets is not None:
+        if any(k not in "0123456" or len(k) != 1 or v <= 0 for k, v in p.day_targets.items()):
+            raise ActionError("day_targets takes weekdays 0 (Mon) … 6 (Sun) with a number above 0.")
+        h["day_targets"] = dict(p.day_targets)
+    if p.follows is not None:
+        h["source"] = None if p.follows == "none" else {"rule": p.follows}
     if p.schedule is not None:
         h["schedule"] = p.schedule.model_dump()
     if p.reminder_days is not None:
@@ -169,7 +202,8 @@ def _make(ctx: ItemContext, data: dict, p: NewHabit) -> dict:
         "id": hid,
         "name": p.name.strip(),
         "emoji": "",
-        "color": "#7B6CD9",
+        "color": COLOURS[len(data.get("habits", [])) % len(COLOURS)],
+        "icon": "",
         "area": "",
         "type": "yes_no",
         "target": 1,
@@ -185,6 +219,9 @@ def _make(ctx: ItemContext, data: dict, p: NewHabit) -> dict:
         "why": "",
         "notes": "",
         "created_at": ctx.now.isoformat(),
+        "day_targets": {},
+        "source": None,
+        "in_tasks": True,
         "logs": [],
     }
     _apply_fields(h, p)
@@ -285,6 +322,15 @@ def _put_log(h: dict, day: date, entry: dict) -> None:
     E.backfill_start(h, key, bool(entry.get("skipped")))
 
 
+def _clear(ctx: ItemContext, h: dict, day: date) -> None:
+    """Untick a day. Where another app ticked it, the person's no is kept, so
+    that app doesn't tick it again."""
+    old = _get_log(h, day)
+    h["logs"] = [x for x in h.get("logs", []) if x["day"] != day.isoformat()]
+    if h.get("source") and old and old.get("src") not in ("", "off", None):
+        _put_log(h, day, {"value": 0, "note": old.get("note", ""), "skipped": False, "reason": "", "at": ctx.now.isoformat(), "src": "off"})
+
+
 def _get_log(h: dict, day: date) -> dict | None:
     key = day.isoformat()
     return next((x for x in h.get("logs", []) if x["day"] == key), None)
@@ -298,7 +344,7 @@ class LogEntry(BaseModel):
         ge=0,
         le=100_000,
         description="yes_no: omit. count: how many. duration: minutes. avoid: number of slips (0 = a clean day). "
-        "Omitted = the full target (count/duration), done (yes_no), clean (avoid)",
+        "Omitted = one more (count), all the minutes (duration), done (yes_no), a good day (avoid)",
     )
     add: bool = Field(default=False, description="Add `value` (default 1) to what's already logged that day instead of replacing it")
     note: str | None = Field(default=None, max_length=1000)
@@ -313,31 +359,77 @@ def _log_one(ctx: ItemContext, data: dict, p: LogEntry) -> tuple[dict, date, flo
     t = h.get("type", "yes_no")
     old = _get_log(h, day)
     prev = float(old["value"]) if old and not old.get("skipped") else 0.0
-    if p.add:
+    if p.add or (t == "count" and p.value is None):  # "another glass", or just "water"
         value = prev + (p.value if p.value is not None else 1)
     elif p.value is not None:
         value = p.value
     else:
-        value = 0.0 if t == "avoid" else (1.0 if t == "yes_no" else float(h.get("target") or 1))
+        value = 0.0 if t == "avoid" else (1.0 if t == "yes_no" else max(prev, E.target_on(h, day)))
     if t == "yes_no":
         value = 1.0 if value > 0 else 0.0
     note = p.note if p.note is not None else (old.get("note", "") if old else "")
     if t != "avoid" and value <= 0 and not note:
         if old:
-            h["logs"] = [x for x in h["logs"] if x["day"] != day.isoformat()]
+            _clear(ctx, h, day)
         return h, day, 0.0
-    _put_log(h, day, {"value": value, "note": note, "skipped": False, "reason": "", "at": ctx.now.isoformat()})
+    _put_log(h, day, {"value": value, "note": note, "skipped": False, "reason": "", "at": ctx.now.isoformat(), "src": ""})
     return h, day, value
 
 
 def log_habit(ctx: ItemContext, data: dict, p: LogEntry) -> ActionOutcome:
     h, day, value = _log_one(ctx, data, p)
     when = "" if day == today_for(ctx, data) else f" on {day.isoformat()}"
-    st = E.habit_stats(h, today_for(ctx, data), _week_start(data))
     return ActionOutcome(
-        summary=f"{_label(h)}: {_fmt_value(h, value)}{when}",
-        result={"id": h["id"], "day": day.isoformat(), "value": value, "current_streak": st["current_streak"], "streak_unit": st["streak_unit"]},
+        summary=f"{_label(h)}: {fmt_value(h, value, day)}{when}",
+        result={"id": h["id"], "day": day.isoformat(), "value": value, "last_30_days": E.say_hits(h, today_for(ctx, data))},
     )
+
+
+class Tap(BaseModel):
+    habit: str = Field(description="Habit id or name")
+    day: str | None = Field(default=None, pattern=DAY, description="YYYY-MM-DD; default today")
+
+
+def tap_habit(ctx: ItemContext, data: dict, p: Tap) -> ActionOutcome:
+    """One tap on a circle, wherever the circle is drawn: a count goes up by
+    one, minutes fill up, anything else is done or not done, and a resting
+    habit is on again. The result carries what was there before, for Undo."""
+    h = find(data, p.habit)
+    day = _day(ctx, data, p.day)
+    if day > today_for(ctx, data):
+        raise ActionError("That day hasn't come yet.")
+    before = _get_log(h, day)
+    before = dict(before) if before else None
+    rules = E.config_on(h, day)
+    if E.is_skipped(before):
+        h["logs"] = [x for x in h["logs"] if x["day"] != day.isoformat()]
+        value, done = 0.0, False
+    else:
+        if rules.get("type") != "count" and E.is_met(rules, before, day, day):
+            _clear(ctx, h, day)
+        else:
+            _log_one(ctx, data, LogEntry(habit=h["id"], day=day.isoformat()))
+        now = _get_log(h, day)
+        value, done = float(now["value"]) if now else 0.0, E.is_met(rules, now, day, day)
+    return ActionOutcome(
+        summary=f"{h['name']}: {fmt_value(rules, value, day) if done or value else 'not done'}",
+        result={"id": h["id"], "day": day.isoformat(), "value": value, "done": done, "before": before},
+    )
+
+
+class PutBack(BaseModel):
+    habit: str = Field(description="Habit id")
+    day: str = Field(pattern=DAY)
+    log: Log | None = None
+
+
+def put_back(ctx: ItemContext, data: dict, p: PutBack) -> ActionOutcome:
+    """Undo: the day is as it was before."""
+    h = find(data, p.habit)
+    h["logs"] = [x for x in h.get("logs", []) if x["day"] != p.day]
+    if p.log is not None:
+        _put_log(h, E.parse_day(p.day), {**p.log.model_dump(exclude={"day"})})
+    return ActionOutcome(summary=f"{h['name']}: put back", result={"id": h["id"], "day": p.day})
 
 
 class LogMany(BaseModel):
@@ -354,17 +446,37 @@ def log_habits(ctx: ItemContext, data: dict, p: LogMany) -> ActionOutcome:
 
 
 class Unlog(BaseModel):
-    habit: str = Field(description="Habit id or name")
+    habit: str | None = Field(default=None, description="Habit id or name")
+    habits: list[str] = Field(default_factory=list, max_length=60, description="Or several of them")
     day: str | None = Field(default=None, pattern=DAY, description="YYYY-MM-DD; default today")
 
 
 def unlog_habit(ctx: ItemContext, data: dict, p: Unlog) -> ActionOutcome:
-    h = find(data, p.habit)
+    refs = [*([p.habit] if p.habit else []), *p.habits]
+    if not refs:
+        raise ActionError("Say which habit.")
     day = _day(ctx, data, p.day)
-    if _get_log(h, day) is None:
-        raise ActionError(f"Nothing is logged for {h['name']} on {day.isoformat()}.")
-    h["logs"] = [x for x in h["logs"] if x["day"] != day.isoformat()]
-    return ActionOutcome(summary=f"Cleared {_label(h)} on {day.isoformat()}", result={"id": h["id"], "day": day.isoformat()})
+    picked = [h for h in (find(data, r) for r in refs) if _get_log(h, day) is not None]
+    if not picked:
+        raise ActionError(f"Nothing is ticked there on {day.isoformat()}.")
+    for h in picked:
+        _clear(ctx, h, day)
+    names = ", ".join(_label(h) for h in picked)
+    return ActionOutcome(summary=f"{names}: not done{'' if day == today_for(ctx, data) else f' on {day.isoformat()}'}", result={"ids": [h["id"] for h in picked], "day": day.isoformat()})
+
+
+class EndRest(BaseModel):
+    habits: list[str] = Field(default_factory=list, max_length=100, description="Habit ids or names; empty = every resting habit")
+
+
+def end_rest(ctx: ItemContext, data: dict, p: EndRest) -> ActionOutcome:
+    today = today_for(ctx, data).isoformat()
+    n = 0
+    for h in [find(data, r) for r in p.habits] if p.habits else E.active(data):
+        keep = [x for x in h["logs"] if not (x.get("skipped") and x["day"] >= today)]
+        n += len(keep) != len(h["logs"])
+        h["logs"] = keep
+    return ActionOutcome(summary="Back on today" if n else "Nothing was resting", result={"habits": n})
 
 
 class Skip(BaseModel):
@@ -398,12 +510,12 @@ def skip_habit(ctx: ItemContext, data: dict, p: Skip) -> ActionOutcome:
                 continue
             if not E.is_flexible(h) and not E.is_due(h, d, start or d):
                 continue
-            _put_log(h, d, {"value": 0, "note": old.get("note", "") if old else "", "skipped": True, "reason": p.reason, "at": ctx.now.isoformat()})
+            _put_log(h, d, {"value": 0, "note": old.get("note", "") if old else "", "skipped": True, "reason": p.reason, "at": ctx.now.isoformat(), "src": ""})
             n += 1
     span = first.isoformat() if first == last else f"{first.isoformat()} – {last.isoformat()}"
     who = _label(targets[0]) if len(targets) == 1 else f"{len(targets)} habits"
     return ActionOutcome(
-        summary=f"Skipped {who} for {span}{f' ({p.reason})' if p.reason else ''}",
+        summary=f"{who} resting {'on' if first == last else 'for'} {span}{f' ({p.reason})' if p.reason else ''}",
         result={"skipped_days": n, "already_done_kept": kept},
     )
 
@@ -432,41 +544,16 @@ def set_settings(ctx: ItemContext, data: dict, p: SetSettings) -> ActionOutcome:
     return ActionOutcome(summary="Updated settings", result=changed)
 
 
-# ------------------------------------------------------------------ reviews
-
-
-class WriteReview(BaseModel):
-    week: str | None = Field(default=None, pattern=DAY, description="Any day in the week; default this week")
-    wins: str | None = Field(default=None, max_length=3000)
-    misses: str | None = Field(default=None, max_length=3000)
-    notes: str | None = Field(default=None, max_length=5000)
-    focus: str | None = Field(default=None, max_length=1000, description="One focus for next week")
-    insights: str | None = Field(default=None, max_length=6000, description="Your insights (markdown): patterns, what helped, one tiny tweak")
-
-
-def write_review(ctx: ItemContext, data: dict, p: WriteReview) -> ActionOutcome:
-    day = _day(ctx, data, p.week)
-    wk = E.week_start_of(day, _week_start(data)).isoformat()
-    reviews = data.setdefault("reviews", [])
-    r = next((x for x in reviews if x["week"] == wk), None)
-    if r is None:
-        r = {"week": wk, "wins": "", "misses": "", "notes": "", "focus": "", "insights": "", "updated_at": ""}
-        reviews.append(r)
-        reviews.sort(key=lambda x: x["week"])
-    for k in ("wins", "misses", "notes", "focus", "insights"):
-        v = getattr(p, k)
-        if v is not None:
-            r[k] = v
-    r["updated_at"] = ctx.now.isoformat()
-    return ActionOutcome(summary=f"Saved the review for the week of {wk}", result={"week": wk})
-
-
 # --------------------------------------------------------------- read-only
 
 
 class StatsArgs(BaseModel):
     habit: str | None = Field(default=None, description="Habit id or name; omit for every active habit")
     include_archived: bool = False
+
+
+# Runs and scores aren't shown anywhere in Habits, so they aren't said either.
+_NOT_SAID = {"current_streak", "best_streak", "streak_unit", "score", "score_change_30d"}
 
 
 def habit_stats(ctx: ItemContext, data: dict, p: StatsArgs) -> ActionOutcome:
@@ -476,10 +563,11 @@ def habit_stats(ctx: ItemContext, data: dict, p: StatsArgs) -> ActionOutcome:
         hs = [find(data, p.habit)]
     else:
         hs = [h for h in data.get("habits", []) if p.include_archived or not h.get("archived")]
-    per = [E.habit_stats(h, today, ws) for h in hs]
+    per = [{k: v for k, v in E.habit_stats(h, today, ws).items() if k not in _NOT_SAID} for h in hs]
     result: dict = {"today": today.isoformat(), "habits": per}
     if not p.habit:
-        result["perfect_days"] = E.perfect_days(data, today)
+        full = E.perfect_days(data, today)
+        result["days_everything_was_done"] = {"in_all": full["total"], "last_30": full["last_30"]}
         rates = [s["rate_30d"] for s in per if s["rate_30d"] is not None]
         result["overall_rate_30d"] = round(sum(rates) / len(rates), 4) if rates else None
     return ActionOutcome(summary="", result=result)
@@ -524,8 +612,6 @@ def _week_summary(data: dict, wk_start: date, today: date, ws: int) -> dict:
             row["slips"] = sum(int(log.get("value") or 0) for d, log in logs.items() if wk_start <= d <= wk_end and not log.get("skipped"))
         exp = row.get("expected")
         row["rate"] = round(row["done"] / exp, 4) if exp else None
-        cur, _best = E.streaks(E.unit_statuses(h, last, ws, logs))
-        row["streak_at_week_end"] = cur
         rows.append(row)
     perfect = sum(1 for ss in per_day.values() if ss and all(s == E.DONE for s in ss))
     exp_total = sum(r["expected"] or 0 for r in rows)
@@ -554,7 +640,8 @@ def weekly_review_data(ctx: ItemContext, data: dict, p: WeekArgs) -> ActionOutco
         summary="",
         result={
             **cur,
-            "previous_week_rate": prev["rate"],
+            # Only a whole week is held up against the one before it.
+            "previous_week_rate": prev["rate"] if cur["complete"] else None,
             "wins": wins,
             "misses": misses,
             "existing_review": review,
@@ -562,56 +649,43 @@ def weekly_review_data(ctx: ItemContext, data: dict, p: WeekArgs) -> ActionOutco
     )
 
 
-class RiskArgs(BaseModel):
+class DayArgs(BaseModel):
     day: str | None = Field(default=None, pattern=DAY, description="Default today")
 
 
-def at_risk(data: dict, today: date, ws: int) -> list[dict]:
+def still_to_do(data: dict, today: date, ws: int) -> list[dict]:
+    """What's open today, in the order the person keeps them."""
     out = []
-    yesterday = today - timedelta(days=1)
     for h in E.active(data):
         logs = E.logs_by_day(h)
         st = E.today_status(h, today, ws, logs)
-        if st["done"] or st["skipped"] or E.is_failed(h, logs.get(today)):
+        if not st["due"] or st["done"] or E.is_failed(h, logs.get(today)):
             continue
-        cur, best = E.streaks(E.unit_statuses(h, today, ws, logs))
-        start = E.start_of(h)
-        if start is None or start > today:
-            continue
-        item = {"id": h["id"], "name": h["name"], "time_of_day": h.get("time_of_day"), "current_streak": cur, "streak_unit": E.streak_unit(h), "best_streak": best}
-        if E.is_flexible(h):
-            per = st.get("period") or {}
-            if per.get("status") != E.PENDING:
-                continue
-            need = per["required"] - per["done"]
-            if need <= 0:
-                continue
-            if need >= per["left"]:
-                item.update(reason=f"needs {need} more in the {per['left']} day{'s' if per['left'] != 1 else ''} left this {'week' if h['schedule']['kind'] == 'per_week' else 'month'} — today is required", priority=3 if cur else 2)
-            elif need == per["left"] - 1:
-                item.update(reason=f"needs {need} more with {per['left']} days left — little slack", priority=1)
-            else:
-                continue
-            out.append(item)
-            continue
-        if not E.is_due(h, today, start):
-            continue
-        ylog = logs.get(yesterday)
-        missed_yesterday = E.is_due(h, yesterday, start) and not E.is_skipped(ylog) and not E.is_met(h, ylog, yesterday, today)
-        if missed_yesterday:
-            item.update(reason="missed yesterday — never miss twice", priority=4)
-        elif cur > 0:
-            item.update(reason=f"{cur}-{item['streak_unit'][:-1]} streak at stake", priority=3 if cur >= 7 else 2)
-        else:
-            item.update(reason="due today", priority=0)
+        item = {"id": h["id"], "name": h["name"], "time_of_day": h.get("time_of_day"), "last_30_days": E.say_hits(h, today, logs)}
+        if st["value"]:
+            item["so_far"] = fmt_value(h, st["value"], today)
+        if per := st.get("period"):
+            span = "week" if h["schedule"]["kind"] == "per_week" else "month"
+            item["so_far"] = f"{per['done']} of {per['required']} this {span}, {per['left']} day{'' if per['left'] == 1 else 's'} left"
         out.append(item)
-    out.sort(key=lambda x: (-x["priority"], -x["current_streak"]))
     return out
 
 
-def at_risk_habits(ctx: ItemContext, data: dict, p: RiskArgs) -> ActionOutcome:
+def habits_today(ctx: ItemContext, data: dict, p: DayArgs) -> ActionOutcome:
     day = _day(ctx, data, p.day)
-    return ActionOutcome(summary="", result={"day": day.isoformat(), "at_risk": at_risk(data, day, _week_start(data))})
+    return ActionOutcome(summary="", result={"day": day.isoformat(), "still_to_do": still_to_do(data, day, _week_start(data))})
+
+
+class IdeaArgs(BaseModel):
+    habit: str | None = Field(default=None, description="Habit id or name; omit for the one that needs it most")
+
+
+def small_change(ctx: ItemContext, data: dict, p: IdeaArgs) -> ActionOutcome:
+    from .ideas import idea_for, one_idea
+
+    today = today_for(ctx, data)
+    got = idea_for(find(data, p.habit), today) if p.habit else one_idea(data, today)
+    return ActionOutcome(summary="", result=got or {"say": "Nothing needs changing: it's going well enough, or it's too new to tell."})
 
 
 # ------------------------------------------------------------------- import
@@ -662,8 +736,8 @@ def import_history(ctx: ItemContext, data: dict, p: ImportArgs) -> ActionOutcome
 ACTIONS = [
     ItemAction(
         "create_habit",
-        "Create one habit. Make it concrete and small, with a schedule, a time of day and (ideally) an implementation "
-        "intention ('After I <cue>, I will <tiny action>'). Use type avoid for habits to quit.",
+        "Create one habit. Concrete and small, with its days and time of day. Set `follows` when another app already knows "
+        "it's done. Type avoid for something they're giving up.",
         NewHabit,
         create_habit,
     ),
@@ -675,7 +749,7 @@ ACTIONS = [
     ItemAction(
         "log_habit",
         "Log a habit for a day (default today): done, a count, minutes, or (avoid habits) slips — 0 slips confirms a "
-        "clean day. add=true adds to that day's value ('another glass'). Only today or past days.",
+        "good day. A count without a value goes up by one; add=true adds to that day's value. Only today or past days.",
         LogEntry,
         log_habit,
     ),
@@ -683,29 +757,39 @@ ACTIONS = [
     ItemAction("unlog_habit", "Remove a day's log (or skip) for a habit — undoing a check-off.", Unlog, unlog_habit),
     ItemAction(
         "skip_habit",
-        "Mark days as skipped (sick, travelling, planned rest) for some or all habits — skips never break streaks. "
+        "Let some or all habits rest on days (sick, away, a planned rest): resting days never count against them. "
         "Can cover a range and be planned ahead. Days already done are kept.",
         Skip,
         skip_habit,
     ),
+    ItemAction("end_rest", "Back on again: takes away the resting days from today on.", EndRest, end_rest),
     ItemAction("set_settings", "Change settings: day boundary, week start, reminder switches and times, areas.", SetSettings, set_settings),
     ItemAction(
-        "write_review",
-        "Write or update the weekly review (wins, misses, notes, next week's focus, and your insights). Fields left out stay as they are.",
-        WriteReview,
-        write_review,
+        "tap_habit",
+        "One tap on a habit's circle: a count goes up by one, anything else is ticked or unticked.",
+        Tap,
+        tap_habit,
+        chat=False,
     ),
+    ItemAction("put_back", "Undo a tap: the day as it was before.", PutBack, put_back, chat=False),
     ItemAction(
         "habit_stats",
-        "Real numbers for one habit or all: current/best streak (with its unit), completion rates 7/30/90/all, strength "
-        "score (0–100, Loop-style) and its 30-day change, weekday breakdown, today's status, perfect days.",
+        "Real numbers for one habit or all: how many of the last 30 days, which weekdays slip, today's status.",
         StatsArgs,
         habit_stats,
         writes=False,
     ),
     ItemAction(
+        "small_change",
+        "One small change that would help a habit that slips, worked out from its own days, with the exact edit_habit "
+        "arguments that make it. Read it before answering why a habit keeps slipping, then offer it.",
+        IdeaArgs,
+        small_change,
+        writes=False,
+    ),
+    ItemAction(
         "weekly_review_data",
-        "The numbers for a weekly review: per habit done/expected/rate/streak, notes and skips, wins, misses, perfect days, last week's rate.",
+        "A week in numbers: per habit done and expected days, notes and rests.",
         WeekArgs,
         weekly_review_data,
         writes=False,
@@ -727,14 +811,8 @@ ACTIONS = [
         import_history,
         chat=False,
     ),
-    ItemAction(
-        "at_risk_habits",
-        "Habits whose streaks may break today (due and not done, missed yesterday, or a weekly target with no slack left), most urgent first.",
-        RiskArgs,
-        at_risk_habits,
-        writes=False,
-    ),
+    ItemAction("habits_today", "What's still to do today.", DayArgs, habits_today, writes=False),
 ]
 
-__all__ = ["ACTIONS", "at_risk", "find", "today_for"]
+__all__ = ["ACTIONS", "ICONS", "find", "fmt_value", "still_to_do", "today_for"]
 

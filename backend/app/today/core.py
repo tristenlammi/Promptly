@@ -270,31 +270,45 @@ def tasks_section(file_id: uuid.UUID, data: dict, today: date) -> dict:
 
 
 def habits_section(file_id: uuid.UUID, data: dict, now: datetime) -> dict | None:
+    """Today's habits, as their circles are drawn above the tasks (Today, the
+    Tasks app, the widgets). ``left`` counts what has to be today: one that's
+    on "3 times a week" with days to spare is there to tap, but isn't to go."""
     from app.items.kinds.habits import engine as E
 
     s = data.get("settings") or {}
     today = E.logical_today(now, int(s.get("day_ends_at") or 0))
     week_start = int(s.get("week_start") or 0)
     out = []
+    left = 0
     for h in E.active(data):
         try:
             st = E.today_status(h, today, week_start)
+            goal = E.target_on(h, today)
         except Exception:  # noqa: BLE001 — one odd habit mustn't hide the rest
             logger.exception("habit today_status failed")
             continue
         if st.get("skipped") or not (st.get("due") or st.get("done")):
             continue
+        per = st.get("period")
+        must = not per or per["required"] - per["done"] >= per["left"]
+        left += not st.get("done") and must
         out.append(
             {
                 "id": h["id"],
                 "name": h["name"],
                 "emoji": h.get("emoji", ""),
+                "icon": h.get("icon", ""),
                 "color": h.get("color"),
                 "type": h.get("type", "yes_no"),
-                "target": h.get("target", 1),
+                "target": goal,
                 "unit": h.get("unit", ""),
                 "done": bool(st.get("done")),
                 "value": st.get("value", 0),
+                "must": must,
+                "in_tasks": h.get("in_tasks", True) is not False,
+                "source": h.get("source"),
+                "circle_id": h.get("circle_id"),
+                "timer": (h.get("active_timer") or {}).get("started_at"),
             }
         )
     if not out:
@@ -304,7 +318,7 @@ def habits_section(file_id: uuid.UUID, data: dict, now: datetime) -> dict | None
         "url": item_url("habits", file_id),
         "day": today.isoformat(),
         "habits": out,
-        "left": sum(1 for h in out if not h["done"]),
+        "left": left,
     }
 
 

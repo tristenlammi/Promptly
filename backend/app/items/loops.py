@@ -48,6 +48,8 @@ async def send_due(db) -> int:  # noqa: ANN001
         # summary push (app/today/push.py) — dropped, never sent twice.
         if rem.key.startswith("digest:") and (f.filename or "").lower().endswith(".tasks"):
             continue
+        if rem.key.startswith("snooze:") and await _done_since(db, rem, f):
+            continue
         await notify_user(
             user_id=rem.user_id,
             category="item_reminder",
@@ -55,7 +57,7 @@ async def send_due(db) -> int:  # noqa: ANN001
             body=rem.body,
             url=await _note_url(db, rem, f) or _item_url(rem, f),
             tag=f"item:{rem.key}"[:120],
-            # A Tasks reminder gets "Done" / "Snooze 1 hour" buttons.
+            # A task gets "Done" / "Snooze 1 hour" buttons, a habit "Done" / "Later".
             extra=await _buttons(db, rem, f),
         )
         n += 1
@@ -87,16 +89,31 @@ async def _note_url(db, rem, f) -> str | None:  # noqa: ANN001
     return f"/notes/n/{nid}" if nid else None
 
 
+async def _done_since(db, rem, f) -> bool:  # noqa: ANN001
+    """ "Later" was pressed on a habit, and it was ticked (or put to rest) in
+    the meantime. A recompute leaves these rows alone, so it's asked here."""
+    from app.items.models import ItemDocument
+
+    parts = rem.key.split(":")
+    doc = await db.get(ItemDocument, f.id)
+    if doc is None or doc.kind != "habits" or len(parts) < 5 or parts[2] != "habit":
+        return False
+    from app.items.kinds.habits.reminders import still_wanted
+
+    return not still_wanted(doc.data or {}, parts[3], parts[4])
+
+
 async def _buttons(db, rem, f) -> dict | None:  # noqa: ANN001
     from app.auth.models import User
     from app.items.models import ItemDocument
-    from app.notifications.actions import task_buttons
+    from app.notifications.actions import habit_buttons, task_buttons
 
     doc = await db.get(ItemDocument, f.id)
     user = await db.get(User, rem.user_id)
-    if doc is None or doc.kind != "tasks" or user is None:
+    if doc is None or user is None:
         return None
-    return task_buttons(user, f.id, rem.key)
+    make = {"tasks": task_buttons, "habits": habit_buttons}.get(doc.kind)
+    return make(user, f.id, rem.key) if make else None
 
 
 async def refresh_all(db) -> None:  # noqa: ANN001
