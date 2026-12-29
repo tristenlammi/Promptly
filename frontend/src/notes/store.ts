@@ -270,7 +270,8 @@ export async function loadLists(): Promise<void> {
     const stale = Object.values(s.known)
       .filter((k) => !seen.has(k.note.id) && !k.note.trashed_at && !pending.has(k.note.id) && !k.local)
       .map((k) => k.note.id);
-    if (stale.length) drop(stale);
+    // A shared one may be open right now: its last copy can still be kept.
+    if (stale.length) lose(stale);
     set((st) => ({ loaded: { ...st.loaded, main: true }, loadError: null }));
     void prefetch(uid);
   } catch (e) {

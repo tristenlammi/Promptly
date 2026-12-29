@@ -498,15 +498,20 @@ export function NotesApp({ embedded = false }: { embedded?: boolean } = {}) {
   const [openState, setOpenState] = useState<"idle" | "loading" | "gone">("idle");
   useEffect(() => {
     if (!noteId || !ready) return;
+    let left = false;
+    const leave = () => {
+      left = true;
+    };
     const k = useNotes.getState().known[noteId];
     if (useNotes.getState().drafts[noteId] || (k && !k.partial) || k?.local) {
       // We have it whole: show it now, and check for anything newer.
       setOpenState("idle");
-      if (k && !k.local) void fetchNote(noteId);
-      return;
+      if (k && !k.local) void fetchNote(noteId).then((r) => !left && r === "gone" && setOpenState("gone"));
+      return leave;
     }
     setOpenState("loading");
-    void fetchNote(noteId).then((r) => setOpenState(r === "gone" ? "gone" : "idle"));
+    void fetchNote(noteId).then((r) => !left && setOpenState(r === "gone" ? "gone" : "idle"));
+    return leave;
   }, [noteId, ready]);
   const whole = open && (useNotes.getState().drafts[open.id] || !useNotes.getState().known[open.id]?.partial);
   /** "Keep a copy" of a note that's no longer shared with you. */
