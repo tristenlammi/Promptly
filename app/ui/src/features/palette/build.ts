@@ -14,7 +14,9 @@ export type Row =
   | { kind: "shortcut"; key: string; action: ActionDef; chord: string | null }
   | { kind: "link"; key: string; title: string }
   /** The answer typed for a command that asked for one. */
-  | { kind: "answer"; key: string; text: string };
+  | { kind: "answer"; key: string; text: string }
+  /** What was typed, as the first message of a new thread. */
+  | { kind: "ask"; key: string; text: string };
 
 export interface Section {
   id: string;

@@ -45,7 +45,7 @@ export function ThemePicker({ look, onChange }: { look: SideLook; onChange: (to:
         ))}
       </div>
       {colours.name === "own" ? (
-        <div className="mt-4 grid animate-[pp-fade-in_180ms_ease-out] grid-cols-3 gap-3 border-b border-border-subtle pb-4">
+        <div className="mt-4 grid animate-[pp-fade-in_180ms_ease-out] grid-cols-3 gap-3">
           <Paint label="Accent" value={own.accent} onChange={(v) => paint("accent", v)} />
           <Paint label="Background" value={own[mode].back} onChange={(v) => paint("back", v)} />
           <Paint label="Panels" value={own[mode].panel} onChange={(v) => paint("panel", v)} />
@@ -54,6 +54,7 @@ export function ThemePicker({ look, onChange }: { look: SideLook; onChange: (to:
           </p>
         </div>
       ) : null}
+      <div className="h-4" />
       <Row label="Light or dark">
         <SegmentedControl<Shade> aria-label="Light or dark" value={look.mode} onChange={(mode) => onChange({ mode })} segments={SHADES} />
       </Row>
@@ -107,7 +108,7 @@ function Paint({ label, value, onChange }: { label: string; value: string; onCha
     }, 90);
   };
   return (
-    <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-surface px-2.5 py-2 text-sm hover:border-border-strong has-focus-visible:ring-2 has-focus-visible:ring-ring">
+    <label className="flex cursor-pointer items-center gap-2.5 rounded-btn border border-border bg-surface px-2.5 py-2 text-sm hover:border-border-strong has-focus-visible:ring-2 has-focus-visible:ring-ring">
       <span className="relative size-7 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgb(128_128_128/0.35)]" style={{ background: now }}>
         <input type="color" aria-label={label} value={now} onChange={(e) => pick(e.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
       </span>

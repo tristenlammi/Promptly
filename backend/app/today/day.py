@@ -498,7 +498,8 @@ async def for_today(
     raw = await gather(db, user, out)
     now: datetime = raw["now"]
     today = now.date()
-    chosen = brief.choose([f for f in brief.facts(raw) if f.section not in leave_out])
+    found = [f for f in brief.facts(raw) if f.section not in leave_out]
+    chosen = brief.choose(found)
     gaps = list(dict.fromkeys(READS[k] for k in out.get("failed") or [] if k in READS and GAP_IN[k] not in leave_out))
     if not chosen and not gaps:
         return None
@@ -533,6 +534,8 @@ async def for_today(
         "pending": user.id in _writing,
         "offer": None if shown else offer(user),
         "gaps": gaps,
+        # Something there was no room for: read aloud, "That's it." would be untrue.
+        "more": len(chosen) < len(found),
         # Not "Nothing on today." and the like: that can wait until they look.
         "worth_a_push": any(f.day in ("today", "past") and f.groups[0].words[0] != "nothing" for f in chosen),
     }

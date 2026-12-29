@@ -450,7 +450,7 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
               <p className="mt-2 text-sm text-warning-text">{orchestrator.name} can't lead a team yet. Choose another agent.</p>
             ) : null}
             <Field label="Plans" hint={PLANS_INFO[plans].line} className="mt-2">
-              <SegmentedControl tone="accent" aria-label="Plans" value={plans} onChange={setPlans} segments={PLANS_ORDER.map((m) => ({ value: m, label: PLANS_INFO[m].label }))} />
+              <SegmentedControl wide aria-label="Plans" value={plans} onChange={setPlans} segments={PLANS_ORDER.map((m) => ({ value: m, label: PLANS_INFO[m].label }))} />
             </Field>
           </Card>
 
@@ -597,7 +597,7 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
           <>
             {fresh ? memoryCard : null}
             <Card title="How hard to push your subscriptions">
-              <SegmentedControl tone="accent" aria-label="Limits" value={usage.preset} onChange={(p) => setUsage((u) => withPreset(u, p))} segments={PRESET_SEGMENTS} />
+              <SegmentedControl wide aria-label="Limits" value={usage.preset} onChange={(p) => setUsage((u) => withPreset(u, p))} segments={PRESET_SEGMENTS} />
               <p className="mb-1 mt-2 text-sm text-fg-muted">A preset fills in the numbers below. Change any of them and it becomes Custom.</p>
               <SettingRow label="Helpers at once" hint="Up to 50. Each one is a running program on this computer.">
                 <Stepper label="Helpers at once" value={usage.helpers_at_once} min={HELPERS_AT_ONCE.min} max={HELPERS_AT_ONCE.max} onChange={(n) => setUsage((u) => withChange(u, { helpers_at_once: n }))} />
@@ -692,7 +692,7 @@ function SetupForm({ project, providers, settings }: { project: Project; provide
               {issues.enabled ? (
                 <>
                   <div className="border-t border-border py-2">
-                    <SegmentedControl tone="accent" aria-label="How fixes start" value={issues.mode} onChange={(mode) => setIssue({ mode })} segments={MODE_SEGMENTS} />
+                    <SegmentedControl wide aria-label="How fixes start" value={issues.mode} onChange={(mode) => setIssue({ mode })} segments={MODE_SEGMENTS} />
                     <p className="mt-2 text-sm text-fg-muted">{modeExplanation(issues.mode, issues.daily_cap)}</p>
                   </div>
                   <SettingRow label="Read this project's GitHub issues" hint="Through your own GitHub CLI. Reports the app makes itself carry the label below.">
@@ -793,7 +793,7 @@ const teamCell = "py-[7px] align-middle";
 function Card({ title, hint, aside, children }: { title: string; hint?: ReactNode; /** A muted line at the right of the title. */ aside?: ReactNode; children: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="min-w-0 rounded-lg border border-border bg-surface p-3.5">
+    <section aria-labelledby={id} className="min-w-0 rounded-card border border-border bg-surface p-4">
       <div className="mb-2.5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
           <h2 id={id} className="text-base font-medium text-fg">

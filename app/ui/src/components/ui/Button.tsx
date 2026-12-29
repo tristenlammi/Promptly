@@ -5,24 +5,6 @@ import { Spinner } from "./Spinner";
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "outline";
 export type ButtonSize = "sm" | "md" | "lg";
 
-const base =
-  "inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-medium " +
-  "transition-colors duration-100 focus-ring disabled:pointer-events-none disabled:opacity-50";
-
-const variants: Record<ButtonVariant, string> = {
-  primary: "bg-accent text-on-accent hover:bg-accent-hover",
-  secondary: "bg-surface text-fg border border-border hover:bg-subtle hover:border-border-strong",
-  outline: "bg-transparent text-fg border border-border hover:bg-hover",
-  ghost: "bg-transparent text-fg-muted hover:bg-hover hover:text-fg",
-  danger: "bg-danger text-white hover:opacity-90",
-};
-
-const sizes: Record<ButtonSize, string> = {
-  sm: "h-6 px-2.5 text-xs [&_svg]:size-3.5",
-  md: "h-7 px-3 text-sm [&_svg]:size-4",
-  lg: "h-9 px-4 text-base [&_svg]:size-4",
-};
-
 export interface ButtonProps extends ComponentProps<"button"> {
   variant?: ButtonVariant;
   size?: ButtonSize;
@@ -32,7 +14,8 @@ export interface ButtonProps extends ComponentProps<"button"> {
   icon?: ReactNode;
 }
 
-/** The one button. `primary` once per view at most; `secondary` for the rest. */
+/** The one button. `primary` once per view at most; `secondary` for the rest (and `outline`, which
+ *  is the same). How they look is in `styles/parts.css`, as on the web. */
 export function Button({
   variant = "secondary",
   size = "md",
@@ -47,7 +30,9 @@ export function Button({
   return (
     <button
       type={type}
-      className={cn(base, variants[variant], sizes[size], className)}
+      data-variant={variant}
+      data-size={size}
+      className={cn("ui-btn focus-ring", className)}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...rest}
@@ -57,6 +42,3 @@ export function Button({
     </button>
   );
 }
-
-export const buttonClasses = (variant: ButtonVariant = "secondary", size: ButtonSize = "md", className?: string) =>
-  cn(base, variants[variant], sizes[size], className);

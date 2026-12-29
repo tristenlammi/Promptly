@@ -19,7 +19,7 @@ interface Site {
 
 /** The colour of the app's page, as the start page is told it. */
 function canvasColour(): string {
-  const said = getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim();
+  const said = getComputedStyle(document.documentElement).getPropertyValue("--ground").trim();
   const pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   if (!pen) return "";
   pen.fillStyle = said || "#ffffff";

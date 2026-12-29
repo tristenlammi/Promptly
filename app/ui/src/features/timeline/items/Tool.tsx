@@ -91,7 +91,7 @@ export function Tool({ item }: { item: Item }) {
 function Section({ label, divided, children }: { label: string; divided?: boolean; children: ReactNode }) {
   return (
     <div className={divided ? "border-t border-border-subtle" : undefined}>
-      <div className="px-3 pt-1.5 pb-1 text-2xs font-medium tracking-wide text-fg-subtle uppercase">{label}</div>
+      <div className="px-3 pt-1.5 pb-1 text-2xs font-semibold text-fg-muted">{label}</div>
       {children}
     </div>
   );

@@ -94,16 +94,18 @@ export function showRightTab(tab: RightTab, { toggle = true }: { toggle?: boolea
   else setLayout({ rightOpen: true, rightTab: tab });
 }
 
-/** The window's width, updated on resize. */
-export function useWindowWidth(): number {
-  const [w, setW] = useState(() => window.innerWidth);
+/** The window's width, or its height, updated on resize. */
+function useWindowSize(which: "innerWidth" | "innerHeight"): number {
+  const [n, setN] = useState(() => window[which]);
   useEffect(() => {
-    const on = () => setW(window.innerWidth);
+    const on = () => setN(window[which]);
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
-  }, []);
-  return w;
+  }, [which]);
+  return n;
 }
+export const useWindowWidth = (): number => useWindowSize("innerWidth");
+export const useWindowHeight = (): number => useWindowSize("innerHeight");
 
 /** Below this width the right panel floats over the thread instead of taking room beside it. */
 export const NARROW_WIDTH = 1000;

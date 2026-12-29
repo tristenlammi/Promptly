@@ -79,7 +79,7 @@ describe("opening and closing", () => {
   it("closes on an outside click", async () => {
     const user = userEvent.setup();
     await openWith();
-    const overlay = document.querySelector(".bg-backdrop");
+    const overlay = document.querySelector("[data-veil]");
     expect(overlay).not.toBeNull();
     await user.click(overlay as Element);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -210,7 +210,7 @@ describe("files", () => {
     expect(screen.queryByText("files")).not.toBeInTheDocument();
     fireEvent.change(box(), { target: { value: "/zzz" } });
     // "/" is plain text then: it searches everything.
-    await waitFor(() => expect(screen.getByText(/Nothing matches/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("option", { name: "Ask “/zzz” in a new thread" })).toBeInTheDocument());
   });
 
   it("quick-opens a file through files.openFile when it is registered", async () => {

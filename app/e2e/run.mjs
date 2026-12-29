@@ -159,6 +159,9 @@ async function main() {
       await engine.stop();
       engine = await startEngine({ appDir, dataDir, uiDir });
       await page.goto(`http://127.0.0.1:${engine.port}/?engine=${encodeURIComponent(engine.wsUrl)}`);
+      // The app opens on its start page, which leads to the archived ones too.
+      await page.click("button", "1 archived project");
+      await page.eval(() => document.querySelector('main[aria-label="Start"] a[href^="#/p/"]').click());
       await page.waitFor("the tab and the archive again", () => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent === "Work" && !!document.querySelector('[aria-label="Archived projects, 1"]'));
       await page.eval(() => document.querySelector('[aria-label="Archived projects, 1"]').click());
       await chooseFromMenu("Bring back from the archive");

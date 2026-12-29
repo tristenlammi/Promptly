@@ -10,6 +10,7 @@ import { useNavBadges } from "@/hooks/useNavBadges";
 import { useInbox } from "@/hooks/useInbox";
 import type { NavApp } from "@/items/builtInApps";
 import { useAllApps, useNavApps } from "@/items/navApps";
+import { desktopLook } from "@/lib/desktop";
 import { useAuthStore } from "@/store/authStore";
 import { useUIStore } from "@/store/uiStore";
 
@@ -136,6 +137,8 @@ export function Dock() {
   const { apps, toggle, reorder, iconStyle } = useNavApps();
   const { all } = useAllApps();
   const names = useDockNames();
+  // The desktop app's own dock, beside this one, does the same.
+  useEffect(() => void desktopLook({ names: names.names }), [names.names]);
   const cards = useLiveCards();
   const news = useInbox().data?.unread_count ?? 0;
   const invites = useInviteCount();

@@ -22,6 +22,8 @@ The in-app version tag (in the You menu) reads the injected
 ## [Unreleased]
 
 ### Added
+- Windows app, Projects: a start page. What needs you, what's being worked on, what's new, what to go on with, all your projects (also those on your other computers) and how much of your subscriptions is used.
+- Windows app, Projects: the box (Ctrl+K) comes up from the dock, and its last line starts a new chat with what you typed.
 - Promptly has a new frame. Your board is the first page, a dock at the bottom takes you everywhere, and the old sidebar is gone, so every page has the whole window.
 - The board: Today, as living tiles. Each shows what matters from one app, as big as it needs to be, and still ticks, logs, reads your day aloud and offers what it did before. Press one and it grows into its app; go back and it shrinks into its place. Your order and the tiles you took off are as you left them, and Customise can make a tile one or two columns wide.
 - The dock: your apps, the box, all your apps and you. Drag an icon to its place, right-click it for more. It starts with names under the icons and asks once, when you know your way, whether you want only the icons (also in Settings, "Dock & apps"). It never lies over a page. For a document, a sheet, a whiteboard, a map or a lesson it steps aside, and the small grey line at the bottom brings it back.
@@ -83,6 +85,11 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: ask "what should I know before I see Sam?" and it looks at your calendar, your email and what you wrote about them.
 
 ### Changed
+- Windows app: Promptly, Projects and Browser look like one thing. The strip at the top is the same above all three and stays where it is when you switch, and the mark of the side you're on glides over.
+- Windows app, Projects: the page lies on the same ground as Promptly's, with a dock under it: Start, your projects with how many chats wait for you, New, the box to find or ask, Plugins and You. In a chat the dock steps aside and leaves the room to your work; the small grey handle at the bottom brings it back, and "Keep the dock while working" keeps it there. The list of projects and chats is where it was.
+- Windows app, Projects: the app opens on the start page, no longer in the last project. "Go on with" there leads back to it.
+- Windows app: settings are lists of rows like in Promptly, and buttons, menus, dialogs, switches and fields have the same shape and movement everywhere.
+- Windows app, browser: the same colours, corners and buttons as Promptly, and Ask is a sheet beside the page that says what it's looking at. Your tabs, bookmarks and the four layouts are as they were.
 - Every page starts the same way: its name, its parts, and on the left the way back to the board.
 - Opening Promptly brings you to the board. Before, it was a new chat.
 - Admin, settings, archive, trash, invites, feedback, light and dark, installing and logging out are in one menu behind your picture.
@@ -120,6 +127,8 @@ The in-app version tag (in the You menu) reads the injected
 - Contacts: people and their page are side by side on a computer, and the picture glides from the list onto the page.
 
 ### Fixed
+- **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today."
+- Windows app, Promptly side: in a low window Passwords no longer lies over the top edge of the dock.
 - **Phone: calls ring on Android 16 even with other Promptly notifications waiting.** Android put the call in a bundle with them, which can silence it and keep the screen dark.
 - Apps: Undo on one of the assistant's messages takes back only what that message changed. It used to put the whole app back to how it was then, so anything added since went too.
 - Apps: an example in the assistant ("BP 128/82 this morning") goes into the box for you to change. Tapping it used to send it, which could log something that never happened.

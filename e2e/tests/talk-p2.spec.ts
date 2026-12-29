@@ -46,7 +46,7 @@ test.describe("talk phase 2", () => {
     const briefing = alice.waitForResponse((r) => r.url().includes("/api/today/briefing"));
     await alice.getByRole("button", { name: "Read me my day" }).click();
     const body = await (await briefing).json();
-    expect(body.script).toMatch(/That's it\.$/);
+    expect(body.script).toMatch(/(That's it|The rest is on Today)\.$/);
     const captions = alice.getByRole("region", { name: "Your day, read out" });
     await expect(captions).toBeVisible();
     await expect(captions).toContainText(/Good (morning|afternoon|evening)/);

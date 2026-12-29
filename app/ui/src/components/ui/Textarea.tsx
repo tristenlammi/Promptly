@@ -68,8 +68,8 @@ export function Textarea({
       className={cn(
         bare
           ? "w-full resize-none bg-transparent text-fg placeholder:text-fg-subtle focus-visible:outline-none"
-          : cn(fieldClasses, "resize-none px-2 py-1.5"),
-        "text-base leading-5",
+          : cn(fieldClasses, "resize-none"),
+        "text-base leading-[21px]",
         className,
       )}
       {...rest}

@@ -3,7 +3,8 @@
 The brief at the top of Today (``day.py``), read out: the same facts in the
 same words, whoever put them (``by``), so what it says is what Today shows.
 Reading it aloud never asks a model. A greeting before it, the weather in one
-plain line when the brief had no reason to bring it up, and "That's it."
+plain line when the brief had no reason to bring it up, and "That's it.", or
+"The rest is on Today." when the brief had no room for everything.
 
 Which parts it reads is yours to choose (Account -> Voice, ``users.settings
 .briefing_sections``); each line of the brief belongs to one of
@@ -20,6 +21,7 @@ from app.auth.models import User
 
 SECTIONS = ("weather", "events", "tasks", "bills", "birthdays", "mail")
 END = "That's it."
+MORE = "The rest is on Today."
 # Asked for in any Talk conversation (the fast path, no model).
 PHRASES = (
     "read me my day", "read my day", "brief me", "morning briefing", "my morning briefing", "give me my briefing",
@@ -73,5 +75,5 @@ async def build(db: AsyncSession, user: User, *, car: bool = False, now: datetim
     if not parts and got is None and "brief" in out["failed"]:
         parts.append(("gaps", "I couldn't read your day just now."))
     greeting = core.greeting(now, user)
-    script = " ".join([f"{greeting}.", *(t for _, t in parts), END]) if parts else f"{greeting}. There's nothing to tell you about today. {END}"
+    script = " ".join([f"{greeting}.", *(t for _, t in parts), MORE if (got or {}).get("more") else END]) if parts else f"{greeting}. There's nothing to tell you about today. {END}"
     return {"script": script, "sections": [{"key": k, "text": t} for k, t in parts], "greeting": greeting}

@@ -5,6 +5,8 @@
 @import "@fontsource/dm-sans/700.css";
 @import "./tokens.css";
 @import "./code.css";
+@import "./parts.css";
+@import "./frame.css";
 @import "./touch.css";
 
 /* `dark:` follows the app's theme attribute, not the OS. */
@@ -21,28 +23,31 @@
   --color-black: #000000;
 
   --font-*: initial;
-  --text-2xs: 11px;
-  --text-2xs--line-height: 14px;
-  --text-xs: 12px;
-  --text-xs--line-height: 16px;
-  --text-sm: 13px;
+  /* Nothing is smaller than 12, but a count and the keys of a shortcut are 11. */
+  --text-2xs: 12px;
+  --text-2xs--line-height: 15px;
+  --text-xs: 12.5px;
+  --text-xs--line-height: 17px;
+  --text-sm: 13.5px;
   --text-sm--line-height: 19px;
   --text-base: 14px;
   --text-base--line-height: 22px;
   --text-md: 15px;
   --text-md--line-height: 22px;
-  --text-lg: 17px;
+  --text-lg: 18px;
   --text-lg--line-height: 24px;
   --text-xl: 20px;
   --text-xl--line-height: 28px;
-  --text-2xl: 24px;
-  --text-2xl--line-height: 32px;
+  --text-2xl: 25px;
+  --text-2xl--line-height: 34px;
 }
 
 @theme inline {
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
 
+  --color-ground: var(--ground);
+  --color-well: var(--well);
   --color-canvas: var(--canvas);
   --color-sidebar: var(--sidebar);
   --color-surface: var(--surface);
@@ -112,6 +117,18 @@
   --radius-md: var(--radius-md);
   --radius-lg: var(--radius-lg);
   --radius-xl: var(--radius-xl);
+  --radius-row: var(--r-row);
+  --radius-btn: var(--r-btn);
+  --radius-box: var(--r-box);
+  --radius-card: var(--r-card);
+  --radius-dlg: var(--r-dlg);
+  --radius-tile: var(--r-tile);
+
+  --spacing-control: var(--h-control);
+  --spacing-small: var(--h-small);
+  --spacing-row: var(--h-row);
+  --spacing-row2: var(--h-row2);
+  --spacing-head: var(--h-head);
 
   --shadow-xs: var(--shadow-xs);
   --shadow-sm: var(--shadow-sm);
@@ -150,7 +167,7 @@
     font-size: 14px;
     line-height: 22px;
     color: var(--fg);
-    background: var(--canvas);
+    background: var(--ground);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -253,8 +270,12 @@
 @utility animate-pop-in {
   animation: pp-pop-in var(--duration-base) var(--ease-out);
 }
+/* It lies in the middle by `translate`, which this leaves alone. */
+@utility animate-dialog {
+  animation: pp-pop-in var(--motion-base) var(--ease-out);
+}
 @utility animate-slide-up {
-  animation: pp-slide-up 200ms var(--ease-out);
+  animation: pp-slide-up var(--motion-base) var(--ease-out);
 }
 @utility animate-shimmer {
   background-image: linear-gradient(90deg, var(--muted) 25%, var(--subtle) 50%, var(--muted) 75%);

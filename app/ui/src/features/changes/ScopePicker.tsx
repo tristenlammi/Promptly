@@ -148,7 +148,7 @@ export function ScopePicker({
         {options.map((o, i) => {
           if ("heading" in o)
             return (
-              <div key={`h${i}`} className="px-2 pb-0.5 pt-2 text-2xs font-medium uppercase tracking-wide text-fg-subtle">
+              <div key={`h${i}`} className="px-2 pb-0.5 pt-2 text-2xs font-semibold text-fg-muted">
                 {o.heading}
               </div>
             );

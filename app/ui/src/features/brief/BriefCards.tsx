@@ -2,7 +2,6 @@ import { FileText, FolderOpen, Pencil, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
 import { href } from "@/app/router";
 import { Badge, Button, Checkbox, IconButton, Input, Switch, Textarea, toast } from "@/components/ui";
-import { buttonClasses } from "@/components/ui/Button";
 import { PluginIcon } from "@/features/plugins/PluginIcon";
 import { cn } from "@/lib/cn";
 import { call } from "@/lib/engine";
@@ -414,7 +413,7 @@ export function Connectors({ projectId, className }: { projectId: string; classN
           {error}
         </p>
       ) : null}
-      <a href={href({ name: "plugins" })} className={cn(buttonClasses("secondary", "sm"), "self-start")}>
+      <a href={href({ name: "plugins" })} data-size="sm" className="ui-btn focus-ring self-start">
         {on.length ? "Manage plugins" : "Connect one"}
       </a>
     </section>
