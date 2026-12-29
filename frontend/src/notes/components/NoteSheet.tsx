@@ -169,7 +169,16 @@ export function NoteSheet({ note, onClose, onShop, autoFocus, startWith }: { not
       // Already writing somewhere in it: the keyboard stays there.
       const at = document.activeElement;
       if (at && box.current?.contains(at) && at.matches("input, textarea, [contenteditable='true']")) return;
-      (autoFocus === "title" ? titleRef.current?.focus() : autoFocus === "list" ? addField.current?.focus() : body.current?.focus("end"));
+      if (autoFocus === "title") titleRef.current?.focus();
+      else if (autoFocus === "list") addField.current?.focus();
+      else {
+        // At once, not with the editor's own focus command: that one waits a
+        // frame, and would take the keyboard from a title begun meanwhile.
+        const ed = body.current?.editor;
+        if (!ed) return;
+        ed.commands.setTextSelection(ed.state.doc.content.size);
+        ed.view.focus();
+      }
     }, 30);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
