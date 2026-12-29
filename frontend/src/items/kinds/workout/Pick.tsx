@@ -25,6 +25,10 @@ function fits(ex: Exercise, words: string[]): number {
   return names.some((n) => words.every((w) => n.includes(w))) ? 2 : 1;
 }
 
+/** For who has done nothing yet: the whole body, machines and dumbbells before
+ *  the bar, and something for a room without any of it. */
+const FIRST = ["leg_press", "machine_chest_press", "lat_pulldown", "goblet_squat", "db_bench", "seated_cable_row", "db_shoulder_press", "pushup", "bodyweight_squat", "glute_bridge", "plank"];
+
 /** What to show and in which order. ``beside`` are the exercises of now: what
  *  they usually did together with those comes first. */
 function found(ctx: Ctx, s: Settings, { text, group, not, beside, workouts }: { text: string; group: string | null; not: Set<string>; beside: string[]; workouts: Workout[] }): { lately: Exercise[]; rest: Exercise[] } {
@@ -44,7 +48,8 @@ function found(ctx: Ctx, s: Settings, { text, group, not, beside, workouts }: { 
     }
   const recent = recentIds(ctx, 60).filter((id) => byId.has(id) && !beside.includes(id));
   if (together.size) recent.sort((a, b) => (together.get(b) ?? 0) - (together.get(a) ?? 0));
-  const lately = recent.slice(0, group ? 6 : 10).flatMap((id) => byId.get(id) ?? []);
+  const from = ctx.hist.size || group ? recent.slice(0, group ? 6 : 10) : FIRST.filter((id) => byId.has(id) && !beside.includes(id)).slice(0, 7);
+  const lately = from.flatMap((id) => byId.get(id) ?? []);
   const shown = new Set(lately.map((x) => x.id));
   return { lately, rest: here.filter((x) => !shown.has(x.id)).sort((a, b) => Number(b.compound) - Number(a.compound) || nameOf(a).localeCompare(nameOf(b))) };
 }
@@ -73,7 +78,7 @@ export function PickList({ ctx, s, workouts, not, beside = [], chosen, onPick, o
       </div>
       {lately.length > 0 && (
         <>
-          <h3>{beside.length ? "You often do" : "Lately"}</h3>
+          <h3>{!ctx.hist.size ? "Good to start with" : beside.length ? "You often do" : "Lately"}</h3>
           <ul>{lately.map(row)}</ul>
         </>
       )}

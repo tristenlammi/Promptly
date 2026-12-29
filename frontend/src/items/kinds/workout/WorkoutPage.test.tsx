@@ -180,6 +180,15 @@ describe("a workout from start to end", () => {
 });
 
 describe("on the fly", () => {
+  it("somebody new sees a few good ones first, all of them real", async () => {
+    await open(file({ workouts: [] }));
+    await press(/pick as I go/);
+    expect(text()).toContain("Good to start with");
+    const first = [...(document.querySelector(".wk-pick ul")?.querySelectorAll("b") ?? [])].map((b) => b.textContent);
+    expect(first).toHaveLength(7);
+    expect(first.slice(0, 4)).toEqual(["Leg press", "Machine chest press", "Lat pulldown", "Goblet squat"]);
+  });
+
   it("asks for an exercise and its sets, then for the next one, until Finish; then once whether to keep it", async () => {
     await open(file({ workouts: [past("w0", "2026-01-05", { pullup: [[null, 8]], bench_press: [[60, 8], [60, 8]] })] }));
     await press(/pick as I go/);
