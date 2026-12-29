@@ -242,6 +242,11 @@ async def sort_messages(db: AsyncSession, user: User, account_id: uuid.UUID, mes
 _BASE = re.compile(r"^(\s*(re|fwd?|fw|aw|sv|antw|wg)\s*(\[\d+\])?\s*:\s*)+", re.IGNORECASE)
 
 
+def said(subject: str | None) -> str:
+    """A subject where only a line of it fits: without the "Re:" in front."""
+    return _BASE.sub("", subject or "").strip() or "(No subject)"
+
+
 def base_subject(subject: str) -> str:
     return " ".join(_BASE.sub("", subject or "").lower().split())
 

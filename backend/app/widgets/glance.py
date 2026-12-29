@@ -304,12 +304,13 @@ async def mail(db: AsyncSession, user: User, sec: dict[str, Any]) -> dict[str, A
         )
     ).all()
     from app.mail.apps import inbox_unread
+    from app.mail.sorting import said
 
     unread = int(m.get("unread") if m.get("unread") is not None else await inbox_unread(db, accounts))
     return {
         "unread": unread,
         "items": [
-            {"from": (r.from_name or r.from_addr or "Someone")[:60], "subject": (r.subject or "(No subject)")[:120], "url": f"/mail?open={r.account_id}/{r.thread_key}"}
+            {"from": (r.from_name or r.from_addr or "Someone")[:60], "subject": said(r.subject)[:120], "url": f"/mail?open={r.account_id}/{r.thread_key}"}
             for r in rows
         ],
         "url": "/mail",

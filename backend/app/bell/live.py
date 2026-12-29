@@ -238,7 +238,7 @@ async def mail(db: AsyncSession, user: User) -> list[Line]:
     """Who waits for your answer, in all your mailboxes, and new email as each
     mailbox may tell you (Mail's settings): from people, or everything but
     newsletters and receipts. The same rules as Mail's own Inbox."""
-    from app.mail import lists
+    from app.mail import lists, sorting
     from app.mail.models import MailAccount
 
     accounts = (await db.execute(select(MailAccount.id, MailAccount.notify_about).where(MailAccount.user_id == user.id))).all()
@@ -262,7 +262,7 @@ async def mail(db: AsyncSession, user: User) -> list[Line]:
         target = f"{r.account_id}/{r.thread_key}"
         out.append({
             "key": f"mail:{r.account_id}:{r.thread_key}"[:120], "app": "mail", "kind": "waits" if waiting else "email", "title": r.from_name or r.from_addr,
-            "body": ("Waits for your answer: " if waiting else "") + (r.subject or "(No subject)"), "url": f"/mail?open={target}", "at": r.sent_at,
+            "body": ("Waits for your answer: " if waiting else "") + sorting.said(r.subject), "url": f"/mail?open={target}", "at": r.sent_at,
             # What waits is no news: it was new when it came.
             "quiet": bool(waiting and r.seen), "rank": 70 if waiting else None, "about": "mail" if waiting else None,
             "place": "mail:waits" if waiting else "mail:new", "all": "/mail", "tag": f"mail-{r.thread_key}", "do": [["mail_done", target], ["mail_later", target]],

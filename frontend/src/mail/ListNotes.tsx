@@ -53,7 +53,7 @@ export function ListNotes({ accounts, failed, late = [], askSorting, onFix, onOp
               ? <button type="button" className="em-pill" onClick={() => onOpenDraft(f.draft_id!)}>Open it</button>
               : <button type="button" className="em-pill" disabled={deal.isPending} onClick={() => deal.mutate({ id: f.id, again: false })}>Dismiss</button>}
           </>
-        )}><b>{f.subject || "An email"}</b> wasn't sent. {f.error}</Note>
+        )}><b>{f.subject || "An email"}</b> wasn't sent. {f.error.replace(/^Couldn't send this message\.\s*/, "")}</Note>
       ))}
       {late.map((o) => (
         <Note key={o.id} buttons={o.can_undo && onStop ? <button type="button" className="em-pill" onClick={() => onStop(o.id)}>Stop it</button> : undefined}>

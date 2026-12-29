@@ -234,7 +234,7 @@ async def today_section(db: AsyncSession, user: User) -> dict[str, Any] | None:
     return {
         "url": "/mail", "unread": int(unread), "needs_reply": len(keys),
         "items": [
-            {"from": r["from"]["name"] or r["from"]["addr"], "subject": r["subject"] or "(No subject)", "summary": r["summary"], "url": f"/mail?open={r['account_id']}/{r['key']}",
+            {"from": r["from"]["name"] or r["from"]["addr"], "subject": sorting.said(r["subject"]), "summary": r["summary"], "url": f"/mail?open={r['account_id']}/{r['key']}",
              "addr": r["from"]["addr"], "at": r["at"]}  # for the brief: who, and since when
             for r in rows
         ],

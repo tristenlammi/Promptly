@@ -234,7 +234,7 @@ async def _announce(account_id: uuid.UUID, messages: list[MailMessage]) -> None:
     for m in fresh:
         target = f"{account.id}/{m.thread_key}"
         await notify_user(
-            user_id=account.user_id, category="mail", title=m.from_name or m.from_addr, body=m.subject or "(No subject)",
+            user_id=account.user_id, category="mail", title=m.from_name or m.from_addr, body=sorting.said(m.subject),
             url=f"/mail?open={target}", tag=f"mail-{m.thread_key}", inbox=False,
             extra=buttons(user, ("mail_done", target), ("mail_later", target), ("mail_reply", target)) if m.kind == "person" else buttons(user, ("mail_done", target), ("mail_later", target)),
         )
@@ -699,7 +699,7 @@ MAY_HAVE_GONE = "The connection dropped while this was being handed over, so it 
 
 async def _tell_about_send(account: MailAccount, item: MailOutbox, title: str, words: str) -> None:
     await notify_user(
-        user_id=account.user_id, category="mail", title=title, body=f"{item.subject or '(No subject)'}. {words}"[:300],
+        user_id=account.user_id, category="mail", title=title, body=f"{sorting.said(item.subject)}. {words}"[:300],
         url="/mail?role=drafts", tag=f"mail-send-{item.id}", inbox=True,
     )
 
@@ -1013,7 +1013,7 @@ async def wake_snoozed() -> int:
             if account is not None and account.notify_about != "none":
                 user, target = await db.get(User, account.user_id), f"{account_id}/{m.thread_key}"
                 await notify_user(
-                    user_id=account.user_id, category="mail", title=f"Back from Later: {m.from_name or m.from_addr}", body=m.subject or "(No subject)",
+                    user_id=account.user_id, category="mail", title=f"Back from Later: {m.from_name or m.from_addr}", body=sorting.said(m.subject),
                     url=f"/mail?open={target}", tag=f"mail-{m.thread_key}", inbox=False,
                     extra=buttons(user, ("mail_done", target), ("mail_later", target), ("mail_reply", target)),
                 )
