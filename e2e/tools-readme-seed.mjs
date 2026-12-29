@@ -645,14 +645,14 @@ async function passwords() {
     if (await locked.isVisible()) return console.log("passwords: already there");
     await fresh.click();
     await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByLabel("Vault password").fill(VAULT);
+    await page.getByLabel("New vault password").fill(VAULT);
     await page.getByLabel("Type it again").fill(VAULT);
-    await page.getByRole("button", { name: "Create vault" }).click();
+    await page.getByRole("button", { name: "Make my vault" }).click();
     const key = (await page.getByTestId("secret-key").textContent({ timeout: 60_000 })).trim();
-    await page.getByText("I've saved my recovery kit").click();
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Save my recovery sheet" }).click();
+    await page.getByRole("button", { name: "It's somewhere safe" }).click();
     await page.getByLabel("Last group of your Secret Key").fill(key.split("-").pop());
-    await page.getByRole("button", { name: "Finish" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
     await page.getByRole("button", { name: "Open my vault" }).click();
     await page.getByRole("navigation", { name: "Passwords" }).waitFor({ timeout: 30_000 });
     for (const [title, username, url] of LOGINS) {

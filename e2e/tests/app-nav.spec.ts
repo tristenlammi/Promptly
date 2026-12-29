@@ -87,22 +87,25 @@ async function freshWindow(browser: Browser, opts: { phone?: boolean } = {}): Pr
 
 const MASTER = "correct horse battery staple 7!";
 
+/** The vault's own places are there: as tabs or as a bar, whichever the width asks for. */
+const places = (page: Page) => page.getByRole("tablist", { name: "Passwords" }).or(page.getByRole("navigation", { name: "Passwords", exact: true })).first();
+
 async function makeVault(page: Page) {
   await page.goto("/passwords");
   await page.getByText("I understand").click();
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByLabel("Vault password").fill(MASTER);
+  await page.getByLabel("New vault password").fill(MASTER);
   await page.getByLabel("Type it again").fill(MASTER);
-  await page.getByRole("button", { name: "Create vault" }).click();
+  await page.getByRole("button", { name: "Make my vault" }).click();
   const key = page.getByTestId("secret-key");
   await expect(key).toBeVisible({ timeout: 60_000 });
   const secret = (await key.textContent())!.trim();
-  await page.getByText("I've saved my recovery kit").click();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Save my recovery sheet" }).click();
+  await page.getByRole("button", { name: "It's somewhere safe" }).click();
   await page.getByLabel("Last group of your Secret Key").fill(secret.slice(secret.lastIndexOf("-") + 1));
-  await page.getByRole("button", { name: "Finish" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await page.getByRole("button", { name: "Open my vault" }).click();
-  await expect(page.getByRole("heading", { name: "All items" })).toBeVisible({ timeout: 30_000 });
+  await expect(places(page)).toBeVisible({ timeout: 30_000 });
 }
 
 /** WCAG A/AA problems, less the known accent-button contrast (the same
@@ -248,14 +251,13 @@ test.describe("app navigation", () => {
   test("the vault's dock on a phone and a big screen, with no accessibility problems", async ({ browser }) => {
     const { ctx, page } = await freshWindow(browser, { phone: true });
     await makeVault(page);
-    // The vault's own phone header: the way back beside the vault's menu.
-    const header = page.locator("header").filter({ has: page.getByRole("button", { name: "Menu", exact: true }) });
+    // The vault's own phone header: the way back, and the lock.
+    const header = page.locator("header").filter({ has: page.getByRole("button", { name: "Lock", exact: true }) });
     await expect(header.getByRole("link", { name: "Back to the board" })).toHaveAttribute("href", "/today");
     await expect(dock(page)).toBeVisible();
     const bad: string[] = [...(await axe(page, "phone"))];
 
     // Lock still works, and the way back stays on the unlock screen.
-    await page.getByRole("button", { name: "Menu", exact: true }).click();
     await page.getByRole("button", { name: "Lock", exact: true }).click();
     await expect(page.getByLabel("Vault password")).toBeVisible();
     await expect(page.getByRole("link", { name: "Back to the board" })).toBeVisible();
@@ -264,9 +266,8 @@ test.describe("app navigation", () => {
     // A big screen: the vault's own list of places, and the dock under it, in light and dark.
     await page.setViewportSize({ width: 1366, height: 860 });
     await page.getByLabel("Vault password").fill(MASTER);
-    await page.getByRole("button", { name: "Unlock", exact: true }).click();
-    const vaultNav = page.getByRole("navigation", { name: "Passwords" });
-    await expect(vaultNav).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Open", exact: true }).click();
+    await expect(places(page)).toBeVisible({ timeout: 30_000 });
     await expect(dock(page)).toBeVisible();
     bad.push(...(await axe(page, "desktop")));
     await page.evaluate(() => document.documentElement.classList.add("dark"));
