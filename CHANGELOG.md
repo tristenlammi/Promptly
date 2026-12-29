@@ -21,6 +21,14 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Changed
+- Windows app, browser: a tab you drag stays on the bar and slides along it, into groups and among the pinned ones, instead of floating anywhere. Pull it clearly away, onto the page or the bookmarks, and it comes off as before.
+- Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
+
+### Fixed
+- Windows app, browser: the icons of websites are there again from the start. They were saved all along, but the tabs and bookmarks could be drawn before the app had read them, and then stayed letters.
+- Windows app, browser: bookmarks no longer lose their icons when old history is removed just after the app starts.
+
 ## [0.73.0] - 2026-12-29
 
 ### Added

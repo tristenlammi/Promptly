@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { slot, type Area } from "./geometry";
 import { aimMarks, commit, linger, useMarkDrag, type Held } from "./markdrag";
+import { LINE, lies, onBar, onTop, pulled, readBar, type Lies } from "./stick";
 import { shown, useWebStore, web } from "./store";
 import { aimPins, aimTabs, landTabs, type InHand, type Place } from "./tabaim";
 
@@ -27,6 +28,8 @@ interface Drag {
   size: number;
   x: number;
   y: number;
+  /** Where it lies on the bar; null: it was pulled off, and is under the pointer. */
+  bar: Lies | null;
   target: Target;
   /** What the pages looked like when the drag began. The real ones wait behind them. */
   pictures: Record<number, string>;
@@ -34,9 +37,9 @@ interface Drag {
   settling: boolean;
 }
 
-export const useDrag = create<Drag>(() => ({ id: null, group: null, whole: false, size: 34, x: 0, y: 0, target: { kind: "none" }, pictures: {}, settling: false }));
+export const useDrag = create<Drag>(() => ({ id: null, group: null, whole: false, size: 34, x: 0, y: 0, bar: null, target: { kind: "none" }, pictures: {}, settling: false }));
 
-const NONE: Partial<Drag> = { id: null, group: null, whole: false, target: { kind: "none" }, pictures: {}, settling: false };
+const NONE: Partial<Drag> = { id: null, group: null, whole: false, bar: null, target: { kind: "none" }, pictures: {}, settling: false };
 /** The group that was just made, and asks for a name. */
 export const useNaming = create<{ group: number | null }>(() => ({ group: null }));
 
@@ -55,12 +58,16 @@ export function lineInHand({ id, group, whole }: Pick<Drag, "id" | "group" | "wh
 
 const inHand = (what: Pick<Drag, "id" | "group" | "whole">): InHand => ({ line: lineInHand(what), tab: what.id });
 
-function aim(what: Pick<Drag, "id" | "group" | "whole">, x: number, y: number): Target {
+/** What is aimed at off the bar, or on it. */
+function aim(what: Pick<Drag, "id" | "group" | "whole">, x: number, y: number, off: boolean): Target {
   const { id, whole } = what;
   const state = useWebStore.getState().state;
   if (!state) return { kind: "none" };
   const page = id === null ? undefined : state.tabs.find((t) => t.id === id);
-  if (page?.url && !whole) {
+  if (!off) {
+    if (useMarkDrag.getState().held) useMarkDrag.setState({ held: null, aim: null });
+    linger(null);
+  } else if (page?.url && !whole) {
     const held: Held = { id: null, title: page.title, url: page.url, width: 0, height: 32, from: null };
     const to = aimMarks(x, y, held, useMarkDrag.getState().aim);
     linger(to);
@@ -68,7 +75,7 @@ function aim(what: Pick<Drag, "id" | "group" | "whole">, x: number, y: number): 
     if (to) return { kind: "mark" };
   }
   const [l, t, r, b] = stage.area;
-  if (x > l && x < r && y > t && y < b) {
+  if (off && x > l && x < r && y > t && y < b) {
     if (state.panel || whole || !page) return { kind: "none" };
     const others = stage.panes.filter((p) => p.id !== id);
     if (!others.length) return { kind: "none" };
@@ -88,6 +95,22 @@ function aim(what: Pick<Drag, "id" | "group" | "whole">, x: number, y: number): 
   }
   const had = useDrag.getState().target;
   return { kind: "list", ...aimTabs(lane, y, inHand(what), had.kind === "list" ? had : null) };
+}
+
+/** Where it would go, and where it lies meanwhile. `off`: it is off the bar already. */
+function hold(what: Pick<Drag, "id" | "group" | "whole">, x: number, y: number, grip: number, off: boolean): { target: Target; bar: Lies | null } {
+  const { target: had } = useDrag.getState();
+  const bar = readBar(had.kind === "list" ? had.group : null);
+  if (!bar) return { target: aim(what, x, y, true), bar: null };
+  if (pulled(bar, x, y, off)) {
+    const target = aim(what, x, y, true);
+    // Pulled to where it can do nothing it stays on.
+    if (off || target.kind !== "none") return { target, bar: null };
+  }
+  const near = onBar(bar, x, y);
+  const target = aim(what, near.x, near.y, false);
+  const lying = lies(bar, near.x, y, grip, target.kind === "pin");
+  return { target, bar: target.kind === "list" && target.into ? onTop(lying) : lying };
 }
 
 let dwell: { on: string; due: ReturnType<typeof setTimeout> } | null = null;
@@ -176,6 +199,9 @@ function follow(e: React.PointerEvent, what: Pick<Drag, "id" | "group" | "whole"
   const at = { ...from };
   const lay = e.currentTarget as HTMLElement;
   const box = lay.getBoundingClientRect();
+  // Taken from the page's own handle it is off the bar from the start.
+  let off = !lay.closest(".tabs");
+  const grip = Math.max(4, Math.min(LINE - 4, lay.closest("[data-pins]") ? LINE / 2 : from.y - box.top));
   let held = false;
   let roll: ReturnType<typeof setInterval> | undefined;
   const root = document.querySelector<HTMLElement>(".br");
@@ -197,9 +223,10 @@ function follow(e: React.PointerEvent, what: Pick<Drag, "id" | "group" | "whole"
     look();
   };
   const look = () => {
-    const target = aim(what, at.x, at.y);
+    const { target, bar } = hold(what, at.x, at.y, grip, off);
+    off = !bar;
     lingerTabs(target);
-    useDrag.setState({ ...at, target });
+    useDrag.setState({ ...at, target, bar });
   };
   // A long list goes on at its ends.
   const scroll = () => {

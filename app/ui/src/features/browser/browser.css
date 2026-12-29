@@ -191,10 +191,19 @@ form.mark { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--highlig
 /* Only while something is held: once it is let go everything is where it belongs already. */
 .sorting .mark { transition: transform 190ms cubic-bezier(.2, .8, .2, 1), background 120ms, box-shadow 120ms; }
 .sorting .mark:not(.take, .join):hover { background: none; }
+@property --over { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --under { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes more-over { 0% { --over: 0px; } 8%, 100% { --over: 28px; } }
+@keyframes more-under { 0%, 92% { --under: 28px; } 100% { --under: 0px; } }
 .folder {
-  position: fixed; z-index: 62; width: 236px; max-height: min(520px, calc(100vh - 60px)); display: flex; flex-direction: column; padding: 5px; border-radius: 12px;
+  position: fixed; z-index: 62; width: 236px; max-height: calc(100vh - 16px); display: flex; flex-direction: column; padding: 5px; border-radius: 12px;
   background: var(--overlay); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); animation: unfold 170ms cubic-bezier(.2, .9, .25, 1.1); color: var(--fg); font-size: 13.5px;
-  & .list { overflow-y: auto; min-height: 32px; scrollbar-width: thin; }
+  /* As tall as it needs. One that is longer than the window goes on under the wheel, and fades out where there is more. */
+  & .list {
+    overflow-y: auto; min-height: 32px; scrollbar-width: none;
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--over), #000 calc(100% - var(--under)), transparent);
+    animation: more-over 1s linear both, more-under 1s linear both; animation-timeline: scroll(self), scroll(self);
+  }
   & .none { padding: 8px 10px; color: var(--fg-subtle); font-size: 13px; }
   & .none p { margin-bottom: 8px; }
   & .foot-row { margin-top: 5px; color: var(--fg-subtle); flex: none; }
@@ -328,6 +337,11 @@ form.mark { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--highlig
 .hand svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; }
 .hand .n { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13.5px; }
 .hand.small .n { opacity: .6; }
+/* On the bar it is the line itself, lifted a little. */
+.hand.stuck { max-width: none; padding: 0 9px; box-shadow: var(--shadow-md); transition: width 190ms cubic-bezier(.2, .8, .2, 1), height 190ms cubic-bezier(.2, .8, .2, 1); }
+.hand.bare { justify-content: center; padding: 0; gap: 4px; }
+.hand.bare .n { display: none; }
+.hand.bare.small { scale: .74; }
 .swatch { width: 11px; height: 11px; border-radius: 3px; flex: none; }
 
 .br .behind { position: fixed; inset: 0; z-index: 45; }

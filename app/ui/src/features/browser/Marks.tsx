@@ -298,8 +298,9 @@ function Panel({ id, level, mark }: { id: string; level: number; mark?: PpBookma
     const [w, h] = [box.current!.offsetWidth, box.current!.offsetHeight];
     const right = by.right + 6 + w <= window.innerWidth;
     const left = beside ? (right ? by.right + 6 : by.left - w - 6) : Math.min(by.left, window.innerWidth - w - 8);
-    const top = beside ? by.top - 5 : by.bottom + 5;
-    setAt({ left: Math.max(8, left), top: Math.max(8, Math.min(top, window.innerHeight - h - 8)), from: beside ? (right ? "left top" : "right top") : "top left" });
+    // One from the bar stays under it, however long it is.
+    const top = beside ? Math.max(8, Math.min(by.top - 5, window.innerHeight - h - 8)) : by.bottom + 5;
+    setAt({ left: Math.max(8, left), top, from: beside ? (right ? "left top" : "right top") : "top left" });
   }, [id, level, count]);
   const step = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -309,7 +310,7 @@ function Panel({ id, level, mark }: { id: string; level: number; mark?: PpBookma
     e.preventDefault();
   };
   return (
-    <div ref={box} data-over className={cn("folder", sorting(held))} style={at ? { left: at.left, top: at.top, transformOrigin: at.from } : { visibility: "hidden" }} onKeyDown={step}>
+    <div ref={box} data-over className={cn("folder", sorting(held))} style={at ? { left: at.left, top: at.top, maxHeight: `calc(100vh - ${at.top + 8}px)`, transformOrigin: at.from } : { visibility: "hidden" }} onKeyDown={step}>
       {mark ? (
         <ContextMenu items={[{ label: "New folder", icon: <FolderPlus />, onSelect: () => void makeFolder(mark.id) }]}>
           <div className="list" data-marks={mark.id} data-way="col">

@@ -44,7 +44,7 @@ mod zoom;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -335,6 +335,10 @@ pub fn flush_all(app: &AppHandle) {
 
 /// Writes them down now.
 fn flush(app: &Space) {
+    // One after the other: the app closes while the last change is still being written, and two
+    // at once would write into the same file.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = lock(&ONE);
     let (tabs, icons) = with(app, |i| {
         i.saving = false;
         if !i.read || i.gone {
@@ -540,8 +544,12 @@ fn old_icons(mut icons: HashMap<String, String>) -> HashMap<String, String> {
 fn icon(app: &Space, id: u32, icon: String) {
     let host = with(app, |i| {
         let host = site_of(&Url::parse(&i.book.get(id)?.url).ok()?)?;
-        if i.icons.get(&host) == Some(&icon) || icon.len() > 64 * 1024 {
+        if icon.len() > 64 * 1024 {
             return None;
+        }
+        // The page is told all the same: it may not have the one that was kept.
+        if i.icons.get(&host) == Some(&icon) {
+            return Some((host, false));
         }
         if i.icons.len() >= ICONS_KEPT {
             if let Some(one) = i.icons.keys().next().cloned() {
@@ -549,11 +557,13 @@ fn icon(app: &Space, id: u32, icon: String) {
             }
         }
         i.icons.insert(host.clone(), icon.clone());
-        Some(host)
+        Some((host, true))
     });
-    if let Some(host) = host {
+    if let Some((host, new)) = host {
         event(app, "web-icon", &json!({ "host": host, "icon": icon }));
-        save(app);
+        if new {
+            save(app);
+        }
     }
 }
 
@@ -1210,7 +1220,11 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
                 })
                 .unwrap_or_default());
         }
-        "icons" => return Ok(with(app, |i| json!(i.icons))),
+        "icons" => {
+            // The page asks as soon as the side shows, which can be before they were read.
+            read_files(app);
+            return Ok(with(app, |i| json!(i.icons)));
+        }
         "download-show" | "download-open" => {
             let path = with(app, |i| {
                 let d = i.downloads.iter().find(|d| Some(d.id) == a.id)?;

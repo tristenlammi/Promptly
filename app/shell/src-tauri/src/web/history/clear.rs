@@ -243,8 +243,13 @@ pub async fn icons(app: &Space, mut sites: HashSet<String>) {
             marks(&m["children"], sites);
         }
     }
-    if let Ok(all) = passwords::bookmarks(app).await {
-        marks(&all, &mut sites);
+    // Just after the start the extension is not there yet, and every bookmark would lose its icon.
+    for _ in 0..20 {
+        if let Ok(all) = passwords::bookmarks(app).await {
+            marks(&all, &mut sites);
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
     }
     let fewer = with(app, |i| {
         sites.extend(
