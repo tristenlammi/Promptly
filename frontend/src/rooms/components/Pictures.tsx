@@ -7,6 +7,7 @@ import type { Attachment, RemovedAttachment } from "@/api/rooms";
 
 import { linkFailed } from "../cache";
 import { fileSize } from "../format";
+import { localPic } from "../localPics";
 import type { LocalFile } from "../store";
 import { AnimatedAttachment, isAnimated } from "./GifViews";
 
@@ -89,7 +90,7 @@ function Grid({ tiles, onOpen, busy }: { tiles: Tile[]; onOpen?: (key: string) =
   );
 }
 
-export function Pictures({ attachments, onOpen, saveable }: { attachments: Attachment[]; onOpen: (id: string) => void; saveable?: boolean }) {
+export function Pictures({ attachments, onOpen }: { attachments: Attachment[]; onOpen: (id: string) => void }) {
   // GIFs play on their own, one each; stills and videos share the grid.
   const moving = attachments.filter((a) => isImage(a) && isAnimated(a));
   const media = attachments.filter((a) => (isImage(a) && !isAnimated(a)) || isVideo(a));
@@ -103,7 +104,7 @@ export function Pictures({ attachments, onOpen, saveable }: { attachments: Attac
             key: a.id,
             name: a.filename,
             label: `Open ${isVideo(a) ? "video" : "photo"}${media.length > 1 ? ` ${i + 1} of ${media.length}` : ""}`,
-            src: a.thumb_url ?? (isVideo(a) ? null : a.url),
+            src: localPic(a.id) ?? a.thumb_url ?? (isVideo(a) ? null : a.url),
             video: isVideo(a),
             frame: isVideo(a) ? a.url : undefined,
             ratio: a.width && a.height ? a.width / a.height : undefined,
@@ -111,7 +112,7 @@ export function Pictures({ attachments, onOpen, saveable }: { attachments: Attac
         />
       )}
       {moving.map((a) => (
-        <AnimatedAttachment key={a.id} a={a} saveable={saveable} onOpen={() => onOpen(a.id)} />
+        <AnimatedAttachment key={a.id} a={a} onOpen={() => onOpen(a.id)} />
       ))}
     </>
   );

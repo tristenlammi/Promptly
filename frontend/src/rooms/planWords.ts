@@ -144,11 +144,11 @@ const LOOSE = /(?:\s+|^)(?:on|at|from|for|by|this|next|the|around|about|in)$/i;
 
 function titleOf(text: string, cuts: Hit<string>[]): string {
   let s = text;
-  for (const c of [...cuts].sort((a, b) => b.at - a.at)) s = `${s.slice(0, c.at)} \u0000 ${s.slice(c.end)}`;
+  for (const c of [...cuts].sort((a, b) => b.at - a.at)) s = `${s.slice(0, c.at)} \uE000 ${s.slice(c.end)}`;
   // The sentence the day was in; the words on either side of the day.
-  const line = s.split(/[\n.!;]+/).find((x) => x.includes("\u0000")) ?? s;
-  let t = line.replace(/\s*\u0000\s*/g, "\u0000").replace(/\?.*$/s, "").trim();
-  const parts = t.split("\u0000").map((x) => x.replace(/^[\s,:)(-]+|[\s,:)(-]+$/g, ""));
+  const line = s.split(/[\n.!;]+/).find((x) => x.includes("\uE000")) ?? s;
+  let t = line.replace(/\s*\uE000\s*/g, "\uE000").replace(/\?.*$/s, "").trim();
+  const parts = t.split("\uE000").map((x) => x.replace(/^[\s,:)(-]+|[\s,:)(-]+$/g, ""));
   t = parts.find((x) => x.replace(OPENERS, "").trim().length > 2) ?? "";
   t = t.replace(OPENERS, "").trim();
   while (LOOSE.test(t)) t = t.replace(LOOSE, "").trim();

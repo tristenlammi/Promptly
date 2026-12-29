@@ -21,19 +21,19 @@ import { calm, EASE } from "../motion";
 import { isVideo, viewUrl } from "./Pictures";
 
 /** Your own copy, with the way to it. */
-export async function savePhotos(ids: string[], openPhotos: (fileId: string) => void) {
-  let last = "";
+export async function savePhotos(ids: string[], openPhotos: () => void) {
+  let saved = 0;
   let failed: unknown = null;
   for (const id of ids) {
     try {
-      last = await roomsApi.savePhoto(id);
+      await roomsApi.savePhoto(id);
+      saved++;
     } catch (err) {
       failed = err;
     }
   }
-  if (last) {
-    const file = last;
-    toast.success(ids.length > 1 ? "Saved to your Photos, copies of your own" : "Saved to your Photos, a copy of your own", { action: { label: "Look", onClick: () => openPhotos(file) } });
+  if (saved) {
+    toast.success(ids.length > 1 ? "Saved to your Photos, copies of your own" : "Saved to your Photos, a copy of your own", { action: { label: "Look", onClick: openPhotos } });
   }
   if (failed) toast.error(apiErrorMessage(failed, "That couldn't be saved. Try again."));
 }
@@ -220,7 +220,7 @@ export function Viewer({
               <CornerUpLeft /> Reply
             </button>
           )}
-          <button type="button" aria-busy={busy === "save"} onClick={() => void act("save", () => savePhotos([item.id], (id) => navigate(`/photos?photo=${id}`)))}>
+          <button type="button" aria-busy={busy === "save"} onClick={() => void act("save", () => savePhotos([item.id], () => navigate("/photos/")))}>
             <ImageDown /> Save
           </button>
           {porch && !isVideo(item) && (

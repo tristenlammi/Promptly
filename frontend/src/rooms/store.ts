@@ -66,7 +66,6 @@ export interface JumpTarget {
   nonce: number;
 }
 
-export type RailSel = "dms" | string;
 
 interface RoomsState {
   windows: Record<string, RoomWindow>;
@@ -74,7 +73,6 @@ interface RoomsState {
   /** roomId → userId → expiry (ms). */
   typing: Record<string, Record<string, number>>;
   thinking: Record<string, boolean>;
-  railSel: RailSel | null;
   jump: JumpTarget | null;
 
   setWindow: (roomId: string, w: Omit<RoomWindow, "version">) => void;
@@ -94,7 +92,6 @@ interface RoomsState {
   sweepTyping: () => void;
   setThinking: (roomId: string, on: boolean) => void;
 
-  setRailSel: (sel: RailSel | null) => void;
   requestJump: (roomId: string, seq: number) => void;
   clearJump: () => void;
 }
@@ -122,7 +119,6 @@ export const useRoomsStore = create<RoomsState>((set) => ({
   pending: {},
   typing: {},
   thinking: {},
-  railSel: null,
   jump: null,
 
   setWindow: (roomId, w) =>
@@ -252,7 +248,6 @@ export const useRoomsStore = create<RoomsState>((set) => ({
     }),
   setThinking: (roomId, on) => set((s) => ({ thinking: { ...s.thinking, [roomId]: on } })),
 
-  setRailSel: (railSel) => set({ railSel }),
   requestJump: (roomId, seq) => set({ jump: { roomId, seq, nonce: Date.now() + Math.random() } }),
   clearJump: () => set({ jump: null }),
 }));

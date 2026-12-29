@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@/api/rooms";
 
 import { linkExpiry, linkFailed, refreshLinks, staleLinkSeqs } from "./cache";
-import { viewUrl } from "./components/Attachments";
+import { viewUrl } from "./components/Pictures";
 import { useRoomsStore } from "./store";
 
 const messages = vi.fn();

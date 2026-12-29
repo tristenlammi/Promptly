@@ -71,7 +71,7 @@ describe("sending", () => {
   it("a picture still going up is shown now and sent when it's there", async () => {
     let up: (v: never[]) => void = () => undefined;
     const ready = new Promise<never[]>((r) => (up = r));
-    const p = sendMessage(qc, "r1", { body: "look", reply_to_id: null, attachments: [], uploading: { files: [{ name: "a.jpg", mime: "image/jpeg", size: 1, url: "blob:x" }], ready } });
+    const p = sendMessage(qc, "r1", { body: "look", reply_to_id: null, attachments: [], uploading: { files: [{ name: "a.jpg", mime: "image/jpeg", size: 1, url: "blob:x" }], ready: () => ready } });
     void say("after it");
     expect(waiting().map((x) => x[0])).toEqual(["look", "after it"]);
     expect(calls).toEqual([]);

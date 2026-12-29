@@ -124,13 +124,14 @@ export interface SendInput {
   gif?: LibraryGif | null;
   voice?: VoiceSend | null;
   poll?: PollDraft | null;
-  /** Pictures and files still on their way up: shown now, sent when there. */
-  uploading?: { files: LocalFile[]; ready: Promise<Attachment[]> };
+  /** Pictures and files still on their way up: shown now, sent when there.
+   *  ``ready`` is asked again at every try: it goes on where it stopped. */
+  uploading?: { files: LocalFile[]; ready: () => Promise<Attachment[]> };
 }
 
 const lines = new Map<string, { list: PendingMessage[]; busy: boolean; quiet: boolean }>();
 /** What a waiting message still has to bring along (this page only). */
-const uploads = new Map<string, Promise<Attachment[]>>();
+const uploads = new Map<string, () => Promise<Attachment[]>>();
 
 /** No answer at all, or the server is busy or restarting: it can go later.
  *  Anything else is a no (blocked, taken out of the group, too big). */
@@ -217,7 +218,6 @@ export async function sendMessage(
           tryLater(qc);
         } else {
           line.list.shift();
-          uploads.delete(p.client_id);
           store.setPendingStatus(roomId, p.client_id, "failed", true);
           if (!line.quiet) toast.error(apiErrorMessage(err, "That didn't send."));
         }
@@ -236,8 +236,7 @@ async function post(qc: QueryClient, p: PendingMessage) {
   let attachments = p.attachments;
   const coming = uploads.get(p.client_id);
   if (coming) {
-    attachments = [...attachments, ...(await coming)];
-    uploads.set(p.client_id, Promise.resolve(attachments));
+    attachments = [...attachments, ...(await coming())];
   } else if (p.files?.length && !attachments.length) {
     throw new UploadRefused("The page was closed before the file was up.");
   }

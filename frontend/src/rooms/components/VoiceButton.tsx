@@ -251,19 +251,19 @@ export function VoiceButton({
     <>
       {active && (
         <div
-          className="absolute inset-y-0 left-0 right-11 z-10 flex items-center gap-2 rounded-l-2xl bg-[var(--surface)] pl-2 pr-1 md:right-10"
+          className="rm-rec"
           role="group"
           aria-label="Voice message"
         >
           {mode === "failed" ? (
             <>
               <span className="min-w-0 flex-1 truncate text-sm text-[var(--danger)]" role="alert">
-                Didn't upload.
+                It didn't go.
               </span>
               <button
                 type="button"
                 onClick={() => kept.current && void upload(kept.current.rec, kept.current.replyToId)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-[var(--accent-text)] hover:bg-[var(--hover)]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold hover:bg-[var(--hover)]"
               >
                 <RotateCw className="h-4 w-4" aria-hidden /> Try again
               </button>
@@ -307,7 +307,7 @@ export function VoiceButton({
       {mode === "hold" && (
         <span
           aria-hidden
-          className="pointer-events-none absolute bottom-full right-1 z-10 mb-2 flex flex-col items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-2 text-[var(--text-muted)] shadow-[var(--shadow-md)]"
+          className="rm-rec-lock"
           style={{ transform: `translateY(${slide.y * 0.5}px)` }}
         >
           <Lock className="h-4 w-4" />
@@ -325,10 +325,11 @@ export function VoiceButton({
         onPointerCancel={onPointerCancel}
         onClick={onClick}
         onContextMenu={(e) => e.preventDefault()}
+        data-send={recording || undefined}
         className={cn(
           className,
           "relative z-10 touch-none select-none [-webkit-touch-callout:none]",
-          recording ? "!bg-[var(--accent-strong)] !text-white" : "!text-[var(--accent-text)]",
+          
           mode === "hold" && "scale-110",
           (mode === "sending" || mode === "failed") && "opacity-40",
         )}

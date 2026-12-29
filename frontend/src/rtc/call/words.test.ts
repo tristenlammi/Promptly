@@ -18,8 +18,8 @@ function meta(over: Partial<CallLineMeta>): CallLineMeta {
 describe("call lines", () => {
   it("an answered call shows its length to both", () => {
     const m = meta({ seconds: 754, joined: [ALICE, BOB] });
-    expect(callLineWords(m, ALICE, names, false)).toEqual({ text: "Call · 12 min", missed: false, again: null });
-    expect(callLineWords({ ...m, media: "video" }, BOB, names, false).text).toBe("Video call · 12 min");
+    expect(callLineWords(m, ALICE, names, false)).toEqual({ text: "Call, 12 min", missed: false, again: null });
+    expect(callLineWords({ ...m, media: "video" }, BOB, names, false).text).toBe("Video call, 12 min");
   });
 
   it("a missed call is red with Call back for the person called, No answer for the caller", () => {
@@ -44,8 +44,8 @@ describe("call lines", () => {
 
   it("group calls say who started them", () => {
     const done = meta({ seconds: 3900, joined: [ALICE, BOB] });
-    expect(callLineWords(done, DANA, names, true).text).toBe("alice started a call · 1 h 5 min");
-    expect(callLineWords(done, ALICE, names, true).text).toBe("You started a call · 1 h 5 min");
+    expect(callLineWords(done, DANA, names, true).text).toBe("alice started a call, 1 h 5 min");
+    expect(callLineWords(done, ALICE, names, true).text).toBe("You started a call, 1 h 5 min");
     const missed = meta({ outcome: "missed", missed: [DANA], joined: [ALICE] });
     expect(callLineWords(missed, DANA, names, true).text).toBe("Missed group call from alice");
   });
@@ -62,7 +62,7 @@ describe("call words", () => {
   });
 
   it("how a call ended", () => {
-    expect(endedWords("ended", 125)).toBe("Call ended · 2:05");
+    expect(endedWords("ended", 125)).toBe("Call ended after 2:05");
     expect(endedWords("ended", 0)).toBe("Call ended");
     expect(endedWords("declined", 0)).toBe("Can't talk right now");
     expect(endedWords("no-answer", 0)).toBe("No answer");

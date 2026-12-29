@@ -9,7 +9,6 @@ import { useOwnBar } from "@/components/frame/dockState";
 import { NetworkStatusToast } from "@/components/layout/NetworkStatusToast";
 import { InstallFromLink } from "@/components/pwa/InstallFromLink";
 import { Button } from "@/components/shared/Button";
-import { Chip } from "@/components/shared/Chip";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { SearchField } from "@/components/shared/Field";
 import { IconButton } from "@/components/shared/IconButton";
@@ -26,19 +25,20 @@ import { cn } from "@/utils/cn";
 import { ROOMS_ASK } from "./ask";
 import { BOOTSTRAP_KEY, findRoom, totals, upsertRoom } from "./cache";
 import { chatList, chatOf } from "./chats";
+import { Chat } from "./components/Chat";
 import { CallDetail, CallsPage, NewCallSheet } from "./components/Calls";
 import { ChatList } from "./components/ChatList";
 import { Hints } from "./components/Hints";
 import { NewChat } from "./components/NewChat";
-import { RoomView } from "./components/RoomView";
 import { SearchResults } from "./components/Search";
-import { ShareInSheet } from "./components/ShareInSheet";
+import { ShareIn } from "./components/ShareIn";
 import { setIncomingShare, useIncomingShare } from "./incomingShare";
 import { useRoomsEvents } from "./live";
 import { startOutbox } from "./outbox";
 import { usePresence } from "./presence";
 import "./rooms.css";
 import { useRoomsStore } from "./store";
+import { useMyLive, useSendWhere } from "./whereabouts";
 
 /** Rooms' own colour: only its icon wears it. */
 export const ROOMS_ACCENT = "#5865F2";
@@ -98,9 +98,12 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
   const vv = useVisualViewport(phone && !embedded);
 
   const [q, setQ] = useState("");
-  const [searching, setSearching] = useState(false);
   const [newChat, setNewChat] = useState<{ with?: RoomUser[] } | null>(null);
   const [newCall, setNewCall] = useState(false);
+
+  // Where you are goes along while you share it, whichever chat is open.
+  const myLive = useMyLive();
+  useSendWhere(myLive.length > 0);
 
   useRoomsEvents(roomId);
   usePresence(roomId);
@@ -160,6 +163,7 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
   }, [roomId, known]);
 
   const list = useMemo(() => chatList(b, roomId), [b, roomId]);
+  const chat = useMemo(() => chatOf(b, roomId), [b, roomId]);
   const order = useMemo(() => [...list.pinned, ...list.rest], [list]);
 
   // On a computer something is always open: the last one, else the newest.
@@ -207,8 +211,6 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
   // Calls are off for you.
   if (onCalls && b && !callsOn) return <Navigate replace to="/rooms/" />;
 
-  const unread = order.filter((c) => c.unread > 0);
-  const [filtered, setFiltered] = [searching && !q.trim(), setSearching];
   let rows: ReactNode;
   if (!b) {
     rows = isError ? <EmptyState title="Rooms can't be reached" action={<Button onClick={() => void refetch()}>Try again</Button>} className="mt-10" /> : <SkeletonAvatarRows count={7} className="px-4 pt-3" label="Loading your chats" />;
@@ -244,16 +246,11 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
       ) : (
         <CallsPage b={b} onNewCall={() => setNewCall(true)} />
       )
-    ) : known && roomId ? (
-      <RoomView key={roomId} roomId={roomId} b={b} isPhone={phone} onBack={() => navigate("/rooms/")} />
+    ) : chat && roomId ? (
+      <Chat key={roomId} b={b} chat={chat} roomId={roomId} phone={phone} />
     ) : lost === roomId ? (
       <EmptyState title="This chat isn't here any more" description="It was deleted, or you're not in it." action={<Button onClick={() => navigate("/rooms/")}>Your chats</Button>} className="m-auto" />
     ) : null;
-
-  void unread;
-  void filtered;
-  void setFiltered;
-  void Chip;
 
   const style: CSSProperties = !embedded && vv ? { position: "fixed", left: 0, right: 0, top: vv.top, height: vv.h } : {};
   return (
@@ -278,7 +275,7 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
                   }
                 />
                 <div className="px-4 pb-2">
-                  <SearchField value={q} onChange={setQ} label="Search people, messages and photos" placeholder="Search" onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} />
+                  <SearchField value={q} onChange={setQ} label="Search people, messages and photos" placeholder="Search" />
                 </div>
               </div>
               {rows}
@@ -288,7 +285,7 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
           empty={<EmptyState icon={<MessagesSquare className="h-5 w-5" />} title="No chat open" description="Choose one, or start a new one." className="h-full justify-center" />}
         />
       </main>
-      {b && incoming && incoming.roomId === null && <ShareInSheet share={incoming} b={b} />}
+      {b && incoming && incoming.roomId === null && <ShareIn share={incoming} b={b} />}
       {b && (
         <NewChat
           b={b}
