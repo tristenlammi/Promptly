@@ -476,7 +476,9 @@ it("sharing: the owner first and fixed, others can be changed only by who may", 
 const here = (p: string) => fs.readFileSync(path.resolve(__dirname, p), "utf8");
 
 it("nothing moves for somebody who asked for that", () => {
-  const css = here("../../index.css");
+  // In a file of its own since the vault's page, which doesn't have index.css, takes it too.
+  expect(here("../../index.css")).toContain("styles/motion.css");
+  const css = here("../../styles/motion.css");
   const calm = css.slice(css.indexOf("prefers-reduced-motion: reduce"));
   expect(calm).toMatch(/animation-duration:\s*0\.01ms !important/);
   expect(calm).toMatch(/transition-duration:\s*0\.01ms !important/);

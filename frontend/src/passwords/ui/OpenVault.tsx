@@ -46,11 +46,13 @@ const PLACES: { id: Place; label: string; icon: typeof KeyRound }[] = [
 const ALL: Filter = { chip: "all" };
 const PASS_FOR = 60_000;
 
-const wideNow = () => matchMedia("(min-width: 900px)").matches;
+/** A phone on its side counts too: under each other there'd be no room left for the list. */
+const WIDE = "(min-width: 900px), (min-width: 700px) and (max-height: 500px)";
+const wideNow = () => matchMedia(WIDE).matches;
 function useWide(): boolean {
   const [wide, setWide] = useState(wideNow);
   useEffect(() => {
-    const m = matchMedia("(min-width: 900px)");
+    const m = matchMedia(WIDE);
     const on = () => setWide(m.matches);
     m.addEventListener("change", on);
     return () => m.removeEventListener("change", on);

@@ -277,6 +277,11 @@
   details > summary::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 9px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: translateY(-1px) rotate(-45deg); transition: transform var(--motion-fast) var(--ease-out); }
   details[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
   @media (pointer: coarse) { details > summary { padding-block: 11px; } }
+  /* A phone on its side: the room is for the list. */
+  @media (max-height: 500px) {
+    .pw-chips, .pw-hint { display: none; }
+    .pw-notice { padding-block: 2px; }
+  }
 }
 
 @keyframes pw-grow { from { opacity: 0.2; border-radius: 60px; transform: translate(var(--gx, 0), var(--gy, 24px)) scale(var(--gs, 0.96)); } }

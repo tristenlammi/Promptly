@@ -444,7 +444,7 @@ class FeaturesUiTest {
         assertNull("The shut vault's items stay shut", client.get(theirItem.id))
         assertTrue(theirVault in client.keyChanges)
         tap("tab-family")
-        Harness.scrollTap("key-accept")
+        Harness.scrollTap("accept-key")
         val until = System.currentTimeMillis() + 20_000
         while (client.get(theirItem.id) == null && System.currentTimeMillis() < until) Thread.sleep(300)
         assertEquals("pw-Fill-1!", client.get(theirItem.id)!!.body.password)

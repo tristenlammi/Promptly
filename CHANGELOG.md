@@ -311,6 +311,7 @@ The in-app version tag (in the You menu) reads the injected
 - Passwords: Back on a phone goes back one step and no longer leaves the vault, what you were typing survives a lock, and without a connection there's a Try again.
 - Passwords: when what you copied couldn't be cleared, it says so and clears it as soon as it can. Notes and hidden fields are cleared too.
 - Passwords: a login that asks for your vault password first no longer shows its one-time code in the list of codes.
+- Passwords: with the phone on its side the list has room again.
 - Passwords: with the wallet you can start typing to find something, as in the list. Closing the form for a new login only asks "Throw this away?" when you typed something.
 - Passwords: when somebody who shares with you has new keys, Family shows the warning for it at once on Android, and no empty vault named "(can't open)" any more.
 - Passwords: a vault with thousands of logins opens and searches at once. The check-up now works in small steps beside you, stops the moment the vault locks, and goes on where it was.

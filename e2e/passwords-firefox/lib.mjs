@@ -158,7 +158,10 @@ export async function click(driver, locator, timeout = 30000) {
   } catch (e) {
     // What was on the page says more than the timeout does.
     const seen = await driver.executeScript(`return location.href + " :: " + document.body.innerText.slice(0, 500)`).catch(() => "");
-    e.message += `\nLooking for: ${locator}\nOn the page: ${seen}`;
+    // In the stack too: node's own report prints that and not the message.
+    const more = `\nLooking for: ${locator}\nOn the page: ${seen}`;
+    e.message += more;
+    e.stack += more;
     if (process.env.PW_FF_SHOTS) fs.writeFileSync(path.join(process.env.PW_FF_SHOTS, `ff-${Date.now()}.png`), Buffer.from(await driver.takeScreenshot(), "base64"));
     throw e;
   }
