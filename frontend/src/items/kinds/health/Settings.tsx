@@ -41,6 +41,8 @@ export function Settings({ item, own, around }: { item: Item; own: boolean; arou
   const line = lineFor(data, countryFor(data), today);
   const usual = LINES[countryFor(data)];
 
+  // Water and its goal are in Macros, once there is one.
+  const goals = data.goals.filter((g) => !(g.metric === "water" && around?.macros));
   const units: { key: "weight_unit" | "length_unit" | "glucose_unit" | "temp_unit" | "water_unit"; label: string; options: { value: string; label: string }[] }[] = [
     { key: "weight_unit", label: "Weight", options: [{ value: "kg", label: "kg" }, { value: "lb", label: "lb" }] },
     { key: "length_unit", label: "Length", options: [{ value: "cm", label: "cm" }, { value: "in", label: "in" }] },
@@ -96,9 +98,9 @@ export function Settings({ item, own, around }: { item: Item; own: boolean; arou
       </div>
 
       <h3 className="he-h">Goals</h3>
-      {data.goals.length > 0 ? (
+      {goals.length > 0 ? (
         <List>
-          {data.goals.map((g) => {
+          {goals.map((g) => {
             const m = metricDef(data, g.metric);
             if (!m) return null;
             const text = g.target !== null ? `${fmtMetric(m, g.target, s)}${g.direction === "daily" ? " a day" : ""}${g.target_date ? ` by ${dayWords(g.target_date, today)}` : ""}` : `${fmtMetric(m, g.low, s)} to ${fmtMetric(m, g.high, s)}`;
@@ -147,7 +149,7 @@ export function Settings({ item, own, around }: { item: Item; own: boolean; arou
       <p className="he-from mt-6">Health keeps what you write down and holds it against published lines. It isn't a doctor. For anything urgent, call your local emergency number.</p>
 
       <TargetForm item={item} open={target} onClose={() => setTarget(false)} />
-      <GoalForm item={item} goal={goal} onClose={() => setGoal(null)} />
+      <GoalForm item={item} goal={goal} macros={!!around?.macros} onClose={() => setGoal(null)} />
       <OwnForm item={item} metric={mine} onClose={() => setMine(null)} />
     </>
   );
@@ -222,10 +224,10 @@ function GoalForm({ item, goal, onClose }: { item: Item; goal: Goal | "new" | nu
   const { n, held } = useFresh(!!goal, goal);
   return n ? <GoalFields key={n} item={item} open={!!goal} editing={held === "new" ? null : held} onClose={onClose} /> : null;
 }
-function GoalFields({ item, open, editing, onClose }: { item: Item; open: boolean; editing: Goal | null; onClose: () => void }) {
+function GoalFields({ item, open, editing, macros, onClose }: { item: Item; open: boolean; editing: Goal | null; macros: boolean; onClose: () => void }) {
   const { data } = item;
   const s = data.settings;
-  const choices = allMetrics(data).filter((m) => m.kind !== "bp");
+  const choices = allMetrics(data).filter((m) => m.kind !== "bp" && !(m.id === "water" && macros));
   const [metric, setMetric] = useState(editing?.metric ?? data.settings.today_tiles.find((t) => choices.some((c) => c.id === t)) ?? "weight");
   const def = metricDef(data, metric) as MetricDef;
   const daily = def.agg === "sum" || def.id === "steps" || def.id === "sleep";

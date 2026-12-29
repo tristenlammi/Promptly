@@ -24,7 +24,7 @@ test("type it, see it, undo it, and find it in Records", async ({ alice: page })
   await expect(log).toHaveCount(0);
   await expect(page.getByText("Saved: 75.4 kg. 128/82")).toBeVisible();
 
-  await page.getByRole("button", { name: "Records" }).click();
+  await page.getByRole("tab", { name: "Records" }).click();
   await page.getByRole("button", { name: /Everything written down/ }).click();
   await expect(page.getByRole("heading", { name: "Everything written down" })).toBeVisible();
   await expect(page.getByText("128/82", { exact: true })).toBeVisible();
