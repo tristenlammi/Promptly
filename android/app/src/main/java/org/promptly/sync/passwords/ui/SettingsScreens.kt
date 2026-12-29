@@ -805,7 +805,7 @@ internal fun TravelScreen() {
     fun name(v: VaultClient.VaultInfo) = if (v.vault.kind == "personal") "What's only yours" else if (client.isDirect(v.vault.id)) "Shared with ${desk.nameOf(v.vault.id)}" else v.displayName
     Page("Travel mode", { desk.back() }, "travel", sub = "Takes what you choose off this phone, so somebody looking through it at a border can't find it, even if you open your vault for them.") {
         if (away.isNotEmpty()) {
-            Notice("Off this phone: ${away.joinToString(", ") { if (it.vault.kind == "personal") "your own" else it.displayName }}.", Modifier.testTag("travel-hidden"), Tone.Warn)
+            Notice("Off this phone: ${away.joinToString(", ") { name(it).replaceFirstChar { c -> if (it.vault.kind == "personal" || client.isDirect(it.vault.id)) c.lowercaseChar() else c } }}.", Modifier.testTag("travel-hidden"), Tone.Warn)
             Button({ asking = true }, Modifier.fillMaxWidth().testTag("travel-end")) { Text("Bring them back") }
         } else {
             Lines { vaults.filter { client.chosen(it.vault) }.forEachIndexed { n, v -> SwitchRow(name(v), v.vault.id in chosen, "travel-hide-${v.displayName}", first = n == 0) { on -> chosen = if (on) chosen + v.vault.id else chosen - v.vault.id } } }
