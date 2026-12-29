@@ -55,6 +55,18 @@ def test_one_number_however_its_written():
     assert facts.same_phone("0400 000 123", "+61 400 000 123") and not facts.same_phone("0400 000 123", "0400 000 124")
 
 
+def test_a_stretch_of_days_and_what_they_want_by_when():
+    camp = "Max has a place in the camp from Monday 11 May to Wednesday 13 May. We start at 8:30.\n\nCould you send the attached form back by Friday 8 May, with any allergies?"
+    assert facts.span_in(camp, TODAY, TODAY) == (date(2026, 5, 11), date(2026, 5, 13))
+    assert facts.wanted_in(camp, "Priya Nair", TODAY, TODAY) == (date(2026, 5, 8), "Send the attached form back")
+    assert facts.wanted_in("Please send me the form by 8 May.", "Priya Nair", TODAY, TODAY) == (date(2026, 5, 8), "Send Priya the form")
+    # Where somebody else will be, a day that's wrong, two of them: not sure, so not offered.
+    assert facts.span_in("I'm away from Monday 11 May to Wednesday 13 May.", TODAY, TODAY) is None
+    assert facts.span_in("From Tuesday 11 May to Wednesday 13 May.", TODAY, TODAY) is None
+    assert facts.wanted_in("Could you call me soon? It closes by 8 May.", "Priya", TODAY, TODAY) is None
+    assert facts.wanted_in("Please send it by 8 May. Please pay by 9 May.", "Priya", TODAY, TODAY) is None
+
+
 def test_a_bill_needs_its_day():
     assert facts.bill_in("Your power bill", "Total due $84.20. Due date: 20 May 2026", TODAY, TODAY) == (date(2026, 5, 20), "$84.20")
     assert facts.bill_in("Your power bill", "Total due $84.20, soon please", TODAY, TODAY) is None

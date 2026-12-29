@@ -256,7 +256,8 @@ async def settle(db: AsyncSession, account_id: uuid.UUID, keys: Iterable[str], o
         select(
             MailMessage.id, MailMessage.thread_key, MailMessage.message_id, func.lower(MailMessage.from_addr).label("addr"), MailMessage.kind,
             MailMessage.automatic, MailMessage.triaged, MailMessage.needs_reply, MailMessage.answered, MailMessage.waiting, MailMessage.owed, MailMessage.to_addrs, MailMessage.cc_addrs,
-            MailMessage.invite.is_not(None).label("invited"),
+            # Not "is null": an email without one keeps JSON's null there, which isn't SQL's.
+            (func.jsonb_typeof(MailMessage.invite) == "object").label("invited"),
         ).join(MailFolder, MailFolder.id == MailMessage.folder_id)
         .where(MailMessage.account_id == account_id, MailMessage.thread_key.in_(keys), MailFolder.role.not_in(("trash", "spam", "drafts")))
         .order_by(MailMessage.sent_at.desc(), MailMessage.id)

@@ -116,7 +116,7 @@ class MailMessage(UUIDPKMixin, Base):
     seen: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     flagged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     answered: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
-    invite: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    invite: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     reply_to: Mapped[str] = mapped_column(String(320), nullable=False, default="", server_default="")
     triaged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     # Whether this email asks something: from its words, or from the AI when you use it.

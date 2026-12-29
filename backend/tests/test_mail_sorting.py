@@ -178,6 +178,18 @@ async def test_a_question_followed_by_a_second_email_still_waits(client, db):  #
     assert got["waiting"] == [] and [t["key"] for t in got["new"]] == [first.thread_key]
 
 
+async def test_as_the_mailbox_hands_it_over(client, db):  # noqa: F811
+    """The whole way in, from the letter itself: what the worker leaves empty counts too."""
+    u = await mk_user(db, "alice")
+    account = await mk_account(db, u, email=ME)
+    folder = await box(db, account, "inbox")
+    await db.commit()
+    at = now().strftime("%a, %d %b %Y %H:%M:%S +0000")
+    raw = f"From: Kate Lee <kate@example.org>\r\nTo: {ME}\r\nSubject: Saturday\r\nDate: {at}\r\nMessage-ID: <one@x>\r\n\r\nCould you bring the ladder?\r\n".encode()
+    await worker._store(account.id, folder.id, [(1, [], raw)])
+    assert [t["subject"] for t in (await inbox(client, u))["waiting"]] == ["Saturday"]
+
+
 async def test_only_copied_to_you_isnt_waiting_for_you(client, db):  # noqa: F811
     u = await mk_user(db, "copied")
     account = await mk_account(db, u, email=ME)

@@ -37,6 +37,17 @@ _PHONE_LABEL = re.compile(r"\b(?:phone|mobile|mob|cell|tel|ph|call me(?: on| at)
 _PHONE_LINE = re.compile(r"^[ \t]*(?:[mpt][.:]?[ \t]+)?(\+?\(?\d[\d ()\-.]{6,18}\d)[ \t]*$", re.IGNORECASE | re.MULTILINE)
 
 
+_SPAN = re.compile(r"\bfrom\s+(?=[A-Z\d])", re.IGNORECASE)
+_TO = re.compile(r"\s*(?:to|until|till|through|[-–])\s*", re.IGNORECASE)
+# Where the writer will be, not something for you to go to.
+_THEIRS = re.compile(r"\b(i'?m|i am|i'?ll be|we'?re|we are|we'?ll be|(is|are|be) (away|closed|shut)|away|closed|on leave|out of (the )?office|annual leave)\b", re.IGNORECASE)
+_WANTED = re.compile(
+    r"\b(?:(?:can|could|would|will) you (?:please |also |just )?|please (?:also )?)(?P<what>(?:send|return|reply|answer|confirm|let|fill|sign|bring|pay|book|rsvp|drop|post|complete|choose|pick)\b[^.?!\n]{0,90}?)\s*,?\s+(?:by|before|no later than)\s+(?:the end of\s+)?",
+    re.IGNORECASE,
+)
+_ME = re.compile(r"\b(me|us)\b", re.IGNORECASE)
+
+
 def _digits(value: str) -> str:
     return re.sub(r"\D", "", value)
 
@@ -90,6 +101,44 @@ def when_in(body: str, sent: date, today: date) -> tuple[date, str] | None:
         return None
     day, at = found.pop()
     return (day, at) if today <= day <= today + FURTHEST else None
+
+
+def span_in(body: str, sent: date, today: date) -> tuple[date, date] | None:
+    """The one stretch of days in it ("from Monday 11 to Wednesday 13 January" says it whole)."""
+    found: set[tuple[date, date]] = set()
+    words = sorting.new_words(body)[: hints.LOOK_AT]
+    for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z])|\n\s*\n", words):
+        for start in _SPAN.finditer(sentence):
+            first = bookings._DATE.match(sentence, start.end())  # noqa: SLF001
+            between = _TO.match(sentence, first.end()) if first else None
+            last = bookings._DATE.match(sentence, between.end()) if between else None  # noqa: SLF001
+            if not first or not last:
+                continue
+            a, b = bookings._resolve(first, sent), bookings._resolve(last, sent)  # noqa: SLF001
+            if a is None or b is None or _NOT_AHEAD.search(sentence) or _THEIRS.search(sentence):
+                return None
+            found.add((a, b))
+    if len(found) != 1:
+        return None
+    a, b = found.pop()
+    return (a, b) if today <= a < b <= a + timedelta(days=31) and b <= today + FURTHEST else None
+
+
+def wanted_in(body: str, sender: str, sent: date, today: date) -> tuple[date, str] | None:
+    """What they ask you to do by a day they name: "could you send the form back by Monday 4 January"."""
+    words = " ".join(sorting.new_words(body)[: hints.LOOK_AT].split())
+    found: list[tuple[date, str]] = []
+    for m in _WANTED.finditer(words):
+        by = bookings._DATE.match(words, m.end())  # noqa: SLF001
+        day = bookings._resolve(by, sent) if by else None  # noqa: SLF001
+        if day:
+            found.append((day, m.group("what")))
+    if len(found) != 1 or not today <= found[0][0] <= today + FURTHEST:
+        return None
+    day, what = found[0]
+    first = "them" if "@" in sender or not sender.strip() else sender.split()[0]
+    what = _ME.sub(first, what).strip(" ,;:")
+    return day, what[:1].upper() + what[1:]
 
 
 def bill_in(subject: str, body: str, sent: date, today: date) -> tuple[date, str] | None:
@@ -169,12 +218,18 @@ async def _look(db: AsyncSession, user: User, account_id: uuid.UUID, key: str, m
                 day, at = when
                 title = _event_title(m.subject, sender)
                 add("event", day, title, f"{title}, {_day_words(day, today)} at {_time_words(at)}", {"end": day.isoformat(), "time": at, "from": sender[:120]})
+            elif m.kind == "person" and (span := span_in(m.body_text, sent, today)):
+                title = _event_title(m.subject, sender)
+                add("event", span[0], title, f"{title}, {_day_words(span[0], today)} to {_day_words(span[1], today)}", {"end": span[1].isoformat(), "from": sender[:120]})
         if not any(f["kind"] == "task" for f in out):
             bill = bill_in(m.subject, m.body_text, sent, today)
             if bill:
                 due, amount = bill
                 title = f"Pay {sender}"
                 add("task", due, title, f"{title}{' ' + amount if amount else ''}, by {_day_words(due, today)}", {"end": due.isoformat(), "note": amount, "from": sender[:120]})
+            elif m.kind == "person" and (wanted := wanted_in(m.body_text, m.from_name, sent, today)):
+                day, title = wanted
+                add("task", day, title, f"{title}, by {_day_words(day, today)}", {"end": day.isoformat(), "from": sender[:120]})
         if m.kind == "person" or m.kind is None:
             number = phone_in(m.body_text)
             done = next((s for s in rows if s.kind == "phone" and s.state == "done"), None)
