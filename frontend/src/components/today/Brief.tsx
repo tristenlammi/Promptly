@@ -1,5 +1,4 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Settings2 } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -11,7 +10,7 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
-const LARGE = "text-balance text-[1.375rem] leading-[1.4] tracking-tight md:text-[1.75rem] md:leading-[1.36]";
+const LARGE = "text-pretty text-[1.3125rem] font-medium leading-[1.45] tracking-[-0.015em] md:text-[1.625rem] md:leading-[1.42]";
 
 /** Fades in after a moment (index.css has the keyframes, and cuts it short for reduced motion). */
 const comesIn = (delay: number): CSSProperties => ({ animation: `motion-fade-in 650ms ease-out ${delay}ms both` });
@@ -25,7 +24,7 @@ export function Brief({ data }: { data: TodayData }) {
   const brief = data.brief;
   return (
     <section aria-label="Your day" className="mb-6 max-w-[46rem] md:mb-8">
-      <h1 className={cn(LARGE, "font-semibold text-[var(--text-muted)]")}>{data.greeting}.</h1>
+      <h1 className={cn(LARGE, "text-[var(--text-muted)]")}>{data.greeting}.</h1>
       {brief && brief.lines.length > 0 && <Words key={brief.text} brief={brief} />}
       {brief && brief.gaps.length > 0 && <p className="mt-2 text-sm text-[var(--text-muted)]">Couldn't read {orList(brief.gaps)} just now.</p>}
       {brief?.action && <Action key={brief.action.key} action={brief.action} />}
@@ -38,7 +37,7 @@ export function Brief({ data }: { data: TodayData }) {
 /** Each sentence comes in a moment after the one before it. New words fade in once. */
 function Words({ brief }: { brief: TodayBrief }) {
   return (
-    <p className={cn(LARGE, "font-semibold text-[var(--text)]")} data-testid="today-brief" data-by={brief.by}>
+    <p className={cn(LARGE, "text-[var(--text)]")} data-testid="today-brief" data-by={brief.by}>
       {brief.lines.map((line, i) => (
         <span key={line.facts.join()} style={comesIn(i * 110)}>
           {line.parts.map(([words, url], j) =>
@@ -132,19 +131,17 @@ function Offer({ offer }: { offer: NonNullable<TodayBrief["offer"]> }) {
   );
 }
 
-/** The small button for who words the brief. */
+/** Who words the brief: in Customise, next to "Put it back as it came". */
 export function BriefSettingsButton({ settings }: { settings: BriefSettings }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button
         type="button"
-        aria-label="How your day is written"
-        title="How your day is written"
         onClick={() => setOpen(true)}
-        className="rounded-md p-2 text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] md:p-1.5"
+        className="text-[var(--text-muted)] hover:text-[var(--text)]"
       >
-        <Settings2 className="h-3.5 w-3.5" />
+        How your day is written
       </button>
       {open && <BriefSheet now={settings} onClose={() => setOpen(false)} />}
     </>
@@ -152,7 +149,7 @@ export function BriefSettingsButton({ settings }: { settings: BriefSettings }) {
 }
 
 /** On or off, which model, and whether it hears who's waiting for a reply. */
-export function BriefSheet({ now, onClose }: { now: BriefSettings; onClose: () => void }) {
+function BriefSheet({ now, onClose }: { now: BriefSettings; onClose: () => void }) {
   const qc = useQueryClient();
   const selected = useSelectedModel();
   const [mail, setMail] = useState(now.mail);
@@ -193,7 +190,7 @@ export function BriefSheet({ now, onClose }: { now: BriefSettings; onClose: () =
           </label>
         )}
         {/* The list of models opens downwards, over the space above the buttons. */}
-        <div className="flex min-h-[18rem] flex-col justify-between gap-4 px-1">
+        <div className={cn("flex flex-col justify-between gap-4 px-1", selected && "min-h-[18rem]")}>
           <div className="flex items-start justify-between gap-3">
             <span className="min-w-0 text-sm text-[var(--text)]">
               Model

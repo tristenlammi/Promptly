@@ -1,7 +1,8 @@
 """One person with a made-up day, for brief.spec.ts and its pictures.
 
 Piped into the backend container: ``python - <day>`` makes ``e2e_brief`` anew with
-that day and prints how to sign in; ``python - remove`` takes them away. Whatever
+that day and prints how to sign in; ``python - remove`` takes them away;
+``python - asked`` tells whether a model was asked. Whatever
 the time really is, it is eight in the morning for them (or the evening, for some):
 their time zone is chosen for it. The mailbox's server doesn't exist, and the way
 there and the weather are only put in the cache, so nothing is asked of anybody.
@@ -83,6 +84,12 @@ async def mailbox(db, user, rows, now):
 async def main() -> None:
     which = sys.argv[1]
     async with SessionLocal() as db:
+        if which == "asked":  # how often a model was asked today, and why its words weren't used
+            from app.today.models import TodayBrief
+
+            row = await db.scalar(select(TodayBrief).join(User, User.id == TodayBrief.user_id).where(User.username == NAME))
+            print("BRIEF " + json.dumps({"asked": row.asked if row else 0, "off": (row.said or {}).get("off") if row else None}))
+            return
         # Only ever this one made-up person.
         await db.execute(delete(User).where(User.username == NAME))
         await db.commit()

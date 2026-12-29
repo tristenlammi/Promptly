@@ -359,12 +359,9 @@ export function TodayBody({ data, editing, start = false, aside }: { data: Today
   return (
     <>
       <header className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 md:mb-4">
-        <p className="flex min-w-0 items-center gap-1 text-sm text-[var(--text-muted)]">
-          <span>
-            {longDate(data.date)}
-            {p && p.total > 0 ? ` · ${p.done === p.total ? "all done" : `${p.done} of ${p.total} done`}` : ""}
-          </span>
-          {data.brief && data.brief_settings && <BriefSettingsButton settings={data.brief_settings} />}
+        <p className="min-w-0 text-sm text-[var(--text-muted)]">
+          {longDate(data.date)}
+          {p && p.total > 0 ? ` · ${p.done === p.total ? "all done" : `${p.done} of ${p.total} done`}` : ""}
         </p>
         {start ? null : (
           <span className="ml-auto">
@@ -388,7 +385,7 @@ export function TodayBody({ data, editing, start = false, aside }: { data: Today
         </>
       )}
 
-      {editing && <Tray cards={cards} hidden={hidden} start={start} save={save} />}
+      {editing && <Tray cards={cards} hidden={hidden} start={start} save={save} brief={data.brief ? data.brief_settings : null} />}
       {strip("attention", <AttentionStrip items={data.attention.filter((a) => !a.said)} />)}
       {strip("suggestions", <SuggestionStrip data={data.suggestions} today={data.date} />)}
       {strip("glance", <GlanceRow data={data} />)}
@@ -439,7 +436,7 @@ function Strip({ label, editing, onRemove, children }: { label: string; editing:
 }
 
 /** The cards that are not on the page, to put back with a press. */
-function Tray({ cards, hidden, start, save }: { cards: Record<string, ReactNode>; hidden: Set<string>; start: boolean; save: (patch: Layout) => Promise<void> }) {
+function Tray({ cards, hidden, start, save, brief }: { cards: Record<string, ReactNode>; hidden: Set<string>; start: boolean; save: (patch: Layout) => Promise<void>; brief?: TodayData["brief_settings"] | null }) {
   const off = SECTIONS.filter((x) => hidden.has(x.key) && !(start && (x.key === "voice" || x.key === "morning")));
   const waiting = SECTIONS.filter((x) => x.grid && !hidden.has(x.key) && !cards[x.key] && !(start && x.key === "voice"));
   const toggle = (key: string) => void save({ today_hidden: hidden.has(key) ? [...hidden].filter((k) => k !== key) : [...hidden, key] });
@@ -473,7 +470,8 @@ function Tray({ cards, hidden, start, save }: { cards: Record<string, ReactNode>
           </div>
         </details>
       )}
-      <div className="mt-3 flex items-center gap-4 text-sm">
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm">
+        {brief && <BriefSettingsButton settings={brief} />}
         <button type="button" onClick={() => void save({ today_hidden: [], today_order: [], today_wide: [] })} className="text-[var(--text-muted)] hover:text-[var(--text)]">
           Put it back as it came
         </button>
