@@ -96,7 +96,11 @@ describe("typing it in", () => {
 
   it("nothing that is still to come", () => {
     expect(said("75.4 at 23:00")).toEqual(["! 75.4 at 23:00: that’s still to come."]);
-    expect(said("slept 11 to 6:30", file(), "2026-12-29T05:00:00+11:00")).toEqual(["! slept 11 to 6:30: that’s still to come."]);
+  });
+
+  it("a night that isn't over yet is the one before", () => {
+    const f = understand("slept 11 to 6:30", file(), "2026-12-29T00:40:00+11:00").found[0];
+    expect(f).toMatchObject({ day: "2026-12-28", reading: { bed: "2026-12-27T23:00:00+11:00", at: "2026-12-28T06:30:00+11:00" } });
   });
 
   it("water is in Macros, for who has it", () => {

@@ -22,6 +22,15 @@ The in-app version tag (in the You menu) reads the injected
 ## [Unreleased]
 
 ### Added
+- Health opens with one sentence that says how you're going ("Weight is easing down, blood pressure is steady. Sleep has been shorter this week."). Tap a word and its chart opens right there. The sentence comes from fixed rules on your own numbers, with no AI, and it says so when there is too little to go by.
+- Health: type "75.4, slept 11 to 6:30" or "128/82" and it's written down, also without signal. Weight is on a ruler you slide with your thumb. Everything you save can be undone.
+- Health: every test result shows where you are in the range of the lab that did it, with your earlier values and the original report. One box finds any result, visit, medicine or doctor.
+- Health: a result or a chart becomes a question for your next visit in one tap, and before the visit there is one page to show or print.
+- Health: the usual line for blood pressure is the one of the country you live in, with where it comes from. A target from your own doctor goes before it.
+- Health: Taken and Skip on the reminder for a medicine itself, on Android too, and a reminder a month before a vaccination is due.
+- Health: under an answer in Ask you can show what it's about, keep it as a question for your doctor, or be reminded.
+- Health: how you feel is asked once for Health and Journal.
+- Health is ready for watches: your own phone may bring steps, sleep, heart rate and more, marked with where they came from and never counted twice. You allow it for each phone in Account, Devices. The Android app can't send them yet.
 - Workout: a new screen for in the gym. One exercise at a time, the weight and repetitions large, what you did last time beside it, and one big button that is always in the same place. All warm-ups are one tap.
 - Workout: train without a plan. Pick an exercise, say how many sets, do them, and it asks for the next one until you finish. If you like, keep it to do again.
 - Workout: "Taken?" Do it later, or swap for an exercise that trains the same muscles with what is there, just for today or always.
@@ -131,6 +140,9 @@ The in-app version tag (in the You menu) reads the injected
 - Budget: pays every week, fortnight or month, on the last working day, or more than one at once. One that's late or a different amount is taken as it comes.
 
 ### Changed
+- Body & Health is now just Health, with two parts (Now and Records) instead of four tabs. New people pick two or three things to follow, and nothing has a goal until you ask for one.
+- Health: one reading on its own is never called high or low any more. Only your average is held against the usual line. The warnings for a real emergency are as they were.
+- Water is written down in Macros. What Health had moves along by itself, and Health still shows today's. Without Macros it stays in Health.
 - Workout has three places now: Today, Plan and Progress. Your history is part of Progress, settings are under More, and old links still work. Progress opens with a sentence, such as "Stronger on four of your five big lifts"; the expert numbers are one tap further.
 - Workout: the ready-made plans fit your days and your equipment, and an earlier plan can be put back.
 - Windows app: Promptly, Projects and Browser look like one thing. The strip at the top is the same above all three and stays where it is when you switch, and the mark of the side you're on glides over.

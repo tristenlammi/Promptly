@@ -5,7 +5,7 @@ import { Callout } from "@/components/shared/Callout";
 import { Chip } from "@/components/shared/Chip";
 import { Field, TextInput } from "@/components/shared/Field";
 import { Segmented } from "@/components/shared/Segmented";
-import { uid } from "@/items/ui/format";
+import { addDays, uid } from "@/items/ui/format";
 
 import { blankReading, insertReading, parseNum, round, tell, type Item } from "./edit";
 import { Faces } from "./Faces";
@@ -71,7 +71,7 @@ export function Entry({ item, metric, editing, onDone }: { item: Item; metric: s
   const [context, setContext] = useState<GlucoseContext | null>(editing?.context ?? null);
   const [bed, setBed] = useState(last?.bed?.slice(11, 16) ?? "23:00");
   const [wake, setWake] = useState(last && (editing || last.bed) ? last.at.slice(11, 16) : "07:00");
-  const [wakeDay, setWakeDay] = useState(editing?.at.slice(0, 10) ?? todayISO());
+  const [wakeDay, setWakeDay] = useState<string | null>(editing?.at.slice(0, 10) ?? null); // null: the last night that is over
   const [quality, setQuality] = useState<number | null>(editing?.quality ?? null);
   // A night written down as hours only stays that way until they give times.
   const [timed, setTimed] = useState(!editing || !!editing.bed);
@@ -80,7 +80,9 @@ export function Entry({ item, metric, editing, onDone }: { item: Item; metric: s
   const n = parseNum(text);
   const kept = n === null ? null : round(fromDisplay(n, def.dim, s), 4);
   const [hi, lo, beat] = [Number(sys), Number(dia), pulse ? Number(pulse) : null];
-  const slept = night(wakeDay, mins(bed), mins(wake));
+  const tonight = night(todayISO(), mins(bed), mins(wake));
+  const woke = wakeDay ?? (new Date(tonight.at).getTime() > Date.now() + 60_000 ? addDays(todayISO(), -1) : todayISO());
+  const slept = night(woke, mins(bed), mins(wake));
   const crisis = def.kind === "bp" && hi && lo ? bpCategory(hi, lo)?.id === "crisis" : false;
 
   let wrong = "";
@@ -188,6 +190,7 @@ export function Entry({ item, metric, editing, onDone }: { item: Item; metric: s
             <p className="he-big !text-[32px]" aria-live="polite">
               {fmtHours(slept.hours)}
             </p>
+            {woke !== todayISO() && <p className="he-hint !mt-0">{ago(woke, todayISO())}</p>}
           </>
         ) : (
           <p className="he-big !text-[32px]">
@@ -275,7 +278,7 @@ export function Entry({ item, metric, editing, onDone }: { item: Item; metric: s
               <Faces label="How did you sleep?" value={quality} onChange={(v) => setQuality(v === quality ? null : v)} words={["Badly", "Poorly", "Okay", "Well", "Very well"]} />
               {timed && (
                 <Field label="Woke up on">
-                  <TextInput type="date" value={wakeDay} max={todayISO()} onChange={(e) => e.target.value.length === 10 && setWakeDay(e.target.value)} />
+                  <TextInput type="date" value={woke} max={todayISO()} onChange={(e) => e.target.value.length === 10 && setWakeDay(e.target.value)} />
                 </Field>
               )}
             </>

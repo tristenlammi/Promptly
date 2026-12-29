@@ -159,7 +159,12 @@ export function understand(text: string, data: HealthData, now: string, opts: { 
       let bed = clock(m[2], m[3], m[4], !nap);
       let wake = clock(m[5], m[6], m[7], false);
       if (nap && bed !== null && wake !== null && !m[4] && !m[7] && bed < 7 * 60 + 1 && wake <= 8 * 60) [bed, wake] = [bed + 720, wake + 720];
-      const n = bed === null || wake === null ? null : night(day, bed, wake);
+      let n = bed === null || wake === null ? null : night(day, bed, wake);
+      // Said before that time of today: it's the night before.
+      if (n && bed !== null && wake !== null && day === today && new Date(n.at) > new Date(now)) {
+        day = addDays(today, -1);
+        n = night(day, bed, wake);
+      }
       if (!n || n.hours <= 0 || n.hours > 18) put(`${raw.trim()}: check the times.`);
       else if (new Date(n.at) > new Date(now)) put(`${raw.trim()}: that’s still to come.`);
       else put({ metric: "sleep", reading: reading("sleep", n.at, { bed: n.bed, value: Math.round(n.hours * 100) / 100 }), said: `Slept ${n.bed.slice(11, 16)} to ${n.at.slice(11, 16)}, ${fmtHours(n.hours)}` });

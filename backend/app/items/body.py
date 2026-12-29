@@ -314,7 +314,25 @@ async def prefill(db: AsyncSession, user: User, kind: str, data: dict) -> dict:
     data = copy.deepcopy(data)
     apply_profile(kind, data, stored(user))
     apply_weights(kind, data, weights, set(), zone_for(user))
+    if kind == "meals":
+        await _water_along(db, user, data)
     return data
+
+
+async def _water_along(db: AsyncSession, user: User, macros: dict) -> None:
+    """Their first Macros takes the water over that Health kept till now."""
+    from app.items.kinds.health.water import move
+    from app.items.service import primary_file
+
+    if await primary_file(db, user, "meals") is not None:
+        return
+    found = await primary_file(db, user, "health")
+    if found is None:
+        return
+    row, doc = found
+    data = copy.deepcopy(doc.data or {})
+    if move(data, macros):
+        await _write(db, user, row, doc, data)
 
 
 async def update_profile(db: AsyncSession, user: User, changes: dict[str, Any]) -> dict[str, Any]:
