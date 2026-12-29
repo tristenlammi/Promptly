@@ -49,7 +49,7 @@ function useTrusted() {
 }
 
 function Family({ helpAsked, onHelped }: { helpAsked: HelpAsked[]; onHelped: () => void }) {
-  const { vault, version, bump, toast, go, people } = useVault();
+  const { vault, version, bump, go, people } = useVault();
   const [myWords, setMyWords] = useState<string[]>([]);
   const [person, setPerson] = useState<Person | null>(null);
   const [adding, setAdding] = useState(false);
@@ -144,7 +144,6 @@ function Family({ helpAsked, onHelped }: { helpAsked: HelpAsked[]; onHelped: () 
             const id = await vault.createSharedVault(name);
             bump();
             setMaking(null);
-            toast(`${name} is there. Now say who can use it`);
             go(`family/vault/${id}`);
           }}
         />

@@ -1,7 +1,7 @@
 // The bar at the bottom that answers: what was copied, a ring that shows when it will be gone, and
 // the next thing you need.
 import { Check, CircleAlert, ClipboardX } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { ClipState } from "../core/clip";
@@ -19,6 +19,13 @@ function ClipRing({ from, until }: { from: number; until: number }) {
 export function Pill({ say, clip, offer, onClear, onDone, above }: { say: Say | null; clip: ClipState | null; offer?: Offer; onClear: () => void; onDone: () => void; /** Room for a bar at the bottom of the window. */ above: boolean }) {
   const covered = useModals();
   const phone = typeof matchMedia !== "undefined" && matchMedia("(max-width: 768px)").matches;
+  // On a phone it moves to the top while a sheet is open, over its title. What was said about the
+  // screen behind has been read by then.
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    if (covered && phone) done.current();
+  }, [covered, phone]);
   let icon: ReactNode = null;
   let text = "";
   let button: Offer | undefined;

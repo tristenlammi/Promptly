@@ -12,7 +12,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { By } from "selenium-webdriver";
 
-import { BASE, button, byText, click, fill, labelled, makeUsers, MASTER, newFirefox, onboard, see, signIn, pruneOldUsers, lockAfterSetup, useKit } from "./lib.mjs";
+import { BASE, button, byText, click, fill, labelled, makeUsers, MASTER, newFirefox, onboard, see, signIn, pruneOldUsers, lockAfterSetup, joinWithSheet, isOn, opened } from "./lib.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(path.resolve(here, "../../frontend/package.json"));
@@ -79,15 +79,15 @@ async function closeTabs() {
 
 async function openSettings() {
   await driver.switchTo().window(extTab);
-  await driver.executeScript(`location.hash = "#/settings";`);
+  await driver.executeScript(`location.hash = "#/settings/filling";`);
   await see(driver, By.css('[data-testid="browser-sync-settings"]'), 30000);
 }
 
 async function setBox(testId, on) {
   await openSettings();
-  const box = await see(driver, By.css(`[data-testid="${testId}"]`));
-  if ((await box.isSelected()) !== on) await box.click();
-  await driver.wait(async () => (await (await see(driver, By.css(`[data-testid="${testId}"]`))).isSelected()) === on, 10000);
+  const box = By.css(`[data-testid="${testId}"] [role="switch"], [data-testid="${testId}"][role="switch"]`);
+  if ((await isOn(driver, box)) !== on) await click(driver, box);
+  await driver.wait(async () => (await isOn(driver, box)) === on, 10000);
 }
 
 const tabUrls = () => extEval(`async () => (await browser.tabs.query({})).map((t) => t.url ?? "")`);
@@ -132,19 +132,16 @@ before(async () => {
     if ((await driver.getCurrentUrl()).includes("/passwords/connect")) break;
   }
   await click(driver, button("Connect"));
-  await see(driver, byText("Connected."));
+  await see(driver, byText("You can close this and go back to the device."));
   await driver.close();
   await driver.switchTo().window(extTab);
   await closeTabs();
-  await useKit(driver);
-  await fill(driver, labelled("Secret Key"), secret);
-  await fill(driver, labelled("Vault password"), MASTER);
-  await click(driver, button("Unlock"));
-  await click(driver, button("On all sites (best filling)"), 60000);
+  await joinWithSheet(driver, secret);
+  await click(driver, button("On every site"), 60000);
   await lockAfterSetup(driver);
   await fill(driver, labelled("Vault password"), MASTER);
-  await click(driver, button("Unlock"));
-  await see(driver, By.css('nav[aria-label="Passwords"]'), 60000);
+  await click(driver, button("Open"));
+  await opened(driver);
 });
 
 after(async () => {
@@ -161,10 +158,10 @@ test("Firefox: its open tabs reach the web vault, and its own pages don't", asyn
   // The web vault in the same profile is a different device: it shows Firefox's tabs.
   await newTab(`${BASE}/passwords#/browser-sync`);
   // Either the screen, or the lock screen first (its box is labelled, not aria-labelled).
-  await see(driver, By.xpath('//*[@data-testid="browser-sync-screen"] | //label[.//span[normalize-space(.)="Vault password"]]//input'), 60000);
+  await see(driver, By.xpath('//*[@data-testid="browser-sync-screen"] | //label[contains(normalize-space(.), "Vault password")]//input'), 60000);
   if ((await driver.findElements(By.css('[data-testid="browser-sync-screen"]'))).length === 0) {
     await fill(driver, labelled("Vault password"), MASTER);
-    await click(driver, button("Unlock"));
+    await click(driver, button("Open"));
   }
   const device = await see(driver, By.css('[data-testid="device-tabs"]'), 60000);
   const text = await device.getText();

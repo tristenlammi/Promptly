@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import { expect, test } from "@playwright/test";
 import { By } from "selenium-webdriver";
 
-import { BASE as FF_BASE, button, byText, click, fill, labelled, MASTER as FF_MASTER, newFirefox, see, signIn as ffSignIn, lockAfterSetup as ffLockAfterSetup, useKit } from "../passwords-firefox/lib.mjs";
+import { BASE as FF_BASE, button, byText, click, fill, labelled, MASTER as FF_MASTER, newFirefox, opened as ffOpened, see, signIn as ffSignIn, lockAfterSetup as ffLockAfterSetup, joinWithSheet as ffJoinWithSheet } from "../passwords-firefox/lib.mjs";
 import { joinWithSheet, BACKEND, BASE, connect, launch, makeUsers, MASTER, type Rig, signIn, testHook, unlockExt, inVault } from "./lib";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -151,15 +151,12 @@ async function joinFirefox(secret: string) {
   await see(driver, byText("You can close this and go back to the device."));
   await driver.close();
   await driver.switchTo().window(extTab);
-  await useKit(driver);
-  await fill(driver, labelled("Secret Key"), secret);
-  await fill(driver, labelled("Vault password"), FF_MASTER);
-  await click(driver, button("Unlock"));
-  await click(driver, button("On all sites (best filling)"), 60000);
+  await ffJoinWithSheet(driver, secret);
+  await click(driver, button("On every site"), 60000);
   await ffLockAfterSetup(driver);
   await fill(driver, labelled("Vault password"), FF_MASTER);
-  await click(driver, button("Unlock"));
-  await see(driver, By.css('nav[aria-label="Passwords"]'), 60000);
+  await click(driver, button("Open"));
+  await ffOpened(driver);
 }
 
 /** The real box on the real settings page. */
@@ -178,7 +175,7 @@ async function turnOnFirefox() {
   await driver.get(`${FF_EXT}/vault.html#/bookmarks`);
   await see(driver, By.css('[data-testid="bookmark-settings"]'), 60000).catch(async () => {
     await fill(driver, labelled("Vault password"), FF_MASTER);
-    await click(driver, button("Unlock"));
+    await click(driver, button("Open"));
     await see(driver, By.css('[data-testid="bookmark-settings"]'), 60000);
   });
   await click(driver, By.css('[data-testid="bookmark-settings"] button[role="switch"]'));

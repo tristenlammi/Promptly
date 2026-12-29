@@ -45,18 +45,18 @@ describe("finding duplicates", () => {
   it("ignores case and spaces in a username, and nothing else", () => {
     expect(normalizeUsername("  Ana@Example.COM ")).toBe("ana@example.com");
     expect(normalizeUsername("Ana  Lee")).toBe(normalizeUsername("ana lee"));
-    const a = login("Tristen.Lammi@gmail.com ", "x1", "https://www.kickstarter.com/");
-    const b = login("tristen.lammi@gmail.com", "x2", "https://kickstarter.com/");
+    const a = login("Robin.Fischer@gmail.com ", "x1", "https://www.kickstarter.com/");
+    const b = login("robin.fischer@gmail.com", "x2", "https://kickstarter.com/");
     expect(findDuplicateGroups([a, b]).map((g) => g.kind)).toEqual(["sure"]);
     // A dot is part of the name: these are different usernames with different passwords.
-    const c = login("tristen.lammi", "p1", "https://www.instagram.com/");
-    const d = login("tristenlammi", "p2", "https://www.instagram.com/");
+    const c = login("robin.fischer", "p1", "https://www.instagram.com/");
+    const d = login("robinfischer", "p2", "https://www.instagram.com/");
     expect(findDuplicateGroups([c, d])).toEqual([]);
   });
 
   it("suggests the same password under different usernames, never as sure", () => {
-    const a = login("tristen.lammi@gmail.com", "Same-pw-1!", "https://www.kickstarter.com/");
-    const b = login("tristenlammi", "Same-pw-1!", "https://www.kickstarter.com/");
+    const a = login("robin.fischer@gmail.com", "Same-pw-1!", "https://www.kickstarter.com/");
+    const b = login("robinfischer", "Same-pw-1!", "https://www.kickstarter.com/");
     const [g] = findDuplicateGroups([a, b]);
     expect(g.kind).toBe("likely");
     expect(g.reason).toBe("password");
@@ -136,7 +136,7 @@ describe("finding duplicates", () => {
 });
 
 describe("not a duplicate", () => {
-  const pair = () => [login("tristen.lammi", "Same-1!", "https://www.instagram.com/"), login("tristenlammi", "Same-1!", "https://instagram.com/")];
+  const pair = () => [login("robin.fischer", "Same-1!", "https://www.instagram.com/"), login("robinfischer", "Same-1!", "https://instagram.com/")];
 
   it("hides a group, and only that group", () => {
     const [a, b] = pair();
@@ -179,7 +179,7 @@ describe("not a duplicate", () => {
     expect(body.kind).toBe("prefs");
     expect(body.prefs).toMatchObject({ future: 1 });
     const plain = JSON.stringify(body);
-    for (const secret of ["Same-1!", "tristen.lammi", "tristenlammi", "instagram"]) expect(plain).not.toContain(secret);
+    for (const secret of ["Same-1!", "robin.fischer", "robinfischer", "instagram"]) expect(plain).not.toContain(secret);
     // Salted per pair and per login: the same password doesn't give the same fingerprint.
     expect(prefs.pairs[0].fps[0]).not.toBe(prefs.pairs[0].fps[1]);
     expect(fingerprint(a, "s1")).not.toBe(fingerprint(a, "s2"));
@@ -217,13 +217,13 @@ describe("not a duplicate", () => {
 
 describe("merging a chosen one", () => {
   it("keeps the one picked, and keeps the other username and 2FA secret", () => {
-    const old = login("tristen.lammi@gmail.com", "Same-1!", "https://www.kickstarter.com/", { at: "2024-01-01T00:00:00.000Z", totp: { secret: "AAAA" }, tags: ["fun"] });
-    const fresh = login("tristenlammi", "Same-1!", "https://kickstarter.com/", { at: "2026-01-01T00:00:00.000Z", totp: { secret: "BBBB" }, favorite: true });
+    const old = login("robin.fischer@gmail.com", "Same-1!", "https://www.kickstarter.com/", { at: "2024-01-01T00:00:00.000Z", totp: { secret: "AAAA" }, tags: ["fun"] });
+    const fresh = login("robinfischer", "Same-1!", "https://kickstarter.com/", { at: "2026-01-01T00:00:00.000Z", totp: { secret: "BBBB" }, favorite: true });
     const { keep, body, drop } = mergeDuplicates([old, fresh], old.id);
     expect(keep.id).toBe(old.id);
     expect(drop.map((d) => d.id)).toEqual([fresh.id]);
-    expect(body.username).toBe("tristen.lammi@gmail.com");
-    expect(body.fields).toEqual(expect.arrayContaining([{ name: "Other username", value: "tristenlammi", type: "text" }, { name: "Other 2FA secret", value: "BBBB", type: "hidden" }]));
+    expect(body.username).toBe("robin.fischer@gmail.com");
+    expect(body.fields).toEqual(expect.arrayContaining([{ name: "Other username", value: "robinfischer", type: "text" }, { name: "Other 2FA secret", value: "BBBB", type: "hidden" }]));
     expect(body.totp?.secret).toBe("AAAA");
     expect(body.tags).toEqual(["fun"]);
     expect(body.favorite).toBe(true);

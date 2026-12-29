@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { By, until } from "selenium-webdriver";
 
-import { addLogin, BASE, button, byText, click, fill, labelled, makeUsers, MASTER, newFirefox, onboard, see, signIn, startProxy, unlock, pruneOldUsers, useKit } from "./lib.mjs";
+import { addLogin, BASE, button, byText, click, fill, labelled, makeUsers, newFirefox, onboard, row, see, signIn, startProxy, synced, unlock, pruneOldUsers, joinWithSheet } from "./lib.mjs";
 
 let driver;
 before(async () => {
@@ -43,11 +43,11 @@ test("onboarding, items with 2FA, lock, unlock, wrong password", async () => {
 
   await driver.navigate().refresh();
   await fill(driver, labelled("Vault password"), "not the password");
-  await click(driver, button("Unlock"));
-  await see(driver, byText("isn't right"), 60000);
+  await click(driver, button("Open"));
+  await see(driver, byText("not the right vault password"), 60000);
   await unlock(driver);
-  await click(driver, byText("Firefox Item", "button"));
-  await click(driver, button("Show Password"));
+  await click(driver, row("Firefox Item"));
+  await click(driver, button("Show password"));
   await see(driver, byText("ff-Pass-1"));
 });
 
@@ -88,16 +88,12 @@ test("a second device joins with the kit", async () => {
   await freshProfile(u);
   const secret = await onboard(driver);
   await addLogin(driver, { title: "Synced Item", password: "sync-1" });
-  await click(driver, byText("Sync now", "button"));
-  await see(driver, By.xpath('//*[@role="status"][normalize-space(.)="Synced"]'));
+  await synced(driver);
 
   await freshProfile(u);
   await driver.get(`${BASE}/passwords`);
-  await useKit(driver);
-  await fill(driver, labelled("Secret Key"), secret);
-  await fill(driver, labelled("Vault password"), MASTER);
-  await click(driver, button("Unlock"));
-  await see(driver, byText("Synced Item", "button"), 60000);
+  await joinWithSheet(driver, secret);
+  await see(driver, row("Synced Item"), 60000);
 });
 
 test("offline: with the server gone the page still loads and unlocks", async () => {
@@ -108,8 +104,7 @@ test("offline: with the server gone the page still loads and unlocks", async () 
     await signIn(driver, u, proxy.url);
     await onboard(driver, proxy.url);
     await addLogin(driver, { title: "Offline Item", password: "off-Pass-1" });
-    await click(driver, byText("Sync now", "button"));
-    await see(driver, By.xpath('//*[@role="status"][normalize-space(.)="Synced"]'));
+    await synced(driver);
     // Wait for the service worker to have finished precaching and be in control.
     await driver.executeAsyncScript(`
       const done = arguments[0];
@@ -127,9 +122,9 @@ test("offline: with the server gone the page still loads and unlocks", async () 
     await see(driver, labelled("Vault password"), 30000);
     assert.equal(await driver.getTitle(), "Passwords");
     await unlock(driver);
-    await see(driver, byText("Working offline"));
-    await click(driver, byText("Offline Item", "button"));
-    await click(driver, button("Show Password"));
+    await see(driver, byText("can't be reached"));
+    await click(driver, row("Offline Item"));
+    await click(driver, button("Show password"));
     await see(driver, byText("off-Pass-1"));
   } finally {
     await proxy.off().catch(() => undefined);

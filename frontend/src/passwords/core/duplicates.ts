@@ -32,7 +32,7 @@ export type DupeGroup = {
   items: Item[];
 };
 
-/** "Ana@Example.com " and "ana@example.com" are one username; "tristen.lammi" and "tristenlammi" aren't. */
+/** "Ana@Example.com " and "ana@example.com" are one username; "robin.fischer" and "robinfischer" aren't. */
 export function normalizeUsername(u: string | undefined | null): string {
   return (u ?? "").normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 }

@@ -12,7 +12,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { By, Key, until } from "selenium-webdriver";
 
-import { BACKEND, BASE, button, byText, click, fill, labelled, makeUsers, MASTER, newFirefox, onboard, see, signIn, pruneOldUsers, lockAfterSetup, useKit } from "./lib.mjs";
+import { BACKEND, BASE, button, byText, click, fill, labelled, makeUsers, MASTER, newFirefox, onboard, see, signIn, pruneOldUsers, lockAfterSetup, joinWithSheet, isOn, opened, toggle } from "./lib.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(path.resolve(here, "../../frontend/package.json"));
@@ -139,22 +139,19 @@ before(async () => {
     if ((await driver.getCurrentUrl()).includes('/passwords/connect')) break;
   }
   await click(driver, button("Connect"));
-  await see(driver, byText("Connected."));
+  await see(driver, byText("You can close this and go back to the device."));
   await driver.close();
   await driver.switchTo().window(extTab);
   await closeTabs();
 
-  await useKit(driver);
-  await fill(driver, labelled("Secret Key"), secret);
-  await fill(driver, labelled("Vault password"), MASTER);
-  await click(driver, button("Unlock"));
+  await joinWithSheet(driver, secret);
   // The real site-access question.
-  await click(driver, button("On all sites (best filling)"), 60000);
+  await click(driver, button("On every site"), 60000);
   await lockAfterSetup(driver);
   // Unlock through the background.
   await fill(driver, labelled("Vault password"), MASTER);
-  await click(driver, button("Unlock"));
-  await see(driver, By.css('nav[aria-label="Passwords"]'), 60000);
+  await click(driver, button("Open"));
+  await opened(driver);
   await addLogin("Acme", siteA(""), "ana@example.com", "acme-Pass-1");
 });
 
@@ -731,17 +728,19 @@ test("Firefox: saves a new login after a sign-in", async () => {
 
 async function openSettings() {
   await driver.switchTo().window(extTab);
-  await driver.executeScript(`location.hash = "#/settings";`);
-  await see(driver, By.css('[data-testid="settings"]'), 30000);
+  await driver.executeScript(`location.hash = "#/settings/filling";`);
+  await see(driver, By.css('[data-testid="browser-sync-settings"]'), 30000);
 }
 
-const settingsBox = (text) => By.xpath(`//*[@data-testid="settings"]//label[contains(normalize-space(.), ${JSON.stringify(text)})]//input`);
+/** The settings themselves, or one of their pages. */
+async function settingsPage(sub = "") {
+  await driver.switchTo().window(extTab);
+  await driver.executeScript(`location.hash = "#/settings${sub}";`);
+  await see(driver, By.css('select[aria-label="Clear what I copy after"]'), 30000);
+}
 
-const setNumber = async (locator, value) => {
-  const el = await see(driver, locator);
-  await driver.executeScript(`arguments[0].scrollIntoView({ block: "center" });`, el);
-  // All at once: the box puts its default back the moment it's empty, so typing can't do it.
-  await driver.executeScript(`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(arguments[0], arguments[1]); arguments[0].dispatchEvent(new Event("input", { bubbles: true }));`, el, String(value));
+const clearAfter = async (seconds) => {
+  await click(driver, By.css(`select[aria-label="Clear what I copy after"] option[value="${seconds}"]`));
   await driver.sleep(300);
 };
 
@@ -756,11 +755,11 @@ test("Firefox: the on-click box walks the real permission path, and takes both s
   await openSettings();
   const scripts = () => extEval(`async () => (await browser.scripting.getRegisteredContentScripts()).map((x) => x.id).sort()`);
   assert.deepEqual(await scripts(), ["promptly-fields", "promptly-passkey"]);
-  const box = settingsBox("Only fill when I click");
-  await (await see(driver, box)).click();
+  const box = toggle("Only fill when I click its button");
+  await click(driver, box);
   await driver.sleep(500);
   assert.deepEqual(await scripts(), []);
-  assert.equal(await (await see(driver, box)).isSelected(), true);
+  assert.equal(await isOn(driver, box), true);
 
   // No wrapper on a new page, so WebAuthn is the browser's. A wrapper left behind with no
   // bridge hands over too, instead of hanging.
@@ -782,20 +781,20 @@ test("Firefox: the on-click box walks the real permission path, and takes both s
   await closeTabs();
 
   await openSettings();
-  await (await see(driver, box)).click();
+  await click(driver, box);
   await driver.sleep(800);
   assert.deepEqual(await scripts(), ["promptly-fields", "promptly-passkey"]);
-  assert.equal(await (await see(driver, box)).isSelected(), false);
+  assert.equal(await isOn(driver, box), false);
 });
 
 test("Firefox: clipboard clears from the event page, and leaves something newer alone when allowed to look", async () => {
-  await openSettings();
-  await setNumber(By.css('input[type=number][min="5"]'), 5);
+  await settingsPage();
+  await clearAfter(10);
   // Asking for clipboardRead is a real click on a real box. The test pref says yes to it.
-  const box = settingsBox("Don't clear the clipboard");
-  await (await see(driver, box)).click();
+  const box = toggle("Leave it when I've copied something else since");
+  await click(driver, box);
   await driver.sleep(500);
-  assert.equal(await (await see(driver, box)).isSelected(), true);
+  assert.equal(await isOn(driver, box), true);
 
   const pg = await page("login.html");
   const url = await driver.getCurrentUrl();
@@ -813,19 +812,19 @@ test("Firefox: clipboard clears from the event page, and leaves something newer 
 
   const value = await copyFromPopup();
   assert.equal(await readClip(), value);
-  await driver.sleep(7000);
+  await driver.sleep(12000);
   assert.equal(await readClip(), "");
 
   await copyFromPopup();
   await driver.switchTo().window(extTab);
   await driver.executeAsyncScript(`const done = arguments[arguments.length-1]; navigator.clipboard.writeText("something of mine").then(done, done);`);
-  await driver.sleep(6500);
+  await driver.sleep(11500);
   assert.equal(await readClip(), "something of mine");
 
   await driver.switchTo().window(pg);
   await closeTabs();
-  await openSettings();
-  await setNumber(By.css('input[type=number][min="5"]'), 30);
+  await settingsPage();
+  await clearAfter(30);
 });
 
 test("Firefox: the 2FA code is copied from the event page once the next page has no box", async () => {
@@ -983,9 +982,9 @@ asyncio.run(main())
 });
 
 test("Firefox: auto-lock settings reach the background, and a long gap between alarms locks", async () => {
-  await openSettings();
+  await settingsPage();
   const lockTo = async (value) => {
-    await click(driver, By.xpath(`//select[ancestor::label[contains(., "Lock this browser's vault")]]/option[@value="${value}"]`));
+    await click(driver, By.xpath(`//label[contains(., "Lock this browser's vault")]//select/option[@value="${value}"]`));
     await driver.sleep(300);
   };
   await lockTo("30");
@@ -1011,7 +1010,7 @@ test("Firefox: auto-lock settings reach the background, and a long gap between a
   // The lock reloads the vault tab this asks from, so the answer may never get back to it.
   await hook("sleepGap", { ms: 10 * 60 * 1000 }).catch(() => null);
   await driver.switchTo().window(extTab);
-  await see(driver, byText("Your vault is locked"), 30000);
+  await see(driver, labelled("Vault password"), 30000);
   assert.equal(await signedIn(), false);
 
   // Windows Hello isn't offered with no desktop app.
@@ -1025,6 +1024,6 @@ test("Firefox: auto-lock settings reach the background, and a long gap between a
   await closeTabs();
 
   await fill(driver, labelled("Vault password"), MASTER);
-  await click(driver, button("Unlock"));
-  await see(driver, By.css('nav[aria-label="Passwords"]'), 60000);
+  await click(driver, button("Open"));
+  await opened(driver);
 });

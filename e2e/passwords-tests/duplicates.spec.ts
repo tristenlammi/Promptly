@@ -31,15 +31,15 @@ test("finds duplicates and near-duplicates, merges, dismisses, merges all, and R
   await onboard(page);
 
   // Saved twice: the same site and username, give or take case, spaces and www.
-  await addLogin(page, { title: "Kickstarter old", username: "tristen.lammi@gmail.com", password: "Kick-One-1!", url: "https://www.kickstarter.com/" });
-  await addLogin(page, { title: "Kickstarter", username: "Tristen.Lammi@Gmail.com", password: "Kick-Two-2!", url: "https://kickstarter.com/login" });
+  await addLogin(page, { title: "Kickstarter old", username: "robin.fischer@gmail.com", password: "Kick-One-1!", url: "https://www.kickstarter.com/" });
+  await addLogin(page, { title: "Kickstarter", username: "Robin.Fischer@Gmail.com", password: "Kick-Two-2!", url: "https://kickstarter.com/login" });
   await addLogin(page, { title: "GitHub old", username: "ana", password: "Git-One-1!", url: "https://github.com/" });
   await addLogin(page, { title: "GitHub", username: "ana", password: "Git-Two-2!", url: "https://www.github.com/login" });
   await addLogin(page, { title: "Reddit old", username: "bo", password: "Red-One-1!", url: "https://www.reddit.com/" });
   await addLogin(page, { title: "Reddit", username: "bo", password: "Red-Two-2!", url: "https://reddit.com/" });
   // Probably the same: one password, two usernames.
-  await addLogin(page, { title: "Instagram", username: "tristen.lammi", password: "Insta-Same-1!", url: "https://www.instagram.com/" });
-  await addLogin(page, { title: "Instagram 2", username: "tristenlammi", password: "Insta-Same-1!", url: "https://instagram.com/" });
+  await addLogin(page, { title: "Instagram", username: "robin.fischer", password: "Insta-Same-1!", url: "https://www.instagram.com/" });
+  await addLogin(page, { title: "Instagram 2", username: "robinfischer", password: "Insta-Same-1!", url: "https://instagram.com/" });
   await addLogin(page, { title: "Twitch", username: "streamer.one", password: "Twitch-Same-1!", url: "https://www.twitch.tv/" });
   await addLogin(page, { title: "Twitch 2", username: "streamer.two", password: "Twitch-Same-1!", url: "https://twitch.tv/" });
   // Not duplicates: two services on one domain, and two accounts on one site.
@@ -58,8 +58,8 @@ test("finds duplicates and near-duplicates, merges, dismisses, merges all, and R
   // Side by side, with what each has.
   const insta = group(page, "instagram.com");
   await expect(insta.getByTestId("dupe-login")).toHaveCount(2);
-  await expect(insta).toContainText("tristen.lammi");
-  await expect(insta).toContainText("tristenlammi");
+  await expect(insta).toContainText("robin.fischer");
+  await expect(insta).toContainText("robinfischer");
   await expect(insta).toContainText("Last changed");
 
   // Phone width: the cards stack, nothing scrolls sideways.
@@ -116,7 +116,7 @@ test("finds duplicates and near-duplicates, merges, dismisses, merges all, and R
   await row(page, "Instagram").click();
   const kept = page.getByRole("article", { name: "Instagram" });
   await expect(kept).toContainText("Other username");
-  await expect(kept).toContainText("tristenlammi");
+  await expect(kept).toContainText("robinfischer");
   await go(page, "trash");
   for (const title of ["Instagram 2", "Kickstarter old", "GitHub old", "Reddit old"]) await expect(page.getByText(title, { exact: true })).toBeVisible();
   for (const title of ["Instagram", "Kickstarter", "GitHub", "Reddit", "Twitch", "Twitch 2"]) await expect(page.getByText(title, { exact: true })).toHaveCount(0);

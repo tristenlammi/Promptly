@@ -2,7 +2,9 @@
 // won't start on this machine (see passwords/DECISIONS.md), and it has no real
 // add-on support anyway, so the Firefox side of the suite lives here.
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import http from "node:http";
+import path from "node:path";
 import { Builder, By, until } from "selenium-webdriver";
 import firefox from "selenium-webdriver/firefox.js";
 
@@ -130,7 +132,7 @@ export async function signIn(driver, user, base = BASE) {
 
 export const byText = (text, tag = "*") => By.xpath(`//${tag}[contains(normalize-space(.), ${JSON.stringify(text)})]`);
 export const button = (text) => By.xpath(`//button[normalize-space(.)=${JSON.stringify(text)} or @aria-label=${JSON.stringify(text)}]`);
-export const labelled = (text) => By.xpath(`//label[.//span[normalize-space(.)=${JSON.stringify(text)}]]//*[self::input or self::textarea or self::select]`);
+export const labelled = (text) => By.xpath(`//label[.//span[normalize-space(.)=${JSON.stringify(text)}]]//*[self::input or self::textarea or self::select] | //*[self::input or self::textarea or self::select][@aria-label=${JSON.stringify(text)}]`);
 
 export async function see(driver, locator, timeout = 30000) {
   const el = await driver.wait(until.elementLocated(locator), timeout);
@@ -156,7 +158,8 @@ export async function click(driver, locator, timeout = 30000) {
   } catch (e) {
     // What was on the page says more than the timeout does.
     const seen = await driver.executeScript(`return location.href + " :: " + document.body.innerText.slice(0, 500)`).catch(() => "");
-    e.message += `\nOn the page: ${seen}`;
+    e.message += `\nLooking for: ${locator}\nOn the page: ${seen}`;
+    if (process.env.PW_FF_SHOTS) fs.writeFileSync(path.join(process.env.PW_FF_SHOTS, `ff-${Date.now()}.png`), Buffer.from(await driver.takeScreenshot(), "base64"));
     throw e;
   }
 }
@@ -167,50 +170,100 @@ export async function fill(driver, locator, value) {
   await el.sendKeys(value);
 }
 
+/** The vault's own places are there, at any width: it's open. */
+export const opened = (driver) => see(driver, By.css('[role="tablist"][aria-label="Passwords"], nav[aria-label="Passwords"]'), 60000);
+
+/** The line of an entry in the list, the part that opens it. */
+export const row = (title) => By.xpath(`//ul[@aria-label="Items"]//*[contains(@class, "pw-row-open")][contains(normalize-space(.), ${JSON.stringify(title)})]`);
+
+/** The switch in the vault's settings whose words begin with this. */
+export const toggle = (text) => By.xpath(`//*[@role="switch"][contains(normalize-space(.), ${JSON.stringify(text)}) or contains(@aria-label, ${JSON.stringify(text)})]`);
+export const isOn = async (driver, locator) => (await (await see(driver, locator)).getAttribute("aria-checked")) === "true";
+
+/** Everything here is on the server. Coming back to the page syncs. */
+export async function synced(driver) {
+  await driver.sleep(500);
+  await driver.executeAsyncScript(`
+    const done = arguments[0];
+    const plain = window.fetch;
+    window.fetch = async (...a) => {
+      const r = await plain(...a);
+      if (/\\/api\\/passwords\\/vaults\\/[^/]+\\/changes\\?/.test(String(a[0]?.url ?? a[0])) && r.ok) {
+        window.fetch = plain;
+        setTimeout(done, 300);
+      }
+      return r;
+    };
+    window.dispatchEvent(new Event("focus"));
+  `);
+}
+
 export async function onboard(driver, base = BASE, master = MASTER) {
   await driver.get(`${base}/passwords`);
   await click(driver, byText("I understand", "label"));
   await click(driver, button("Continue"));
-  await fill(driver, labelled("Vault password"), master);
+  await fill(driver, labelled("New vault password"), master);
   await fill(driver, labelled("Type it again"), master);
-  await click(driver, button("Create vault"));
+  await click(driver, button("Make my vault"));
   const keyEl = await see(driver, By.css('[data-testid="secret-key"]'), 60000);
   const secret = (await keyEl.getText()).trim();
-  await click(driver, byText("I've saved my recovery kit", "label"));
-  await click(driver, button("Continue"));
+  // The sheet opens in a tab of its own, in front. A page behind another gets no frames, so nothing
+  // moves there: back to it, as a person would.
+  const here = await driver.getWindowHandle();
+  const before = await driver.getAllWindowHandles();
+  await click(driver, button("Save my recovery sheet"));
+  await driver.wait(async () => (await driver.getAllWindowHandles()).length > before.length, 15_000);
+  for (const h of await driver.getAllWindowHandles()) {
+    if (before.includes(h)) continue;
+    await driver.switchTo().window(h);
+    await driver.close();
+  }
+  await driver.switchTo().window(here);
+  await click(driver, button("It's somewhere safe"));
   await fill(driver, labelled("Last group of your Secret Key"), secret.slice(secret.lastIndexOf("-") + 1));
-  await click(driver, button("Finish"));
+  await click(driver, button("Done"));
   await click(driver, button("Open my vault"));
-  await see(driver, By.css('nav[aria-label="Passwords"]'));
+  await opened(driver);
   return secret;
 }
 
 export async function unlock(driver, master = MASTER) {
   await fill(driver, labelled("Vault password"), master);
-  await click(driver, button("Unlock"));
-  await see(driver, By.css('nav[aria-label="Passwords"]'), 60000);
+  await click(driver, button("Open"));
+  await opened(driver);
 }
 
 export async function addLogin(driver, { title, username, password, url, otp }) {
-  await click(driver, button("New"));
-  await click(driver, By.xpath('//*[@role="menuitem"][normalize-space(.)="Login"]'));
-  await fill(driver, labelled("Name"), title);
+  await click(driver, button("Add"));
+  await fill(driver, labelled("Website or app"), title);
   if (username) await fill(driver, labelled("Username or email"), username);
-  if (password) await fill(driver, labelled("Password"), password);
-  if (url) await fill(driver, By.css('input[aria-label="Website 1"]'), url);
-  if (otp) await fill(driver, labelled("2FA secret or otpauth link"), otp);
+  await fill(driver, By.xpath('//*[@role="dialog"]//label[contains(normalize-space(.), "Password, made for you")]//input'), password ?? "");
+  if (otp) {
+    await click(driver, button("Add a code or a note"));
+    await fill(driver, labelled("One-time code"), otp);
+  }
+  if (url) {
+    await click(driver, button("More choices"));
+    await fill(driver, By.css('input[aria-label="Website 1"]'), url);
+  }
   await click(driver, button("Save"));
+  await click(driver, row(title));
   await see(driver, By.css(`article[aria-label=${JSON.stringify(title)}]`));
 }
 
 /** A new device asks for the vault password alone when the server has its locked copy: past that,
- *  to the other ways in, whichever of the two screens comes. */
-export async function useKit(driver) {
-  const past = button("Use another device or my recovery kit");
-  const kit = button("Use my recovery kit");
-  await driver.wait(async () => (await driver.findElements(past)).length || (await driver.findElements(kit)).length, 20_000);
+ *  to the recovery sheet, whichever of the two screens comes, and in with what's on it. */
+export async function joinWithSheet(driver, secret, master = MASTER) {
+  const past = button("Other ways");
+  const sheet = button("Use my recovery sheet");
+  await driver.wait(async () => (await driver.findElements(past)).length || (await driver.findElements(sheet)).length, 20_000);
   if ((await driver.findElements(past)).length) await click(driver, past);
-  await click(driver, kit);
+  await click(driver, sheet);
+  // The screen behind it has a box for the vault password too.
+  const inDialog = (rest) => By.xpath(`//*[@role="dialog"]${rest}`);
+  await fill(driver, inDialog('//label[contains(., "Secret Key")]//input'), secret);
+  await fill(driver, inDialog('//label[contains(., "Vault password")]//input'), master);
+  await click(driver, inDialog('//button[normalize-space(.)="Open"]'));
 }
 
 /** Set-up ends with the vault open, since the password was only just typed. These tests start
@@ -218,5 +271,5 @@ export async function useKit(driver) {
 export async function lockAfterSetup(driver) {
   await driver.wait(async () => (await driver.findElements(button("Lock"))).length, 60_000);
   await click(driver, button("Lock"));
-  await see(driver, byText("Your vault is locked"), 30_000);
+  await see(driver, labelled("Vault password"), 30_000);
 }
