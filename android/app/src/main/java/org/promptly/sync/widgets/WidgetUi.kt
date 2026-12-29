@@ -172,12 +172,13 @@ fun Muted(text: String, modifier: GlanceModifier = GlanceModifier, size: TextUni
  * room for it, and a tap that does something about it.
  */
 @Composable
-fun Note(icon: Int, title: String, hint: String? = null, action: Action? = null, modifier: GlanceModifier = GlanceModifier.fillMaxSize(), color: GlanceColor = WColors.text, soft: GlanceColor = WColors.muted, mark: GlanceColor? = WColors.mark) {
+fun Note(icon: Int, title: String, hint: String? = null, action: Action? = null, modifier: GlanceModifier = GlanceModifier.fillMaxSize(), color: GlanceColor = WColors.text, soft: GlanceColor = WColors.muted, mark: GlanceColor? = WColors.mark, above: Float = 0f) {
     val ctx = LocalContext.current
     val size = LocalSize.current
     val scale = ctx.resources.configuration.fontScale
     val w = size.width.value - 2 * Fit.side(size)
-    val h = size.height.value - 2 * Fit.top(size)
+    // [above]: what's drawn over it already, a heading or a row of buttons.
+    val h = size.height.value - 2 * Fit.top(size) - above
     val tap = if (action != null) GlanceModifier.clickable(action) else GlanceModifier
     // Too small for words: the icon says which widget it is, and TalkBack the rest.
     val words = h >= 24f + Fit.line(13f, scale) + 6f && w >= 64f
@@ -188,6 +189,8 @@ fun Note(icon: Int, title: String, hint: String? = null, action: Action? = null,
         modifier.then(tap).semantics { contentDescription = title + (hint?.let { ". $it" } ?: "") },
         verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // Under a heading that says what this is, with little room: just the words.
+        if (above > 0f && !words) return@Column Muted(title, max = 1)
         Icon(icon, 24.dp, mark)
         if (words) {
             Spacer(GlanceModifier.height(6.dp))

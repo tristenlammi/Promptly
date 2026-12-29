@@ -141,7 +141,7 @@ fun TasksContent(state: WidgetState, cfg: TasksConfig, now: Long, clock: Clock, 
             add()
         }
         if (view.rows.isEmpty()) {
-            Note(R.drawable.wg_habit, if (sec?.tasks.isNullOrEmpty()) "Nothing to do" else "All done for today", "Tap + to add a task.", list, GlanceModifier.defaultWeight().fillMaxWidth())
+            Note(R.drawable.wg_habit, if (sec?.tasks.isNullOrEmpty()) "Nothing to do" else "All done for today", "Tap + to add a task.", list, GlanceModifier.defaultWeight().fillMaxWidth(), above = s.title)
         } else {
             // What fits, whole, then "3 more" (no scrolling: see Fit). Ticking
             // off the rows shown works as before.

@@ -228,8 +228,8 @@ fun NotesContent(state: WidgetState, cfg: NotesConfig, now: Long, clock: Clock, 
         CaptureBar(ctx, narrow)
         when {
             state.snapshot.notesSection == null && state.snapshot.fetchedAt == 0L && cards.isEmpty() ->
-                Note(R.drawable.wg_note, "Getting your notes…", null, all, GlanceModifier.defaultWeight().fillMaxWidth())
-            cards.isEmpty() -> Note(R.drawable.wg_note, "No notes yet", "Take a note, start a list, or tap the mic for a voice note.", all, GlanceModifier.defaultWeight().fillMaxWidth())
+                Note(R.drawable.wg_note, "Getting your notes…", null, all, GlanceModifier.defaultWeight().fillMaxWidth(), above = 44f)
+            cards.isEmpty() -> Note(R.drawable.wg_note, "No notes yet", "Take a note, start a list, or tap the mic for a voice note.", all, GlanceModifier.defaultWeight().fillMaxWidth(), above = 44f)
             // Cards in one column or two, each going where there's most room; one too
             // tall for what's left shows only its title, so the space is used.
             else -> {
