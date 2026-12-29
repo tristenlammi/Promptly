@@ -437,6 +437,18 @@ def _editor_ai_reply(system: str, messages: list) -> str | None:
         quotes = [{"number": int(m.group(1)), "text": m.group(2)[:60]}] if m else []
         return json.dumps({"themes": [{"title": "E2E theme", "count": len(re.findall(r"\[#\d+\]", prompt)),
                                        "summary": "What people said.", "quotes": quotes}]})
+    if system.startswith("You put together the few sentences someone reads first thing"):
+        # The brief on Today: every line as it was, but the first says "You have".
+        # A task called "Tell a lie" makes it get the times wrong, which Today must notice.
+        import re
+
+        lines = json.loads(prompt)
+        out = [{"text": x["line"], "ids": [x["id"]]} for x in lines]
+        first = re.sub(r"^Just ", "", out[0]["text"])
+        out[0]["text"] = f"You have {first}"
+        if "Tell a lie" in prompt:
+            out[0]["text"] = re.sub(r"\bat \d+", "at 5", out[0]["text"])
+        return json.dumps({"say": out})
     return None
 
 

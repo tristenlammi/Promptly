@@ -88,7 +88,7 @@ export function SuggestionStrip({ data, today }: { data: TodaySuggestions | null
       </section>
     );
 
-  const shown = data.items.filter((s) => !gone.includes(s.id));
+  const shown = data.items.filter((s) => !s.said && !gone.includes(s.id));
   if (!shown.length) return sheet || null;
   return (
     <section aria-label="Suggestions" className="mb-4">

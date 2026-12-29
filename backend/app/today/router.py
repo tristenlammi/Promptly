@@ -2,7 +2,10 @@
 
     GET  /api/today            the day: events, tasks, habits, workout, meals,
                                on-this-day photos, unread rooms, my work
-    PUT  /api/today/morning    the morning summary push: on/off and time
+                               and the brief above it all (``day.py``)
+    PUT  /api/today/morning    the morning summary push: on/off, time, and how much it says
+    PUT  /api/today/brief/settings     the model that words the brief, or none
+    POST /api/today/brief/act|not-now|undo|offer-closed   its one button
     GET  /api/today/search     events, contacts, tasks, mail and notes matching ``q``
 
 Search covers your calendar events (not free/busy-only calendars, not ones
@@ -13,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import re
+import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
@@ -30,10 +34,19 @@ router = APIRouter()
 
 @router.get("")
 async def today(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
-    from . import core, hub, push
+    from . import core, day, hub, push
 
     out = await core.build(db, user)
     await hub.extend(db, user, out)
+    out["brief"] = None
+    if "brief" not in ((user.settings or {}).get("today_hidden") or []):
+        try:
+            out["brief"] = await day.for_today(db, user, out)
+            day.said_already(out)
+        except Exception:  # noqa: BLE001 — the board still stands without it
+            out["brief"] = None
+            await core.trouble(db, user, out, "brief")
+    out["brief_settings"] = day.settings_of(user)
     out["morning"] = await push.prefs(db, user)
     return out
 
@@ -45,7 +58,7 @@ async def briefing(
     user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     """ "Read me my day": the script to speak, and its parts for the captions
-    (Talk phase 2). Built from Today's own sections, no model call."""
+    (Talk phase 2). The brief on Today, read out; no model call."""
     from . import briefing as b
 
     return await b.build(db, user, car=car)
@@ -54,13 +67,67 @@ async def briefing(
 class MorningIn(BaseModel):
     on: bool
     time: str = Field(default="08:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    # The whole brief in the notification. None: as it was.
+    full: bool | None = None
 
 
 @router.put("/morning")
 async def set_morning(body: MorningIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
     from . import push
 
-    return await push.set_prefs(db, user, body.on, body.time)
+    return await push.set_prefs(db, user, body.on, body.time, full=body.full)
+
+
+# --------------------------------------------------------------- the brief
+
+
+class BriefSettingsIn(BaseModel):
+    model_config = {"protected_namespaces": ()}
+
+    # Both empty: off.
+    provider_id: uuid.UUID | None = None
+    model_id: str | None = Field(default=None, max_length=200)
+    # It may also be told who's waiting for a reply (from their mail).
+    mail: bool = False
+
+
+class BriefKeyIn(BaseModel):
+    key: str = Field(min_length=1, max_length=400)
+
+
+@router.put("/brief/settings")
+async def brief_settings(body: BriefSettingsIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    from . import day
+
+    return await day.set_model(db, user, body.provider_id, body.model_id, body.mail)
+
+
+@router.post("/brief/act")
+async def brief_act(body: BriefKeyIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    from . import day
+
+    return await day.act(db, user, body.key)
+
+
+@router.post("/brief/undo", status_code=204)
+async def brief_undo(body: BriefKeyIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> None:
+    from . import day
+
+    await day.undo(db, user, body.key)
+
+
+@router.post("/brief/not-now", status_code=204)
+async def brief_not_now(body: BriefKeyIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> None:
+    from . import day
+
+    await day.not_now(db, user, body.key)
+
+
+@router.post("/brief/offer-closed", status_code=204)
+async def brief_offer_closed(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> None:
+    from . import day
+
+    await day.close_offer(db, user)
 
 
 # ------------------------------------------------------------------ search

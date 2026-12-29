@@ -97,7 +97,7 @@ async def test_today_sections_and_privacy(client, db, pushes):  # noqa: F811
     text = r.text
     assert "the secret plan" not in text and "Bob's dentist" not in text and "Party" not in text
     assert "habits" not in sec and "workout" not in sec and "meals" not in sec and "work" not in sec
-    assert got["morning"] == {"on": True, "time": "08:00", "source": "tasks", "file_id": fid}
+    assert got["morning"] == {"on": True, "time": "08:00", "source": "tasks", "file_id": fid, "full": False}
 
     # Bob sees his own, nothing of Ann's; Cat (no apps, nothing shared) a bare day.
     bsec = (await client.get("/api/today", headers=H(bob))).json()["sections"]
@@ -172,7 +172,7 @@ async def test_morning_push_once_and_never_doubled(client, db, pushes):  # noqa:
 
     # Turned off in Tasks ("Morning summary"): nothing the next day.
     r = await client.put("/api/today/morning", headers=H(ann), json={"on": False, "time": "07:30"})
-    assert r.json() == {"on": False, "time": "07:30", "source": "tasks", "file_id": fid}
+    assert r.json() == {"on": False, "time": "07:30", "source": "tasks", "file_id": fid, "full": False}
     await push.send_due(db, datetime.combine(day + timedelta(days=1), time(8, 5), tzinfo=LON))
     assert len(mine()) == 1
 

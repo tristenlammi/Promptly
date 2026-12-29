@@ -30,6 +30,8 @@ def _out(s: Suggestion) -> dict[str, Any]:
         "id": str(s.id), "kind": s.kind, "title": s.title, "day": s.day.isoformat(), "end": d.get("end") or s.day.isoformat(),
         "time": d.get("time") or "", "end_time": d.get("end_time") or "", "place": d.get("place") or "", "note": d.get("note") or "",
         "url": d.get("url") or "", "from": d.get("from") or "", "about": d.get("about") or "mail",
+        # What it is about, for the brief above it (``today/brief.py``): it says so there, or here, not both.
+        "key": f"suggestion:{s.key}" if d.get("about") == "birthday" else "",
     }
 
 
@@ -45,12 +47,43 @@ async def _birthdays(db: AsyncSession, user: User, today: date) -> None:
     for x in L.upcoming_dates(found[1].data or {}, today, BIRTHDAY_TO, others=False):
         if x["in_days"] < BIRTHDAY_FROM or not x["name"].strip():
             continue
-        day = date.fromisoformat(x["date"])
-        await db.execute(insert(Suggestion).values(
-            id=uuid.uuid4(), user_id=user.id, key=f"birthday:{x['contact_id']}:{day.year}"[:200], kind="task",
-            title=f"Get something for {x['name']}"[:200], day=day - timedelta(days=2),
-            details={"about": "birthday", "from": x["name"][:120], "birthday": day.isoformat(), "url": f"{base}?c={x['contact_id']}"},
-        ).on_conflict_do_nothing(constraint="uq_suggestions_user_key"))
+        await _birthday(db, user, x, f"{base}?c={x['contact_id']}", today)
+
+
+def birthday_key(contact_id: str, year: int) -> str:
+    return f"birthday:{contact_id}:{year}"[:200]
+
+
+async def _birthday(db: AsyncSession, user: User, x: dict[str, Any], url: str, today: date) -> None:
+    day = date.fromisoformat(x["date"])
+    await db.execute(insert(Suggestion).values(
+        id=uuid.uuid4(), user_id=user.id, key=birthday_key(x["contact_id"], day.year), kind="task",
+        title=f"Get something for {x['name']}"[:200], day=max(today, day - timedelta(days=2)),
+        details={"about": "birthday", "from": x["name"][:120], "birthday": day.isoformat(), "url": url},
+    ).on_conflict_do_nothing(constraint="uq_suggestions_user_key"))
+
+
+async def answered(db: AsyncSession, user: User) -> set[str]:
+    """The birthdays whose suggestion was taken or put away: not brought up again."""
+    rows = await db.execute(select(Suggestion.key).where(Suggestion.user_id == user.id, Suggestion.state != "new", Suggestion.key.startswith("birthday:")))
+    return set(rows.scalars())
+
+
+async def remind_of_birthday(db: AsyncSession, user: User, contact_id: str, today: date) -> dict[str, Any]:
+    """The brief's "Remind me to get one": the same as that suggestion's button,
+    also for people who don't use Suggestions."""
+    from app.items.kinds.contacts import logic as L
+    from app.today.core import _primary, item_url
+
+    found = await _primary(db, user, "contacts")
+    people = L.upcoming_dates(found[1].data or {}, today, BIRTHDAY_TO, others=False) if found else []
+    x = next((p for p in people if p["contact_id"] == contact_id), None)
+    if x is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="That birthday isn't there any more.")
+    await _birthday(db, user, x, f"{item_url('contacts', found[0].id)}?c={contact_id}", today)
+    key = birthday_key(contact_id, date.fromisoformat(x["date"]).year)
+    sid = await db.scalar(select(Suggestion.id).where(Suggestion.user_id == user.id, Suggestion.key == key))
+    return await accept(db, user, sid) | {"id": str(sid)}
 
 
 async def section(db: AsyncSession, user: User, today: date, tz: Any) -> dict[str, Any] | None:

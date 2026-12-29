@@ -21,11 +21,21 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ## [Unreleased]
 
+### Added
+- Today starts with your day in a few plain sentences: what's on, two things at the same time, when to leave, who is waiting for an answer, what is due when there's no time left for it, a birthday without a present, a trip without a packed bag. Every name opens its own thing, and a quiet day is quiet: "Nothing until Dentist at 3."
+- Under it at most one button, for something one tap settles: Directions, Reply to Kate, Move to tomorrow, Remind me to get one. Moving and reminding can be undone. "Not now" puts it away for good.
+- If you like, a model you pick can put those sentences in better words (Customise, "How your day is written"). It gets the lines and nothing else, normally once a morning, and what it writes is checked against them: a wrong name, time or amount and you see Promptly's own words. Off until you turn it on.
+- Morning summary: you can have the whole of it in the notification. Off unless you tick it, because it also shows on a locked phone.
+
 ### Changed
+- "Read me my day" reads the same sentences you see on Today, instead of counting things up.
+- Today no longer says the same thing twice: what the sentences at the top say is left out of the rows under them.
+- Today: "Finish setting up" and "Install Promptly" moved under the sentences about your day.
 - Windows app, browser: a tab you drag stays on the bar and slides along it, into groups and among the pinned ones, instead of floating anywhere. Pull it clearly away, onto the page or the bookmarks, and it comes off as before.
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
 
 ### Fixed
+- Today: when one part can't be read, the others still show, and it says so instead of calling the day empty.
 - Windows app, browser: the icons of websites are there again from the start. They were saved all along, but the tabs and bookmarks could be drawn before the app had read them, and then stayed letters.
 - Windows app, browser: bookmarks no longer lose their icons when old history is removed just after the app starts.
 

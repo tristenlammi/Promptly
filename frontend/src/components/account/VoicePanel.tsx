@@ -341,9 +341,9 @@ const BRIEFING: { key: BriefingSection; label: string }[] = [
   { key: "weather", label: "Weather" },
   { key: "events", label: "Today's events, and when to leave" },
   { key: "tasks", label: "Tasks due and overdue" },
-  { key: "bills", label: "Bills due" },
-  { key: "birthdays", label: "Birthdays today and tomorrow" },
-  { key: "mail", label: "How many unread emails" },
+  { key: "bills", label: "Bills" },
+  { key: "birthdays", label: "Birthdays" },
+  { key: "mail", label: "Who is waiting for a reply" },
 ];
 
 /** What "Read me my day" reads (Talk phase 2). Saved in ``users.settings``. */

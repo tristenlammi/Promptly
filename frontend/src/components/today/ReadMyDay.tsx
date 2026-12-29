@@ -8,7 +8,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 
 /**
  * "Read me my day" (Talk phase 2, WP-T12): a button next to Today's Talk button.
- * It asks the server for the briefing (written from Today's own sections, no AI
+ * It asks the server for the brief at the top of Today, as a script (no AI
  * call), reads it out in your Talk voice, and shows it as captions while it
  * plays. Nothing plays unless you press it.
  */
@@ -93,9 +93,9 @@ export function ReadMyDayButton() {
             <div className="space-y-1.5 text-sm text-[var(--text)]">
               <p className="text-[var(--text-muted)]">{briefing.greeting}.</p>
               {briefing.sections.length ? (
-                briefing.sections.map((s) => <p key={s.key}>{s.text}</p>)
+                briefing.sections.map((s, i) => <p key={i}>{s.text}</p>)
               ) : (
-                <p>There's nothing on today.</p>
+                <p>There's nothing to tell you about today.</p>
               )}
               {tts.error && <p className="text-xs text-[var(--danger)]">{tts.error}</p>}
               {briefing.sections.some((s) => s.key === "weather") && (

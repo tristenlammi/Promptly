@@ -1,9 +1,9 @@
-""""Read me my day" (Talk phase 2, WP-T12).
+""""Read me my day" (Talk phase 2, WP-T12): the brief on Today, read out.
 
-What's checked: each section in and out; a failing section is skipped; the
-120-word cap; weather off and on (a mocked Open-Meteo), and a cache hit;
-leave-by from the maps card; the car's version drops the email count; your
-chosen sections; the endpoint; and the phrase in Talk, with no model.
+What's checked here: your chosen parts, and the car's version without the mail;
+the weather line, off and on (a mocked Open-Meteo), and a cache hit; what it
+says when a part can't be read; the endpoint; and the phrase in Talk, with no
+model. What the brief says itself: test_brief_days.py and test_today_day.py.
 """
 from __future__ import annotations
 
@@ -13,24 +13,19 @@ import pytest
 
 from app.today import briefing, weather
 
+from .brief_days import BNE, day, ev
 from .talk_fakes import Model, bearer
 from .test_talk_turns import finish, open_talk, sidecars, talk_app, use_model  # noqa: F401
 
 NOW = datetime(2026, 11, 9, 22, 0, tzinfo=timezone.utc)  # 8 AM in Brisbane
 
-DAY = {
-    "events": {"events": [
-        {"title": "Dentist", "start": "2026-11-10T09:00:00+10:00", "all_day": False, "location": "Harbour St"},
-        {"title": "Call with Sam", "start": "2026-11-10T14:00:00+10:00", "all_day": False},
-        {"title": "Bins", "start": "2026-11-10", "all_day": True},
-        {"title": "Book club", "start": "2026-11-10T19:30:00+10:00", "all_day": False},
-    ]},
-    "maps": {"next": {"title": "Dentist", "leave_by_label": "8:35 am"}},
-    "tasks": {"today_count": 2, "overdue_count": 1, "overdue": [{"title": "Renew rego"}], "today": [{"title": "Call the plumber"}, {"title": "Water plants"}]},
-    "budget": {"bills": [{"name": "Rates", "date": "2026-11-10", "amount": "$420.00"}, {"name": "Phone", "date": "2026-11-12", "amount": "$45.00"}]},
-    "people": {"dates": [{"name": "Sam", "kind": "birthday", "in_days": 0}, {"name": "Mum", "kind": "birthday", "in_days": 1}, {"name": "Jo", "kind": "anniversary", "in_days": 0}]},
-    "mail": {"unread": 12},
-}
+
+def a_day() -> dict:
+    return {**day(
+        "tue 8:00", ev("Dentist", "9:00"), ev("Call with Sam", "14:00"), leave=("Dentist", "8:35", 20), late=["Renew the rego"],
+        bills=[("Rates", "$420.00", 0)], people=[("Mum", 1, {"close": False})],
+    ), "waiting": []}
+
 
 FORECAST = {
     "daily": {"weather_code": [0], "temperature_2m_max": [31.2], "temperature_2m_min": [19.0]},
@@ -44,20 +39,18 @@ FORECAST = {
 
 @pytest.fixture
 def today(monkeypatch):
-    """Today's sections, as core.build + hub.extend would make them."""
-    from app.today import core, hub
+    """A made-up day, where ``day.gather`` would look around for a real one."""
+    from app.today import core
+    from app.today import day as d
 
-    state = {"sections": {k: v for k, v in DAY.items()}}
+    state = {"raw": a_day(), "failed": []}
 
-    async def build(db, user, now=None, *, photos=True):
-        return {"tz": "Australia/Brisbane", "now": now.isoformat(), "sections": dict(state["sections"])}
+    async def gather(db, user, out):
+        out["failed"] = list(state["failed"])
+        return state["raw"]
 
-    async def extend(db, user, out):
-        return out
-
-    monkeypatch.setattr(core, "build", build)
-    monkeypatch.setattr(hub, "extend", extend)
-    monkeypatch.setattr(core, "zone_of", lambda user: __import__("zoneinfo").ZoneInfo("Australia/Brisbane"))
+    monkeypatch.setattr(d, "gather", gather)
+    monkeypatch.setattr(core, "zone_of", lambda user: BNE)
     return state
 
 
@@ -69,60 +62,51 @@ def no_weather(monkeypatch):
     monkeypatch.setattr(weather, "line", none)
 
 
-async def test_every_section_in_order(db, user, today, no_weather):
+async def test_it_reads_the_brief(db, user, today, no_weather):
     got = await briefing.build(db, user, now=NOW)
-    keys = [s["key"] for s in got["sections"]]
-    assert keys == ["events", "tasks", "bills", "birthdays", "mail"]
-    script = got["script"]
-    assert script.startswith("Good morning") and script.endswith(briefing.END)
-    assert "4 things today: Dentist at 9 AM, Call with Sam at 2 PM and Bins, and 1 more." in script
-    assert "Leave by 8:35 AM for Dentist." in script
-    assert "2 tasks due today and 1 overdue: Renew rego and Call the plumber." in script
-    assert "Bills due: Rates, $420.00, today and Phone, $45.00, on Thursday." in script
-    assert "It's Sam's birthday today. Mum's birthday is tomorrow." in script
-    assert "Jo" not in script
-    assert "12 unread emails." in script
-    assert len(script.split()) <= briefing.MAX_WORDS + 5
+    assert got["script"] == (
+        "Good morning. Dentist at 9, then Call with Sam at 2. Leave by 8:35 am. Rates ($420) is due today. "
+        "Renew the rego was due yesterday. Mum's birthday is tomorrow. That's it."
+    ).replace("Good morning", got["greeting"])
+    assert [s["key"] for s in got["sections"]] == ["events", "events", "bills", "tasks", "birthdays"]
 
 
-async def test_sections_come_and_go(db, user, today, no_weather):
-    today["sections"] = {"tasks": {"today_count": 0, "overdue_count": 0}}
-    got = await briefing.build(db, user, now=NOW)
-    assert [s["key"] for s in got["sections"]] == ["tasks"]
-    assert got["sections"][0]["text"] == "No tasks due today."
-    today["sections"] = {}
-    got = await briefing.build(db, user, now=NOW)
-    assert got["sections"] == [] and "There's nothing on today." in got["script"]
-
-
-async def test_a_failing_section_is_left_out(db, user, today, no_weather, monkeypatch):
-    def boom(sec):
-        raise RuntimeError("tasks broke")
-
-    monkeypatch.setattr(briefing, "tasks_line", boom)
-    got = await briefing.build(db, user, now=NOW)
-    keys = [s["key"] for s in got["sections"]]
-    assert "tasks" not in keys and "events" in keys and "mail" in keys
-
-
-async def test_the_word_cap(db, user, today, no_weather, monkeypatch):
-    full = await briefing.build(db, user, now=NOW)
-    assert len(full["script"].split()) <= briefing.MAX_WORDS + 5
-    # Tighter: later sections give way first, the events stay.
-    monkeypatch.setattr(briefing, "MAX_WORDS", 40)
-    got = await briefing.build(db, user, now=NOW)
-    keys = [s["key"] for s in got["sections"]]
-    assert keys == [k for k in ("events", "tasks", "bills", "birthdays", "mail") if k in keys]
-    assert keys[0] == "events" and "mail" not in keys
-    assert len(" ".join(s["text"] for s in got["sections"]).split()) + 2 <= 40
-
-
-async def test_the_car_leaves_out_email_and_your_choice_is_kept(db, user, today, no_weather):
-    got = await briefing.build(db, user, car=True, now=NOW)
-    assert "mail" not in [s["key"] for s in got["sections"]]
+async def test_your_choice_of_parts_is_kept(db, user, today, no_weather):
     user.settings = {"briefing_sections": ["birthdays", "events"]}
     got = await briefing.build(db, user, now=NOW)
-    assert [s["key"] for s in got["sections"]] == ["events", "birthdays"]
+    assert {s["key"] for s in got["sections"]} == {"events", "birthdays"}
+    assert "Rates" not in got["script"] and "rego" not in got["script"]
+
+
+async def test_the_car_leaves_out_the_mail(db, user, today, no_weather):
+    today["raw"] = day("tue 8:00", ev("Dentist", "10:00"), waiting=[("Kate", 2, True, True)])
+    assert "Kate asked you something" in (await briefing.build(db, user, now=NOW))["script"]
+    got = await briefing.build(db, user, car=True, now=NOW)
+    assert "Kate" not in got["script"] and "Dentist" in got["script"]
+
+
+async def test_the_weather_comes_first_unless_the_brief_brings_it_up(db, user, today, monkeypatch):
+    async def line(db, user, now):
+        return "Sunny, 31 degrees."
+
+    monkeypatch.setattr(weather, "line", line)
+    got = await briefing.build(db, user, now=NOW)
+    assert got["sections"][0] == {"key": "weather", "text": "Sunny, 31 degrees."}
+    today["raw"] = day("tue 8:00", ev("Football", "14:00", outing=True), weather={"rain": [13, 14], "storm": []})
+    got = await briefing.build(db, user, now=NOW)
+    assert "take a coat" in got["script"] and "Sunny" not in got["script"]
+
+
+async def test_a_part_that_cant_be_read_is_owned_up_to(db, user, today, no_weather):
+    today["raw"], today["failed"] = day("tue 8:00", calendar=False), ["events", "mail"]
+    got = await briefing.build(db, user, car=True, now=NOW)
+    assert got["script"].endswith("I couldn't read your calendar just now. That's it.")
+
+
+async def test_nothing_at_all(db, user, today, no_weather):
+    today["raw"] = day("tue 8:00", calendar=False)
+    got = await briefing.build(db, user, now=NOW)
+    assert got["sections"] == [] and "There's nothing to tell you about today." in got["script"]
 
 
 async def test_weather_on_off_and_cached(db, user, monkeypatch):
@@ -177,12 +161,10 @@ async def test_the_endpoint(db, user, today, no_weather, talk_app):
     import httpx
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=talk_app), base_url="http://test") as http:
-        r = await http.get("/api/today/briefing", headers=bearer(user))
+        r = await http.get("/api/today/briefing?car=true", headers=bearer(user))
         assert r.status_code == 200
         body = r.json()
-        assert body["script"].endswith(briefing.END) and {s["key"] for s in body["sections"]} >= {"events", "mail"}
-        r = await http.get("/api/today/briefing?car=true", headers=bearer(user))
-        assert "mail" not in {s["key"] for s in r.json()["sections"]}
+        assert body["script"].endswith(briefing.END) and {s["key"] for s in body["sections"]} >= {"events", "tasks"}
 
 
 async def test_read_me_my_day_in_talk_needs_no_model(db, user, conversation, today, no_weather, sidecars, talk_app, monkeypatch):
@@ -191,7 +173,7 @@ async def test_read_me_my_day_in_talk_needs_no_model(db, user, conversation, tod
     live = await sidecars.live()
     await live.say(1, "Read me my day.")
     done = await c.find("reply", done=True)
-    assert "4 things today" in done["text"]
+    assert "Call with Sam at 2." in done["text"]
     await c.expect("state", state="listening", timeout=20)
     assert model.calls == []
     await finish(c)
