@@ -15,6 +15,7 @@ from datetime import date
 from typing import Any
 
 from app.items import days as D
+from app.items.parts import ask
 from app.items.spec import ActionError, ItemContext
 
 from . import actions as A
@@ -474,13 +475,13 @@ async def means_food(db: Any, user: Any, text: str, *, just: str | None = None, 
     from app.items import service
     from app.items.registry import get_spec
 
-    if not text or len(text) > 240 or (found := await service.primary_file(db, user, "meals")) is None:
+    if not text or len(text) > 240 or (found := await service.primary_file(db, user, "meals", recent=True)) is None:
         return False
-    data = hydrate(found[1].data)
+    data, ctx = found[1].data, service.make_context(db, user, found[0].id, get_spec("meals"))
     ids = [c.get("id") for c in (pending or {}).get("choices") or []]
-    if ids and pick(text, [m for m in data["meals"] if m["id"] in ids]) is not None:
+    if ids and pick(text, [m for m in data.get("meals") or [] if m["id"] in ids]) is not None:
         return True
-    return read(text, data, service.make_context(db, user, found[0].id, get_spec("meals")), just=just) is not None
+    return await ask(db, data, lambda d: read(text, hydrate(d), ctx, just=just)) is not None
 
 
 async def do(
@@ -496,30 +497,30 @@ async def do(
     row, doc = None, None
     if file_id is not None:
         try:
-            row, doc, access = await service.load(db, user, file_id, need="edit", lock=True)
+            row, doc, access = await service.load(db, user, file_id, need="edit", lock=True, recent=True)
         except service.ItemNotFound:
             return None
     else:
-        found = await service.primary_file(db, user, "meals")
+        found = await service.primary_file(db, user, "meals", recent=True)
         if found is None:
             return None
         row, doc = found
     if doc.kind != "meals":
         return None
     ctx = service.make_context(db, user, row.id, get_spec("meals"))
-    data = hydrate(doc.data)
+    data = doc.data
     got: Read | None = None
     if pending:
         ids = [c.get("id") for c in pending.get("choices") or []]
-        one = pick(text, [m for m in data["meals"] if m["id"] in ids])
+        one = pick(text, [m for m in data.get("meals") or [] if m["id"] in ids])
         if one is not None:
             got = Read([Act("log_saved_meal", {"meal": one["id"], **(pending.get("then") or {})})])
     if got is None:
-        got = on_day(read(text, data, ctx, loose=loose, just=just), page_day(text, shown))
+        got = on_day(await ask(db, data, lambda d: read(text, hydrate(d), ctx, loose=loose, just=just)), page_day(text, shown))
     if got is None:
         return None
     if file_id is None:  # now for real: with the file locked, on what it holds then
-        row, doc, _ = await service.load(db, user, row.id, need="edit", lock=True)
+        row, doc, _ = await service.load(db, user, row.id, need="edit", lock=True, recent=True)
     return await run(db, user, row, doc, got)
 
 

@@ -222,7 +222,7 @@ The in-app version tag (in the You menu) reads the injected
 - The colours of the web app, the Windows app and the Android browser come from one place (`design/tokens.json`), so they can't drift apart.
 - Android widgets: all of them redrawn as one family. Each now has a shape for every size, down to a single place on the home screen: an icon and the number that matters, a line, a small list, or the whole thing. Nothing is cut off any more, also with large text.
 - Android widget: Today shows what comes after the next event too, and the hours ahead when it's tall enough.
-- Android widget: Macros (it was Meals & Macros) shows calories and protein as two rings, one in the other.
+- Android widget: Macros (it was Meals & Macros) shows calories and protein as two rings, one in the other. The phone's widget picker shows Macros and Budget as they look now.
 - Android widgets: Rooms and Porch and Mail list up to eight, P Maps shows Home and Work with their own pictures, Health's line grows with the widget, and Countdown's number fills it.
 - Android widget: Notes puts cards of different heights side by side without gaps, and a card that's too tall shows its title.
 - Android widgets: ticks in Tasks and Notes are round, and the pencil on widgets is gone. A widget's settings are in the menu when you hold it.
@@ -270,6 +270,12 @@ The in-app version tag (in the You menu) reads the injected
 - All apps: the button under what's new says how much more there is, instead of a lonely "Earlier".
 - Mail: when a mail server says no to an address, you hear it right away, and an email that's being tried again says so above your list.
 - Today never noticed that somebody was waiting for an answer to a real email, and missed bookings in them.
+- Macros: with years of days in the diary, logging by words is as quick as in the first month, and the app opens at once. Days from long ago are fetched when you go to them. Going back to an earlier version, undo and "Keep a copy" still have every day.
+- Macros: a meal you made a moment ago is known by its name straight away.
+- Every app that keeps its things in a file: opening, saving and looking for changes from elsewhere take less work, most of all with years in it.
+- Every app that keeps its things in a file: two changes at the same moment, such as one on the page and one from the box, go one after the other. A change whose answer got lost, or that was saved just as you closed the app, is never put in twice or on top of something newer.
+- The dock marks the app you're in, also when you opened it from Files or a search. It used to mark Files. An app you open for the first time shows there at once.
+- Promptly no longer pauses for half a second now and then while the server tidies its memory.
 - With no reception, a page that is open stays open: Promptly no longer reloads itself when a part of it can't be fetched.
 - **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today." Asked just after midnight, it now reads the whole new day.
 - In every app kept in a file: what you change is on your device at once, and a change made without a connection finds its place again when another device changed the same list.

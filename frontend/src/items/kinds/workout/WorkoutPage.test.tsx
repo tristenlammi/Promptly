@@ -59,7 +59,7 @@ function Page({ start }: { start: WorkoutData }) {
       }),
     runAction: async () => ({ summary: "", result: undefined as never }), saveNow: () => undefined,
     undo: () => {}, canUndo: false, accept: () => {}, refresh: async () => {},
-  } as ItemHandle<WorkoutData>;
+  } as unknown as ItemHandle<WorkoutData>;
   return <WorkoutPage item={item} isPhone ask={() => {}} goTo={() => {}} doc={{ is_owner: true, title: "Workout" } as ItemDoc<WorkoutData>} shell={{ menu: [], asking: false, toggleAsk: () => {} }} />;
 }
 

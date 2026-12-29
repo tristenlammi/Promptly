@@ -1,5 +1,10 @@
 import { createContext, useContext, useEffect, useLayoutEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { create } from "zustand";
+
+import type { NavApp } from "@/items/builtInApps";
+
+import { rootOf } from "./grow";
 
 /**
  * The frame around every page: the board, the page lying on it, and the dock.
@@ -27,6 +32,8 @@ interface FrameState {
   peek: boolean;
   panel: DockPanel;
   dialog: FrameDialog;
+  /** The page at ``path`` is this app, whatever its address says. */
+  page: { path: string; app: string } | null;
   open: (panel: DockPanel) => void;
   show: (dialog: FrameDialog) => void;
   setPeek: (peek: boolean) => void;
@@ -39,6 +46,7 @@ export const useFrame = create<FrameState>((set) => ({
   peek: false,
   panel: null,
   dialog: null,
+  page: null,
   open: (panel) => set({ panel }),
   show: (dialog) => set({ dialog }),
   setPeek: (peek) => set({ peek }),
@@ -80,6 +88,31 @@ export function useOwnBar(active = true): void {
 /** This page has its own place to ask, so the dock doesn't offer it twice. */
 export function useOwnAsk(active = true): void {
   useCount("asks", active);
+}
+
+/** An app kept in a file is itself at any address: ``/files/item/…`` (search,
+ *  Files, an older link) as much as ``/apps/workout/…``. The page says which. */
+export function useIsApp(kind: string): void {
+  const here = useInFrame();
+  const { pathname } = useLocation();
+  useLayoutEffect(() => {
+    if (here) useFrame.setState({ page: { path: pathname, app: `/apps/${kind}` } });
+  }, [here, pathname, kind]);
+}
+
+/** ``pathname`` as the address of the app that is open there. */
+export function placeOf(pathname: string, page = useFrame.getState().page): string {
+  return page?.path === pathname ? page.app : pathname;
+}
+
+const IN_A_FILE = "/files/item/";
+
+/** Which of these apps is open: also from inside it (a chat, a file). An app
+ *  the person hasn't added, opened from somebody else's file, is a file. */
+export function appAt(pathname: string, page: FrameState["page"], apps: NavApp[], ready = true): NavApp | undefined {
+  const place = placeOf(pathname, page);
+  const found = apps.find((a) => (a.id === "photos" ? rootOf(place) === "/photos" : a.id === "files" ? rootOf(place) === "/files" && !place.startsWith(IN_A_FILE) : place === a.to || place.startsWith(`${a.to}/`)));
+  return found ?? (ready && page?.path === pathname && pathname.startsWith("/files/") ? apps.find((a) => a.id === "files") : undefined);
 }
 
 /** How high the dock's room is, without the phone's gesture area. */

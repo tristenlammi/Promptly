@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0602_mail_box_name"
-down_revision = "0601_mail_no_invite"
+down_revision = "0580_item_parts"
 branch_labels = None
 depends_on = None
 

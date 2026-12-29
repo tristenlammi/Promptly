@@ -222,8 +222,12 @@ async def content_for_shell(db: AsyncSession, row: UserFile) -> Any | None:
 
     if row.source_kind == "item":
         from app.items.models import ItemDocument
+        from app.items.parts import open_months
 
-        return await db.get(ItemDocument, row.id)
+        doc = await db.get(ItemDocument, row.id)
+        if doc is not None:
+            await open_months(db, doc)
+        return doc
     if row.source_kind == GeneratedKind.FORM.value:
         from app.forms.models import Form
 
@@ -317,7 +321,8 @@ async def get_office_access(db: AsyncSession, row: UserFile, user: User) -> Acce
     if grants:
         up("edit" if effective_can_edit(grants) else "comment" if effective_can_comment(grants) else "read")
 
-    entity = await content_for_shell(db, row)
+    # An app's file is personal: who may open it doesn't take reading it.
+    entity = None if row.source_kind == "item" else await content_for_shell(db, row)
     if entity is not None and entity.workspace_id is not None:
         from fastapi import HTTPException
 

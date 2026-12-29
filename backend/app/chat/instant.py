@@ -66,7 +66,7 @@ async def _open_macros(db: AsyncSession, user: User, ref: dict | None) -> uuid.U
     from app.items import service
 
     try:
-        row, doc, access = await service.load(db, user, uuid.UUID(str(ref["id"])))
+        row, doc, access = await service.load(db, user, uuid.UUID(str(ref["id"])), recent=True)
     except (ValueError, service.ItemError, service.ItemNotFound):
         return None
     return row.id if doc.kind == "meals" and access == "edit" and row.trashed_at is None else None

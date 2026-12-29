@@ -101,7 +101,7 @@ async def _resolve_file(db: AsyncSession, user: User, file_id: uuid.UUID) -> dic
         from app.items.registry import get_spec
 
         try:
-            _row, doc, _access = await items.load(db, user, row.id)
+            _row, doc, _access = await items.load(db, user, row.id, recent=True)
         except items.ItemNotFound:
             return None
         spec = get_spec(doc.kind)

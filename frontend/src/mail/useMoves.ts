@@ -1,4 +1,4 @@
-import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { toast } from "@/store/toastStore";
@@ -36,6 +36,14 @@ const awayWords = (action: Away, n: number): string => {
   return n > 1 ? `${n} marked as spam` : "Marked as spam";
 };
 
+/** The lists again, as they are now. One still on its way for the first time was asked for
+ *  before the change: without stopping it, that answer would stand (Trash without what you
+ *  just deleted). */
+async function freshList(qc: QueryClient) {
+  await qc.cancelQueries({ queryKey: ["mail-threads"] });
+  await qc.invalidateQueries({ queryKey: ["mail-threads"] });
+}
+
 const emails = (n: number) => `${n} email${n === 1 ? "" : "s"}`;
 
 /**
@@ -55,7 +63,8 @@ export function useMoves(place: string, onLeave: (rows: ThreadRef[]) => void) {
   told.current = onLeave;
 
   const refresh = useCallback(() => {
-    for (const key of ["mail-threads", "mail-overview", "mail-conversation"]) void qc.invalidateQueries({ queryKey: [key] });
+    void freshList(qc);
+    for (const key of ["mail-overview", "mail-conversation"]) void qc.invalidateQueries({ queryKey: [key] });
   }, [qc]);
 
   const leave = useCallback((ids: string[]) => {
@@ -136,7 +145,7 @@ export function useMoves(place: string, onLeave: (rows: ThreadRef[]) => void) {
       try {
         await mailApi.actMany(b.rows, b.action);
         // Kept off the list until the new list is here, or it flashes back.
-        await qc.invalidateQueries({ queryKey: ["mail-threads"] });
+        await freshList(qc);
         void qc.invalidateQueries({ queryKey: ["mail-overview"] });
         void qc.invalidateQueries({ queryKey: ["mail-conversation"] });
       } catch (e) {

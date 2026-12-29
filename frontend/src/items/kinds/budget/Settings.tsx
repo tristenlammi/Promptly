@@ -71,7 +71,7 @@ export function UpConnect({ item, plain }: { item: H; plain?: boolean }) {
       const r = await upApi.connect(item.fileId, token.trim());
       setToken("");
       setStatus(r);
-      item.accept(r.data, r.revision);
+      item.accept(r);
       const n = r.sync?.added ?? 0;
       toast.success(r.sync?.ok ? `Connected to Up — ${n.toLocaleString()} transaction${n === 1 ? "" : "s"} synced` : `Connected. ${r.sync?.error ?? ""}`);
     } catch (e) {
@@ -85,7 +85,7 @@ export function UpConnect({ item, plain }: { item: H; plain?: boolean }) {
     try {
       const r = await upApi.sync(item.fileId);
       setStatus(r);
-      item.accept(r.data, r.revision);
+      item.accept(r);
       if (r.sync?.ok) toast.success(r.sync.added ? `${r.sync.added} new transaction${r.sync.added === 1 ? "" : "s"}` : "Up to date");
       else if (!r.sync?.full) toast.error(r.sync?.error ?? "Sync failed");
     } catch (e) {
@@ -100,7 +100,7 @@ export function UpConnect({ item, plain }: { item: H; plain?: boolean }) {
     try {
       const r = await upApi.disconnect(item.fileId);
       setStatus(r);
-      item.accept(r.data, r.revision);
+      item.accept(r);
       toast.success("Up disconnected. You can also end the key at api.up.com.au.");
     } catch (e) {
       toast.error(errorText(e));
@@ -196,7 +196,7 @@ export function FileFullNotice({ item, onDone }: { item: H; onDone?: () => void 
     setBusy(true);
     try {
       const res = await itemsApi.archive<typeof item.data>(item.fileId, before);
-      item.accept(res.data, res.revision);
+      item.accept(res);
       toast.success("Older transactions moved to an archive file next to this one.");
       onDone?.();
     } catch (e) {

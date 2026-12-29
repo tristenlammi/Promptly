@@ -549,6 +549,8 @@ class FileVersion(Base):
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     yjs_state: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     data: Mapped[object | None] = mapped_column(JSONB, nullable=True)
+    # The older months of an app's file, by row (0580, app/items/parts.py).
+    parts: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     preview: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     author_ids: Mapped[list[uuid.UUID]] = mapped_column(
         ARRAY(Uuid), nullable=False, default=list, server_default=text("'{}'::uuid[]")
