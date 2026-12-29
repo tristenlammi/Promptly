@@ -1249,6 +1249,25 @@ describe("a change made while the vault is syncing", () => {
     void s;
   });
 
+  it("isn't undone by a second sync beside the first", async () => {
+    const { api, c } = await fresh();
+    const item = await c.saveNew(await c.personalVaultId(), newBody("login", "Shop"));
+    await c.sync();
+    await c.trashItem(item.id);
+    await c.sync();
+    await c.restoreItem(item.id);
+    // The server is slow, and it's thrown away again and synced again before the first is back.
+    let again: Promise<unknown> | undefined;
+    during(api, "writeItems", async () => {
+      await c.trashItem(item.id);
+      again = c.sync();
+    });
+    await c.sync();
+    await again;
+    await c.sync();
+    expect(c.get(item.id)!.deleted).toBe(true);
+  });
+
   it("isn't written over by a change from another device", async () => {
     const { api, c, secretKey } = await fresh();
     const item = await c.saveNew(await c.personalVaultId(), newBody("login", "Shop", { username: "ana" }));

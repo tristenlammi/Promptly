@@ -1114,8 +1114,29 @@ export class VaultClient {
   }
 
   /** Delta sync: push local edits first (a conflict is merged, nothing is lost),
-   *  then pull what changed. Safe to call any time; offline it just says so. */
-  async sync(): Promise<SyncResult> {
+   *  then pull what changed. Safe to call any time; offline it just says so.
+   *  Never two at once: the second would send what the first is just sending, and the server would
+   *  call that a conflict with ourselves. Whoever asks meanwhile gets one that starts after it. */
+  sync(): Promise<SyncResult> {
+    if (!this.syncing) {
+      this.syncing = this.syncOnce().finally(() => {
+        this.syncing = null;
+      });
+      return this.syncing;
+    }
+    this.syncNext ??= this.syncing
+      .catch(() => undefined)
+      .then(() => {
+        this.syncNext = null;
+        return this.sync();
+      });
+    return this.syncNext;
+  }
+
+  private syncing: Promise<SyncResult> | null = null;
+  private syncNext: Promise<SyncResult> | null = null;
+
+  private async syncOnce(): Promise<SyncResult> {
     const s = this.need();
     const out: SyncResult = { pulled: 0, pushed: 0, conflicts: 0, offline: false, rollback: [] };
     let generationsMoved = false;
