@@ -69,12 +69,12 @@ export function ProjectTabs({
         title={id ? name : "Every project"}
         onClick={() => void showTab(id)}
         className={cn(
-          "inline-flex h-7 max-w-36 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm focus-visible:-outline-offset-2 focus-ring",
+          "inline-flex h-7 max-w-36 shrink-0 items-center gap-1.5 rounded-row px-2.5 text-sm focus-visible:-outline-offset-2 focus-ring",
           on ? "bg-active font-medium text-fg" : "text-fg-muted hover:bg-hover hover:text-fg",
         )}
       >
         <span className="truncate">{name}</span>
-        {n > 0 ? <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-2xs font-semibold tabular-nums text-on-accent">{n > 9 ? "9+" : n}</span> : null}
+        {n > 0 ? <span className="ui-count">{n > 9 ? "9+" : n}</span> : null}
       </button>
     );
   };

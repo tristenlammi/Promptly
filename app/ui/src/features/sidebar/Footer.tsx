@@ -1,8 +1,9 @@
-import { Blocks, Settings, TriangleAlert } from "lucide-react";
+import { Blocks, FolderPlus, Settings, TriangleAlert } from "lucide-react";
 import { href, useRoute } from "@/app/router";
 import { isAway } from "@/lib/away";
 import { cn } from "@/lib/cn";
 import { useProviders } from "@/stores";
+import { startAddProject } from "./adding";
 
 /** A dot per installed agent (green: signed in), and a warning when none can be used. */
 function ProviderStatus() {
@@ -16,7 +17,7 @@ function ProviderStatus() {
     return (
       <a
         href={link}
-        className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs text-warning-text hover:bg-hover focus-ring"
+        className="flex min-w-0 items-center gap-1 rounded-row px-1.5 py-1 text-xs text-warning-text hover:bg-hover focus-ring"
         title={installed.length === 0 ? "No agent is installed yet. Open Providers to set one up." : "No agent is signed in. Open Providers to fix that."}
       >
         <TriangleAlert className="size-3.5 shrink-0" />
@@ -25,7 +26,7 @@ function ProviderStatus() {
     );
   }
   return (
-    <a href={link} aria-label="Agents" className="flex items-center gap-1.5 rounded-md px-1.5 py-1.5 hover:bg-hover focus-ring">
+    <a href={link} aria-label="Agents" className="flex items-center gap-1.5 rounded-row px-1.5 py-1.5 hover:bg-hover focus-ring">
       {installed.map((p) => {
         const state = p.problem ? p.problem : p.auth.status === "signed_out" ? "not signed in" : p.auth.status === "unknown" ? "ready" : "signed in";
         const tone = p.problem ? "bg-danger" : p.auth.status === "signed_out" ? "bg-warning" : p.auth.status === "unknown" ? "bg-fg-subtle" : "bg-success";
@@ -35,26 +36,32 @@ function ProviderStatus() {
   );
 }
 
-const ROW = "flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 text-sm text-fg-muted hover:bg-hover hover:text-fg focus-ring [&_svg]:size-4";
+const ROW = "flex h-control min-w-0 flex-1 items-center gap-2.5 rounded-btn px-2.5 text-sm text-fg-muted hover:bg-hover hover:text-fg focus-ring [&_svg]:size-4.5";
 
-export function SidebarFooter() {
+/** Under the list: a new project, and how the agents are. Without a dock below it (a narrow
+ *  window), the ways to the rest of Projects too. */
+export function SidebarFooter({ framed = false }: { framed?: boolean }) {
   const plugins = useRoute().name === "plugins";
   // The settings are the computer's.
   if (isAway()) return null;
   return (
-    <div className="shrink-0 border-t border-border p-2">
-      <a href={href({ name: "plugins" })} aria-current={plugins ? "page" : undefined} className={cn(ROW, plugins && "bg-active text-fg")}>
-        <Blocks className="shrink-0" /> <span className="truncate">Plugins</span>
-      </a>
+    <div className="shrink-0 border-t border-border-subtle p-2">
       <div className="flex items-center gap-1">
-      <a
-        href={href({ name: "settings", section: "general" })}
-        className={ROW}
-      >
-        <Settings className="shrink-0" /> <span className="truncate">Settings</span>
-      </a>
-      <ProviderStatus />
+        <button type="button" title="Add a folder as a project" onClick={() => void startAddProject()} className={ROW}>
+          <FolderPlus className="shrink-0" /> <span className="truncate">Add project</span>
+        </button>
+        <ProviderStatus />
       </div>
+      {framed ? null : (
+        <>
+          <a href={href({ name: "plugins" })} aria-current={plugins ? "page" : undefined} className={cn(ROW, plugins && "bg-active text-fg")}>
+            <Blocks className="shrink-0" /> <span className="truncate">Plugins</span>
+          </a>
+          <a href={href({ name: "settings", section: "general" })} className={ROW}>
+            <Settings className="shrink-0" /> <span className="truncate">Settings</span>
+          </a>
+        </>
+      )}
     </div>
   );
 }

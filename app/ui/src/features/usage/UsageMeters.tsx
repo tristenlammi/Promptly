@@ -12,12 +12,15 @@ import { atHold, DEFAULT_HOLD_PERCENT, windowLabel } from "./usage";
 export function UsageMeters({
   holdPercent = DEFAULT_HOLD_PERCENT,
   compact = false,
+  told = false,
   className,
 }: {
   /** A bar turns to the warning colour at or above this (the project's "hold work back" point). */
   holdPercent?: number;
   /** Tighter rows, for a popover or a side panel. */
   compact?: boolean;
+  /** Only the agents that say how much is used. */
+  told?: boolean;
   className?: string;
 }) {
   const providers = useProviders();
@@ -27,11 +30,11 @@ export function UsageMeters({
     void loadUsage();
   }, []);
   // One that is not signed in has no subscription to show, unless it did something lately.
-  const installed = providers.filter((p) => p.installed && (p.auth.status !== "signed_out" || limits[p.id]?.windows.length || turnsLastDay[p.id]));
+  const installed = providers.filter((p) => p.installed && (!told || limits[p.id]?.windows.length) && (p.auth.status !== "signed_out" || limits[p.id]?.windows.length || turnsLastDay[p.id]));
 
   if (installed.length === 0) return <p className={cn("text-xs text-fg-subtle", className)}>No agent is installed and signed in on this computer yet.</p>;
 
-  const cols = compact ? "grid-cols-[11.5rem_minmax(0,1fr)_6.5rem]" : "grid-cols-[190px_minmax(0,1fr)_110px]";
+  const cols = compact ? "grid-cols-[11.5rem_minmax(0,1fr)_6.5rem]" : "grid-cols-[minmax(0,190px)_minmax(0,1fr)_auto]";
   const row = cn("grid items-center gap-x-3 border-t border-border first:border-t-0", cols, compact ? "py-1.5" : "py-2");
 
   return (
@@ -53,13 +56,13 @@ export function UsageMeters({
             </li>
           );
         }
-        return windows.map((w) => <WindowRow key={`${p.id}:${w.label}`} name={p.name} window={w} holdPercent={holdPercent} className={row} />);
+        return windows.map((w) => <WindowRow key={`${p.id}:${w.label}`} name={p.name} window={w} holdPercent={holdPercent} className={row} roomy={!compact} />);
       })}
     </ul>
   );
 }
 
-function WindowRow({ name, window: w, holdPercent, className }: { name: string; window: RateWindow; holdPercent: number; className: string }) {
+function WindowRow({ name, window: w, holdPercent, className, roomy }: { name: string; window: RateWindow; holdPercent: number; className: string; roomy: boolean }) {
   const pct = w.used_percent != null ? Math.max(0, Math.min(100, Math.round(w.used_percent))) : null;
   const held = atHold(w, holdPercent);
   const reset = resetsIn(w.resets_at);
@@ -83,7 +86,7 @@ function WindowRow({ name, window: w, holdPercent, className }: { name: string; 
       >
         {pct != null ? <div className={cn("h-full rounded-full", held ? "bg-warning" : "bg-accent")} style={{ width: `${pct && Math.max(2, pct)}%` }} /> : null}
       </div>
-      <span className={cn("text-right text-sm tabular-nums", held ? "text-warning-text" : "text-fg-muted")}>{text}</span>
+      <span className={cn("text-right text-sm tabular-nums", roomy && "min-w-36 whitespace-nowrap", held ? "text-warning-text" : "text-fg-muted")}>{text}</span>
     </li>
   );
 }

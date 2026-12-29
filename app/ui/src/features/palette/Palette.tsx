@@ -4,9 +4,9 @@ import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { useCurrentWorkspace } from "@/app/context";
 import { href, navigate } from "@/app/router";
 import { Kbd, Spinner } from "@/components/ui";
-import { cn } from "@/lib/cn";
 import { runCommand, useCommandAvailable, useCommands, type AnyCommand } from "@/lib/commands";
 import { chordFor, useActions } from "@/lib/keys";
+import { openNewThread } from "@/features/sidebar/NewThreadDialog";
 import { useOrganising, useProjects, useThreads } from "@/stores";
 import { buildSections, type Row, type Section } from "./build";
 import { MODE_LABEL, MODE_PREFIX, parseQuery, type Mode } from "./modes";
@@ -18,7 +18,7 @@ import { useFileSearch } from "./useFileSearch";
 export const OPEN_FILE_COMMAND = "files.openFile";
 
 const PLACEHOLDER: Record<Mode, string> = {
-  all: "Search commands, threads and projects…",
+  all: "Find or ask",
   commands: "Run a command…",
   threads: "Go to a thread…",
   projects: "Go to a project…",
@@ -65,6 +65,8 @@ export function Palette({ initial }: { initial: string }) {
     }
     const names = new Map(projects.map((p) => [p.id, p.name]));
     const base = buildSections({ mode, text, commands, recents, threads, projects, archived, actions }, (id) => names.get(id) ?? "");
+    // What was typed is always worth a question too.
+    if (mode === "all" && text && projects.length) return [...base, { id: "ask", heading: "Ask", rows: [{ kind: "ask", key: "ask", text }] }];
     if (mode !== "shortcuts") return base;
     return [
       ...base,
@@ -119,6 +121,10 @@ export function Palette({ initial }: { initial: string }) {
         closePalette();
         runCommand("files.openFile", { workspace, path: row.path, ...(row.line ? { line: row.line } : {}) });
         return;
+      case "ask":
+        closePalette();
+        openNewThread(null, row.text);
+        return;
       case "link":
         closePalette();
         navigate({ name: "settings", section: "keyboard" });
@@ -167,33 +173,13 @@ export function Palette({ initial }: { initial: string }) {
       vimBindings={false}
       value={highlighted}
       onValueChange={(key) => setPicked({ key, text: deferred })}
+      className="flex min-h-0 flex-col"
     >
-      <div className="flex items-center gap-2 border-b border-border px-3.5">
-        <Search className="size-4 shrink-0 text-fg-subtle" aria-hidden />
-        <Command.Input
-          ref={inputRef}
-          autoFocus
-          value={query}
-          onValueChange={setQuery}
-          onKeyDown={(e) => {
-            // Backspace in an empty box goes back from the argument to the commands.
-            if (asking && e.key === "Backspace" && query === "") {
-              e.preventDefault();
-              setAsking(null);
-            }
-          }}
-          placeholder={asking?.argument?.prompt ?? PLACEHOLDER[mode]}
-          className="h-11 min-w-0 flex-1 bg-transparent text-md text-fg outline-none placeholder:text-fg-subtle"
-        />
-        {mode === "files" && files.loading ? <Spinner size="sm" label="Searching files" /> : null}
-      </div>
-
-      <Command.List className="max-h-[min(52vh,440px)] overflow-y-auto p-1.5">
+      <Command.List className="bx-list">
         {sections.map((s) => (
           <Command.Group
             key={s.id}
             heading={s.heading}
-            className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-fg-muted"
           >
             {s.rows.map((row) => (
               <Command.Item
@@ -201,10 +187,7 @@ export function Palette({ initial }: { initial: string }) {
                 value={row.key}
                 aria-label={rowLabel(row)}
                 onSelect={() => choose(row)}
-                className={cn(
-                  "flex h-8 cursor-default items-center gap-2 rounded-md px-2 text-sm text-fg",
-                  "data-[selected=true]:bg-hover",
-                )}
+                className="bx-row"
               >
                 <RowContent row={row} heading={s.heading} />
               </Command.Item>
@@ -227,7 +210,7 @@ export function Palette({ initial }: { initial: string }) {
         {rowCount === 0 ? "" : `${rowCount} results`}
       </div>
 
-      <div className="flex items-center gap-2 border-t border-border px-3 py-2 text-xs text-fg-subtle">
+      <div className="flex shrink-0 items-center gap-2 px-5 pt-1.5 text-xs text-fg-muted">
         {asking ? (
           <>
             <span className="rounded-sm bg-subtle px-1.5 py-0.5 text-fg-muted">{asking.title}</span>
@@ -266,6 +249,25 @@ export function Palette({ initial }: { initial: string }) {
           </>
         )}
         <span className="ml-auto">Esc to close</span>
+      </div>
+
+      <div className="bx-in">
+        <Search aria-hidden />
+        <Command.Input
+          ref={inputRef}
+          autoFocus
+          value={query}
+          onValueChange={setQuery}
+          onKeyDown={(e) => {
+            // Backspace in an empty box goes back from the argument to the commands.
+            if (asking && e.key === "Backspace" && query === "") {
+              e.preventDefault();
+              setAsking(null);
+            }
+          }}
+          placeholder={asking?.argument?.prompt ?? PLACEHOLDER[mode]}
+        />
+        {mode === "files" && files.loading ? <Spinner size="sm" label="Searching files" /> : null}
       </div>
     </Command>
   );

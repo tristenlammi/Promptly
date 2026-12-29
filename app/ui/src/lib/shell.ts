@@ -53,7 +53,7 @@ export interface PpPromptlyState {
   /** The sides that are in a window of their own. Missing in a shell built before it was added. */
   apart?: ("promptly" | "browser" | "projects")[];
   /** The colours the page there wears, as it said: `{ dark, colours }`. Not from an older Promptly. */
-  look?: { dark?: unknown; colours?: unknown } | null;
+  look?: { dark?: unknown; colours?: unknown; /** Whether its dock shows names. */ names?: unknown } | null;
 }
 
 /** Where lending this computer's models to the person's Promptly account stands. */

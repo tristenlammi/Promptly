@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { AppDialogs, Sidebar } from "@/features/sidebar";
+import { ListKeys } from "@/features/sidebar/going";
 import { ThereArea } from "@/features/there";
 import { isBare } from "@/lib/away";
 import { ConnectionBanner } from "./ConnectionBanner";
@@ -55,6 +56,7 @@ export function PhoneFrame({ children }: { children: ReactNode }) {
           </>
         ) : null}
       </div>
+      {layout.sidebarOpen || isBare() ? null : <ListKeys />}
       <AppDialogs />
     </div>
   );

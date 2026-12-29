@@ -6,6 +6,7 @@
 @import "./tokens.css";
 @import "./code.css";
 @import "./parts.css";
+@import "./frame.css";
 @import "./touch.css";
 
 /* `dark:` follows the app's theme attribute, not the OS. */
