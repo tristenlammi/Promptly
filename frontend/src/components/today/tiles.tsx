@@ -140,7 +140,7 @@ function CalendarTile({ data, withNext, room }: { data: TodayData; withNext: boo
         </div>
       ))}
       {!shown.length && <p className="tl-say py-1">{earlier ? "Nothing more today." : allDay.length ? "Nothing at a set time." : "A clear day."}</p>}
-      {next.length > 0 && <h2 className="tl-head">Next</h2>}
+      {next.length > 0 && <h3 className="tl-head">Next</h3>}
       {next.map((c, i) => (
         <Line key={i} to={c.url} lead={<span className="tl-time">{shortDay(c.date, data.date)}</span>} colour={colourOf(c)} title={c.title} second={[c.time ? hhmm(c.time) : "", c.location].filter(Boolean).join(", ") || undefined} />
       ))}

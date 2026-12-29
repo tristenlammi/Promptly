@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarPlus, ChevronDown, Globe, ListPlus, Loader2, Mic, Plus, Sparkles, SquarePen, X } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
 import type { TodayData } from "@/api/today";
@@ -78,6 +78,12 @@ function Inside({ close }: { close: () => void }) {
   const [wait, setWait] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
+  // The keyboard at once, behind what was typed already.
+  useLayoutEffect(() => {
+    const el = input.current;
+    el?.focus({ preventScroll: true });
+    el?.setSelectionRange(el.value.length, el.value.length);
+  }, []);
   const q = query.trim();
 
   const admin = useAuthStore((s) => s.user?.role === "admin");

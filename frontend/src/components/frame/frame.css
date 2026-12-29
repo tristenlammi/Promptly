@@ -192,11 +192,6 @@ html.dark .rise { box-shadow: 0 0 0 1px var(--border), 0 24px 60px -12px rgba(0,
 .apps-one:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .apps-one > .dk-face { width: 42px; height: 42px; }
 
-/* The Passwords page: its bar makes way for the keyboard by itself. */
-@media (max-width: 768px) and (pointer: coarse) {
-  .fr:has(.fr-page :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea):focus) > .dock[data-plain-page] { display: none; }
-}
-
 /* ---- A phone -------------------------------------------------------------- */
 @media (max-width: 768px) {
   .fr-sheet { --edge: 0px; border-radius: 0; box-shadow: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
