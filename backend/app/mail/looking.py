@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
-from app.looking import Look, as_uuid, thing
+from app.looking import Look, as_uuid, one_line, thing
 
 
 @thing("mail")
@@ -27,4 +27,20 @@ async def mail(db: AsyncSession, user: User, id: str) -> Look | None:
     return Look(
         f"an email conversation (message_id {newest}). mail_read opens the whole of it; the answer may also be in another email (mail_search)",
         tools=("mail_read", "mail_search", "mail_draft_reply", "calendar_add_event"),
+    )
+
+
+@thing("mailbox")
+async def mailbox(db: AsyncSession, user: User, id: str) -> Look | None:
+    """One of their own mailboxes, picked in Mail: only its address, nothing
+    that's in it."""
+    from app.mail.models import MailAccount
+
+    row = await db.scalar(select(MailAccount).where(MailAccount.id == as_uuid(id), MailAccount.user_id == user.id))
+    if row is None:
+        return None
+    return Look(
+        f"one of their mailboxes, {one_line(row.email, 120)}. mail_search looks in it first, then in their other mailboxes",
+        tools=("mail_search", "mail_read"),
+        mailbox=row.id,
     )

@@ -19,7 +19,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision = "0600_mail_sorted"
-down_revision = "0610_clock_soft"
+down_revision = "0561_one_bell"
 branch_labels = None
 depends_on = None
 

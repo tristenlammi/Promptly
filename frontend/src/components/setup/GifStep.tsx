@@ -1,7 +1,7 @@
 /**
  * The setup wizard's GIF step: pick a GIF library, paste its key, done.
  *
- * It saves the same settings as Admin → Rooms → GIF search (the library,
+ * It saves the same settings as Settings, This Promptly, Rooms (the library,
  * how strict, the key) and turns the search on in the same go. The key is
  * tried from this browser first, the way everyone's searches will run.
  */
@@ -62,7 +62,7 @@ export function GifStep({ onDone, doneLabel = "Continue" }: { onDone: () => void
   if (loadFailed) {
     return (
       <div className="space-y-3">
-        <p className="text-sm text-[var(--text-muted)]">Couldn't load the GIF settings just now. They're also under Admin → Rooms.</p>
+        <p className="text-sm text-[var(--text-muted)]">Couldn't load the GIF settings just now. They're also under Settings, This Promptly, Rooms.</p>
         <Button type="button" variant="primary" className="w-full" onClick={onDone}>
           {doneLabel}
         </Button>
@@ -142,7 +142,7 @@ export function GifStep({ onDone, doneLabel = "Continue" }: { onDone: () => void
           <p>
             People can already send their own GIFs in Rooms and keep favourites. This adds a{" "}
             <span className="text-[var(--text)]">search</span> of a GIF library to the picker. It needs a free key from the
-            library. Optional: you can skip it and do it later in Admin → Rooms.
+            library. Optional: you can skip it and do it later in Settings, This Promptly, Rooms.
           </p>
           <p>
             <span className="text-[var(--text)]">What it shares.</span> Searches and GIFs go straight from each person's device

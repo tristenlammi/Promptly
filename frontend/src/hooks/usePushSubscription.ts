@@ -31,7 +31,7 @@ export interface PushSubscriptionState {
 /** What to say when a computer has allowed notifications but its switch
  * is still off. */
 export const DEVICE_OFF_HINT =
-  "Notifications are allowed here, but computers start switched off. Turn this one on in Account → Notifications.";
+  "Notifications are allowed here, but computers start switched off. Turn this one on in Settings, Notifications.";
 
 export interface UsePushSubscriptionResult extends PushSubscriptionState {
   loading: boolean;

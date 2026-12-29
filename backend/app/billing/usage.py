@@ -323,7 +323,7 @@ async def maybe_alert_admins(
             else " (no daily cap)\n"
         )
         + f"\nWindow: {month_key} (UTC).\n\n"
-        f"You can adjust per-user budgets from the Admin → Users panel.\n"
+        f"You can adjust per-user budgets from the Settings, This Promptly, People panel.\n"
         f"\n— Promptly\n"
     )
 

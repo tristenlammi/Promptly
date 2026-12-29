@@ -1,4 +1,4 @@
-"""Admin → Rooms (``/api/admin/rooms``): the server-wide Rooms settings.
+"""Settings, This Promptly, Rooms (``/api/admin/rooms``): the server-wide Rooms settings.
 
 Every key in ``settings.SETTINGS`` is read and saved here, so a new setting
 needs no change in this file. The GIF library's key is write-only: it's

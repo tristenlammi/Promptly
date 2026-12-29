@@ -15,7 +15,7 @@ The first SSO link is told the same way but without a banner: the person
 just signed in themselves, and the email is what reaches the real owner.
 
 Every one of these is also an ``auth_events`` row, which the person sees
-under Account → Recent activity.
+under Settings, Passwords and devices, Recent activity.
 
 Nothing here logs what changed beyond the kind, and the message never
 includes a password.
@@ -41,7 +41,7 @@ SSO_LINKED = "sso_linked"
 
 KINDS = (PASSWORD_RESET, EMAIL_CHANGED, ROLE_CHANGED, MFA_RESET, SSO_LINKED)
 
-_SECURITY_URL = "/account/privacy"
+_SECURITY_URL = "/settings/safe/activity"
 
 
 def _when(user: User, at: datetime) -> str:
@@ -82,11 +82,11 @@ def _message(user: User, kind: str, *, at: datetime, old_email: str | None, issu
         )
     elif kind == MFA_RESET:
         title = "Your administrator turned off two-step verification"
-        line = "Set it up again under Account → Security."
+        line = "Set it up again under Settings, Passwords and devices."
         para = (
             f"An administrator of your Promptly server turned off two-step verification "
             f"on your account on {when}, and signed you out everywhere. Sign in and set "
-            "it up again under Account → Security."
+            "it up again under Settings, Passwords and devices."
         )
     elif kind == SSO_LINKED:
         host = urlparse(issuer or "").hostname or "a single sign-on provider"
@@ -106,7 +106,7 @@ async def _email(db: AsyncSession, to: str, user: User, subject: str, para: str)
 
     body = (
         f"Hi {user.username},\n\n{para}\n\n"
-        "You can see every change to your account under Account → Recent "
+        "You can see every change to your account under Settings, Passwords and devices, Recent "
         "activity. If you didn't expect this, talk to your administrator."
     )
     try:

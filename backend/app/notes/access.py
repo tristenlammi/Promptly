@@ -90,7 +90,7 @@ async def refusal(db: AsyncSession, owner_id: uuid.UUID, other: User) -> str:
     if await blocks.has_blocked(db, owner_id, other.id):
         return (
             f"You've blocked {other.username}, so you can't share notes with them. "
-            "You can unblock them in Account → Security → Blocked people."
+            "You can unblock them in Settings, Passwords and devices → Blocked people."
         )
     return f"{other.username} can't be added to this note."
 

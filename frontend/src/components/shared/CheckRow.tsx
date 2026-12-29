@@ -41,6 +41,7 @@ export function CheckCircle({ done, onChange, label, colour, disabled, size }: {
  * onOpen     the words open it and only the circle ticks. Without it the
  *            whole line ticks.
  * trailing   only to look at (a time). ``action`` is for buttons.
+ * plain      a choice, not something done: no line through the words.
  */
 export function CheckRow({
   done,
@@ -53,6 +54,7 @@ export function CheckRow({
   colour,
   disabled,
   label,
+  plain,
   className,
 }: {
   done: boolean;
@@ -66,12 +68,13 @@ export function CheckRow({
   disabled?: boolean;
   /** Its name for a screen reader, when ``title`` isn't plain text. */
   label?: string;
+  plain?: boolean;
   className?: string;
 }) {
   const words = (
     <span className="min-w-0 flex-1 py-1.5" data-words="">
       <span className="ui-row-title block [overflow-wrap:anywhere]">
-        <span className="ui-strike" data-done={done || undefined}>
+        <span className="ui-strike" data-done={(done && !plain) || undefined}>
           {title}
         </span>
       </span>
@@ -80,7 +83,7 @@ export function CheckRow({
   );
   const name = label ?? (typeof title === "string" ? title : undefined);
   return (
-    <div className={cn("ui-check", className)} data-done={done || undefined}>
+    <div className={cn("ui-check", className)} data-done={(done && !plain) || undefined}>
       {onOpen ? (
         <>
           <button type="button" role="checkbox" aria-checked={done} aria-label={name ?? "Done"} disabled={disabled} onClick={() => onChange(!done)} className="ui-check-hit shrink-0">

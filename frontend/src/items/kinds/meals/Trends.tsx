@@ -175,14 +175,14 @@ export function Trends({ item, isPhone, ask }: ItemViewProps<MealsData>) {
       </StatGrid>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Section title="Calories" hint="Bars: eaten · dashed: target · amber: over by 10%+">
+        <Section title="Calories" hint="The dashed line is your target">
           <Card>
             <IntakeBars rows={kcalBars} unit={s.energy_unit} height={isPhone ? 160 : 190} />
           </Card>
         </Section>
-        <Section title="Protein" hint="Grams a day · dashed: target">
+        <Section title="Protein" hint="Grams a day">
           <Card>
-            <IntakeBars rows={proteinBars} unit="g" height={isPhone ? 160 : 190} color={MACRO_COLOR.protein} limitTone={false} />
+            <IntakeBars rows={proteinBars} unit="g" height={isPhone ? 160 : 190} color={MACRO_COLOR.protein} />
           </Card>
         </Section>
       </div>
@@ -266,7 +266,7 @@ export function Trends({ item, isPhone, ask }: ItemViewProps<MealsData>) {
               <EmptyState
                 icon={Scale}
                 title="No weight data yet"
-                text="Weigh in a few times a week (morning, after the bathroom) here or in Body & Health — it powers your expenditure estimate."
+                text="Weigh in a few times a week, in the morning, here or in Body and Health. That's how it works out what you use in a day."
                 className="border-0 py-6"
               />
             )}
@@ -396,7 +396,7 @@ function TdeeCard({ tdee, loading, item, ask }: { tdee: TdeeEstimate | null; loa
   );
 }
 
-function WeighInSheet({ open, onClose, item }: { open: boolean; onClose: () => void; item: ItemViewProps<MealsData>["item"] }) {
+export function WeighInSheet({ open, onClose, item }: { open: boolean; onClose: () => void; item: ItemViewProps<MealsData>["item"] }) {
   const s = meals(item.data).settings;
   const last = meals(item.data).weighins[meals(item.data).weighins.length - 1]?.kg ?? meals(item.data).profile.weight_kg ?? null;
   const [v, setV] = useState<number | null>(last ? Math.round(weightOut(last, s) * 10) / 10 : null);
@@ -436,7 +436,7 @@ function WeighInSheet({ open, onClose, item }: { open: boolean; onClose: () => v
         <Field label="Day">
           <TextInput type="date" value={day} max={todayNow()} onChange={(e) => e.target.value && setDay(e.target.value)} />
         </Field>
-        <p className="text-xs text-[var(--text-muted)]">Use Body & Health for full body tracking — weigh-ins from either feed the trend.</p>
+        <p className="text-xs text-[var(--text-muted)]">Weigh-ins here and in Body and Health make one line.</p>
       </div>
     </Sheet>
   );

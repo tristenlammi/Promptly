@@ -18,6 +18,7 @@ import { prefersReducedMotion } from "@/components/shared/usePresence";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useChatModels } from "@/hooks/useProviders";
 import { useSelectedModel } from "@/store/modelStore";
+import { useAskedSettings } from "@/settings/asked";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
@@ -135,6 +136,7 @@ export function MailApp() {
   const { open, setOpen, intent, setIntent } = useAddress(phone || layout === "full");
   const [sheet, setSheet] = useState<SheetOpen | null>(null);
   const close = useCallback(() => setSheet(null), []);
+  useAskedSettings(() => setSheet({ kind: "settings" }));
   const [picked, setPicked] = useState<ReadonlySet<string>>(NONE);
   const anchor = useRef<string | null>(null);
   // The email you just closed, so you can see where you were.
@@ -503,7 +505,7 @@ export function MailApp() {
 
   useOwnBar(phone);
   useBottomBarInset(phone && !writing.busy ? 72 : 0, phone);
-  useAskPage(open ? null : askMail());
+  useAskPage(open ? null : askMail(undefined, accounts.find((a) => a.id === view.account)));
 
   // ---- drawing
 

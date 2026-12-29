@@ -55,6 +55,8 @@ data class PushPayload(
     val callbackToken: String? = null,
     /** Who called (a missed call), for the call screen. */
     val caller: String? = null,
+    /** "Without sound" in Settings, Notifications. */
+    val silent: Boolean = false,
 ) {
     /** A call push as the tag the calls code reads (`CallTag`, the same shape the web app builds). */
     fun callTag(): String? {
@@ -106,6 +108,7 @@ data class PushPayload(
                 seq = if (o.has("seq") && !o.isNull("seq")) o.optLong("seq", -1).takeIf { it >= 0 } else null,
                 callbackToken = str("callback_token"),
                 caller = o.optJSONObject("caller")?.optString("username")?.ifBlank { null },
+                silent = o.optBoolean("silent", false),
             )
         }
     }
@@ -119,10 +122,13 @@ enum class PushChannel(val id: String, val label: String, val about: String, val
     MAIL("push_mail", "Mail", "New mail and the daily brief", false),
     SOCIAL("push_social", "Porch and sharing", "Porch, and things shared with you", false),
     TABS("push_tabs", "Tabs from your other devices", "A tab you sent to this phone", true),
-    OTHER("push_other", "Everything else", "Finished exports and imports, forms, security", false);
+    OTHER("push_other", "Everything else", "Finished exports and imports, forms, security", false),
+
+    /** Android has no silent notification in a channel that sounds, so these have their own. */
+    QUIET("push_quiet", "Without sound", "What you set to come without sound in Promptly", false);
 
     companion object {
-        fun of(category: String?): PushChannel = when (category) {
+        fun of(category: String?, silent: Boolean = false): PushChannel = if (silent) QUIET else when (category) {
             "room_message", "call", "mention", "talk_followup", "maps", "test" -> MESSAGES
             "item_reminder", "calendar", "assignment" -> REMINDERS
             "mail", "email_brief", "email_action" -> MAIL
@@ -172,7 +178,11 @@ object PushNotes {
     fun channels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         for (c in PushChannel.entries) {
-            val importance = if (c.loud) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT
+            val importance = when {
+                c == PushChannel.QUIET -> NotificationManager.IMPORTANCE_LOW
+                c.loud -> NotificationManager.IMPORTANCE_HIGH
+                else -> NotificationManager.IMPORTANCE_DEFAULT
+            }
             nm.createNotificationChannel(NotificationChannel(c.id, c.label, importance).apply { description = c.about })
         }
     }
@@ -231,7 +241,7 @@ object PushNotes {
             return
         }
         channels(app)
-        val channel = PushChannel.of(p.category)
+        val channel = PushChannel.of(p.category, p.silent)
         val tag = p.tag ?: "one:${System.nanoTime()}"
 
         var title = p.title

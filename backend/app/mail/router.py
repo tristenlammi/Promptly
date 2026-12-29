@@ -1729,7 +1729,7 @@ async def ask(body: AskBody, request: Request, db: AsyncSession = Depends(get_db
     out: dict[str, Any] = {"answer": answer, "read": len(read), "model": model_id, "sources": sources}
     if not by_meaning and user.role == "admin":
         # One quiet line, for the person who can change it.
-        out["hint"] = "AI search for mail is off, so this matched words only. Turn it on in Admin → Models → Defaults → AI search."
+        out["hint"] = "AI search for mail is off, so this matched words only. Turn it on in Settings, This Promptly, Models, What does what → AI search."
     return out
 
 

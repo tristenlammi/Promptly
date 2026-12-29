@@ -193,7 +193,7 @@ async def test_maps_rows_follow_the_real_state(db, user, client, quiet):
 
     quiet["maps"] = _maps("failed", step="downloading street addresses", names=["Australia"])
     got = await row()
-    assert got["status"] == "problem" and "downloading street addresses" in got["detail"] and got["to"] == "/admin?tab=settings"
+    assert got["status"] == "problem" and "downloading street addresses" in got["detail"] and got["to"] == "/settings/server/address"
 
     # Set in .env: said so, and no step to choose in.
     quiet["maps"] = _maps("ready", managed="env", names=["Monaco"])
@@ -269,7 +269,7 @@ async def test_closing_the_today_card_is_remembered(db, user, client, quiet):
     r = await client.patch("/api/auth/me/preferences", headers=hdr, json={"setup_card_dismissed": True})
     assert r.status_code == 200, r.text
     body = (await client.get("/api/admin/setup", headers=hdr)).json()
-    # Closed, not done: the rows are still there for Admin → Setup.
+    # Closed, not done: the rows are still there for Settings, This Promptly.
     assert body["dismissed"] is True and body["essential_left"] == 3
 
 

@@ -289,7 +289,7 @@ function describeClassifiedError(code: string): ClassifiedCopy {
       return {
         fallbackTitle: "This model isn't available any more",
         explanation:
-          "The provider no longer offers this model (it may have been retired or renamed), or this account can't use it. Pick another model from the picker above. An admin can refresh the provider's model list in Admin → Models.",
+          "The provider no longer offers this model (it may have been retired or renamed), or this account can't use it. Pick another model from the picker above. An admin can refresh the provider's model list in Settings, This Promptly, Models.",
         helpLabel: "Learn more",
       };
 

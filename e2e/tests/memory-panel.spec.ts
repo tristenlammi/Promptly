@@ -1,7 +1,7 @@
 import { expect, test } from "../fixtures";
 import type { Page } from "@playwright/test";
 
-/** Account → Memory: what it always keeps in mind, what's waiting for approval, what used
+/** Settings, You, What Promptly remembers: what it always keeps in mind, what's waiting for approval, what used
  *  to be true, and where it may learn from. On a made-up store. */
 
 const fact = (id: string, content: string, extra: Record<string, unknown> = {}) => ({
@@ -54,7 +54,7 @@ async function store(page: Page) {
     }
     return r.fulfill({ json: fact("a1", "x") });
   });
-  await page.goto("/account/memory");
+  await page.goto("/settings/you/memory");
   return state;
 }
 
@@ -65,10 +65,10 @@ test("what it keeps in mind, and a fact's dates, people and history", async ({ b
   await expect.poll(() => state.posted).toContain("POST /profile/rebuild");
 
   await expect(page.getByText("Sam Reyes")).toBeVisible();
-  await expect(page.getByText(/^· Until \d/)).toBeVisible();
-  await expect(page.getByText("In one workspace")).toBeVisible();
+  await expect(page.getByText(/Until \d/).first()).toBeVisible();
 
-  await page.getByRole("button", { name: "What it used to say" }).click();
+  await page.getByRole("button", { name: /^More about: / }).first().click();
+  await page.getByRole("menuitem", { name: "What it used to say" }).click();
   await expect(page.getByText(/brother Sam is an apprentice/)).toBeVisible();
   await page.getByRole("button", { name: "Use this" }).click();
   await expect.poll(() => state.posted).toContain("POST /a1/history/v1/restore");
@@ -76,20 +76,21 @@ test("what it keeps in mind, and a fact's dates, people and history", async ({ b
 
 test("a suggestion waits for a yes or a no, and shows where it came from", async ({ bob: page }) => {
   const state = await store(page);
-  await expect(page.getByText("None of these are used until you say yes.")).toBeVisible();
+  await expect(page.getByText("Not used until you say yes.")).toBeVisible();
   await expect(page.getByRole("link", { name: /From mail: Booking/ })).toHaveAttribute("href", "/mail?open=x/y");
   await expect(page.getByRole("link", { name: "From a chat" })).toHaveAttribute("href", "/chat/11111111-1111-4111-8111-111111111111");
 
-  await page.getByRole("button", { name: "Keep: User has asthma", exact: true }).click();
+  await page.getByRole("button", { name: "Yes: User has asthma", exact: true }).click();
   await expect.poll(() => state.posted).toContain("POST /s1/approve");
-  await page.getByRole("button", { name: "Don't keep: User is flying to Tokyo" }).click();
+  await page.getByRole("button", { name: "No: User is flying to Tokyo" }).click();
   await expect.poll(() => state.posted).toContain("POST /s2/dismiss");
-  await expect(page.getByText("Waiting for your approval")).toHaveCount(0);
+  await expect(page.getByText("May it keep this?")).toHaveCount(0);
 });
 
 test("learning from other apps is off until you turn it on", async ({ bob: page }) => {
   const state = await store(page);
-  const mail = page.getByRole("checkbox", { name: /^Mail/ });
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  const mail = page.getByRole("switch", { name: /^Mail/ });
   await expect(mail).not.toBeChecked();
   await expect(page.getByRole("button", { name: "Look now" })).toHaveCount(0);
 
@@ -97,27 +98,29 @@ test("learning from other apps is off until you turn it on", async ({ bob: page 
   await expect(mail).toBeChecked();
   await expect.poll(() => state.saved).toEqual([{ mail: true, calendar: false, health: false }]);
   await page.getByRole("button", { name: "Look now" }).click();
-  await expect(page.getByText("2 new suggestions to review.")).toBeVisible();
+  await expect(page.getByText("2 to look at, at the top.")).toBeVisible();
 });
 
 test("an admin's no on AI reading mail is shown, and the switch can't be used", async ({ bob: page }) => {
   await page.route("**/api/memory/learning", (r) => r.fulfill({ json: { mail: false, calendar: false, health: false, mail_allowed: false } }));
-  await page.goto("/account/memory");
-  await expect(page.getByRole("checkbox", { name: /^Mail/ })).toBeDisabled();
-  await expect(page.getByText("Your admin has turned off AI reading mail")).toBeVisible();
+  await page.goto("/settings/you/memory");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.getByRole("switch", { name: /^Mail/ })).toBeDisabled();
+  await expect(page.getByText("An admin turned off that AI reads mail")).toBeVisible();
 });
 
 test("older chats are only read when you ask", async ({ bob: page }) => {
   const state = await store(page);
   await expect.poll(() => state.posted).toEqual([]);
-  await page.getByRole("button", { name: "Read my older chats" }).click();
-  await expect(page.getByText(/14 chats queued/)).toBeVisible();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Read them" }).click();
+  await expect(page.getByText(/14 chats to read/)).toBeVisible();
   expect(state.posted).toContain("POST /read-older-chats");
 });
 
 test("what's no longer true can be put back", async ({ bob: page }) => {
   const state = await store(page);
-  await page.getByRole("button", { name: "No longer true (1)" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await expect(page.getByText("User drove a Hilux")).toBeVisible();
   await page.getByRole("button", { name: "Put back: User drove a Hilux" }).click();
   await expect.poll(() => state.posted).toContain("POST /p1/restore");

@@ -44,7 +44,7 @@ async function bearer(page: Page): Promise<string> {
 type State = { available: boolean; chosen: boolean; building: boolean; ready: boolean; failed: boolean; regions: { id: string; state: string }[] };
 
 async function openCard(page: Page) {
-  await page.goto("/admin?tab=settings");
+  await page.goto("/settings/server/maps");
   await ready(page);
   const card = page.getByTestId("maps-regions-card");
   await expect(card).toBeVisible({ timeout: 30_000 });

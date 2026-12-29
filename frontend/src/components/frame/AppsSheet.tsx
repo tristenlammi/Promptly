@@ -1,17 +1,17 @@
-import { Settings, Store } from "lucide-react";
+import { Bell, Settings, Store } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { Button } from "@/components/shared/Button";
 import { IconButton } from "@/components/shared/IconButton";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import { useInbox, useMarkAllNotificationsRead } from "@/hooks/useInbox";
+import { useBell, useBellActions } from "@/hooks/useBell";
 import { useNavBadges } from "@/hooks/useNavBadges";
 import { useAllApps, useNavApps } from "@/items/navApps";
 
 import { AppFace, dockLabel, shortName, type DockIcons } from "./dockParts";
 import { useFrame } from "./dockState";
-import { MeMenu, MyFace, useInviteCount } from "./MeMenu";
+import { MeMenu, MyFace } from "./MeMenu";
 import { NewsRow } from "./News";
 import { Rise } from "./Rise";
 
@@ -30,14 +30,17 @@ export function AppsSheet() {
 function Inside({ close }: { close: () => void }) {
   const phone = useIsMobile();
   const navigate = useNavigate();
-  const { data: inbox } = useInbox();
-  const markAll = useMarkAllNotificationsRead();
+  const { data: bell } = useBell();
+  const { readAll } = useBellActions();
   const show = useFrame((s) => s.show);
   const { all } = useAllApps();
   const { iconStyle } = useNavApps();
   const badges = useNavBadges(useMemo(() => all.map((a) => a.id), [all]));
-  const news = (inbox?.items ?? []).filter((n) => !n.read_at);
-  const invites = useInviteCount();
+  const news = (bell?.lines ?? []).filter((n) => n.unread);
+  const toNews = () => {
+    close();
+    show("inbox");
+  };
   const [me, setMe] = useState(false);
   const [face, setFace] = useState<HTMLButtonElement | null>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -63,29 +66,27 @@ function Inside({ close }: { close: () => void }) {
         <section aria-label="What's new" className="mb-3">
           <div className="flex items-center justify-between px-2 pb-1">
             <h2 className="ui-heading">What&apos;s new</h2>
-            <Button size="sm" variant="ghost" onClick={() => markAll.mutate()} disabled={markAll.isPending}>
-              Mark as read
+            <Button size="sm" variant="ghost" onClick={() => void readAll()}>
+              Mark all as read
             </Button>
           </div>
           {news.slice(0, 3).map((n) => (
-            <NewsRow key={n.id} n={n} onOpen={close} />
+            <NewsRow key={n.id} line={n} onLeave={close} />
           ))}
           <Button
             size="sm"
             variant="ghost"
             className="ml-1 mt-0.5"
-            onClick={() => {
-              close();
-              show("inbox");
-            }}
+            onClick={toNews}
           >
-            {news.length > 3 ? `${(inbox?.unread_count ?? news.length) - 3} more` : "Earlier"}
+            {news.length > 3 ? `${news.length - 3} more` : "Earlier"}
           </Button>
         </section>
       )}
       <div className="flex items-center justify-between px-2 pb-1.5">
         <h2 className="ui-heading">Apps</h2>
         <div className="flex items-center gap-0.5">
+          {news.length === 0 && <IconButton label="What's new" icon={Bell} onClick={toNews} />}
           <IconButton
             label="Get and arrange apps"
             icon={Store}
@@ -99,11 +100,11 @@ function Inside({ close }: { close: () => void }) {
             icon={Settings}
             onClick={() => {
               close();
-              navigate("/account");
+              navigate("/settings");
             }}
           />
           {phone && (
-            <button ref={setFace} type="button" onClick={() => setMe((o) => !o)} aria-label={invites ? `You, ${invites} invites` : "You"} aria-haspopup="menu" aria-expanded={me} className="ui-ib">
+            <button ref={setFace} type="button" onClick={() => setMe((o) => !o)} aria-label="You" aria-haspopup="menu" aria-expanded={me} className="ui-ib">
               <MyFace size={28} />
             </button>
           )}

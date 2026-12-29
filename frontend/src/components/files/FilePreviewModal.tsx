@@ -382,8 +382,8 @@ export function FilePreviewModal({
         >
           <AlertTriangle className="h-4 w-4 shrink-0" />
           {file.blob_state === "missing"
-            ? "This file's contents are missing from storage. Restore it from a backup — your admin can see it in Admin → Storage."
-            : "This file no longer matches what was stored — it may be damaged. Restore it from a backup — your admin can see it in Admin → Storage."}
+            ? "This file's contents are missing from storage. Restore it from a backup — your admin can see it in Settings, This Promptly, Storage."
+            : "This file no longer matches what was stored — it may be damaged. Restore it from a backup — your admin can see it in Settings, This Promptly, Storage."}
         </div>
       )}
 

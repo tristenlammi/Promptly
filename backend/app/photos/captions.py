@@ -1,6 +1,6 @@
 """Describing photos (PH-2, WP-PH2.6, Part E §E4.8).
 
-The admin's "Photos vision" model (Admin → Models → Defaults) writes one sentence and
+The admin's "Photos vision" model (Settings, This Promptly, Models, What does what) writes one sentence and
 a few tags for each photo of the people who turned it on (Photos →
 settings). What's sent is the media worker's preview, re-encoded as a JPEG
 of at most 1024 px — renditions carry no metadata, so never a location.

@@ -1,4 +1,4 @@
-"""Admin > Calls: the set-up checklist, Test call results, live usage, and
+"""Settings, This Promptly, Calls: the set-up checklist, Test call results, live usage, and
 the hourly check that notices voice breaking.
 
 Everything here is about whether calls *work*; nothing about what anyone
@@ -171,7 +171,7 @@ async def checklist(redis) -> dict:
                 "address", "Your internet address", "warn",
                 f"{detail} The calls service last told callers {server_ip['ip']}.",
                 "Your home internet address changed. Restart the calls service: docker compose restart livekit "
-                "(livekit-desktop on Docker Desktop), then run Test calls again.",
+                "(livekit-desktop on Docker Desktop), then try a call again (Settings, Apps, Calls).",
             ))
         else:
             checks.append(Check("address", "Your internet address", "ok", detail))
@@ -183,7 +183,7 @@ async def checklist(redis) -> dict:
         checks.append(Check(
             "webhooks", "Promptly hears from the calls service", "unknown",
             "Nothing heard yet. The calls service only reports when someone connects.",
-            "Run Test calls. If this stays grey afterwards, check docker compose logs livekit for webhook errors.",
+            "Try a call (Settings, Apps, Calls). If this stays grey afterwards, check docker compose logs livekit for webhook errors.",
         ))
     else:
         checks.append(Check("webhooks", "Promptly hears from the calls service", "unknown", "Checked once the calls service is running."))
@@ -209,7 +209,7 @@ async def checklist(redis) -> dict:
             "outside", "Works from outside your home", "unknown",
             "Not tested from outside yet."
             + (f" At home: {connection_words(inside)}." if inside else ""),
-            f"{forward} Then open Test calls on a phone with Wi-Fi off.",
+            f"{forward} Then try a call on a phone with Wi-Fi off (Settings, Apps, Calls).",
         ))
 
     up = outside.get("download_mbps") if outside else None
@@ -225,7 +225,7 @@ async def checklist(redis) -> dict:
     else:
         checks.append(Check(
             "upload", "Upload speed for streams", "unknown",
-            "Measured when someone runs Test calls from outside your home.",
+            "Measured when someone tries a call from outside your home.",
         ))
 
     return {"checks": [asdict(c) for c in checks], "ports": {"udp": udp, "tcp": tcp}}
@@ -275,7 +275,7 @@ async def _alert_admins(title: str, body: str) -> None:
         admins = (await db.execute(select(User).where(User.role == "admin", User.disabled.is_(False)))).scalars().all()
     for a in admins:
         try:
-            await notify_user(user_id=a.id, category="system_alert", title=title, body=body, url="/admin?tab=calls", tag="calls-check")
+            await notify_user(user_id=a.id, category="system_alert", title=title, body=body, url="/settings/server/calls", tag="calls-check")
         except Exception:  # noqa: BLE001
             logger.warning("couldn't alert admin %s about calls", a.id, exc_info=True)
 
@@ -293,7 +293,7 @@ async def hourly(redis, *, enabled: bool) -> dict:
         if await _once_today(redis, "down"):
             await _alert_admins(
                 "Voice channels stopped working",
-                "The calls service isn't answering. Open Admin > Calls for what to do.",
+                "The calls service isn't answering. Open Settings, This Promptly, Calls for what to do.",
             )
         return out
     m = await rtc_metrics.read()
@@ -313,7 +313,7 @@ async def hourly(redis, *, enabled: bool) -> dict:
                 await _alert_admins(
                     "Your home internet address changed",
                     "Voice from outside your home stops working until the calls service restarts: "
-                    "docker compose restart livekit. Admin > Calls has the details.",
+                    "docker compose restart livekit. Settings, This Promptly, Calls has the details.",
                 )
             # The checklist compares with this too.
             await redis.set(SERVER_IP, json.dumps({"ip": rec["ip"], "at": time.time()}), ex=KEEP)

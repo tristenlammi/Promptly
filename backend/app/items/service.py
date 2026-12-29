@@ -11,6 +11,7 @@ from __future__ import annotations
 import inspect
 import json
 import logging
+import marshal
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -83,7 +84,7 @@ def make_context(db: AsyncSession, user: User, file_id: uuid.UUID | None, spec: 
             return None
         return await latest_of_kind(db, user, kind)
 
-    return ItemContext(db=db, user=user, file_id=file_id, now=datetime.now(tz), tz=tz, read_item=read_item)
+    return ItemContext(db=db, user=user, file_id=file_id, now=datetime.now(tz), tz=tz, read_item=read_item, day_ends_at=spec.day_ends_at if spec else 0)
 
 
 async def latest_of_kind(db: AsyncSession, user: User, kind: str) -> tuple[uuid.UUID, str, dict] | None:
@@ -426,6 +427,12 @@ async def upgrade(db: AsyncSession, doc: ItemDocument) -> None:
 # --------------------------------------------------------------------- save
 
 
+def copy_of(data: Any) -> Any:
+    """A file's data to change freely. It's plain JSON, which this copies ten
+    times as fast as ``copy.deepcopy`` (a second, for years of days)."""
+    return marshal.loads(marshal.dumps(data))
+
+
 async def save_data(
     db: AsyncSession,
     user: User | None,
@@ -526,6 +533,11 @@ async def save_data(
         from app.notes.reminders import after_tasks_save as _notes_after_save
 
         await _notes_after_save(db, row.id, before or {}, clean)
+    if doc.kind in ("tasks", "habits", "health", "budget", "contacts"):
+        # Something done here leaves the bell.
+        from app.bell import soon
+
+        soon(row.user_id)
     return version
 
 

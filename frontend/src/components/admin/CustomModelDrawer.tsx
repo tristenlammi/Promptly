@@ -8,6 +8,7 @@ import {
   Upload,
 } from "lucide-react";
 
+import { Select } from "@/components/shared/Field";
 import { Button } from "@/components/shared/Button";
 import { Modal } from "@/components/shared/Modal";
 import { useAvailableModels } from "@/hooks/useProviders";
@@ -192,7 +193,7 @@ function CustomModelModal({
     >
       <div className="space-y-5">
         <section className="space-y-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <h3 className="text-xs font-semibold text-[var(--text-muted)]">
             Identity
           </h3>
 
@@ -239,7 +240,7 @@ function CustomModelModal({
         </section>
 
         <section className="space-y-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <h3 className="text-xs font-semibold text-[var(--text-muted)]">
             Base model
           </h3>
           <BaseModelPicker
@@ -254,7 +255,7 @@ function CustomModelModal({
 
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <h3 className="text-xs font-semibold text-[var(--text-muted)]">
               Personality
             </h3>
             <span className="text-[11px] text-[var(--text-muted)]">
@@ -276,7 +277,7 @@ function CustomModelModal({
 
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <h3 className="text-xs font-semibold text-[var(--text-muted)]">
               Retrieval
             </h3>
             <span className="text-xs text-[var(--text-muted)]">
@@ -361,13 +362,13 @@ function BaseModelPicker({
   }
 
   return (
-    <select
+    <Select
+      aria-label="Base model"
       value={value}
       onChange={(e) => {
         const [p, m] = e.target.value.split("|");
         onChange(p, m);
       }}
-      className={inputCls}
     >
       <option value="">Select a base model...</option>
       {options.map((m) => (
@@ -375,7 +376,7 @@ function BaseModelPicker({
           {m.display_name} — {m.provider_name}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }
 
@@ -430,7 +431,7 @@ function KnowledgeSection({
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+        <h3 className="text-xs font-semibold text-[var(--text-muted)]">
           Knowledge library
         </h3>
         <div className="flex items-center gap-2">

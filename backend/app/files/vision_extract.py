@@ -2,7 +2,7 @@
 
 Images and scan-only PDFs carry no machine-extractable text, so they fall
 straight out of the normal embed pipeline. When the admin has configured a
-**Vision relay** model (Admin → Models → Defaults), we reuse it to turn
+**Vision relay** model (Settings, This Promptly, Models, What does what), we reuse it to turn
 those files into search-friendly text:
 
 * **Images** (floor plans, product photos, colour selections, screenshots)

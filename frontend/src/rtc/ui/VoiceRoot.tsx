@@ -270,7 +270,7 @@ function ProblemCard() {
                 variant="secondary"
                 onClick={() => {
                   void voice.dismissProblem();
-                  navigate("/admin?tab=calls");
+                  navigate("/settings/server/calls");
                 }}
               >
                 Check the calls setup
@@ -282,10 +282,10 @@ function ProblemCard() {
                 variant="secondary"
                 onClick={() => {
                   void voice.dismissProblem();
-                  navigate("/account/voice");
+                  navigate("/settings/apps/calls");
                 }}
               >
-                Test calls
+                Try a call
               </ItemButton>
             )}
           </div>

@@ -339,7 +339,8 @@ async function showCall(payload: PushPayload): Promise<void> {
   await self.registration.showNotification(payload.title, {
     body: payload.body,
     tag,
-    renotify: true,
+    renotify: !payload.silent,
+    silent: payload.silent === true,
     icon: payload.icon || "/pwa-192.png",
     badge: "/pwa-192.png",
     timestamp: Date.now(),
@@ -445,7 +446,9 @@ self.addEventListener("push", (event) => {
         // Notifications with the same ``tag`` replace previous ones
         // rather than stacking — so "export ready" twice in a row
         // doesn't clutter the tray.
-        renotify: Boolean(payload.tag),
+        renotify: Boolean(payload.tag) && !payload.silent,
+        // "Without sound" in Settings, Notifications.
+        silent: payload.silent === true,
         timestamp: Date.now(),
         data: {
           url: payload.url ?? "/",

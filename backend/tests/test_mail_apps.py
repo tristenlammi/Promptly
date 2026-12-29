@@ -414,3 +414,26 @@ async def test_chat_searches_mail_by_other_words_and_dates(db):
     later = await find(query="booking", also=["check-in"], after="2026-06-01")
     assert str(new.id) in later and str(old.id) not in later
     assert str(new.id) not in await find(query="check-in", before="2026-06-01")
+
+
+async def test_chat_looks_in_the_open_mailbox_first(db):
+    from app.chat.tools.mail import MailSearchTool
+
+    u, other = await mk_user(db, "owner"), await mk_user(db, "other")
+    home, school = await mk_account(db, u), await mk_account(db, u, email="school@example.test")
+    for one in (home, school):
+        await mk_message(db, one, subject="Excursion", body="Bring a hat")
+    theirs = await mk_account(db, other, email="theirs@example.test")
+
+    async def find(box):
+        ctx = _ctx(db, u)
+        ctx.turn["open_mailbox"] = str(box.id)
+        return (await MailSearchTool().run(ctx, {"query": "excursion"})).content
+
+    for box in (home, school):
+        text = await find(box)
+        assert text.count("message_id=") == 2 and "In the mailbox they have open" in text
+        first = text.split("In their other mailboxes")[0]
+        assert first.count("message_id=") == 1
+    # Somebody else's mailbox changes nothing.
+    assert "mailbox they have open" not in await find(theirs)

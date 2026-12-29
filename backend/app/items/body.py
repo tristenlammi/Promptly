@@ -313,7 +313,7 @@ async def prefill(db: AsyncSession, user: User, kind: str, data: dict) -> dict:
 
 
 async def update_profile(db: AsyncSession, user: User, changes: dict[str, Any]) -> dict[str, Any]:
-    """Account → About you: change the shared details and write them into
+    """Settings, You: change the shared details and write them into
     all three apps."""
     if not stored(user).get(SEED_FLAG):
         await seed(db, user)

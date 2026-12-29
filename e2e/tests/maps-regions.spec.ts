@@ -2,7 +2,7 @@ import type { Page, Route } from "@playwright/test";
 
 import { expect, ready, test } from "../fixtures";
 
-/** Choosing this server's maps (Admin → App settings → Maps on this server).
+/** Choosing this server's maps (Settings, This Promptly, Maps).
  *  The maps container is played by this spec (the suite's stack has a stub
  *  map and no container), so every state can be shown: nothing chosen, the
  *  list with sizes, a build in progress, a second map, removing one, a map
@@ -73,7 +73,7 @@ async function fakeMaps(page: Page, first: ReturnType<typeof state>) {
 }
 
 async function openCard(page: Page) {
-  await page.goto("/admin?tab=settings");
+  await page.goto("/settings/server/maps");
   await ready(page);
   const card = page.getByTestId("maps-regions-card");
   await expect(card).toBeVisible({ timeout: 20_000 });
@@ -298,7 +298,7 @@ test("the setup wizard's Maps step: several countries, nothing started when it w
   await expect(go).toBeEnabled();
   expect(chosen).toEqual([]);
   await go.click();
-  await expect(page).toHaveURL(/\/admin\?tab=setup/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/settings\/server$/, { timeout: 20_000 });
   expect(chosen).toEqual([{ ids: ["new-zealand", "monaco"], force: false }]);
 
   // Back on the step: what's chosen and how it's going; more can be added.
@@ -328,9 +328,9 @@ test("with P Maps off the card isn't shown, and only admins can ask", async ({ d
   // The suite's stack has a stub map and no maps container.
   const real = await (await page.request.get("/api/maps/regions", { headers: { Authorization: await bearer(page) } })).json();
   test.skip(real.available === true, "this stack runs the real maps container");
-  await page.goto("/admin?tab=settings");
+  await page.goto("/settings/server/maps");
   await ready(page);
-  await expect(page.getByText("Live traffic", { exact: false }).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Traffic", { exact: true }).first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("maps-regions-card")).toHaveCount(0);
 
   const auth = { Authorization: await bearer(alice) };
@@ -344,7 +344,7 @@ test("the Maps screen says when no map has been chosen", async ({ dana: page, al
   for (const p of [page, alice]) await p.route("**/api/maps/config", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(config) }));
   await page.goto("/maps");
   await expect(page.getByTestId("maps-not-chosen")).toContainText("No map chosen yet");
-  await expect(page.getByTestId("maps-not-chosen").getByRole("link", { name: "Choose a map" })).toHaveAttribute("href", "/admin?tab=settings");
+  await expect(page.getByTestId("maps-not-chosen").getByRole("link", { name: "Choose a map" })).toHaveAttribute("href", "/settings/server/maps");
   await alice.goto("/maps");
   await expect(alice.getByTestId("maps-not-chosen")).toContainText("Ask them to pick one");
   await expect(alice.getByTestId("maps-not-chosen").getByRole("link")).toHaveCount(0);

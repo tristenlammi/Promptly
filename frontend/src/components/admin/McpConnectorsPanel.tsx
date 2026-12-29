@@ -21,6 +21,7 @@ import {
 import { groupsApi, type UserGroup } from "@/api/groups";
 import { adminApi } from "@/api/admin";
 import type { AdminUser } from "@/api/types";
+import { Select } from "@/components/shared/Field";
 import { Button } from "@/components/shared/Button";
 import { Modal } from "@/components/shared/Modal";
 import { extractError } from "@/components/files/helpers";
@@ -106,12 +107,12 @@ export function McpConnectorsPanel() {
   };
 
   return (
-    <>
+    <div>
       <div className="mb-4 flex items-center justify-between">
         <p className="max-w-xl text-sm text-[var(--text-muted)]">
-          Connect remote MCP servers so the AI can use their tools in chat
-          (when the Tools toggle is on). Read-only by default — tools a server
-          marks destructive are blocked.
+          Other services the AI may use in a chat (MCP). At first it can only
+          look things up there; what a service says would destroy something is
+          blocked.
         </p>
         <Button
           variant="primary"
@@ -130,7 +131,7 @@ export function McpConnectorsPanel() {
       ) : connectors.length === 0 ? (
         <div className="rounded-card border border-dashed border-[var(--border)] px-4 py-10 text-center text-sm text-[var(--text-muted)]">
           <Plug className="mx-auto mb-2 h-6 w-6 opacity-50" />
-          No connectors yet. Add one (try the GitHub preset).
+          No connectors yet. GitHub is a good first one.
         </div>
       ) : (
         <ul className="space-y-2">
@@ -228,7 +229,7 @@ export function McpConnectorsPanel() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -552,19 +553,19 @@ function ConnectorForm({
               )}
           </Field>
         </div>
-        <Field label="Availability">
-          <select
+        <Field label="Who can use it">
+          <Select
+            aria-label="Who can use it"
             value={availability}
             onChange={(e) =>
               setAvailability(e.target.value as ConnectorAvailability)
             }
-            className={inputCls}
           >
-            <option value="global">Global — all users, everywhere</option>
+            <option value="global">Everybody, everywhere</option>
             <option value="restricted">
-              Restricted — selected groups &amp; workspaces
+              Some groups, people and workspaces
             </option>
-          </select>
+          </Select>
         </Field>
 
         {availability === "restricted" && (
@@ -845,7 +846,7 @@ function Badge({
   return (
     <span
       className={cn(
-        "rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+        "rounded-full px-1.5 py-0.5 text-[10px] font-semibold ",
         tone === "muted"
           ? "bg-black/[0.04] text-[var(--text-muted)] dark:bg-white/[0.06]"
           : "bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--accent-text)]"

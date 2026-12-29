@@ -67,7 +67,7 @@ export function useRecentTile(on: boolean): Def | undefined {
 const ORDER: SetupRow["group"][] = ["essential", "recommended", "outside", "extra"];
 
 /** For admins: what a skipped or half-done setup still needs. Gone when
- *  nothing is left, or for good on the cross (the list stays in Admin). */
+ *  nothing is left, or for good on the cross (the list stays in Settings). */
 export function useSetupTile(on: boolean): Def | undefined {
   const isAdmin = useAuthStore((s) => s.user?.role === "admin") && on;
   const setUser = useAuthStore((s) => s.setUser);
@@ -92,7 +92,7 @@ export function useSetupTile(on: boolean): Def | undefined {
     fixed: true,
     body: () => (
       <div data-testid="today-setup-card" className="grid">
-        <Tile title="Finish setting up" aside={<IconButton label="Hide this (the list stays in Admin, under Setup)" icon={X} onClick={() => void dismiss()} className="!-my-2 !-mr-2" />} foot={<Link to="/admin?tab=setup" className="hover:text-[var(--text)]">{todo.length > 3 ? `See all ${todo.length} things left` : "See the whole list"}</Link>}>
+        <Tile title="Finish setting up" aside={<IconButton label="Hide this (the list stays in Settings, under This Promptly)" icon={X} onClick={() => void dismiss()} className="!-my-2 !-mr-2" />} foot={<Link to="/settings/server" className="hover:text-[var(--text)]">{todo.length > 3 ? `See all ${todo.length} things left` : "See the whole list"}</Link>}>
           <ProgressBar value={data.done / Math.max(1, data.total)} label={`${data.done} of ${data.total} done`} className="mb-1.5 mt-1" />
           {mute && <p className="tl-second">Promptly can't answer yet.</p>}
           {todo.slice(0, 3).map((r) => (

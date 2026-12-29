@@ -14,7 +14,7 @@ Colours, measures and times come from `design/tokens.json` (`design/README.md`).
 | `Chip` | Filters that can be on together, and suggestions |
 | `Toggle`, `ToggleRow` | On or off, at once. In a list of settings the whole row |
 | `ListRow`, `List` | One thing in a list; `List` is the card around rows. Buttons go in `action`, never in the row |
-| `CheckRow`, `CheckCircle`, `Tick` | Anything to tick off |
+| `CheckRow`, `CheckCircle`, `Tick` | Anything to tick off. `plain` for choosing from a list: no line through what is ticked |
 | `ListDetail` | A list with the open one beside it; one at a time on a phone, with Back |
 | `Card` | A few things that belong together. For rows `List`, on the board `Tile` |
 | `ActionCard` | Something Promptly offers, asks, does or did. The same card through all its states |

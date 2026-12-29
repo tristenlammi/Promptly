@@ -140,7 +140,7 @@ export function useBlock() {
   return async (user: { id: string; name: string }, { leave = false } = {}) => {
     const ok = await confirm({
       title: `Block ${user.name}?`,
-      message: `You won't see each other's posts anywhere in Porch, even in groups you share, and neither of you can message the other one-to-one. ${user.name} isn't told. You can unblock them in Account → Blocked people.`,
+      message: `You won't see each other's posts anywhere in Porch, even in groups you share, and neither of you can message the other one-to-one. ${user.name} isn't told. You can unblock them in Settings, You, Blocked people.`,
       confirmLabel: "Block",
       danger: true,
     });

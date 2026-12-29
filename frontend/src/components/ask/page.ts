@@ -43,7 +43,7 @@ const APPS: [string, string][] = [
   ["/today", "today"], ["/chat", "chat"], ["/calendar", "calendar"], ["/notes", "notes"], ["/mail", "mail"], ["/photos", "photos"],
   ["/files/photos", "photos"], ["/files/trash", "trash"], ["/files/form", "forms"], ["/files", "files"], ["/forms", "forms"], ["/maps", "maps"],
   ["/places", "places"], ["/home", "home"], ["/clock", "clock"], ["/study", "study"], ["/workspaces", "workspaces"], ["/automations", "automations"],
-  ["/people", "people"], ["/apps", "apps"], ["/account", "settings"], ["/admin", "settings"], ["/trash", "trash"], ["/archive", "chat"],
+  ["/people", "people"], ["/apps", "apps"], ["/settings", "settings"], ["/trash", "trash"], ["/archive", "chat"],
 ];
 
 /** The page at this address, as far as the address itself says. */

@@ -154,14 +154,13 @@ export function Popover(props: PopoverProps) {
       if (a instanceof HTMLElement && a.contains(t)) return;
       closeRef.current();
     };
-    const was = { w: window.innerWidth, h: window.innerHeight };
     const onMove = (e: Event) => {
-      // The page also says "resize" when only its own layout moved: no reason to close.
-      if (e.type === "resize" && !(anchorRef.current instanceof HTMLElement) && window.innerWidth === was.w && window.innerHeight === was.h) return;
       // Scrolling inside the panel is fine; anything else moves the anchor.
       if (e.type === "scroll" && panel.current?.contains(e.target as Node | null)) return;
       if (anchorRef.current instanceof HTMLElement) place();
-      else closeRef.current();
+      // A page that came to rest says "resize" itself, for maps and charts: a
+      // menu that was just opened with a right click stays.
+      else if (e.type !== "resize" || e.isTrusted) closeRef.current();
     };
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("pointerdown", onPress, true);

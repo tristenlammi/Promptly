@@ -50,7 +50,7 @@ export function AdminNoticeBanner({ className }: { className?: string }) {
       <p className="min-w-0 flex-1">
         Your administrator {what} on {date}.{" "}
         <Link
-          to="/account/privacy"
+          to="/settings/safe/activity"
           className="font-medium underline underline-offset-2 hover:no-underline"
         >
           See recent activity
