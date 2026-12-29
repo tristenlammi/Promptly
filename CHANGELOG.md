@@ -197,6 +197,7 @@ The in-app version tag (in the You menu) reads the injected
 - Recipes: sharing your groceries is the Share button of the page, no longer a second line in the menu.
 - Clock: say the alarm or the timer you want with the microphone in the box, also in the browser.
 - The list of AI models looks and works like every other menu.
+- Hold a chat in the list, or a comment in Porch, on a phone: it comes forward, the rest steps back and the menu is beside it, as in Rooms.
 - Signing in, choosing a new password, the second step and setting up a server have the look of the rest of Promptly, with larger fields on a phone.
 - Tiles on the board ask only for the height they need.
 - Plainer words and shorter sentences all through the app.
@@ -291,7 +292,7 @@ The in-app version tag (in the You menu) reads the injected
 ### Fixed
 - The last four questions that still came up as a browser's own pop-up (deleting feedback, a group, a connector or a search provider) are asked in Promptly's own window.
 - Maps: a place without a date no longer says "Invalid Date".
-- On a phone, the bar of a running voice conversation shows once, on every page but Rooms, which has its own.
+- On a phone, the bar of a running voice conversation shows once, on every page.
 - Today no longer counts muted chats.
 - Rooms: a video is called a video, not a file.
 - Rooms: "Plan" from a message keeps the day that was named in it.

@@ -199,8 +199,8 @@ function Page({ pages }: { pages: ReactNode }) {
   return (
     <>
       {pathname !== "/projects" && <AdminNoticeBanner />}
-      {/* On a phone, while you're in voice. Rooms shows it itself: not in the room you're talking in. */}
-      {phone && !pathname.startsWith("/rooms") && <VoicePill />}
+      {/* On a phone, while you're in voice. */}
+      {phone && <VoicePill />}
       {/* Pages are loaded when they are first opened. The boundary is here, so
           that the dock stays while one comes, or when one breaks. */}
       <RouteBoundary>
