@@ -4,7 +4,7 @@ test.describe("backups", () => {
   test("off-site backup to a folder: amber until set up, then a real copy", async ({ dana: page }) => {
     // WP-2.3: every copy used to live on the machine it protects.
     test.setTimeout(180_000);
-    await page.goto("/admin?tab=backups");
+    await page.goto("/settings/server/backups");
     await ready(page);
     const card = page.locator("section", { has: page.getByRole("heading", { name: "Off-site backup" }) });
     await expect(card).toBeVisible();

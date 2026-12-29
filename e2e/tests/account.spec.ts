@@ -8,7 +8,7 @@ test.describe("account", () => {
     await (await youMenu(page)).getByRole("menuitem", { name: "Settings" }).click();
     await expect(page).toHaveURL(/\/account$/);
 
-    await page.goto("/account/security");
+    await page.goto("/settings/safe");
     await ready(page);
     await expect(page.locator("#section-security")).toBeInViewport();
   });

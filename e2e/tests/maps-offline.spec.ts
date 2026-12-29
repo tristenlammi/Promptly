@@ -207,7 +207,7 @@ test("a route's roads saved for offline, and the panel at phone width", async ({
 
 test("admins see the offline packs' state and disk use", async ({ dana: page }) => {
   test.skip(!(await packsReady(page, { Authorization: await bearer(page) })), NO_PACKS);
-  await page.goto("/admin?tab=settings");
+  await page.goto("/settings/server/maps");
   await ready(page);
   const card = page.getByTestId("maps-offline-status");
   await expect(card).toBeVisible({ timeout: 20_000 });

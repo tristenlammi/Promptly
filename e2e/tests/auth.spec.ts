@@ -41,7 +41,7 @@ test.describe("sign in", () => {
   });
 
   test("account security offers signing out of every device", async ({ alice: page }) => {
-    await page.goto("/account/security");
+    await page.goto("/settings/safe");
     await expect(page.getByRole("button", { name: "Sign out of all devices" })).toBeVisible();
   });
 });

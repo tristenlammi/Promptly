@@ -58,7 +58,7 @@ test.describe("talk phase 2", () => {
     await expect(captions).toHaveCount(0);
   });
 
-  test("Account → Voice chooses what it reads", async ({ alice }) => {
+  test("Settings, Apps, Talking with Promptly chooses what it reads", async ({ alice }) => {
     const auth = cachedAuth ?? (await bearer(alice));
     cachedAuth = auth;
     await alice.goto("/account");

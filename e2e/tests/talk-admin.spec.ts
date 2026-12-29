@@ -5,7 +5,7 @@ import { expect, ready, test } from "../fixtures";
 import { storageStateFile } from "../lib/stack";
 import { clip, fakeMic, say } from "../lib/talkSpeech";
 
-/** Admin → Talk (WP-T6): usage shows up after a spoken turn (timings only),
+/** Settings, This Promptly, Talk (WP-T6): usage shows up after a spoken turn (timings only),
  *  switching Talk off hides the orb and every way in falls back to the
  *  tap-to-talk voice mode, and the page works at phone width (axe).
  *  Needs a stack with `--with voice --build-extras` (real Whisper /live and
@@ -53,7 +53,7 @@ function seriousViolations(violations: Awaited<ReturnType<AxeBuilder["analyze"]>
 test.describe("talk admin", () => {
   test.describe.configure({ mode: "serial" });
 
-  test("Admin → Talk shows how fast it was after a spoken turn", async ({ alice, dana }) => {
+  test("Settings, This Promptly, Talk shows how fast it was after a spoken turn", async ({ alice, dana }) => {
     test.setTimeout(150_000);
     const aliceAuth = await bearer(alice);
     const danaAuth = await bearer(dana, "/admin");
@@ -75,8 +75,8 @@ test.describe("talk admin", () => {
       await browser.close();
     }
 
-    // Dana sees it on Admin → Talk: numbers, never words.
-    await dana.goto("/admin?tab=talk");
+    // Dana sees it on Settings, This Promptly, Talk: numbers, never words.
+    await dana.goto("/settings/server/talk");
     await expect(dana.getByRole("heading", { name: "Talk", exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(dana.getByRole("checkbox", { name: /Talk is on/ })).toBeChecked();
     await expect(dana.getByText(/Whisper\s+base\s+for Talk/)).toBeVisible();
@@ -101,8 +101,8 @@ test.describe("talk admin", () => {
     test.setTimeout(90_000);
     const danaAuth = await bearer(dana, "/admin");
     try {
-      // Switched off on Admin → Talk.
-      await dana.goto("/admin?tab=talk");
+      // Switched off on Settings, This Promptly, Talk.
+      await dana.goto("/settings/server/talk");
       const on = dana.getByRole("checkbox", { name: /Talk is on/ });
       await expect(on).toBeChecked({ timeout: 20_000 });
       await on.click();
@@ -145,10 +145,10 @@ test.describe("talk admin", () => {
     await expect(alice.getByRole("button", { name: "Talk to Promptly" }).first()).toBeVisible({ timeout: 15_000 });
   });
 
-  test("Admin → Talk at phone width, with an accessibility scan", async ({ dana }) => {
+  test("Settings, This Promptly, Talk at phone width, with an accessibility scan", async ({ dana }) => {
     test.setTimeout(60_000);
     await dana.setViewportSize({ width: 390, height: 844 });
-    await dana.goto("/admin?tab=talk");
+    await dana.goto("/settings/server/talk");
     await expect(dana.getByRole("heading", { name: "How fast it's been" })).toBeVisible({ timeout: 20_000 });
     await expect(dana.getByRole("spinbutton", { name: "People talking at once" })).toBeVisible();
     expect(await dana.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

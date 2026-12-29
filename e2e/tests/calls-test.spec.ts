@@ -1,4 +1,4 @@
-// Calls WP-V1: an admin turns voice on in Admin → Calls, the checklist
+// Calls WP-V1: an admin turns voice on in Settings, This Promptly, Calls, the checklist
 // reflects reality, and Test calls proves a real connection to the stack's
 // LiveKit from the browser, playing you back through it. Needs the calls
 // service in the stack under test (scripts/stack.sh up <name> --with calls);
@@ -72,7 +72,7 @@ test.describe("calls: admin and test calls", () => {
     page.locator("section", { has: page.getByRole("heading", { name: title, exact: true }) });
 
   test("an admin turns voice on, tests a call, and the checklist shows it", async ({ dana: page }) => {
-    await page.goto("/admin?tab=calls");
+    await page.goto("/settings/server/calls");
     await ready(page);
     const settings = card(page, "Voice channels");
     const checklist = card(page, "Set-up checklist");
@@ -89,8 +89,8 @@ test.describe("calls: admin and test calls", () => {
     await expect(card(page, "Voice channels").getByRole("checkbox", { name: /Voice is on/ })).toBeChecked();
     await expect(card(page, "Live usage").getByText("In voice now")).toBeVisible();
 
-    // Test calls, from Account → Voice & video.
-    await page.goto("/account/voice");
+    // Test calls, from Settings, Apps, Calls.
+    await page.goto("/settings/apps/calls");
     await ready(page);
     const tc = page.getByRole("region", { name: "Test calls" });
     await expect(tc).toBeVisible();
@@ -106,9 +106,9 @@ test.describe("calls: admin and test calls", () => {
     await tc.getByRole("button", { name: "Stop" }).click();
     await expect(tc.getByRole("button", { name: "Test again" })).toBeVisible();
 
-    // Back in Admin → Calls: LiveKit's webhooks arrived, and the test from
+    // Back in Settings, This Promptly, Calls: LiveKit's webhooks arrived, and the test from
     // home is mentioned under "outside".
-    await page.goto("/admin?tab=calls");
+    await page.goto("/settings/server/calls");
     await ready(page);
     const after = card(page, "Set-up checklist");
     await expect(after.getByText(/^Last message /)).toBeVisible({ timeout: 30_000 });
@@ -117,7 +117,7 @@ test.describe("calls: admin and test calls", () => {
 
   test("with voice off, people don't see Test calls", async ({ bob: page }) => {
     voice(false);
-    await page.goto("/account/voice");
+    await page.goto("/settings/apps/calls");
     await ready(page);
     await expect(page.locator("#section-voice")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Voice", exact: true })).toBeVisible();

@@ -1,7 +1,7 @@
 import { expect, test } from "../fixtures";
 import type { Page } from "@playwright/test";
 
-/** Account → Memory: what it always keeps in mind, what's waiting for approval, what used
+/** Settings, You, What Promptly remembers: what it always keeps in mind, what's waiting for approval, what used
  *  to be true, and where it may learn from. On a made-up store. */
 
 const fact = (id: string, content: string, extra: Record<string, unknown> = {}) => ({
@@ -54,7 +54,7 @@ async function store(page: Page) {
     }
     return r.fulfill({ json: fact("a1", "x") });
   });
-  await page.goto("/account/memory");
+  await page.goto("/settings/you/memory");
   return state;
 }
 
@@ -102,7 +102,7 @@ test("learning from other apps is off until you turn it on", async ({ bob: page 
 
 test("an admin's no on AI reading mail is shown, and the switch can't be used", async ({ bob: page }) => {
   await page.route("**/api/memory/learning", (r) => r.fulfill({ json: { mail: false, calendar: false, health: false, mail_allowed: false } }));
-  await page.goto("/account/memory");
+  await page.goto("/settings/you/memory");
   await expect(page.getByRole("checkbox", { name: /^Mail/ })).toBeDisabled();
   await expect(page.getByText("Your admin has turned off AI reading mail")).toBeVisible();
 });

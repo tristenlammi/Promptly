@@ -21,7 +21,7 @@ test.describe("import & export", () => {
     const file = info.outputPath("conversations.json");
     writeFileSync(file, JSON.stringify(chatgpt));
 
-    await page.goto("/account/data");
+    await page.goto("/settings/you/data");
     await ready(page);
     const importOnce = async () => {
       await page.getByRole("button", { name: "Import conversations" }).click();

@@ -5,7 +5,7 @@ import { expect, ready, stamp, test } from "../fixtures";
 test.describe("memory", () => {
   test("export downloads your memories, and turning memory off keeps them listed", async ({ bob: page }) => {
     const fact = `Test fact ${stamp}`;
-    await page.goto("/account/memory");
+    await page.goto("/settings/you/memory");
     await ready(page);
 
     // The seed turns memory off (no capture calls in other tests). Bob,

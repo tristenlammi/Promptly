@@ -11,7 +11,7 @@ test("an admin adds someone, and their first sign-in is easy", async ({ dana: ad
   const temp = `Start-${stamp}-42!`;
   const mine = `Garden-${stamp}-77?`;
 
-  // --- Admin → Users → Create user ---
+  // --- Settings, This Promptly, People → Create user ---
   await admin.goto("/admin");
   await ready(admin);
   await admin.getByRole("button", { name: "Create user" }).first().click();
@@ -161,17 +161,17 @@ test("on an iPhone in Safari, Install apps shows Add to Home Screen first", asyn
   await expect(lead.getByRole("heading", { name: "Install Promptly on this iPhone" })).toBeVisible();
   await expect(lead.getByText("Add to Home Screen")).toBeVisible();
   // Notifications say how to get alerts instead of hiding the option.
-  await page.goto("/account/notifications");
+  await page.goto("/settings/notifications");
   await expect(page.getByTestId("ios-push-note").first()).toBeVisible({ timeout: 20_000 });
   await ctx.close();
 });
 
 /** After a skipped or half-done first-run setup: what's left is on Today for
- *  the admin (until closed) and always under Admin → Setup, each row read
+ *  the admin (until closed) and always under Settings, This Promptly, each row read
  *  from the server and linking to where it's done. */
 test("an admin finds what is left to set up, on Today and in Admin", async ({ dana: admin, alice }) => {
   test.setTimeout(120_000);
-  await admin.goto("/admin?tab=setup");
+  await admin.goto("/settings/server");
   await ready(admin);
   const panel = admin.getByTestId("setup-panel");
   await expect(panel).toBeVisible({ timeout: 20_000 });
@@ -208,7 +208,7 @@ test("an admin finds what is left to set up, on Today and in Admin", async ({ da
   const card = admin.getByTestId("today-setup-card");
   await expect(card).toBeVisible({ timeout: 20_000 });
   await expect(card).toContainText("Finish setting up");
-  await expect(card.getByRole("link", { name: /See/ })).toHaveAttribute("href", "/admin?tab=setup");
+  await expect(card.getByRole("link", { name: /See/ })).toHaveAttribute("href", "/settings/server");
   await card.getByRole("button", { name: /Hide this/ }).click();
   await expect(card).toHaveCount(0);
   await admin.reload();
@@ -216,7 +216,7 @@ test("an admin finds what is left to set up, on Today and in Admin", async ({ da
   await admin.waitForTimeout(1500);
   await expect(admin.getByTestId("today-setup-card")).toHaveCount(0);
   // The list itself is still in Admin; leave the reminder as it was found.
-  await admin.goto("/admin?tab=setup");
+  await admin.goto("/settings/server");
   await admin.getByTestId("setup-panel").getByRole("button", { name: "Show it again" }).click();
   await expect(admin.getByTestId("setup-panel").getByRole("button", { name: "Show it again" })).toHaveCount(0);
 
@@ -297,7 +297,7 @@ test("Promptly says so while it has no model behind it", async ({ dana: admin, a
   await card.getByRole("link", { name: "Choose its model" }).click();
   await expect(admin).toHaveURL(/\/setup\?step=models/);
   await expect(admin.getByLabel("The model behind Promptly")).toBeVisible({ timeout: 20_000 });
-  await admin.goto("/admin?tab=setup");
+  await admin.goto("/settings/server");
   await expect(admin.getByTestId("setup-row-models")).toHaveAttribute("data-status", "todo", { timeout: 20_000 });
   await expect(admin.getByTestId("setup-row-models")).toContainText("doesn't have a model behind it yet");
 });
@@ -305,7 +305,7 @@ test("Promptly says so while it has no model behind it", async ({ dana: admin, a
 /** Giving a new person only certain models: Promptly is first in the list and
  *  ticked to begin with, and the admin can untick it like any other. */
 test("a new person's model list starts with Promptly ticked, and it can be unticked", async ({ dana: admin }) => {
-  await admin.goto("/admin?tab=users");
+  await admin.goto("/settings/server/people");
   await ready(admin);
   await admin.getByRole("button", { name: "Create user" }).first().click();
   const form = admin.getByRole("dialog");

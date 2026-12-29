@@ -535,8 +535,8 @@ test.describe("study", () => {
         await page.request.put("/api/study/prefs", { headers: auth, data: { level: "adult" } });
       }
 
-      // Admin → Models: the Study model card, set to the fake teacher for this test.
-      await dana.goto("/admin?tab=models");
+      // Settings, This Promptly, Models: the Study model card, set to the fake teacher for this test.
+      await dana.goto("/settings/server/models");
       await ready(dana);
       await dana.getByText("Defaults", { exact: true }).first().click();
       const card = dana.getByText("The teacher in the Study app").first();
@@ -960,8 +960,8 @@ test.describe("study: the later screens on a phone, in the light theme, and on p
         await page.setViewportSize({ width: 1366, height: 860 });
       }
 
-      // Admin → Users: who Study teaches someone as, when editing and when making an account.
-      await dana.goto("/admin?tab=users");
+      // Settings, This Promptly, People: who Study teaches someone as, when editing and when making an account.
+      await dana.goto("/settings/server/people");
       await ready(dana);
       await dana.getByRole("button", { name: "Edit e2e_bob" }).click();
       const edit = dana.getByRole("dialog", { name: /Edit e2e_bob/ });

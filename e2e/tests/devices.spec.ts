@@ -22,7 +22,7 @@ async function startUpload(page: import("@playwright/test").Page, auth: string) 
 
 test("a device gets its own password once, and revoking it cuts it off", async ({ alice: page }) => {
   test.skip(!resumableUploadsReady(), NO_RESUMABLE_UPLOADS);
-  await page.goto("/account/devices");
+  await page.goto("/settings/safe/devices");
   await ready(page);
   const panel = page.getByRole("region", { name: "Devices" });
   await expect(panel).toBeInViewport();
