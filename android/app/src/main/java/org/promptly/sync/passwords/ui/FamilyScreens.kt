@@ -565,8 +565,10 @@ private fun AddMember(vaultId: String, members: List<MemberOut>, onBack: () -> U
     Page("Add someone", onBack, "add-member") {
         if (free.isEmpty()) return@Page Notice("Everybody here who has set up Passwords is on it already.")
         Lines {
-            free.forEachIndexed { n, x ->
-                LineRow(x.username, Modifier.semantics { selected = who == x }.testTag("person-${x.username}"), first = n == 0, lead = { FaceOf(x.username) }, end = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (who == x) Icon(Marks.Check, null, Modifier.size(20.dp)) } }) { who = x }
+            // Once somebody is picked the others make way, so what's asked next is in sight. Another tap
+            // on them brings the others back.
+            (who?.let { listOf(it) } ?: free).forEachIndexed { n, x ->
+                LineRow(x.username, Modifier.semantics { selected = who == x }.testTag("person-${x.username}"), first = n == 0, lead = { FaceOf(x.username) }, end = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (who == x) Icon(Marks.Check, null, Modifier.size(20.dp)) } }) { who = if (who == x) null else x }
             }
         }
         Pick("They", ROLE_TEXT.toList(), role, "add-role") { role = it }
