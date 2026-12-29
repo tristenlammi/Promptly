@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { apiClient } from "@/api/client";
 import type { ThingRef } from "@/api/connections";
 import { personPath, type PersonPage, type PersonRef } from "@/api/peopleHub";
-import type { GroupKey, TogetherItem } from "@/api/together";
+import type { GroupKey, NextItem, TogetherItem } from "@/api/together";
 import { timeLabel } from "@/calendar/dates";
 import { todayISO } from "@/items/ui";
 import { toast } from "@/store/toastStore";
@@ -88,6 +88,9 @@ export function momentLine(m: Moment, name: string, today: string): { icon: Luci
 
 const HERE: readonly GroupKey[] = ["calendar", "mail", "photos"];
 const SHARED_ICON: Partial<Record<GroupKey, LucideIcon>> = { files: FileText, notes: StickyNote, todo: CheckCircle2, trips: Plane };
+/** With a day of its own ("Give Sam the ladder back", a trip together). Plans
+ *  and birthdays are on the page already. */
+const NEXT_ICON: Partial<Record<NextItem["kind"], LucideIcon>> = { task: CheckCircle2, trip: Plane, booking: Plane };
 const HERE_TOO: readonly GroupKey[] = ["todo", "trips", "files", "notes"];
 
 export function YouAnd({
@@ -128,11 +131,12 @@ export function YouAnd({
   const coming = hidden.has("plans") ? [] : (moments?.coming ?? []).filter((p) => p.id !== nextPlan);
   const past = (moments?.moments ?? []).filter((m) => !((m.kind === "call" && hidden.has("calls")) || (m.kind === "email" && hidden.has("emails")) || (m.kind === "plan" && hidden.has("plans"))));
   const shared: { key: GroupKey; i: TogetherItem }[] = t.groups.filter((g) => HERE_TOO.includes(g.key)).sort((a, b) => HERE_TOO.indexOf(a.key) - HERE_TOO.indexOf(b.key)).flatMap((g) => g.items.slice(0, 2).map((i) => ({ key: g.key, i })));
+  const next = t.next.filter((n) => NEXT_ICON[n.kind]);
   const sections = files ? (page?.sections ?? []).filter((s) => s.items.length || s.note) : [];
   const rooms = files ? page?.rooms ?? [] : [];
   const deeper = !!about && (t.groups.length > 0 || t.might.length > 0 || sections.length > 0 || rooms.length > 0);
   const rows = all ? past : past.slice(0, 4);
-  if (!photos?.count && !coming.length && !past.length && !shared.length && !deeper) return null;
+  if (!photos?.count && !coming.length && !past.length && !next.length && !shared.length && !deeper) return null;
 
   const forget = (id: string) => {
     const key = id.replace(/^logged:/, "");
@@ -171,6 +175,21 @@ export function YouAnd({
       )}
       {(all ? coming : coming.slice(0, 3)).map((p) => (
         <Line key={p.id} icon={CalendarDays} title={p.title} small={[planWhen(p, today), p.place].filter(Boolean).join(", ")} url={p.url} />
+      ))}
+      {next.slice(0, 3).map((n) => (
+        <Line
+          key={`${n.kind}${n.id}`}
+          icon={NEXT_ICON[n.kind] ?? CalendarDays}
+          title={n.title}
+          small={[n.days < 0 ? "Overdue" : cap(onDay(n.day, today).replace(/^on /, "")), n.time && timeLabel(new Date(`${n.day}T${n.time}`)), n.sub].filter(Boolean).join(", ")}
+          url={n.href}
+        >
+          {(n.kind === "task" || n.kind === "trip") && (
+            <button type="button" className="ct-x" aria-label={`${n.title.slice(0, 80)} isn't about ${name}`} title="Not this" onClick={() => void t.no({ kind: n.kind as "task" | "trip", id: n.id })}>
+              <X className="h-[17px] w-[17px]" />
+            </button>
+          )}
+        </Line>
       ))}
       {rows.map((m) => {
         const l = momentLine(m, name, today);
