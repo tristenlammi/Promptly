@@ -56,14 +56,14 @@ export function TravelNotice({ b }: { b: CalendarBootstrap }) {
   };
   const showHome = b.prefs.second_tz !== home;
   return (
-    <div role="status" className="mx-3 mt-2 flex items-start gap-2.5 rounded-xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--item-accent)_8%,var(--surface))] px-3 py-2 text-sm text-[var(--text)] md:mx-4">
-      <Plane className="mt-0.5 h-4 w-4 shrink-0 text-[var(--item-accent)]" />
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+    <div role="status" className="mx-3 mt-2 flex items-start gap-2.5 rounded-[var(--r-box)] bg-[var(--well)] px-3 py-2.5 text-sm text-[var(--text)] md:mx-4">
+      <Plane className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
         <span>
           Looks like you're travelling. Times here are in <b>{zoneCity(here)}</b> time; your usual time zone is {zoneCity(home)}.
         </span>
-        <div className="flex flex-wrap gap-x-3 gap-y-1">
-          <button type="button" onClick={() => void adopt()} className="font-medium text-[var(--item-accent)] hover:underline">
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" onClick={() => void adopt()} data-size="sm" className="ui-btn">
             Make {zoneCity(here)} my time zone
           </button>
           {showHome && (
@@ -73,7 +73,7 @@ export function TravelNotice({ b }: { b: CalendarBootstrap }) {
                 setPrefs({ second_tz: home }).catch((err) => toast.error(extractError(err)));
                 dismiss();
               }}
-              className="font-medium text-[var(--item-accent)] hover:underline"
+              data-size="sm" className="ui-btn"
             >
               Show {zoneCity(home)} time beside the hours
             </button>

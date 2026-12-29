@@ -1,12 +1,12 @@
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent as ReactTouchEvent } from "react";
 import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 
 import { calendarApi, type CalEvent, type Calendar, type CalUser } from "@/api/calendar";
 import { peopleHubApi } from "@/api/peopleHub";
-import { BoardButton, useHasBoardButton } from "@/components/frame/BoardButton";
 import { extractError } from "@/components/files/helpers";
 import { NetworkStatusToast } from "@/components/layout/NetworkStatusToast";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { InstallFromLink } from "@/components/pwa/InstallFromLink";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -25,7 +25,7 @@ import { BirthdayDetail } from "./components/ExtrasChips";
 import { Header } from "./components/Header";
 import { MiniMonth } from "./components/MiniMonth";
 import { MonthView } from "./components/MonthView";
-import { QuickAddBar, QuickAddSheet } from "./components/QuickAdd";
+import { QuickAddSheet } from "./components/QuickAdd";
 import { QuickCreate, type NewSlot } from "./components/QuickCreate";
 import { SearchPanel } from "./components/SearchPanel";
 import { SidePanel } from "./components/SidePanel";
@@ -93,7 +93,6 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
   const narrow = useIsMobile(1023);
   // The side panel is there and leaves the bar little room: a shorter month.
   const tight = useIsMobile(1279) && !narrow;
-  const toBoard = useHasBoardButton();
   const { data: b, isLoading, isError, refetch } = useBootstrap();
   const calMap = useCalendarsMap(b?.calendars);
   const labelMap = useLabelsMap(b?.labels);
@@ -115,7 +114,6 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
   const [slot, setSlot] = useState<NewSlot | null>(null);
   const [keysHelp, setKeysHelp] = useState(false);
   const weekDays = isPhone ? PHONE_DAYS : 7;
-  const quickBox = useRef<HTMLInputElement>(null);
   const dragGuard = useTouchDragGuard();
   const meId = b?.me.id;
 
@@ -251,11 +249,6 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
       allDay: q.allDay,
       prefill: { title: q.title, end: q.allDay ? addDays(q.end, -1) : q.end, location: q.location, repeat: q.repeat, guests: q.guests },
     });
-  };
-  const openQuick = () => {
-    // The header box when it's showing, else the sheet.
-    if (quickBox.current?.offsetParent) quickBox.current.focus();
-    else setQuick(true);
   };
   // A click on an empty slot that just dismissed the popover doesn't also start an event.
   const popoverClosedAt = useRef(0);
@@ -423,7 +416,7 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
       else if (k === "ArrowLeft" || k === "p") step(-1);
       else if (k === "ArrowRight" || k === "n") step(1);
       else if (k === "c") openNew(defaultStart(cursor), false);
-      else if (k === "q") openQuick();
+      else if (k === "q") setQuick(true);
       else if (k === "/") setSearch(true);
       else return;
       e.preventDefault();
@@ -468,10 +461,6 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
       onSettings={(c) => {
         setSide(false);
         setSettingsId(c.id);
-      }}
-      onSubscribe={() => {
-        setSide(false);
-        setSubscribe(true);
       }}
       onOpenInvite={(ev: CalEvent) => {
         setSide(false);
@@ -559,37 +548,32 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
       );
 
     body = (
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col">
+        <Header
+          title={title}
+          view={view}
+          onView={setView}
+          onPrev={() => step(-1)}
+          onNext={() => step(1)}
+          onToday={today}
+          onNew={() => openNew(defaultStart(cursor), false)}
+          onMenu={() => setSide(true)}
+          narrow={narrow}
+          isPhone={isPhone}
+          onSearch={() => setSearch((x) => !x)}
+          searchOpen={search}
+          onQuickAdd={() => setQuick(true)}
+          onSubscribe={() => setSubscribe(true)}
+          onKeys={() => setKeysHelp(true)}
+          weekLabel={isPhone ? `${PHONE_DAYS} days` : "Week"}
+        />
+        <div className="flex min-h-0 flex-1 border-t border-[var(--line)]">
         {!narrow && (
-          <aside className="flex w-64 shrink-0 flex-col overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)] p-3" aria-label="Calendars">
-            {toBoard && (
-              <div className="-ml-1 mb-2 flex h-10 shrink-0 items-center gap-1">
-                <BoardButton />
-                <span className="text-base font-semibold">Calendar</span>
-              </div>
-            )}
+          <aside className="flex w-60 shrink-0 flex-col overflow-y-auto border-r border-[var(--line)] p-3" aria-label="Calendars">
             {sidePanel}
           </aside>
         )}
-        <main id={embedded ? undefined : "main"} data-toast-anchor className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--bg)]">
-          <Header
-            title={title}
-            view={view}
-            onView={setView}
-            onPrev={() => step(-1)}
-            onNext={() => step(1)}
-            onToday={today}
-            onNew={() => openNew(defaultStart(cursor), false)}
-            onMenu={() => setSide(true)}
-            showMenu={narrow}
-            toBoard={toBoard && narrow}
-            isPhone={isPhone}
-            onSearch={() => setSearch((x) => !x)}
-            searchOpen={search}
-            quickAdd={!isPhone && <QuickAddBar ref={quickBox} b={b} onOpen={showEvent} onMore={quickMore} />}
-            onQuickAdd={() => setQuick(true)}
-            weekLabel={isPhone ? `${PHONE_DAYS} days` : "Week"}
-          />
+        <main id={embedded ? undefined : "main"} data-toast-anchor className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <TravelNotice b={b} />
           <div
             ref={viewBox}
@@ -602,17 +586,8 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
             {viewEl}
           </div>
           <SearchPanel open={search} onClose={() => setSearch(false)} b={b} calMap={calMap} onPick={(v) => showEvent(v.ev)} phone={isPhone} />
-          {isPhone && (
-            <button
-              type="button"
-              aria-label="New event"
-              onClick={() => setQuick(true)}
-              className="absolute bottom-[calc(16px+var(--safe-b,env(safe-area-inset-bottom,0px)))] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--item-accent-fill)] text-white shadow-[var(--shadow-lg)] transition active:scale-95"
-            >
-              <Plus className="h-6 w-6" />
-            </button>
-          )}
         </main>
+        </div>
       </div>
     );
   }
@@ -732,12 +707,7 @@ export function CalendarApp({ embedded = false }: { embedded?: boolean } = {}) {
 function LoadingCalendar() {
   return (
     <div className="flex min-h-0 flex-1 flex-col" role="status" aria-label="Loading Calendar">
-      <div className="flex h-14 shrink-0 items-center gap-3 border-b border-[var(--border)] px-4 md:h-16">
-        <Skeleton className="h-9 w-28" />
-        <Skeleton className="h-6 w-40" />
-        <div className="flex-1" />
-        <Skeleton className="hidden h-9 w-64 md:block" />
-      </div>
+      <PageHeader title="Calendar" />
       <div className="grid min-h-0 flex-1 grid-cols-7 grid-rows-5">
         {Array.from({ length: 35 }, (_, i) => (
           <div key={i} className="flex flex-col gap-1.5 border-b border-r border-[var(--border)] p-1.5">
@@ -764,11 +734,11 @@ function WeekStrip({ cursor, onPick, events }: { cursor: Date; onPick: (d: Date)
         const has = events.some((v) => onDay(v, d));
         return (
           <button key={i} type="button" onClick={() => onPick(d)} aria-label={fmt(d, { weekday: "long", month: "long", day: "numeric" })} className="flex flex-col items-center gap-0.5 py-0.5">
-            <span className="text-xs font-medium uppercase text-[var(--text-muted)]">{fmt(d, { weekday: "narrow" })}</span>
+            <span className="text-xs font-medium first-letter:uppercase text-[var(--text-muted)]">{fmt(d, { weekday: "narrow" })}</span>
             <span
               className={cn(
                 "flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold tabular-nums",
-                isToday ? "bg-[var(--item-accent-fill)] text-white" : isSel ? "bg-[color-mix(in_srgb,var(--item-accent)_18%,transparent)] text-[var(--text)]" : "text-[var(--text)]",
+                isToday ? "bg-[var(--item-accent-fill)] text-white" : isSel ? "bg-[var(--active)] text-[var(--text)]" : "text-[var(--text)]",
               )}
             >
               {d.getDate()}

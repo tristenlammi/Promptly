@@ -29,7 +29,7 @@ export function useCompleteTask() {
     try {
       await itemsApi.action(t.file_id, "complete_tasks", { tasks: [t.task_id] });
       // A repeating task rolls on to its next day (no simple undo for that).
-      toast.success(t.repeats ? `Done · next one's scheduled` : "Done", {
+      toast.success(t.repeats ? `Done, next one's scheduled` : "Done", {
         action: t.repeats
           ? undefined
           : {
@@ -130,12 +130,12 @@ export function ExtraChip({
         <button
           type="button"
           onClick={(e) => openFrom(e, v, onOpen)}
-          title={`${t.title} · ${t.list}${t.planned ? " · planned" : " · drag onto a time to plan it"}`}
+          title={`${t.title}, ${t.list}${t.planned ? ", planned" : ", drag onto a time to plan it"}`}
           className="flex min-w-0 flex-1 items-center gap-1 text-left"
         >
           {t.time && !compact && <span className="shrink-0 tabular-nums text-[var(--text-muted)]">{shortTime(v.start)}</span>}
           <span className="truncate text-[var(--text)]">{t.title}</span>
-          {t.planned && !compact && <span className="shrink-0 text-[var(--text-muted)]">· Planned</span>}
+          {t.planned && !compact && <span className="shrink-0 text-[var(--text-muted)]">Planned</span>}
         </button>
       </div>
     );
@@ -196,9 +196,9 @@ export function TaskMarker({ v, onOpen, top, narrow }: { v: ViewEvent; onOpen: O
       style={{ top, borderColor: t.color, background: `color-mix(in srgb, ${t.color} 14%, var(--surface))` }}
     >
       <TaskCheck task={t} size={12} />
-      <button type="button" onClick={(e: MouseEvent<HTMLElement>) => openFrom(e, v, onOpen)} className="min-w-0 flex-1 truncate text-left text-[var(--text)]" title={`${t.title} · ${t.list}`}>
+      <button type="button" onClick={(e: MouseEvent<HTMLElement>) => openFrom(e, v, onOpen)} className="min-w-0 flex-1 truncate text-left text-[var(--text)]" title={`${t.title}, ${t.list}`}>
         {t.title}
-        {!narrow && <span className="text-[var(--text-muted)]"> · {shortTime(v.start)}</span>}
+        {!narrow && <span className="text-[var(--text-muted)]">, {shortTime(v.start)}</span>}
       </button>
     </div>
   );
@@ -223,7 +223,7 @@ export function AppointmentMarker({ v, onOpen, top, narrow }: { v: ViewEvent; on
       <span aria-hidden className="shrink-0">{extraEmoji(x)}</span>
       <span className="min-w-0 truncate">
         {label}
-        {!narrow && <span className="text-[var(--text-muted)]"> · {shortTime(v.start)}</span>}
+        {!narrow && <span className="text-[var(--text-muted)]">, {shortTime(v.start)}</span>}
       </span>
     </button>
   );
@@ -238,7 +238,7 @@ export function contactPath(b: CalBirthday): string {
 export function BirthdayDetail({ b, onClose }: { b: CalBirthday; onClose: () => void }) {
   const navigate = useNavigate();
   const day = parseYmd(b.day);
-  const what = b.kind === "birthday" ? (b.years ? `Turns ${b.years}` : "Birthday") : `${b.label || "Anniversary"}${b.years ? ` · ${b.years} ${b.years === 1 ? "year" : "years"}` : ""}`;
+  const what = b.kind === "birthday" ? (b.years ? `Turns ${b.years}` : "Birthday") : `${b.label || "Anniversary"}${b.years ? `, ${b.years} ${b.years === 1 ? "year" : "years"}` : ""}`;
   return (
     <div className="flex flex-col gap-4 text-sm text-[var(--text)]">
       <div className="flex items-start gap-3">
@@ -247,7 +247,7 @@ export function BirthdayDetail({ b, onClose }: { b: CalBirthday; onClose: () => 
           <h2 className="break-words text-lg font-semibold leading-snug">{b.name}</h2>
           <p className="text-[var(--text-muted)]">
             <span aria-hidden>{emoji(b)} </span>
-            {what} · {shortDay(day)}
+            {what}, {shortDay(day)}
           </p>
         </div>
         <button

@@ -59,7 +59,7 @@ export function ShareToRoomSheet({ ev, open, onClose, sharedIds }: { ev: CalEven
     try {
       const r = await calendarApi.share(ev.event_id, chosen.room.id, inviteAll);
       addUsers(r.users);
-      toast.success(`Shared to ${chosen.space ? `${chosen.label} · ${chosen.space}` : chosen.label}`);
+      toast.success(`Shared to ${chosen.space ? `${chosen.label}, ${chosen.space}` : chosen.label}`);
       void qc.invalidateQueries({ queryKey: ["calendar", "event", ev.event_id] });
       if (inviteAll) refresh();
       onClose();
@@ -115,7 +115,7 @@ export function ShareToRoomSheet({ ev, open, onClose, sharedIds }: { ev: CalEven
           ) : (
             groups.map(([group, items]) => (
               <section key={group} className="flex flex-col gap-0.5">
-                <h3 className="px-2 pb-0.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{group}</h3>
+                <h3 className="px-2 pb-0.5 text-xs font-semibold text-[var(--text-muted)]">{group}</h3>
                 {items.map((c) => {
                   const sel = picked === c.room.id;
                   const already = sharedIds.includes(c.room.id);
@@ -128,7 +128,7 @@ export function ShareToRoomSheet({ ev, open, onClose, sharedIds }: { ev: CalEven
                       onClick={() => setPicked(c.room.id)}
                       className={cn(
                         "flex h-11 items-center gap-2.5 rounded-xl px-2 text-left text-sm transition",
-                        sel ? "bg-[color-mix(in_srgb,var(--item-accent)_12%,transparent)] text-[var(--text)]" : "text-[var(--text)] hover:bg-[var(--hover)]",
+                        sel ? "bg-[var(--active)] text-[var(--text)]" : "text-[var(--text)] hover:bg-[var(--hover)]",
                       )}
                     >
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-2)] text-[var(--text-muted)]">
@@ -136,7 +136,7 @@ export function ShareToRoomSheet({ ev, open, onClose, sharedIds }: { ev: CalEven
                       </span>
                       <span className="min-w-0 flex-1 truncate">{c.room.space_id ? c.room.name : c.label}</span>
                       {already && <span className="shrink-0 text-xs text-[var(--text-muted)]">Shared</span>}
-                      {sel && <Check className="h-4 w-4 shrink-0 text-[var(--item-accent)]" />}
+                      {sel && <Check className="h-4 w-4 shrink-0 text-[var(--text)]" />}
                     </button>
                   );
                 })}

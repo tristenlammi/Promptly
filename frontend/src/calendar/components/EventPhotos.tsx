@@ -51,7 +51,7 @@ export function EventPhotos({ eventId, occurrence, start }: { eventId: string; o
       </span>
       <div className="min-w-0 flex-1">
         <div className="mb-1.5 text-xs text-[var(--text-muted)]">
-          Photos from this event · {data.count} {data.count === 1 ? "photo" : "photos"} of yours
+          Photos from this event, {data.count} {data.count === 1 ? "photo" : "photos"} of yours
         </div>
         <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="list">
           {data.items.map((p) => (

@@ -217,7 +217,7 @@ export function EventDetail({
               target="_blank"
               rel="noreferrer noopener"
               title="Open in P Maps"
-              className="break-words text-[var(--item-accent)] hover:underline"
+              className="break-words underline decoration-[var(--border-strong)] underline-offset-2"
             >
               {ev.location}
             </a>
@@ -287,7 +287,7 @@ export function EventDetail({
           </div>
           {roomMenu && roomLinks.get(roomMenu) && (
             <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5">
-              <div className="mb-1.5 text-xs text-[var(--text-muted)]">Post “Starting soon · who's going” in the room</div>
+              <div className="mb-1.5 text-xs text-[var(--text-muted)]">Post “Starting soon, who's going” in the room</div>
               <div className="flex flex-wrap gap-1.5">
                 {ROOM_REMIND_OPTIONS.map((o) => (
                   <Chip key={String(o.value)} active={roomLinks.get(roomMenu)!.remind_minutes === o.value} onClick={() => !busy && setRoomReminder(roomMenu, o.value)}>
@@ -304,10 +304,10 @@ export function EventDetail({
         <Row icon={<Users className="h-4 w-4" />}>
           <div className="mb-1.5 text-xs text-[var(--text-muted)]">
             {shownAttendees.length} {shownAttendees.length === 1 ? (shownAttendees[0].guest ? "guest" : "person") : "people"}
-            {counts.going ? ` · ${counts.going} going` : ""}
-            {counts.maybe ? ` · ${counts.maybe} maybe` : ""}
-            {counts.declined ? ` · ${counts.declined} can't go` : ""}
-            {counts.invited ? ` · ${counts.invited} not answered` : ""}
+            {counts.going ? `, ${counts.going} going` : ""}
+            {counts.maybe ? `, ${counts.maybe} maybe` : ""}
+            {counts.declined ? `, ${counts.declined} can't go` : ""}
+            {counts.invited ? `, ${counts.invited} not answered` : ""}
           </div>
           <ul className="flex flex-col gap-1.5">
             {shownAttendees.map((a) => {
@@ -416,8 +416,8 @@ function RsvpFormAction({ eventId, form }: { eventId: string; form: CalEventRsvp
     return (
       <Link to={`/files/form/${form.file_id}?tab=responses`} className={cls} data-testid="event-rsvp-form">
         <ClipboardList className="h-4 w-4 text-[#7c3aed]" />
-        <span className="truncate">RSVP form · {form.answers === 1 ? "1 answer" : `${form.answers} answers`}</span>
-        {form.state === "closed" && <span className="text-xs text-[var(--text-muted)]">· closed</span>}
+        <span className="truncate">RSVP form, {form.answers === 1 ? "1 answer" : `${form.answers} answers`}</span>
+        {form.state === "closed" && <span className="text-xs text-[var(--text-muted)]">closed</span>}
       </Link>
     );
   const add = async () => {

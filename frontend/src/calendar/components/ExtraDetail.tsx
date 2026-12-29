@@ -237,7 +237,7 @@ export function ExtraDetail({ v, onClose, onOpenEvent }: { v: ViewEvent; onClose
           <TaskCheck task={t} size={20} />
         </span>
       );
-      sub = `${t.time ? `${day}, ${timeLabel(v.start)}` : `Due ${day}`} · ${t.list}`;
+      sub = `${t.time ? `${day}, ${timeLabel(v.start)}` : `Due ${day}`}, ${t.list}`;
       const p = t.planned;
       body = (
         <>
@@ -246,9 +246,9 @@ export function ExtraDetail({ v, onClose, onOpenEvent }: { v: ViewEvent; onClose
               type="button"
               onClick={() => onOpenEvent?.(p.event_id)}
               disabled={!onOpenEvent}
-              className="flex items-center gap-2 rounded-xl bg-[color-mix(in_srgb,var(--item-accent)_10%,var(--surface))] px-3 py-2 text-left text-sm text-[var(--text)] enabled:hover:brightness-95"
+              className="flex items-center gap-2 rounded-xl bg-[var(--well)] px-3 py-2 text-left text-sm text-[var(--text)] enabled:hover:brightness-95"
             >
-              <CalendarClock className="h-4 w-4 shrink-0 text-[var(--item-accent)]" />
+              <CalendarClock className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
               <span>
                 Planned for {shortDay(new Date(p.start))}, {timeLabel(new Date(p.start))}
               </span>
@@ -265,7 +265,7 @@ export function ExtraDetail({ v, onClose, onOpenEvent }: { v: ViewEvent; onClose
     }
     case "workout": {
       const w = x.w;
-      sub = w.kind === "day" ? `${day} · one of your training days, nothing planned yet` : `${day}${w.time ? `, ${timeLabel(v.start)}` : ""}${w.exercises ? ` · ${w.exercises} exercise${w.exercises === 1 ? "" : "s"}` : ""}${w.done ? " · Done" : ""}`;
+      sub = w.kind === "day" ? `${day}, one of your training days, nothing planned yet` : `${day}${w.time ? `, ${timeLabel(v.start)}` : ""}${w.exercises ? `, ${w.exercises} exercise${w.exercises === 1 ? "" : "s"}` : ""}${w.done ? ", Done" : ""}`;
       break;
     }
     case "meals":
@@ -281,7 +281,7 @@ export function ExtraDetail({ v, onClose, onOpenEvent }: { v: ViewEvent; onClose
       );
       break;
     case "bill":
-      sub = `Due ${day} · ${x.bill.amount} · ${x.bill.cadence} ${x.bill.kind}`;
+      sub = `Due ${day}, ${x.bill.amount}, ${x.bill.cadence} ${x.bill.kind}`;
       break;
     case "trip": {
       const last = addDays(v.end, -1);
@@ -290,12 +290,12 @@ export function ExtraDetail({ v, onClose, onOpenEvent }: { v: ViewEvent; onClose
     }
     case "appointment": {
       const a = x.a;
-      sub = `${day}, ${timeLabel(v.start)}${a.done ? " · Done" : ""}`;
+      sub = `${day}, ${timeLabel(v.start)}${a.done ? ", Done" : ""}`;
       if (a.location) body = <p className="text-[var(--text-muted)]">{a.location}</p>;
       break;
     }
     case "holiday":
-      sub = `${day} · public holiday in ${regionName(x.h.country)}`;
+      sub = `${day}, public holiday in ${regionName(x.h.country)}`;
       break;
     case "birthday":
       break;

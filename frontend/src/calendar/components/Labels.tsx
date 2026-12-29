@@ -53,7 +53,7 @@ export function LabelPicker({ labels, value, onChange, compact = false }: { labe
             {l.name}
           </Chip>
         ))}
-        <button type="button" onClick={() => setManaging(true)} className="h-8 rounded-full px-2 text-xs font-medium text-[var(--item-accent)] hover:bg-[var(--hover)]">
+        <button type="button" onClick={() => setManaging(true)} className="h-8 rounded-full px-2 text-xs font-medium text-[var(--accent-text)] hover:bg-[var(--hover)]">
           Edit labels…
         </button>
       </div>
@@ -274,7 +274,7 @@ export function LabelsSection({ b }: { b: CalendarBootstrap }) {
   return (
     <section className="flex flex-col gap-0.5" aria-label="Labels">
       <div className="flex items-center justify-between pl-1">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Labels</h3>
+        <h3 className="text-xs font-semibold text-[var(--text-muted)]">Labels</h3>
         <button
           type="button"
           onClick={() => setManaging(true)}
@@ -350,7 +350,7 @@ export function EventLabel({ labels, labelId, onPick }: { labels: CalLabel[]; la
     <div className="flex flex-col gap-2">
       <div className="flex min-h-7 flex-wrap items-center gap-2">
         {label ? <LabelChip label={label} /> : <span className="text-[var(--text-muted)]">No label</span>}
-        <button type="button" onClick={() => setOpen((x) => !x)} aria-expanded={open} className="rounded-md px-1 text-xs font-medium text-[var(--item-accent)] hover:underline">
+        <button type="button" onClick={() => setOpen((x) => !x)} aria-expanded={open} className="rounded-md px-1 text-xs font-medium text-[var(--accent-text)] hover:underline">
           {open ? "Done" : label ? "Change" : "Add a label"}
         </button>
       </div>

@@ -184,7 +184,7 @@ function TimeList({ value, onPick }: { value: string; onPick: (v: string) => voi
             onClick={() => onPick(t)}
             className={cn(
               "flex h-9 w-full items-center rounded-lg px-2.5 text-left text-sm tabular-nums hover:bg-[var(--hover)]",
-              t === value ? "bg-[color-mix(in_srgb,var(--item-accent)_14%,transparent)] font-semibold text-[var(--text)]" : "text-[var(--text)]",
+              t === value ? "bg-[var(--active)] font-semibold text-[var(--text)]" : "text-[var(--text)]",
             )}
           >
             {timeText(t)}

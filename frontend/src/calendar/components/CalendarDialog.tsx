@@ -196,7 +196,7 @@ function SettingsBody({ cal, onClose, b }: { cal: Calendar; onClose: () => void;
       )}
       {cal.personal && !owner && (
         <p className="text-sm text-[var(--text-muted)]">
-          Shared with you by {users[cal.owner_id ?? ""]?.username ?? "its owner"} · {ROLE_LABEL[cal.role as ShareRole] ?? ""}. {ROLE_HELP[cal.role as ShareRole] ?? ""}
+          Shared with you by {users[cal.owner_id ?? ""]?.username ?? "its owner"}, {ROLE_LABEL[cal.role as ShareRole] ?? ""}. {ROLE_HELP[cal.role as ShareRole] ?? ""}
         </p>
       )}
 

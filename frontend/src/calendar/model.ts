@@ -116,11 +116,11 @@ export function extraLabel(x: Extra): string {
     case "birthday":
       return birthdayLabel(x.b);
     case "workout":
-      return x.w.kind === "day" ? (x.w.name === "Training day" ? "Training day" : `${x.w.name} · training day`) : x.w.name;
+      return x.w.kind === "day" ? (x.w.name === "Training day" ? "Training day" : `${x.w.name}, training day`) : x.w.name;
     case "meals":
-      return x.meals.length === 1 ? `${slotLabel(x.meals[0].slot)}: ${x.meals[0].title}` : x.meals.map((m) => m.title).join(" · ");
+      return x.meals.length === 1 ? `${slotLabel(x.meals[0].slot)}: ${x.meals[0].title}` : x.meals.map((m) => m.title).join(", ");
     case "bill":
-      return `${x.bill.name} · ${x.bill.amount}`;
+      return `${x.bill.name}, ${x.bill.amount}`;
     case "trip":
       return x.trip.title;
     case "appointment":
@@ -133,7 +133,7 @@ export function extraLabel(x: Extra): string {
 /** "GP check-up · Dr Lee" / "Appointment". */
 export function appointmentLabel(a: CalAppointment): string {
   const what = a.title || "Appointment";
-  return a.who ? `${what} · ${a.who}` : what;
+  return a.who ? `${what}, ${a.who}` : what;
 }
 
 export function slotLabel(slot: string): string {
@@ -346,7 +346,7 @@ export function describeWhen(v: ViewEvent): string {
     return sameDay(v.start, last) ? longDay(v.start) : `${longDay(v.start)} – ${longDay(last)}`;
   }
   if (sameDay(v.start, v.end) || (v.end.getTime() - startOfDay(v.end).getTime() === 0 && dayDiff(v.start, v.end) === 1)) {
-    return `${longDay(v.start)} · ${timeLabel(v.start)} – ${timeLabel(v.end)}`;
+    return `${longDay(v.start)}, ${timeLabel(v.start)} – ${timeLabel(v.end)}`;
   }
   return `${longDay(v.start)}, ${timeLabel(v.start)} – ${longDay(v.end)}, ${timeLabel(v.end)}`;
 }

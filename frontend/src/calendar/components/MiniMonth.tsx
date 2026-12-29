@@ -45,7 +45,7 @@ export function MiniMonth({
           </button>
         </div>
       </div>
-      <div className="grid grid-cols-7 text-center text-xs font-medium uppercase text-[var(--text-muted)]">
+      <div className="grid grid-cols-7 text-center text-xs font-medium text-[var(--text-muted)]">
         {heads.map((h, i) => (
           <span key={i} className="py-1">
             {h.narrow}
@@ -73,7 +73,7 @@ export function MiniMonth({
                   isToday
                     ? "bg-[var(--item-accent-fill)] font-semibold text-white"
                     : isSel
-                      ? "bg-[color-mix(in_srgb,var(--item-accent)_18%,transparent)] font-semibold text-[var(--text)]"
+                      ? "bg-[var(--active)] font-semibold text-[var(--text)]"
                       : inMonth
                         ? "text-[var(--text)] hover:bg-[var(--hover)]"
                         : "text-[var(--text-muted)] opacity-60 hover:bg-[var(--hover)]",
