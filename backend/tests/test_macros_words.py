@@ -156,6 +156,8 @@ def test_two_that_could_be_meant_are_asked_about():
     assert did("log my smoothie", data(two)) == {"m2", "m8"}
     assert did("half my smoothie", data(two)) == {"m2", "m8"}
     assert did("log my berry smoothie", data(two)) == [("m8", 1, None, None)]
+    bowls = [*MEALS, {"id": "m9", "name": "Salmon bowl", "slot": "dinner", "items": [food("Salmon")]}]
+    assert did("log my bowl", data(bowls)) == {"m1", "m3", "m9"} and did("log a bowl", data(bowls)) is None
     got = quick.read("half my smoothie yesterday", data(two), ctx())
     assert got and got.then == {"date": Y, "servings": 0.5}
     assert quick.ask_which(got.choices, 0.5).startswith("Which one, for half: ")

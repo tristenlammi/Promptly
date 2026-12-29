@@ -983,7 +983,7 @@ export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean): R
     meds: s.health?.doses.length ? { w: 1, h: rows(Math.min(s.health.doses.length, 6) * 48 + (s.health.doses.filter((d) => d.state === "due").length > 1 ? 44 : 0)), full: true, body: (r) => <MedsTile health={s.health!} room={r} /> } : undefined,
     notes: s.notes ? { w: 1, h: listRows(Math.min(5, s.notes.pinned.length + s.notes.transcribing.length), 46), full: s.notes.pinned.length + s.notes.transcribing.length > 1, to: s.notes.url, body: (r) => <NotesTile n={s.notes!} room={r} /> } : undefined,
     habits: circles ? { w: circles > 8 ? 2 : 1, h: (w) => rows(tileHeight(circles, w)), full: true, to: s.habits!.url, body: (r) => <HabitsTile habits={s.habits!} room={r} /> } : undefined,
-    nutrition: s.nutrition ? { w: 1, h: (w) => (w > 1 ? 3 : 4) + (s.nutrition!.usual ? 1 : 0), full: true, to: s.nutrition.url, body: (r) => <MacrosTile n={s.nutrition!} room={r} /> } : undefined,
+    nutrition: s.nutrition ? { w: 1, h: (w) => (w > 1 ? 3 : 4), full: true, to: s.nutrition.url, body: (r) => <MacrosTile n={s.nutrition!} room={r} /> } : undefined,
     health: s.health ? { w: 1, h: healthRows(s.health), full: true, to: s.health.url, body: (r) => <HealthTile health={s.health!} today={data.date} hideWater={!!s.nutrition} room={r} /> } : undefined,
     workout: s.workout ? { w: 1, h: rows(s.workout.sessions.length > 2 ? s.workout.sessions.length * 46 : 90), full: s.workout.sessions.length > 1, to: s.workout.url, body: () => <WorkoutTile w={s.workout!} /> } : undefined,
     meals: s.meals ? { w: 1, h: listRows(Math.min(5, s.meals.meals.length), 44), full: s.meals.meals.length > 1, to: s.meals.url, body: (r) => <MealsTile m={s.meals!} room={r} /> } : undefined,

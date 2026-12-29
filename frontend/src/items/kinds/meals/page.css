@@ -48,6 +48,8 @@
 .mc-row-what b { display: block; overflow: hidden; color: var(--text); font-size: 16.5px; font-weight: 500; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .mc-row-what small { display: -webkit-box; overflow: hidden; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
 .mc-row[data-fresh] { animation: mc-ink 900ms var(--ease-out); }
+.mc-none { display: grid; justify-items: center; padding-top: 32px; }
+.mc-none .ui-empty { padding-top: 16px; }
 .mc-row[data-fresh] .mc-plate { animation: mc-served 560ms var(--ease-spring); }
 @keyframes mc-ink { from { background: var(--highlight-soft); } }
 @keyframes mc-served { from { transform: scale(0.6) translateY(-10px); opacity: 0; } }

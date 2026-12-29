@@ -206,14 +206,16 @@ def _water(s: str, w: _When) -> Read | None:
     return Read([Act("log_water", {"ml": ml, **({"date": w.day.isoformat()} if w.day else {})})])
 
 
-_ALONE = {"egg", "banana", "apple", "coffee", "toast", "rice", "chicken", "bread", "milk", "tea", "yogurt", "cheese", "salmon", "pasta", "bowl", "plate", "drink", "snack"}
+_ALONE = {"egg", "banana", "apple", "coffee", "toast", "rice", "chicken", "bread", "milk", "tea", "yogurt", "cheese", "salmon", "pasta", "snack"}
+# No food by themselves: "my bowl" is one of theirs, "a bowl" is anybody's.
+_DISH = {"bowl", "plate", "drink"}
 
 
-def _clear(found: match.Found, said: str) -> bool:
+def _clear(found: match.Found, said: str, theirs: bool) -> bool:
     """Is a part of the name enough? "My smoothie" for "Green smoothie", yes:
     that's what it is. "Chicken" for "Chicken bowl", no: that's a food."""
     mine = [w for w in match.words(said) if w not in match.EMPTY and w not in match.USUAL]
-    if not mine or (len(mine) == 1 and mine[0] in _ALONE):
+    if not mine or (len(mine) == 1 and (mine[0] in _ALONE or (mine[0] in _DISH and not theirs))):
         return False
     for m in [found.meal] if found.meal else found.choices:
         heads = {match.words(re.split(r" (?:on|with|and|&|\+) |,|\(", n)[0])[-1:][0] for n in (m["name"], *(m.get("nicknames") or [])) if match.words(n)}
@@ -236,7 +238,7 @@ def _part(s: str, data: dict, history: Any, now_slot: str, bound: bool) -> tuple
         return None
     if found.sure or (found.choices and match.find(data["meals"], rest).meal is None and _full(found, rest)):
         return found, k, said or mine
-    if (found.meal or found.choices) and (mine or bound) and _clear(found, rest):
+    if (found.meal or found.choices) and (mine or bound) and _clear(found, rest, mine):
         return found, k, True
     return None
 

@@ -128,7 +128,7 @@ test.describe("recipes", () => {
     await expect(sheet.getByRole("button", { name: "Estimate nutrition" })).toBeVisible();
     await shot(page, "9-macros-no-nutrition");
     await page.keyboard.press("Escape");
-    await expect(page.getByText("1.5 servings").first()).toBeVisible();
+    await expect(page.getByText("1½ times").first()).toBeVisible();
     await shot(page, "10-macros-diary");
   });
 

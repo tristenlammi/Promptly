@@ -209,6 +209,7 @@ The in-app version tag (in the You menu) reads the injected
 - Macros: food always lands on today in your own time zone, unless you clearly name another day. The answer always says which day it used, and a wrong date from the assistant is put right.
 - Macros: "same as yesterday" copies yesterday's food onto today.
 - Macros: undoing a message takes back only what that message logged, and leaves the rest of the day alone.
+- Macros: a diary with years of days in it opens and logs two to three times as fast.
 - With no reception, a page that is open stays open: Promptly no longer reloads itself when a part of it can't be fetched.
 - **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today." Asked just after midnight, it now reads the whole new day.
 - In every app kept in a file: what you change is on your device at once, and a change made without a connection finds its place again when another device changed the same list.

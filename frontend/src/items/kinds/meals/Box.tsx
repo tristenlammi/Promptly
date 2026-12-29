@@ -50,6 +50,7 @@ export const Box = forwardRef<
   const [waiting, setWaiting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [away, setAway] = useState(false);
+  const [tries, setTries] = useState(0);
   const [shut, setShut] = useState(false);
   const guesses = useRef(new Map<string, BoxLine | null>());
   const picked = useRef(new Map<string, number>());
@@ -59,6 +60,11 @@ export const Box = forwardRef<
   const words = text.trim();
   const writing = words.length > 0;
   useEffect(() => onWriting?.(writing), [onWriting, writing]);
+  // On a phone the answer opens where the last toast is.
+  const { hush } = macros;
+  useEffect(() => {
+    if (up && writing) hush();
+  }, [hush, up, writing]);
 
   const clear = () => {
     setText("");
@@ -90,7 +96,15 @@ export const Box = forwardRef<
       window.clearTimeout(t);
       stop.abort();
     };
-  }, [words, day, item.fileId, macros.just]);
+  }, [words, day, item.fileId, macros.just, tries]);
+
+  // Back online: ask again what the words mean.
+  useEffect(() => {
+    if (!away) return;
+    const again = () => setTries((n) => n + 1);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [away]);
 
   // Its lines, with the amounts already changed by hand and the guesses had.
   useEffect(() => {

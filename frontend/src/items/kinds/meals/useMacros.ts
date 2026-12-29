@@ -26,9 +26,13 @@ export function useMacros(item: ItemHandle<MealsData>, day: string, today: strin
   const [fresh, setFresh] = useState<Fresh | null>(null);
   const [just, setJust] = useState<string | null>(null);
   const [said, setSaid] = useState("");
+  const told = useRef("");
   const here = useRef({ day, showing });
   here.current = { day, showing };
   const { fileId, update, runAction, accept, refresh } = item;
+
+  /** Its last word goes: the box is about to answer in the same spot. */
+  const hush = useCallback(() => toast.dismiss(told.current), []);
 
   const landed = useCallback(
     (key: string, ids: string[], on: string, name: string, lines = 1) => {
@@ -37,7 +41,7 @@ export function useMacros(item: ItemHandle<MealsData>, day: string, today: strin
       setJust(key);
       if (lines === 1 && here.current.showing && here.current.day === on) setFresh({ key, day: on, at: Date.now() });
       else
-        toast.success(words, {
+        told.current = toast.success(words, {
           action: { label: "Undo", onClick: () => update((d) => dropEntries(d, on, ids)) },
         });
     },
@@ -88,7 +92,7 @@ export function useMacros(item: ItemHandle<MealsData>, day: string, today: strin
     async (s: Suggestion) => {
       const go = (back: boolean) => runAction("wave_away", { key: s.key, back }).catch((e) => void toast.error(errorText(e)));
       await go(false);
-      toast.info(`${s.name}: not today`, { action: { label: "Undo", onClick: () => void go(true) } });
+      told.current = toast.info(`${s.name}: not today`, { action: { label: "Undo", onClick: () => void go(true) } });
     },
     [runAction],
   );
@@ -103,7 +107,7 @@ export function useMacros(item: ItemHandle<MealsData>, day: string, today: strin
         if (r.logged) setJust(r.logged);
         setFresh((f) => f && { ...f, at: Date.now() });
         const undo = r.undo;
-        toast.success(r.says, undo ? { action: { label: "Undo", onClick: () => void macrosApi.undo(undo).then(refresh, (e) => toast.error(errorText(e))) } } : undefined);
+        told.current = toast.success(r.says, undo ? { action: { label: "Undo", onClick: () => void macrosApi.undo(undo).then(refresh, (e) => toast.error(errorText(e))) } } : undefined);
         return true;
       } catch (e) {
         toast.error(errorText(e));
@@ -148,7 +152,7 @@ export function useMacros(item: ItemHandle<MealsData>, day: string, today: strin
       update((d) => dropEntries(d, on, r.ids));
       setFresh(null);
       setJust(null);
-      if (!quiet) toast.info(`${r.name} is out, ${onDay(on, today)}`, { action: { label: "Undo", onClick: () => update((d) => addEntries(d, on, kept)) } });
+      if (!quiet) told.current = toast.info(`${r.name} is out, ${onDay(on, today)}`, { action: { label: "Undo", onClick: () => update((d) => addEntries(d, on, kept)) } });
     },
     [today, update],
   );
@@ -163,7 +167,7 @@ export function useMacros(item: ItemHandle<MealsData>, day: string, today: strin
       const kept = r.entries.map((e) => ({ ...e }));
       go(from, to, kept);
       setFresh(null);
-      toast.success(`${r.name} is ${onDay(to, today)} now`, { action: { label: "Undo", onClick: () => go(to, from, kept) } });
+      told.current = toast.success(`${r.name} is ${onDay(to, today)} now`, { action: { label: "Undo", onClick: () => go(to, from, kept) } });
     },
     [today, update],
   );
@@ -177,7 +181,7 @@ export function useMacros(item: ItemHandle<MealsData>, day: string, today: strin
     [day, update],
   );
 
-  return { fresh, setFresh, just, said, logMeal, logPortion, take, logLines, wave, say, change, resize, drop, move, water, add };
+  return { hush, fresh, setFresh, just, said, logMeal, logPortion, take, logLines, wave, say, change, resize, drop, move, water, add };
 }
 
 export type Macros = ReturnType<typeof useMacros>;

@@ -61,7 +61,7 @@ export function MealsView({ item, macros, today, onOpen, onNew }: { item: ItemHa
       <div className="mc-page">
         <div className="mc-hd">
           <h1>Meals</h1>
-          {item.canEdit && (
+          {item.canEdit && groups.length > 0 && (
             <Button variant="primary" onClick={onNew}>
               <Plus className="h-4 w-4" /> New meal
             </Button>
@@ -78,18 +78,20 @@ export function MealsView({ item, macros, today, onOpen, onNew }: { item: ItemHa
             ))}
           </>
         ) : (
-          <EmptyState
-            icon={<Plate foods={[{ name: "Egg", count: 2 }, { name: "Toast" }, { name: "Tomato" }]} size={120} />}
-            title="Give what you eat often a name"
-            description="Then it's one tap, or just its name: “my usual breakfast”."
-            action={
-              item.canEdit && (
-                <Button variant="primary" onClick={onNew}>
-                  Make a meal
-                </Button>
-              )
-            }
-          />
+          <div className="mc-none">
+            <Plate foods={[{ name: "Egg", count: 2 }, { name: "Toast" }, { name: "Tomato" }]} size={140} />
+            <EmptyState
+              title="Give what you eat often a name"
+              description="Then it's one tap, or just its name: “my usual breakfast”."
+              action={
+                item.canEdit && (
+                  <Button variant="primary" onClick={onNew}>
+                    Make a meal
+                  </Button>
+                )
+              }
+            />
+          </div>
         )}
         {known.length > 0 && (
           <section aria-label="From Recipes">
