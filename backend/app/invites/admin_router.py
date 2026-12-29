@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.app_settings.models import SINGLETON_APP_SETTINGS_ID, AppSettings
 from app.auth.audit import record_event, safe_dict
 from app.auth.deps import require_admin
 from app.auth.events import EVENT_INVITE_MADE, EVENT_INVITE_TAKEN_BACK
@@ -123,9 +124,12 @@ async def new_invite(db: AsyncSession = Depends(get_db), actor: User = Depends(r
     # The family's calendar, when it's plain which one that is.
     likely = [c for c in calendars if "family" in c.name.lower() or c.name.lower() == family.lower()]
     pick = likely or (calendars if len(calendars) == 1 else [])
+    cfg = await db.get(AppSettings, SINGLETON_APP_SETTINGS_ID)
     return {
         "family": family,
         "days": core.DAYS,
+        # Without a default model a child or guest gets the same models as anyone (``core.allowances``).
+        "one_model": bool(cfg and cfg.default_chat_model_id),
         "calendars": [
             {"id": str(c.id), "name": c.name, "color": c.color, "suggested": c in pick} for c in calendars
         ],

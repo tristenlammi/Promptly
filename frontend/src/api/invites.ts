@@ -33,6 +33,8 @@ export interface FreshInvite extends Invite {
 export interface InviteStart {
   family: string;
   days: number;
+  /** A default model is set, so a child or guest gets only that one. */
+  one_model: boolean;
   calendars: { id: string; name: string; color: string; suggested: boolean }[];
 }
 

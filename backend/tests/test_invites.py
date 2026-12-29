@@ -288,6 +288,7 @@ async def test_what_an_adult_a_child_and_a_guest_may_do(client, db, admin):
     # The server's own, lower limit isn't raised by joining.
     cfg.default_daily_token_budget = 1000
     await db.commit()
+    assert (await client.get("/api/admin/invites/new", headers=_auth(admin))).json()["one_model"] is True
     _, token = await _invite(client, admin, "Little", kind="child")
     await _join(client, token, "Little")
     assert (await db.scalar(select(User).where(User.username == "Little"))).daily_token_budget is None
@@ -305,6 +306,7 @@ async def test_joining_sets_the_place_up(client, db, admin):
     await db.commit()
     start = (await client.get("/api/admin/invites/new", headers=_auth(admin))).json()
     assert start["family"] == "Tristen's family"
+    assert start["one_model"] is False  # no default chosen: the form says so
     # Your own shared calendars, never someone else's; the family's is ticked.
     assert {c["name"]: c["suggested"] for c in start["calendars"]} == {"Family": True, "Party plans": False}
 

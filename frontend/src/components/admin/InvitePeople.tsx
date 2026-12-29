@@ -20,7 +20,7 @@ const KINDS: { kind: InviteKind; label: string; icon: typeof Smile; what: string
     kind: "child",
     label: "A child",
     icon: Baby,
-    what: "The assistant within limits: your default model, so much a day, no making pictures. Study speaks to a child.",
+    what: "The assistant within limits: so much a day, no making pictures. Study speaks to a child.",
   },
   {
     kind: "guest",
@@ -352,7 +352,9 @@ function InviteDialog({
             ))}
           </div>
           <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]" aria-live="polite">
-            {about.what} You can change all of it later under Edit.
+            {about.what}
+            {kind !== "adult" && start && (start.one_model ? " Only your default model." : " Any of your models, because no default is set.")}{" "}
+            You can change all of it later under Edit.
           </p>
         </div>
 
