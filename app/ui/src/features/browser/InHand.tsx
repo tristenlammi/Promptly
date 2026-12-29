@@ -5,8 +5,8 @@ import { useDrag } from "./drag";
 import { Fav } from "./Fav";
 
 /**
- * What is in hand goes from one way of lying to another, onto the bar or off it, into a group or
- * among the pinned ones, and gets there smoothly. Otherwise it is where the pointer has it.
+ * What is in hand goes from one way of lying to another, onto the bar or off it or among the
+ * pinned ones, and gets there smoothly. Otherwise it is where the pointer has it.
  */
 function useSlip(way: string) {
   const at = useRef<HTMLDivElement>(null);
@@ -29,12 +29,11 @@ function useSlip(way: string) {
 
 /** The tab or group that is being dragged: on the bar, or under the pointer. */
 export function InHand({ state }: { state: PpWebState }) {
-  const { id, group, whole, x, y, bar, settling, target } = useDrag();
-  const hand = useSlip(!bar ? "off" : bar.tile ? "tile" : `row ${bar.x}`);
+  const { id, group, whole, x, y, lies, settling } = useDrag();
+  const hand = useSlip(!lies || lies.off ? "off" : lies.tile ? "tile" : "line");
   const tab = state.tabs.find((t) => t.id === id);
-  const small = target.kind === "list" && target.into !== null;
-  const at = bar ? { transform: `translate(${bar.x}px, ${bar.y}px)`, width: bar.width, height: bar.height } : { transform: `translate(${x - 14}px, ${y - 15}px)` };
-  const look = cn("hand", bar && "stuck", bar && bar.width < 90 && "bare");
+  const at = lies ? { transform: `translate(${lies.x}px, ${lies.y}px)`, width: lies.width, height: lies.height } : { transform: `translate(${x - 14}px, ${y - 15}px)` };
+  const look = cn("hand", lies && "line", lies && lies.width < 90 && "bare");
   const held = state.groups.find((g) => g.id === group);
   if (held) {
     const own = state.tabs.filter((t) => t.group === held.id);
@@ -48,9 +47,9 @@ export function InHand({ state }: { state: PpWebState }) {
   if (!tab || settling) return null;
   const all = whole ? (state.splits.find((s) => s.tabs.includes(tab.id))?.tabs ?? []).map((t) => state.tabs.find((x) => x.id === t)).filter((t) => t !== undefined) : [tab];
   return (
-    <div ref={hand} className={cn(look, small && "small")} aria-hidden style={at}>
+    <div ref={hand} className={look} aria-hidden style={at}>
       {all.map((t) => (
-        <Fav key={t.id} url={t.url} app={t.app} size={bar?.tile ? 18 : 16} />
+        <Fav key={t.id} url={t.url} app={t.app} size={lies?.tile ? 18 : 16} />
       ))}
       <span className="n">{all.length > 1 ? `${all.length} pages` : tab.title || "New tab"}</span>
     </div>

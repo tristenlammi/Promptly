@@ -1,7 +1,8 @@
 /**
  * A tab in hand stays on the bar it came from and slides along it, as if it lay on a rail. It
  * comes off only when it is clearly pulled away, and only where that does something: over the
- * pages, or on the bookmarks.
+ * pages, or on the bookmarks. It keeps its size all the way; only among the pinned ones, where a
+ * whole line has no room, it is a tile like them.
  */
 
 /** How far it has to be pulled out, sideways or over the top, before it comes off. */
@@ -24,7 +25,7 @@ export interface Bar {
   list: Box;
   /** The pinned tabs, if there are any, and how big one is. */
   pins: (Box & { width: number; height: number }) | null;
-  /** The list something would go into, a group's being further in. */
+  /** From where to where a line goes. */
   lane: Pick<Box, "left" | "right">;
 }
 
@@ -36,6 +37,8 @@ export interface Lies {
   height: number;
   /** As a pinned tab: only its icon. */
   tile: boolean;
+  /** Off the bar, under the pointer. */
+  off: boolean;
 }
 
 const between = (n: number, low: number, high: number) => Math.max(low, Math.min(n, Math.max(low, high)));
@@ -62,6 +65,7 @@ export function lies({ list, pins, lane }: Bar, x: number, y: number, grip: numb
       width: pins.width,
       height: pins.height,
       tile: true,
+      off: false,
     };
   return {
     x: lane.left,
@@ -70,19 +74,26 @@ export function lies({ list, pins, lane }: Bar, x: number, y: number, grip: numb
     width: lane.right - lane.left,
     height: LINE,
     tile: false,
+    off: false,
   };
 }
 
-/** Held on top of a line it moves in, so that the one under it, with its icon, is still seen. */
-export const onTop = (l: Lies): Lies => (l.tile || l.width < 90 ? l : { ...l, x: l.x + 30, width: l.width - 30 });
+/** Off the bar: the same line, held where it was taken. */
+export function loose({ lane }: Bar, x: number, y: number, grip: { x: number; y: number }): Lies {
+  const width = lane.right - lane.left;
+  return { x: x - Math.min(grip.x, width - 8), y: y - grip.y, width, height: LINE, tile: false, off: true };
+}
+
+/** Is it among the pinned ones? It has to go a little further to change that, or it would go to and fro at their edge. */
+export const amongPins = (pins: Pick<Box, "bottom">, y: number, was: boolean) => y < pins.bottom + (was ? 14 : -4);
 
 const box = (e: Element): Box => {
   const { left, top, right, bottom } = e.getBoundingClientRect();
   return { left, top, right, bottom };
 };
 
-/** Reads the bar from the screen. `group`: the one it would go into. */
-export function readBar(group: number | null): Bar | null {
+/** Reads the bar from the screen. */
+export function readBar(): Bar | null {
   const whole = document.querySelector(".br .tabs");
   const lane = document.querySelector<HTMLElement>('.br [data-lane=""]');
   const seen = lane?.parentElement;
@@ -92,11 +103,10 @@ export function readBar(group: number | null): Bar | null {
   const last = lane.querySelector(":scope > .ln:last-child > .new")?.getBoundingClientRect().height ?? 0;
   const pins = document.querySelector(".br [data-pins]:not(.empty)");
   const tile = pins?.querySelector("[data-pin], .hole")?.getBoundingClientRect();
-  const inner = group === null ? null : document.querySelector(`.br [data-lane="${group}"]`);
   return {
     whole: box(whole),
     list: { ...view, bottom: Math.max(view.top + LINE, Math.min(view.bottom, all.bottom - last)) },
     pins: pins && tile ? { ...box(pins), width: tile.width, height: tile.height } : null,
-    lane: box(inner ?? lane),
+    lane: all,
   };
 }

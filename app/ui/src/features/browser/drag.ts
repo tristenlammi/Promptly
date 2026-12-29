@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { slot, type Area } from "./geometry";
 import { aimMarks, commit, linger, useMarkDrag, type Held } from "./markdrag";
-import { LINE, lies, onBar, onTop, pulled, readBar, type Lies } from "./stick";
+import { amongPins, LINE, lies, loose, onBar, pulled, readBar, type Lies } from "./stick";
 import { shown, useWebStore, web } from "./store";
 import { aimPins, aimTabs, landTabs, type InHand, type Place } from "./tabaim";
 
@@ -28,8 +28,8 @@ interface Drag {
   size: number;
   x: number;
   y: number;
-  /** Where it lies on the bar; null: it was pulled off, and is under the pointer. */
-  bar: Lies | null;
+  /** Where it is drawn, on the bar or off it. */
+  lies: Lies | null;
   target: Target;
   /** What the pages looked like when the drag began. The real ones wait behind them. */
   pictures: Record<number, string>;
@@ -37,9 +37,9 @@ interface Drag {
   settling: boolean;
 }
 
-export const useDrag = create<Drag>(() => ({ id: null, group: null, whole: false, size: 34, x: 0, y: 0, bar: null, target: { kind: "none" }, pictures: {}, settling: false }));
+export const useDrag = create<Drag>(() => ({ id: null, group: null, whole: false, size: 34, x: 0, y: 0, lies: null, target: { kind: "none" }, pictures: {}, settling: false }));
 
-const NONE: Partial<Drag> = { id: null, group: null, whole: false, bar: null, target: { kind: "none" }, pictures: {}, settling: false };
+const NONE: Partial<Drag> = { id: null, group: null, whole: false, lies: null, target: { kind: "none" }, pictures: {}, settling: false };
 /** The group that was just made, and asks for a name. */
 export const useNaming = create<{ group: number | null }>(() => ({ group: null }));
 
@@ -91,26 +91,24 @@ function aim(what: Pick<Drag, "id" | "group" | "whole">, x: number, y: number, o
     const pins = document.querySelector(".br [data-pins]")?.getBoundingClientRect();
     const top = lane.parentElement!.getBoundingClientRect().top;
     // With nothing pinned yet the room for it opens at the top of the list.
-    if (pins ? y < pins.bottom + 4 : y < top + 2 && y > top - 30) return { kind: "pin", before: aimPins([...document.querySelectorAll<HTMLElement>(".br [data-pin]")], x, y) };
+    if (pins ? amongPins(pins, y, useDrag.getState().target.kind === "pin") : y < top + 2 && y > top - 30) return { kind: "pin", before: aimPins([...document.querySelectorAll<HTMLElement>(".br [data-pin]")], x, y) };
   }
   const had = useDrag.getState().target;
   return { kind: "list", ...aimTabs(lane, y, inHand(what), had.kind === "list" ? had : null) };
 }
 
 /** Where it would go, and where it lies meanwhile. `off`: it is off the bar already. */
-function hold(what: Pick<Drag, "id" | "group" | "whole">, x: number, y: number, grip: number, off: boolean): { target: Target; bar: Lies | null } {
-  const { target: had } = useDrag.getState();
-  const bar = readBar(had.kind === "list" ? had.group : null);
-  if (!bar) return { target: aim(what, x, y, true), bar: null };
+function hold(what: Pick<Drag, "id" | "group" | "whole">, x: number, y: number, grip: { x: number; y: number }, off: boolean): { target: Target; lies: Lies | null } {
+  const bar = readBar();
+  if (!bar) return { target: aim(what, x, y, true), lies: null };
   if (pulled(bar, x, y, off)) {
     const target = aim(what, x, y, true);
     // Pulled to where it can do nothing it stays on.
-    if (off || target.kind !== "none") return { target, bar: null };
+    if (off || target.kind !== "none") return { target, lies: loose(bar, x, y, grip) };
   }
   const near = onBar(bar, x, y);
   const target = aim(what, near.x, near.y, false);
-  const lying = lies(bar, near.x, y, grip, target.kind === "pin");
-  return { target, bar: target.kind === "list" && target.into ? onTop(lying) : lying };
+  return { target, lies: lies(bar, near.x, y, grip.y, target.kind === "pin") };
 }
 
 let dwell: { on: string; due: ReturnType<typeof setTimeout> } | null = null;
@@ -201,7 +199,8 @@ function follow(e: React.PointerEvent, what: Pick<Drag, "id" | "group" | "whole"
   const box = lay.getBoundingClientRect();
   // Taken from the page's own handle it is off the bar from the start.
   let off = !lay.closest(".tabs");
-  const grip = Math.max(4, Math.min(LINE - 4, lay.closest("[data-pins]") ? LINE / 2 : from.y - box.top));
+  const small = off || !!lay.closest("[data-pins]");
+  const grip = { x: small ? 18 : Math.max(0, from.x - (lay.closest('[data-lane=""]') ?? lay).getBoundingClientRect().left), y: small ? LINE / 2 : Math.max(4, Math.min(LINE - 4, from.y - box.top)) };
   let held = false;
   let roll: ReturnType<typeof setInterval> | undefined;
   const root = document.querySelector<HTMLElement>(".br");
@@ -223,10 +222,10 @@ function follow(e: React.PointerEvent, what: Pick<Drag, "id" | "group" | "whole"
     look();
   };
   const look = () => {
-    const { target, bar } = hold(what, at.x, at.y, grip, off);
-    off = !bar;
+    const { target, lies } = hold(what, at.x, at.y, grip, off);
+    off = !lies || lies.off;
     lingerTabs(target);
-    useDrag.setState({ ...at, target, bar });
+    useDrag.setState({ ...at, target, lies });
   };
   // A long list goes on at its ends.
   const scroll = () => {

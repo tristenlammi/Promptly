@@ -85,7 +85,8 @@
   & .pin.on { background: var(--active); box-shadow: inset 0 0 0 1.5px var(--highlight); }
   & .pin.near:not(.on) { box-shadow: inset 0 0 0 1px var(--border-strong); }
   & .pin .mini { position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px; }
-  & .tl { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; position: relative; }
+  /* The room at its sides is for the frame around a tab that is about to be joined. */
+  & .tl { margin: 0 -4px; padding: 0 4px; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; position: relative; }
   & .t { display: flex; align-items: center; height: 34px; border-radius: 8px; color: var(--fg-muted); min-width: 0; position: relative; }
   & .t:hover { background: var(--hover); color: var(--fg); }
   & .t.on { background: var(--active); color: var(--fg); }
@@ -140,6 +141,8 @@
   & .dragging .ln { transition: padding-top 190ms cubic-bezier(.2, .8, .2, 1), grid-template-rows 190ms cubic-bezier(.2, .8, .2, 1); }
   & .dragging :is(.t, .grp):not(.on, .join, .take):hover { background: none; }
   & :is(.t, .pair).join, & .grp.take { background: var(--active); color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--highlight); }
+  /* Around the line, as what is held on it lies over all of it. */
+  & .dragging :is(.t, .pair).join { box-shadow: 0 0 0 3px var(--highlight); z-index: 1; }
   & :is(.t, .pair).join::after { content: ""; position: absolute; left: 11px; top: -3px; width: 14px; height: 7px; border-radius: 3px 3px 0 0; background: var(--fg-subtle); animation: lid 180ms var(--ease-out); }
   & .rail { width: 52px !important; }
   & .rail .t > button:first-child, & .rail .new, & .rail .grp { padding: 0; justify-content: center; }
@@ -337,11 +340,10 @@ form.mark { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--highlig
 .hand svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; }
 .hand .n { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13.5px; }
 .hand.small .n { opacity: .6; }
-/* On the bar it is the line itself, lifted a little. */
-.hand.stuck { max-width: none; padding: 0 9px; box-shadow: var(--shadow-md); transition: width 190ms cubic-bezier(.2, .8, .2, 1), height 190ms cubic-bezier(.2, .8, .2, 1); }
+/* The line itself, lifted a little, and the same size wherever it goes. */
+.hand.line { max-width: none; padding: 0 9px; box-shadow: var(--shadow-md); transition: width 190ms cubic-bezier(.2, .8, .2, 1), height 190ms cubic-bezier(.2, .8, .2, 1); }
 .hand.bare { justify-content: center; padding: 0; gap: 4px; }
 .hand.bare .n { display: none; }
-.hand.bare.small { scale: .74; }
 .swatch { width: 11px; height: 11px; border-radius: 3px; flex: none; }
 
 .br .behind { position: fixed; inset: 0; z-index: 45; }
