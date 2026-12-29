@@ -175,14 +175,14 @@ export function Trends({ item, isPhone, ask }: ItemViewProps<MealsData>) {
       </StatGrid>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Section title="Calories" hint="Bars: eaten · dashed: target · amber: over by 10%+">
+        <Section title="Calories" hint="The dashed line is your target">
           <Card>
             <IntakeBars rows={kcalBars} unit={s.energy_unit} height={isPhone ? 160 : 190} />
           </Card>
         </Section>
-        <Section title="Protein" hint="Grams a day · dashed: target">
+        <Section title="Protein" hint="Grams a day">
           <Card>
-            <IntakeBars rows={proteinBars} unit="g" height={isPhone ? 160 : 190} color={MACRO_COLOR.protein} limitTone={false} />
+            <IntakeBars rows={proteinBars} unit="g" height={isPhone ? 160 : 190} color={MACRO_COLOR.protein} />
           </Card>
         </Section>
       </div>
@@ -396,7 +396,7 @@ function TdeeCard({ tdee, loading, item, ask }: { tdee: TdeeEstimate | null; loa
   );
 }
 
-function WeighInSheet({ open, onClose, item }: { open: boolean; onClose: () => void; item: ItemViewProps<MealsData>["item"] }) {
+export function WeighInSheet({ open, onClose, item }: { open: boolean; onClose: () => void; item: ItemViewProps<MealsData>["item"] }) {
   const s = meals(item.data).settings;
   const last = meals(item.data).weighins[meals(item.data).weighins.length - 1]?.kg ?? meals(item.data).profile.weight_kg ?? null;
   const [v, setV] = useState<number | null>(last ? Math.round(weightOut(last, s) * 10) / 10 : null);

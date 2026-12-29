@@ -309,6 +309,11 @@ def read(text: str, data: dict, ctx: ItemContext, *, loose: bool = False, just: 
     return out
 
 
+def page_day(text: str, day: str | None) -> str | None:
+    """The day a page shows, unless the words are about today."""
+    return None if day and re.search(r"\b(?:today|tonight|now|this (?:morning|afternoon|evening))\b", tidy(text)) else day
+
+
 def on_day(got: Read | None, day: str | None) -> Read | None:
     """The day the page shows, for whoever named none: with yesterday open,
     the box adds to yesterday."""
@@ -477,7 +482,7 @@ async def means_food(db: Any, user: Any, text: str, *, just: str | None = None, 
 
 
 async def do(
-    db: Any, user: Any, text: str, *, loose: bool = False, just: str | None = None, pending: dict | None = None, file_id: Any = None, page_day: str | None = None
+    db: Any, user: Any, text: str, *, loose: bool = False, just: str | None = None, pending: dict | None = None, file_id: Any = None, shown: str | None = None
 ) -> Said | None:
     """The whole thing for a person: their own Macros, today by their own
     clock. None: not for rules (nothing was touched)."""
@@ -506,7 +511,7 @@ async def do(
         if one is not None:
             got = Read([Act("log_saved_meal", {"meal": one["id"], **(pending.get("then") or {})})])
     if got is None:
-        got = on_day(read(text, data, ctx, loose=loose, just=just), page_day)
+        got = on_day(read(text, data, ctx, loose=loose, just=just), page_day(text, shown))
     if got is None:
         return None
     if file_id is None:  # now for real: with the file locked, on what it holds then
@@ -514,4 +519,4 @@ async def do(
     return await run(db, user, row, doc, got)
 
 
-__all__ = ["Read", "Said", "amount", "ask_which", "do", "left_today", "means_food", "on_day", "pick", "read", "run", "tidy"]
+__all__ = ["Read", "Said", "amount", "ask_which", "do", "left_today", "means_food", "on_day", "page_day", "pick", "read", "run", "tidy"]

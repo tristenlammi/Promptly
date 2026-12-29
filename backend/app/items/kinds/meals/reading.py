@@ -342,7 +342,7 @@ def _is_milk(line: dict) -> bool:
 # ------------------------------------------------------------- the whole box
 
 
-def read(text: str, data: dict, ctx: ItemContext, known: dict[str, dict], *, just: str | None = None, page_day: str | None = None) -> dict:
+def read(text: str, data: dict, ctx: ItemContext, known: dict[str, dict], *, just: str | None = None, shown: str | None = None) -> dict:
     """What the box makes of these words, to show before logging:
 
     * ``ask``: a question, for the assistant
@@ -354,7 +354,8 @@ def read(text: str, data: dict, ctx: ItemContext, known: dict[str, dict], *, jus
     s = quick.tidy(text)
     if not s:
         return {"kind": "none"}
-    got = quick.on_day(quick.read(text, data, ctx, loose=True, just=just), page_day)
+    shown = quick.page_day(text, shown)
+    got = quick.on_day(quick.read(text, data, ctx, loose=True, just=just), shown)
     day = lambda d: {"date": d, "day": A._on(ctx, d).strip()}  # noqa: E731
     if got is not None and got.choices:
         return {"kind": "which", "choices": [{"id": m["id"], "name": m["name"], "kcal": round(science.total([{"n": i["n"]} for i in m["items"]])["kcal"])} for m in got.choices[:4]], "then": got.then, "text": quick.ask_which(got.choices[:4], got.then.get("servings"))}
@@ -388,7 +389,7 @@ def read(text: str, data: dict, ctx: ItemContext, known: dict[str, dict], *, jus
     if not rest or len(rest.split()) > 60:
         return {"kind": "ask"} if rest else {"kind": "none"}
     slot = w.slot if w.slot and any(x["id"] == w.slot for x in A._slots(data)) else _slot_at(data, ctx, w.time)
-    return {"kind": "foods", "lines": lines(rest, data, ctx, known, slot=slot), "slot": slot, "time": w.time, **day(w.day.isoformat() if w.day else page_day or ctx.today.isoformat())}
+    return {"kind": "foods", "lines": lines(rest, data, ctx, known, slot=slot), "slot": slot, "time": w.time, **day(w.day.isoformat() if w.day else shown or ctx.today.isoformat())}
 
 
 def _slot_at(data: dict, ctx: ItemContext, hm: str | None) -> str:

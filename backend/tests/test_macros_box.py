@@ -93,14 +93,14 @@ def test_when(text, slot, date, day):
 def test_the_page_shows_another_day():
     """With yesterday open the box adds to yesterday, unless the words say when."""
     yesterday, monday = "2026-10-29", read("a banana on monday")["date"]
-    assert read("a banana", page_day=yesterday)["date"] == yesterday
-    assert read("usual breakfast", full(_fresh() | {"meals": MEALS}), page_day=yesterday)["date"] == yesterday
-    assert read("a banana today", page_day=yesterday)["date"] == TODAY
-    assert read("a banana on monday", page_day=yesterday)["date"] == monday
+    assert read("a banana", shown=yesterday)["date"] == yesterday
+    assert read("usual breakfast", full(_fresh() | {"meals": MEALS}), shown=yesterday)["date"] == yesterday
+    assert read("a banana today", shown=yesterday)["date"] == TODAY
+    assert read("a banana on monday", shown=yesterday)["date"] == monday
     from app.items.kinds.meals import quick
 
     def water(text):
-        return quick.on_day(quick.read(text, full(), ctx(), loose=True), yesterday).acts[0].args
+        return quick.on_day(quick.read(text, full(), ctx(), loose=True), quick.page_day(text, yesterday)).acts[0].args
 
     assert water("a glass of water")["date"] == yesterday
     assert water("a glass of water today")["date"] == TODAY

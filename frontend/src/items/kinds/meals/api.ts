@@ -72,10 +72,10 @@ export interface Did {
 
 export const macrosApi = {
   /** What the words in the box mean. Nothing is written down. */
-  box: async (fileId: string, text: string, just: string | null, signal?: AbortSignal) =>
-    (await apiClient.post<BoxAnswer>(`${BASE}/box/${fileId}`, { text, just }, { signal, timeout: 15_000 })).data,
+  box: async (fileId: string, text: string, just: string | null, day: string, signal?: AbortSignal) =>
+    (await apiClient.post<BoxAnswer>(`${BASE}/box/${fileId}`, { text, just, day }, { signal, timeout: 15_000 })).data,
   /** Do what the box plainly said: water, "same as yesterday", "only one egg". */
-  do: async (fileId: string, text: string, just: string | null, pick?: string) => (await apiClient.post<Did>(`${BASE}/do/${fileId}`, { text, just, pick }, { timeout: 20_000 })).data,
+  do: async (fileId: string, text: string, just: string | null, pick: string | undefined, day: string) => (await apiClient.post<Did>(`${BASE}/do/${fileId}`, { text, just, pick, day }, { timeout: 20_000 })).data,
   undo: async (undo: NonNullable<Did["undo"]>) => void (await apiClient.post(`/items/${undo.file}/undo/${undo.version}`)),
   guess: async (fileId: string, foods: string[], signal?: AbortSignal) =>
     (await apiClient.post<{ lines: (BoxLine | null)[] }>(`${BASE}/guess/${fileId}`, { foods }, { signal, timeout: 90_000 })).data.lines,

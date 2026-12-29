@@ -1097,6 +1097,7 @@ async def log_lines(ctx: ItemContext, data: dict, p: LogLines) -> ActionOutcome:
         made += put(ctx, data, d, slot, loose, source="quick", time=p.time)
     out = logged_out(ctx, data, d, made)
     out.result["entry_ids"] = [e["id"] for e in made]
+    out.result["lines"] = len({e.get("group") or e["id"] for e in made})
     return out
 
 

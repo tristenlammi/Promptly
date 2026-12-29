@@ -99,7 +99,10 @@ export function foodWords(p: Portion): string {
   return `${amount} ${name}`;
 }
 
-export const listWords = (items: Portion[]): string => items.map(foodWords).join(", ");
+const list = (items: Portion[]): string => items.map(foodWords).join(", ");
+export const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+/** "2 eggs, 2 slices sourdough bread, coffee", on a line of its own. */
+export const listWords = (items: Portion[]): string => cap(list(items));
 
 const sizeWords: Record<string, string> = { "0.5": "half", "1.5": "one and a half", "2": "double", "0.25": "a quarter" };
 export const scaleWords = (x: number): string => (Math.abs(x - 1) < 0.005 ? "" : sizeWords[String(Math.round(x * 100) / 100)] ?? `${num(x)} times`);
@@ -110,13 +113,13 @@ function rowOf(key: string, es: Entry[], s: Settings): Row {
   const guess = es.some((e) => e.estimate);
   const alone = es.length === 1 && !first.meal_name;
   const why = alone && guess ? (first.why ? `A guess: ${first.why}` : "A guess") : "";
-  const detail = alone ? [amountWords(first), why].filter(Boolean).join(". ") : [scaleWords(first.meal_name ? scale : 1), listWords(es)].filter(Boolean).join(": ");
+  const detail = alone ? [amountWords(first), why].filter(Boolean).join(". ") : [scaleWords(first.meal_name ? scale : 1), list(es)].filter(Boolean).join(": ");
   return {
     key,
     entries: es,
     ids: es.map((e) => e.id),
     name: first.meal_name || (alone ? shortName(first) : slotName(s, first.slot)),
-    detail: detail.charAt(0).toUpperCase() + detail.slice(1),
+    detail: cap(detail),
     n: total(es),
     time: es.find((e) => e.time)?.time ?? null,
     slot: first.slot,
@@ -279,3 +282,5 @@ export function clockWords(hm: string): string {
   const [h, m] = hm.split(":").map(Number);
   return new Date(2020, 0, 1, h, m).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
+
+export const unitTotal = (items: Portion[]): number => items.reduce((t, i) => t + i.n.kcal, 0);

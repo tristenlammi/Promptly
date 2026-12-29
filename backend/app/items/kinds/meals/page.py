@@ -65,7 +65,7 @@ class BoxIn(BaseModel):
 async def box_endpoint(file_id: uuid.UUID, body: BoxIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     row, data, ctx = await _open(db, user, file_id)
     known = {f["id"]: f for f in await recipes.recipe_foods(db, user)} if row.user_id == user.id else {}
-    return reading.read(body.text, data, ctx, known, just=body.just, page_day=body.day)
+    return reading.read(body.text, data, ctx, known, just=body.just, shown=body.day)
 
 
 class DoIn(BoxIn):
@@ -80,12 +80,12 @@ async def do_endpoint(file_id: uuid.UUID, body: DoIn, db: AsyncSession = Depends
     pending = None
     words = body.text
     if body.pick:
-        got = reading.read(body.text, data, (await _open(db, user, file_id))[2], {}, just=body.just, page_day=body.day)
+        got = reading.read(body.text, data, (await _open(db, user, file_id))[2], {}, just=body.just, shown=body.day)
         meal = next((m for m in data["meals"] if m["id"] == body.pick), None)
         if got.get("kind") != "which" or meal is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That meal isn't there any more.")
         pending, words = {"choices": [{"id": meal["id"], "name": meal["name"]}], "then": got["then"]}, meal["name"]
-    said = await quick.do(db, user, words, loose=True, just=body.just, pending=pending, file_id=file_id, page_day=body.day)
+    said = await quick.do(db, user, words, loose=True, just=body.just, pending=pending, file_id=file_id, shown=body.day)
     if said is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That changed in the meantime. Try it again.")
     if not said.ok:

@@ -591,28 +591,3 @@ export const STYLE_OPTIONS = [
   { value: "keto", label: "Keto" },
   { value: "low_fat", label: "Low fat" },
 ] as const;
-
-// --------------------------------------------- header "Add food" (shell)
-
-/* The shell's header button lives outside the Diary; it switches to the
- * Diary (goTo) and asks it to open Add food through this tiny signal. A
- * request made before the Diary mounts is kept until it does. */
-let addPending = false;
-const addListeners = new Set<() => void>();
-
-export function requestAddFood(): void {
-  addPending = true;
-  for (const l of addListeners) l();
-}
-
-export function onAddFoodRequest(fn: () => void): () => void {
-  const run = () => {
-    if (addPending) {
-      addPending = false;
-      fn();
-    }
-  };
-  addListeners.add(run);
-  run();
-  return () => void addListeners.delete(run);
-}
