@@ -62,9 +62,22 @@ class MailSearchTool(Tool):
     words = (
         "email*|e-mail*|mail|mails|inbox|correo*|courriel*|posteingang",
         "reply|respond|write back|wrote back|heard back|get back to",
-        "did|has|have|any|anything + sent|send|written|replied|confirm*|hear from|heard from|from",
+        "did|has|have|any|anything + sent|send|written|replied|confirm*|hear from|heard from|from|say about|said about",
         "newsletter*|order confirmation|tracking number|delivery|booking confirmation",
     )
+
+    async def own_words(self, db: Any, user: Any) -> list[str]:
+        """Who wrote lately ("what did the school say")."""
+        from app.chat.tools.select import telling
+        from app.mail.models import MailAccount, MailMessage
+
+        names = await db.scalars(
+            select(MailMessage.from_name).join(MailAccount, MailAccount.id == MailMessage.account_id)
+            .where(MailAccount.user_id == user.id, MailMessage.sent_at > datetime.now(timezone.utc) - timedelta(days=30))
+            .distinct().limit(300)
+        )
+        return telling(names)
+
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {

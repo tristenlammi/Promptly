@@ -252,6 +252,23 @@ def matched(available: Iterable[Tool], text: str) -> list[str]:
     return [t.name for t in available if (t.words and says(text, t.words)) or ("_" in t.name and t.name in text)]
 
 
+# In a title, but no sign that the title is meant.
+_COMMON = frozenset(
+    "about after again also away back been before both call come coming could date days does doing done down each early even ever every "
+    "first from give going good have here home hour hours into just keep last late later like list little long look make many meet meeting "
+    "more most much must need next note only other over please some something soon still sure take talk tell than thank thanks that their them "
+    "then there these they thing things think this time today tomorrow tonight under until very want week weekend weeks well were what when "
+    "where which while will with work would write year your".split()
+)
+
+
+def telling(titles: Iterable[str | None]) -> list[str]:
+    """The words of someone's titles ("Pay the car rego") that point at them
+    when they're said ("rego"), for ``Tool.own_words``."""
+    out = {w for t in titles for w in re.findall(r"[^\W\d_]{4,}", plain(t)) if w not in _COMMON}
+    return sorted(out)
+
+
 def _names_one(text: str, names: Iterable[str]) -> bool:
     """Whether the text has one of these names in it, as whole words."""
     padded = " " + re.sub(r"[^\w]+", " ", text) + " "
@@ -292,7 +309,8 @@ def choose(
     tools = list(offer.available.values())
     text = ask_of(message)
     hits = matched(tools, text)
-    hits += [n for n, ws in (own_words or {}).items() if n in offer.available and _names_one(text, ws)]
+    named = [n for n, ws in (own_words or {}).items() if n in offer.available and _names_one(text, ws)]
+    hits += named
     if not hits and asked and _agrees(text) and not _SMALL_TALK.match(text):
         # Only the end of what it said: that's where the question is.
         hits = matched(tools, ask_of(asked)[-400:])
@@ -313,7 +331,9 @@ def choose(
     left = offer.budget
     picked: list[str] = []
     connectors = _connector_hits(offer, text)
-    order = [MORE, *hits, *connectors, *core, *everyday, *reversed(known)]
+    # What the message says most clearly comes first.
+    wanted = sorted(hits, key=lambda n: -((says(text, offer.available[n].words) if n in offer.available else 0) + 2 * (n in named)))
+    order = [MORE, *wanted, *connectors, *core, *everyday, *reversed(known)]
     for n in dict.fromkeys(order):
         schema = offer.schema(n)
         if schema is None:
@@ -357,4 +377,4 @@ def had_before(replies: Iterable[Any]) -> list[str]:
     return used
 
 
-__all__ = ["AREAS", "MORE", "Offer", "area_of", "ask_of", "choose", "for_files", "had_before", "matched", "plain", "says", "tokens"]
+__all__ = ["AREAS", "MORE", "Offer", "area_of", "ask_of", "choose", "for_files", "had_before", "matched", "plain", "says", "telling", "tokens"]

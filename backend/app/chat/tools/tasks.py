@@ -83,6 +83,15 @@ class MyTasksTool(Tool):
         "don't let me forget|need to remember|remember to|i need to|i have to|i've got to|i must|got to",
         "done|finished|did|completed|tick*|push|postpone|snooze|mov* + the|my|that|it",
     )
+
+    async def own_words(self, db: Any, user: Any) -> list[str]:
+        """What's on their list ("paid the rego finally")."""
+        from app.chat.tools.select import telling
+        from app.items import service
+
+        found = await service.primary_file(db, user, "tasks")
+        return telling(t.get("title") for t in found[1].data.get("tasks", []) if not t.get("done")) if found else []
+
     description = (
         "The user's tasks and reminders. do=add for 'remind me to…'; change (a new day, time, list or title), done or "
         "reopen for ones they have, named by their words; list to see them. A time means a reminder then. It's saved "

@@ -530,7 +530,17 @@ class CalendarChangeEventTool(Tool):
         "class|lesson*|practice|training|game|match|visit|trip to|call with",
         "invit*|uninvite|rsvp|accept|decline|say yes to|say no to|i'm going to|can't make it|cannot make it|cancel*|resched*",
         "cancela*|annule*|absagen|verschieb*|mueve|cambia|deplace*|sposta + {day}|cita|termin|rendez-vous|evento|reunion",
+        "is|it's|its|now|at + instead|not|earlier|later|now + {time}|{day}",
     )
+
+    async def own_words(self, db: Any, user: Any) -> list[str]:
+        """What's in their calendar around now ("can you push the interview back")."""
+        from app.calendars import core
+        from app.chat.tools.select import telling
+
+        now = datetime.now(UTC)
+        return telling(e.title for e in await core.visible_events(db, user, now - timedelta(days=7), now + timedelta(days=90)))
+
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {

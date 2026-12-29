@@ -469,7 +469,7 @@ class ForgetTool(Tool):
         "Delete a saved fact: when they ask you to forget it, or it's no longer true and nothing replaces it (else "
         "`remember` with `replaces`)."
     )
-    words = ("forget*|no longer|not anymore|not any more|isn't true|wrong about me|stop remembering|don't remember|delete|remove|clear + memory|memories|about me|you know",)
+    words = ("forget*|no longer|not anymore|not any more|isn't true|wrong about me|stop remembering|don't remember|delete|remove|clear + memory|memories|about me|you know|told you",)
     parameters: dict[str, Any] = {
         "type": "object",
         "properties": {"about": {"type": "string", "description": "The fact: 'that they use Vim'."}},

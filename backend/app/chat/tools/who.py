@@ -34,6 +34,16 @@ def _shown(user: Any) -> str:
     return str((user.settings or {}).get("display_name") or user.username).strip()
 
 
+def called(p: Person) -> str:
+    """Their name as the user knows it, else the one they gave themselves."""
+    return p.contact_name or p.person_name or (_shown(p.user) if p.user is not None else "") or p.name
+
+
+def _another_surname(p: Person) -> bool:
+    mine, theirs = str((p.contact or {}).get("last") or "").strip().lower(), _shown(p.user).lower().split()
+    return bool(mine) and len(theirs) > 1 and theirs[-1] != mine.split()[-1]
+
+
 def _keys(p: Person) -> tuple[set[str], set[str]]:
     """(what they're called in full, the words in it)."""
     full = {p.contact_name, p.person_name, p.label}
@@ -48,7 +58,7 @@ def _keys(p: Person) -> tuple[set[str], set[str]]:
 
 
 def describe(p: Person) -> str:
-    bits = [p.name]
+    bits = [called(p)]
     if p.label:
         bits.append(p.label)
     if p.contact and p.contact.get("company"):
@@ -73,6 +83,12 @@ async def candidates(ctx: ToolContext, words: Any) -> list[Person]:
     people = [] if accounts_only else [p for p in await directory(ctx.db, ctx.user) if p.user is None or p.user.id != ctx.user.id]
     known = {p.user.id for p in people if p.user is not None}
     accounts = (await ctx.db.execute(select(User).where(User.disabled.is_(False), User.id != ctx.user.id))).scalars().all()
+    for p in people:
+        # "Chris Nolan" in the contacts was matched to the account "chris" by
+        # the first name alone, and that account is Chris Baker: two people.
+        if p.user is not None and p.match == "name" and _another_surname(p):
+            known.discard(p.user.id)
+            p.user = p.match = None
     people += [Person(user=u) for u in accounts if u.id not in known]
     wants = {want} | _FAMILY.get(want, set())
     keyed = [(p, *_keys(p)) for p in people]
@@ -119,8 +135,8 @@ async def account(ctx: ToolContext, words: Any) -> Any:
     """The Promptly account the words mean, for an invitation."""
     p = await one(ctx, words)
     if p.user is None:
-        raise ToolError(f"{p.name} isn't on this Promptly, so they can't be invited here. Say so, or offer to write them an email.")
+        raise ToolError(f"{called(p)} isn't on this Promptly, so they can't be invited here. Say so, or offer to write them an email.")
     return p.user
 
 
-__all__ = ["account", "candidates", "clean", "describe", "one"]
+__all__ = ["account", "called", "candidates", "clean", "describe", "one"]

@@ -68,8 +68,8 @@ class TellPersonTool(Tool):
         except HTTPException as e:
             raise ToolError(str(e.detail)) from e
         return ToolResult(
-            content=f"Sent to {person.name} (@{person.user.username}) in Rooms.",
-            meta={"url": f"/rooms/r/{room_id}", "room_id": str(room_id), "message_id": msg["id"], "summary": f"Told {person.name}"},
+            content=f"Sent to {who.called(person)} (@{person.user.username}) in Rooms.",
+            meta={"url": f"/rooms/r/{room_id}", "room_id": str(room_id), "message_id": msg["id"], "summary": f"Told {who.called(person)}"},
         )
 
     async def _otherwise(self, ctx: ToolContext, person: Any, body: str) -> ToolResult:
@@ -82,16 +82,16 @@ class TellPersonTool(Tool):
             url = compose_url(address, first if len(first) <= 60 else "", body)
             return ToolResult(
                 content=(
-                    f"NOT sent: {person.name} isn't on this Promptly, so an email to them ({address}) is ready instead. "
+                    f"NOT sent: {who.called(person)} isn't on this Promptly, so an email to them ({address}) is ready instead. "
                     f"Say so, and give the user this link to check and send it: {url}"
                 ),
-                meta={"url": url, "summary": f"Wrote an email to {person.name}"},
+                meta={"url": url, "summary": f"Wrote an email to {who.called(person)}"},
             )
         ways = [f"their number is {phones[0]}"] if phones else []
         if address:
             ways.append(f"their email is {address}")
         raise ToolError(
-            f"{person.name} isn't on this Promptly, so nothing was sent. " + (f"Tell the user {' and '.join(ways)}." if ways else "There's no number or email for them in the user's contacts either.")
+            f"{who.called(person)} isn't on this Promptly, so nothing was sent. " + (f"Tell the user {' and '.join(ways)}." if ways else "There's no number or email for them in the user's contacts either.")
         )
 
 

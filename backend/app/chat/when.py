@@ -44,9 +44,9 @@ class When:
 def _time(text: str) -> tuple[time | None, str]:
     """A time in ``text``, and the text without it."""
     for rx, kind in (
+        (r"\bhalf past (\d{1,2}) ?(am|pm)?\b", "half"),
         (r"\b(?:at )?(\d{1,2})[:.](\d{2}) ?(am|pm)?\b", "clock"),
         (r"\b(?:at )?(\d{1,2}) ?(am|pm)\b", "hour"),
-        (r"\bhalf past (\d{1,2}) ?(am|pm)?\b", "half"),
         (r"\b(?:at )?(noon|midday|midnight)\b", "word"),
     ):
         m = re.search(rx, text)
@@ -151,7 +151,7 @@ def parse(raw: object, tz: ZoneInfo, *, now: datetime | None = None, month_first
     try:
         if re.match(r"^\d{4}-\d{2}-\d{2}$", text):
             return When(day=date.fromisoformat(text))
-        if re.match(r"^\d{4}-\d{2}-\d{2}[T ]", text):
+        if re.match(r"^\d{4}-\d{2}-\d{2}(?:T| \d{2}:)", text):
             dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
             if dt.tzinfo is not None:
                 dt = dt.astimezone(tz)

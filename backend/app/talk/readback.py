@@ -260,7 +260,8 @@ def tasks_question(args: dict[str, Any], names: list[str]) -> str:
     again = f", repeating {text(args['repeat'], 40)}" if args.get("repeat") and str(args["repeat"]).lower() not in _NO_DATE else ""
     if do == "add":
         put = f" to {text(args['list'], 40)}" if args.get("list") else " to your tasks"
-        return f"Add {listed(names)}{put}{when}{again}?"
+        note = f", note: {text(args['notes'], 120)}" if args.get("notes") else ""
+        return f"Add {listed(names)}{put}{when}{again}{note}?"
     which = listed(names) if names else "all your overdue tasks"
     if do == "done":
         return f"Mark {which} as done?"

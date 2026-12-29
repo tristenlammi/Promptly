@@ -295,6 +295,15 @@ class UseItemTool(Tool):
         "required": ["action"],
     }
 
+    async def own_words(self, db: Any, user: Any) -> list[str]:
+        """Where they're going ("what's left to pack for Byron")."""
+        from app.chat.tools.select import telling
+        from app.items import service
+
+        found = await service.primary_file(db, user, "trip")
+        trips = (found[1].data or {}).get("trips", []) if found else []
+        return telling(x for t in trips for x in (t.get("title"), *(d.get("name") for d in t.get("destinations", []))))
+
     async def settle(self, ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
         """The app's name → its file."""
         if args.get("file_id"):

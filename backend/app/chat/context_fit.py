@@ -52,7 +52,7 @@ def window_for(provider: Any, model_id: str) -> int | None:
 def tool_budget(window: int) -> int:
     """Tokens the tool descriptions may take: about a fifth of the window,
     and never more than a big model gets."""
-    return min(3_000, max(500, int(window * 0.18)))
+    return min(3_000, max(900, int(window * 0.2)))
 
 
 def tokens(chars: int) -> int:
@@ -63,13 +63,14 @@ def _cut(text: str, keep: int) -> str:
     """The start of ``text``, ending at a line or a word."""
     if len(text) <= keep:
         return text
-    head = text[: max(0, keep - len(CUT))]
+    end = "\n</untrusted_content>"
+    head = text[: max(0, keep - len(CUT) - len(end))]
     at = max(head.rfind("\n"), head.rfind(" "))
     if at > len(head) * 0.7:
         head = head[:at]
     # Something framed as outside content stays framed (R-019).
-    end = "\n</untrusted_content>" if head.count("<untrusted_content") > head.count("</untrusted_content>") else ""
-    return head.rstrip() + CUT + end
+    framed = head.count("<untrusted_content") > head.count("</untrusted_content>")
+    return head.rstrip() + CUT + (end if framed else "")
 
 
 def trim_blocks(blocks: list[str], window: int) -> list[str]:
