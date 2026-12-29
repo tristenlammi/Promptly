@@ -367,7 +367,7 @@ button.rm-share:focus-visible { outline: 2px solid var(--ring); }
 .rm-rec-lock { position: absolute; right: 4px; bottom: calc(100% + 8px); z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 2px; border-radius: 20px; background: var(--over, var(--surface)); box-shadow: 0 0 0 1px var(--line), var(--shadow-md); padding: 10px; color: var(--text-muted); pointer-events: none; }
 
 /* ---- a message, lifted -------------------------------------------------- */
-.rm-lift { position: fixed; inset: 0; z-index: 70; background: color-mix(in srgb, var(--bg) 78%, transparent); touch-action: none; }
+.rm-lift { outline: none; position: fixed; inset: 0; z-index: 70; background: color-mix(in srgb, var(--bg) 78%, transparent); touch-action: none; }
 .rm-lift-m { position: fixed; display: block; margin: 0 !important; pointer-events: none; will-change: transform; }
 .rm-lift-m .rm-w { width: 100%; max-width: none; }
 .rm-lift-bar { position: fixed; display: flex; max-width: calc(100vw - 24px); border-radius: 26px; background: var(--over, var(--surface)); box-shadow: 0 0 0 1px var(--line), var(--shadow-lg); padding: 4px; }

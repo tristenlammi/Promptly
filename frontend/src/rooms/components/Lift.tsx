@@ -141,7 +141,9 @@ export function Lift({ m, el, ctx, onClose }: { m: Message; el: HTMLElement; ctx
   useEffect(() => {
     const layer = pushLayer();
     const free = lockScroll();
-    menu.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    // Under a finger the message itself, without a ring round the first choice.
+    const first = window.matchMedia("(pointer: coarse)").matches ? root.current : menu.current?.querySelector<HTMLElement>("button");
+    first?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (!isTopLayer(layer)) return;
       const here = document.activeElement as HTMLElement | null;
@@ -151,7 +153,7 @@ export function Lift({ m, el, ctx, onClose }: { m: Message; el: HTMLElement; ctx
         closeRef.current();
       } else if (e.key === "Tab") trapTab(e, root.current);
       else {
-        const inMenu = menu.current?.contains(here);
+        const inMenu = here === root.current || menu.current?.contains(here);
         const step = inMenu ? { ArrowDown: 1, ArrowUp: -1 }[e.key] : { ArrowRight: 1, ArrowLeft: -1 }[e.key];
         if (!step) return;
         e.preventDefault();
@@ -219,6 +221,7 @@ export function Lift({ m, el, ctx, onClose }: { m: Message; el: HTMLElement; ctx
     <div
       ref={root}
       className="rm-lift"
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`${own ? "Your message" : "Message"}: ${voice ? "Voice message" : saidWords({ body: m.body, what: whatOf(m) }, own, 80)}`}
