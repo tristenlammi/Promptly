@@ -8,5 +8,13 @@
             android:name=".calls.DebugRing"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+        <!-- The assistant's panel with made-up plans, to look at (adb only). -->
+        <activity
+            android:name=".talk.VoicePreviewActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:permission="android.permission.DUMP"
+            android:taskAffinity="org.promptly.app.assistant.preview"
+            android:theme="@style/Theme.Promptly.AssistantSheet" />
     </application>
 </manifest>

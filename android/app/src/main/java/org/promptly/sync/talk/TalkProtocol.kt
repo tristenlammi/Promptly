@@ -113,7 +113,10 @@ object TalkProtocol {
             "spoken" -> TalkEvent.Spoken(o.optInt("chars"))
             "tool" -> TalkEvent.Tool(o.optString("label"), str("name"))
             "card" -> TalkEvent.Card(o.optString("kind"), o.optJSONObject("meta") ?: JSONObject())
-            "ask" -> TalkEvent.Ask(o.optString("question"), o.optString("approval_id"), o.optInt("expires_in", 20), o.optInt("listen_s", 0))
+            "ask" -> TalkEvent.Ask(
+                o.optString("question"), o.optString("approval_id"), o.optInt("expires_in", 20), o.optInt("listen_s", 0),
+                sending = o.optJSONObject("card")?.let { Sending(it.optString("to"), it.optString("text"), it.optString("short")) }?.takeIf { it.text.isNotBlank() },
+            )
             "ask_done" -> TalkEvent.AskDone(o.optString("approval_id"), o.optString("outcome"))
             // The server nests the device action: {type: "action", action: {type: "set_timer", ...}}.
             "action" -> o.optJSONObject("action")?.let { TalkEvent.Action(it) } ?: TalkEvent.Unknown(type)
@@ -125,6 +128,10 @@ object TalkProtocol {
         }
     }
 }
+
+/** Words that will be sent to someone if you say yes: who gets them, every word,
+ *  and a short question to put above them ("Send Sam this?"). */
+data class Sending(val to: String, val text: String, val short: String)
 
 sealed interface TalkEvent {
     data class Ready(
@@ -147,7 +154,7 @@ sealed interface TalkEvent {
     data class Card(val kind: String, val meta: JSONObject) : TalkEvent
     /** [listenS]: in the car, how long the microphone may open again for the answer
      *  once the question has been said (0: it doesn't). */
-    data class Ask(val question: String, val approvalId: String, val expiresIn: Int, val listenS: Int = 0) : TalkEvent
+    data class Ask(val question: String, val approvalId: String, val expiresIn: Int, val listenS: Int = 0, val sending: Sending? = null) : TalkEvent
     data class AskDone(val approvalId: String, val outcome: String) : TalkEvent
     data class Action(val action: JSONObject) : TalkEvent
     data object StopAudio : TalkEvent

@@ -21,10 +21,25 @@ data class Exchange(
 )
 
 /** A change (or a command) waiting for a yes. */
-data class PendingAsk(val question: String, val approvalId: String, val expiresAt: Long, val ttlMs: Long)
+data class PendingAsk(val question: String, val approvalId: String, val expiresAt: Long, val ttlMs: Long, val sending: Sending? = null)
 
 /** Something worth a look from a tool: a route, an event, photos. */
-data class TalkCard(val key: Int, val kind: String, val title: String, val url: String?)
+data class TalkCard(
+    val key: Int,
+    val kind: String,
+    val title: String,
+    val url: String?,
+    /** What's on, for a day or a search of the calendar, and how many more there are. */
+    val rows: List<DayRow> = emptyList(),
+    val more: Int = 0,
+)
+
+/** [at] is "09:00", "all day" or empty; [day] only when it's about more than one. */
+data class DayRow(val at: String, val day: String, val title: String)
+
+/** A timer this conversation set, counted down on the screen. The phone's clock app
+ *  has the real one, and rings. */
+data class TalkTimer(val label: String, val totalMs: Long, val endsAt: Long)
 
 enum class Phase { OFF, STARTING, LIVE, RECONNECTING, ENDED }
 
@@ -38,7 +53,9 @@ data class TalkUi(
     val exchanges: List<Exchange> = emptyList(),
     val tool: String? = null,
     val ask: PendingAsk? = null,
+    /** From the answer on the screen; a new question clears them. */
     val cards: List<TalkCard> = emptyList(),
+    val timer: TalkTimer? = null,
     val notice: String? = null,
     val problem: TalkProblem? = null,
     val turnMode: String = "hands_free",
@@ -208,7 +225,7 @@ class TalkCore(
                         if (same) list.dropLast(1) + last!!.copy(you = ev.text, youFinal = true, messageId = ev.messageId)
                         else list + Exchange(++keys, you = ev.text, youFinal = true, messageId = ev.messageId)
                     }
-                    copy(exchanges = list.takeLast(MAX_EXCHANGES), notice = null)
+                    copy(exchanges = list.takeLast(MAX_EXCHANGES), notice = null, cards = emptyList(), timer = null)
                 }
             }
             is TalkEvent.Reply -> set {
@@ -229,13 +246,16 @@ class TalkCore(
                 val meta = ev.meta
                 val title = meta.optString("title").ifBlank { meta.optString("summary") }.ifBlank { cardLabel(ev.kind, meta) }
                 val url = meta.optString("url").takeIf { it.isNotBlank() }
-                set { copy(cards = (cards + TalkCard(++keys, ev.kind, title.take(120), url)).takeLast(4)) }
+                val rows = meta.optJSONArray("rows")?.let { a ->
+                    (0 until minOf(a.length(), 8)).mapNotNull { a.optJSONObject(it) }.map { DayRow(it.optString("at"), it.optString("day"), it.optString("title").take(120)) }
+                }.orEmpty()
+                set { copy(cards = (cards + TalkCard(++keys, ev.kind, title.take(120), url, rows, meta.optInt("more"))).takeLast(4)) }
             }
             is TalkEvent.Ask -> {
                 val ttl = ev.expiresIn * 1000L
                 // The server's clock starts once the question has been said; give the
                 // card the same window from when it's shown.
-                val ask = PendingAsk(ev.question, ev.approvalId, ticker.now() + ttl + 3000, ttl)
+                val ask = PendingAsk(ev.question, ev.approvalId, ticker.now() + ttl + 3000, ttl, ev.sending)
                 set { copy(ask = ask) }
                 cancelAskTimer?.invoke()
                 cancelAskTimer = ticker.after(ttl + 3000) {
@@ -249,7 +269,12 @@ class TalkCore(
             }
             is TalkEvent.Action -> {
                 val problem = runCatching { actions.carry(ev.action) }.getOrElse { "This phone couldn't do that." }
-                if (problem != null) set { copy(notice = problem) }
+                val seconds = ev.action.optInt("seconds")
+                when {
+                    problem != null -> set { copy(notice = problem) }
+                    ev.action.optString("type") == "set_timer" && seconds > 0 ->
+                        set { copy(timer = TalkTimer(ev.action.optString("label").trim().take(60), seconds * 1000L, ticker.now() + seconds * 1000L)) }
+                }
             }
             TalkEvent.StopAudio -> {
                 speaker.stop()

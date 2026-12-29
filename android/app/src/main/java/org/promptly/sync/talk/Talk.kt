@@ -68,6 +68,17 @@ object Talk {
 
     fun setTapToTalk(context: Context, on: Boolean) = prefs(context).edit().putBoolean("tap", on).apply()
 
+    /** How the assistant looks on this phone: the bar unless you picked the light. */
+    fun look(context: Context): VoiceLook =
+        if (prefs(context).getString("look", null) == "light") VoiceLook.LIGHT else VoiceLook.BAR
+
+    fun setLook(context: Context, look: VoiceLook) = prefs(context).edit().putString("look", if (look == VoiceLook.LIGHT) "light" else "bar").apply()
+
+    /** How loud the microphone is right now (RMS, 0..1), for the moving line. Read
+     *  once a frame by whatever draws it, so it isn't part of [ui]. */
+    @Volatile var level: Float = 0f
+        private set
+
     /** Account -> Voice: may a Bluetooth button start Talk while the phone is locked?
      *  Remembered from the server each time Talk starts (WP-T13; off by default). */
     fun bluetoothLocked(context: Context): Boolean = prefs(context).getBoolean("bt_locked", false)
@@ -250,7 +261,9 @@ object Talk {
                     bytes[i * 2] = frame[i].toInt().toByte()
                     bytes[i * 2 + 1] = (frame[i].toInt() shr 8).toByte()
                 }
-                made.mic(bytes, levelOf(frame, n))
+                val loud = levelOf(frame, n)
+                level = loud.toFloat()
+                made.mic(bytes, loud)
             }
         }
     }
@@ -270,6 +283,7 @@ object Talk {
             if (current !== which) return
             current = null
         }
+        level = 0f
         runCatching { which.mic.close() }
         which.route.close()
         // Let the end tone and the last words go before the speaker closes.

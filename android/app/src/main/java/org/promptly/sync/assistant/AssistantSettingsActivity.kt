@@ -245,6 +245,7 @@ class AssistantSettingsActivity : ComponentActivity() {
                     }
                 }
             }
+            LookSettings(this@AssistantSettingsActivity)
             TalkSettings()
             WakeSettings(isAssistant)
             Text("Unless you turn \"Hey Promptly\" on, nothing listens in the background. The microphone only opens when you use that gesture, the Quick Settings tile, the Talk shortcut on the Promptly icon, or the button in P Maps or on your car's screen, and it closes when the conversation ends.")

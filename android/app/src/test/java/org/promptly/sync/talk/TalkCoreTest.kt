@@ -287,4 +287,34 @@ class TalkCoreTest {
         assertTrue(ui.problem!!.fallback)
         assertEquals(1, finished)
     }
+
+    @Test
+    fun a_message_to_send_comes_with_who_and_every_word() {
+        val card = JSONObject().put("to", "Sam").put("text", "Running late").put("short", "Send Sam this?")
+        socket.say("type" to "ask", "question" to "Message Sam?", "approval_id" to "a", "expires_in" to 20, "card" to card)
+        assertEquals(Sending("Sam", "Running late", "Send Sam this?"), ui.ask?.sending)
+        // An older server, or another kind of change: only the question.
+        socket.say("type" to "ask", "question" to "Add Dentist?", "approval_id" to "b", "expires_in" to 20)
+        assertEquals("Add Dentist?", ui.ask?.question)
+        assertNull(ui.ask?.sending)
+    }
+
+    @Test
+    fun a_day_and_a_timer_show_until_the_next_question() {
+        val rows = org.json.JSONArray().put(JSONObject().put("at", "09:00").put("day", "").put("title", "Car service"))
+        socket.say("type" to "heard", "text" to "what's on", "message_id" to "m1")
+        socket.say("type" to "card", "kind" to "my_day", "meta" to JSONObject().put("rows", rows).put("more", 2))
+        assertEquals(listOf(DayRow("09:00", "", "Car service")), ui.cards.single().rows)
+        assertEquals(2, ui.cards.single().more)
+        socket.say("type" to "action", "action" to JSONObject().put("type", "set_timer").put("seconds", 600).put("label", "Pasta"))
+        assertEquals(TalkTimer("Pasta", 600_000, ticker.now() + 600_000), ui.timer)
+        socket.say("type" to "heard", "text" to "thanks", "message_id" to "m2")
+        assertTrue(ui.cards.isEmpty())
+        assertNull(ui.timer)
+        // A timer the phone couldn't set isn't shown running.
+        actionProblem = "There's no clock app"
+        socket.say("type" to "action", "action" to JSONObject().put("type", "set_timer").put("seconds", 60))
+        assertNull(ui.timer)
+        assertEquals("There's no clock app", ui.notice)
+    }
 }

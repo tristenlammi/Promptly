@@ -1,20 +1,15 @@
 package org.promptly.sync.talk
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import android.text.format.DateFormat
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,307 +17,342 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import org.promptly.sync.browser.ui.Icons
+import org.promptly.sync.browser.ui.Press
+import org.promptly.sync.browser.ui.Type
+import org.promptly.sync.browser.ui.Words
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-/** What the Talk screen can ask for. */
+/** What the panel can ask for. */
 interface TalkActions {
     fun close()
-    fun end()
-    fun stop()
-    fun toggleMute()
-    fun orb()
+    /** The line (or the light) was pressed: see [pressing]. */
+    fun voice()
     fun confirm(yes: Boolean)
     fun text(words: String)
-    fun captions(on: Boolean)
     fun openCard(card: TalkCard)
     fun oneAtATime()
     fun clearNotice()
     fun settings()
 }
 
-private val EXAMPLES = listOf("What's on today?", "Add milk to my shopping list", "Remind me to call Mum at six", "Set a timer for ten minutes")
+/** What pressing the line does, which depends on what's going on. */
+enum class VoicePress(val says: String) { STOP("Stop"), MUTE("Mute"), UNMUTE("Unmute"), TALK("Talk"), DONE("Done talking"), NOTHING("Listening") }
 
-/** The Talk screen on the phone: same layout and states as the web's phone screen.
- *  Captions, the orb, one status phrase, the yes/no card, things to look at, and
- *  Mute · Stop · Type · End. */
-@Composable
-fun TalkScreen(ui: TalkUi, actions: TalkActions, modifier: Modifier = Modifier) {
-    var typing by rememberSaveable { mutableStateOf(false) }
-    val accent = MaterialTheme.colorScheme.primary
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Header: what this is, its state, captions, close.
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(10.dp).background(dotColor(ui, accent), CircleShape))
-            Text("Promptly", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { actions.captions(!ui.captions) }, modifier = Modifier.semantics { contentDescription = if (ui.captions) "Hide captions" else "Show captions" }) {
-                Text(if (ui.captions) "CC on" else "CC off")
-            }
-            TextButton(onClick = actions::close) { Text("Close") }
-        }
-
-        if (ui.weak) {
-            Callout("Weak connection. Answers may lag.", "One question at a time", actions::oneAtATime)
-        }
-        ui.notice?.let { Callout(it, "OK", actions::clearNotice) }
-
-        // Captions, or how to start.
-        if (ui.captions) {
-            if (ui.exchanges.isEmpty()) EmptyState(ui, actions) else Captions(ui)
-        } else {
-            Spacer(Modifier.height(8.dp))
-        }
-
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Orb(ui, accent, actions::orb) }
-        Text(
-            status(ui),
-            Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-
-        ui.ask?.let { AskCard(it, actions) }
-
-        if (ui.cards.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ui.cards.takeLast(3).forEach { card ->
-                    Surface(
-                        Modifier.clickable(enabled = card.url != null, role = Role.Button) { actions.openCard(card) },
-                        shape = RoundedCornerShape(12.dp),
-                        tonalElevation = 2.dp,
-                    ) {
-                        Text(card.title, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                    }
-                }
-            }
-        }
-
-        if (typing) TypeBox(onSend = { actions.text(it); typing = false }, onCancel = { typing = false })
-
-        // Mute · Stop · Type instead · End.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            val live = ui.phase == Phase.LIVE || ui.phase == Phase.RECONNECTING
-            val pad = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-            OutlinedButton(onClick = actions::toggleMute, enabled = live, contentPadding = pad) { Text(if (ui.muted || ui.paused) "Unmute" else "Mute") }
-            OutlinedButton(onClick = actions::stop, enabled = live, contentPadding = pad) { Text("Stop") }
-            OutlinedButton(onClick = { typing = !typing }, enabled = live, contentPadding = pad) { Text("Type") }
-            Button(onClick = actions::end, contentPadding = pad) { Text("End") }
-        }
-    }
+fun pressing(ui: TalkUi): VoicePress = when {
+    ui.phase != Phase.LIVE && ui.phase != Phase.RECONNECTING -> VoicePress.NOTHING
+    ui.muted || ui.paused -> VoicePress.UNMUTE
+    ui.turnMode == "tap" && ui.talking -> VoicePress.DONE
+    ui.state == "speaking" || ui.state == "thinking" -> VoicePress.STOP
+    ui.turnMode == "tap" -> VoicePress.TALK
+    else -> VoicePress.MUTE
 }
 
-private fun dotColor(ui: TalkUi, accent: Color): Color = when {
-    ui.phase == Phase.RECONNECTING || ui.phase == Phase.STARTING -> Color(0xFFE0A030)
-    ui.phase == Phase.ENDED -> Color.Gray
-    ui.muted || ui.paused -> Color.Gray
-    else -> accent
+fun motionOf(ui: TalkUi): Motion = when {
+    ui.phase == Phase.ENDED || ui.phase == Phase.OFF || ui.muted || ui.paused -> Motion.STILL
+    ui.phase == Phase.RECONNECTING || (ui.phase == Phase.STARTING && !ui.waiting) -> Motion.THINK
+    ui.state == "thinking" -> Motion.THINK
+    ui.state == "speaking" -> Motion.SPEAK
+    ui.turnMode == "tap" && !ui.talking -> Motion.STILL
+    else -> Motion.LISTEN
 }
 
-/** One short phrase for where things are. */
+/** One short phrase for where things are (a screen reader hears it change). */
 fun status(ui: TalkUi): String = when {
     ui.phase == Phase.STARTING -> if (ui.waiting) "Listening" else "Starting…"
     ui.phase == Phase.RECONNECTING -> "Reconnecting…"
     ui.phase == Phase.ENDED -> "Finished"
-    ui.paused -> "Paused while another app uses the audio. Tap Unmute to carry on."
-    ui.muted -> "Muted. Tap to unmute."
+    ui.paused -> "Paused while another app uses the sound. Tap the line to carry on."
+    ui.muted -> "Muted. Tap the line to carry on."
     ui.ask != null && ui.state == "listening" -> "Say yes or no, or tap one."
-    ui.turnMode == "tap" && ui.talking -> "Listening. Tap when you're done."
-    ui.turnMode == "tap" && ui.state == "listening" -> "Tap the circle to talk."
+    ui.turnMode == "tap" && ui.talking -> "Listening. Tap the line when you're done."
+    ui.turnMode == "tap" && ui.state == "listening" -> "Tap the line to talk."
     ui.state == "thinking" -> ui.tool?.let { "$it…" } ?: "Thinking"
-    ui.state == "speaking" -> if (ui.interruptMode == "talk" && ui.turnMode == "hands_free") "Speaking. Talk to interrupt." else "Speaking. Tap Stop to interrupt."
+    ui.state == "speaking" -> "Speaking"
     else -> "Listening"
 }
 
+/** The status when it needs saying in words. The line itself shows listening,
+ *  thinking and speaking; with animations off, or captions, it can't. */
+fun aside(ui: TalkUi, calm: Boolean): String? = when {
+    ui.phase == Phase.RECONNECTING || ui.paused || ui.muted -> status(ui)
+    ui.turnMode == "tap" && ui.state == "listening" && ui.ask == null -> status(ui)
+    ui.state == "thinking" && (ui.tool != null || calm) -> status(ui)
+    else -> null
+}
+
+/** The answer as it's put on the screen. When words are waiting to be sent they're
+ *  on the card, whole, so the question above it is the short one. */
+fun answerShown(x: Exchange, ask: PendingAsk?): Pair<String, Int> {
+    val long = ask?.question.orEmpty()
+    val short = ask?.sending?.short.orEmpty()
+    val at = if (long.isNotEmpty() && short.isNotEmpty()) x.reply.lastIndexOf(long) else -1
+    val shown = if (at < 0) x.reply else x.reply.substring(0, at) + short
+    val said = when {
+        x.replyDone && !x.interrupted && x.spoken == 0 -> shown.length
+        at in 0..x.spoken && at >= 0 -> shown.length
+        else -> x.spoken.coerceIn(0, shown.length)
+    }
+    return shown to said
+}
+
+/** The talk on the panel: what you said, what it answers, and the real thing it's
+ *  about (words to send, your day, a timer). Only the latest: it's a panel over
+ *  what you're doing, not a chat. */
 @Composable
-private fun Callout(words: String, button: String, onClick: () -> Unit) {
-    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(words, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = onClick) { Text(button) }
+fun ColumnScope.TalkBody(ui: TalkUi, actions: TalkActions, scroll: ScrollState) {
+    val x = ui.exchanges.lastOrNull()
+    if (ui.weak) Callout("Weak connection. Answers may lag.", "One question at a time", actions::oneAtATime)
+    ui.notice?.let { Callout(it, "OK", actions::clearNotice) }
+
+    val aside = aside(ui, calm())
+    if (x == null || !ui.captions) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Words(aside ?: status(ui), ink.said, Modifier.weight(1f), color = ink.dim)
+            if (x == null) Press(Icons.Settings, "Voice settings", tint = ink.dim, size = 20.dp, onClick = actions::settings)
+        }
+    } else {
+        if (x.you.isNotEmpty()) {
+            // Your words, large while you're saying them, then out of the way.
+            Words(x.you, if (x.youFinal) Type.body else ink.said, color = if (x.youFinal) ink.dim else ink.text)
+        }
+        if (x.reply.isNotEmpty()) {
+            val (shown, said) = answerShown(x, ui.ask)
+            Answer(shown, said, x.interrupted, scroll)
+        }
+        aside?.let { Words(it, Type.body, Modifier.padding(top = 4.dp), color = ink.dim) }
+    }
+
+    ui.ask?.let { Arrive(it.approvalId) { AskCard(it, actions) } }
+    ui.timer?.let { Arrive(it.endsAt) { TimerCard(it) } }
+    ui.cards.takeLast(2).forEach { card -> Arrive(card.key) { if (card.rows.isNotEmpty()) DayCard(card) else LinkCard(card, actions) } }
+
+    // Something to answer or look at came in below: bring it up.
+    LaunchedEffect(ui.ask?.approvalId, ui.timer?.endsAt, ui.cards.lastOrNull()?.key) {
+        if (ui.ask != null || ui.timer != null || ui.cards.isNotEmpty()) {
+            delay(60)
+            scroll.animateScrollTo(scroll.maxValue)
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** What it's saying: each part brightens as it's said, and the panel follows it. */
 @Composable
-private fun EmptyState(ui: TalkUi, actions: TalkActions) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            if (ui.turnMode == "tap") "Tap the circle and talk, then tap again when you're done. Say \"that's all\" to finish."
-            else "Just start talking. Talk over me any time to interrupt. Say \"that's all\" to finish.",
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            EXAMPLES.forEach { example ->
-                Surface(
-                    Modifier.clickable(enabled = ui.phase == Phase.LIVE, role = Role.Button) { actions.text(example) },
-                    shape = RoundedCornerShape(16.dp),
-                    tonalElevation = 2.dp,
-                ) {
-                    Text(example, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
-        TextButton(onClick = actions::settings) { Text("Voice settings") }
+private fun Answer(shown: String, said: Int, interrupted: Boolean, scroll: ScrollState) {
+    val style = if (shown.length > LONG) ink.saidLong else ink.said
+    val full = ink.text
+    val dim = ink.dim
+    // From..to is the part that is brightening now.
+    var from by remember { mutableStateOf(0) }
+    val lit = remember { Animatable(1f) }
+    var last by remember { mutableStateOf(said) }
+    LaunchedEffect(said) {
+        if (said == last) return@LaunchedEffect
+        from = minOf(last, said)
+        last = said
+        lit.snapTo(0f)
+        lit.animateTo(1f, tween(320))
     }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var top by remember { mutableFloatStateOf(0f) }
+    val above = with(LocalDensity.current) { 48.dp.toPx() }
+    LaunchedEffect(said, layout) {
+        val l = layout ?: return@LaunchedEffect
+        if (said <= 0 || said >= shown.length || scroll.maxValue == 0 || scroll.maxValue == Int.MAX_VALUE) return@LaunchedEffect
+        val line = l.getLineForOffset(said.coerceAtMost(l.layoutInput.text.length))
+        scroll.animateScrollTo((top + l.getLineTop(line) - above).toInt().coerceIn(0, scroll.maxValue), tween(500))
+    }
+    Words(
+        buildAnnotatedString {
+            val b = said.coerceIn(0, shown.length)
+            val a = from.coerceIn(0, b)
+            withStyle(SpanStyle(color = full)) { append(shown.substring(0, a)) }
+            withStyle(SpanStyle(color = lerp(dim, full, lit.value))) { append(shown.substring(a, b)) }
+            withStyle(SpanStyle(color = dim)) { append(if (interrupted) " …" else shown.substring(b)) }
+        },
+        style,
+        Modifier.padding(top = 4.dp).onGloballyPositioned { top = it.positionInParent().y },
+    ) { layout = it }
 }
 
 @Composable
-private fun Captions(ui: TalkUi) {
-    val list = rememberLazyListState()
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val strong = MaterialTheme.colorScheme.onSurface
-    LaunchedEffect(ui.exchanges.size, ui.exchanges.lastOrNull()?.reply?.length) {
-        if (ui.exchanges.isNotEmpty()) list.animateScrollToItem(ui.exchanges.size - 1)
-    }
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp), state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(ui.exchanges, key = { it.key }) { x ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (x.you.isNotEmpty()) {
-                    Text(x.you, style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.alpha(if (x.youFinal) 1f else 0.7f))
-                }
-                if (x.reply.isNotEmpty()) {
-                    // The part already said in full colour; the rest dimmed.
-                    val said = x.spoken.coerceIn(0, x.reply.length).let { if (x.replyDone && !x.interrupted && it == 0) x.reply.length else it }
-                    Text(
-                        buildAnnotatedString {
-                            withStyle(SpanStyle(color = strong)) { append(x.reply.substring(0, said)) }
-                            withStyle(SpanStyle(color = strong.copy(alpha = 0.45f))) { append(x.reply.substring(said)) }
-                            if (x.interrupted) withStyle(SpanStyle(color = muted)) { append(" …") }
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-            }
-        }
-    }
+private fun Words(text: androidx.compose.ui.text.AnnotatedString, style: TextStyle, modifier: Modifier, onLayout: (TextLayoutResult) -> Unit) =
+    androidx.compose.material3.Text(text, modifier, style = style, onTextLayout = onLayout)
+
+/** Comes up into place once, when it's new. */
+@Composable
+private fun Arrive(key: Any, content: @Composable () -> Unit) {
+    val still = calm()
+    val up = remember(key) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(key) { up.animateTo(1f, tween(380)) }
+    Box(Modifier.graphicsLayer { alpha = up.value; translationY = (1 - up.value) * 8.dp.toPx() }) { content() }
 }
 
 @Composable
-private fun Orb(ui: TalkUi, accent: Color, onTap: () -> Unit) {
-    val motion = rememberInfiniteTransition(label = "orb")
-    val breathe by motion.animateFloat(0.92f, 1.04f, infiniteRepeatable(tween(1600), RepeatMode.Reverse), label = "breathe")
-    val shimmer by motion.animateFloat(0.45f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "shimmer")
-    val ring by motion.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "ring")
-    val quiet = ui.muted || ui.paused || ui.phase == Phase.ENDED
-    val grey = MaterialTheme.colorScheme.outline
-    val label = when {
-        ui.turnMode == "tap" && ui.talking -> "Done talking"
-        ui.turnMode == "tap" -> "Talk"
-        quiet -> "Unmute"
-        ui.state == "speaking" -> "Stop speaking"
-        else -> "Listening"
-    }
-    Canvas(
-        Modifier.size(150.dp)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = onTap)
-            .semantics { contentDescription = label },
-    ) {
-        val c = Offset(size.width / 2, size.height / 2)
-        val base = size.minDimension * 0.28f
-        when {
-            quiet -> {
-                drawCircle(grey.copy(alpha = 0.25f), base, c)
-                drawCircle(grey, base, c, style = Stroke(4.dp.toPx()))
-                // A line through it: not listening.
-                drawLine(grey, Offset(c.x - base * 0.6f, c.y - base * 0.6f), Offset(c.x + base * 0.6f, c.y + base * 0.6f), 4.dp.toPx(), StrokeCap.Round)
-            }
-            ui.phase != Phase.LIVE -> drawCircle(Color(0xFFE0A030).copy(alpha = 0.5f + 0.4f * shimmer), base, c)
-            ui.state == "thinking" -> drawCircle(accent.copy(alpha = shimmer), base, c)
-            ui.state == "speaking" -> {
-                for (k in 0..1) {
-                    val t = (ring + k * 0.5f) % 1f
-                    drawCircle(accent.copy(alpha = (1f - t) * 0.5f), base * (1f + t * 0.75f), c, style = Stroke(3.dp.toPx()))
-                }
-                drawCircle(accent, base, c)
-            }
-            else -> {
-                // Listening: a breathing ring, bigger while it hears you.
-                val halo = if (ui.hearing) 1.45f else 1.15f * breathe
-                drawCircle(accent.copy(alpha = 0.18f), base * halo, c)
-                drawCircle(accent, base * breathe, c)
-            }
-        }
-    }
+private fun Thing(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ink.card).then(modifier).padding(horizontal = 16.dp, vertical = 14.dp),
+    content = content,
+)
+
+@Composable
+fun MainButton(text: String, onClick: () -> Unit) = Box(
+    Modifier.clip(CircleShape).background(ink.accent).clickable(role = Role.Button, onClick = onClick).heightIn(min = 44.dp).widthIn(min = 76.dp).padding(horizontal = 20.dp),
+    contentAlignment = Alignment.Center,
+) { Words(text, Type.strong.copy(fontWeight = FontWeight.SemiBold), color = ink.onAccent) }
+
+@Composable
+fun QuietButton(text: String, onClick: () -> Unit) = Box(
+    Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 16.dp),
+    contentAlignment = Alignment.Center,
+) { Words(text, Type.strong, color = ink.dim) }
+
+@Composable
+fun Callout(text: String, button: String, onClick: () -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+    Words(text, Type.body, color = ink.dim)
+    Box(Modifier.graphicsLayer { translationX = -16.dp.toPx() }) { QuietButton(button, onClick) }
 }
 
+/** A change waiting for a yes. With words to send: who to, and every one of them. */
 @Composable
 private fun AskCard(ask: PendingAsk, actions: TalkActions) {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var now by remember(ask.approvalId) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(ask.approvalId) {
         while (true) {
             now = System.currentTimeMillis()
-            delay(250)
+            delay(100)
         }
     }
-    val left = ((ask.expiresAt - now).coerceAtLeast(0).toFloat() / (ask.ttlMs + 3000).coerceAtLeast(1))
-    Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(ask.question, style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { actions.confirm(true) }) { Text("Yes") }
-                OutlinedButton(onClick = { actions.confirm(false) }) { Text("No") }
-            }
-            LinearProgressIndicator(progress = { left }, modifier = Modifier.fillMaxWidth())
+    val sending = ask.sending
+    val buttons = @Composable {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            MainButton(if (sending != null) "Send" else "Yes") { actions.confirm(true) }
+            QuietButton(if (sending != null) "Don't send" else "No") { actions.confirm(false) }
+            Spacer(Modifier.weight(1f))
+            // How long it waits: after that it's a no.
+            Track(Modifier.widthIn(max = 44.dp)) { ((ask.expiresAt - now).coerceAtLeast(0).toFloat() / (ask.ttlMs + 3000).coerceAtLeast(1)) }
         }
+    }
+    if (sending == null) {
+        Box(Modifier.padding(top = 12.dp)) { buttons() }
+        return
+    }
+    Thing {
+        Words("To ${sending.to}", Type.small, color = ink.dim)
+        Box(Modifier.padding(top = 3.dp, bottom = 12.dp).heightIn(max = 170.dp).verticalScroll(rememberScrollState())) { Words(sending.text, Type.body, color = ink.text) }
+        buttons()
     }
 }
 
 @Composable
-private fun TypeBox(onSend: (String) -> Unit, onCancel: () -> Unit) {
-    var words by rememberSaveable { mutableStateOf("") }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            words,
-            { words = it },
-            Modifier.weight(1f),
-            placeholder = { Text("Type instead") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { if (words.isNotBlank()) onSend(words) }),
-        )
-        TextButton(onClick = { if (words.isNotBlank()) onSend(words) else onCancel() }) { Text(if (words.isBlank()) "Cancel" else "Send") }
+private fun Track(modifier: Modifier = Modifier, left: () -> Float) {
+    val under = ink.line
+    val over = ink.dim
+    Box(
+        modifier.fillMaxWidth().height(4.dp).drawBehind {
+            val r = CornerRadius(size.height / 2)
+            drawRoundRect(under, cornerRadius = r)
+            drawRoundRect(over, size = Size(size.width * left().coerceIn(0f, 1f), size.height), cornerRadius = r)
+        },
+    )
+}
+
+@Composable
+private fun TimerCard(timer: TalkTimer) {
+    var now by remember(timer) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(timer) {
+        while (now < timer.endsAt) {
+            delay(200)
+            now = System.currentTimeMillis()
+        }
+    }
+    val left = (timer.endsAt - now).coerceAtLeast(0)
+    Thing {
+        Words(timer.label.ifEmpty { "Timer" }, Type.small, color = ink.dim)
+        Words(clock(left), TextStyle(fontFamily = Type.body.fontFamily, fontWeight = FontWeight.Medium, fontSize = 46.sp, lineHeight = 50.sp, fontFeatureSettings = "tnum"), color = ink.text)
+        Track(Modifier.padding(top = 8.dp, bottom = 10.dp)) { left.toFloat() / timer.totalMs }
+        Words("In your phone's clock app, which rings.", Type.small, color = ink.dim)
     }
 }
+
+/** 9:05, or 1:02:03. */
+fun clock(ms: Long): String {
+    val s = (ms + 999) / 1000
+    val h = s / 3600
+    val rest = String.format(Locale.ROOT, if (h > 0) "%02d:%02d" else "%d:%02d", s / 60 % 60, s % 60)
+    return if (h > 0) "$h:$rest" else rest
+}
+
+@Composable
+private fun DayCard(card: TalkCard) {
+    val as24 = DateFormat.is24HourFormat(LocalContext.current)
+    Thing {
+        Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            card.rows.forEach { row ->
+                Row {
+                    Words(whenShown(row, as24), Type.small, Modifier.widthIn(min = 76.dp).padding(top = 2.dp, end = 12.dp), color = ink.dim, lines = 1)
+                    Words(row.title, Type.strong, color = ink.text, lines = 2)
+                }
+            }
+            if (card.more > 0) Words("and ${card.more} more", Type.small, color = ink.dim)
+        }
+    }
+}
+
+/** "9:00 am", "Thu 14:30", "All day": your phone's own clock. */
+fun whenShown(row: DayRow, as24: Boolean): String {
+    val at = when {
+        row.at == "all day" -> if (row.day.isEmpty()) "All day" else "all day"
+        else -> runCatching { LocalTime.parse(row.at).format(DateTimeFormatter.ofPattern(if (as24) "HH:mm" else "h:mm a", Locale.ENGLISH)).lowercase(Locale.ENGLISH) }.getOrDefault("")
+    }
+    return listOf(row.day, at).filter { it.isNotEmpty() }.joinToString(" ")
+}
+
+/** Something to open: a route, an event, photos. */
+@Composable
+private fun LinkCard(card: TalkCard, actions: TalkActions) = Thing(Modifier.clickable(enabled = card.url != null, role = Role.Button) { actions.openCard(card) }) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Words(card.title, Type.strong, Modifier.weight(1f), color = ink.text, lines = 2)
+        if (card.url != null) Icon(Icons.ArrowRight, null, Modifier.size(18.dp), tint = ink.dim)
+    }
+}
+
+/** Longer than this is read, not glanced at. */
+private const val LONG = 170

@@ -11,78 +11,61 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import org.promptly.sync.MainActivity
+import org.promptly.sync.browser.ui.Type
+import org.promptly.sync.browser.ui.Words
 import org.promptly.sync.maps.Maps
 import org.promptly.sync.maps.Nav
 import org.promptly.sync.maps.Voice
+import org.promptly.sync.talk.LOWER_MS
+import org.promptly.sync.talk.LocalBlurred
+import org.promptly.sync.talk.MainButton
+import org.promptly.sync.talk.Motion
 import org.promptly.sync.talk.Phase
+import org.promptly.sync.talk.QuietButton
 import org.promptly.sync.talk.Talk
 import org.promptly.sync.talk.TalkActions
+import org.promptly.sync.talk.TalkBody
 import org.promptly.sync.talk.TalkCard
-import org.promptly.sync.talk.TalkScreen
 import org.promptly.sync.talk.TalkService
+import org.promptly.sync.talk.TalkUi
+import org.promptly.sync.talk.VoiceLook
+import org.promptly.sync.talk.VoicePanel
+import org.promptly.sync.talk.VoicePress
+import org.promptly.sync.talk.blurBehind
+import org.promptly.sync.talk.ink
+import org.promptly.sync.talk.motionOf
+import org.promptly.sync.talk.pressing
+import org.promptly.sync.talk.status
 import kotlin.concurrent.thread
 
-/** The sheet the assistant gesture opens (also the Quick Settings tile, the icon's
+/** What the assistant gesture opens (also the Quick Settings tile, the icon's
  *  Talk shortcut and the Talk notification). Normally a Talk conversation: you just
  *  talk, it answers, you talk over it to interrupt, and it carries on if the screen
  *  locks ([Talk]). If the server has no live Talk, or it's turned off in the
  *  settings, it's one question at a time over `/api/assistant`, as before.
  *  It can appear over the lock screen only to ask you to unlock: nothing is heard or
- *  shown until you do, and it can't come back on the lock screen afterwards. */
+ *  shown until you do, and it can't come back on the lock screen afterwards.
+ *  How it looks is yours to pick on this phone ([VoicePanel]): the bar, or the light. */
 class AssistantActivity : ComponentActivity() {
     /** What has to be sorted out before it can listen. */
     private enum class Gate { UNLOCK, NOT_LINKED, NO_MIC, OPEN }
@@ -128,14 +111,16 @@ class AssistantActivity : ComponentActivity() {
     // Whether the panel is up. It slides in once it's drawn, and out before it closes.
     private val raised = MutableTransitionState(false).apply { targetState = true }
     private var closed = false
+    private val look = mutableStateOf(VoiceLook.BAR)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         noWindowAnimation()
         super.onCreate(savedInstanceState)
         Nav.init(this)
         current = this
+        look.value = Talk.look(this)
         enableEdgeToEdge()
-        setContent { Sheet() }
+        setContent { Panel() }
         arrive(intent)
     }
 
@@ -190,6 +175,7 @@ class AssistantActivity : ComponentActivity() {
     }
 
     private fun begin(locked: Boolean = false) {
+        look.value = Talk.look(this)
         // From here on it's your answers: lock the phone and they're gone. Started
         // locked from a Bluetooth button, the sheet stays over the lock screen.
         setShowWhenLocked(locked)
@@ -229,6 +215,7 @@ class AssistantActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        look.value = Talk.look(this)
         if (gate.value == Gate.OPEN && mode.value == Mode.TALK && Talk.live && !Talk.ui.value.waiting) TalkService.start(this)
     }
 
@@ -354,73 +341,69 @@ class AssistantActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Sheet() {
-        val scheme = if (isSystemInDarkTheme()) {
-            darkColorScheme(primary = Color(0xFFE08B6D), onPrimary = Color(0xFF3A1A0E))
-        } else {
-            lightColorScheme(primary = Color(0xFFD97757), onPrimary = Color.White)
-        }
-        MaterialTheme(colorScheme = scheme) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { dismiss() },
-                contentAlignment = Alignment.BottomCenter,
+    private fun Panel() {
+        val dark = isSystemInDarkTheme()
+        val talk by Talk.ui.collectAsState()
+        val classic by Voice.state.collectAsState()
+        val which = look.value
+        val open = gate.value == Gate.OPEN
+        val talking = open && mode.value == Mode.TALK
+        val scroll = rememberScrollState()
+        CompositionLocalProvider(LocalBlurred provides blurBehind(window, which == VoiceLook.LIGHT, raised.targetState)) {
+            VoicePanel(
+                look = which,
+                dark = dark,
+                raised = raised,
+                motion = when {
+                    talking -> motionOf(talk)
+                    !open -> Motion.STILL
+                    classic == Voice.State.HEARD -> Motion.LISTEN
+                    classic == Voice.State.THINKING -> Motion.THINK
+                    else -> Motion.STILL
+                },
+                loudness = { Talk.level },
+                status = when {
+                    talking -> status(talk)
+                    !open -> "Promptly"
+                    classic == Voice.State.HEARD -> "Listening"
+                    classic == Voice.State.THINKING -> "Thinking"
+                    else -> "Tap the line to ask."
+                },
+                voiceName = if (talking) pressing(talk).says else "Ask",
+                onVoice = { if (talking) talkActions.voice() else if (open) listen() },
+                onType = if (talking && talk.phase == Phase.LIVE) talkActions::text else null,
+                onClose = ::dismiss,
+                scroll = scroll,
             ) {
-                AnimatedVisibility(
-                    raised,
-                    enter = slideInVertically(tween(RAISE_MS, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(RAISE_MS / 2)),
-                    exit = slideOutVertically(tween(LOWER_MS, easing = FastOutLinearInEasing)) { it },
-                ) {
-                Surface(
-                    Modifier
-                        .fillMaxWidth()
-                        // Tapping the sheet itself shouldn't close it.
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
-                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 3.dp,
-                ) {
-                    Column(
-                        Modifier.navigationBarsPadding().padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        when (gate.value) {
-                            Gate.UNLOCK -> Status("Unlock your phone to ask Promptly", false)
-                            Gate.NOT_LINKED -> {
-                                Text("Link this phone to your Promptly first.", style = MaterialTheme.typography.titleMedium)
-                                Button(onClick = {
-                                    startActivity(Intent(this@AssistantActivity, MainActivity::class.java))
-                                    finish()
-                                }) { Text("Link this phone") }
-                            }
-                            Gate.NO_MIC -> {
-                                Text("Promptly needs the microphone to hear you.", style = MaterialTheme.typography.titleMedium)
-                                Button(onClick = ::askForMic) { Text("Allow microphone") }
-                            }
-                            Gate.OPEN -> if (mode.value == Mode.TALK) TalkPane() else Talking()
-                        }
+                when (gate.value) {
+                    Gate.UNLOCK -> Words("Unlock your phone to ask Promptly", ink.said, color = ink.text)
+                    Gate.NOT_LINKED -> Fix("Link this phone to your Promptly first.", "Link this phone") {
+                        startActivity(Intent(this@AssistantActivity, MainActivity::class.java))
+                        finish()
                     }
-                }
+                    Gate.NO_MIC -> Fix("Promptly needs the microphone to hear you.", "Allow microphone", ::askForMic)
+                    Gate.OPEN -> if (talking) TalkPane(talk, scroll) else Asking()
                 }
             }
         }
     }
 
+    /** Something to put right first, and the button that does. */
+    @Composable
+    private fun Fix(words: String, button: String, onClick: () -> Unit) {
+        Words(words, ink.said, color = ink.text)
+        Box(Modifier.padding(top = 14.dp, bottom = 4.dp)) { MainButton(button, onClick) }
+    }
+
     private val talkActions = object : TalkActions {
         override fun close() = dismiss()
-        override fun end() = Talk.end()
-        override fun stop() {
-            Talk.stop()
-        }
-        override fun toggleMute() = Talk.toggleMute()
-        override fun orb() {
-            val ui = Talk.ui.value
-            when {
-                ui.turnMode == "tap" && ui.talking -> Talk.releaseTalk()
-                ui.turnMode == "tap" -> Talk.pressTalk()
-                ui.muted || ui.paused -> Talk.toggleMute()
-                ui.state == "speaking" -> Talk.interrupt()
+        override fun voice() {
+            when (pressing(Talk.ui.value)) {
+                VoicePress.STOP -> Talk.interrupt()
+                VoicePress.MUTE, VoicePress.UNMUTE -> Talk.toggleMute()
+                VoicePress.TALK -> Talk.pressTalk()
+                VoicePress.DONE -> Talk.releaseTalk()
+                VoicePress.NOTHING -> Unit
             }
         }
         override fun confirm(yes: Boolean) {
@@ -428,9 +411,6 @@ class AssistantActivity : ComponentActivity() {
         }
         override fun text(words: String) {
             Talk.text(words)
-        }
-        override fun captions(on: Boolean) {
-            Talk.captions(on)
         }
         override fun openCard(card: TalkCard) {
             val url = card.url ?: return
@@ -440,7 +420,7 @@ class AssistantActivity : ComponentActivity() {
         }
         override fun oneAtATime() {
             Talk.end()
-            classic("Weak connection, so it's one question at a time. Tap Ask for each.")
+            classic("Weak connection, so it's one question at a time. Tap the line for each.")
         }
         override fun clearNotice() {
             Talk.clearNotice()
@@ -451,8 +431,7 @@ class AssistantActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun TalkPane() {
-        val ui by Talk.ui.collectAsState()
+    private fun ColumnScope.TalkPane(ui: TalkUi, scroll: ScrollState) {
         // You spoke after "Hey Promptly": now it's a conversation, with its notification.
         LaunchedEffect(ui.waiting) {
             if (!ui.waiting && Talk.live && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) TalkService.start(this@AssistantActivity)
@@ -462,7 +441,7 @@ class AssistantActivity : ComponentActivity() {
             val problem = ui.problem
             when {
                 problem == null -> {
-                    // Said goodbye, went quiet for two minutes, or End.
+                    // Said goodbye, went quiet for two minutes, or Close.
                     Talk.dismissEnded()
                     finish()
                 }
@@ -471,96 +450,55 @@ class AssistantActivity : ComponentActivity() {
         }
         val problem = ui.problem
         if (ui.phase == Phase.ENDED && problem != null && !problem.fallback) {
-            Text(problem.show, style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (problem.code == "not_signed_in" || problem.code == "not_linked") {
-                    Button(onClick = {
-                        startActivity(Intent(this@AssistantActivity, MainActivity::class.java))
-                        finish()
-                    }) { Text("Link this phone") }
-                } else {
-                    Button(onClick = {
-                        Talk.dismissEnded()
-                        startTalk()
-                    }) { Text("Try again") }
-                }
-                OutlinedButton(onClick = {
-                    Talk.dismissEnded()
+            if (problem.code == "not_signed_in" || problem.code == "not_linked") {
+                Fix(problem.show, "Link this phone") {
+                    startActivity(Intent(this@AssistantActivity, MainActivity::class.java))
                     finish()
-                }) { Text("Close") }
+                }
+            } else {
+                Fix(problem.show, "Try again") {
+                    Talk.dismissEnded()
+                    startTalk()
+                }
             }
             return
         }
-        TalkScreen(ui, talkActions)
+        TalkBody(ui, talkActions, scroll)
     }
 
+    /** One question at a time: the same panel, with a tap on the line for each. */
     @Composable
-    private fun Talking() {
-        fellBack.value?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    private fun Asking() {
         val state by Voice.state.collectAsState()
         val reply by Voice.reply.collectAsState()
         val heard by Voice.heard.collectAsState()
         val question by Voice.question.collectAsState()
         val spoken by Voice.spoken.collectAsState()
-        val working = state == Voice.State.HEARD || state == Voice.State.THINKING
 
         // Read back and waiting for a yes: listen once it's finished asking.
         LaunchedEffect(spoken) {
             if (question != null && alive) listen()
         }
 
-        when (state) {
-            Voice.State.HEARD -> Status("Listening…", true)
-            Voice.State.THINKING -> Status("Thinking…", true)
-            else -> Unit
+        fellBack.value?.let { Words(it, Type.body, Modifier.padding(bottom = 6.dp), color = ink.dim) }
+        val said = heard.orEmpty()
+        if (said.isNotEmpty()) Words(said, Type.body, color = ink.dim)
+        val answer = reply
+        when {
+            state == Voice.State.HEARD -> Words("Listening", ink.said, color = ink.dim)
+            state == Voice.State.THINKING -> Words("Thinking", ink.said, color = ink.dim)
+            answer != null -> Words(answer, if (answer.length > 170) ink.saidLong else ink.said, Modifier.padding(top = 4.dp), color = ink.text)
+            else -> Words("Tap the line to ask.", ink.said, color = ink.dim)
         }
-        heard?.takeIf { it.isNotEmpty() }?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        reply?.let {
-            Text(
-                it,
-                Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (question != null) {
-                Button(onClick = { tapped("yes") }, enabled = state != Voice.State.THINKING) { Text("Yes") }
-                OutlinedButton(onClick = { tapped("no") }, enabled = state != Voice.State.THINKING) { Text("No") }
-            } else {
-                Button(onClick = { listen() }, enabled = !working) { Text("Ask") }
+        if (question != null && state != Voice.State.THINKING) {
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                MainButton("Yes") { tapped("yes") }
+                QuietButton("No") { tapped("no") }
             }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { startActivity(Intent(this@AssistantActivity, AssistantSettingsActivity::class.java)) }) { Text("Settings") }
-        }
-    }
-
-    @Composable
-    private fun Status(words: String, moving: Boolean) {
-        val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
-            initialValue = 0.35f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
-            label = "pulse",
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(14.dp).alpha(if (moving) pulse else 1f).background(MaterialTheme.colorScheme.primary, CircleShape))
-            Text(words, style = MaterialTheme.typography.titleMedium)
         }
     }
 
     companion object {
-        private const val RAISE_MS = 240
-        private const val LOWER_MS = 160
-
         /** Where it was opened from ("tile", "shortcut"): for the record only. */
         const val EXTRA_FROM = "org.promptly.assistant.FROM"
 
