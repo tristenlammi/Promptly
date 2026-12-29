@@ -32,6 +32,7 @@ The in-app version tag (in the You menu) reads the injected
 - Passwords on Android: the check-up you work through, sharing one login, a trusted person and the wallet, as on the web.
 - Rooms: one list of chats. People, groups and the family are in one list, newest first, with the last thing said and how much is new. Up to three chats stay at the top, larger, with what's coming up in them.
 - Rooms: groups with a name, a picture and people. Whoever started one decides who may add people and rename it, and hands it on when they leave. Starting a group with the same people offers the one you have.
+- Rooms: when you add someone to a group, you choose whether they can see earlier messages. The line in the chat tells everyone if they can.
 - Rooms: a big group can have topics, like Holidays or School, as tabs over the chat.
 - Rooms: swipe a message to answer it, tap it twice for a heart, or hold it: it lifts up with everything you can do with it. Send it on to another chat, make it a task, keep it for everyone, ask Promptly about it. With a mouse or the keyboard too.
 - Rooms: a call in a group rings nobody. It's on, everyone sees who's in it, and whoever has time joins. You can still ring somebody from the call.
@@ -199,6 +200,8 @@ The in-app version tag (in the You menu) reads the injected
 - Passwords: adding a login asks for the website and your username. The password is made for you, and the rest is behind More choices.
 - Passwords on Android: a new phone needs only your vault password, then your fingerprint. Approving from another device and the recovery sheet are behind Other ways.
 - Passwords: emergency access is now a trusted person, who helps you back in and never sees your vault. Whoever you had chosen is asked once whether they'll do that.
+- Passwords no longer calls itself a preview. An admin can turn that back on in Settings.
+- Health: notifications no longer name the medicine, doctor or vaccine on a locked phone, also if you used Health before. You can turn the names on again in Health's settings.
 - Passwords: the setup key behind a one-time code is only shown when you ask for it.
 - Passwords speaks of Promptly for Windows and Android and no longer of a browser extension, always says "vault password", and gives its preview warning once.
 - Calendar, Chats, Clock, Files, Flashcards, Forms, Home, Journal, Maps, Photos, Places, Porch, Recipes, Tasks & Reminders, Trash, Trips, Workspaces and the store have the same calm top as the other apps: the name, its parts in one grey switch, one orange button for the main thing, and the rest under More.

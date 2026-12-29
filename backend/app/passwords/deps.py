@@ -155,7 +155,7 @@ async def session_for(identity: VaultIdentity, x_vault_session: str | None, db: 
 async def policy(db: AsyncSession) -> PwSettings:
     row = await db.get(PwSettings, 1)
     if row is None:
-        row = PwSettings(id=1, enabled=True, preview_badge=True, min_kdf_m=65536, min_kdf_t=3, max_attachment_mb=500, breach_check=True)
+        row = PwSettings(id=1, enabled=True, preview_badge=False, min_kdf_m=65536, min_kdf_t=3, max_attachment_mb=500, breach_check=True)
         db.add(row)
         await db.commit()
     return row

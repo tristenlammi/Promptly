@@ -578,8 +578,8 @@ export const roomsApi = {
   async deleteSpace(id: string): Promise<void> {
     await apiClient.delete(`/rooms/spaces/${id}`);
   },
-  async addSpaceMembers(id: string, user_ids: string[]): Promise<{ added: string[]; skipped: string[] }> {
-    const { data } = await apiClient.post<{ added: string[]; skipped: string[] }>(`/rooms/spaces/${id}/members`, { user_ids });
+  async addSpaceMembers(id: string, user_ids: string[], history = false): Promise<{ added: string[]; skipped: string[] }> {
+    const { data } = await apiClient.post<{ added: string[]; skipped: string[] }>(`/rooms/spaces/${id}/members`, { user_ids, history });
     return data;
   },
   async setSpaceMemberRole(id: string, userId: string, role: SpaceRole): Promise<void> {

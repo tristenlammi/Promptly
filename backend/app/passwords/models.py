@@ -280,7 +280,7 @@ class PwSettings(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
-    preview_badge: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    preview_badge: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     min_kdf_m: Mapped[int] = mapped_column(Integer, nullable=False, default=65536, server_default="65536")
     min_kdf_t: Mapped[int] = mapped_column(Integer, nullable=False, default=3, server_default="3")
     max_attachment_mb: Mapped[int] = mapped_column(Integer, nullable=False, default=500, server_default="500")

@@ -9,7 +9,8 @@ goes, somebody else always gets to (:func:`heal`).
 Who's in a group is one list; a topic never has people of its own, so making
 one can't show anybody something they couldn't see.
 
-* Somebody **added** sees what's said from then on (``from_seq``).
+* Somebody **added** sees what's said from then on (``from_seq``), or all of it
+  when who adds them says so. The line in the chat tells everybody which.
 * Somebody who **leaves** or is removed is out of every topic at once, and out
   of a call that's on.
 * A group **deleted** for everyone, and a topic, can be put back for a minute
@@ -80,7 +81,7 @@ async def line(db: AsyncSession, room: Room, by: User, act: str, *, people: list
     me = usernames.get(by.id, "Someone")
     body = {
         "started": f"{me} started the group",
-        "added": f"{me} added {them}",
+        "added": f"{me} added {them}" + (", who can see earlier messages" if text else ""),
         "left": f"{me} left",
         "removed": f"{me} removed {them}",
         "renamed": f"{me} named it {text}" if text else f"{me} took the name off",
@@ -160,14 +161,15 @@ async def _addable(db: AsyncSession, user: User, ids: set[uuid.UUID]) -> set[uui
     return set((await db.execute(q)).scalars())
 
 
-async def _join(db: AsyncSession, space: RoomSpace, ids: list[uuid.UUID]) -> None:
-    """Put people in: they see each of its chats from this moment on."""
+async def _join(db: AsyncSession, space: RoomSpace, ids: list[uuid.UUID], *, history: bool = False) -> None:
+    """Put people in: they see each of its chats from this moment on, or from
+    the start (``history``). What was there before is never news to them."""
     start = (await receipts.server(db))[1]
     rooms = (await db.execute(select(Room).where(Room.space_id == space.id).order_by(Room.id).with_for_update().execution_options(populate_existing=True))).scalars().all()
     for uid in ids:
         await db.execute(insert(RoomSpaceMember).values(space_id=space.id, user_id=uid, role="member", notify=start).on_conflict_do_nothing())
         for r in rooms:
-            now_at = {"from_seq": r.last_seq, "last_read_seq": r.last_seq, "delivered_seq": r.last_seq, "hidden": False, "pinned_at": None, "notify": None, "muted_until": None}
+            now_at = {"from_seq": 0 if history else r.last_seq, "last_read_seq": r.last_seq, "delivered_seq": r.last_seq, "hidden": False, "pinned_at": None, "notify": None, "muted_until": None}
             await db.execute(insert(RoomMember).values(room_id=r.id, user_id=uid, **now_at).on_conflict_do_update(index_elements=["room_id", "user_id"], set_=now_at))
 
 
@@ -381,6 +383,8 @@ async def purge_gone(db: AsyncSession, *, older_than: timedelta = KEEP_GONE) -> 
 
 class MembersIn(BaseModel):
     user_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_PEOPLE)
+    # May they read what was said before they came?
+    history: bool = False
 
 
 @router.post("/spaces/{space_id}/members")
@@ -394,8 +398,8 @@ async def add_members(space_id: uuid.UUID, body: MembersIn, db: AsyncSession = D
     msg = room = None
     if added:
         room = await main_room(db, space)
-        await _join(db, space, added)
-        msg = await line(db, room, user, "added", people=added, unread_for=added)
+        await _join(db, space, added, history=body.history)
+        msg = await line(db, room, user, "added", people=added, text="history" if body.history else "", unread_for=added)
     await db.commit()
     await changed(db, space.id)
     if msg is not None:

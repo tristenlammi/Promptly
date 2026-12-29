@@ -175,7 +175,7 @@ export function groupLineWords(b: Bootstrap | undefined, m: { body: string; meta
     case "started":
       return `${by} started the group`;
     case "added":
-      return `${by} added ${who}`;
+      return `${by} added ${who}${line.text === "history" ? ", who can see earlier messages" : ""}`;
     case "left":
       return `${by} left`;
     case "removed":

@@ -16,6 +16,7 @@ import { blockPerson, unblockPerson } from "@/components/people/blockActions";
 import { Button } from "@/components/shared/Button";
 import { confirm } from "@/components/shared/ConfirmDialog";
 import { Dialog } from "@/components/shared/Dialog";
+import { ToggleRow } from "@/components/shared/Toggle";
 import { SearchField } from "@/components/shared/Field";
 import { IconButton } from "@/components/shared/IconButton";
 import { ListRow } from "@/components/shared/ListRow";
@@ -603,9 +604,13 @@ function PorchLink({ group, title }: { group: Space; title: string }) {
 export function AddPeople({ b, open, group, title, onClose }: { b: Bootstrap; open: boolean; group: Space; title: string; onClose: () => void }) {
   const qc = useQueryClient();
   const [picked, setPicked] = useState<RoomUser[]>([]);
+  const [history, setHistory] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (open) setPicked([]);
+    if (open) {
+      setPicked([]);
+      setHistory(false);
+    }
   }, [open]);
   const add = async () => {
     if (!picked.length || busy) return;
@@ -614,6 +619,7 @@ export function AddPeople({ b, open, group, title, onClose }: { b: Bootstrap; op
       const got = await roomsApi.addSpaceMembers(
         group.id,
         picked.map((u) => u.id),
+        history,
       );
       await qc.invalidateQueries({ queryKey: BOOTSTRAP_KEY });
       if (got.skipped.length) {
@@ -639,8 +645,10 @@ export function AddPeople({ b, open, group, title, onClose }: { b: Bootstrap; op
         </Button>
       }
     >
-      <p className="ui-small pb-3">They see messages from now on, not what came before.</p>
       <PickPeople b={b} picked={picked} onPicked={setPicked} without={group.member_ids} />
+      <div className="pt-2">
+        <ToggleRow title="Show earlier messages" detail={history ? "They can read everything said in this group before" : "They see messages from now on, not what came before"} checked={history} onChange={setHistory} />
+      </div>
     </Dialog>
   );
 }

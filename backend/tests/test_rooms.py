@@ -81,6 +81,23 @@ async def say(client, u, room_id, body, **kw):
 # ------------------------------------------------------------------ spaces & access
 
 
+async def test_who_adds_somebody_says_whether_they_see_earlier_messages(client, people):
+    ann, bob, cat, _ = people
+    sid, rid = await make_space(client, ann)
+    old = await say(client, ann, rid, "before anybody came")
+    say_all = lambda r: [m["body"] for m in r.json()["messages"]]  # noqa: E731
+    for who, history in ((bob, None), (cat, True)):
+        r = await client.post(f"/api/rooms/spaces/{sid}/members", headers=H(ann), json={"user_ids": [str(who.id)], **({} if history is None else {"history": history})})
+        assert r.json()["added"] == [str(who.id)]
+    seen = {w.username: say_all(await client.get(f"/api/rooms/rooms/{rid}/messages", headers=H(w))) for w in (ann, bob, cat)}
+    assert old["body"] not in seen[bob.username] and old["body"] in seen[cat.username]
+    # Everybody in it is told, and it's no news to the one who came.
+    assert f"{ann.username} added {cat.username}, who can see earlier messages" in seen[ann.username]
+    assert f"{ann.username} added {bob.username}" in seen[ann.username]
+    room = (await client.get("/api/rooms/bootstrap", headers=H(cat))).json()["spaces"][0]["rooms"][0]
+    assert room["unread"] == 1
+
+
 async def test_space_lifecycle_and_access(client, people):
     ann, bob, cat, _ = people
     sid, general = await make_space(client, ann, bob)
