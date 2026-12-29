@@ -90,7 +90,7 @@ function Who({ obs, onChange }: { obs: Observation; onChange: () => void }) {
         </form>
       ) : obs.person?.name ? (
         <span className="flex flex-1 items-center gap-1">
-          <Link to={photosPath(`/people/${obs.person.id}`)} className="font-medium text-[var(--accent-text)] hover:underline">
+          <Link to={photosPath(`/people/${obs.person.id}`)} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             {obs.person.name}
           </Link>
           {/* Matched automatically = tagged (it's on their page already);
@@ -114,7 +114,7 @@ function Who({ obs, onChange }: { obs: Observation; onChange: () => void }) {
           </button>
         </span>
       ) : (
-        <button type="button" onClick={() => setNaming(true)} className="flex-1 text-left text-[var(--accent-text)] hover:underline">
+        <button type="button" onClick={() => setNaming(true)} className="flex-1 text-left font-medium underline decoration-[var(--border-strong)] underline-offset-2">
           {obs.kind === "pet" ? `A ${obs.species ?? "pet"} — who is this?` : "Who is this?"}
         </button>
       )}

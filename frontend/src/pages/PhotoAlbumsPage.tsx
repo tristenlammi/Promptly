@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDownUp, ArrowLeft, BookImage, Download, ImageMinus, ImagePlus, LogOut, MoreHorizontal, PauseCircle, Plus, Send, Share2, Sparkles, Star, Trash2, Upload } from "lucide-react";
+import { ArrowDownUp, BookImage, Download, ImageMinus, ImagePlus, LogOut, PauseCircle, Send, Share2, Sparkles, Star, Trash2, Upload, UsersRound } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { useAskPage } from "@/components/ask/context";
+import { usePhotosHead } from "@/components/photos/photosHead";
 import { usePhotosPath } from "@/components/photos/photosPath";
 import { albumsApi, type Album, type AlbumPhoto } from "@/api/albums";
 import { filesApi } from "@/api/files";
@@ -14,10 +15,11 @@ import { NameDialog } from "@/components/photos/NameDialog";
 import { usePhotosDrop } from "@/components/photos/photosDrop";
 import { CardGridSkeleton, TileGridSkeleton } from "@/components/photos/PhotoSkeletons";
 import { PhotoTile } from "@/components/photos/PhotoTile";
-import { PopMenu, PopMenuItem } from "@/components/photos/PopMenu";
 import { SelectionBar, type SelectionAction } from "@/components/photos/SelectionBar";
 import { PhotoViewer } from "@/components/photos/PhotoViewer";
 import { SendToSheet } from "@/components/share/SendToSheet";
+import { IconButton } from "@/components/shared/IconButton";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { EntityTags } from "@/components/tags/TagPicker";
 import { LinkedSection } from "@/components/links/LinkedSection";
 import { SmartAlbumDialog } from "@/components/photos/SmartAlbumDialog";
@@ -50,18 +52,16 @@ export function PhotoAlbumsPage() {
       toast.error(apiErrorMessage(e, "Couldn't make the album."));
     }
   };
+  usePhotosHead(
+    {
+      action: { label: "New album", onClick: () => setNaming(true) },
+      more: [{ label: "New smart album", icon: Sparkles, onSelect: () => setSmart(true) }],
+    },
+    [],
+  );
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-2.5">
-        <h1 className="flex-1 text-base font-semibold text-[var(--text)]">Albums</h1>
-        <Button size="sm" variant="ghost" leftIcon={<Sparkles className="h-3.5 w-3.5" />} onClick={() => setSmart(true)}>
-          New smart album
-        </Button>
-        <Button size="sm" variant="secondary" leftIcon={<Plus className="h-3.5 w-3.5" />} onClick={() => setNaming(true)}>
-          New album
-        </Button>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-24 pt-2">
         {isLoading ? (
           <CardGridSkeleton label="Loading your albums" />
         ) : !albums?.length ? (
@@ -70,11 +70,6 @@ export function PhotoAlbumsPage() {
               icon={<BookImage className="h-5 w-5" />}
               title="No albums yet"
               description="Gather photos of a trip, a person or a year. Share an album and your family can add theirs."
-              action={
-                <Button size="sm" variant="primary" leftIcon={<Plus className="h-3.5 w-3.5" />} onClick={() => setNaming(true)}>
-                  New album
-                </Button>
-              }
             />
           </div>
         ) : (
@@ -88,7 +83,7 @@ export function PhotoAlbumsPage() {
                   <p className="mt-1.5 truncate text-sm font-medium text-[var(--text)]">{a.title}</p>
                   <p className="truncate text-xs text-[var(--text-muted)]">
                     {a.smart && <Sparkles className="mr-1 inline h-3 w-3" aria-label="Smart album" />}
-                    {a.count} {a.count === 1 ? "item" : "items"}
+                    {a.count} {a.count === 1 ? "photo" : "photos"}
                     {a.role !== "owner" ? `, from ${a.owner.username}` : a.shared ? ", shared" : ""}
                   </p>
                 </Link>
@@ -156,8 +151,6 @@ export function PhotoAlbumPage() {
   const [sharing, setSharing] = useState(false);
   const [sending, setSending] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
-  const [menu, setMenu] = useState(false);
-  const menuButton = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
@@ -190,7 +183,7 @@ export function PhotoAlbumPage() {
   if (!album) {
     return (
       <div role="status" aria-label="Loading the album" className="flex h-full min-h-0 flex-col">
-        <div className="border-b border-[var(--border)] px-4 py-3">
+        <div className="px-4 py-3">
           <Skeleton className="h-5 w-48" />
           <Skeleton className="mt-2 h-3 w-24" />
         </div>
@@ -265,112 +258,43 @@ export function PhotoAlbumPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-4 py-2.5">
-        {/* A selection's actions float over the grid (below), so the header
-            stays where it is. */}
-        <>
-            <Link to={photosPath("/albums")} aria-label="Back to albums" title="Back to albums" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--hover)] sm:h-8 sm:w-8">
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <div className="min-w-0 flex-1">
-              {owner ? (
-                <input
-                  aria-label="Album name"
-                  defaultValue={album.title}
-                  key={album.title}
-                  onBlur={(e) => {
-                    const t = e.target.value.trim();
-                    if (t && t !== album.title) void albumsApi.update(album.id, { title: t }).then(refresh);
-                  }}
-                  onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-                  className="w-full truncate rounded bg-transparent px-1 text-base font-semibold text-[var(--text)] outline-none hover:bg-[var(--hover)] focus:bg-[var(--hover)]"
-                />
-              ) : (
-                <h1 className="truncate px-1 text-base font-semibold text-[var(--text)]">{album.title}</h1>
-              )}
-              <p className="px-1 text-xs text-[var(--text-muted)]">
-                {album.count} {album.count === 1 ? "item" : "items"}
-                {!owner && `, ${album.owner.username}'s album`}
-                {album.members?.length ? `, ${album.members.length + 1} people` : ""}
-                {album.smart && (
-                  <span title="New photos that match join it by themselves">
-                    {", "}<Sparkles className="inline h-3 w-3" aria-hidden /> Smart: {album.smart.summary}
-                  </span>
-                )}
-              </p>
-              <EntityTags kind="album" id={album.id} className="mt-1 max-w-md px-1" />
-              <LinkedSection thing={{ kind: "album", id: album.id }} className="mt-2 max-w-md px-1" />
-            </div>
-            {canAdd && (
-              <>
-                <Button size="sm" variant="secondary" leftIcon={<ImagePlus className="h-3.5 w-3.5" />} onClick={() => navigate(photosPath(`?addTo=${album.id}`))}>
-                  Add photos
-                </Button>
-                <input
-                  ref={fileInput}
-                  type="file"
-                  multiple
-                  accept="image/*,video/*,.heic,.heif,.dng,.mov"
-                  hidden
-                  onChange={(e) => {
-                    upload(e.target.files);
-                    e.target.value = "";
-                  }}
-                />
-                <Button size="sm" variant="ghost" leftIcon={<Upload className="h-3.5 w-3.5" />} onClick={() => fileInput.current?.click()}>
-                  Upload
-                </Button>
-              </>
-            )}
-            <Button size="sm" variant="ghost" leftIcon={<Share2 className="h-3.5 w-3.5" />} onClick={() => setSharing(true)}>
-              {owner ? "Share" : "People"}
-            </Button>
-            <Button size="sm" variant="ghost" leftIcon={<Send className="h-3.5 w-3.5" />} onClick={() => setSending(true)}>
-              Send to…
-            </Button>
-            <button
-              ref={menuButton}
-              type="button"
-              aria-label="More"
-              title="More"
-              aria-haspopup="menu"
-              aria-expanded={menu}
-              onClick={() => setMenu((v) => !v)}
-              className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-[var(--hover)] sm:h-8 sm:w-8"
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </button>
-            <PopMenu open={menu} anchor={menuButton} onClose={() => setMenu(false)} label="More for this album">
-                  {owner && (
-                    <PopMenuItem icon={<ArrowDownUp className="h-4 w-4" />} onSelect={() => {
-                      setMenu(false);
-                      void albumsApi.update(album.id, { sort: album.sort === "newest" ? "oldest" : "newest" }).then(refresh);
-                    }}>
-                      {album.sort === "newest" ? "Oldest first" : "Newest first"}
-                    </PopMenuItem>
-                  )}
-                  {owner && (
-                    <PopMenuItem icon={<Sparkles className="h-4 w-4" />} onSelect={() => {
-                      setMenu(false);
-                      setEditing(true);
-                    }}>
-                      {album.smart ? "Edit what it holds" : "Make it smart"}
-                    </PopMenuItem>
-                  )}
-                  {owner && album.smart && (
-                    <PopMenuItem icon={<PauseCircle className="h-4 w-4" />} onSelect={async () => {
-                      setMenu(false);
-                      if (!(await confirm({ title: "Stop adding photos by itself?", message: "What's in it now stays; new photos won't join.", confirmLabel: "Stop" }))) return;
+      <PageHeader
+        title={
+          owner ? (
+            <input
+              aria-label="Album name"
+              defaultValue={album.title}
+              key={album.title}
+              onBlur={(e) => {
+                const t = e.target.value.trim();
+                if (t && t !== album.title) void albumsApi.update(album.id, { title: t }).then(refresh);
+              }}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+              className="-mx-1.5 w-full min-w-0 truncate rounded-[8px] bg-transparent px-1.5 font-semibold outline-none [field-sizing:content] hover:bg-[var(--hover)] focus:bg-[var(--hover)]"
+            />
+          ) : (
+            album.title
+          )
+        }
+        onBack={() => navigate(photosPath("/albums"))}
+        backLabel="Back to albums"
+        end={<IconButton label={owner ? "Share" : "People"} icon={owner ? Share2 : UsersRound} onClick={() => setSharing(true)} />}
+        more={[
+          canAdd && { label: "Upload into it", icon: Upload, onSelect: () => fileInput.current?.click() },
+          { label: "Send to…", icon: Send, onSelect: () => setSending(true) },
+          owner && { label: album.sort === "newest" ? "Oldest first" : "Newest first", icon: ArrowDownUp, onSelect: () => {
+                                            void albumsApi.update(album.id, { sort: album.sort === "newest" ? "oldest" : "newest" }).then(refresh);
+                    } },
+          owner && { label: album.smart ? "Edit what it holds" : "Make it smart", icon: Sparkles, onSelect: () => setEditing(true) },
+          owner && !!album.smart && { label: "Stop updating", icon: PauseCircle, onSelect: async () => {
+                                            if (!(await confirm({ title: "Stop adding photos by itself?", message: "What's in it now stays; new photos won't join.", confirmLabel: "Stop" }))) return;
                       await albumsApi.setRules(album.id, null);
                       refresh();
-                    }}>
-                      Stop updating
-                    </PopMenuItem>
-                  )}
-                  {owner ? (
-                    <PopMenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={async () => {
-                      setMenu(false);
-                      if (!(await confirm({ title: `Delete “${album.title}”?`, message: "The photos stay in Photos and Files — only the album goes.", confirmLabel: "Delete album", danger: true }))) return;
+                    } },
+          { type: "divider" },
+          owner
+            ? { label: "Delete album", icon: Trash2, danger: true, onSelect: async () => {
+                                            if (!(await confirm({ title: `Delete “${album.title}”?`, message: "The photos stay in Photos and Files. Only the album goes.", confirmLabel: "Delete album", danger: true }))) return;
                       await albumsApi.remove(album.id);
                       void qc.invalidateQueries({ queryKey: ["albums"] });
                       navigate(photosPath("/albums"));
@@ -389,25 +313,46 @@ export function PhotoAlbumPage() {
                               .catch((e) => toast.error(apiErrorMessage(e))),
                         },
                       });
-                    }}>
-                      Delete album
-                    </PopMenuItem>
-                  ) : (
-                    <PopMenuItem icon={<LogOut className="h-4 w-4" />} onSelect={async () => {
-                      setMenu(false);
-                      if (!(await confirm({ title: `Leave “${album.title}”?`, message: "Photos you added leave with you.", confirmLabel: "Leave", danger: true }))) return;
+                    } }
+            : { label: "Leave album", icon: LogOut, onSelect: async () => {
+                                            if (!(await confirm({ title: `Leave “${album.title}”?`, message: "Photos you added leave with you.", confirmLabel: "Leave", danger: true }))) return;
                       const me = useAuthStore.getState().user?.id;
                       if (!me) return;
                       await albumsApi.removeMember(album.id, me);
                       void qc.invalidateQueries({ queryKey: ["albums"] });
                       navigate(photosPath("/albums"));
-                    }}>
-                      Leave album
-                    </PopMenuItem>
-                  )}
-            </PopMenu>
-          </>
-      </header>
+                    } },
+        ]}
+        // A selection's actions lie at the bottom, where this floats on a phone.
+        action={canAdd && !selected.size ? { label: "Add photos", icon: ImagePlus, onClick: () => navigate(photosPath(`?addTo=${album.id}`)) } : undefined}
+      />
+      {canAdd && (
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          accept="image/*,video/*,.heic,.heif,.dng,.mov"
+          hidden
+          onChange={(e) => {
+            upload(e.target.files);
+            e.target.value = "";
+          }}
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 pb-2 text-sm text-[var(--text-muted)]">
+        <p>
+          {album.count} {album.count === 1 ? "photo" : "photos"}
+          {!owner && `, ${album.owner.username}'s album`}
+          {album.members?.length ? `, ${album.members.length + 1} people` : ""}
+        </p>
+        {album.smart && (
+          <span className="inline-flex items-center gap-1.5" title="New photos that match join it by themselves">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden /> Fills itself: {album.smart.summary}
+          </span>
+        )}
+        <EntityTags kind="album" id={album.id} />
+        <LinkedSection thing={{ kind: "album", id: album.id }} />
+      </div>
       <div className="relative min-h-0 flex-1">
       <SelectionBar count={selected.size} onClear={clear} actions={actions} escape={!viewing && !sharing && !sending && !editing} />
       <div className="h-full overflow-y-auto p-2 sm:p-4">

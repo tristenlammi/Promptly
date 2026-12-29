@@ -24,7 +24,7 @@ import { usePhotosBase, usePhotosPath } from "@/components/photos/photosPath";
 import { cn } from "@/utils/cn";
 
 /** Phone bottom tabs of the standalone Promptly Photos app:
- *  Photos · Albums · People · Search · More (everything else). */
+ *  Photos, Albums, Faces · Search · More (everything else). */
 export function PhotosAppTabs({ onSettings }: { onSettings: () => void }) {
   const { pathname } = useLocation();
   const [params] = useSearchParams();
@@ -53,7 +53,7 @@ export function PhotosAppTabs({ onSettings }: { onSettings: () => void }) {
   const tabs = [
     { to: photosPath(), label: "Photos", icon: Images, active: view === "all" },
     { to: photosPath("/albums"), label: "Albums", icon: BookImage, active: under("/albums") },
-    { to: photosPath("/people"), label: "People", icon: UsersRound, active: under("/people") },
+    { to: photosPath("/people"), label: "Faces", icon: UsersRound, active: under("/people") },
     { to: photosPath("/search"), label: "Search", icon: Search, active: under("/search") },
   ];
   const anyTab = tabs.some((t) => t.active);
@@ -88,7 +88,7 @@ export function PhotosAppTabs({ onSettings }: { onSettings: () => void }) {
               key={t.label}
               to={t.to}
               aria-current={t.active ? "page" : undefined}
-              className={cn(tab, t.active ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]")}
+              className={cn(tab, t.active ? "text-[var(--text)]" : "text-[var(--text-muted)]")}
             >
               <Icon className="h-5 w-5" />
               {t.label}
@@ -100,20 +100,20 @@ export function PhotosAppTabs({ onSettings }: { onSettings: () => void }) {
           onClick={() => setMoreOpen(true)}
           aria-haspopup="dialog"
           aria-expanded={moreOpen}
-          className={cn(tab, !anyTab ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]")}
+          className={cn(tab, !anyTab ? "text-[var(--text)]" : "text-[var(--text-muted)]")}
         >
           <Menu className="h-5 w-5" />
           More
         </button>
       </nav>
       {moreOpen && (
-        <div className="fixed inset-0 z-50 flex items-end bg-black/40" onClick={() => setMoreOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-end bg-[var(--veil)]" onClick={() => setMoreOpen(false)}>
           <div
             role="dialog"
             aria-modal="true"
             aria-label="More"
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[85dvh] w-full overflow-y-auto rounded-t-2xl border-t border-[var(--border)] bg-[var(--surface)] p-2 pb-safe"
+            className="max-h-[85dvh] w-full overflow-y-auto motion-sheet-in rounded-t-[var(--r-card)] bg-[var(--over)] p-2 pb-safe"
           >
             <div className="flex items-center justify-between px-3 py-2">
               <h2 className="text-sm font-semibold text-[var(--text)]">More</h2>
@@ -146,7 +146,7 @@ export function PhotosAppTabs({ onSettings }: { onSettings: () => void }) {
                     onSettings();
                   }}
                 >
-                  <Settings2 className="h-4 w-4 text-[var(--text-muted)]" /> Photos settings
+                  <Settings2 className="h-4 w-4 text-[var(--text-muted)]" /> Settings
                 </button>
               </li>
               <li>

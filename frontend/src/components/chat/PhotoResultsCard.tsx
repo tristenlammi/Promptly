@@ -74,7 +74,7 @@ function Gallery({ results }: { results: PhotoResults }) {
         </ul>
       )}
       {!all && items.length > 8 && (
-        <button type="button" onClick={() => setAll(true)} className="mt-1.5 px-1 text-xs text-[var(--accent-text)] hover:underline">
+        <button type="button" onClick={() => setAll(true)} className="mt-1.5 px-1 text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2">
           Show all {items.length}
         </button>
       )}

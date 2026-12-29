@@ -151,14 +151,14 @@ export function PersonContact({ personId, person }: { personId: string; person: 
                 )}
                 {phone && (
                   <li>
-                    <a href={telHref(phone, country)} className={cn(detail, "text-[var(--accent-text)] hover:underline")}>
+                    <a href={telHref(phone, country)} className={cn(detail, "font-medium underline decoration-[var(--border-strong)] underline-offset-2")}>
                       <Phone className="h-3.5 w-3.5" aria-hidden /> {phone}
                     </a>
                   </li>
                 )}
                 {email && (
                   <li className="min-w-0 max-w-full">
-                    <a href={`mailto:${email}`} className={cn(detail, "min-w-0 text-[var(--accent-text)] hover:underline")}>
+                    <a href={`mailto:${email}`} className={cn(detail, "min-w-0 font-medium underline decoration-[var(--border-strong)] underline-offset-2")}>
                       <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden /> <span className="truncate">{email}</span>
                     </a>
                   </li>
@@ -376,7 +376,7 @@ function LinkContactSheet({ personId, person, onClose }: { personId: string; per
             ) : (
               groups.map((g) => (
                 <section key={g.label} aria-label={g.label}>
-                  <h3 className="mb-1.5 px-1 text-xs font-semibold text-[var(--accent-text)]">{g.label}</h3>
+                  <h3 className="mb-1.5 px-1 text-xs font-semibold text-[var(--text)]">{g.label}</h3>
                   <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
                     {g.list.slice(0, 300).map((c) => {
                       const other = links.data?.[c.id];

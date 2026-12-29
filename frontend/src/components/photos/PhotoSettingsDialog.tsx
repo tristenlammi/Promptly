@@ -119,13 +119,13 @@ function PhoneBackup() {
             </a>
           </div>
           <p className="mt-2 text-xs text-[var(--text-muted)]">
-            Needs the Promptly app — <Link to="/apps/install" className="text-[var(--accent-text)] hover:underline">get it from Install apps</Link>.
+            Needs the Promptly app — <Link to="/apps/install" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">get it from Install apps</Link>.
           </p>
         </>
       ) : (
         <p className="mt-1 text-xs text-[var(--text-muted)]">
           Back up a phone's photos and videos here automatically:{" "}
-          <Link to="/files/devices" className="text-[var(--accent-text)] hover:underline">
+          <Link to="/files/devices" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
             Files → Devices → Add device
           </Link>
           .
@@ -150,7 +150,7 @@ function PhotosFolder() {
       </p>
       <Link
         to={`/files/folder/${data.folder.id}`}
-        className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)] hover:underline"
+        className="mt-2 inline-flex items-center gap-1 text-xs font-medium underline decoration-[var(--border-strong)] underline-offset-2"
       >
         <FolderOpen className="h-3.5 w-3.5" /> Open it in My files
       </Link>

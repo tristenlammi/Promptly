@@ -153,7 +153,7 @@ export function SmartAlbumDialog({
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick}
-      className={cn("rounded-full border px-2.5 py-0.5 text-xs", on ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--accent-text)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
+      className={cn("rounded-full border px-2.5 py-0.5 text-xs", on ? "border-[var(--highlight)] bg-[var(--highlight-soft)] text-[var(--text)]" : "border-[var(--border)] hover:bg-[var(--hover)]")}>
       {children}
     </button>
   );

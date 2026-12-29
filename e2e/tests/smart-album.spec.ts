@@ -45,7 +45,8 @@ test("a smart album holds a person's photos, and what's taken out stays out", as
 
   await page.goto("/files/photos/albums");
   await ready(page);
-  await page.getByRole("button", { name: "New smart album" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New smart album" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "Album name" }).fill(`Always ${name}`);
   await dialog.getByRole("button", { name }).click();

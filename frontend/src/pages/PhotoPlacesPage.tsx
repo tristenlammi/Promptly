@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Map as MapIcon, MapPin } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { MapPin } from "lucide-react";
+import { Link, useParams, useNavigate } from "react-router-dom";
 
 import { usePhotosPath } from "@/components/photos/photosPath";
 import { photosApi, type PhotoItem } from "@/api/photos";
@@ -9,6 +9,9 @@ import { CardGridSkeleton } from "@/components/photos/PhotoSkeletons";
 import { PhotoTile } from "@/components/photos/PhotoTile";
 import { PhotoViewer } from "@/components/photos/PhotoViewer";
 import { Button } from "@/components/shared/Button";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { Segmented } from "@/components/shared/Segmented";
 import { justify } from "@/lib/justify";
 import { apiErrorMessage } from "@/utils/apiError";
 
@@ -20,50 +23,49 @@ export function PhotoPlacesPage() {
   return <PlaceList country={country} />;
 }
 
-function Header({ back, label, title, sub, action }: { back: string; label: string; title: string; sub?: string; action?: React.ReactNode }) {
+/** The places as a list, or on the map. */
+export function PlacesSwitch({ on, aside }: { on: "list" | "map"; aside?: string }) {
+  const photosPath = usePhotosPath();
+  const navigate = useNavigate();
   return (
-    <header className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-2.5">
-      <Link to={back} aria-label={label} className="rounded p-1 hover:bg-[var(--hover)]">
-        <ArrowLeft className="h-4 w-4" />
-      </Link>
-      <div className="min-w-0 flex-1">
-        <h1 className="truncate text-base font-semibold text-[var(--text)]">{title}</h1>
-        {sub && <p className="truncate text-xs text-[var(--text-muted)]">{sub}</p>}
-      </div>
-      {action}
-    </header>
+    <div className="flex items-center gap-3 px-4 pb-2">
+      <Segmented
+        tabs
+        size="sm"
+        label="Places as"
+        value={on}
+        onChange={(v) => navigate(photosPath(v === "map" ? "/map" : "/places"))}
+        options={[
+          { value: "list", label: "List" },
+          { value: "map", label: "Map" },
+        ]}
+      />
+      {aside && <span className="ui-small">{aside}</span>}
+    </div>
   );
 }
 
 function PlaceList({ country }: { country?: string }) {
   const photosPath = usePhotosPath();
+  const navigate = useNavigate();
   const { data, isLoading, error } = useQuery({ queryKey: ["photo-places", country ?? ""], queryFn: () => photosApi.places(country) });
   const cards = country
     ? (data?.places ?? []).map((p) => ({ key: String(p.id), to: photosPath(`/places/${country}/${p.id}`), name: p.name, sub: p.admin1, count: p.count, cover: p.cover }))
     : (data?.countries ?? []).map((c) => ({ key: c.code, to: photosPath(`/places/${c.code}`), name: c.name, sub: null, count: c.count, cover: c.cover }));
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <Header
-        back={country ? photosPath("/places") : photosPath()}
-        label={country ? "Back to places" : "Back to Photos"}
-        title={country ? data?.country?.name ?? country : "Places"}
-        action={
-          <Link to={photosPath("/map")} className="flex items-center gap-1 rounded-full px-3 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--hover)]">
-            <MapIcon className="h-3.5 w-3.5" /> Map
-          </Link>
-        }
-      />
+      {country ? (
+        <PageHeader title={data?.country?.name ?? ""} onBack={() => navigate(photosPath("/places"))} backLabel="Back to places" />
+      ) : (
+        <PlacesSwitch on="list" />
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {isLoading ? (
           <CardGridSkeleton label="Loading places" />
         ) : error ? (
           <p role="alert" className="text-sm text-[var(--text-muted)]">{apiErrorMessage(error, "Couldn't load your places.")}</p>
         ) : !cards.length ? (
-          <div className="flex flex-col items-center gap-2 p-10 text-center">
-            <MapPin className="h-10 w-10 text-[var(--text-muted)]" />
-            <p className="text-sm font-medium text-[var(--text)]">No places yet</p>
-            <p className="max-w-sm text-xs text-[var(--text-muted)]">Photos with a location (most phone photos have one) show here by country and town once they've been looked at.</p>
-          </div>
+          <EmptyState icon={<MapPin className="h-5 w-5" />} title="No places yet" description="Photos that know where they were taken show up here, by country and town." />
         ) : (
           <ul aria-label={country ? "Towns" : "Countries"} className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
             {cards.map((c) => (
@@ -74,7 +76,7 @@ function PlaceList({ country }: { country?: string }) {
                   </div>
                   <p className="mt-1.5 truncate text-sm font-medium text-[var(--text)]">{c.name}</p>
                   <p className="truncate text-xs text-[var(--text-muted)]">
-                    {c.count.toLocaleString()} {c.count === 1 ? "item" : "items"}
+                    {c.count.toLocaleString()} {c.count === 1 ? "photo" : "photos"}
                     {c.sub ? `, ${c.sub}` : ""}
                   </p>
                 </Link>
@@ -89,6 +91,7 @@ function PlaceList({ country }: { country?: string }) {
 
 function PlacePhotos({ country, placeId }: { country: string; placeId: number }) {
   const photosPath = usePhotosPath();
+  const navigate = useNavigate();
   const { data: towns } = useQuery({ queryKey: ["photo-places", country], queryFn: () => photosApi.places(country) });
   const town = towns?.places?.find((p) => p.id === placeId);
   const pages = useInfiniteQuery({
@@ -113,11 +116,11 @@ function PlacePhotos({ country, placeId }: { country: string; placeId: number })
   const [viewing, setViewing] = useState<string | null>(null);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <Header
-        back={photosPath(`/places/${country}`)}
-        label={`Back to ${towns?.country?.name ?? "the country"}`}
+      <PageHeader
         title={town?.name ?? "Photos"}
-        sub={[town?.admin1, towns?.country?.name].filter(Boolean).join(", ")}
+        aside={[town?.admin1, towns?.country?.name].filter(Boolean).join(", ")}
+        onBack={() => navigate(photosPath(`/places/${country}`))}
+        backLabel={`Back to ${towns?.country?.name ?? "the country"}`}
       />
       <div className="min-h-0 flex-1 overflow-y-auto p-2 sm:p-4">
         <div ref={setBox} aria-label="Photos taken here" className="flex flex-col gap-1">

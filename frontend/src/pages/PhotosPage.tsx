@@ -4,6 +4,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { Archive, ArchiveRestore, BookImage, Check, Download, Heart, HeartOff, ImagePlus, Images, Sparkles, Trash2, X, UsersRound } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
+import { usePhotosHead } from "@/components/photos/photosHead";
 import { usePhotosPath } from "@/components/photos/photosPath";
 import { filesApi } from "@/api/files";
 import { albumsApi } from "@/api/albums";
@@ -17,6 +18,7 @@ import { PhotoViewer } from "@/components/photos/PhotoViewer";
 import { SelectionBar, type SelectionAction } from "@/components/photos/SelectionBar";
 import { TimelineScrubber, type TimelinePosition } from "@/components/photos/TimelineScrubber";
 import { FamilyDialog } from "@/components/photos/FamilyDialog";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { justify, rowsHeight, type JustifiedRow } from "@/lib/justify";
 import { porchTrashWarning } from "@/api/porch";
 import { confirm } from "@/components/shared/ConfirmDialog";
@@ -291,15 +293,15 @@ export function PhotosPage() {
       } else if (what === "download") await filesApi.bulkZipDownload(bulk);
       else if (what === "trash") {
         const warn = await porchTrashWarning(ids);
-        if (warn && !(await confirm({ title: n === 1 ? "Move this photo to the trash?" : `Move ${n} photos to the trash?`, message: warn, confirmLabel: "Move to trash", danger: true }))) return;
+        if (warn && !(await confirm({ title: n === 1 ? "Move this photo to the Trash?" : `Move ${n} photos to the Trash?`, message: warn, confirmLabel: "Move to Trash", danger: true }))) return;
         await filesApi.bulkTrash(bulk);
-        toast.success(n === 1 ? "Moved to the trash." : `${n} moved to the trash.`, {
+        toast.success(n === 1 ? "Moved to the Trash." : `${n} moved to the Trash.`, {
           action: {
             label: "Undo",
             onClick: () =>
               void Promise.allSettled(ids.map((id) => filesApi.restoreFile(id))).then((r) => {
                 const lost = r.filter((x) => x.status === "rejected").length;
-                if (lost) toast.error(lost === n ? "Couldn't bring them back. Look in the trash." : `${lost} couldn't be brought back. Look in the trash.`);
+                if (lost) toast.error(lost === n ? "Couldn't bring them back. Look in the Trash." : `${lost} couldn't be brought back. Look in the Trash.`);
                 refresh();
               }),
           },
@@ -325,8 +327,18 @@ export function PhotosPage() {
             : { key: "archive", label: "Archive", icon: <Archive />, onClick: () => void act("archive") },
           { key: "album", label: "Add to album", icon: <BookImage />, onClick: () => setAlbumPick(true) },
           { key: "download", label: "Download", icon: <Download />, onClick: () => void act("download") },
-          { key: "trash", label: "Move to trash", icon: <Trash2 />, onClick: () => void act("trash") },
+          { key: "trash", label: "Move to Trash", icon: <Trash2 />, onClick: () => void act("trash") },
         ];
+
+  // Nothing floats over a selection's own actions.
+  const choosing = selected.size > 0;
+  usePhotosHead(
+    {
+      action: choosing || view !== "all" ? null : undefined,
+      more: view === "family" ? [{ label: "Family settings", icon: UsersRound, onSelect: () => setFamilyOpen(true) }] : undefined,
+    },
+    [choosing, view],
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -334,48 +346,31 @@ export function PhotosPage() {
           has its own bar; a selection's actions float over the grid, so
           ticking the first photo doesn't move the page. */}
       {addTo && (
-        <header className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-4 py-2">
-          <div role="toolbar" aria-label="Adding to an album" className="flex w-full flex-wrap items-center gap-2">
-            <button type="button" aria-label="Cancel" onClick={() => navigate(photosPath(`/albums/${addTo}`))} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-[var(--hover)] sm:h-8 sm:w-8">
-              <X className="h-4 w-4" />
-            </button>
-            <span className="flex-1 text-sm text-[var(--text)]">
-              {selected.size ? `${selected.size} selected` : "Select photos"} to add to <b>{addToAlbum?.title ?? "the album"}</b>
-            </span>
-            <button
-              type="button"
-              disabled={!selected.size}
-              onClick={async () => {
-                try {
-                  const n = await albumsApi.addItems(addTo, [...selected]);
-                  toast.success(n ? `Added ${n} to “${addToAlbum?.title ?? "the album"}”.` : "Only your own photos can be added.");
-                  void qc.invalidateQueries({ queryKey: ["album", addTo] });
-                  navigate(photosPath(`/albums/${addTo}`));
-                } catch (e) {
-                  toast.error(apiErrorMessage(e, "Couldn't add them."));
-                }
-              }}
-              className="flex items-center gap-1.5 rounded-md bg-[var(--accent-strong)] h-10 px-4 text-sm font-medium text-white disabled:opacity-50 sm:h-8"
-            >
-              <ImagePlus className="h-3.5 w-3.5" /> Add
-            </button>
-          </div>
-        </header>
+        <PageHeader
+          title={selected.size ? `${selected.size} chosen` : "Choose photos"}
+          aside={`For “${addToAlbum?.title ?? "the album"}”`}
+          onBack={() => navigate(photosPath(`/albums/${addTo}`))}
+          backLabel="Back to the album"
+          action={{
+            label: "Add",
+            icon: ImagePlus,
+            stays: true,
+            disabled: !selected.size,
+            onClick: async () => {
+              try {
+                const n = await albumsApi.addItems(addTo, [...selected]);
+                toast.success(n ? `Added ${n} to “${addToAlbum?.title ?? "the album"}”.` : "Only your own photos can be added.");
+                void qc.invalidateQueries({ queryKey: ["album", addTo] });
+                navigate(photosPath(`/albums/${addTo}`));
+              } catch (e) {
+                toast.error(apiErrorMessage(e, "Couldn't add them."));
+              }
+            },
+          }}
+        />
       )}
 
-      {/* The family library's own settings live here, not in the menu. */}
-      {view === "family" && !addTo && months.length > 0 && (
-        <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-2 text-xs text-[var(--text-muted)]">
-          <span className="flex-1">Photos you and your family share with each other.</span>
-          <button
-            type="button"
-            onClick={() => setFamilyOpen(true)}
-            className="flex min-h-10 items-center gap-1 rounded-full px-3 text-[var(--text)] hover:bg-[var(--hover)] sm:min-h-8"
-          >
-            <UsersRound className="h-3.5 w-3.5" /> Family settings
-          </button>
-        </div>
-      )}
+      {view === "family" && !addTo && months.length > 0 && <p className="ui-small px-5 pb-2">Photos you and your family share with each other.</p>}
       <div
         className="relative min-h-0 flex-1"
         // A hand on the wheel: don't pull the page back to the last jump.
@@ -587,7 +582,7 @@ function SetupBanner() {
   if (!data || data.setup_done) return null;
   return (
     <div role="region" aria-label="Set up Photos" className="mx-4 mt-3 flex flex-wrap items-center gap-3 rounded-card border border-[var(--border)] bg-[var(--active)] px-4 py-3">
-      <Sparkles className="h-5 w-5 text-[var(--accent-text)]" />
+      <Sparkles className="h-5 w-5 text-[var(--text-muted)]" />
       <p className="min-w-0 flex-1 text-sm text-[var(--text)]">
         <b>Set up Photos</b> — bring your photos in, name the people and pets, then ask for anything in them.
       </p>

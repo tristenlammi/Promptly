@@ -35,7 +35,7 @@ test("located photos are on the map", async ({ dana: page }) => {
   });
   await page.goto("/files/photos/places");
   await ready(page);
-  await page.getByRole("link", { name: "Map" }).click();
+  await page.getByRole("tab", { name: "Map" }).click();
   const map = page.getByRole("region", { name: "Map of your photos" });
   await expect(map.locator("canvas")).toBeVisible({ timeout: 20_000 });
   // The photos there: a click on the cluster (the map is fitted to them once

@@ -45,7 +45,7 @@ test("photos show by date taken, can be archived, and a folder can be left out",
 
   await page.goto("/files/photos");
   await ready(page);
-  await expect(page.getByRole("navigation", { name: "Photos", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Photos", exact: true })).toBeVisible();
   // To July 2021 on the scrubber, a month at a time from the newest (the
   // test account has older photos too, from other tests).
   await page.locator("[data-photo]").first().waitFor();
@@ -67,8 +67,8 @@ test("photos show by date taken, can be archived, and a folder can be left out",
   await expect(bar).toContainText("2 selected");
   await bar.getByRole("button", { name: "Archive" }).click();
   await expect.poll(async () => (await july2021(page, auth)).filter((n) => names.includes(n)).length).toBe(0);
-  // Archive is under the menu's "More places".
-  await page.getByRole("navigation", { name: "Photos", exact: true }).getByRole("button", { name: "More places" }).click();
+  // Archive is in the menu.
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Archive" }).click();
   await expect(tileA).toBeVisible();
   await tileA.hover();

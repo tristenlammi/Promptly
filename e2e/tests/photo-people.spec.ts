@@ -40,7 +40,7 @@ test("alike faces become a person who's named once", async ({ bob: page }) => {
   await page.goto("/files/photos");
   await ready(page);
   // The People tab is called Faces.
-  await page.getByRole("navigation", { name: "Photos", exact: true }).getByRole("link", { name: "Faces" }).click();
+  await page.getByRole("tab", { name: "Faces" }).click();
   const review = page.getByRole("region", { name: "Who is this?" });
   const name = `Ada ${stamp}`;
   await review.getByRole("combobox", { name: "Who is this?" }).first().fill(name);
@@ -60,7 +60,7 @@ test("alike faces become a person who's named once", async ({ bob: page }) => {
   expect((await (await saved).json()).kind).toBe("spouse");
 
   // The faces view: one face picked out and moved to someone new.
-  await page.getByRole("button", { name: "Faces" }).click();
+  await page.getByRole("tab", { name: "Faces" }).click();
   await page.getByRole("list", { name: "Their faces" }).getByRole("button").first().click();
   const bar = page.getByRole("toolbar", { name: "Selected faces" });
   await bar.getByRole("textbox", { name: "Someone new" }).fill(`Eve ${stamp}`);

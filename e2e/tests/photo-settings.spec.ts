@@ -10,7 +10,8 @@ test("face recognition is turned on and off in Photos settings", async ({ dana: 
   const auth = { Authorization: (await seen).headers()["authorization"] };
   expect((await page.request.put("/api/photos/settings", { headers: auth, data: { faces: false } })).ok()).toBeTruthy();
 
-  await page.getByRole("button", { name: "Photos settings" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
   const dialog = page.getByRole("dialog", { name: "Photos settings" });
   const faces = dialog.getByRole("checkbox", { name: /Recognise faces/ });
   await expect(faces).toBeEnabled();

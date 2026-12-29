@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, FolderInput, MessageSquare, PawPrint, Search, Smartphone, Upload, UserRound } from "lucide-react";
+import { Check, FolderInput, MessageSquare, PawPrint, Search, Smartphone, Upload, UserRound } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { usePhotosPath } from "@/components/photos/photosPath";
@@ -8,6 +8,7 @@ import { filesApi } from "@/api/files";
 import { peopleApi, reviewKey } from "@/api/people";
 import { photosApi } from "@/api/photos";
 import { Button } from "@/components/shared/Button";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { ReviewCard } from "@/pages/PeoplePage";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -35,16 +36,17 @@ export function PhotoSetupPage() {
   };
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-2.5">
-        <Link to={photosPath()} aria-label="Back to Photos" className="rounded p-1 hover:bg-[var(--hover)]">
-          <ArrowLeft className="h-4 w-4" />
-        </Link>
-        <h1 className="flex-1 text-base font-semibold text-[var(--text)]">Set up Photos</h1>
-        <button type="button" className="text-xs text-[var(--text-muted)] hover:underline" onClick={() => void finish(photosPath())}>
-          Skip setup
-        </button>
-      </header>
-      <ol aria-label="Steps" className="flex gap-1 overflow-x-auto border-b border-[var(--border)] px-4 py-2 text-xs">
+      <PageHeader
+        title="Set up Photos"
+        onBack={() => navigate(photosPath())}
+        backLabel="Back to Photos"
+        end={
+          <Button variant="ghost" onClick={() => void finish(photosPath())}>
+            Skip
+          </Button>
+        }
+      />
+      <ol aria-label="Steps" className="flex gap-1 overflow-x-auto px-4 pb-2 text-sm [scrollbar-width:none]">
         {STEPS.map((s, i) => (
           <li key={s}>
             <button type="button" aria-current={i === step ? "step" : undefined} onClick={() => setStep(i)}
@@ -90,8 +92,8 @@ function Lead({ title, children }: { title: string; children: React.ReactNode })
 
 function Choice({ icon: Icon, title, text, children }: { icon: typeof Upload; title: string; text: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-3 rounded-card border border-[var(--border)] bg-[var(--surface)] p-3">
-      <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent-text)]" />
+    <div className="flex items-start gap-3 ui-card p-3.5">
+      <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[var(--text-muted)]" />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-[var(--text)]">{title}</p>
         <p className="text-xs text-[var(--text-muted)]">{text}</p>
@@ -127,7 +129,7 @@ function BringIn() {
     <>
       <Lead title="Bring your photos in">
         {total ? `You have ${total.toLocaleString()} ${total === 1 ? "photo or video" : "photos and videos"} so far. ` : ""}
-        Everything stays an ordinary file in Files — in your Photos folder, by month.
+        They are ordinary files in Files, in your Photos folder, by month.
       </Lead>
       <div className="space-y-2">
         <Choice icon={Upload} title="Upload from this device" text="Pick photos and videos from this computer or phone.">
@@ -137,11 +139,11 @@ function BringIn() {
           </Button>
         </Choice>
         <Choice icon={FolderInput} title="Move in from Google Photos, Apple Photos or a folder"
-          text="A Google Takeout, an Apple Photos export or a zipped folder — dates, places, albums and favourites come with it.">
-          <Link to="/files/import" className="rounded-md border border-[var(--border)] px-3 py-1 text-xs hover:bg-[var(--hover)]">Import</Link>
+          text="Dates, places, albums and favourites come with them.">
+          <Link to="/files/import" className="ui-btn" data-variant="secondary" data-size="sm">Import</Link>
         </Choice>
-        <Choice icon={Smartphone} title="Back up your phone" text="the Photos folder over WebDAV with an app password — new photos arrive by themselves.">
-          <Link to="/settings/safe/devices" className="rounded-md border border-[var(--border)] px-3 py-1 text-xs hover:bg-[var(--hover)]">How</Link>
+        <Choice icon={Smartphone} title="Back up your phone" text="New photos arrive here by themselves.">
+          <Link to="/settings/safe/devices" className="ui-btn" data-variant="secondary" data-size="sm">How</Link>
         </Choice>
       </div>
     </>
@@ -167,11 +169,11 @@ function Understand() {
   return (
     <>
       <Lead title="Let Promptly understand them">
-        Places, what's in each photo, text in signs and screenshots, pets — worked out on this server, in the background.
+        Places, what's in each photo, text in signs and screenshots, pets. It is worked out on this server, while you do other things.
         Two things are yours to switch on:
       </Lead>
       <div className="space-y-2">
-        <label className="flex items-start gap-3 rounded-card border border-[var(--border)] bg-[var(--surface)] p-3">
+        <label className="flex items-start gap-3 ui-card p-3.5">
           <input type="checkbox" className="mt-1" checked={!!settings?.faces} onChange={(e) => void set({ faces: e.target.checked })} aria-label="Find faces" />
           <span>
             <span className="block text-sm font-medium text-[var(--text)]">Find faces, so you can name people</span>
@@ -181,12 +183,12 @@ function Understand() {
           </span>
         </label>
         {settings?.captions_model && (
-          <label className="flex items-start gap-3 rounded-card border border-[var(--border)] bg-[var(--surface)] p-3">
+          <label className="flex items-start gap-3 ui-card p-3.5">
             <input type="checkbox" className="mt-1" checked={!!settings.captions} onChange={(e) => void set({ captions: e.target.checked })} aria-label="Describe photos" />
             <span>
               <span className="block text-sm font-medium text-[var(--text)]">Describe each photo in words</span>
               <span className="block text-xs text-[var(--text-muted)]">
-                By {settings.captions_model.label}{settings.captions_model.local ? " (on this server)" : " — your photos are sent to it"}. Makes search and chat answers sharper.
+                By {settings.captions_model.label}{settings.captions_model.local ? " (on this server)" : ", and your photos are sent to it"}. Makes search and chat answers sharper.
               </span>
             </span>
           </label>
@@ -205,7 +207,7 @@ function Understand() {
               </div>
             </div>
           ))}
-          <p className="pt-1 text-xs text-[var(--text-muted)]">You needn't wait — carry on; it keeps going.</p>
+          <p className="pt-1 text-xs text-[var(--text-muted)]">You needn't wait. It keeps going by itself.</p>
         </div>
       )}
     </>
@@ -223,7 +225,7 @@ function WhosWho() {
   if (!settings?.faces) {
     return (
       <Lead title="Who's who">
-        Face recognition is off, so there's nobody to name yet. Switch it on in the step before (or later in Photos settings) — the
+        Face recognition is off, so there's nobody to name yet. Switch it on in the step before (or later in Settings): the
         people it finds show here and in People.
       </Lead>
     );
@@ -231,11 +233,11 @@ function WhosWho() {
   return (
     <>
       <Lead title="Who's who">
-        Name someone once and they're named in every photo — then "me and Sarah at the beach" just works. More appear as photos are
+        Name someone once and they're named in every photo. Then "me and Sarah at the beach" just works. More appear as photos are
         looked at; finish any time in People.
       </Lead>
       <h3 className="mb-2 flex items-center gap-1.5 text-sm font-medium text-[var(--text)]">
-        <UserRound className="h-4 w-4" /> Which one is you? {me && <span className="font-normal text-[var(--text-muted)]">— {me.name ?? "chosen"}</span>}
+        <UserRound className="h-4 w-4" /> Which one is you? {me && <span className="font-normal text-[var(--text-muted)]">({me.name ?? "chosen"})</span>}
       </h3>
       {candidates.length ? (
         <ul aria-label="Which one is you?" className="mb-5 flex flex-wrap gap-2">
@@ -250,7 +252,7 @@ function WhosWho() {
           ))}
         </ul>
       ) : (
-        <p className="mb-5 text-xs text-[var(--text-muted)]">Nobody yet — faces are still being found.</p>
+        <p className="mb-5 text-xs text-[var(--text-muted)]">Nobody yet. Faces are still being found.</p>
       )}
       {unnamed.length > 0 && (
         <>
@@ -271,7 +273,7 @@ function Pets() {
   return (
     <>
       <Lead title="Your pets">
-        Dogs, cats and other animals are found by themselves. Name each of yours once — "Max on the beach" then finds him, not every
+        Dogs, cats and other animals are found by themselves. Name each of yours once: "Max on the beach" then finds him, not every
         dog.
       </Lead>
       {(pets ?? []).filter((p) => p.name).length > 0 && (
@@ -307,7 +309,7 @@ function Ask({ onGo }: { onGo: (to: string) => void }) {
   return (
     <>
       <Lead title="Ask your photos">
-        Search the way you'd ask someone who'd seen them all — who, which pet, where, when and what's in it. Or ask in a chat with
+        Search the way you'd ask someone who'd seen them all: who, which pet, where, when and what's in it. Or ask in a chat with
         Tools on, and follow up.
       </Lead>
       <div className="flex flex-wrap gap-2">
@@ -319,7 +321,7 @@ function Ask({ onGo }: { onGo: (to: string) => void }) {
         ))}
       </div>
       <button type="button" onClick={() => onGo("/today")}
-        className="mt-4 flex items-center gap-1.5 text-sm text-[var(--accent-text)] hover:underline">
+        className="mt-4 flex items-center gap-1.5 text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-2">
         <MessageSquare className="h-4 w-4" /> Ask in a chat instead
       </button>
     </>
