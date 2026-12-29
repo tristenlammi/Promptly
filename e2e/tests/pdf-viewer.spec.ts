@@ -140,15 +140,14 @@ test("a signature is kept, and what is blacked out is gone from the new PDF", as
   const auth = await bearer(page);
   const name = `e2e-black-${stamp}.pdf`;
   const id = await upload(page, auth, name, pdf(name, ["Account 4711 secret"]));
+  // One kept from an earlier run would be offered instead, so it goes before the page asks for them.
+  const headers = { Authorization: auth };
+  for (const s of await (await page.request.get("/api/files/pdf-signatures", { headers })).json()) await page.request.delete(`/api/files/pdf-signatures/${s.id}`, { headers });
   await page.goto(`/files/f/${id}`);
   const preview = page.getByRole("dialog").filter({ has: page.locator("#preview-title") });
   await expect(preview.getByText("Page 1 of 1")).toBeVisible({ timeout: 20_000 });
   const sheet = preview.locator('.page[data-page-number="1"]');
   await expect(sheet.locator(".textLayer")).toContainText("Account", { timeout: 20_000 });
-
-  // One kept from an earlier run would be offered instead.
-  const headers = { Authorization: auth };
-  for (const s of await (await page.request.get("/api/files/pdf-signatures", { headers })).json()) await page.request.delete(`/api/files/pdf-signatures/${s.id}`, { headers });
 
   // Type a signature and put it down.
   await preview.getByRole("button", { name: "Sign", exact: true }).click();
