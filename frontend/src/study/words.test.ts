@@ -47,6 +47,12 @@ describe("homework", () => {
     expect(questionSays(q({ tries: [{ outcome: "wrong", nudge: "", real: false }] }))!.text).toContain("proper go");
   });
 
+  it("says what came of looking again", () => {
+    const missed = { tries: [{ outcome: "wrong", nudge: "Same size first.", real: true }] };
+    expect(questionSays(q({ ...missed, look: { right: false, say: "I still get another number." } }))).toEqual({ title: "I looked again", text: "I still get another number.", yes: false });
+    expect(questionSays(q({ ...missed, done: "alone", look: { right: true, say: "I had it wrong." } }))).toEqual({ title: "You were right", text: "I had it wrong.", yes: true });
+  });
+
   it("knows the ways a question ends", () => {
     expect(questionSays(q({ done: "own" }))!.title).toBe("Yes, that was right already");
     expect(questionSays(q({ done: "alone", tries: [{}, {}] }))!.title).toBe("Yes, that's it");

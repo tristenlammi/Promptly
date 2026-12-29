@@ -45,7 +45,7 @@ export function QuestionPage() {
   const it = s?.questions[at];
 
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"" | "open" | "send" | "hint" | "show" | "giveup">("");
+  const [busy, setBusy] = useState<"" | "open" | "send" | "hint" | "show" | "giveup" | "look">("");
   const [teacher, setTeacher] = useState(false);
   /** The nudge is put away: they are having another go. */
   const [again, setAgain] = useState(false);
@@ -219,7 +219,12 @@ export function QuestionPage() {
                 </p>
               )}
             </div>
-            <div className="mt-3 flex items-center justify-end gap-2">
+            <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+              {it.can_look && !sim && (
+                <Button variant="ghost" className="-ml-2.5 mr-auto !px-2.5" loading={busy === "look"} onClick={() => void run("look", () => sheetsApi.look(sheetId, it.id))} data-testid="study-look">
+                  {busy === "look" ? "Looking again" : "That doesn't look right"}
+                </Button>
+              )}
               {over ? (
                 <Button ref={forward} variant="primary" size="lg" className="min-w-[160px]" onClick={goOn} data-testid="study-next">
                   {next ? `On to number ${next.number}` : "Back to the sheet"}

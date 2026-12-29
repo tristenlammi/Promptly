@@ -171,6 +171,41 @@ async def test_help_that_doesnt_add_up_is_asked_for_again_and_never_used(client,
     assert q(s)["how"] == "number" and "comes to 11/12" in model.calls[-1]["messages"][-1]["content"]
 
 
+async def test_that_doesnt_look_right_is_looked_at_again(client, db, helped, slow_hands):  # noqa: F811
+    u = await mk_user(db, "kid")
+    s = await typed(client, u)
+    one = q(s)["id"]
+    s = await do(client, u, s, "open", one)
+    assert not q(s)["can_look"]
+    await do(client, u, s, "look", one, 409)
+    s = await do(client, u, s, "try", one, text="4/10")
+    assert q(s)["can_look"]
+    # Not right after all, and what is said doesn't give it away.
+    helped.instead["look"] = {"working": "", "answer": "11/12", "learner_right": False, "say": "No, it comes to 11/12."}
+    s = await do(client, u, s, "look", one)
+    assert q(s)["look"]["right"] is False and "11/12" not in json.dumps(s) and not q(s)["can_look"] and not q(s)["done"]
+    await do(client, u, s, "look", one, 409)  # once for each go
+    # Right after all: done, and none of the wrong help is kept or shown.
+    s = await do(client, u, s, "try", one, text="5/6")
+    helped.instead["look"] = {"working": "", "answer": "5/6", "learner_right": True, "say": "You're right, I had it wrong."}
+    s = await do(client, u, s, "look", one)
+    assert q(s)["done"] == "alone" and q(s)["look"] == {"right": True, "say": "You're right, I had it wrong."}
+    assert q(s)["shown"] == {"lines": [], "answer": "5/6"} and "11/12" not in json.dumps(s)
+
+
+async def test_looking_again_without_a_model_doesnt_count_against_them(client, db, helped, slow_hands):  # noqa: F811
+    u = await mk_user(db, "kid")
+    s = await typed(client, u)
+    one = q(s)["id"]
+    s = await do(client, u, s, "open", one)
+    s = await do(client, u, s, "try", one, text="4/10")
+    helped.instead["look"] = "sorry, no"
+    s = await do(client, u, s, "look", one)
+    assert q(s)["look"]["right"] is None and "doesn't count" in q(s)["look"]["say"] and not q(s)["done"]
+    s = await do(client, u, s, "try", one, text="11/12")
+    assert q(s)["done"] == "alone"
+
+
 async def test_without_a_model_there_is_still_something_to_start_from(client, db, model):  # noqa: F811
     u = await mk_user(db, "kid")
     model.down |= {"help", "sheet_grade"}

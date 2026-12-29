@@ -133,6 +133,16 @@ async def attempt(sheet_id: uuid.UUID, qid: str, body: TextIn, request: Request,
         raise as_http(e) from e
 
 
+@router.post("/{sheet_id:uuid}/questions/{qid}/look")
+async def look(sheet_id: uuid.UUID, qid: str, request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """"That doesn't look right": the last go is looked at again."""
+    await quotas(request, user, db)
+    try:
+        return sheets.view(await sheets.look_again(db, user, sheet_id, qid))
+    except StudyError as e:
+        raise as_http(e) from e
+
+
 @router.post("/{sheet_id:uuid}/questions/{qid}/hint")
 async def hint(sheet_id: uuid.UUID, qid: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
     try:

@@ -518,6 +518,50 @@ async def _mark_words(db: AsyncSession, user: User, s: StudySubject, q: dict[str
     return {"outcome": g["outcome"], "nudge": nudge if g["outcome"] != "correct" else "", "real": g["real"] and not copied and g["outcome"] != "correct" or g["outcome"] == "correct"}
 
 
+async def look_again(db: AsyncSession, user: User, sheet_id: uuid.UUID, qid: str) -> StudySubject:
+    """"That doesn't look right": the question is worked out afresh, without
+    the key. Right after all, and it's done; can't be settled, and it isn't
+    held against them. Once for each go."""
+    s = await get(db, user, sheet_id)
+    q = _find(s, qid)
+    n = len(q["tries"])
+    if q["done"] or q["shown"] or not n or not q["help"] or (q.get("look") or {}).get("go") == n:
+        raise StudyError("bad_step", "There's nothing to look at again here.", 409)
+    text, h = q["tries"][-1]["text"], q["help"]
+    prompt, system = P.look_again_prompt(s, asked=q["text"], answer=text, why=""), P.system_for(s.level)
+
+    def check(raw: Any) -> dict[str, Any]:
+        if not isinstance(raw, dict) or not isinstance(raw.get("learner_right"), bool):
+            raise StepInvalid("learner_right")
+        return {"right": raw["learner_right"], "say": steps._need(raw.get("say"), "say", 600)}
+
+    right, say = None, "I couldn't check it again just now, so it doesn't count against you."
+    try:
+        t = await base.teacher(db, user, "mark")
+        await db.commit()
+        got = await ai.ask_json(t, "look", system=system, prompt=prompt, check=check, max_tokens=900, temperature=0.0, tries=2)
+        right, say = got["right"], got["say"]
+    except (StudyError, ai.ModelFailed) as e:
+        logger.info("study: couldn't look at a homework answer again: %s", e)
+    await db.rollback()
+    if right is False and _tells(say, h["how"], h["key"], q["text"]):
+        say = "I worked it out again from the start, and I still get something else. Have another go."
+    s = await _locked(db, sheet_id)
+    q = _find(s, qid)
+    if q["done"] or q["shown"] or len(q["tries"]) != n:
+        return s
+    look = {"go": n, "right": right, "say": say}
+    if right:
+        # The help was made from the wrong answer: none of it is shown or kept.
+        tries = [*q["tries"][:-1], {**q["tries"][-1], "outcome": "correct", "nudge": "", "real": True}]
+        q = _put(s, qid, tries=tries, look=look, done="alone", hard=n > 1, help={**h, "key": {**h["key"], "answer": text, "wrong": []}, "show": [], "similar": None})
+        await _finished(db, user, s, q)
+    else:
+        _put(s, qid, look=look, **({"hard": n > 1 and q["hard"]} if right is None else {}))
+    await db.commit()
+    return s
+
+
 async def hint(db: AsyncSession, user: User, sheet_id: uuid.UUID, qid: str) -> StudySubject:
     await get(db, user, sheet_id)
     s = await _locked(db, sheet_id)
@@ -794,6 +838,9 @@ def question_view(q: dict[str, Any]) -> dict[str, Any]:
             "reveal": steps.reveal_view(like["kind"], like["payload"]) if sim["done"] else None,
         } if like and sim else None,
         "checked": q["checked"], "asks": q["asks"],
+        # "That doesn't look right", about the last go: what came of it, and whether it can still be asked.
+        "look": {"right": look["right"], "say": look["say"]} if (look := q.get("look") or {}).get("go") == len(q["tries"]) and look else None,
+        "can_look": not over and not q["shown"] and bool(h) and bool(q["tries"]) and (q.get("look") or {}).get("go") != len(q["tries"]),
     }
 
 

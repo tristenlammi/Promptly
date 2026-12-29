@@ -49,6 +49,9 @@ export interface SheetQuestion {
   similar: SimilarQuestion | null;
   checked: { outcome: Outcome | "unsure"; say: string } | null;
   asks: { role: "learner" | "teacher"; text: string }[];
+  /** What came of "that doesn't look right" about the last go; ``right`` null: it couldn't be settled. */
+  look: { right: boolean | null; say: string } | null;
+  can_look: boolean;
 }
 
 export interface SimilarQuestion {
@@ -102,6 +105,7 @@ export const sheetsApi = {
   teach: async (id: string) => (await apiClient.post<{ subject_id: string }>(at(id, "/teach"), undefined, SLOW)).data,
   open: (id: string, q: string) => post(at(id, `/questions/${q}/open`)),
   attempt: (id: string, q: string, text: string) => post(at(id, `/questions/${q}/try`), { text }),
+  look: (id: string, q: string) => post(at(id, `/questions/${q}/look`)),
   hint: (id: string, q: string) => post(at(id, `/questions/${q}/hint`)),
   show: (id: string, q: string) => post(at(id, `/questions/${q}/show`)),
   similar: (id: string, q: string, text: string, giveUp = false) => post(at(id, `/questions/${q}/similar`), { text, give_up: giveUp }),
