@@ -190,6 +190,13 @@ def recall(title: str, summary: str) -> dict[str, Any]:
 # -------------------------------------------------------------- using one
 
 
+def tell_me(title: str, summary: str, objectives: list[str]) -> dict[str, Any]:
+    """"What do you remember about it?", for a quiz in words."""
+    good = (summary or title).strip()
+    points = ([o for o in objectives if o.strip()] + [f"What {title} is", "Why it matters or how it is used"])[:3]
+    return steps.build("explain_back", {"prompt": f"What do you remember about this: {title}?", "rubric": points, "model_answer": good, "hints": []})
+
+
 def view(pack: dict[str, Any] | None) -> list[rules.Item]:
     return [rules.Item(id=i["id"], kind=i["kind"], use=i["use"], used=bool(i.get("used"))) for i in (pack or {}).get("items") or []]
 

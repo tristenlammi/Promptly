@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.deps import get_current_user
 from app.auth.models import User
 from app.database import get_db
-from app.study import base, course, reminders, rules, service, steps
+from app.study import base, course, family, reminders, rules, service, steps
 from app.study.http import as_http as _http
 from app.study.http import quotas as _quotas
 from app.study.sheets_api import router as sheets_router
@@ -369,6 +369,26 @@ async def get_voice(user: User = Depends(get_current_user)) -> dict[str, bool]:
 
 
 # ----------------------------------------------------------------- subjects
+
+
+class FamilyIn(_In):
+    user_ids: list[uuid.UUID] = Field(default_factory=list, max_length=family.MOST)
+
+
+@router.get("/family")
+async def get_family(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """The weekly line: whom they let see it, exactly what it says, and the
+    lines of those who let them see theirs."""
+    return await family.view(db, user)
+
+
+@router.put("/family")
+async def put_family(body: FamilyIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    try:
+        await family.share_with(db, user, body.user_ids)
+    except service.StudyError as e:
+        raise _http(e) from e
+    return await family.view(db, user)
 
 
 @router.get("/subjects")

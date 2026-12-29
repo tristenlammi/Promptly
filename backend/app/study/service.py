@@ -1727,9 +1727,16 @@ async def due_counts(db: AsyncSession, user: User, now: datetime | None = None) 
     return out
 
 
-async def start_review(db: AsyncSession, user: User, subject_id: uuid.UUID | None = None) -> StudySession:
+#: Questions in a quiz asked for in a chat, and the kinds that work in words.
+QUIZ = 5
+IN_WORDS = ("mcq", "predict", "number", "explain_back")
+
+
+async def start_review(db: AsyncSession, user: User, subject_id: uuid.UUID | None = None, *, words: bool = False) -> StudySession:
     """A review sitting over what is due: one subject, or all of them taken
-    in turn. Returns the one in progress if there is one."""
+    in turn. Returns the one in progress if there is one. ``words``: a quiz in
+    a chat or out loud ("quiz me on Spanish"): only questions that can be
+    asked and answered in words, also when nothing is due yet."""
     active = (
         await db.execute(
             select(StudySession)
@@ -1742,19 +1749,31 @@ async def start_review(db: AsyncSession, user: User, subject_id: uuid.UUID | Non
         await get_subject(db, user, subject_id)
     scope = str(subject_id) if subject_id else "all"
     if active is not None:
-        if (active.plan or {}).get("scope", "all") == scope:
+        done = (await db.execute(select(StudyStep.concept_id, StudyStep.status).where(StudyStep.session_id == active.id))).all()
+        left = set((active.plan or {}).get("queue") or []) - {str(c) for c, status in done if status != "pending"}
+        if left and (active.plan or {}).get("scope", "all") == scope and bool((active.plan or {}).get("words")) is words:
             return active
         # A sitting left open for something else (one subject, when everything
-        # is now asked for): it is closed, and this one starts from what is due.
+        # is now asked for), or closed on its last answer: it is over, and this
+        # one starts from what is due.
         await _end(db, active, await db.get(StudySubject, active.subject_id))
         await db.commit()
     rows = await due_rows(db, user, subject_id)
+    if words and len(rows) < QUIZ:
+        q = (
+            select(StudyConcept).join(StudySubject, StudySubject.id == StudyConcept.subject_id)
+            .where(*_live_subjects(user), StudyConcept.state.in_(("mastered", "known")), StudyConcept.hidden.is_(False)).order_by(StudyConcept.last_seen_at.nulls_first(), StudyConcept.position)
+        )
+        if subject_id is not None:
+            q = q.where(StudyConcept.subject_id == subject_id)
+        rows = [*rows, *(c for c in (await db.execute(q.limit(QUIZ * 3))).scalars() if c.id not in {r.id for r in rows})]
+        rows = rows[:QUIZ]
     if not rows:
         raise StudyError("nothing_due", "Nothing is due for review right now.", 409)
     queue = rules.interleave([(str(c.id), str(c.subject_id)) for c in rows])
     anchor = next(c.subject_id for c in rows if str(c.id) == queue[0])
     # A review can span subjects; the session row hangs off the first one's.
-    se = StudySession(subject_id=anchor, kind="review", plan={"queue": queue, "scope": str(subject_id) if subject_id else "all"})
+    se = StudySession(subject_id=anchor, kind="review", plan={"queue": queue[:QUIZ] if words else queue, "scope": scope, **({"words": True} if words else {})})
     db.add(se)
     await db.commit()
     await db.refresh(se)
@@ -1782,7 +1801,10 @@ async def _review_of(db: AsyncSession, user: User, concept_id: uuid.UUID, plan: 
         return None
     q = select(StudyStep.kind).where(StudyStep.concept_id == c.id, StudyStep.status == "answered", StudyStep.role.in_(("review", "recall"))).order_by(StudyStep.created_at.desc()).limit(1)
     last_kind = await db.scalar(q)
-    item = rules.review_item(packs.view(c.pack), last_kind, child=s.level == "child")
+    in_words = bool(plan.get("words"))
+    item = rules.review_item([x for x in packs.view(c.pack) if not in_words or x.kind in IN_WORDS], last_kind, child=s.level == "child")
+    if item is None and in_words:
+        return Ready(s.id, c.id, "explain_back", "review", {**packs.tell_me(c.title, c.summary, c.objectives), "item": "", "use": "check", "plain": True}, plan)
     if item is None:
         if ("spares", c.id) not in tried:
             return Waiting("spares", c.id)

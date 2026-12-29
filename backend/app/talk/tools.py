@@ -47,6 +47,8 @@ READS = (
     "maps_search", "maps_directions", "search_my_files", "search_photos", "recall",
     # Talk phase 2 (WP-T10): your notes and lists.
     "find_notes", "read_note",
+    # A question from Study, or a course begun: theirs alone, and never undone by a word.
+    "my_study",
     # Promptly Home: what the home's devices are doing.
     "home_devices",
     # What else there is, when the turn didn't get the tool it needs.
@@ -145,6 +147,7 @@ LABELS = {
     "use_item": "Getting that ready",
     "my_tasks": "Getting that ready",
     "my_habits": "Looking at your habits",
+    "my_study": "Looking at your lessons",
     "tell_person": "Getting that ready",
     "timeline_day": "Checking your timeline",
     "timeline_visits": "Checking your timeline",
@@ -189,6 +192,7 @@ _SCREEN_NOTES = {
     # Notes phase 2 (N2.4).
     "find_notes": "Say the one or two notes that fit, by name; never read out ids.",
     "read_note": "For a list, say only the items not ticked yet, plainly and without ids; for a text note, the gist in one or two sentences.",
+    "my_study": "For a question: read out just the question and its options, then wait for their answer. Otherwise one or two sentences.",
     "home_devices": "Answer only what they asked, in one sentence; never read the whole list out.",
     "home_control": "Say it's done in a few words, as the result puts it.",
     "home_music": "If it played, say what started in a few words and nothing else. If it gave a list, ask which one in one short sentence, naming at most three.",

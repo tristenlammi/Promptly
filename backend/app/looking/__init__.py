@@ -94,6 +94,7 @@ SOURCES: dict[str, str] = {
     "file": "app.files.looking",
     "folder": "app.files.looking",
     "form": "app.forms.looking",
+    "study": "app.study.looking",
     "album": "app.photos.looking",
 }
 
@@ -134,7 +135,7 @@ PAGES: dict[str, Page] = {
     "home": Page("Home, the lights and devices in their house", ("home_devices", "home_control")),
     "forms": Page("their forms", ("draft_form", "read_form_responses")),
     "clock": Page("the Clock: timers, alarms and world times"),
-    "study": Page("Study, where an AI teacher gives them lessons"),
+    "study": Page("Study, where an AI teacher gives them lessons", ("my_study",)),
     "workspaces": Page("their workspaces"),
     "automations": Page("AI tasks: things Promptly does for them on a schedule"),
     "people": Page("the page about one person they know", ("find_person", "everything_about")),
