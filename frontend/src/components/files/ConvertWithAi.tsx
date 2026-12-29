@@ -40,7 +40,7 @@ export function ConvertWithAi({ file, onDone }: { file: FileItem; onDone: () => 
       });
       invalidateFileQueries(qc);
       toast.success(
-        `Made “${res.file.filename.replace(/\.(sheet|html)$/i, "")}”${res.notes.length ? ` — ${res.notes.join(" ")}` : ""}`
+        `Made “${res.file.filename.replace(/\.(sheet|html)$/i, "")}”${res.notes.length ? `. ${res.notes.join(" ")}` : ""}`
       );
       onDone();
       const path = officeEditorPath(res.file);

@@ -1186,11 +1186,9 @@ export function InputBar({
                     </>
                   ) : (
                     <>
-                      These attachments are large (~
-                      {Math.round(attachmentOverflow.estTokens / 1000)}k tokens,
-                      about {attachmentOverflow.pct}% of{" "}
-                      {selectedModel?.display_name ?? "the model"}'s context).
-                      Inlining them all would crowd out the conversation.
+                      These files are long, about {attachmentOverflow.pct}% of what{" "}
+                      {selectedModel?.display_name ?? "the model"} can read at once.
+                      Little room would be left for the conversation.
                     </>
                   )}
                 </span>
@@ -1203,11 +1201,10 @@ export function InputBar({
                   className="h-3 w-3 accent-[var(--accent)]"
                 />
                 <span className="font-medium text-[var(--text)]">
-                  Index for this chat
+                  Search in them
                 </span>
                 <span className="text-[var(--text-muted)]">
-                  — search them instead of pasting everything (recommended), or
-                  remove some above.
+                  instead of reading everything at once (best), or take some out above.
                 </span>
               </label>
             </div>

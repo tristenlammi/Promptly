@@ -4793,23 +4793,23 @@ function NodeInspector({
                   </summary>
                   <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs leading-relaxed text-[var(--text-muted)]">
                     <li>
-                      <b>Due date</b> — “…due next Friday”, “…set the deadline to
+                      <b>Due date</b>: “…due next Friday”, “…set the deadline to
                       the 15th”. Relative dates are resolved to the run date.
                     </li>
                     <li>
-                      <b>Labels</b> — “tag it Errand and Home”. New labels are
+                      <b>Labels</b>: “tag it Errand and Home”. New labels are
                       created on the board automatically.
                     </li>
                     <li>
-                      <b>Checklist</b> — “add a checklist: buy paint, tape
+                      <b>Checklist</b>: “add a checklist: buy paint, tape
                       edges, apply first coat”.
                     </li>
                     <li>
-                      <b>Links</b> — include real URLs, e.g. “link to
+                      <b>Links</b>: include real URLs, e.g. “link to
                       https://example.com/spec”.
                     </li>
                     <li>
-                      <b>Priority</b> — “make it high priority” overrides the
+                      <b>Priority</b>: “make it high priority” overrides the
                       default below.
                     </li>
                   </ul>
@@ -5178,7 +5178,7 @@ function NodeInspector({
                         ? "Fires for events you can see and haven't declined. Other people can put events in your calendar, so AI steps read them but can't use connectors: add a Connector step for that."
                         : "Fires when a file is uploaded to your personal Drive (chat uploads included)."}{" "}
                   The event's details reach the flow as{" "}
-                  <code>{"{{trigger.json.<field>}}"}</code> — e.g.{" "}
+                  <code>{"{{trigger.json.<field>}}"}</code>, for example{" "}
                   <code>{ev.event === "email_received" ? "{{trigger.json.text}}" : ev.event === "calendar_event" ? "{{trigger.json.title}}" : "{{trigger.json.filename}}"}</code>
                   {inWorkspace && (
                     <>

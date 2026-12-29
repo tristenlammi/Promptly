@@ -201,8 +201,8 @@ export function WorkspaceSearchPane({
             !data.degraded &&
             hits.length > 0 && (
               <p className="text-center text-xs text-[var(--text-muted)]">
-                Semantic matching is off. An admin can configure an
-                embedding model to enable it.
+                Only the exact words are searched. Whoever runs this Promptly
+                can turn on searching by meaning, in Settings.
               </p>
             )}
         </div>

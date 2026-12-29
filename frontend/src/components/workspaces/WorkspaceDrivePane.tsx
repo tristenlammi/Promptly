@@ -248,7 +248,7 @@ export function WorkspaceDrivePane({ workspaceId, canEdit }: { workspaceId: stri
         if (L.canEdit && pin) {
           items.push({
             icon: contextOn ? <ZapOff className="h-3.5 w-3.5" /> : <Zap className="h-3.5 w-3.5" />,
-            label: contextOn ? "Leave out of context" : "Include in context",
+            label: contextOn ? "Keep chats out of it" : "Let chats read it",
             onClick: () => L.setContext.mutate({ fileId: pin.file_id, enabled: !contextOn }),
           });
           if (pin.movable)
@@ -300,7 +300,7 @@ export function WorkspaceDrivePane({ workspaceId, canEdit }: { workspaceId: stri
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--bg)] px-3 py-1.5">
         <HardDrive className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
         <span className="text-sm font-semibold text-[var(--text)]">Drive</span>
-        <span className="text-xs text-[var(--text-muted)]" title="Everything here is context for this workspace's chats">
+        <span className="text-xs text-[var(--text-muted)]" title="This workspace's chats can read what is here">
           {files.length} file{files.length === 1 ? "" : "s"}, {humanSize(used)}
           {quota !== null && ` of ${humanSize(quota)}`}
         </span>
@@ -392,7 +392,7 @@ export function WorkspaceDrivePane({ workspaceId, canEdit }: { workspaceId: stri
         <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--active)] px-3 py-1.5 text-xs">
           <span className="font-medium text-[var(--text)]">{selected.size} selected</span>
           <Button size="sm" variant="ghost" onClick={() => void bulkContext(true)}>
-            Include in context
+            Let chats read it
           </Button>
           <Button size="sm" variant="ghost" onClick={() => void bulkContext(false)}>
             Exclude
@@ -431,7 +431,7 @@ export function WorkspaceDrivePane({ workspaceId, canEdit }: { workspaceId: stri
                 searching
                   ? `No drive files match "${query.trim()}".`
                   : canEdit
-                    ? "Drop files anywhere on this pane (or hit Upload). Everything added becomes context this workspace's chats can draw on."
+                    ? "Drop files anywhere on this pane (or press Upload). This workspace's chats can read what you add."
                     : "No files in this workspace yet."
               }
             />
@@ -564,11 +564,11 @@ function PinDetails({ pin }: { pin: WorkspaceDriveFile }) {
       <IndexBadge status={pin.indexing_status} error={pin.indexing_error} isImage={pin.mime_type.startsWith("image/")} />
       {contextOn ? (
         <span className="inline-flex items-center gap-0.5 text-[var(--text)]" title="This workspace's chats can draw on it">
-          <Zap className="h-3 w-3 fill-current" /> in context
+          <Zap className="h-3 w-3 fill-current" /> chats read it
         </span>
       ) : (
         <span className="inline-flex items-center gap-0.5" title="Left out of this workspace's chats">
-          <ZapOff className="h-3 w-3" /> not in context
+          <ZapOff className="h-3 w-3" /> not for chats
         </span>
       )}
       {!pin.movable && (
@@ -583,7 +583,7 @@ function IndexBadge({ status, error, isImage }: { status: string; error: string 
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--border)_40%,transparent)] px-1.5 py-0.5 text-xs">
         <Loader2 className="h-2.5 w-2.5 animate-spin" />
-        indexing
+        being read
       </span>
     );
   }
@@ -597,7 +597,7 @@ function IndexBadge({ status, error, isImage }: { status: string; error: string 
         className="inline-flex items-center gap-1 rounded-full bg-[var(--danger-bg)] px-1.5 py-0.5 text-xs text-[var(--danger)]"
       >
         <CircleAlert className="h-2.5 w-2.5" />
-        not indexed
+        couldn't be read
       </span>
     );
   }

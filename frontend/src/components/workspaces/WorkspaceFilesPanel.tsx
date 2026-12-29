@@ -97,7 +97,7 @@ export function WorkspaceFilesPanel({
           {files.length > 0 && (
             <span>
               {files.length} file{files.length === 1 ? "" : "s"},{" "}
-              {humanSize(totalBytes)}, {inContext} in context
+              {humanSize(totalBytes)}, {inContext} for chats
             </span>
           )}
           {onOpenDrive && (
@@ -229,7 +229,7 @@ function FileRow({
           <FileStatus status={file.indexing_status} error={file.indexing_error} />
           {!contextOn && (
             <span className="shrink-0 text-xs text-[var(--text-muted)]">
-              not in context
+              not for chats
             </span>
           )}
         </div>
@@ -244,10 +244,10 @@ function FileRow({
             onClick={onToggleContext}
             title={
               contextOn
-                ? "Used as workspace context. Click to exclude"
-                : "Not used as context. Click to include"
+                ? "Chats can read it. Tap to stop that"
+                : "Chats can't read it. Tap to let them"
             }
-            aria-label="Toggle workspace context"
+            aria-label="Chats can read it"
             className={
               "shrink-0 rounded p-1 transition hover:bg-[var(--hover)] " +
               (contextOn
@@ -288,7 +288,7 @@ function FileStatus({
     return (
       <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--border)_40%,transparent)] px-1.5 py-0.5 text-xs text-[var(--text-muted)]">
         <Loader2 className="h-2.5 w-2.5 animate-spin" />
-        indexing
+        being read
       </span>
     );
   }
@@ -307,7 +307,7 @@ function FileStatus({
         className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--danger-bg)] px-1.5 py-0.5 text-xs text-[var(--danger)]"
       >
         <CircleAlert className="h-2.5 w-2.5" />
-        not indexed
+        couldn't be read
       </span>
     );
   }

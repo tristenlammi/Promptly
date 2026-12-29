@@ -684,7 +684,7 @@ function DevicePicker({
                 {devices.map((d) => (
                   <option key={keyOf(d)} value={keyOf(d)}>
                     {d.name}
-                    {d.area ? ` — ${d.area}` : ""}
+                    {d.area ? `, ${d.area}` : ""}
                     {d.domain ? ` (${d.domain})` : ""}
                   </option>
                 ))}

@@ -266,12 +266,12 @@ test("the workspace drive is the Files browser, with the workspace's own details
   const row = page.locator("li").filter({ has: page.getByRole("button", { name, exact: false }) }).last();
   await expect(row).toBeVisible({ timeout: 20_000 });
   await expect(row).toContainText("added");
-  await expect(row).toContainText("in context");
+  await expect(row).toContainText("chats read it");
 
   // Leave it out of the workspace's context from its menu.
   await row.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Leave out of context" }).click();
-  await expect(row).toContainText("not in context");
+  await page.getByRole("menuitem", { name: "Keep chats out of it" }).click();
+  await expect(row).toContainText("not for chats");
 
   // A folder, opened from the list; the breadcrumb leads back.
   await page.getByRole("button", { name: "New folder" }).last().click();

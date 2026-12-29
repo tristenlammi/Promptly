@@ -2308,13 +2308,13 @@ function SortableTab({
           )}
           aria-label={
             contextOn
-              ? "Used as workspace context. Click to exclude"
-              : "Excluded from workspace context. Click to include"
+              ? "Chats can read it. Tap to stop that"
+              : "Chats can't read it. Tap to let them"
           }
           title={
             contextOn
-              ? "Used as workspace context (click to exclude)"
-              : "Excluded from workspace context (click to include)"
+              ? "Chats can read it. Tap to stop that"
+              : "Chats can't read it. Tap to let them"
           }
         >
           {contextOn ? (

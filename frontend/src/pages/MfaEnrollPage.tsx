@@ -25,7 +25,7 @@ export function MfaEnrollPage() {
   const token = pendingMfa.token;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-4 text-[var(--text)]">
+    <div className="flex min-h-[100dvh] items-center justify-center bg-[var(--bg)] px-4 text-[var(--text)]">
       <EnrollmentWizard
         api={{
           beginTotp: () => mfaApi.forcedBeginTotp(token),
@@ -34,7 +34,7 @@ export function MfaEnrollPage() {
           verifyEmail: (code) => mfaApi.forcedVerifyEmail(token, code),
         }}
         heading="Set up two-step verification"
-        subheading="Your administrator requires two-factor authentication on every account."
+        subheading="This Promptly asks for a second step from everybody."
         onComplete={(payload) => {
           loginSuccess(payload.user, payload.access_token);
           navigate(peekReturnTo("/today"), { replace: true });

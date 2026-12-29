@@ -1888,13 +1888,13 @@ function NodeActions({
         <span
           title={
             contextState === "on"
-              ? "In this workspace's chat context, toggle in the ⋯ menu"
-              : "Excluded from chat context, toggle in the ⋯ menu"
+              ? "This workspace's chats can read it. Change that in its menu"
+              : "Chats can't read it. Change that in its menu"
           }
           aria-label={
             contextState === "on"
-              ? "In workspace context"
-              : "Excluded from workspace context"
+              ? "Chats can read it"
+              : "Chats can't read it"
           }
           className={cn(
             "inline-flex items-center p-1",
@@ -2072,8 +2072,8 @@ function NodeActions({
                   }
                   label={
                     contextState === "on"
-                      ? "Remove from context"
-                      : "Use as context"
+                      ? "Keep chats out of it"
+                      : "Let chats read it"
                   }
                   onClick={() => {
                     setMenuOpen(false);

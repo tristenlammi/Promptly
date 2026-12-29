@@ -392,16 +392,16 @@ export function WorkspaceOverviewPane({
                   <button
                     type="button"
                     disabled={reindex.isPending}
-                    title="Re-embed every file, item and chat in this workspace"
+                    title="Read everything in this workspace once more, if chats miss something"
                     onClick={() =>
                       reindex.mutate(undefined, {
-                        onSuccess: () => toast.success("Re-indexing the workspace."),
-                        onError: () => toast.error("Couldn't start the re-index."),
+                        onSuccess: () => toast.success("Reading everything in this workspace again."),
+                        onError: () => toast.error("Couldn't start that."),
                       })
                     }
                     className="ml-auto rounded px-1 hover:text-[var(--text)] hover:underline disabled:opacity-50"
                   >
-                    Re-index
+                    Read again
                   </button>
                 )}
               </div>

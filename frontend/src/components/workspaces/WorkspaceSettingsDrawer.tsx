@@ -404,18 +404,16 @@ export function ContextBudgetBar({ workspace }: { workspace: WorkspaceDetail }) 
         <div className="flex items-start gap-2 rounded-card border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3 py-2 text-xs text-[var(--text)]">
           <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warning)]" />
           <span>
-            <span className="font-semibold">Semantic search not configured</span>
-            {" — "}pinned files are injected in full on every turn. To enable
-            retrieval-based context, ask your admin to set up an embedding
-            provider in{" "}
-            <span className="font-medium">Settings, Models, Defaults</span>.
+            <span className="font-semibold">Searching by meaning is off.</span> Every chat here reads
+            the pinned files in full, each time. Whoever runs this Promptly can turn it on in{" "}
+            <span className="font-medium">Settings, Models</span>.
           </span>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text-muted)]">
         <span className="inline-flex items-center gap-1.5">
           <Gauge className="h-3.5 w-3.5" />
-          Per-turn context:{" "}
+          Read for each question:{" "}
           <span className={cn("font-medium", tone)}>
             ~{formatTokens(per_turn_tokens)} tokens
           </span>
@@ -423,15 +421,15 @@ export function ContextBudgetBar({ workspace }: { workspace: WorkspaceDetail }) 
         {retrieval_active ? (
           <span className="inline-flex items-center gap-1 text-[var(--text)]">
             <Zap className="h-3.5 w-3.5" />
-            Retrieval on, only the most relevant chunks are sent each turn
+            Only the parts that fit the question are read
           </span>
         ) : (
-          <span>Pinned files are sent in full on every turn</span>
+          <span>Pinned files are read in full each time</span>
         )}
         {indexing_count > 0 && (
           <span className="inline-flex items-center gap-1">
             <Loader2 className="h-3 w-3 animate-spin" />
-            Indexing {indexing_count} file{indexing_count > 1 ? "s" : ""}…
+            Still reading {indexing_count} file{indexing_count > 1 ? "s" : ""}…
           </span>
         )}
       </div>
@@ -1202,7 +1200,7 @@ const WORKSPACE_INSTRUCTIONS_TIPS: string[] = [
   'Write facts and conventions, not tasks. Good: "I use metric units." Bad: "Help me write my report."',
   "Bullet points beat paragraphs, each line is something the AI should treat as always-true.",
   "Include preferences the AI keeps getting wrong (tone, verbosity, formatting). They're why this field exists.",
-  "Aim for under ~500 tokens. Larger prompts work, but every chat pays that cost on every turn.",
+  "Keep it under about 350 words. Longer works too, but every question in every chat then costs a little more.",
 ];
 
 function WorkspaceInstructionsEditor({
