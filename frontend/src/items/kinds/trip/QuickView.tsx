@@ -101,7 +101,7 @@ export function BookingQuickView({ trip, booking, onClose, onOpenFull }: { trip:
               <Attachments files={b.attachments} />
               <p className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
                 {offline && <WifiOff className="h-3.5 w-3.5" />}
-                Attached files open from Files and need a connection — everything else here works offline.
+                Attached files open from Files and need a connection. Everything else here works offline.
               </p>
             </div>
           )}

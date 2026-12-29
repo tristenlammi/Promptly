@@ -79,7 +79,7 @@ export function AnswerKey({
       {q.suggested && (
         <p className="flex items-start gap-2 rounded-md bg-amber-500/10 px-2 py-1.5 text-sm text-amber-800 dark:text-amber-300">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>AI suggested this answer — check it. Change it below, or tap Looks right.</span>
+          <span>AI suggested this answer. Check it. Change it below, or tap Looks right.</span>
         </p>
       )}
       {(item.kind === "multiple_choice" || item.kind === "dropdown" || item.kind === "checkboxes") && (

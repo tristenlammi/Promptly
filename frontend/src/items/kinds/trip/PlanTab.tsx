@@ -534,7 +534,7 @@ function DayView({ item, day, index, events, onEdit, ask, goTo, isPhone, onShow 
             <input
               aria-label="Day title"
               value={titleText}
-              placeholder={dest?.name ? `${dest.name} — add a theme` : "Add a theme for the day"}
+              placeholder={dest?.name ? `${dest.name}, add a theme` : "Add a theme for the day"}
               onChange={(e) => setTitleText(e.target.value)}
               onBlur={saveTitle}
               onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
@@ -722,7 +722,7 @@ function IdeasPanel({ item, dates, onEdit, onSchedule, ask, compact }: {
         <EmptyState
           icon={Lightbulb}
           title="Collect ideas first"
-          text="Save places you might visit — sights, food, day trips. They're grouped by area so planning days is easy."
+          text="Save places you might visit, sights, food, day trips. They're grouped by area so planning days is easy."
           action={
             item.canEdit && (
               <ItemButton variant="primary" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Suggest 15 great ideas for this trip (sights, food, experiences, a rainy-day option), with area, tags, priority, opening hours and whether to book ahead. Check facts on the web.")}>

@@ -92,7 +92,7 @@ export function TrashPage() {
     try {
       const res = await bulkPurge.mutateAsync(ids);
       const n = res.files + res.folders;
-      if (n === 0) toast.error("Nothing was deleted — it may already be gone.");
+      if (n === 0) toast.error("Nothing was deleted. It may already be gone.");
       else toast.success(`Deleted ${n} item${n === 1 ? "" : "s"} for good`);
       return true;
     } catch (e) {

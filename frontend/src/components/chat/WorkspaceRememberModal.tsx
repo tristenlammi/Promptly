@@ -57,7 +57,7 @@ export function WorkspaceRememberModal({
       setDone(true);
       window.setTimeout(onClose, 1000);
     } catch {
-      setError("Couldn't save to workspace memory — try again.");
+      setError("Couldn't save to workspace memory. Try again.");
     } finally {
       setSaving(false);
     }

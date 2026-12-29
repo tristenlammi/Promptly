@@ -562,7 +562,7 @@ function MobileHomeActions({
     const files = picked.slice(0, Math.max(0, cap));
     if (picked.length > files.length) {
       setErr(
-        `You can attach up to ${MAX_ATTACHMENTS} files per message — the first ${files.length} were added.`
+        `You can attach up to ${MAX_ATTACHMENTS} files per message. The first ${files.length} were added.`
       );
     }
     for (const file of files) {
@@ -725,7 +725,7 @@ function UploadTab({
     const files = picked.slice(0, Math.max(0, maxNew));
     if (picked.length > files.length) {
       setErr(
-        `You can attach up to ${MAX_ATTACHMENTS} files per message — the first ${files.length} were added.`
+        `You can attach up to ${MAX_ATTACHMENTS} files per message. The first ${files.length} were added.`
       );
     }
     for (const file of files) {

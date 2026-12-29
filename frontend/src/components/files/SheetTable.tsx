@@ -204,7 +204,7 @@ export function SheetTable({
         )}
         {grid.truncated && (
           <div className="p-3 text-xs text-neutral-500">
-            Showing the first {maxRows} rows and {maxCols} columns — open or download it for everything.
+            Showing the first {maxRows} rows and {maxCols} columns. Open or download it for everything.
           </div>
         )}
       </div>

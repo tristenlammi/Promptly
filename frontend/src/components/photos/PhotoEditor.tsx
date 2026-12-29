@@ -563,7 +563,7 @@ export function PhotoEditor({
     setBusy("save");
     try {
       const out = await photosApi.saveEdit(photo.id, ops);
-      toast.success(out.ops ? "Saved — the original is kept." : "Back to the original.");
+      toast.success(out.ops ? "Saved. The original is kept." : "Back to the original.");
       onSaved?.(out.item);
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't save the edit."));
@@ -637,7 +637,7 @@ export function PhotoEditor({
     navigator.clipboard
       .write([new ClipboardItem({ "image/png": blob })])
       .then(() => {
-        toast.success("Copied — paste it anywhere.");
+        toast.success("Copied. Paste it anywhere.");
         done();
       })
       .catch(async () => {
@@ -757,7 +757,7 @@ export function PhotoEditor({
             <canvas
               ref={overlay}
               data-testid="markup-canvas"
-              aria-label={tab === "markup" ? "Markup — draw on the photo" : undefined}
+              aria-label={tab === "markup" ? "Markup, draw on the photo" : undefined}
               className={cn("absolute inset-0 z-20", tab === "markup" ? (tool === "select" ? "cursor-default" : "cursor-crosshair") : "pointer-events-none")}
               style={{ width: box.w, height: box.h, touchAction: "none" }}
               onPointerDown={onMarkDown}
@@ -792,7 +792,7 @@ export function PhotoEditor({
               <div
                 role="group"
                 tabIndex={0}
-                aria-label="Crop area — arrow keys move it, + and − resize it"
+                aria-label="Crop area, arrow keys move it, + and − resize it"
                 onKeyDown={onCropKey}
                 className="absolute z-20 cursor-move border border-white/90 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 style={{ left: crop.x * box.w, top: crop.y * box.h, width: crop.w * box.w, height: crop.h * box.h }}
@@ -843,7 +843,7 @@ export function PhotoEditor({
                 No crop
               </button>
             )}
-            {markup.length > 0 && <p className="w-full text-center text-xs text-white/50">Marks sit on the cropped picture — they move with the crop.</p>}
+            {markup.length > 0 && <p className="w-full text-center text-xs text-white/50">Marks sit on the cropped picture. They move with the crop.</p>}
           </div>
         )}
         {tab === "filters" && (

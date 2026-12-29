@@ -28,7 +28,7 @@ const SAMPLE: { type: "basic" | "reversed" | "cloze" | "typein"; front: string; 
     tags: ["tour"],
   },
   { type: "cloze", front: "Flashcards schedules reviews with {{c1::FSRS}}, the algorithm modern {{c2::Anki}} uses.", back: "", tags: ["tour"] },
-  { type: "reversed", front: "Minimum information principle", back: "One small, atomic fact per card", note: "Rule 4 of SuperMemo's 20 rules — Ask follows them when it writes cards for you.", tags: ["tour"] },
+  { type: "reversed", front: "Minimum information principle", back: "One small, atomic fact per card", note: "Rule 4 of SuperMemo's 20 rules. Ask follows them when it writes cards for you.", tags: ["tour"] },
   { type: "basic", front: "Euler's identity", back: "$$e^{i\\pi} + 1 = 0$$", note: "Math works anywhere: $…$ inline, $$…$$ on its own line.", tags: ["tour", "math"] },
   { type: "typein", front: "Type the word: the French for *thank you*", back: "merci", tags: ["tour"] },
 ];
@@ -46,7 +46,7 @@ function Onboarding({ item, ask, isPhone }: ItemViewProps<Data>) {
       d.settings.new_per_day = perDay;
       if (opts.deck?.trim()) ensureDeck(d, opts.deck.trim(), seed);
       if (tour.length) {
-        const id = ensureDeck(d, "Getting started", tourSeed, "#5B6DD9", "A one-minute tour — delete it whenever you like.");
+        const id = ensureDeck(d, "Getting started", tourSeed, "#5B6DD9", "A one-minute tour. Delete it whenever you like.");
         for (const c of tour) if (!d.cards.some((x) => x.id === c.id)) d.cards.push({ ...JSON.parse(JSON.stringify(c)), deck_id: id });
       }
     });
@@ -60,7 +60,7 @@ function Onboarding({ item, ask, isPhone }: ItemViewProps<Data>) {
           </span>
           <h1 className="text-xl font-semibold text-[var(--text)]">Remember anything</h1>
           <p className="text-sm text-[var(--text-muted)]">
-            Flashcards shows each card right before you'd forget it (FSRS — the scheduler in modern Anki), so a few minutes a day goes a long way.
+            Flashcards shows each card right before you'd forget it (FSRS, the scheduler in modern Anki), so a few minutes a day goes a long way.
           </p>
         </div>
         <Panel className="flex flex-col gap-4">
@@ -81,7 +81,7 @@ function Onboarding({ item, ask, isPhone }: ItemViewProps<Data>) {
             icon={<Sparkles className="h-4 w-4" />}
             onClick={() => {
               finish({});
-              ask("Build me a first deck — ask me what I'm learning, or which of my notes to use.");
+              ask("Build me a first deck. Ask me what I'm learning, or which of my notes to use.");
             }}
           >
             Ask

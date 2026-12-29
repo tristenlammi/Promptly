@@ -158,7 +158,7 @@ export function PackingTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
         <EmptyState
           icon={Luggage}
           title="Pack smarter"
-          text="Pick a template (beach, ski, business, baby…) or let Ask make a list for the weather and your plans — per traveller."
+          text="Pick a template (beach, ski, business, baby…) or let Ask make a list for the weather and your plans, per traveller."
           action={
             item.canEdit && (
               <div className="flex flex-wrap justify-center gap-2">

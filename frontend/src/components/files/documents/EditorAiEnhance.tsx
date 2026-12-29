@@ -109,7 +109,7 @@ export function EditorAiEnhance({
     const plain = editor.state.doc.textBetween(from, to, "\n").trim();
     if (!plain) return;
     if (!providerId || !modelId) {
-      toast.error("No AI model is available to you yet — ask an admin to add one.");
+      toast.error("No AI model is available to you yet. Ask an admin to add one.");
       return;
     }
     // HTML keeps the structure; when that's over the limit, plain text
@@ -118,7 +118,7 @@ export function EditorAiEnhance({
     if (payload.length > MAX_ENHANCE_CHARS) payload = plain;
     if (payload.length > MAX_ENHANCE_CHARS) {
       toast.info(
-        `That selection is too long to enhance in one go — select up to about ${MAX_ENHANCE_CHARS.toLocaleString()} characters.`
+        `That selection is too long to enhance in one go. Select up to about ${MAX_ENHANCE_CHARS.toLocaleString()} characters.`
       );
       return;
     }
@@ -130,7 +130,7 @@ export function EditorAiEnhance({
       ).trim();
       if (!improved) {
         pendingRef.current = null;
-        toast.info("Nothing to improve — it already reads well.");
+        toast.info("Nothing to improve. It already reads well.");
         return;
       }
       setProposal({ html: improved });

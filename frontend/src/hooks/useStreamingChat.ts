@@ -74,7 +74,7 @@ async function* iterateSSE(
               () =>
                 reject(
                   new Error(
-                    "The connection to the server went quiet — the reply keeps generating in the background and will appear when you reopen this chat."
+                    "The connection to the server went quiet. The reply keeps generating in the background and will appear when you reopen this chat."
                   )
                 ),
               STREAM_STALL_TIMEOUT_MS

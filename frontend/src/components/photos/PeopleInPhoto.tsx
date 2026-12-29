@@ -97,7 +97,7 @@ function Who({ obs, onChange }: { obs: Observation; onChange: () => void }) {
               "Auto" says who did it. The × takes the tag off either way. */}
           {!obs.confirmed && (
             <span
-              title="Tagged automatically — it's already on their page"
+              title="Tagged automatically. It's already on their page"
               className="rounded bg-[var(--hover)] px-1 py-px text-xs text-[var(--text-muted)]"
             >
               Auto
@@ -105,7 +105,7 @@ function Who({ obs, onChange }: { obs: Observation; onChange: () => void }) {
           )}
           <button
             type="button"
-            title={`Not ${obs.person.name} — take the tag off`}
+            title={`Not ${obs.person.name}, take the tag off`}
             aria-label={`Not ${obs.person.name}`}
             onClick={() => void act(() => peopleApi.notThem(obs.id, obs.person!.id))}
             className="ml-auto rounded p-1 text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
@@ -115,7 +115,7 @@ function Who({ obs, onChange }: { obs: Observation; onChange: () => void }) {
         </span>
       ) : (
         <button type="button" onClick={() => setNaming(true)} className="flex-1 text-left font-medium underline decoration-[var(--border-strong)] underline-offset-2">
-          {obs.kind === "pet" ? `A ${obs.species ?? "pet"} — who is this?` : "Who is this?"}
+          {obs.kind === "pet" ? `A ${obs.species ?? "pet"}, who is this?` : "Who is this?"}
         </button>
       )}
     </li>

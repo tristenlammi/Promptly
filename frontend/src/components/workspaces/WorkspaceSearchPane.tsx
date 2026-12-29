@@ -114,7 +114,7 @@ export function WorkspaceSearchPane({
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search this workspace — titles, content, and meaning…"
+            placeholder="Search this workspace, titles, content, and meaning…"
             className="flex-1 bg-transparent py-2.5 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
           />
           {isFetching && (
@@ -191,7 +191,7 @@ export function WorkspaceSearchPane({
           {debounced.length >= 2 &&
             data?.degraded === "embedder_unavailable" && (
               <p className="text-center text-xs text-[var(--text-muted)]">
-                Semantic search is temporarily unavailable — showing keyword
+                Semantic search is temporarily unavailable. Showing keyword
                 matches.
               </p>
             )}
@@ -201,7 +201,7 @@ export function WorkspaceSearchPane({
             !data.degraded &&
             hits.length > 0 && (
               <p className="text-center text-xs text-[var(--text-muted)]">
-                Semantic matching is off — an admin can configure an
+                Semantic matching is off. An admin can configure an
                 embedding model to enable it.
               </p>
             )}

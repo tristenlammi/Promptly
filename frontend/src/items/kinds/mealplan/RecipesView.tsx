@@ -113,7 +113,7 @@ export function RecipesView({ item, isPhone, ask, doc }: ItemViewProps<MealPlanD
     setImporting(null);
     setSelected(r.id);
     const warn = allergenSummary(r, data.preferences.allergies);
-    if (warn) toast.warning(`Saved “${r.title}” — allergy warning: contains ${warn}.`);
+    if (warn) toast.warning(`Saved “${r.title}”, allergy warning: contains ${warn}.`);
     else toast.success(`Saved “${r.title}”`);
   };
 
@@ -141,7 +141,7 @@ export function RecipesView({ item, isPhone, ask, doc }: ItemViewProps<MealPlanD
             item
               .runAction("add_starter_recipes")
               .then((r) => toast.success(r.summary))
-              .catch((e) => toast.error((e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? (navigator.onLine === false ? "You're offline — try again when you're connected." : "Couldn't add the starter recipes.")));
+              .catch((e) => toast.error((e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? (navigator.onLine === false ? "You're offline. Try again when you're connected." : "Couldn't add the starter recipes.")));
           }}
         >
           Add 6 starter recipes

@@ -119,7 +119,7 @@ function Onboarding({ item }: ItemViewProps<Data>) {
       </section>
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-[var(--text)]">Games you play</h2>
-        <p className="text-xs text-[var(--text-muted)]">Each comes with its official score sheet. Add more any time — or ask for anything not listed.</p>
+        <p className="text-xs text-[var(--text-muted)]">Each comes with its official score sheet. Add more any time, or ask for anything not listed.</p>
         <div className="flex flex-wrap gap-2">
           {STARTERS.map(([id, name]) => (
             <Chip key={id} active={picked.includes(id)} onClick={() => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))}>

@@ -248,7 +248,7 @@ export function StartSheet({
           Add
         </ItemButton>
       </div>
-      {countWarn && <p className="text-xs text-[var(--warning)]">{countWarn} — you can still play.</p>}
+      {countWarn && <p className="text-xs text-[var(--warning)]">{countWarn}. You can still play.</p>}
 
       {seats.length > 1 && (
         <Field label="Seat order (first player at the top)">

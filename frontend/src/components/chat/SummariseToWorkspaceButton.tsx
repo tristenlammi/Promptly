@@ -131,7 +131,7 @@ function SummariseToWorkspaceModal({
       }
       description={
         status.kind === "success"
-          ? "Pinned to the workspace — every chat in it will pick it up on the next turn."
+          ? "Pinned to the workspace, every chat in it will pick it up on the next turn."
           : status.kind === "error"
             ? undefined
             : "We'll generate a one-page Markdown memo of this chat and pin it to the workspace as a file."

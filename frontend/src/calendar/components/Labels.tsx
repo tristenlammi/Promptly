@@ -134,7 +134,7 @@ export function LabelsSheet({ open, onClose, labels }: { open: boolean; onClose:
       }
     >
       <div className="flex flex-col gap-4 pb-2 pt-1">
-        <p className="text-xs text-[var(--text-muted)]">Colour-code your events. Your labels are only for you — nobody else sees them, even on events you share.</p>
+        <p className="text-xs text-[var(--text-muted)]">Colour-code your events. Your labels are only for you. Nobody else sees them, even on events you share.</p>
         {labels.length === 0 ? (
           <p className="text-sm text-[var(--text-muted)]">No labels yet.</p>
         ) : (
@@ -195,7 +195,7 @@ export function LabelsSheet({ open, onClose, labels }: { open: boolean; onClose:
             <Swatches value={color} onChange={setColor} />
           </form>
         ) : (
-          <p className="text-xs text-[var(--text-muted)]">You have {MAX_LABELS} labels — delete one to add another.</p>
+          <p className="text-xs text-[var(--text-muted)]">You have {MAX_LABELS} labels. Delete one to add another.</p>
         )}
       </div>
       <Sheet

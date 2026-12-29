@@ -308,7 +308,7 @@ function RatesSheet({ item, open, onClose }: { item: ItemHandle<Trip>; open: boo
     >
       <div className="flex flex-col gap-3">
         <p className="text-sm text-[var(--text-muted)]">
-          Your own rates — amounts convert to {home} with them. Each expense keeps the rate it was logged at, so a new rate here applies to expenses you log from now on (and to bookings and plans).
+          Your own rates. Amounts convert to {home} with them. Each expense keeps the rate it was logged at, so a new rate here applies to expenses you log from now on (and to bookings and plans).
         </p>
         {rows.map((r, i) => (
           <div key={r.code} className="flex items-center gap-2">
@@ -514,7 +514,7 @@ export function MoneyTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
         )}
         {b.missing.length > 0 && (
           <button type="button" onClick={() => setRates(true)} className="self-start text-sm font-medium text-[var(--warning)]">
-            No rate for {b.missing.join(", ")} — those amounts aren't counted. Set rates
+            No rate for {b.missing.join(", ")}. Those amounts aren't counted. Set rates
           </button>
         )}
       </Card>
@@ -654,7 +654,7 @@ export function MoneyTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
         <EmptyState
           icon={Receipt}
           title="No expenses yet"
-          text="Log what you spend in any currency — it converts to your home currency and works out who owes whom."
+          text="Log what you spend in any currency. It converts to your home currency and works out who owes whom."
                   />
       ) : (
         byDay.map(([day, list]) => {

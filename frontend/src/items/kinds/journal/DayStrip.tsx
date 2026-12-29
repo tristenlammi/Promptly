@@ -43,7 +43,7 @@ export function DayStrip({ fileId, date, body, onAdd }: { fileId: string; date: 
       >
         <CalendarDays className="h-4 w-4 shrink-0 text-[var(--item-accent)]" />
         <span className="min-w-0 flex-1 truncate text-xs font-medium text-[var(--text)]">
-          Your day <span className="font-normal text-[var(--text-muted)]">{bits.join(", ")} — add to this entry</span>
+          Your day <span className="font-normal text-[var(--text-muted)]">{bits.join(", ")}. Add to this entry</span>
         </span>
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-[var(--text-muted)] transition", open && "rotate-180")} />
       </button>

@@ -512,7 +512,7 @@ export function ChatWindow({
                   onClick={onRetry}
                   className="rounded-md border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
                 >
-                  No reply yet — send again
+                  No reply yet, send again
                 </button>
               </div>
             )}

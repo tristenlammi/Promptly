@@ -24,7 +24,7 @@ export function ForgotPasswordPage() {
       await authApi.forgotPassword(email.trim());
       setSent(true);
     } catch (err) {
-      setError(apiErrorMessage(err, "Couldn't send that — try again in a minute."));
+      setError(apiErrorMessage(err, "Couldn't send that. Try again in a minute."));
     } finally {
       setBusy(false);
     }
@@ -36,7 +36,7 @@ export function ForgotPasswordPage() {
         <p className="text-sm text-[var(--text-muted)]">
           If that address has an account, we've emailed a link to reset the
           password. It works once, for 30 minutes. No email? This server may not
-          be set up to send any — ask your administrator to reset it.
+          be set up to send any. Ask your administrator to reset it.
         </p>
       ) : (
         <form onSubmit={submit} className="space-y-3">

@@ -42,7 +42,7 @@ export const EFFORT_META: Record<ReasoningEffort, EffortMeta> = {
   },
   medium: {
     label: "Medium",
-    description: "Balanced thinking — DeepSeek's own default.",
+    description: "Balanced thinking, DeepSeek's own default.",
   },
   high: {
     label: "High",
@@ -99,7 +99,7 @@ export function ReasoningEffortToggle({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Reasoning: ${meta.label}. ${meta.description}`}
-        title={`Reasoning: ${meta.label} — ${meta.description}`}
+        title={`Reasoning: ${meta.label}, ${meta.description}`}
         className={cn(
           "inline-flex items-center rounded-full border transition",
           "disabled:cursor-not-allowed disabled:opacity-40",

@@ -20,7 +20,7 @@ export function SubscribeSheet({ open, onClose, b }: { open: boolean; onClose: (
   const setToken = (feed_token: string | null) => qc.setQueryData<CalendarBootstrap>(BOOTSTRAP_KEY, (old) => (old ? { ...old, feed_token } : old));
 
   const make = async (reset: boolean) => {
-    if (reset && !(await confirm({ title: "Reset the link?", message: "The old link stops working — apps using it need the new one.", confirmLabel: "Reset link", danger: true }))) return;
+    if (reset && !(await confirm({ title: "Reset the link?", message: "The old link stops working, apps using it need the new one.", confirmLabel: "Reset link", danger: true }))) return;
     setBusy(true);
     try {
       const r = await calendarApi.makeFeed();
@@ -52,7 +52,7 @@ export function SubscribeSheet({ open, onClose, b }: { open: boolean; onClose: (
       await navigator.clipboard.writeText(urls.https);
       toast.success("Link copied");
     } catch {
-      toast.error("Couldn't copy — select the link and copy it.");
+      toast.error("Couldn't copy, select the link and copy it.");
     }
   };
 
@@ -60,7 +60,7 @@ export function SubscribeSheet({ open, onClose, b }: { open: boolean; onClose: (
     <Sheet open={open} onClose={onClose} title="Subscribe in your phone's calendar">
       <div className="flex flex-col gap-4 pt-1 text-sm text-[var(--text)]">
         <p className="text-[var(--text-muted)]">
-          A private, read-only link to your events — the ones on your calendars and the ones you're going to. Your phone's calendar app checks it every so often. Anyone with the link can see your
+          A private, read-only link to your events, the ones on your calendars and the ones you're going to. Your phone's calendar app checks it every so often. Anyone with the link can see your
           events, so keep it to yourself.
         </p>
 
@@ -102,7 +102,7 @@ export function SubscribeSheet({ open, onClose, b }: { open: boolean; onClose: (
             <span className="font-semibold text-[var(--text)]">iPhone:</span> Settings, Calendar, Accounts, Add Account, Other, Add Subscribed Calendar, and paste the link (or tap “Open in
             calendar app”).
           </p>
-          <p>Changes can take a while to show up — the apps decide how often to check.</p>
+          <p>Changes can take a while to show up. The apps decide how often to check.</p>
         </div>
       </div>
     </Sheet>

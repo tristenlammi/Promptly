@@ -334,7 +334,7 @@ export function superlatives(data: Data): { title: string; text: string }[] {
     if (winOf(games.get(p.game_id)) === "low") continue;
     for (const s of p.seats) if (s.score !== null && (!hi || s.score > hi.s)) hi = { s: s.score, pid: s.player_id, p };
   }
-  if (hi) out.push({ title: "Highest score ever", text: `${nm(hi.pid)} — ${hi.s} in ${gn(hi.p.game_id)}` });
+  if (hi) out.push({ title: "Highest score ever", text: `${nm(hi.pid)}, ${hi.s} in ${gn(hi.p.game_id)}` });
   const margins: { m: number; p: Play }[] = [];
   for (const p of plays) {
     const g = games.get(p.game_id);
@@ -348,7 +348,7 @@ export function superlatives(data: Data): { title: string; text: string }[] {
     if (big.m > 0 && w) out.push({ title: "Biggest blowout", text: `${nm(w.player_id)} won ${gn(big.p.game_id)} by ${big.m}` });
     if (margins.length > 1) {
       const close = margins.reduce((a, b) => (b.m < a.m ? b : a));
-      out.push({ title: "Photo finish", text: `${gn(close.p.game_id)} on ${fmtDay(close.p.date)} — decided by ${close.m}` });
+      out.push({ title: "Photo finish", text: `${gn(close.p.game_id)} on ${fmtDay(close.p.date)}, decided by ${close.m}` });
     }
   }
   const long = plays.filter((p) => p.duration_min);
@@ -368,7 +368,7 @@ export function superlatives(data: Data): { title: string; text: string }[] {
   const pair = [...pairs.entries()].sort((a, b) => b[1] - a[1])[0];
   if (pair && pair[1] > 1) {
     const [a, b] = pair[0].split("|");
-    out.push({ title: "Inseparable", text: `${nm(a)} & ${nm(b)} — ${pair[1]} games together` });
+    out.push({ title: "Inseparable", text: `${nm(a)} & ${nm(b)}, ${pair[1]} games together` });
   }
   let streak: { pid: string; n: number } | null = null;
   for (const pl of data.players) {
@@ -383,9 +383,9 @@ export function superlatives(data: Data): { title: string; text: string }[] {
     const rivals = st.h2h.filter(([, r]) => r.played >= 3);
     if (rivals.length) {
       const [pid, r] = rivals.reduce((a, b) => (b[1].losses - b[1].wins > a[1].losses - a[1].wins ? b : a));
-      if (r.losses > r.wins) out.push({ title: "Your nemesis", text: `${nm(pid)} — ${r.wins}–${r.losses} against you` });
+      if (r.losses > r.wins) out.push({ title: "Your nemesis", text: `${nm(pid)}, ${r.wins}–${r.losses} against you` });
       const [vp, vr] = rivals.reduce((a, b) => (b[1].wins - b[1].losses > a[1].wins - a[1].losses ? b : a));
-      if (vr.wins > vr.losses) out.push({ title: "Your favourite victim", text: `${nm(vp)} — ${vr.wins}–${vr.losses}` });
+      if (vr.wins > vr.losses) out.push({ title: "Your favourite victim", text: `${nm(vp)}, ${vr.wins}–${vr.losses}` });
     }
   }
   return out;

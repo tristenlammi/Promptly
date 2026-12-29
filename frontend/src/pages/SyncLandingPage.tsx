@@ -73,7 +73,7 @@ export function SyncLandingPage() {
         <ol className="mt-5 list-decimal space-y-1.5 pl-5 text-left text-sm text-[var(--text)]">
           <li>Download and open the file. If Android asks, allow installing from your browser.</li>
           <li>Long-press the Promptly icon, choose Photo backup (or tap below), and scan the QR code on your computer again.</li>
-          <li>Choose the folders to back up — syncing starts right away.</li>
+          <li>Choose the folders to back up, syncing starts right away.</li>
         </ol>
 
         {openApp && isAndroid && (

@@ -695,7 +695,7 @@ export function WorkspaceCanvasPane({
             ) : bgState === "error" ? (
               <>
                 <Wand2 className="h-3.5 w-3.5 text-[var(--danger)]" />
-                Failed — try again
+                Failed. Try again
               </>
             ) : (
               <>
@@ -861,7 +861,7 @@ function CanvasSyncChip({
     return (
       <span
         className="inline-flex items-center gap-1.5 text-xs text-[var(--warning)]"
-        title="Reconnecting — edits keep applying locally and sync when the connection returns"
+        title="Reconnecting, edits keep applying locally and sync when the connection returns"
       >
         <span className="h-1.5 w-1.5 rounded-full bg-[var(--warning)]" />
         Offline

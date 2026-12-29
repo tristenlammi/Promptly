@@ -180,7 +180,7 @@ export function RecipeEditor({
         </button>
         {more && (
           <div className="flex flex-col gap-4">
-            <Field label="Prep ahead" hint="Something to do the day before (thaw, marinate, soak) — you'll get an evening reminder.">
+            <Field label="Prep ahead" hint="Something to do the day before (thaw, marinate, soak). You'll get an evening reminder.">
               <TextInput value={r.prep_ahead} onChange={(e) => set("prep_ahead", e.target.value.slice(0, 300))} placeholder="Move the chicken to the fridge to thaw" />
             </Field>
             <Field label="Notes">
@@ -374,7 +374,7 @@ export function ImportSheet({
               />
             </Field>
           ) : (
-            <Field label="Recipe text" hint="Paste from a note, an email or a page — title first, then ingredients and method.">
+            <Field label="Recipe text" hint="Paste from a note, an email or a page, title first, then ingredients and method.">
               <TextArea value={text} onChange={(e) => setText(e.target.value)} rows={10} placeholder={"Banana bread\nServes 8\n\nIngredients\n3 ripe bananas\n…\n\nMethod\n1. Heat the oven…"} />
             </Field>
           )}

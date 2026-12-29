@@ -1,17 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink, LayoutGrid, Loader2 } from "lucide-react";
+import { ExternalLink, LayoutGrid } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import type { FileItem } from "@/api/files";
 import { filesShellApi, type WorkspaceDriveEntry } from "@/api/filesShell";
 import { DriveItemIcon } from "@/components/files/DriveItemIcon";
-import { DriveSubNav } from "@/components/files/DriveSubNav";
 import { FilePreviewModal } from "@/components/files/FilePreviewModal";
-import { FilesTopNavSearch } from "@/components/files/FilesTopNavSearch";
+import { FilesHead } from "@/components/files/FilesHead";
 import { displayFileName, formatRelativeTime, humanSize, kindLabel, openFile } from "@/components/files/helpers";
-import { TopNav } from "@/components/layout/TopNav";
 import { ErrorState } from "@/components/shared/Callout";
+import { SkeletonRows } from "@/components/shared/Skeleton";
 import { useWorkspaces } from "@/hooks/useWorkspaces";
 
 const GROUPS: { label: string; kinds: WorkspaceDriveEntry["item_kind"][] }[] = [
@@ -40,30 +39,24 @@ export function WorkspaceDrivePage() {
 
   return (
     <>
-      <TopNav
-        title={data?.title ?? "Workspace"}
-        actions={<FilesTopNavSearch />}
-      />
-      <DriveSubNav />
+      <FilesHead title={data?.title ?? "Workspace"} />
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
           <div className="mb-4 flex items-center gap-2">
             <Link
               to={`/workspaces/${wsId}`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-1.5 text-sm hover:bg-[var(--hover)]"
+              className="ui-btn" data-variant="secondary" data-size="sm"
             >
               <ExternalLink className="h-4 w-4" /> Open workspace
             </Link>
             {data && <span className="text-xs text-[var(--text-muted)]">You’re {data.role === "owner" ? "the owner" : `a ${data.role}`}.</span>}
           </div>
           {isLoading && (
-            <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-              <Loader2 className="h-4 w-4 animate-spin" /> Loading…
-            </div>
+            <SkeletonRows count={4} label="Loading" />
           )}
           {error && <ErrorState>This workspace isn’t available to you.</ErrorState>}
           {data && data.entries.length === 0 && (
-            <p className="text-sm text-[var(--text-muted)]">Nothing here yet — add pages, sheets or whiteboards in the workspace.</p>
+            <p className="text-sm text-[var(--text-muted)]">Nothing here yet. Add pages, sheets or whiteboards in the workspace.</p>
           )}
           {data &&
             GROUPS.map((g) => {
@@ -74,7 +67,7 @@ export function WorkspaceDrivePage() {
                   <h2 className="mb-2 text-xs font-semibold text-[var(--text-muted)]">
                     {g.label} <span className="tabular-nums">{rows.length}</span>
                   </h2>
-                  <ul className="divide-y divide-[var(--border)] rounded-card border border-[var(--border)] bg-[var(--surface)]">
+                  <ul className="divide-y divide-[var(--line)] ui-card overflow-hidden !p-0">
                     {rows.map(({ file }) => (
                       <li key={file.id}>
                         <button
@@ -112,16 +105,15 @@ export function WorkspaceDrivesIndexPage() {
   const { data, isLoading } = useWorkspaces();
   return (
     <>
-      <TopNav title="Workspaces" actions={<FilesTopNavSearch />} />
-      <DriveSubNav />
+      <FilesHead title="Workspaces" />
       <div className="promptly-scroll flex-1 overflow-y-auto">
         <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-2 px-4 py-6 sm:grid-cols-2 sm:px-6 lg:grid-cols-3">
-          {isLoading && <Loader2 className="h-4 w-4 animate-spin text-[var(--text-muted)]" />}
+          {isLoading && <SkeletonRows count={3} label="Loading" />}
           {(data ?? []).map((w) => (
             <Link
               key={w.id}
               to={`/files/workspaces/${w.id}`}
-              className="flex items-center gap-3 rounded-card border border-[var(--border)] bg-[var(--surface)] px-3 py-3 hover:bg-[var(--hover)]"
+              className="flex items-center gap-3 ui-card px-3 py-3 transition-colors hover:bg-[var(--hover)]"
             >
               <span className="grid h-9 w-9 place-items-center rounded-md bg-[color-mix(in_srgb,var(--text)_7%,transparent)] text-[var(--text-muted)]">
                 <LayoutGrid className="h-4 w-4" />

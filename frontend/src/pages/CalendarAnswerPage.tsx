@@ -14,9 +14,9 @@ const CHOICES: { value: Answer; label: string; icon: typeof Check }[] = [
 ];
 
 const SAID: Record<Answer, string> = {
-  going: "You're going — the organiser has been told.",
-  maybe: "You said maybe — the organiser has been told.",
-  declined: "You can't make it — the organiser has been told.",
+  going: "You're going. The organiser has been told.",
+  maybe: "You said maybe. The organiser has been told.",
+  declined: "You can't make it. The organiser has been told.",
 };
 
 /** The page an emailed invitation links to: someone without a Promptly
@@ -55,7 +55,7 @@ export function CalendarAnswerPage() {
       try {
         setInv(await inviteAnswerApi.get(token));
       } catch {
-        setError("This invitation isn't available any more — the event may have been cancelled.");
+        setError("This invitation isn't available any more. The event may have been cancelled.");
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -38,7 +38,7 @@ const FORMATS: FormatRow[] = [
   {
     fmt: "json",
     label: "JSON",
-    hint: "Full fidelity — re-importable",
+    hint: "Full fidelity, re-importable",
     icon: FileCode,
   },
   {

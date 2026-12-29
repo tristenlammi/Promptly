@@ -293,7 +293,7 @@ function EditorBody({ target, b, onClose, onSaved }: { target: EditorTarget; b: 
           ...(source ? { source } : {}),
         });
         addUsers(r.users);
-        toast.success(room ? `Event posted in ${room.name}` : guestIds.length ? "Event saved — guests invited" : "Event saved");
+        toast.success(room ? `Event posted in ${room.name}` : guestIds.length ? "Event saved, guests invited" : "Event saved");
         await syncEmailGuests(r.event.event_id);
         refresh();
         onSaved(r.event);
@@ -481,7 +481,7 @@ function EditorBody({ target, b, onClose, onSaved }: { target: EditorTarget; b: 
           ) : room ? (
             <RoomGuests roomName={room.name} me={b.me} guests={d.guests} busyAt={busyAt} />
           ) : d.guests.length === 0 ? (
-            <p className="text-xs text-[var(--text-muted)]">{pool ? pool.note : "Invite people on this Promptly — they'll be notified and can answer."}</p>
+            <p className="text-xs text-[var(--text-muted)]">{pool ? pool.note : "Invite people on this Promptly. They'll be notified and can answer."}</p>
           ) : (
             <ul className="flex flex-col divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--surface)]">
               {d.guests.map((g) => (
@@ -689,7 +689,7 @@ function RoomGuests({ roomName, me, guests, busyAt }: { roomName: string; me: Ca
           {shown.map((u) => {
             const busy = busyAt(u.id);
             return (
-              <span key={u.id} className="relative rounded-full ring-2 ring-[var(--surface)]" title={`${u.id === me.id ? "You" : u.username}${busy ? " — not available then" : ""}`}>
+              <span key={u.id} className="relative rounded-full ring-2 ring-[var(--surface)]" title={`${u.id === me.id ? "You" : u.username}${busy ? ", not available then" : ""}`}>
                 <UserAvatar user={u} size={30} />
                 {busy != null && (
                   <span

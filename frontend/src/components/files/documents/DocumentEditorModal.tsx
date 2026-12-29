@@ -1239,7 +1239,7 @@ export function DocumentEditorModal({
         <button
           type="button"
           onClick={cycleNoteWidth}
-          aria-label={`Editor width: ${NOTE_WIDTH_LABEL[noteWidth]} — click to change`}
+          aria-label={`Editor width: ${NOTE_WIDTH_LABEL[noteWidth]}. Click to change`}
           title={`Editor width: ${NOTE_WIDTH_LABEL[noteWidth]} (click to change)`}
           className={cn(
             "inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-black/5 dark:hover:bg-white/10",
@@ -1312,7 +1312,7 @@ export function DocumentEditorModal({
           {synced ? (
             <div>
               <strong className="font-semibold">Live sync offline.</strong>{" "}
-              Keep editing — your changes are kept in this tab and sync when
+              Keep editing. Your changes are kept in this tab and sync when
               the connection is back. Press Save to store them on the server
               now, in case this tab closes first.
             </div>

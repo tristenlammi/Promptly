@@ -51,7 +51,7 @@ export function cardProblem(c: { type: CardType; front: string; back: string }):
   if (!c.front.trim()) return "The front is empty.";
   if (c.type === "cloze") return clozeProblem(c.front);
   if (!c.back.trim()) return "Add the answer on the back.";
-  if (/\{\{c\d+::/.test(c.front)) return "That front has cloze deletions — switch the type to Cloze.";
+  if (/\{\{c\d+::/.test(c.front)) return "That front has cloze deletions. Switch the type to Cloze.";
   return null;
 }
 

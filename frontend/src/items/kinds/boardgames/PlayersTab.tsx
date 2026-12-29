@@ -286,7 +286,7 @@ function MergeSheet({ open, onClose, item, from, onMerged }: { open: boolean; on
             ))}
           </Select>
         </Field>
-        {clash && <p className="text-sm text-[var(--danger)]">They both played on {clash.date} — they're different people.</p>}
+        {clash && <p className="text-sm text-[var(--danger)]">They both played on {clash.date}. They're different people.</p>}
       </div>
     </Sheet>
   );

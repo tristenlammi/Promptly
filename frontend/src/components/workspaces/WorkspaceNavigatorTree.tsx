@@ -1616,7 +1616,7 @@ function TreeRow({
           {node.visibility === "private" && !renaming && (
             <Lock
               className="h-3 w-3 shrink-0 text-[var(--text-muted)]"
-              aria-label="Private — only you can see this"
+              aria-label="Private, only you can see this"
             />
           )}
 
@@ -1888,8 +1888,8 @@ function NodeActions({
         <span
           title={
             contextState === "on"
-              ? "In this workspace's chat context — toggle in the ⋯ menu"
-              : "Excluded from chat context — toggle in the ⋯ menu"
+              ? "In this workspace's chat context, toggle in the ⋯ menu"
+              : "Excluded from chat context, toggle in the ⋯ menu"
           }
           aria-label={
             contextState === "on"

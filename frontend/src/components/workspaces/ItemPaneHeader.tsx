@@ -199,8 +199,8 @@ export function ItemContextToggle({
       onClick={() => setContext.mutate({ itemId, enabled: !contextOn })}
       title={
         contextOn
-          ? "Included in this workspace's chat context — click to exclude"
-          : "Excluded from this workspace's chat context — click to include"
+          ? "Included in this workspace's chat context. Click to exclude"
+          : "Excluded from this workspace's chat context. Click to include"
       }
       aria-pressed={contextOn}
       className={cn(

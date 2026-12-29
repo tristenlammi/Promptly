@@ -29,7 +29,7 @@ export function RefineResearchDialog({ open, onSubmit, onClose }: Props) {
       open={open}
       onClose={onClose}
       title="🔬 Dig deeper"
-      description="Name the angle to expand. Promptly searches just that, then rewrites the full report with the new findings — no need to start over."
+      description="Name the angle to expand. Promptly searches just that, then rewrites the full report with the new findings. No need to start over."
       footer={
         <>
           <button

@@ -113,7 +113,7 @@ export function useBusy(ids: string[], from: Date, to: Date, { enabled = true, i
 /** "Sam isn't available then — you can still invite them" / "Everyone's free then". */
 export function availabilityText(busyPeople: CalUser[], total: number, meBusy: boolean): { text: string; ok: boolean } {
   if (busyPeople.length === 0) {
-    if (meBusy) return { text: total ? "Everyone else is free — you already have something then" : "You already have something then", ok: false };
+    if (meBusy) return { text: total ? "Everyone else is free. You already have something then" : "You already have something then", ok: false };
     return { text: total === 1 ? "They're free then" : "Everyone's free then", ok: true };
   }
   const names =
@@ -124,7 +124,7 @@ export function availabilityText(busyPeople: CalUser[], total: number, meBusy: b
         : `${busyPeople[0].username} and ${busyPeople.length - 1} others`;
   const verb = busyPeople.length === 1 ? "isn't" : "aren't";
   const them = busyPeople.length === 1 ? "them" : "them anyway";
-  return { text: `${names} ${verb} available then — you can still invite ${them}`, ok: false };
+  return { text: `${names} ${verb} available then. You can still invite ${them}`, ok: false };
 }
 
 /** A small free / "Not available" marker for a person. */

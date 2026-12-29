@@ -303,7 +303,7 @@ export function SlidesPanel({
               readOnly={readOnly}
               onChange={(e) => setNote(currentSlide.id, e.target.value)}
               rows={2}
-              placeholder={readOnly ? "" : "What to say on this slide — only you see these while presenting."}
+              placeholder={readOnly ? "" : "What to say on this slide, only you see these while presenting."}
               className="mt-1 block w-full resize-y rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-sm text-[var(--text)]"
             />
           </label>

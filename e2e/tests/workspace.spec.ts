@@ -212,7 +212,8 @@ test.describe("workspaces", () => {
     // workspace.
     await open.click();
     await expect(page).toHaveURL(/\/files\/sheet\//);
-    await page.getByRole("button", { name: "Open in workspace" }).click();
+    await page.getByRole("button", { name: "More", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Open in workspace" }).click();
     const wsId = wsUrl.split("/workspaces/")[1].split(/[?#]/)[0];
     await expect(page).toHaveURL(new RegExp(`/workspaces/${wsId}[?]item=`));
   });

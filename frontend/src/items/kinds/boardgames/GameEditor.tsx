@@ -259,7 +259,7 @@ export function GameEditor({
                   </Field>
                 </div>
                 <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-                  <Toggle checked={c.subtract} onChange={(v) => setCat(i, { subtract: v })} label="Penalty (subtracted)" /> Penalty — typed as a positive number, subtracted
+                  <Toggle checked={c.subtract} onChange={(v) => setCat(i, { subtract: v })} label="Penalty (subtracted)" /> Penalty, typed as a positive number, subtracted
                 </label>
               </div>
             ))}
@@ -320,7 +320,7 @@ export function GameEditor({
           <Field label="Rules notes" hint="End conditions, quirks">
             <TextArea value={g.scoring.notes} onChange={(e) => setScoring("notes", e.target.value.slice(0, 600))} className="min-h-[64px]" />
           </Field>
-          <Field label="Factions / roles" hint="Comma separated — picked per player when you start">
+          <Field label="Factions / roles" hint="Comma separated, picked per player when you start">
             <TextInput value={factions} onChange={(e) => setFactions(e.target.value)} />
           </Field>
         </section>

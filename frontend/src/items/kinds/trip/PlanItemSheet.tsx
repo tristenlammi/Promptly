@@ -210,7 +210,7 @@ export function PlanItemSheet({
           <Field label="Place">
             <TextInput value={d.place} onChange={(e) => set("place", e.target.value)} placeholder="Name of the place" />
           </Field>
-          <Field label="Area" hint="Neighbourhood — groups ideas">
+          <Field label="Area" hint="Neighbourhood, groups ideas">
             <TextInput value={d.area} onChange={(e) => set("area", e.target.value)} placeholder="Gion" />
           </Field>
         </FieldRow>
@@ -289,7 +289,7 @@ export function PlanItemSheet({
 export function homeHint(trip: Trip, amount: number | null, currency: string): string | undefined {
   if (amount === null || currency === trip.settings.home_currency) return undefined;
   const v = toHome(trip, toMinor(amount, currency), currency);
-  return v === null ? `No ${currency} rate yet — set one in Money` : `≈ ${money(v, trip.settings.home_currency)}`;
+  return v === null ? `No ${currency} rate yet. Set one in Money` : `≈ ${money(v, trip.settings.home_currency)}`;
 }
 
 export function CoordInput({ value, limit, onChange, label }: { value: number | null; limit: number; onChange: (v: number | null) => void; label: string }) {

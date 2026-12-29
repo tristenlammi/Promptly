@@ -571,7 +571,7 @@ function LabelsSection({
         <div className="flex flex-wrap gap-1.5">
           {labels.length === 0 && (
             <span className="text-xs text-[var(--text-muted)]">
-              No labels yet{canEdit ? " — click Edit to add some." : "."}
+              No labels yet{canEdit ? ". Click Edit to add some." : "."}
             </span>
           )}
           {/* Assigned labels first; unassigned ones read as faint "add me"
@@ -957,7 +957,7 @@ function LinksSection({
 
       {links.length === 0 && !adding && (
         <span className="text-xs text-[var(--text-muted)]">
-          No links yet{canEdit ? " — link a page, chat, board, or a URL." : "."}
+          No links yet{canEdit ? ", link a page, chat, board, or a URL." : "."}
         </span>
       )}
 
@@ -1045,8 +1045,8 @@ function LinksSection({
             {options.length === 0 && !looksLikeUrl(query) ? (
               <p className="px-1 py-1.5 text-xs text-[var(--text-muted)]">
                 {linkables.length === 0
-                  ? "Nothing to link yet — or paste a URL."
-                  : "No matches — paste a URL to link it."}
+                  ? "Nothing to link yet, or paste a URL."
+                  : "No matches. Paste a URL to link it."}
               </p>
             ) : (
               options.map((n) => {
@@ -1118,7 +1118,7 @@ function AttachmentsSection({
         await add.mutateAsync(uploaded.id);
       }
     } catch {
-      setError("Upload failed — try a smaller file.");
+      setError("Upload failed. Try a smaller file.");
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -1159,7 +1159,7 @@ function AttachmentsSection({
 
       {attachments.length === 0 && !uploading ? (
         <span className="text-xs text-[var(--text-muted)]">
-          No attachments{canEdit ? " — add files for reference + context." : "."}
+          No attachments{canEdit ? ". Add files for reference + context." : "."}
         </span>
       ) : (
         <div className="flex flex-col gap-1.5">

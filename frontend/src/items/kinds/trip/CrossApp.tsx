@@ -63,7 +63,7 @@ export function TripAlbumStrip({ item }: { item: ItemHandle<Trip> }) {
       const out = await crossApi.makeTripAlbum(item.fileId, t.id);
       qc.setQueryData(albumKey(item.fileId, t.id), out);
       const n = out.album?.count ?? 0;
-      toast.success(data.album ? "Trip album updated." : n ? `Made a trip album with ${n} photo${n === 1 ? "" : "s"}.` : "Made a trip album — photos you take on the trip will go in it.");
+      toast.success(data.album ? "Trip album updated." : n ? `Made a trip album with ${n} photo${n === 1 ? "" : "s"}.` : "Made a trip album, photos you take on the trip will go in it.");
       void item.refresh();
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't make the album. Try again."));
@@ -111,7 +111,7 @@ export function TripAlbumStrip({ item }: { item: ItemHandle<Trip> }) {
           </div>
         ) : (
           <Card className="text-sm text-[var(--text-muted)]">
-            No photos from these dates yet — the album fills itself as your photos arrive.{" "}
+            No photos from these dates yet. The album fills itself as your photos arrive.{" "}
             <button type="button" onClick={() => navigate(album.href)} className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">
               Open album
             </button>

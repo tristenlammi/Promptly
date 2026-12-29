@@ -35,7 +35,7 @@ export function SuggestionModeControl({ editor, disabled }: { editor: Editor | n
         disabled={disabled || !editor}
         aria-haspopup="menu"
         aria-expanded={!!menu.anchor}
-        aria-label={`${on ? "Suggesting — your edits are suggestions" : "Editing"}${count ? `, ${count} ${count === 1 ? "suggestion" : "suggestions"}` : ""}`}
+        aria-label={`${on ? "Suggesting. Your edits are suggestions" : "Editing"}${count ? `, ${count} ${count === 1 ? "suggestion" : "suggestions"}` : ""}`}
         onClick={menu.toggle}
         className={cn(
           "flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium transition disabled:opacity-50",

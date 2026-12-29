@@ -68,7 +68,7 @@ export function PhotoMapPage() {
                 </li>
               ))}
             </ul>
-            {picked.total > 200 && <p className="mt-2 text-xs text-[var(--text-muted)]">The first 200 — zoom in for the rest.</p>}
+            {picked.total > 200 && <p className="mt-2 text-xs text-[var(--text-muted)]">The first 200. Zoom in for the rest.</p>}
           </aside>
         )}
       </div>

@@ -77,7 +77,7 @@ export function RecipeDetail({
     // As the recipe has them: the list adds up amounts from several recipes.
     const items = recipe.ingredients.filter((i) => !i.optional && i.item.trim()).slice(0, 100).map((i) => scaleIngredient(i, factor));
     if (item.data.grocery.items.length + items.length > 600) {
-      toast.error("The grocery list is full (600 items) — clear checked items first.");
+      toast.error("The grocery list is full (600 items). Clear checked items first.");
       return;
     }
     const ids = items.map(() => uid("m"));
@@ -222,7 +222,7 @@ export function RecipeDetail({
       {recipe.prep_ahead && <Callout icon={<Clock className="h-4 w-4" />}>Prep ahead: {say(recipe.prep_ahead)}</Callout>}
 
       <div className={wide ? "grid items-start gap-6 grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "flex flex-col gap-6"}>
-        <Section className={wide ? "sticky top-4 max-h-[calc(100dvh-7rem)] overflow-y-auto" : undefined} title="Ingredients" hint={have.size ? `${have.size} of ${ingredients.length} ready — tap to tick off` : "Tap to tick off as you gather them"}>
+        <Section className={wide ? "sticky top-4 max-h-[calc(100dvh-7rem)] overflow-y-auto" : undefined} title="Ingredients" hint={have.size ? `${have.size} of ${ingredients.length} ready. Tap to tick off` : "Tap to tick off as you gather them"}>
           <Card className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -320,7 +320,7 @@ export function RecipeDetail({
       </div>
 
       {n && Object.values(n).some((v) => v != null) && (
-        <Section title="Nutrition per serving" hint="As saved with the recipe — often an estimate.">
+        <Section title="Nutrition per serving" hint="As saved with the recipe, often an estimate.">
           {(() => {
             const cells = ([["Calories", n.calories, "kcal"], ["Protein", n.protein_g, "g"], ["Carbs", n.carbs_g, "g"], ["Fat", n.fat_g, "g"], ["Fibre", n.fiber_g, "g"], ["Sodium", n.sodium_mg, "mg"]] as const).filter(([, v]) => v != null);
             return (

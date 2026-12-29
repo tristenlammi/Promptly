@@ -120,7 +120,7 @@ export function PlayTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
       <div ref={boxRef} className={cn("grid grid-cols-1 gap-5", twoCol && "grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]")}>
         <div className="flex min-w-0 flex-col gap-5">
           {live.length > 0 && (
-            <Section title="In progress" hint={live.length > 1 ? `${live.length} games on the go` : "Saved in the file — pick up on any device"}>
+            <Section title="In progress" hint={live.length > 1 ? `${live.length} games on the go` : "Saved in the file. Pick up on any device"}>
               <div className="flex flex-col gap-2">
                 {live.map((p) => (
                   <LiveCard key={p.id} data={data} play={p} game={games.get(p.game_id)} onOpen={() => setOpenId(p.id)} />
@@ -164,13 +164,13 @@ export function PlayTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
             <EmptyState
               icon={Dices}
               title="Add your games"
-              text="Pick from 30+ games with their official score sheets — Wingspan, Catan, Ticket to Ride, Yahtzee… — or set up your own."
+              text="Pick from 30+ games with their official score sheets, Wingspan, Catan, Ticket to Ride, Yahtzee… or set up your own."
               action={
                 <div className="flex flex-wrap justify-center gap-2">
                   <ItemButton onClick={() => goTo("games")}>
                     Browse games
                   </ItemButton>
-                  <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Help me set up my games library — ask me which games we play, then add them with proper score sheets.")}>
+                  <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Help me set up my games library. Ask me which games we play, then add them with proper score sheets.")}>
                     Ask
                   </ItemButton>
                 </div>
@@ -381,7 +381,7 @@ function PlaysLog({ data, onOpen, ask }: { data: Data; onOpen: (id: string) => v
         <EmptyState
           icon={Trophy}
           title="No plays yet"
-          text="Start a game on the score pad, or tell Ask what you played — “We played Catan, I won with 10, Sam 8, Jo 7”."
+          text="Start a game on the score pad, or tell Ask what you played, “We played Catan, I won with 10, Sam 8, Jo 7”."
           action={
             <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("We played ", { send: false })}>
               Log a play with AI

@@ -501,7 +501,7 @@ function PublicPdf({
   }, [blob]);
 
   if (failed) {
-    return <p className="text-sm text-white/80">This file couldn't be shown — use Download instead.</p>;
+    return <p className="text-sm text-white/80">This file couldn't be shown. Use Download instead.</p>;
   }
   if (!data) {
     return (
@@ -614,7 +614,7 @@ function PublicBlobPreview({
           <div className="h-full w-full max-w-4xl overflow-y-auto rounded-md bg-[var(--bg)] px-6 py-6 text-[var(--text)] shadow-2xl">
             {failed ? (
               <p className="text-sm text-[var(--text-muted)]">
-                This file couldn't be shown — use Download instead.
+                This file couldn't be shown. Use Download instead.
               </p>
             ) : text === null ? (
               <p className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
@@ -637,7 +637,7 @@ function PublicBlobPreview({
         {isText && (
           <div className="h-full w-full max-w-4xl overflow-y-auto rounded-md bg-[var(--bg)] px-5 py-4 text-[var(--text)] shadow-2xl">
             <pre className="whitespace-pre-wrap break-words text-sm">
-              {failed ? "This file couldn't be shown — use Download instead." : text ?? ""}
+              {failed ? "This file couldn't be shown. Use Download instead." : text ?? ""}
             </pre>
           </div>
         )}

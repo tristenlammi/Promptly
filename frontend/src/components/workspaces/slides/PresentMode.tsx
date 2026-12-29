@@ -126,7 +126,7 @@ export function PresentMode({
           <button type="button" aria-label="Previous slide" onClick={(e) => { e.stopPropagation(); go(-1); }} className="rounded-full p-1.5 hover:bg-white/10"><ChevronLeft className="h-5 w-5" /></button>
           <span className="px-2 text-xs tabular-nums">{index + 1} / {slides.length}</span>
           <button type="button" aria-label="Next slide" onClick={(e) => { e.stopPropagation(); go(1); }} className="rounded-full p-1.5 hover:bg-white/10"><ChevronRight className="h-5 w-5" /></button>
-          <button type="button" aria-label="Presenter view" title="Presenter view — notes, next slide and a clock in a second window" onClick={(e) => { e.stopPropagation(); openPresenter(); }} className="rounded-full p-1.5 hover:bg-white/10"><MonitorSpeaker className="h-5 w-5" /></button>
+          <button type="button" aria-label="Presenter view" title="Presenter view, notes, next slide and a clock in a second window" onClick={(e) => { e.stopPropagation(); openPresenter(); }} className="rounded-full p-1.5 hover:bg-white/10"><MonitorSpeaker className="h-5 w-5" /></button>
           <button type="button" aria-label="Stop presenting" onClick={(e) => { e.stopPropagation(); close(); }} className="rounded-full p-1.5 hover:bg-white/10"><X className="h-5 w-5" /></button>
         </div>
       </div>

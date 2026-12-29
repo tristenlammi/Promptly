@@ -7,18 +7,19 @@ import {
   Eye,
   LayoutTemplate,
   Loader2,
-  MoreHorizontal,
-  Share2,
   Sparkles,
   Star,
 } from "lucide-react";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { filesApi, type FileItem } from "@/api/files";
 import { officeApi, officeEditorPath, type OfficeEditorInfo } from "@/api/office";
 import { useAskPage } from "@/components/ask/context";
 import { ask, useAsk } from "@/components/ask/state";
+import { Button } from "@/components/shared/Button";
+import { IconButton } from "@/components/shared/IconButton";
+import { MenuButton } from "@/components/shared/Menu";
 import { EditorAiBridgeProvider } from "@/lib/editorAiBridge";
 import { DocumentEditorModal } from "@/components/files/documents/DocumentEditorModal";
 import { downloadAuthed, extractError } from "@/components/files/helpers";
@@ -30,7 +31,6 @@ import { fileSheetBackend } from "@/components/workspaces/sheetBackend";
 import { takeImportNotes } from "@/lib/office/importNotes";
 import { invalidateFileQueries } from "@/hooks/useFiles";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import { usePopoverDismiss } from "@/hooks/usePopoverDismiss";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 import { lazyWithRetry } from "@/utils/lazyWithRetry";
@@ -131,7 +131,7 @@ export function OfficeEditorPage() {
         <TopNav title="Not available" />
         <div className="mx-auto w-full max-w-xl px-4 py-10">
           <ErrorState>
-            This file isn’t available — it may have been deleted, moved to the Trash, or is no longer shared
+            This file isn’t available. It may have been deleted, moved to the Trash, or it’s no longer shared
             with you.{" "}
             <Link to="/files" className="font-medium underline">
               Back to Files
@@ -172,17 +172,17 @@ export function OfficeEditorPage() {
         }
       />
       {!editable && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--active)] px-4 py-1.5 text-xs text-[var(--text-muted)]">
+        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--well)] px-4 py-1.5 text-[13px] text-[var(--text-muted)]">
           <Eye className="h-3.5 w-3.5" />
           {canEdit
-            ? `Viewing on a phone — open this ${KIND_WORD[info.kind]} on a computer or tablet to edit it.`
+            ? `On a phone you can look. Open this ${KIND_WORD[info.kind]} on a computer or tablet to change it.`
             : `You can view this ${KIND_WORD[info.kind]}. Ask the owner for edit access, or make a copy.`}
         </div>
       )}
       {importNotes && (
         <div
           role="status"
-          className="flex shrink-0 items-start gap-2 border-b border-[var(--border)] bg-sky-500/[0.07] px-4 py-2 text-xs text-[var(--text)]"
+          className="flex shrink-0 items-start gap-2 border-b border-[var(--border)] bg-[var(--well)] px-4 py-2 text-[13px] text-[var(--text)]"
         >
           <div className="min-w-0 flex-1">
             <span className="font-medium">Converted from “{importNotes.from}”.</span>{" "}
@@ -202,9 +202,9 @@ export function OfficeEditorPage() {
           <button
             type="button"
             onClick={() => setImportNotes(null)}
-            className="shrink-0 rounded px-2 py-0.5 text-[var(--text-muted)] hover:bg-[var(--hover)]"
+            className="ui-btn shrink-0" data-variant="ghost" data-size="sm"
           >
-            Dismiss
+            OK
           </button>
         </div>
       )}
@@ -354,9 +354,6 @@ function OfficeActions({
   const navigate = useNavigate();
   const asking = useAsk((s) => s.open);
   const [shareOpen, setShareOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  usePopoverDismiss(menuOpen, menuRef, () => setMenuOpen(false));
   const starred = !!file.starred_at;
 
   const toggleStar = async () => {
@@ -367,7 +364,6 @@ function OfficeActions({
     }
   };
   const makeCopy = async () => {
-    setMenuOpen(false);
     try {
       const { file: copy } = await filesApi.copyFileToMine(file.id);
       toast.success(`Made “${copy.filename.replace(SUFFIX, "")}”`);
@@ -378,7 +374,6 @@ function OfficeActions({
     }
   };
   const saveAsTemplate = async () => {
-    setMenuOpen(false);
     try {
       await officeApi.saveAsTemplate(file.id);
       toast.success("Saved to your Templates");
@@ -387,94 +382,29 @@ function OfficeActions({
     }
   };
 
-  const iconBtn =
-    "inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-[var(--text)] transition hover:bg-[var(--hover)]";
-  const item = "flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--hover)]";
   return (
     <div className="flex shrink-0 items-center gap-0.5">
-      <button
-        type="button"
-        className={cn(iconBtn, asking && "bg-[var(--active)]")}
-        aria-pressed={asking}
-        aria-label="Ask about this file"
-        title="Ask about this file"
-        onClick={() => (asking ? useAsk.getState().setOpen(false) : ask())}
-      >
-        <Sparkles className="h-4 w-4" />
-        <span className="hidden lg:inline">Ask</span>
-      </button>
-      {info.workspace_id && (
-        <button
-          type="button"
-          className={iconBtn}
-          title="Open in its workspace"
-          onClick={() =>
-            navigate(
-              info.item_id
-                ? `/workspaces/${info.workspace_id}?item=${info.item_id}`
-                : `/workspaces/${info.workspace_id}`
-            )
-          }
-        >
-          <ExternalLink className="h-4 w-4" />
-          <span className="hidden lg:inline">Open in workspace</span>
-        </button>
-      )}
+      <IconButton label="Ask about this file" icon={Sparkles} active={asking} onClick={() => (asking ? useAsk.getState().setOpen(false) : ask())} />
+      <MenuButton
+        label="More"
+        items={[
+          !!info.workspace_id && {
+            label: "Open in workspace",
+            icon: ExternalLink,
+            onSelect: () => navigate(info.item_id ? `/workspaces/${info.workspace_id}?item=${info.item_id}` : `/workspaces/${info.workspace_id}`),
+          },
+          info.is_owner && { label: starred ? "Remove star" : "Star", icon: Star, onSelect: () => void toggleStar() },
+          { label: "Download", icon: Download, onSelect: () => void downloadAuthed(file).catch((e) => toast.error(extractError(e))) },
+          { type: "divider" },
+          { label: "Make a copy", icon: Copy, onSelect: () => void makeCopy() },
+          { label: "Save as template", icon: LayoutTemplate, onSelect: () => void saveAsTemplate() },
+        ]}
+      />
       {info.is_owner && (
-        <button
-          type="button"
-          className={iconBtn}
-          aria-pressed={starred}
-          title={starred ? "Remove star" : "Star"}
-          onClick={() => void toggleStar()}
-        >
-          <Star className={cn("h-4 w-4", starred && "fill-amber-400 text-amber-400")} />
-        </button>
-      )}
-      <button
-        type="button"
-        className={iconBtn}
-        title="Download a copy"
-        onClick={() => void downloadAuthed(file).catch((e) => toast.error(extractError(e)))}
-      >
-        <Download className="h-4 w-4" />
-        <span className="hidden lg:inline">Export</span>
-      </button>
-      {info.is_owner && (
-        <button
-          type="button"
-          onClick={() => setShareOpen(true)}
-          className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--accent-strong)] px-3 text-sm font-medium text-white hover:opacity-90"
-        >
-          <Share2 className="h-4 w-4" />
+        <Button variant="primary" onClick={() => setShareOpen(true)} className="ml-1">
           Share
-        </button>
+        </Button>
       )}
-      <div ref={menuRef} className="relative">
-        <button
-          type="button"
-          className={iconBtn}
-          aria-label="More"
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((o) => !o)}
-        >
-          <MoreHorizontal className="h-4 w-4" />
-        </button>
-        {menuOpen && (
-          <div
-            role="menu"
-            className="ui-pop ui-menu motion-pop-in absolute right-0 top-9 z-40 w-52"
-          >
-            <button type="button" role="menuitem" className={item} onClick={() => void makeCopy()}>
-              <Copy className="h-4 w-4" /> Make a copy
-            </button>
-            <button type="button" role="menuitem" className={item} onClick={() => void saveAsTemplate()}>
-              <LayoutTemplate className="h-4 w-4" /> Save as template
-            </button>
-          </div>
-        )}
-      </div>
       <ShareGrantsModal
         open={shareOpen}
         resource={{

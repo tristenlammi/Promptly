@@ -81,7 +81,7 @@ test.describe("chat feel", () => {
     await page.reload();
     await ready(page);
 
-    await page.getByRole("button", { name: "No reply yet — send again" }).click();
+    await page.getByRole("button", { name: "No reply yet, send again" }).click();
     await expect(replies(page).last()).toContainText("will this get answered?");
   });
 

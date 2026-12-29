@@ -295,7 +295,7 @@ export function ShareGrantsModal({
             <strong>Viewer + copy</strong> (can save a copy into their own
             Drive){supportsEdit ? (
               <>
-                , or <strong>Editor</strong> (real-time co-editing — your
+                , or <strong>Editor</strong> (real-time co-editing, your
                 original stays a live shared doc)
               </>
             ) : null}
@@ -337,7 +337,7 @@ export function ShareGrantsModal({
           </div>
           {atCap ? (
             <p className="mt-2 text-xs text-[var(--text-muted)]">
-              Cap reached — revoke someone before adding more.
+              Cap reached. Revoke someone before adding more.
             </p>
           ) : (
             <div className={cn("mt-2", adding && "pointer-events-none opacity-60")}>
@@ -384,7 +384,7 @@ export function ShareGrantsModal({
                       @{g.username}
                       {g.via_link && (
                         <span
-                          title="Joined through a share link — this lasts while the link does. Choose a role to keep them."
+                          title="Joined through a share link. This lasts while the link does. Choose a role to keep them."
                           className="inline-flex items-center gap-0.5 rounded bg-[var(--surface)] px-1 py-0.5 text-xs font-normal text-[var(--text-muted)]"
                         >
                           <Link2 className="h-3 w-3" /> via link
@@ -547,7 +547,7 @@ function RolePicker({
     {
       role: "viewer",
       label: "Viewer",
-      title: "Read-only access — preview and download.",
+      title: "Read-only access, preview and download.",
       icon: <Eye className="h-3 w-3" />,
     },
     {
@@ -562,7 +562,7 @@ function RolePicker({
     items.push({
       role: "commenter",
       label: "Commenter",
-      title: "Read and comment — they can't change the content.",
+      title: "Read and comment. They can't change the content.",
       icon: <MessageSquare className="h-3 w-3" />,
     });
   }

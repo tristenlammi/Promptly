@@ -17,7 +17,7 @@ const SSO_ERROR_MESSAGES: Record<string, string> = {
     "No Promptly account matches that sign-in. Ask your administrator for an invite.",
   no_verified_email:
     "Your identity provider didn't share a verified email, so we couldn't match your account.",
-  bad_state: "That sign-in link expired or was invalid — please try again.",
+  bad_state: "That sign-in link expired or was invalid. Please try again.",
   verify_failed:
     "We couldn't verify the sign-in with your identity provider. Please try again.",
   provider_unreachable:
@@ -113,7 +113,7 @@ export function LoginPage() {
     authApi
       .oidcPending()
       .then(applyAuthResponse)
-      .catch((err) => setError(apiErrorMessage(err, "That sign-in expired — try again.")));
+      .catch((err) => setError(apiErrorMessage(err, "That sign-in expired. Try again.")));
     // Once per arrival; the cookie it reads is single-use.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ssoContinue]);

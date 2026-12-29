@@ -149,7 +149,7 @@ export function RememberModal({ initialText, onClose }: RememberModalProps) {
             <p className="text-xs text-[var(--danger)]">
               {saveMut.error instanceof Error
                 ? saveMut.error.message
-                : "Failed to save — try again."}
+                : "Failed to save. Try again."}
             </p>
           )}
         </div>

@@ -63,7 +63,7 @@ export function TaskRunDocument({ run }: { run: TaskRun }) {
       {run.status === "warning" && (
         <div className="mb-4 rounded-card border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm text-amber-600 dark:text-amber-400">
           This run finished, but its report says it came back empty-handed
-          (dead searches or missing data) — worth a look before trusting it.
+          (dead searches or missing data), worth a look before trusting it.
         </div>
       )}
       {body}

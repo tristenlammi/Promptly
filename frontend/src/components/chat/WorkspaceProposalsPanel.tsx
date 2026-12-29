@@ -238,8 +238,8 @@ function ProposalCard({
           onClick={openApplied}
           title={
             appliedContext
-              ? `${appliedLabel}, ${appliedContext} — open`
-              : `${appliedLabel} — open`
+              ? `${appliedLabel}, ${appliedContext}, open`
+              : `${appliedLabel}, open`
           }
           className={cn(
             "group inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
@@ -362,7 +362,7 @@ function ProposalCard({
               type="button"
               onClick={onDismiss}
               disabled={busy}
-              title="Clear this from the chat — the change stays applied"
+              title="Clear this from the chat. The change stays applied"
               aria-label="Clear applied proposal"
               className="inline-flex shrink-0 items-center gap-1 rounded-md p-1 text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] disabled:opacity-50"
             >
@@ -464,7 +464,7 @@ function ProposalCard({
               <SquareKanban className="h-3 w-3" />
             )}
             {isFiles
-              ? "Nothing moves until you hit Apply — and then all of it or none of it."
+              ? "Nothing moves until you hit Apply, and then all of it or none of it."
               : isUpdate
               ? "Nothing changes on the board until you hit Apply."
               : "Nothing is written to the workspace until you hit Apply."}
@@ -574,7 +574,7 @@ function PhotoProposalPreview({ proposal: p }: { proposal: WorkspaceProposal }) 
     <div>
       <p className="mb-2 text-xs text-[var(--text-muted)]">
         {p.payload.count ?? ids.length} photo{(p.payload.count ?? ids.length) === 1 ? "" : "s"}
-        {p.payload.smart_rules ? " now — new ones that match join by themselves" : ""}
+        {p.payload.smart_rules ? " now, new ones that match join by themselves" : ""}
       </p>
       <div className="flex flex-wrap gap-1" aria-label="Photos in the proposal">
         {(photos ?? []).map((ph) =>

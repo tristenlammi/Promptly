@@ -509,7 +509,8 @@ test.describe("files", () => {
 
     // Back out as Word.
     const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByRole("button", { name: "More", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Download" }).click();
     const saved = await download;
     expect(saved.suggestedFilename()).toBe(`${name}.docx`);
     const bytes = Buffer.concat((await (await saved.createReadStream()).toArray()) as Buffer[]);
@@ -568,7 +569,8 @@ test.describe("files", () => {
 
     // Back out as Excel, still looking like itself.
     const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByRole("button", { name: "More", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Download" }).click();
     const saved = await download;
     expect(saved.suggestedFilename()).toBe(`${name}.xlsx`);
     const bytes = Buffer.concat((await (await saved.createReadStream()).toArray()) as Buffer[]);

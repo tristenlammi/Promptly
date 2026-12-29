@@ -119,7 +119,7 @@ export function EmailGuestsField({
             >
               <UserAvatar user={current.user} size={22} />
               <span className="min-w-0 flex-1 truncate">
-                {userTaken ? `${current.user.username} is already a guest` : `Add ${current.user.username} — they're on Promptly`}
+                {userTaken ? `${current.user.username} is already a guest` : `Add ${current.user.username}. They're on Promptly`}
               </span>
               <UserPlus className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
             </button>
@@ -135,7 +135,7 @@ export function EmailGuestsField({
             </button>
           ) : (
             <p className="rounded-xl bg-[var(--surface-2)] px-3 py-2 text-[var(--text-muted)]">
-              {current.email} isn't on Promptly, and this server can't send email yet — an admin can set up email in Settings.
+              {current.email} isn't on Promptly, and this server can't send email yet. An admin can set up email in Settings.
             </p>
           )}
         </div>

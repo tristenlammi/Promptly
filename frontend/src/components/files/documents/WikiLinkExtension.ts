@@ -194,7 +194,7 @@ class WikiLinkPopup {
         target.kind === "person"
           ? `@${target.title}`
           : target.kind === "date"
-            ? `${target.title} — ${target.insertText ?? ""}`
+            ? `${target.title}, ${target.insertText ?? ""}`
             : target.title || "Untitled";
 
       row.append(title, kind);

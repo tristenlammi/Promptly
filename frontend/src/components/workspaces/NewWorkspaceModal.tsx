@@ -125,7 +125,7 @@ export function NewWorkspaceModal({
       onClose();
     } catch (e) {
       setImportError(
-        apiErrorMessage(e, "Import failed — is it a zip of .md files?")
+        apiErrorMessage(e, "Import failed, is it a zip of .md files?")
       );
     } finally {
       setImporting(false);
@@ -323,7 +323,7 @@ export function NewWorkspaceModal({
                   : "Or import from a Markdown export (.zip)"}
               </span>
               <span className="mt-0.5 block text-xs leading-snug">
-                Obsidian vaults and Notion / Confluence Markdown exports —
+                Obsidian vaults and Notion / Confluence Markdown exports.
                 .md files become pages, top-level folders become notebooks
                 (deeper folders stay in the page title). Images and other
                 files are skipped.

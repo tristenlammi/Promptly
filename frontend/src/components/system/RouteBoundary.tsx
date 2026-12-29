@@ -33,7 +33,7 @@ function PageCrash({ error, reset }: { error: Error; reset: () => void }) {
           This page hit a problem
         </div>
         <p className="mb-3 text-sm text-[var(--text-muted)]">
-          The rest of Promptly is fine — try again, or go somewhere else.
+          The rest of Promptly is fine. Try again, or go somewhere else.
         </p>
         <pre className="mb-4 max-h-24 overflow-auto rounded-md border border-[var(--border)] px-3 py-2 text-xs">
           {error.name}: {error.message}

@@ -64,7 +64,7 @@ export function TemplatePickerModal({
       open={open}
       onClose={onClose}
       title="New from template"
-      description="A copy is made in this folder — the template stays as it is."
+      description="A copy is made in this folder. The template stays as it is."
       widthClass="max-w-2xl"
     >
       {isLoading && (

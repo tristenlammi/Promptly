@@ -670,8 +670,8 @@ function failureSummary(steps: ActivityStep[]): string {
     const only = [...names][0];
     if (only === "web_search") {
       return steps.some(isEmptySearch)
-        ? "Web search found nothing — answered without it"
-        : "Web search failed — answered without it";
+        ? "Web search found nothing, answered without it"
+        : "Web search failed, answered without it";
     }
     if (only === "fetch_url") return "Couldn't read the page";
     if (only === "run_agents") return "Agents couldn't complete";

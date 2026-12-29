@@ -82,7 +82,7 @@ export function InstallPromptCard({ appName, iconSrc, description, onClose, clas
       <div className="flex flex-col gap-1.5 text-sm text-[var(--text-muted)]">
         <p>
           {outcome === "dismissed" ? "Changed your mind? " : ""}
-          If {appName} is already installed, open it from your home screen or app list — or use your
+          If {appName} is already installed, open it from your home screen or app list, or use your
           browser's <q>Open in app</q> button in the address bar.
         </p>
         <p className="flex flex-wrap items-center gap-1">

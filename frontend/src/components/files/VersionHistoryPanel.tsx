@@ -93,7 +93,7 @@ export function VersionHistoryPanel({
         await qc.invalidateQueries({ queryKey: key });
         onRestored();
       } else {
-        reloadForRestore("Restored — reloading…");
+        reloadForRestore("Restored. Reloading…");
       }
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't restore that version."));
@@ -179,7 +179,7 @@ export function VersionHistoryPanel({
         )}
         {!isLoading && !groups.length && (
           <p className="px-3 py-6 text-center text-xs text-[var(--text-muted)]">
-            No earlier versions yet — they're kept automatically as the file is edited.
+            No earlier versions yet. They're kept automatically as the file is edited.
           </p>
         )}
         {groups.map((g) => (
@@ -337,7 +337,7 @@ function Diff({ diff }: { diff: VersionDiff }) {
         <>
           {pages}
           <p className="text-[var(--text-muted)]">
-            {diff.kind === "pdf" ? "Same text as now — form entries, markup or pictures may differ." : "Same text as now."}
+            {diff.kind === "pdf" ? "Same text as now. Form entries, markup or pictures may differ." : "Same text as now."}
           </p>
         </>
       );

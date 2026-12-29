@@ -2308,8 +2308,8 @@ function SortableTab({
           )}
           aria-label={
             contextOn
-              ? "Used as workspace context — click to exclude"
-              : "Excluded from workspace context — click to include"
+              ? "Used as workspace context. Click to exclude"
+              : "Excluded from workspace context. Click to include"
           }
           title={
             contextOn
@@ -2693,7 +2693,7 @@ function WorkspaceLoadError({
     <ErrorState tone={gone ? "info" : "danger"}>
       {gone ? (
         <>
-          You no longer have access to this workspace — it may have been
+          You no longer have access to this workspace. It may have been
           deleted, or you were removed from it.{" "}
         </>
       ) : (
@@ -2755,7 +2755,7 @@ function WithComments({
             canEdit={canEdit}
             canModerate={canModerateIn(ws?.access_role)}
             defaultOpen
-            emptyHint="No comments yet — start the conversation about this item."
+            emptyHint="No comments yet. Start the conversation about this item."
           />
           <LinkedSection
             thing={{ kind: "witem", id: itemId }}

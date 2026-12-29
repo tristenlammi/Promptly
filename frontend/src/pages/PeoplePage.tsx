@@ -227,7 +227,7 @@ export function ReviewCard({ entry, known, className }: { entry: ReviewEntry; kn
       }
       setName("");
       setLeft(new Set());
-      done(isPerson ? `That's ${label}.` : `That's ${label} — the rest of their photos will follow.`);
+      done(isPerson ? `That's ${label}.` : `That's ${label}. The rest of their photos will follow.`);
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't save that."));
     } finally {
@@ -242,7 +242,7 @@ export function ReviewCard({ entry, known, className }: { entry: ReviewEntry; kn
     try {
       for (const s of entry.samples) await peopleApi.notThem(s.id, entry.suggest.id);
       setLeft(new Set());
-      done(`Got it — not ${entry.suggest.name ?? "them"}.`);
+      done(`Got it, not ${entry.suggest.name ?? "them"}.`);
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't save that."));
     } finally {
@@ -254,7 +254,7 @@ export function ReviewCard({ entry, known, className }: { entry: ReviewEntry; kn
     if (!entry.id) return;
     try {
       await peopleApi.update(entry.id, { hidden: true });
-      done("Hidden — they won't be asked about again.");
+      done("Hidden. They won't be asked about again.");
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't hide them."));
     }
@@ -309,7 +309,7 @@ export function ReviewCard({ entry, known, className }: { entry: ReviewEntry; kn
               <button
                 type="button"
                 aria-pressed={!out}
-                aria-label={out ? "Not them — tick again" : "Them — untick if not"}
+                aria-label={out ? "Not them, tick again" : "Them, untick if not"}
                 onClick={() =>
                   setLeft((cur) => {
                     const next = new Set(cur);
@@ -807,7 +807,7 @@ function FacesView({ id, kind, onMoved }: { id: string; kind: SubjectKind; onMov
     <div className="min-h-0 flex-1 overflow-y-auto p-4">
       {picked.size > 0 && (
         <div role="toolbar" aria-label="Selected faces" className="mb-3 flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-medium">{picked.size} selected — they are:</span>
+          <span className="font-medium">{picked.size} selected. They are:</span>
           {(others ?? []).filter((o) => o.id !== id && o.name).slice(0, 12).map((o) => (
             <button key={o.id} type="button" className="rounded-full border border-[var(--border)] px-2 py-0.5 hover:bg-[var(--hover)]"
               onClick={() => void move({ into: o.id! }, o.name!)}>

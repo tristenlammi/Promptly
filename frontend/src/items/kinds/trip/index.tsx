@@ -88,7 +88,7 @@ function withHost(View: ComponentType<ItemViewProps<Trip>>): ComponentType<ItemV
     if (!Array.isArray(file.data.trips)) {
       return (
         <div className="mx-auto max-w-lg px-4 py-10">
-          <EmptyState icon={Plane} title="This trip file needs updating" text="It was saved by an older version of the app. Connect to the internet once and it updates itself — nothing is lost." />
+          <EmptyState icon={Plane} title="This trip file needs updating" text="It was saved by an older version of the app. Connect to the internet once and it updates itself. Nothing is lost." />
         </div>
       );
     }

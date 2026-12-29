@@ -46,7 +46,7 @@ export function addLines(item: ItemHandle<MealPlanData>, lines: string[]): void 
   const clean = lines.map((l) => l.trim()).filter(Boolean).slice(0, 100);
   if (!clean.length) return;
   if (item.data.grocery.items.length + clean.length > 600) {
-    toast.error("The list is full (600 items) — clear checked items first.");
+    toast.error("The list is full (600 items). Clear checked items first.");
     return;
   }
   const ids = clean.map(() => uid("m"));
@@ -186,7 +186,7 @@ export function GroceryView({ item, isPhone, ask, goTo }: ItemViewProps<MealPlan
         <EmptyState
           icon={ShoppingBasket}
           title="Your list is empty"
-          text={plannedInRange(ws, addDays(ws, 6)) ? "Build it from this week's plan: ingredients are merged, summed and grouped by aisle, and what's in your pantry is skipped." : "Plan some meals and build the list from them — or just add items above."}
+          text={plannedInRange(ws, addDays(ws, 6)) ? "Build it from this week's plan: ingredients are merged, summed and grouped by aisle, and what's in your pantry is skipped." : "Plan some meals and build the list from them, or just add items above."}
           action={
             can ? (
               plannedInRange(ws, addDays(ws, 6)) ? (
@@ -239,7 +239,7 @@ export function GroceryView({ item, isPhone, ask, goTo }: ItemViewProps<MealPlan
         </Section>
       )}
       {g.covered.length > 0 && (
-        <Section title="Already in your pantry" hint="Skipped from the plan — tap one to add it anyway.">
+        <Section title="Already in your pantry" hint="Skipped from the plan. Tap one to add it anyway.">
           <div className="flex flex-wrap gap-1.5">
             {g.covered.map((c) => (
               <Chip
@@ -366,7 +366,7 @@ function EditItemSheet({ item, id, onClose }: { item: ItemHandle<MealPlanData>; 
         <Field label="Name">
           <TextInput value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Amount" hint={multi ? `Now ${fmtAmounts(i.amounts)} — saving replaces it with one amount.` : i.recipes.length ? `For ${i.recipes.join(", ")}` : undefined}>
+        <Field label="Amount" hint={multi ? `Now ${fmtAmounts(i.amounts)}, saving replaces it with one amount.` : i.recipes.length ? `For ${i.recipes.join(", ")}` : undefined}>
           <div className="flex gap-2">
             <TextInput value={qty} onChange={(e) => setQty(e.target.value)} inputMode="decimal" placeholder="Any" aria-label="Amount" className="min-w-0 flex-1" />
             <Select value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="Unit" className="!w-32">
@@ -413,7 +413,7 @@ function RegenSheet({ item, onClose }: { item: ItemHandle<MealPlanData>; onClose
   ];
   const run = async () => {
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      toast.error("You're offline — the list is built on the server. Items you add by hand still work.");
+      toast.error("You're offline. The list is built on the server. Items you add by hand still work.");
       return;
     }
     setBusy(true);
@@ -508,7 +508,7 @@ function InStore({ item, onClose }: { item: ItemHandle<MealPlanData>; onClose: (
               </div>
             </section>
           ))}
-          {open.length === 0 && <p className="px-4 py-10 text-center text-lg font-medium text-[var(--text)]">All done — nice shop!</p>}
+          {open.length === 0 && <p className="px-4 py-10 text-center text-lg font-medium text-[var(--text)]">All done, nice shop!</p>}
           {done.length > 0 && (
             <section className="mt-4 opacity-70">
               <h2 className="px-4 pb-1 pt-4 text-sm font-semibold text-[var(--text-muted)]">In the cart</h2>

@@ -556,7 +556,7 @@ export function WorkspaceRosterPane({
       });
       revisionRef.current = r.revision ?? revisionRef.current;
       if (aliveRef.current) setSaveState("saved");
-      toast.success("Published — everyone whose shifts changed has been told.");
+      toast.success("Published. Everyone whose shifts changed has been told.");
     } catch (err) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (aliveRef.current) setSaveState(status === 409 ? "conflict" : "error");
@@ -826,7 +826,7 @@ export function WorkspaceRosterPane({
                   unpublished
                     ? "You have changes that haven't been published"
                     : doc.settings.published
-                      ? "Published — no pending changes"
+                      ? "Published. No pending changes"
                       : "Publish this roster"
                 }
                 className={cn(
@@ -996,7 +996,7 @@ export function WorkspaceRosterPane({
           </div>
           {activeTemplate && (
             <p className="px-1 text-xs leading-snug text-[var(--accent-text)]">
-              Template on — new shifts use it. Click the pill again to turn off.
+              Template on. New shifts use it. Click the pill again to turn off.
             </p>
           )}
 
@@ -1045,7 +1045,7 @@ export function WorkspaceRosterPane({
                     : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)]"
                 )}
                 style={{ touchAction: "none" }}
-                title={active ? "Showing only this person — click to clear" : m.username}
+                title={active ? "Showing only this person. Click to clear" : m.username}
               >
                 <Avatar person={m} color={colorOf(m.user_id)} />
                 <div className="min-w-0 flex-1">
@@ -1651,7 +1651,7 @@ function SaveChip({ state }: { state: SaveState }) {
     error: { icon: <TriangleAlert className="h-3 w-3" />, text: "Save failed" },
     conflict: {
       icon: <TriangleAlert className="h-3 w-3" />,
-      text: "Changed elsewhere — reload to keep editing",
+      text: "Changed elsewhere. Reload to keep editing",
     },
   } as const;
   const m = map[state];
@@ -1732,7 +1732,7 @@ function TemplateManagerPopover({
       <div className="flex flex-col gap-2.5">
         {templates.length === 0 && (
           <p className="py-2 text-center text-xs text-[var(--text-muted)]">
-            No templates yet. Add one below — then select it in the rail and drop
+            No templates yet. Add one below. Then select it in the rail and drop
             people to stamp its times &amp; tags.
           </p>
         )}
@@ -2052,7 +2052,7 @@ function PersonEditor({
         </div>
         {tags.length === 0 ? (
           <p className="text-xs text-[var(--text-muted)]">
-            No tags yet — add some from a shift's tag manager first.
+            No tags yet. Add some from a shift's tag manager first.
           </p>
         ) : (
           <div className="flex flex-wrap gap-1.5">

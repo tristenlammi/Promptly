@@ -41,7 +41,7 @@ const SOURCES: Record<ImportSource, SourceText> = {
     add: "Add every part of your Takeout",
     how:
       "At takeout.google.com choose Google Photos (and Drive, if you want your files too). Google sends one or more " +
-      ".zip or .tgz parts — add all of them; a photo and its details are often in different parts.",
+      ".zip or .tgz parts. Add all of them; a photo and its details are often in different parts.",
     wrongFile: "add the .zip or .tgz files Google Takeout gave you.",
     details: "come with Google's details (date taken, place, description)",
     otherwise: "use the date inside the photo, or its year folder",
@@ -54,7 +54,7 @@ const SOURCES: Record<ImportSource, SourceText> = {
     add: "Add the folder as a zip",
     how:
       "Zip the folder (Windows: right-click, Send to, Compressed folder; Mac: right-click, Compress) and add the " +
-      "zip — or several, for a big one. Photos and videos go by the date inside them; every other file keeps its folders.",
+      "zip, or several, for a big one. Photos and videos go by the date inside them; every other file keeps its folders.",
     wrongFile: "zip the folder first, then add the .zip.",
     details: "come with an XMP sidecar (date taken, place, description)",
     otherwise: "use the date inside the photo, or the file's own date",
@@ -345,7 +345,7 @@ export function ImportJobPage() {
             {job.source === "keep"
               ? "Notes go to Notes, their pictures and recordings to My files › Notes; a note you already brought in isn't copied again. "
               : "Photos go to your Photos folder by the month they were taken; anything you already have isn't copied again. "}
-            You can leave this page — you'll get a notification when it's done.
+            You can leave this page. You'll get a notification when it's done.
           </p>
         </div>
       )}
@@ -391,7 +391,7 @@ function Progress({ job }: { job: ImportJob }) {
       ) : (
         <>
           <p className="text-sm text-[var(--text)]">
-            {STAGE[p.stage ?? (job.source === "keep" ? "notes" : "photos")] ?? "Importing"} — {p.done.toLocaleString()} of {p.total.toLocaleString()}
+            {STAGE[p.stage ?? (job.source === "keep" ? "notes" : "photos")] ?? "Importing"}, {p.done.toLocaleString()} of {p.total.toLocaleString()}
           </p>
           <div className="mt-2 h-2 overflow-hidden rounded bg-[var(--hover)]" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
             <div className="h-full bg-[var(--accent-strong)] transition-all" style={{ width: `${pct}%` }} />
@@ -431,7 +431,7 @@ function Progress({ job }: { job: ImportJob }) {
           <ul className="mt-1 space-y-0.5 text-[var(--text-muted)]">
             {p.failures!.map((f, i) => (
               <li key={i} className="truncate">
-                {f.name} — {f.reason}
+                {f.name}, {f.reason}
               </li>
             ))}
           </ul>
@@ -514,10 +514,10 @@ function NotesFound({ notes: n, others, inline }: { notes: NotesReport; others: 
     n.archived > 0 && `${plural(n.archived, "archived note stays", "archived notes stay")} archived`,
     n.with_pictures > 0 && `${plural(n.with_pictures, "note has", "notes have")} pictures`,
     n.with_recordings > 0 && `${plural(n.with_recordings, "note has", "notes have")} recordings`,
-    n.shared > 0 && `${plural(n.shared, "note was", "notes were")} shared in Keep — the note says with whom; share it again here if you like`,
+    n.shared > 0 && `${plural(n.shared, "note was", "notes were")} shared in Keep. The note says with whom; share it again here if you like`,
     n.trashed > 0 && `${plural(n.trashed, "note", "notes")} in Keep's trash ${n.trashed === 1 ? "is" : "are"} left out`,
     n.missing_attachments > 0 &&
-      `${plural(n.missing_attachments, "picture or recording isn't", "pictures or recordings aren't")} in these archives — add every part`,
+      `${plural(n.missing_attachments, "picture or recording isn't", "pictures or recordings aren't")} in these archives. Add every part`,
     n.cut > 0 && `${plural(n.cut, "note is", "notes are")} longer than a note holds and will be shortened`,
     n.unreadable > 0 && `${plural(n.unreadable, "file couldn't", "files couldn't")} be read as a note`,
     others.length > 0 && `Not imported here: ${others.join(", ")} (the Google Takeout import brings those)`,

@@ -2188,5 +2188,5 @@ function useSharedFilesPickup() {
 }
 
 function workspaceSkipNote(n: number): string {
-  return `${n} item${n === 1 ? " belongs" : "s belong"} to a workspace and ${n === 1 ? "was" : "were"} left alone — manage ${n === 1 ? "it" : "them"} from the workspace.`;
+  return `${n} item${n === 1 ? " belongs" : "s belong"} to a workspace and ${n === 1 ? "was" : "were"} left alone, manage ${n === 1 ? "it" : "them"} from the workspace.`;
 }

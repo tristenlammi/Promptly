@@ -1325,7 +1325,7 @@ function MessageBubbleImpl({
                   "hover:bg-black/[0.04] hover:text-[var(--text)]",
                   "dark:hover:bg-white/[0.06]"
                 )}
-                title="Dig deeper — run a focused follow-up on this report"
+                title="Dig deeper. Run a focused follow-up on this report"
                 aria-label="Dig deeper on this report"
               >
                 <Microscope className="h-3 w-3" />

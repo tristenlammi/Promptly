@@ -39,7 +39,7 @@ export function docWarning(t: Trip, d: TravelDocument): string | null {
   if (!d.expires) return d.type === "passport" ? "Add the expiry date to check it" : null;
   if (end && d.expires < end) return `Expires during the trip (${fmtDate(d.expires)})`;
   const months = t.settings.passport_months;
-  if (d.type === "passport" && end && months && d.expires < addMonths(end, months)) return `Expires within ${months} months of your return — many countries refuse entry`;
+  if (d.type === "passport" && end && months && d.expires < addMonths(end, months)) return `Expires within ${months} months of your return. Many countries refuse entry`;
   if (d.expires < todayISO()) return "Expired";
   return null;
 }
@@ -97,7 +97,7 @@ export function DocumentsView({ item, ask, issues, isPhone }: { item: ItemHandle
       {noPassport.length > 0 && (
         <Card className="flex flex-col gap-2 border-[color-mix(in_srgb,var(--warning)_45%,var(--border))]">
           <p className="flex gap-2 text-sm text-[var(--text)]">
-            <SeverityDot severity="warning" /> No passport on the list for {noPassport.map((x) => x.name).join(", ")} — add {noPassport.length === 1 ? "it" : "them"} so expiry is checked too.
+            <SeverityDot severity="warning" /> No passport on the list for {noPassport.map((x) => x.name).join(", ")}. Add {noPassport.length === 1 ? "it" : "them"} so expiry is checked too.
           </p>
           {item.canEdit && (
             <div className="flex flex-wrap gap-2">
@@ -112,7 +112,7 @@ export function DocumentsView({ item, ask, issues, isPhone }: { item: ItemHandle
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-[var(--text-muted)]">
-          {t.documents.length ? `${ready} of ${t.documents.length} ready` : "Passports, visas, insurance — checked against your dates."}
+          {t.documents.length ? `${ready} of ${t.documents.length} ready` : "Passports, visas, insurance, checked against your dates."}
         </p>
         <div className="flex flex-wrap gap-2">
           {item.canEdit && (
@@ -131,7 +131,7 @@ export function DocumentsView({ item, ask, issues, isPhone }: { item: ItemHandle
         <EmptyState
           icon={IdCard}
           title="Documents checklist"
-          text="Add each traveller's passport to check it's valid long enough, plus visas, ETAs, insurance and permits. Rules change — always confirm on the official government site."
+          text="Add each traveller's passport to check it's valid long enough, plus visas, ETAs, insurance and permits. Rules change. Always confirm on the official government site."
           action={item.canEdit && <ItemButton onClick={() => addPassports()}>Add everyone's passport</ItemButton>}
         />
       ) : (
@@ -172,7 +172,7 @@ export function DocumentsView({ item, ask, issues, isPhone }: { item: ItemHandle
         ))
       )}
       <p className="px-1 text-xs text-[var(--text-muted)]">
-        Only keep the last few characters of document numbers here. Entry rules change — check the destination's official immigration site and your government's travel advice before you go.
+        Only keep the last few characters of document numbers here. Entry rules change. Check the destination's official immigration site and your government's travel advice before you go.
       </p>
       {isPhone && item.canEdit && <Fab label="Document" icon={Plus} onClick={() => setEditing(blankDoc())} />}
       <DocSheet trip={t} doc={editing} onClose={() => setEditing(null)} onSave={save} onDelete={editing && t.documents.some((d) => d.id === editing.id) ? () => {

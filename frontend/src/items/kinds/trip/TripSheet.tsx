@@ -206,7 +206,7 @@ export function TripSheet({ item, open, onClose, fallbackTitle }: { item: ItemHa
               Add
             </ItemButton>
           </div>
-          {d.destinations.length === 0 && <p className="text-sm text-[var(--text-muted)]">Add the cities you'll stay in — their time zones make every time on the trip right.</p>}
+          {d.destinations.length === 0 && <p className="text-sm text-[var(--text-muted)]">Add the cities you'll stay in. Their time zones make every time on the trip right.</p>}
           {d.destinations.map((x, i) => (
             <div key={x.id} className="flex flex-col gap-2 rounded-2xl border border-[var(--border)] p-3">
               <div className="flex gap-2">
@@ -215,7 +215,7 @@ export function TripSheet({ item, open, onClose, fallbackTitle }: { item: ItemHa
                 <IconButton label={`Remove ${x.name || "destination"}`} icon={Trash2} onClick={() => set("destinations", d.destinations.filter((_, n) => n !== i))} />
               </div>
               <ZoneInput label="Time zone" value={x.tz} onChange={(v) => setDest(i, { tz: v })} />
-              {x.tz && !validZone(x.tz) && <p className="text-xs text-[var(--warning)]">Not a time zone this device knows — pick one from the list.</p>}
+              {x.tz && !validZone(x.tz) && <p className="text-xs text-[var(--warning)]">Not a time zone this device knows. Pick one from the list.</p>}
               <FieldRow>
                 <TextInput type="date" aria-label="Arrive" value={x.start ?? ""} onChange={(e) => setDest(i, { start: e.target.value || null })} />
                 <TextInput type="date" aria-label="Leave" value={x.end ?? ""} onChange={(e) => setDest(i, { end: e.target.value || null })} />
@@ -299,7 +299,7 @@ export function TripSheet({ item, open, onClose, fallbackTitle }: { item: ItemHa
                       Keep
                     </ItemButton>
                   </div>
-                  <p className="text-xs text-[var(--text-muted)]">Renaming keeps everything — just edit the name instead.</p>
+                  <p className="text-xs text-[var(--text-muted)]">Renaming keeps everything, just edit the name instead.</p>
                 </div>
               )}
             </div>
@@ -334,7 +334,7 @@ export function TripSheet({ item, open, onClose, fallbackTitle }: { item: ItemHa
           />
         </Field>
         <Field label="Notes">
-          <TextArea value={d.notes} onChange={(e) => set("notes", e.target.value)} placeholder="Anything worth remembering — the plan, who's booking what…" />
+          <TextArea value={d.notes} onChange={(e) => set("notes", e.target.value)} placeholder="Anything worth remembering. The plan, who's booking what…" />
         </Field>
         <LinkedSection thing={{ kind: "trip", id: `${item.fileId}:${t.id}` }} readOnly={!item.canEdit} />
       </div>

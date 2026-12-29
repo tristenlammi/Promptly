@@ -228,7 +228,7 @@ export function WorkspaceDiscussionPane({
             ) : (threads.data ?? []).length === 0 ? (
               <p className="px-3 py-3 text-xs text-[var(--text-muted)]">
                 {canEdit
-                  ? "No threads yet — hit New to start one."
+                  ? "No threads yet. Hit New to start one."
                   : "No threads yet."}
               </p>
             ) : (
@@ -597,7 +597,7 @@ function ThreadView({
         ) : (list ?? []).length === 0 ? (
           <p className="text-sm text-[var(--text-muted)]">
             {canEdit
-              ? "No messages yet — say something."
+              ? "No messages yet. Say something."
               : "No messages in this thread yet."}
           </p>
         ) : (

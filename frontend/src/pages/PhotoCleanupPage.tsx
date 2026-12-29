@@ -76,7 +76,7 @@ export function PhotoCleanupPage() {
     try {
       await filesApi.bulkTrash({ file_ids: ids, folder_ids: [] });
       refresh();
-      toast.success(`${ids.length} moved to the Trash — ${humanSize(bytes)} freed when it's emptied.`, {
+      toast.success(`${ids.length} moved to the Trash, ${humanSize(bytes)} freed when it's emptied.`, {
         action: {
           label: "Undo",
           onClick: () => void Promise.all(ids.map((id) => filesApi.restoreFile(id))).then(refresh),
@@ -224,7 +224,7 @@ function HiddenCopies() {
         <p className="flex-1 text-sm text-[var(--text)]">
           <span className="font-medium">{data.count.toLocaleString()} {data.count === 1 ? "photo" : "photos"} hidden as copies</span>
           <span className="block text-xs text-[var(--text-muted)]">
-            Ones you already had, sent again — usually your phone syncing photos a Takeout brought in. They're kept, so your
+            Ones you already had, sent again, usually your phone syncing photos a Takeout brought in. They're kept, so your
             phone doesn't send them again, but not shown twice.
           </span>
         </p>

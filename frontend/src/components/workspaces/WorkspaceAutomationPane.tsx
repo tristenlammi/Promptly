@@ -76,7 +76,7 @@ export function WorkspaceAutomationPane({
       const ok = await confirmDialog({
         title: "Run the saved version?",
         message:
-          "The flow has unsaved changes. Run now runs the last saved version — save first to include them.",
+          "The flow has unsaved changes. Run now runs the last saved version. Save first to include them.",
         confirmLabel: "Run saved version",
       });
       if (!ok) return;
@@ -256,7 +256,7 @@ export function WorkspaceAutomationPane({
               ) : (
                 <div className="flex h-full items-center justify-center text-sm text-[var(--text-muted)]">
                   {(runs ?? []).length === 0
-                    ? "No runs yet — hit Run now."
+                    ? "No runs yet. Hit Run now."
                     : "Select a run."}
                 </div>
               )}

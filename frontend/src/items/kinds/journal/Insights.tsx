@@ -256,7 +256,7 @@ export function InsightsView({ item, ask }: ItemViewProps<JournalData>) {
                 </div>
               </>
             ) : (
-              <p className="py-6 text-center text-sm text-[var(--text-muted)]">Name a feeling or two when you write — it's one of the most useful habits in journaling.</p>
+              <p className="py-6 text-center text-sm text-[var(--text-muted)]">Name a feeling or two when you write. It's one of the most useful habits in journaling.</p>
             )}
           </Card>
         </Section>
@@ -302,7 +302,7 @@ export function InsightsView({ item, ask }: ItemViewProps<JournalData>) {
                     {moodTags.slice(0, 6).map((t) => (
                       <HBar key={t.t} label={`#${t.t}`} value={t.mood ?? 0} max={5} color={moodColor(t.mood ?? 3)} note={(t.mood ?? 0).toFixed(1)} />
                     ))}
-                    <p className="text-xs text-[var(--text-muted)]">Patterns, not causes — other things may be at play.</p>
+                    <p className="text-xs text-[var(--text-muted)]">Patterns, not causes. Other things may be at play.</p>
                   </div>
                 )}
               </>

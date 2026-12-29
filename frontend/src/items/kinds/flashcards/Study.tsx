@@ -169,7 +169,7 @@ function Overview({
                   Import
                 </ItemButton>
               )}
-              <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Make me a deck from my notes — ask which file or topic first.")}>
+              <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Make me a deck from my notes. Ask which file or topic first.")}>
                 Ask
               </ItemButton>
             </div>
@@ -236,7 +236,7 @@ function Overview({
           <ItemButton variant="primary" size="lg" block className="h-14 max-w-xs text-base" onClick={() => onStudy(null)} disabled={!item.canEdit}>
             <Brain className="h-5 w-5" /> Study now
           </ItemButton>
-          {!item.canEdit && <p className="text-xs text-[var(--text-muted)]">View only — studying needs edit access.</p>}
+          {!item.canEdit && <p className="text-xs text-[var(--text-muted)]">View only, studying needs edit access.</p>}
         </>
       )}
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-[var(--text-muted)]">
@@ -266,7 +266,7 @@ function Overview({
             size="sm"
             variant="ghost"
             icon={<Sparkles className="h-3.5 w-3.5" />}
-            onClick={() => ask("Look at my due counts and forecast — what should I focus on today, and are my limits sensible?")}
+            onClick={() => ask("Look at my due counts and forecast, what should I focus on today, and are my limits sensible?")}
           >
             Plan today
           </ItemButton>
@@ -327,7 +327,7 @@ function Overview({
                 onClick={() => (due && item.canEdit ? onStudy(deck.id) : onCram(deck.id))}
                 className="flex min-h-[56px] w-full items-center gap-3 py-2 pr-3 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
                 style={{ paddingLeft: 14 + depth * 20 }}
-                aria-label={`${deck.name}: ${due ? `study ${due} due` : "nothing due — custom study"}`}
+                aria-label={`${deck.name}: ${due ? `study ${due} due` : "nothing due, custom study"}`}
               >
                 <DeckDot color={deck.color} size={depth ? 8 : 10} />
                 <span className="min-w-0 flex-1">
@@ -491,7 +491,7 @@ function CramSheet({
     >
       <div className="flex flex-col gap-4">
         <p className="rounded-xl bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text-muted)]">
-          Practice outside the schedule — answers here don't change when cards are due.
+          Practice outside the schedule. Answers here don't change when cards are due.
         </p>
         <Field label="Deck">
           <Select value={deckId} onChange={(e) => setDeckId(e.target.value)}>
@@ -539,7 +539,7 @@ function CramSheet({
         </div>
         <Field
           label="Style"
-          hint={style === "choice" ? "Pick the answer from four — the others come from your other cards." : "Flip each card and rate yourself."}
+          hint={style === "choice" ? "Pick the answer from four. The others come from your other cards." : "Flip each card and rate yourself."}
         >
           <Segmented
             value={style}
@@ -766,7 +766,7 @@ function Session({
       });
       undo.current.push(u);
       if (undo.current.length > 50) undo.current.shift();
-      if (leech) setFlash(leech === "suspend" ? "Leech — card suspended. Rewrite it?" : "Leech — tagged. Worth rewriting.");
+      if (leech) setFlash(leech === "suspend" ? "Leech, card suspended. Rewrite it?" : "Leech, tagged. Worth rewriting.");
       show(null);
     },
     [card, srs, revealed, cram, cfg, item, show],
@@ -1033,7 +1033,7 @@ function Session({
       </div>
       {cram && (
         <p className="mt-2 shrink-0 text-center text-xs text-[var(--text-muted)]">
-          {choice ? "Learn (multiple choice)" : "Cram"} — your schedule isn't affected
+          {choice ? "Learn (multiple choice)" : "Cram"}. Your schedule isn't affected
         </p>
       )}
 
@@ -1176,14 +1176,14 @@ function Session({
               </div>
               {revealed && (
                 <ItemButton variant="primary" size="lg" block onClick={() => answer(picked !== null && choices[picked]?.right ? 3 : 1)}>
-                  {picked !== null && choices[picked]?.right ? "Right — next" : "Next"}
+                  {picked !== null && choices[picked]?.right ? "Right, next" : "Next"}
                 </ItemButton>
               )}
               <p className="sr-only" aria-live="polite">
                 {revealed
                   ? picked !== null && choices[picked]?.right
                     ? "Correct"
-                    : `Not quite — the answer is ${choices.find((x) => x.right)?.text ?? ""}`
+                    : `Not quite. The answer is ${choices.find((x) => x.right)?.text ?? ""}`
                   : ""}
               </p>
             </div>

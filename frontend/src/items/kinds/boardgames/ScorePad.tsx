@@ -318,14 +318,14 @@ export function ScorePad({
       </p>
       {orphans.length > 0 && (
         <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--text-muted)]">
-          Some scores were typed into {orphans.length === 1 ? "a category" : `${orphans.length} categories`} no longer on this game's sheet (removed, or an expansion switched off) — they don't count.
+          Some scores were typed into {orphans.length === 1 ? "a category" : `${orphans.length} categories`} no longer on this game's sheet (removed, or an expansion switched off). They don't count.
         </p>
       )}
       {reached.length > 0 && (
         <div className="flex items-center gap-2 rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3 py-2 text-sm text-[var(--text)]">
           <Flag className="h-4 w-4 shrink-0 text-[var(--warning)]" />
           <span className="min-w-0 flex-1">
-            {reached.map((r) => r.name).join(" & ")} reached {target} — that ends the game.
+            {reached.map((r) => r.name).join(" & ")} reached {target}. That ends the game.
           </span>
           {!readOnly && (
             <ItemButton size="sm" variant="primary" onClick={onFinish}>
@@ -611,7 +611,7 @@ export function ScorePad({
   const noScorePad = !showScores && (
     <Card className="flex flex-col gap-3">
       <p className="text-sm text-[var(--text-muted)]">
-        {win === "coop" ? "Co-operative — everyone wins or loses together. Hit Finish when the game is decided." : "No points to track — pick the winner when you finish."}
+        {win === "coop" ? "Co-operative. Everyone wins or loses together. Hit Finish when the game is decided." : "No points to track. Pick the winner when you finish."}
       </p>
       <div className="flex flex-wrap gap-2">
         {rows.map((r) => (
@@ -809,7 +809,7 @@ export function ScorePad({
         onClose={() => setRules(false)}
         ask={ask}
         title="Rules question"
-        prefix={`Rules question — we're playing ${game?.name ?? "a game"}: `}
+        prefix={`Rules question. We're playing ${game?.name ?? "a game"}: `}
         placeholder="Can I… / What happens when…"
         examples={game?.scoring.tiebreaker ? ["How does the tiebreaker work?", "How does end-game scoring work?"] : ["How does end-game scoring work?"]}
       />

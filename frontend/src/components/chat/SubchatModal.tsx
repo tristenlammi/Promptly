@@ -302,7 +302,7 @@ export function SubchatModal({
           onClick={onReset}
           className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--bg)] hover:text-[var(--text)]"
           aria-label="Reset subchat (starts a fresh tangent)"
-          title="Reset — discard this tangent and start fresh"
+          title="Reset, discard this tangent and start fresh"
         >
           <RotateCcw className="h-3.5 w-3.5" />
         </button>
@@ -320,7 +320,7 @@ export function SubchatModal({
           onClick={onClose}
           className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--bg)] hover:text-[var(--text)]"
           aria-label="Close subchat (discards it)"
-          title="Close — discards this subchat"
+          title="Close, discards this subchat"
         >
           <X className="h-4 w-4" />
         </button>

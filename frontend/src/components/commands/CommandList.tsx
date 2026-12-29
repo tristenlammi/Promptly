@@ -90,7 +90,7 @@ export function CommandList({
                   </span>
                   {isSideEffecting(command.action_type) && (
                     <span
-                      title="Does something — runs when picked"
+                      title="Does something, runs when picked"
                       className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text)_9%,transparent)] px-1.5 py-0.5 text-xs font-medium text-[var(--text-muted)]"
                     >
                       <Zap className="h-2.5 w-2.5" />
@@ -104,7 +104,7 @@ export function CommandList({
                   )}
                   {command.owned === false ? (
                     <span
-                      title="Shared with you — you can run it, only its owner can change it"
+                      title="Shared with you. You can run it, only its owner can change it"
                       className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]"
                     >
                       <Users className="h-2.5 w-2.5" />
@@ -149,7 +149,7 @@ export function CommandList({
                   </div>
                 ) : (
                   <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-                    Menu only — no spoken phrases
+                    Menu only. No spoken phrases
                   </p>
                 )}
 
@@ -159,7 +159,7 @@ export function CommandList({
                     <span>
                       Another command uses{" "}
                       {clashing.map((p) => `"${p}"`).join(", ")}. Saying it
-                      does nothing until one of them changes — Promptly won't
+                      does nothing until one of them changes. Promptly won't
                       guess which you meant.
                     </span>
                   </p>

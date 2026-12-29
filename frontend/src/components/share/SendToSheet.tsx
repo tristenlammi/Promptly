@@ -28,7 +28,7 @@ type Pick =
 const HOME: Partial<Record<ShareTarget["kind"], string>> = { task: "Tasks", recipe: "Recipes", trip: "Trip Planner" };
 /** Who can open it, said for kinds that are shared on their own (a note). */
 const WHO: Partial<Record<ShareTarget["kind"], string>> = {
-  note: "Only people this note is shared with can open it — others see that a note was shared.",
+  note: "Only people this note is shared with can open it. Others see that a note was shared.",
 };
 
 function dmName(memberIds: string[] | undefined, b: Bootstrap): string {
@@ -108,7 +108,7 @@ function SendTo({ onClose, target, canGrant }: { onClose: () => void; target: Sh
       });
       void qc.invalidateQueries({ queryKey: BOOTSTRAP_KEY });
       const g = out.granted;
-      const extra = g && g.skipped > 0 ? ` ${g.skipped} ${g.skipped === 1 ? "person wasn't" : "people weren't"} given access — a file can be shared with at most 10 people.` : "";
+      const extra = g && g.skipped > 0 ? ` ${g.skipped} ${g.skipped === 1 ? "person wasn't" : "people weren't"} given access. A file can be shared with at most 10 people.` : "";
       toast.success(`Sent to ${where}.${extra}`, {
         action: { label: "Open", onClick: () => navigate(`/rooms/r/${roomId}`) },
       });
@@ -233,8 +233,8 @@ function SendTo({ onClose, target, canGrant }: { onClose: () => void; target: Sh
             : WHO[target.kind]
             ? WHO[target.kind]
             : home
-            ? `Only people you've shared your ${home} with can open it — others see that it was shared.`
-            : "Only people who already have access can open it — others see that it was shared."}
+            ? `Only people you've shared your ${home} with can open it. Others see that it was shared.`
+            : "Only people who already have access can open it. Others see that it was shared."}
         </p>
       )}
     </Sheet>

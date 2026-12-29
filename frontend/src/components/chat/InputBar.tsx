@@ -1036,7 +1036,7 @@ export function InputBar({
           ? "Stop & transcribe"
           : dictation.status === "transcribing"
             ? "Transcribing…"
-            : "Dictate — speak to type"
+            : "Dictate, speak to type"
       }
     >
       {dictation.status === "transcribing" ? (
@@ -1178,8 +1178,8 @@ export function InputBar({
                           {attachmentOverflow.truncated.length} attachments are
                           bigger than the 64 KB inline limit
                         </>
-                      )}{" "}
-                      — everything past that is cut off before the model sees
+                      )},
+                      everything past that is cut off before the model sees
                       it.
                       {attachmentOverflow.crowded &&
                         ` They also fill ~${attachmentOverflow.pct}% of ${selectedModel?.display_name ?? "the model"}'s context.`}
@@ -1187,8 +1187,8 @@ export function InputBar({
                   ) : (
                     <>
                       These attachments are large (~
-                      {Math.round(attachmentOverflow.estTokens / 1000)}k tokens
-                      — about {attachmentOverflow.pct}% of{" "}
+                      {Math.round(attachmentOverflow.estTokens / 1000)}k tokens,
+                      about {attachmentOverflow.pct}% of{" "}
                       {selectedModel?.display_name ?? "the model"}'s context).
                       Inlining them all would crowd out the conversation.
                     </>
@@ -1508,7 +1508,7 @@ export function InputBar({
                       type="button"
                       onClick={() => void handleEnhance()}
                       disabled={disabled || enhanceStatus === "loading"}
-                      title="Enhance prompt — rewrite for a sharper answer"
+                      title="Enhance prompt, rewrite for a sharper answer"
                       className="ui-btn"
                     data-variant="ghost"
                     data-size="sm"
@@ -1529,8 +1529,8 @@ export function InputBar({
                     aria-label="Queue this prompt for later"
                     title={
                       value.trim().length === 0
-                        ? "Queue — type a message to send when this reply finishes"
-                        : "Queue — send this when the reply finishes"
+                        ? "Queue. Type a message to send when this reply finishes"
+                        : "Queue, send this when the reply finishes"
                     }
                     className="ui-btn"
                     data-variant="ghost"
@@ -1574,8 +1574,8 @@ export function InputBar({
                 }
                 title={
                   value.trim().length === 0
-                    ? "Enhance prompt — type a message first"
-                    : "Enhance prompt — rewrite for a sharper answer"
+                    ? "Enhance prompt. Type a message first"
+                    : "Enhance prompt, rewrite for a sharper answer"
                 }
                 className="ui-ib"
               >
@@ -1613,8 +1613,8 @@ export function InputBar({
                 aria-label="Queue this prompt for later"
                 title={
                   value.trim().length === 0
-                    ? "Queue for later — type a message first"
-                    : "Queue for later — stash this prompt and keep chatting"
+                    ? "Queue for later. Type a message first"
+                    : "Queue for later, stash this prompt and keep chatting"
                 }
               >
                 <ListPlus className={isMobile ? "h-4 w-4" : "h-3.5 w-3.5"} />
@@ -1790,8 +1790,8 @@ function ComposerMoreMenu({
         disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`More options — ${stateSummary}`}
-        title={`More — ${stateSummary}`}
+        aria-label={`More options, ${stateSummary}`}
+        title={`More, ${stateSummary}`}
         data-on={open || nonDefault || undefined}
         className={cn(isMobile && !webNonDefault && !toolsOff ? "ui-ib" : "ui-chip", !isMobile && !(open || nonDefault) && "!bg-transparent")}
       >
@@ -2136,7 +2136,7 @@ function PendingChip({
       )}
       title={
         errored
-          ? `${pending.filename} — ${pending.error}`
+          ? `${pending.filename}, ${pending.error}`
           : `Uploading ${pending.filename}...`
       }
     >

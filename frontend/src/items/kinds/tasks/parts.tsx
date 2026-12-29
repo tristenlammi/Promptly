@@ -124,7 +124,7 @@ export function useToggle(item: ItemHandle<TasksData>, { instant = false }: { in
       const c = completeChange(t);
       itemRef.current.update(c.apply);
       const when = c.next ? fmtDay(c.next) : "";
-      toast.success(c.next ? `“${t.title}” done — next due ${/^(Today|Tomorrow)$/.test(when) ? when.toLowerCase() : when}` : `Completed “${t.title}”`, {
+      toast.success(c.next ? `“${t.title}” done, next due ${/^(Today|Tomorrow)$/.test(when) ? when.toLowerCase() : when}` : `Completed “${t.title}”`, {
         duration: 4000,
         action: { label: "Undo", onClick: () => itemRef.current.update(c.undo) },
       });
@@ -502,7 +502,7 @@ export function AddSheet({ item, open, onClose, due, listId }: { item: ItemHandl
       <div className="flex flex-col gap-2 pb-2">
         <QuickAdd item={item} due={due} listId={listId} autoFocus={open} onAdded={() => setN((x) => x + 1)} />
         <p className="px-1 text-xs text-[var(--text-muted)]" aria-live="polite">
-          {n ? `Added ${n} — keep typing, or close when you're done.` : "Try “Bins out every Tue 7pm”, “Rego in March !!!”, “Milk #shopping”."}
+          {n ? `Added ${n}. Keep typing, or close when you're done.` : "Try “Bins out every Tue 7pm”, “Rego in March !!!”, “Milk #shopping”."}
         </p>
       </div>
     </Sheet>

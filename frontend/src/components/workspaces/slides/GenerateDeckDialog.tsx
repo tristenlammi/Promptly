@@ -50,9 +50,9 @@ export function GenerateDeckDialog({
       const out = await editorAiApi.deck(fileId, {
         provider_id: providerId, model_id: modelId, file_ids: sources.map((s) => s.id), brief: brief.trim() || undefined, slides: count,
       });
-      if (!out.slides.length) throw new Error("The model didn't make any slides — try again.");
+      if (!out.slides.length) throw new Error("The model didn't make any slides. Try again.");
       await onDone(out.slides);
-      toast.success(`Added ${out.slides.length} slides${out.truncated ? " — some files were too long to read in full" : ""}.`);
+      toast.success(`Added ${out.slides.length} slides${out.truncated ? ", some files were too long to read in full" : ""}.`);
       onClose();
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't make the slides."));
@@ -86,7 +86,7 @@ export function GenerateDeckDialog({
           <label className="block">
             <span className="text-xs font-medium text-[var(--text-muted)]">What's the talk for? (optional)</span>
             <textarea value={brief} onChange={(e) => setBrief(e.target.value)} rows={3} maxLength={2000}
-              placeholder="A 10-minute update for the family meeting — keep it light."
+              placeholder="A 10-minute update for the family meeting. Keep it light."
               className="mt-1 block w-full rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-1" />
           </label>
           <label className="flex items-center gap-2">

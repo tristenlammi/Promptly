@@ -346,7 +346,7 @@ export function EventDetail({
       {(isGuest || isMember) && (
         <Row icon={<Bell className="h-4 w-4" />}>
           <div className="mb-1.5 text-xs text-[var(--text-muted)]">
-            Your reminders{ev.reminders.length ? `: ${ev.reminders.map(reminderLabel).join(", ")}` : " — none"}
+            Your reminders{ev.reminders.length ? `: ${ev.reminders.map(reminderLabel).join(", ")}` : ", none"}
           </div>
           <div className="flex flex-wrap gap-1.5">
             {REMINDER_OPTIONS.map((o) => (
@@ -360,7 +360,7 @@ export function EventDetail({
 
       {canAnswer && (
         <div className="flex flex-col gap-1.5 border-t border-[var(--border)] pt-3">
-          <span className="text-xs font-medium text-[var(--text-muted)]">{isGuest && ev.my_status === "invited" ? "You're invited — going?" : "Going?"}</span>
+          <span className="text-xs font-medium text-[var(--text-muted)]">{isGuest && ev.my_status === "invited" ? "You're invited, going?" : "Going?"}</span>
           <RsvpButtons value={ev.my_status === "invited" ? null : ev.my_status} onAnswer={answer} busy={busy} />
         </div>
       )}

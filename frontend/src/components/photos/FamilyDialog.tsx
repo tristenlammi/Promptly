@@ -53,8 +53,8 @@ function Start({ onStart }: { onStart: (name: string) => void }) {
   return (
     <div className="space-y-3 text-sm">
       <p className="text-[var(--text-muted)]">
-        A family library pools photos with people on this server. Each person chooses what of theirs goes in — all of it, from a
-        date, or photos with certain people — and everyone sees what the others share. Nobody's photos are shared until they say so.
+        A family library pools photos with people on this server. Each person chooses what of theirs goes in, all of it, from a
+        date, or photos with certain people, and everyone sees what the others share. Nobody's photos are shared until they say so.
       </p>
       <label className="block">
         <span className="text-xs font-medium text-[var(--text-muted)]">Name</span>
@@ -86,7 +86,7 @@ function Members({ family, run }: { family: Family; run: (what: () => Promise<Fa
               </span>
             </span>
             {family.owner && !m.you && (
-              <button type="button" aria-label={`Remove ${m.username}`} title="Remove — their photos leave the family"
+              <button type="button" aria-label={`Remove ${m.username}`} title="Remove, their photos leave the family"
                 onClick={async () => {
                   if (await confirm({ title: `Remove ${m.username}?`, message: "Their photos leave the family library; they keep them.", confirmLabel: "Remove", danger: true })) {
                     void run(() => familyApi.removeMember(m.user_id));
@@ -98,7 +98,7 @@ function Members({ family, run }: { family: Family; run: (what: () => Promise<Fa
             )}
             {m.you && (
               <button type="button" aria-label={family.owner ? "End the family library" : "Leave the family"}
-                title={family.owner ? "End the family library for everyone" : "Leave — your photos leave with you"}
+                title={family.owner ? "End the family library for everyone" : "Leave. Your photos leave with you"}
                 onClick={async () => {
                   const ok = await confirm(family.owner
                     ? { title: "End the family library?", message: "Everyone's shared photos leave it; nobody loses a photo.", confirmLabel: "End it", danger: true }
@@ -115,10 +115,10 @@ function Members({ family, run }: { family: Family; run: (what: () => Promise<Fa
       {family.owner && (
         <div className="mt-2">
           <UserPicker value={who} onChange={setWho} excludeUserIds={family.members.map((m) => m.user_id)} placeholder="Add someone by name or email"
-            onSubmit={() => who?.kind === "user" && void run(() => familyApi.addMember(who.user.user_id), "Added — they choose what of theirs to share.").then(() => setWho(null))} />
+            onSubmit={() => who?.kind === "user" && void run(() => familyApi.addMember(who.user.user_id), "Added. They choose what of theirs to share.").then(() => setWho(null))} />
           <div className="mt-1.5 flex justify-end">
             <Button size="sm" variant="secondary" disabled={who?.kind !== "user"}
-              onClick={() => who?.kind === "user" && void run(() => familyApi.addMember(who.user.user_id), "Added — they choose what of theirs to share.").then(() => setWho(null))}>
+              onClick={() => who?.kind === "user" && void run(() => familyApi.addMember(who.user.user_id), "Added. They choose what of theirs to share.").then(() => setWho(null))}>
               Add to family
             </Button>
           </div>

@@ -84,8 +84,8 @@ export function BookingSheet({
 
   const mins = useMemo(() => bookingMinutes(b), [b]);
   const warnings: string[] = [];
-  if (b.start && b.end && mins !== null && mins < 0) warnings.push("It ends before it starts — check the dates and time zones.");
-  if (b.type === "flight" && mins !== null && mins > 21 * 60) warnings.push("That's longer than any non-stop flight — check the time zones.");
+  if (b.start && b.end && mins !== null && mins < 0) warnings.push("It ends before it starts. Check the dates and time zones.");
+  if (b.type === "flight" && mins !== null && mins > 21 * 60) warnings.push("That's longer than any non-stop flight. Check the time zones.");
   if (b.start && b.start_tz && validZone(b.start_tz) && inGap(b.start, b.start_tz)) warnings.push(`${b.start.slice(11)} doesn't exist that day in ${b.start_tz} (clocks change).`);
   const badZone = [b.start_tz, b.end_tz].some((z) => z && !validZone(z));
   const amount = parseAmount(cost);
@@ -315,7 +315,7 @@ function WhenField({
 }) {
   const abbr = local && tz && validZone(tz) ? zoneAbbr(local, tz) : "";
   return (
-    <Field label={label} hint={showTz ? (tz && !validZone(tz) ? "Unknown time zone — pick one from the list" : abbr ? `${tz}, ${abbr}` : "Time zone of that place") : undefined}>
+    <Field label={label} hint={showTz ? (tz && !validZone(tz) ? "Unknown time zone. Pick one from the list" : abbr ? `${tz}, ${abbr}` : "Time zone of that place") : undefined}>
       <div className={showTz ? "grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr]" : ""}>
         {dateOnly ? (
           <TextInput type="date" value={local?.slice(0, 10) ?? ""} min={min} onChange={(e) => onLocal(e.target.value ? `${e.target.value}T00:00` : null)} />

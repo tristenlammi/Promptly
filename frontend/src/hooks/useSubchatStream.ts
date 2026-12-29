@@ -65,7 +65,7 @@ async function* iterateSSE(
               () =>
                 reject(
                   new Error(
-                    "The connection went quiet — the reply is still being written and will appear when you reopen this subchat."
+                    "The connection went quiet. The reply is still being written and will appear when you reopen this subchat."
                   )
                 ),
               STREAM_STALL_TIMEOUT_MS

@@ -134,7 +134,7 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
 
   const groceries = async () => {
     if (navigator.onLine === false) {
-      toast.error("You're offline — the list is built on the server. You can still add items by hand under Groceries.");
+      toast.error("You're offline. The list is built on the server. You can still add items by hand under Groceries.");
       return;
     }
     setBusy(true);
@@ -233,7 +233,7 @@ export function PlanView({ item, isPhone, ask, goTo, doc }: ItemViewProps<MealPl
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold text-[var(--text)]">Nothing planned for this week yet</p>
         <p className="text-sm text-[var(--text-muted)]">
-          {isPhone ? "Tap a day to add a meal" : "Drag recipes onto the days, or tap a slot"} — or let Ask plan a balanced week around your preferences{data.pantry.length ? " and pantry" : ""}.
+          {isPhone ? "Tap a day to add a meal" : "Drag recipes onto the days, or tap a slot"}, or let Ask plan a balanced week around your preferences{data.pantry.length ? " and pantry" : ""}.
         </p>
       </div>
       {item.canEdit && (
@@ -747,7 +747,7 @@ function RecipeSidebar({ data, picked, onPick, canEdit }: { data: MealPlanData; 
         {list.map((r) => (
           <SidebarRecipe key={r.id} recipe={r} active={picked === r.id} onPick={() => onPick(r.id)} disabled={!canEdit} warn={allergenHits(r, data.preferences.allergies).length > 0} />
         ))}
-        {data.recipes.length === 0 && <p className="px-1 py-4 text-sm text-[var(--text-muted)]">No recipes yet — add some in the Recipes tab.</p>}
+        {data.recipes.length === 0 && <p className="px-1 py-4 text-sm text-[var(--text-muted)]">No recipes yet. Add some in the Recipes tab.</p>}
       </div>
     </aside>
   );

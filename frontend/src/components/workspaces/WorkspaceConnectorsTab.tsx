@@ -79,7 +79,7 @@ export function WorkspaceConnectorsTab({ workspaceId }: { workspaceId: string })
       {anyChangeable && (
         <Callout tone="warning">
           Turning one on lets everyone in this workspace use it, signed in as
-          the connector — not as themselves.
+          the connector, not as themselves.
         </Callout>
       )}
       {error && (

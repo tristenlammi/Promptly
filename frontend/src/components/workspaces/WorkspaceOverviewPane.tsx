@@ -376,7 +376,7 @@ export function WorkspaceOverviewPane({
                           reindex.mutate(
                             { failedOnly: true },
                             {
-                              onSuccess: () => toast.success("Retrying — this can take a minute."),
+                              onSuccess: () => toast.success("Retrying. This can take a minute."),
                               onError: () => toast.error("Couldn't start the retry."),
                             }
                           )
@@ -495,7 +495,7 @@ function NeedsAttention({
     const due = +new Date(t.due_at);
     const now = Date.now();
     if (due < now)
-      return { text: `overdue — ${relativeTime(t.due_at)}`, cls: "text-[var(--danger)]" };
+      return { text: `overdue, ${relativeTime(t.due_at)}`, cls: "text-[var(--danger)]" };
     if (due < now + 3 * 24 * 3600 * 1000)
       return {
         text: `due ${new Date(t.due_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}`,
@@ -614,7 +614,7 @@ function ActivitySection({
       case "card_comment":
         return `commented on card “${e.item_title}”`;
       default:
-        return `${e.text} — “${e.item_title}”`;
+        return `${e.text}, “${e.item_title}”`;
     }
   };
 

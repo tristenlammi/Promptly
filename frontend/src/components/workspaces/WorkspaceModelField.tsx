@@ -44,7 +44,7 @@ export function WorkspaceModelField({
   disabled = false,
   label = "Default model",
   labelHint = "(new chats in this workspace start with this)",
-  clearLabel = "No default — use my current model",
+  clearLabel = "No default. Use my current model",
 }: WorkspaceModelFieldProps) {
   const { data: available = NONE } = useAvailableModels();
   const [open, setOpen] = useState(false);

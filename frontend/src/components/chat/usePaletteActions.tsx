@@ -307,7 +307,7 @@ function buildDo(cmd: Command, c: Ctx): PaletteAction {
   switch (cmd.kind) {
     case "event": {
       const q = planEvent(cmd.text, { users: c.users, meId: c.meId });
-      if (!q.title) return fill("new event ", "New event", "Type what and when — e.g. lunch with Sam fri 1pm");
+      if (!q.title) return fill("new event ", "New event", "Type what and when, e.g. lunch with Sam fri 1pm");
       const when = q.allDay ? shortDay(q.start) : `${shortDay(q.start)}, ${timeRange(q.start, q.end)}`;
       const bits = [when, q.location && `at ${q.location}`, q.guests.length ? `invites ${q.guests.map((g) => g.username).join(", ")}` : "", q.repeat ? "repeats" : ""];
       return {
@@ -340,7 +340,7 @@ function buildDo(cmd: Command, c: Ctx): PaletteAction {
     }
     case "task": {
       const p = planTask(cmd.text, today);
-      if (!p.title) return fill("add task ", "New task", "Type the task — e.g. buy milk tomorrow");
+      if (!p.title) return fill("add task ", "New task", "Type the task, e.g. buy milk tomorrow");
       const due = p.due ? `Due ${p.due === today ? "today" : shortDay(parseYmd(p.due))}` : "No date";
       return {
         ...base,
@@ -383,8 +383,8 @@ function buildDo(cmd: Command, c: Ctx): PaletteAction {
     }
     case "money": {
       const m = planMoney(cmd.text, today);
-      if (!m) return fill("log $", "Log an expense", "Type an amount and what for — e.g. $40 fuel");
-      if (!m.payee) return fill(`log ${cmd.text.trim()} `, `Log ${money(m.amount)}`, "Add what it was for — e.g. fuel");
+      if (!m) return fill("log $", "Log an expense", "Type an amount and what for, e.g. $40 fuel");
+      if (!m.payee) return fill(`log ${cmd.text.trim()} `, `Log ${money(m.amount)}`, "Add what it was for, e.g. fuel");
       return {
         ...base,
         title: `Log ${money(m.amount)} for ${m.payee}`,
@@ -463,7 +463,7 @@ function buildDo(cmd: Command, c: Ctx): PaletteAction {
         return {
           ...base,
           title: "New room message",
-          detail: "Type who to — e.g. message sam see you at 5 — or press Enter to pick",
+          detail: "Type who to, e.g. message sam see you at 5, or press Enter to pick",
           run: async () => {
             c.navigate("/rooms/dm");
             return true;

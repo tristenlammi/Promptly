@@ -420,7 +420,7 @@ function UnfinishedRow({
         “{upload.name}” didn't finish
       </div>
       <div className="mt-0.5 text-xs text-[var(--text-muted)]">
-        {wrong ? "That's a different file — choose the same one to carry on." : "Choose the same file to carry on from where it stopped."}
+        {wrong ? "That's a different file. Choose the same one to carry on." : "Choose the same file to carry on from where it stopped."}
       </div>
       <div className="mt-1.5 flex flex-wrap gap-2">
         <button

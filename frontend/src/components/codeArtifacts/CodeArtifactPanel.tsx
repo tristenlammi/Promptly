@@ -348,7 +348,7 @@ function ArtifactEditBar({
               void submit();
             }
           }}
-          placeholder="Describe a change — e.g. make the button blue"
+          placeholder="Describe a change, e.g. make the button blue"
           disabled={status === "loading"}
           aria-label="Describe a change for the AI to apply"
           className={cn(
@@ -534,7 +534,7 @@ function SaveToDriveButton({
         onClick={() => navigate("/files")}
         icon={<FolderOpen className="h-3.5 w-3.5" />}
         label="Open in Drive"
-        title="Saved — jump to Drive"
+        title="Saved, jump to Drive"
         variant="primary"
       />
     );

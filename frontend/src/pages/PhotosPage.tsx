@@ -435,7 +435,7 @@ export function PhotosPage() {
           onDone={(album, added) => {
             setAlbumPick(false);
             setSelected(new Set());
-            toast.success(added ? `Added ${added} to “${album.title}”.` : `Nothing added — only your own photos can go in.`);
+            toast.success(added ? `Added ${added} to “${album.title}”.` : `Nothing added, only your own photos can go in.`);
           }}
         />
       )}

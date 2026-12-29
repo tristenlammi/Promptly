@@ -333,8 +333,8 @@ export function TaskFormModal({
           <span>
             Allow web search
             <span className="text-[var(--text-muted)]">
-              {" "}
-              — needed for news / fresh facts
+              ,
+              needed for news / fresh facts
             </span>
           </span>
         </label>
@@ -526,7 +526,7 @@ export function TaskFormModal({
             onChange={(e) => setEnabled(e.target.checked)}
             className="h-4 w-4 accent-[var(--accent)]"
           />
-          <span>Enabled — run on schedule</span>
+          <span>Enabled. Run on schedule</span>
         </label>
 
         <div>
@@ -553,7 +553,7 @@ export function TaskFormModal({
             }
           >
             <option value="allow">Start it anyway (runs may overlap)</option>
-            <option value="skip">Skip this fire — wait for the next slot</option>
+            <option value="skip">Skip this fire. Wait for the next slot</option>
           </select>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             Use “skip” for long automations so a slow run can’t stack up.

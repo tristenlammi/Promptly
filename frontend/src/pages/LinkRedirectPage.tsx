@@ -38,7 +38,7 @@ export function LinkRedirectPage() {
       <div className="mx-auto w-full max-w-xl px-4 py-10">
         <ErrorState>
           {error
-            ? "This isn’t available — it may have been deleted, or it isn’t shared with you."
+            ? "This isn’t available. It may have been deleted, or it isn’t shared with you."
             : "This can’t be opened here."}{" "}
           <Link to="/today" className="font-medium underline">
             Back to Today

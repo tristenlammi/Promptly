@@ -40,7 +40,7 @@ function Loading() {
 function ReadOnlyNote() {
   return (
     <p className="px-4 pb-6 pt-2 text-center text-xs text-[var(--text-muted)]">
-      Read-only on a phone — open on a computer to edit.
+      Read-only on a phone. Open on a computer to edit.
     </p>
   );
 }

@@ -61,7 +61,7 @@ export function PhotoSettingsDialog({ onClose }: { onClose: () => void }) {
           <span className="block text-sm font-medium text-[var(--text)]">Recognise faces</span>
           <span className="mt-1 block text-xs text-[var(--text-muted)]">
             Finds the faces in your photos so you can name the people in them and ask for “photos of Mum”. It all happens on
-            this server — no face leaves it — and only in your own photos. Turning it off deletes every face found, at once.
+            this server. No face leaves it, and only in your own photos. Turning it off deletes every face found, at once.
           </span>
           {data?.faces && (
             <span className="mt-1 block text-xs text-[var(--text-muted)]">{data.face_count.toLocaleString()} faces found so far.</span>
@@ -119,7 +119,7 @@ function PhoneBackup() {
             </a>
           </div>
           <p className="mt-2 text-xs text-[var(--text-muted)]">
-            Needs the Promptly app — <Link to="/apps/install" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">get it from Install apps</Link>.
+            Needs the Promptly app, <Link to="/apps/install" className="font-medium underline decoration-[var(--border-strong)] underline-offset-2">get it from Install apps</Link>.
           </p>
         </>
       ) : (
@@ -146,7 +146,7 @@ function PhotosFolder() {
       <p className="mt-1 text-xs text-[var(--text-muted)]">
         Photos shows what's in the <b>{data.folder.name}</b> folder in My files, and the folders inside it. Uploads here,
         phone backups and imports go into it by the month they were taken. Pictures elsewhere in My files aren't in
-        Photos — use “Move to Photos” on one to add it.
+        Photos. Use “Move to Photos” on one to add it.
       </p>
       <Link
         to={`/files/folder/${data.folder.id}`}
@@ -195,7 +195,7 @@ function Captions() {
               <>A sentence and a few tags for each photo, written by {model.label}, so you can search for “birthday party” or “sunset on the water”.</>
             ) : (
               <>
-                A sentence and a few tags for each photo, written by {model.label} — a service outside this server: each
+                A sentence and a few tags for each photo, written by {model.label}, a service outside this server: each
                 photo is sent to it, at most 1024 pixels and without its location. Turning it off deletes the descriptions.
               </>
             )

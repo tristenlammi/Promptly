@@ -162,7 +162,7 @@ export function SlashCommandAutocomplete({
         <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2 text-xs text-[var(--text-muted)]">
           <CommandIcon className="h-3 w-3" />
           <span>
-            Prompts &amp; commands —{" "}
+            Prompts &amp; commands, {" "}
             <span className="font-mono text-[var(--text)]">
               {pick.query ? `/${pick.query}` : "type to filter"}
             </span>

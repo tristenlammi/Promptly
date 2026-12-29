@@ -30,7 +30,7 @@ const MODE_META: Record<WebSearchMode, ModeMeta> = {
   auto: {
     label: "Auto",
     description:
-      "The model decides per turn — it'll call web_search when the question needs current info.",
+      "The model decides per turn, it'll call web_search when the question needs current info.",
   },
   always: {
     label: "Always",
@@ -84,7 +84,7 @@ export function WebSearchToggle({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Web search: ${meta.label}. ${meta.description}`}
-        title={`Web search: ${meta.label} — ${meta.description}`}
+        title={`Web search: ${meta.label}, ${meta.description}`}
         className={cn(
           "inline-flex items-center rounded-full border transition",
           "disabled:cursor-not-allowed disabled:opacity-40",

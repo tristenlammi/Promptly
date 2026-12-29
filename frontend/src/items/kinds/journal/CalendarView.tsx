@@ -146,7 +146,7 @@ export function CalendarView({ item, isPhone, ask }: ItemViewProps<JournalData>)
         </div>
       ) : (
         <p className="rounded-2xl border border-dashed border-[var(--border)] px-4 py-6 text-center text-sm text-[var(--text-muted)]">
-          {day === today ? "Nothing yet today." : "No entry this day — you can still write one looking back."}
+          {day === today ? "Nothing yet today." : "No entry this day. You can still write one looking back."}
         </p>
       )}
     </Section>
@@ -193,7 +193,7 @@ export function CalendarView({ item, isPhone, ask }: ItemViewProps<JournalData>)
         ))
       ) : (
         <p className="rounded-2xl border border-dashed border-[var(--border)] px-4 py-10 text-center text-sm text-[var(--text-muted)]">
-          {day === today ? "Nothing yet today." : "No entry this day — you can still write one looking back."}
+          {day === today ? "Nothing yet today." : "No entry this day. You can still write one looking back."}
         </p>
       )}
     </div>

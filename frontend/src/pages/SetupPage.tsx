@@ -486,7 +486,7 @@ function AccountStep({
           aria-hidden
         />
         <div className="leading-relaxed">
-          This account will have full control over the server — managing users,
+          This account will have full control over the server, managing users,
           model providers and everything else. You can create additional users
           from the admin panel afterwards.
         </div>
@@ -675,7 +675,7 @@ function EmbeddingStep({ onDone }: { onDone: () => void }) {
           local?.ollama_reachable
             ? local.model_installed
               ? `${local.model} is ready`
-              : `Downloads ${local.model} (about 270 MB) — this can take a few minutes`
+              : `Downloads ${local.model} (about 270 MB). This can take a few minutes`
             : "Install Ollama (ollama.com) and re-run the installer to use this"
         }
         selected={choice === "local"}
@@ -970,9 +970,9 @@ function ProviderStep({ onDone }: { onDone: () => void }) {
       {done && !error && (
         <div className="rounded-card border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text-muted)]">
           {modelCount
-            ? `Connected — ${modelCount} chat model${modelCount === 1 ? "" : "s"} available.`
+            ? `Connected, ${modelCount} chat model${modelCount === 1 ? "" : "s"} available.`
             : picked === "ollama"
-              ? "Ollama is reachable but has no chat models yet — pull one in Settings, This Promptly, Models, On this server."
+              ? "Ollama is reachable but has no chat models yet. Pull one in Settings, This Promptly, Models, On this server."
               : "Provider connected."}
         </div>
       )}
@@ -1199,7 +1199,7 @@ function EmailStep({ onDone }: { onDone: () => void }) {
           Connect an email account so Promptly can send things like sign-in
           codes, <span className="text-[var(--text)]">notifications</span>,{" "}
           <span className="text-[var(--text)]">automations</span>, and{" "}
-          <span className="text-[var(--text)]">feedback</span>. Optional — you
+          <span className="text-[var(--text)]">feedback</span>. Optional. You
           can skip and set this up later in Settings, This Promptly, Address and email.
         </div>
       </div>
@@ -1232,7 +1232,7 @@ function EmailStep({ onDone }: { onDone: () => void }) {
           >
             App Password
           </a>{" "}
-          (turn on 2-Step Verification first) — your normal password won't work.
+          (turn on 2-Step Verification first). Your normal password won't work.
         </p>
       )}
 
@@ -1286,7 +1286,7 @@ function EmailStep({ onDone }: { onDone: () => void }) {
             setSaved(false);
           }}
         />
-        Use encryption (TLS / STARTTLS — recommended)
+        Use encryption (TLS / STARTTLS, recommended)
       </label>
 
       {providerNote && (

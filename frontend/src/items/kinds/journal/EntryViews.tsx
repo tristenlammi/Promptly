@@ -272,7 +272,7 @@ export function EntryReader({
         <span className="text-xs tabular-nums text-[var(--text-muted)]">{entry.word_count.toLocaleString()} words</span>
         <button
           type="button"
-          onClick={() => ask(`Help me reflect on my journal entry from ${entry.date}${entry.title ? ` (“${entry.title}”)` : ""} — entry id ${entry.id}. Ask me one or two good questions.`)}
+          onClick={() => ask(`Help me reflect on my journal entry from ${entry.date}${entry.title ? ` (“${entry.title}”)` : ""}, entry id ${entry.id}. Ask me one or two good questions.`)}
           className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[var(--text-muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]"
         >
           <Sparkles className="h-4 w-4" /> Reflect on this

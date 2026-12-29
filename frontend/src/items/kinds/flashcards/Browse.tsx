@@ -102,7 +102,7 @@ export function BrowseTab({ item, isPhone, ask }: ItemViewProps<Data>) {
           <TextInput
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search — tag:x deck:y is:due -word"
+            placeholder="Search, tag:x deck:y is:due -word"
             className="pl-9"
             aria-label="Search cards"
           />

@@ -382,8 +382,8 @@ export function FilePreviewModal({
         >
           <AlertTriangle className="h-4 w-4 shrink-0" />
           {file.blob_state === "missing"
-            ? "This file's contents are missing from storage. Restore it from a backup — your admin can see it in Settings, This Promptly, Storage."
-            : "This file no longer matches what was stored — it may be damaged. Restore it from a backup — your admin can see it in Settings, This Promptly, Storage."}
+            ? "This file's contents are missing from storage. Restore it from a backup. Your admin can see it in Settings, This Promptly, Storage."
+            : "This file no longer matches what was stored. It may be damaged. Restore it from a backup. Your admin can see it in Settings, This Promptly, Storage."}
         </div>
       )}
 
@@ -943,7 +943,7 @@ function TextPreview({ file, kind }: { file: FileItem; kind: PreviewKind }) {
 function TruncatedBanner() {
   return (
     <div className="mb-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-      Preview truncated — download the file to see the full contents.
+      Preview truncated. Download the file to see the full contents.
     </div>
   );
 }

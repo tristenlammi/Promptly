@@ -42,7 +42,7 @@ function Onboarding({ item, ask }: ItemViewProps<MealPlanData>) {
       try {
         await item.runAction("add_starter_recipes");
       } catch {
-        toast.error("Couldn't add the starter recipes — you can add them from Recipes.");
+        toast.error("Couldn't add the starter recipes. You can add them from Recipes.");
       }
     }
     setBusy(false);
@@ -77,7 +77,7 @@ function Onboarding({ item, ask }: ItemViewProps<MealPlanData>) {
         <Field label="Any diet?">
           <ChipPicker value={diets} onChange={setDiets} options={DIETS} placeholder="Another diet…" />
         </Field>
-        <Field label="Allergies or intolerances" hint="Taken strictly — never planned, always flagged.">
+        <Field label="Allergies or intolerances" hint="Taken strictly, never planned, always flagged.">
           <ChipPicker value={allergies} onChange={setAllergies} options={ALLERGIES} tone="danger" placeholder="Another allergy…" />
         </Field>
         <Field label="Measures" hint="Recipes from anywhere are shown in these. The original is always kept.">

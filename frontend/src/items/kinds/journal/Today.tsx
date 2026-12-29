@@ -60,7 +60,7 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
         : "Your first entry starts a streak"
       : streak.wroteToday
         ? `${streak.current}-day streak`
-        : `${streak.current}-day streak — keep it going today`;
+        : `${streak.current}-day streak. Keep it going today`;
 
   const write = (o: Parameters<typeof editor.open>[0] = {}) => editor.open(o);
 
@@ -226,9 +226,9 @@ export function TodayView({ item, isPhone, ask }: ItemViewProps<JournalData>) {
   const reflectCard = reflectDay && data.entries.length > 0 && (
     <Card className="flex flex-col gap-2">
       <p className="text-[15px] font-semibold text-[var(--text)]">Time to look back on your week</p>
-      <p className="text-sm text-[var(--text-muted)]">Highlights, what was hard, what you learned — and an intention for next week.</p>
+      <p className="text-sm text-[var(--text-muted)]">Highlights, what was hard, what you learned, and an intention for next week.</p>
       <div className="flex flex-wrap gap-2 pt-1">
-        <ItemButton size="sm" icon={<Sparkles className="h-3.5 w-3.5" />} onClick={() => ask("Help me reflect on my week — summarise it from my entries and ask me a couple of questions.")}>
+        <ItemButton size="sm" icon={<Sparkles className="h-3.5 w-3.5" />} onClick={() => ask("Help me reflect on my week, summarise it from my entries and ask me a couple of questions.")}>
           Think it over with Ask
         </ItemButton>
         {canEdit && data.templates.some((t) => t.id === "weekly-reflection") && (

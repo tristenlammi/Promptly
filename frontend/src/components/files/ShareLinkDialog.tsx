@@ -44,8 +44,8 @@ const ROLE_LABEL: Record<ShareLinkRole, string> = {
 };
 const ROLE_HINT: Record<ShareLinkRole, string> = {
   view: "Open and download it.",
-  comment: "Read it and add comments — they sign in first.",
-  edit: "Change it with you, live — they sign in first.",
+  comment: "Read it and add comments. They sign in first.",
+  edit: "Change it with you, live. They sign in first.",
 };
 
 interface ShareLinkDialogProps {
@@ -199,7 +199,7 @@ export function ShareLinkDialog({ open, resource, onClose }: ShareLinkDialogProp
             disabled={signedInOnly}
             icon={<Globe className="h-4 w-4" />}
             title="Anyone with the link"
-            description={signedInOnly ? "Not for commenting or editing — those need a sign-in." : "Anonymous visitors can open the file."}
+            description={signedInOnly ? "Not for commenting or editing. Those need a sign-in." : "Anonymous visitors can open the file."}
           />
           <ModeButton
             active={mode === "invite" || signedInOnly}

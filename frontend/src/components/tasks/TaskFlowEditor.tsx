@@ -1491,7 +1491,7 @@ function McpActionConfig({
   return (
     <>
       <p className="text-xs text-[var(--text-muted)]">
-        Calls a connector tool directly — no model decides whether to run it
+        Calls a connector tool directly. No model decides whether to run it
         (that's the AI step's job). The result flows downstream as text and,
         if it's JSON, as {"{{json.*}}"}.
       </p>
@@ -1721,7 +1721,7 @@ function HttpRequestConfig({
             <span className="font-medium text-[var(--text)]">
               Automations ▸ Credentials
             </span>
-            , then reference them as {"{{secret.NAME}}"} — the value is
+            , then reference them as {"{{secret.NAME}}"}. The value is
             resolved at run time and never shown in logs.
           </p>
         )}
@@ -1878,7 +1878,7 @@ const NODE_CATALOG: {
   {
     type: "ai.prompt",
     label: "AI step",
-    desc: "Run a prompt with a model — the core building block.",
+    desc: "Run a prompt with a model. The core building block.",
     icon: Brain,
     color: "var(--accent)",
     group: "AI",
@@ -1941,7 +1941,7 @@ const NODE_CATALOG: {
   {
     type: "http.request",
     label: "HTTP request",
-    desc: "Call any API — method, headers, body, secrets.",
+    desc: "Call any API, method, headers, body, secrets.",
     icon: Globe,
     color: "#3b82f6",
     group: "Data & web",
@@ -2004,7 +2004,7 @@ const NODE_CATALOG: {
   {
     type: "memory.store",
     label: "Memory",
-    desc: "Remember values across runs — compare with last time.",
+    desc: "Remember values across runs, compare with last time.",
     icon: StickyNote,
     color: "#eab308",
     group: "Control & flow",
@@ -2337,8 +2337,8 @@ export function TaskFlowEditor({
       const name =
         String((n.data as Record<string, unknown>)?.label ?? "").trim() ||
         (t === "ai.prompt" ? `AI step ${ai}` : nodeModalTitle(t));
-      out.push({ token: `node_${n.id}.output`, label: `${name} — its output` });
-      out.push({ token: `node_${n.id}.json.field`, label: `${name} — a JSON field (rename 'field')` });
+      out.push({ token: `node_${n.id}.output`, label: `${name}, its output` });
+      out.push({ token: `node_${n.id}.json.field`, label: `${name}, a JSON field (rename 'field')` });
     }
     const trig = nodes.find((n) => (n.type ?? "").startsWith("trigger."));
     if (trig?.type === "trigger.webhook") {
@@ -3063,7 +3063,7 @@ export function TaskFlowEditor({
       setDirty(false);
       save.reset();
       setDraftInfo({ saved_at: r.saved_at, graph: null });
-      toast.success("Saved as a draft — it won't run until the flow is complete and saved.");
+      toast.success("Saved as a draft. It won't run until the flow is complete and saved.");
     } catch (err) {
       toast.error(apiErrorMessage(err, "Couldn't save the draft."));
     }
@@ -3335,8 +3335,8 @@ export function TaskFlowEditor({
               {draftInfo.graph
                 ? "There's an unfinished draft of this flow"
                 : "Draft saved"}
-              {draftInfo.saved_at ? ` (${new Date(draftInfo.saved_at).toLocaleString()})` : ""} —
-              it doesn't run until it's complete and saved.
+              {draftInfo.saved_at ? ` (${new Date(draftInfo.saved_at).toLocaleString()})` : ""}.
+              It doesn't run until it's complete and saved.
             </span>
             {draftInfo.graph && (
               <button type="button" onClick={loadDraft} className="font-semibold underline">
@@ -3354,7 +3354,7 @@ export function TaskFlowEditor({
           open={copilotOpen}
           onClose={() => setCopilotOpen(false)}
           title="Draft with AI"
-          description="Describe the automation in plain language — AI builds the flow, then you review and tweak it."
+          description="Describe the automation in plain language, AI builds the flow, then you review and tweak it."
           widthClass="max-w-lg"
         >
           <div className="space-y-2">
@@ -3684,7 +3684,7 @@ export function TaskFlowEditor({
                 const ok = await confirmDialog({
                   title: "Regenerate the webhook URL?",
                   message:
-                    "The current URL stops working straight away — anything posting to it needs the new one.",
+                    "The current URL stops working straight away. Anything posting to it needs the new one.",
                   confirmLabel: "Regenerate",
                   danger: true,
                 });
@@ -3919,7 +3919,7 @@ function NodeInspector({
               }}
               className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             >
-              <option value="">No model — set one</option>
+              <option value="">No model. Set one</option>
               {(models ?? []).map((m) => (
                 <option
                   key={`${m.provider_id}::${m.model_id}`}
@@ -3999,7 +3999,7 @@ function NodeInspector({
             <>
               <p className="text-xs text-[var(--text-muted)]">
                 {isSummarise
-                  ? "Condenses the previous step's output into a summary — no prompt-writing needed."
+                  ? "Condenses the previous step's output into a summary. No prompt-writing needed."
                   : "Pulls structured JSON out of the previous step's output. Describe the fields you want below."}
               </p>
               {isSummarise ? (
@@ -4037,7 +4037,7 @@ function NodeInspector({
                   }}
                   className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                 >
-                  <option value="">No model — set one</option>
+                  <option value="">No model. Set one</option>
                   {(models ?? []).map((m) => (
                     <option
                       key={`${m.provider_id}::${m.model_id}`}
@@ -4215,7 +4215,7 @@ function NodeInspector({
               }}
               className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
             >
-              <option value="">No model — set one</option>
+              <option value="">No model. Set one</option>
               {(models ?? []).map((m) => (
                 <option
                   key={`${m.provider_id}::${m.model_id}`}
@@ -4239,7 +4239,7 @@ function NodeInspector({
                 later run can compare to last time ("what changed") or feed the
                 history back in. Wire it into a later step to inject it as
                 context. To pass data <em>within</em> one run, just wire nodes
-                together — you don't need Memory for that.
+                together. You don't need Memory for that.
               </p>
               <label className="text-xs font-medium text-[var(--text-muted)]">
                 Name
@@ -4374,7 +4374,7 @@ function NodeInspector({
                   }}
                   className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                 >
-                  <option value="">No model — set one</option>
+                  <option value="">No model. Set one</option>
                   {(models ?? []).map((m) => (
                     <option
                       key={`${m.provider_id}::${m.model_id}`}
@@ -4489,7 +4489,7 @@ function NodeInspector({
             </select>
           </label>
           <p className="text-xs text-[var(--text-muted)]">
-            “Wait for all” only fires when every incoming branch ran — use it for
+            “Wait for all” only fires when every incoming branch ran. Use it for
             parallel branches, not the two sides of a condition (only one of
             those ever runs).
           </p>
@@ -4520,7 +4520,7 @@ function NodeInspector({
           return (
             <>
               <p className="text-xs text-[var(--text-muted)]">
-                Pauses the run before continuing — handy for rate-limiting or
+                Pauses the run before continuing, handy for rate-limiting or
                 letting an external process settle. Capped at 10 minutes (longer
                 waits would tie up a worker).
               </p>
@@ -4563,7 +4563,7 @@ function NodeInspector({
                 Tests a value and sends the run down its{" "}
                 <b className="text-[var(--success)]">true</b> or{" "}
                 <b className="text-[var(--danger)]">false</b> branch. Wire each
-                handle to what should happen next — only the matching branch
+                handle to what should happen next, only the matching branch
                 runs.
               </p>
               <label className="text-xs font-medium text-[var(--text-muted)]">
@@ -4636,7 +4636,7 @@ function NodeInspector({
               <p className="text-xs text-[var(--text-muted)]">
                 The AI reads the upstream text and picks the single best-matching
                 category; that category's branch runs and the others are skipped.
-                Give each a clear description — that's what the classifier reads.
+                Give each a clear description. That's what the classifier reads.
               </p>
               <label className="text-xs font-medium text-[var(--text-muted)]">
                 Classifier model
@@ -4648,7 +4648,7 @@ function NodeInspector({
                   }}
                   className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]"
                 >
-                  <option value="">No model — set one</option>
+                  <option value="">No model. Set one</option>
                   {(models ?? []).map((m) => (
                     <option
                       key={`${m.provider_id}::${m.model_id}`}
@@ -4719,7 +4719,7 @@ function NodeInspector({
                 </button>
               </div>
               <p className="text-xs text-[var(--text-muted)]">
-                Each category is a branch handle on the node — connect it to the
+                Each category is a branch handle on the node. Connect it to the
                 steps for that case. Removing one drops its wire.
               </p>
             </>
@@ -4775,7 +4775,7 @@ function NodeInspector({
           {node.type === "output.board_card" &&
             (boards.length === 0 ? (
               <p className="text-xs text-[var(--text-muted)]">
-                This workspace has no board yet — create a board in it, then pick
+                This workspace has no board yet. Create a board in it, then pick
                 it here.
               </p>
             ) : (
@@ -4783,7 +4783,7 @@ function NodeInspector({
                 <p className="text-xs text-[var(--text-muted)]">
                   The AI result becomes a card on this board. Beyond a title and
                   description, the AI can fill in a due date, labels, a
-                  checklist, and links — just ask for them in this step's
+                  checklist, and links. Just ask for them in this step's
                   prompt. The Column and Priority below are defaults the AI can
                   override.
                 </p>
@@ -4887,7 +4887,7 @@ function NodeInspector({
                     <span className="mt-0.5 block font-normal text-xs leading-snug">
                       If a live (not-done) card on this board already has the
                       same title, refresh its description, priority, column and
-                      details instead of filing a duplicate — good for recurring
+                      details instead of filing a duplicate, good for recurring
                       status cards.
                     </span>
                   </span>
@@ -4898,13 +4898,13 @@ function NodeInspector({
           {node.type === "output.chat_message" &&
             (chats.length === 0 ? (
               <p className="text-xs text-[var(--text-muted)]">
-                This workspace has no chat yet — create a chat in it, then pick
+                This workspace has no chat yet. Create a chat in it, then pick
                 it here.
               </p>
             ) : (
               <>
                 <p className="text-xs text-[var(--text-muted)]">
-                  Posts the result as a message in a workspace chat — handy for
+                  Posts the result as a message in a workspace chat, handy for
                   alerts and digests.
                 </p>
                 <label className="text-xs font-medium text-[var(--text-muted)]">
@@ -4944,7 +4944,7 @@ function NodeInspector({
                   <p className="text-xs text-[var(--text-muted)]">
                     {isNote
                       ? "Creates a new page from the result (Markdown becomes rich text) each run."
-                      : "Creates a new spreadsheet from the result each run — JSON, a Markdown table, or CSV/TSV rows are parsed into cells."}
+                      : "Creates a new spreadsheet from the result each run. JSON, a Markdown table, or CSV/TSV rows are parsed into cells."}
                   </p>
                   <label className="text-xs font-medium text-[var(--text-muted)]">
                     Title
@@ -5073,7 +5073,7 @@ function NodeInspector({
                       ))}
                     </select>
                     <span className="mt-0.5 block text-xs font-normal leading-snug">
-                      Subfolders count — a filter on a folder also catches
+                      Subfolders count. A filter on a folder also catches
                       files dropped anywhere beneath it.
                     </span>
                   </label>
@@ -5142,7 +5142,7 @@ function NodeInspector({
                     <input
                       type="text"
                       value={ev.column ?? ""}
-                      placeholder="Any column — e.g. Done"
+                      placeholder="Any column, e.g. Done"
                       onChange={(e) =>
                         onPatch({ column: e.target.value || null })
                       }
@@ -5220,7 +5220,7 @@ function NodeInspector({
                       <code>{"{{trigger.json.<field>}}"}</code>), headers as{" "}
                       <code>{"{{trigger.headers.x_github_event}}"}</code> and the
                       query string as <code>{"{{trigger.query.<name>}}"}</code>.
-                      Anyone with the URL can fire it — treat it like a password.
+                      Anyone with the URL can fire it. Treat it like a password.
                     </p>
                     {onRotateWebhook && (
                       <button
@@ -5593,7 +5593,7 @@ function WorkspaceReadFields({
               value={data.file_id}
               onChange={(v) => onPatch({ file_id: v })}
               variables={DEFAULT_VARS}
-              placeholder="{{trigger.json.file_id}} — from a “file added” trigger"
+              placeholder="{{trigger.json.file_id}}, from a “file added” trigger"
             />
           </div>
         </label>

@@ -43,7 +43,7 @@ export function StatsTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
         <EmptyState
           icon={BarChart3}
           title="Stats appear after your first play"
-          text="Win rates, Elo ratings, head-to-head records, streaks, your H-index and more — all from the plays you log."
+          text="Win rates, Elo ratings, head-to-head records, streaks, your H-index and more, all from the plays you log."
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <ItemButton variant="primary" onClick={() => goTo("play")}>
@@ -80,7 +80,7 @@ export function StatsTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
         </Card>
       </Section>
 
-      <Section title="Leaderboard" hint="Multiplayer Elo — everyone starts at 1500">
+      <Section title="Leaderboard" hint="Multiplayer Elo, everyone starts at 1500">
         <Select aria-label="Leaderboard game" value={boardGame} onChange={(e) => setBoardGame(e.target.value)}>
           <option value="">All games</option>
           {playedGames.map((g) => (
@@ -263,7 +263,7 @@ export function StatsTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
         </Section>
       )}
 
-      <ItemButton variant="secondary" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Review our last month of game nights — highlights, rivalries and what we should play next")}>
+      <ItemButton variant="secondary" icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Review our last month of game nights, highlights, rivalries and what we should play next")}>
         Review our month with AI
       </ItemButton>
     </>

@@ -423,7 +423,7 @@ export function ContextBudgetBar({ workspace }: { workspace: WorkspaceDetail }) 
         {retrieval_active ? (
           <span className="inline-flex items-center gap-1 text-[var(--text)]">
             <Zap className="h-3.5 w-3.5" />
-            Retrieval on — only the most relevant chunks are sent each turn
+            Retrieval on, only the most relevant chunks are sent each turn
           </span>
         ) : (
           <span>Pinned files are sent in full on every turn</span>
@@ -500,7 +500,7 @@ function SettingsTab({
     } catch {
       await confirm({
         title: "Export failed",
-        message: "The bundle couldn't be built — try again in a moment.",
+        message: "The bundle couldn't be built. Try again in a moment.",
         confirmLabel: "OK",
       });
     } finally {
@@ -778,8 +778,8 @@ function SettingsTab({
               <>
                 <span className="font-medium text-[var(--text)]">
                   Self-managed
-                </span>{" "}
-                — the memory is used in every chat, but only you change it: edit
+                </span>.
+                The memory is used in every chat, but only you change it: edit
                 it below, <strong>Save to memory</strong> from a chat message, or
                 hit <strong>Regenerate</strong>. It's never rewritten on its own.
               </>
@@ -800,7 +800,7 @@ function SettingsTab({
             providerId={memProviderId}
             disabled={!canManage}
             label="Memory model"
-            labelHint="(maintains the memory — pick any model from your stack)"
+            labelHint="(maintains the memory, pick any model from your stack)"
             clearLabel="Use the workspace default model"
             onChange={(m, p) => {
               setMemModelId(m);
@@ -821,8 +821,8 @@ function SettingsTab({
                 <span>
                   <span className="font-medium text-[var(--text)]">
                     (recommended)
-                  </span>{" "}
-                  — a fast, cheap model like Claude Haiku, Gemini Flash, or
+                  </span>,
+                  a fast, cheap model like Claude Haiku, Gemini Flash, or
                   GPT-4o mini. The sweet spot: it runs often without the cost
                   adding up.
                 </span>
@@ -881,7 +881,7 @@ function SettingsTab({
             Everything in one archive: pages as Markdown, boards, sheets and
             rosters as CSV, discussions and chat transcripts, automations,
             pinned files, and a manifest of the structure. A readable export
-            for hand-offs and records requests — not a restorable backup
+            for hand-offs and records requests, not a restorable backup
             (importing it brings back the pages only). Full backups are the
             instance backup, under Settings, This Promptly, Backups.
           </p>
@@ -1008,7 +1008,7 @@ function AutosaveIndicator({
   if (needsTitle && state !== "saving") {
     return (
       <span className="text-xs text-[var(--warning)]">
-        Title can't be empty — changes pause until you add one.
+        Title can't be empty. Changes pause until you add one.
       </span>
     );
   }
@@ -1032,7 +1032,7 @@ function AutosaveIndicator({
     return (
       <span className="inline-flex items-center gap-1.5 text-xs text-[var(--danger)]">
         <CircleAlert className="h-3 w-3" />
-        Couldn't save — keep editing to retry
+        Couldn't save. Keep editing to retry
       </span>
     );
   }
@@ -1199,7 +1199,7 @@ function WorkspaceMemoryEditor({
                 <strong>Regenerate</strong> distils the workspace's recent chats
                 into a fresh memory (merging with what's here). Hand-edits you{" "}
                 <strong>Save</strong> may be rewritten on the next run if chats
-                contradict them — anything inside the{" "}
+                contradict them, anything inside the{" "}
                 <code className="rounded bg-[var(--hover)] px-1">📌 Pinned</code>{" "}
                 block is kept verbatim and never auto-changed.
               </p>
@@ -1211,18 +1211,18 @@ function WorkspaceMemoryEditor({
   );
 }
 
-const WORKSPACE_INSTRUCTIONS_PLACEHOLDER = `Durable facts about this workspace — they go into every chat in it.
+const WORKSPACE_INSTRUCTIONS_PLACEHOLDER = `Durable facts about this workspace. They go into every chat in it.
 
 Examples:
 - I'm writing this in Python 3.11 on Ubuntu; my database is Postgres 15.
 - Target audience: high-school physics teachers in Australia.
 - Always answer concisely. Skip pleasantries and preamble.
-- My team is 3 people — Sarah (PM), Raj (designer), me (engineer).
+- My team is 3 people, Sarah (PM), Raj (designer), me (engineer).
 - When I paste code, default to assuming it's production-ready, not a draft.`;
 
 const WORKSPACE_INSTRUCTIONS_TIPS: string[] = [
   'Write facts and conventions, not tasks. Good: "I use metric units." Bad: "Help me write my report."',
-  "Bullet points beat paragraphs — each line is something the AI should treat as always-true.",
+  "Bullet points beat paragraphs, each line is something the AI should treat as always-true.",
   "Include preferences the AI keeps getting wrong (tone, verbosity, formatting). They're why this field exists.",
   "Aim for under ~500 tokens. Larger prompts work, but every chat pays that cost on every turn.",
 ];
@@ -1263,7 +1263,7 @@ function WorkspaceInstructionsEditor({
       const cleaned = improved.trim();
       if (cleaned && cleaned !== value.trim()) onChange(cleaned);
     } catch (err) {
-      setEnhanceError(apiErrorMessage(err, "Couldn't enhance — try again."));
+      setEnhanceError(apiErrorMessage(err, "Couldn't enhance. Try again."));
     } finally {
       setEnhancing(false);
     }
@@ -1273,7 +1273,7 @@ function WorkspaceInstructionsEditor({
   let toneLabel = "compact";
   if (tokens >= 1500) {
     toneClass = "text-[var(--danger)]";
-    toneLabel = "long — consider trimming";
+    toneLabel = "long, consider trimming";
   } else if (tokens >= 500) {
     toneClass = "text-[var(--warning)]";
     toneLabel = "getting long";
@@ -1385,7 +1385,7 @@ function TransferOwnership({ workspace }: { workspace: WorkspaceDetail }) {
       <h4 className="text-xs font-semibold text-[var(--text)]">Transfer ownership</h4>
       {admins.length === 0 ? (
         <p className="text-xs text-[var(--text-muted)]">
-          Make a member an admin first (Members tab) — ownership can only go to
+          Make a member an admin first (Members tab). Ownership can only go to
           an admin.
         </p>
       ) : (
@@ -1476,7 +1476,7 @@ function ReuseSection({ workspace }: { workspace: WorkspaceDetail }) {
         <span>
           Offer as a template
           <span className="block text-xs text-[var(--text-muted)]">
-            Members can start new workspaces from this one&apos;s setup —
+            Members can start new workspaces from this one&apos;s setup,
             instructions, notebooks, pages, boards and columns, sheets,
             rosters and automations. Chats, discussions and files aren&apos;t
             copied.

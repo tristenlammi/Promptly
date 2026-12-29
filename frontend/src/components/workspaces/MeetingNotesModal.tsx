@@ -135,7 +135,7 @@ export function MeetingNotesModal({
       setJob(created);
       setFile(null);
     } catch (e) {
-      setError(apiErrorMessage(e, "Upload failed — try again."));
+      setError(apiErrorMessage(e, "Upload failed. Try again."));
     } finally {
       setUploading(false);
     }
@@ -165,7 +165,7 @@ export function MeetingNotesModal({
       open={open}
       onClose={onClose}
       title="Meeting notes"
-      description="Drop in a recording — Promptly transcribes it and writes structured notes with decisions and action items."
+      description="Drop in a recording. Promptly transcribes it and writes structured notes with decisions and action items."
       widthClass="max-w-md"
     >
       <div className="space-y-3">
@@ -202,7 +202,7 @@ export function MeetingNotesModal({
                   />
                 </div>
                 <p className="mt-1.5 text-xs leading-snug text-[var(--text-muted)]">
-                  This runs in the background — you can close this window
+                  This runs in the background. You can close this window
                   and you'll get a notification when the page is ready.
                 </p>
               </>
@@ -323,7 +323,7 @@ export function MeetingNotesModal({
                     {file.name}
                   </span>
                   <span className="text-xs text-[var(--text-muted)]">
-                    {(file.size / (1024 * 1024)).toFixed(1)} MB — click to
+                    {(file.size / (1024 * 1024)).toFixed(1)} MB. Click to
                     swap
                   </span>
                 </>
@@ -334,7 +334,7 @@ export function MeetingNotesModal({
                     Drop a recording here
                   </span>
                   <span className="text-xs text-[var(--text-muted)]">
-                    Audio or video, up to 100 MB — the audio track is what
+                    Audio or video, up to 100 MB. The audio track is what
                     matters
                   </span>
                 </>
@@ -351,7 +351,7 @@ export function MeetingNotesModal({
               }}
             />
             <label className="block text-xs font-medium text-[var(--text-muted)]">
-              Title (optional — inferred from the discussion if left blank)
+              Title (optional, inferred from the discussion if left blank)
               <input
                 type="text"
                 value={title}

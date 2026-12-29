@@ -128,7 +128,7 @@ export function AutocorrectToggle() {
       type="button"
       title={
         autocorrect
-          ? "Autocorrect while typing: on — misspelled words fix on space. Click to turn off."
+          ? "Autocorrect while typing: on. Misspelled words fix on space. Click to turn off."
           : "Autocorrect while typing: off. Click to turn on."
       }
       aria-label="Autocorrect while typing"

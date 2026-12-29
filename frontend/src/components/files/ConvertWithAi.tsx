@@ -73,7 +73,7 @@ export function ConvertWithAi({ file, onDone }: { file: FileItem; onDone: () => 
           role="menu"
           className="ui-pop ui-menu motion-pop-in absolute right-0 top-full z-50 mt-1 w-60"
         >
-          <div className="px-3 py-1.5 text-xs text-[var(--text-muted)]">Convert with AI — makes a new file</div>
+          <div className="px-3 py-1.5 text-xs text-[var(--text-muted)]">Convert with AI, makes a new file</div>
           <button type="button" role="menuitem" onClick={() => void run("sheet")} className="ui-menu-row items-start">
             <FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
             <span>

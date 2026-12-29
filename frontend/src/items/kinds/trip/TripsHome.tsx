@@ -167,7 +167,7 @@ export function TripsHome({ file, isPhone, ask }: { file: ItemHandle<TripFile>; 
         <EmptyState
           icon={Plane}
           title="Where to next?"
-          text="Add a trip to keep its flights, stays, day plans, packing and shared costs together — or let Ask set it up from your booking emails and PDFs."
+          text="Add a trip to keep its flights, stays, day plans, packing and shared costs together, or let Ask set it up from your booking emails and PDFs."
           action={
             file.canEdit && (
               <div className="flex flex-wrap justify-center gap-2">
@@ -397,13 +397,13 @@ export function TripMenuSheet({ file, tripId, onClose }: { file: ItemHandle<Trip
       )}
       {mode === "copy" && (
         <div className="flex flex-col gap-4">
-          <p className="text-sm text-[var(--text-muted)]">Copies places, travellers, the day plan, ideas, packing (unticked), budget and rates — not bookings, expenses or visas.</p>
+          <p className="text-sm text-[var(--text-muted)]">Copies places, travellers, the day plan, ideas, packing (unticked), budget and rates, not bookings, expenses or visas.</p>
           <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--text-muted)]">
             Name
             <TextInput value={copyTitle} onChange={(e) => setCopyTitle(e.target.value)} />
           </label>
           <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--text-muted)]">
-            New first day (optional — the plan shifts to it)
+            New first day (optional, the plan shifts to it)
             <TextInput type="date" value={copyStart} onChange={(e) => setCopyStart(e.target.value)} />
           </label>
           <ItemButton
@@ -426,8 +426,8 @@ export function TripMenuSheet({ file, tripId, onClose }: { file: ItemHandle<Trip
       {mode === "delete" && (
         <div className="flex flex-col gap-4">
           <p className="text-sm text-[var(--text)]">
-            {titleOf(t)} and everything in it — {t.bookings.length} booking{t.bookings.length === 1 ? "" : "s"}, the plan, packing
-            {money ? `, and ${t.expenses.length} expense${t.expenses.length === 1 ? "" : "s"} (who paid what is lost)` : ""} — will be deleted.
+            {titleOf(t)} and everything in it, {t.bookings.length} booking{t.bookings.length === 1 ? "" : "s"}, the plan, packing
+            {money ? `, and ${t.expenses.length} expense${t.expenses.length === 1 ? "" : "s"} (who paid what is lost)` : ""}, will be deleted.
           </p>
           {money > 0 && !done && <p className="text-sm text-[var(--text-muted)]">To keep it for the record, mark it as done instead.</p>}
           <div className="flex gap-2">

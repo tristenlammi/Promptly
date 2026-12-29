@@ -60,7 +60,7 @@ export function ApkgImport({ item, onDone }: { item: ItemHandle<Data>; onDone: (
   const read = async () => {
     if (!picked) return;
     if (picked.size > MAX_BYTES) {
-      setErr("Packages up to 100 MB can be imported — export the deck without media, or in parts.");
+      setErr("Packages up to 100 MB can be imported. Export the deck without media, or in parts.");
       return;
     }
     setBusy(true);
@@ -167,12 +167,12 @@ export function ApkgImport({ item, onDone }: { item: ItemHandle<Data>; onDone: (
       <div className="flex flex-col gap-3 text-sm">
         <p className="text-[var(--text)]">
           Found <b>{res.cards.length}</b> card{res.cards.length === 1 ? "" : "s"} in {res.decks.length} deck{res.decks.length === 1 ? "" : "s"} ({res.notes} notes
-          {res.skipped ? `, ${res.skipped} skipped — empty or unsupported` : ""}
+          {res.skipped ? `, ${res.skipped} skipped, empty or unsupported` : ""}
           {res.truncated ? `, ${res.truncated} over the ${MAX_CARDS.toLocaleString()}-card limit` : ""}).
         </p>
         <ul className="list-disc pl-5 text-[var(--text-muted)]">
           <li>
-            {withHistory} card{withHistory === 1 ? "" : "s"} keep{withHistory === 1 ? "s" : ""} their progress — {res.history.reviews.toLocaleString()} Anki reviews replayed through FSRS
+            {withHistory} card{withHistory === 1 ? "" : "s"} keep{withHistory === 1 ? "s" : ""} their progress, {res.history.reviews.toLocaleString()} Anki reviews replayed through FSRS
             {res.history.dropped ? `; the newest ${res.history.imported.toLocaleString()} are kept for stats` : ""}.
           </li>
           {res.media.requested && (

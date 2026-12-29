@@ -143,7 +143,7 @@ export function OfficeTextPreview({ file }: { file: FileItem }) {
       ) : text ? (
         <>
           <p className="mb-3 text-xs text-[var(--text-muted)]">
-            {preview === "pending" ? "Its text, meanwhile:" : "The text in this file — download it to see the layout."}
+            {preview === "pending" ? "Its text, meanwhile:" : "The text in this file, download it to see the layout."}
           </p>
           <div className="whitespace-pre-wrap text-sm leading-relaxed">
             {text.split("\n").map((line, i) =>

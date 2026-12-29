@@ -92,7 +92,7 @@ function useQuickAdd(b: CalendarBootstrap, onOpen: (ev: CalEvent) => void, done?
       const ev = await createQuick(q, b);
       refresh();
       setText("");
-      toast.success(`Added, ${quickWhen(q)}${q.guests.length ? " — guests invited" : ""}`, { action: { label: "Open", onClick: () => onOpen(ev) } });
+      toast.success(`Added, ${quickWhen(q)}${q.guests.length ? ", guests invited" : ""}`, { action: { label: "Open", onClick: () => onOpen(ev) } });
       done?.();
     } catch (err) {
       toast.error(extractError(err) || "Couldn't add the event.");
@@ -167,7 +167,7 @@ export function QuickAddSheet({
         {q ? (
           <QuickPreview q={q} />
         ) : (
-          <p className="text-xs leading-relaxed text-[var(--text-muted)]">Type it how you'd say it — the day, a time like “7–9pm”, “every Monday”, “at Mum's”, “with Sam”.</p>
+          <p className="text-xs leading-relaxed text-[var(--text-muted)]">Type it how you'd say it. The day, a time like “7–9pm”, “every Monday”, “at Mum's”, “with Sam”.</p>
         )}
       </form>
     </Sheet>

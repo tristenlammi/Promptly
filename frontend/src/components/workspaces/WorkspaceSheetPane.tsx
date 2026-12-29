@@ -571,7 +571,7 @@ export function WorkspaceSheetPane({
   const restoreVersion = async (v: SheetVersion) => {
     const ok = await confirm({
       title: "Restore this version?",
-      message: `The sheet goes back to how it was ${formatRelativeTime(v.created_at)} — for everyone. What's there now is kept as a version too.`,
+      message: `The sheet goes back to how it was ${formatRelativeTime(v.created_at)}, for everyone. What's there now is kept as a version too.`,
       confirmLabel: "Restore",
     });
     if (!ok) return;
@@ -788,8 +788,8 @@ function CollabStatus({
         className="inline-flex items-center gap-1 px-1 text-xs text-[var(--text-muted)]"
         title={
           peers > 0
-            ? `Live — ${peers} other ${peers === 1 ? "person" : "people"} editing`
-            : "Live — changes sync in real time"
+            ? `Live, ${peers} other ${peers === 1 ? "person" : "people"} editing`
+            : "Live. Changes sync in real time"
         }
       >
         {peers > 0 ? (
@@ -809,7 +809,7 @@ function CollabStatus({
       title={
         status === "connecting"
           ? "Connecting to live collaboration…"
-          : "Offline — your edits save but won't sync live"
+          : "Offline. Your edits save but won't sync live"
       }
     >
       {status === "connecting" ? (
@@ -894,7 +894,7 @@ function SheetHistory({
           <SkeletonRows count={3} className="p-3" label="Loading" />
         ) : rows.length === 0 ? (
           <p className="p-3 text-xs text-[var(--text-muted)]">
-            No earlier versions yet — they're kept as the sheet is edited.
+            No earlier versions yet. They're kept as the sheet is edited.
           </p>
         ) : (
           <ul className="divide-y divide-[var(--border)]">

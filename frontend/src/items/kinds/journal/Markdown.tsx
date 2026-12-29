@@ -19,7 +19,7 @@ function EntryPhoto({ id, alt }: { id: string; alt?: string }) {
     retry: false,
   });
   const p = data?.[0];
-  if (isError || (data && !p)) return <span className="text-[var(--text-muted)]">[{alt || "photo"} — no longer in your library]</span>;
+  if (isError || (data && !p)) return <span className="text-[var(--text-muted)]">[{alt || "photo"}, no longer in your library]</span>;
   return (
     <Link to="/photos" className="my-2 mr-2 inline-block h-40 overflow-hidden rounded-xl bg-[var(--surface-2)] align-top md:h-48" style={{ aspectRatio: p?.width && p?.height ? `${p.width} / ${p.height}` : "1" }}>
       {p?.thumb && <img src={p.thumb} alt={alt || p.filename} loading="lazy" className="h-full w-full object-cover" />}

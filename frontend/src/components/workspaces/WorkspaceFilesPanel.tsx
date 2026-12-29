@@ -244,8 +244,8 @@ function FileRow({
             onClick={onToggleContext}
             title={
               contextOn
-                ? "Used as workspace context — click to exclude"
-                : "Not used as context — click to include"
+                ? "Used as workspace context. Click to exclude"
+                : "Not used as context. Click to include"
             }
             aria-label="Toggle workspace context"
             className={

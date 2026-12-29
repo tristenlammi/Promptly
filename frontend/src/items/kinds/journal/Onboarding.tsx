@@ -69,7 +69,7 @@ export function Onboarding({ item }: ItemViewProps<JournalData>) {
 
       <p className="flex items-start gap-2 text-xs leading-relaxed text-[var(--text-muted)]">
         <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Only you can open this journal unless you share the file. Other chats and search in Promptly see just an outline — dates, titles, moods and tags — not what you wrote. Ask reads your entries only when you ask something with the journal open: they then go to the AI model your server uses (a cloud provider, if that's how it's set up), and its answers stay in that conversation. Your server's admins can technically read stored data.
+        Only you can open this journal unless you share the file. Other chats and search in Promptly see just an outline, dates, titles, moods and tags, not what you wrote. Ask reads your entries only when you ask something with the journal open: they then go to the AI model your server uses (a cloud provider, if that's how it's set up), and its answers stay in that conversation. Your server's admins can technically read stored data.
       </p>
 
       <div className="flex flex-col gap-2">

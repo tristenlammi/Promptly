@@ -155,7 +155,7 @@ export function GamesTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
               text="Add from the templates, set one up yourself, or ask for the score sheet of any game."
               action={
                 item.canEdit && (
-                  <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Help me set up the score sheet for a game that isn't in the templates — ask me which game.")}>
+                  <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Help me set up the score sheet for a game that isn't in the templates. Ask me which game.")}>
                     Ask
                   </ItemButton>
                 )
@@ -303,7 +303,7 @@ function GameDetail({ item, game, onPlay, onEdit, ask, onDeleted }: { item: Item
       </Card>
 
       {st.plays === 0 ? (
-        <p className="px-1 text-sm text-[var(--text-muted)]">Not played yet — the stats appear after the first game.</p>
+        <p className="px-1 text-sm text-[var(--text-muted)]">Not played yet. The stats appear after the first game.</p>
       ) : (
         <>
           {/* Score tiles only for games that keep score (not Codenames / Pandemic). */}
@@ -456,7 +456,7 @@ function TemplatesSheet({ open, onClose, item, onAdded }: { open: boolean; onClo
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
           <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search templates" aria-label="Search templates" className="pl-9" />
         </div>
-        {error && <p className="text-sm text-[var(--danger)]">Couldn't load the templates — check your connection.</p>}
+        {error && <p className="text-sm text-[var(--danger)]">Couldn't load the templates. Check your connection.</p>}
         {!rows && !error && <SkeletonRows count={3} label="Loading" />}
         {real.length > 0 && <div className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">{real.map(row)}</div>}
         {generic.length > 0 && (

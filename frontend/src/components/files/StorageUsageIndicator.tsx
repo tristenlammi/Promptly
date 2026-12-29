@@ -50,7 +50,7 @@ export function StorageUsageIndicator({ className }: { className?: string }) {
         : "ok";
 
   const title = uncapped
-    ? `Using ${humanSize(data.used_bytes)} — no storage cap`
+    ? `Using ${humanSize(data.used_bytes)}, no storage cap`
     : `${humanSize(data.used_bytes)} of ${humanSize(
         data.cap_bytes!
       )} used, ${pctRounded}%`;

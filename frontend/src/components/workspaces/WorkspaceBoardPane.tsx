@@ -1469,7 +1469,7 @@ function BoardCard({
               e.stopPropagation();
               onCyclePriority();
             }}
-            title={`${prio.label} — click to change`}
+            title={`${prio.label}. Click to change`}
             className={cn(
               "mt-1 h-2.5 w-2.5 shrink-0 rounded-full",
               prio.dot,

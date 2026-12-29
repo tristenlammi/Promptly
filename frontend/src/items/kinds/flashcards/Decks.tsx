@@ -147,7 +147,7 @@ export function DecksTab({ item, isPhone, ask, goTo }: ItemViewProps<Data>) {
               Import
             </ItemButton>
           )}
-          <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Build me a deck — ask me the topic or which of my files to use.")}>
+          <ItemButton icon={<Sparkles className="h-4 w-4" />} onClick={() => ask("Build me a deck. Ask me the topic or which of my files to use.")}>
             Ask
           </ItemButton>
         </div>
@@ -326,7 +326,7 @@ function DeckDetail({
           size="sm"
           variant="ghost"
           icon={<Sparkles className="h-3.5 w-3.5" />}
-          onClick={() => ask(`Add 15 more good cards to the deck "${path}" — fill gaps in what it already covers.`)}
+          onClick={() => ask(`Add 15 more good cards to the deck "${path}", fill gaps in what it already covers.`)}
         >
           Add cards with AI
         </ItemButton>
@@ -342,7 +342,7 @@ function DeckDetail({
           size="sm"
           variant="ghost"
           icon={<Sparkles className="h-3.5 w-3.5" />}
-          onClick={() => ask(`Quiz me on "${path}" here in the panel — one question at a time, don't change my scheduling.`)}
+          onClick={() => ask(`Quiz me on "${path}" here in the panel, one question at a time, don't change my scheduling.`)}
         >
           Quiz me
         </ItemButton>
@@ -490,7 +490,7 @@ function DeckEditor({
           />
         </Field>
         <Field label="Inside">
-          <DeckSelect decks={parents} value={parentId} onChange={setParentId} allLabel="— Top level —" />
+          <DeckSelect decks={parents} value={parentId} onChange={setParentId} allLabel="Top level" />
         </Field>
         <Field label="Description">
           <TextArea value={desc} onChange={(e) => setDesc(e.target.value)} className="min-h-[64px]" maxLength={2000} />

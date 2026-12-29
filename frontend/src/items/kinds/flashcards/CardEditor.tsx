@@ -226,7 +226,7 @@ export function CardForm({
             <span>{d.type === "cloze" ? "Text with deletions" : "Front"}</span>
           </span>
         }
-        hint={d.type === "cloze" ? "Select a word and tap Cloze — or type {{c1::answer::hint}}. Same number = hidden together." : "Markdown and $math$ work."}
+        hint={d.type === "cloze" ? "Select a word and tap Cloze, or type {{c1::answer::hint}}. Same number = hidden together." : "Markdown and $math$ work."}
       >
         <TextArea
           ref={frontRef}
@@ -320,7 +320,7 @@ export function CardForm({
       </Field>
 
       {showNote ? (
-        <Field label="Note — source, mnemonic or explanation (shown after answering)">
+        <Field label="Note, source, mnemonic or explanation (shown after answering)">
           <TextArea readOnly={ro} value={d.note} onChange={(e) => setD((x) => ({ ...x, note: e.target.value }))} className="min-h-[64px]" />
         </Field>
       ) : (
@@ -395,7 +395,7 @@ export function CardForm({
                   variant="ghost"
                   size="sm"
                   icon={<Sparkles className="h-3.5 w-3.5" />}
-                  onClick={() => ask(`Improve this card (id ${card.id}) following the 20 rules — explain what you changed.`)}
+                  onClick={() => ask(`Improve this card (id ${card.id}) following the 20 rules, explain what you changed.`)}
                 >
                   Improve
                 </ItemButton>

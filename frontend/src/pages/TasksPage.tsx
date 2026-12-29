@@ -474,7 +474,7 @@ function HistoryTabBody() {
       <EmptyState
         icon={<History className="h-6 w-6" />}
         title="Nothing has run yet"
-        description="Prompts and commands you run — by typing or by voice — show up here."
+        description="Prompts and commands you run, by typing or by voice, show up here."
       />
     );
   }
@@ -559,7 +559,7 @@ function CommandsTabBody({
       emptyDescription={
         isPrompts
           ? "Save the prompts you retype. Insert one with / in any chat."
-          : "Teach Promptly to do something when you ask — run an automation, or call a connected tool. Pick one with / in chat."
+          : "Teach Promptly to do something when you ask. Run an automation, or call a connected tool. Pick one with / in chat."
       }
       emptyAction={
         <Button

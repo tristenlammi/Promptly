@@ -293,7 +293,7 @@ export function BookingsTab({ item, isPhone, ask }: ItemViewProps<Trip>) {
       <EmptyState
         icon={CalendarClock}
         title="No bookings yet"
-        text="Add flights, stays, trains, car hire and tickets — with their real local times — or let Ask read your confirmation PDFs."
+        text="Add flights, stays, trains, car hire and tickets, with their real local times, or let Ask read your confirmation PDFs."
         action={
           item.canEdit && (
             <div className="flex flex-wrap justify-center gap-2">

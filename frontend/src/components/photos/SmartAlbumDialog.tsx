@@ -110,7 +110,7 @@ export function SmartAlbumDialog({
         </div>
         <div aria-label="Preview" className="rounded-md bg-[var(--hover)] p-2 text-xs">
           {empty ? (
-            <span className="text-[var(--text-muted)]">Choose who, where, when or what — the photos that match show here.</span>
+            <span className="text-[var(--text-muted)]">Choose who, where, when or what. The photos that match show here.</span>
           ) : preview.isFetching && !preview.data ? (
             <span className="text-[var(--text-muted)]">Looking…</span>
           ) : preview.error ? (

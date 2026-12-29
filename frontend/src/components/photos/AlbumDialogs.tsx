@@ -55,7 +55,7 @@ export function AddToAlbumDialog({
           aria-label="New album name"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="New album — e.g. Holiday 2026"
+          placeholder="New album, e.g. Holiday 2026"
           maxLength={200}
           className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm outline-none focus:border-[var(--highlight)]"
         />

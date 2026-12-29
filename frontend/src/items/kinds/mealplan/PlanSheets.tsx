@@ -227,7 +227,7 @@ export function MealSheet({
             </div>
             {recipe && !e.leftovers_of && (
               <div className="flex flex-col gap-1.5">
-                <p className="text-xs font-medium text-[var(--text-muted)]">Cook once, eat twice — leftovers on</p>
+                <p className="text-xs font-medium text-[var(--text-muted)]">Cook once, eat twice, leftovers on</p>
                 <div className="flex flex-wrap gap-2">
                   {days.slice(0, 3).flatMap((day) =>
                     (["lunch", "dinner"] as Slot[]).map((slot) => (
@@ -387,7 +387,7 @@ export function AddToPlanSheet({
             );
           })}
         </div>
-        {taken(day).length > 0 && <p className="text-xs text-[var(--text-muted)]">Already planned: {taken(day).map((x) => x.title).join(", ")} — this adds another.</p>}
+        {taken(day).length > 0 && <p className="text-xs text-[var(--text-muted)]">Already planned: {taken(day).map((x) => x.title).join(", ")}. This adds another.</p>}
         <Stepper label="Servings" value={n} min={1} max={40} onChange={setN} className="w-40" />
       </div>
     </Sheet>

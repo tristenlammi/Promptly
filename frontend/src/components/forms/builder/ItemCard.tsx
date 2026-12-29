@@ -410,7 +410,7 @@ function KeyLine({ item }: { item: FormItem }) {
       )}
     >
       {item.quiz?.suggested ? <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> : <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
-      {item.quiz?.suggested ? "AI suggested this answer — check it" : keyWords(item)}
+      {item.quiz?.suggested ? "AI suggested this answer. Check it" : keyWords(item)}
     </span>
   );
 }

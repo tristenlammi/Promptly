@@ -192,7 +192,7 @@ export function MakeWithAi({
                       </p>
                       {it.quiz?.suggested && suggestedAnswer(it) && (
                         <p className="mt-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
-                          Answer: {suggestedAnswer(it)}, AI suggested this answer — check it
+                          Answer: {suggestedAnswer(it)}, AI suggested this answer. Check it
                         </p>
                       )}
                     </div>

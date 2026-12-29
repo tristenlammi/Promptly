@@ -272,7 +272,7 @@ export function CommandEditorModal({
           label="Phrases"
           hint={
             actionType === "prompt"
-              ? "Optional. Leave empty and it's menu-only — never triggered by speech."
+              ? "Optional. Leave empty and it's menu-only, never triggered by speech."
               : "How you'd say it. Wrap a variable part in braces: turn off the {room} lights"
           }
         >
@@ -323,7 +323,7 @@ export function CommandEditorModal({
           </div>
           <p className="mt-1.5 text-xs text-[var(--text-muted)]">
             Matching is exact once wording like &ldquo;Promptly&rdquo;,
-            &ldquo;please&rdquo; and punctuation are ignored — so add every
+            &ldquo;please&rdquo; and punctuation are ignored, so add every
             way you'd actually say it. Nothing is guessed.
           </p>
         </Field>
@@ -343,7 +343,7 @@ export function CommandEditorModal({
                 Ask before running this one
               </span>
               <span className="mt-0.5 block text-xs text-[var(--text-muted)]">
-                Off by default — a command you picked from a menu or said
+                Off by default. A command you picked from a menu or said
                 out loud is already deliberate. Turn it on for anything
                 you'd hate to trigger by accident, like a garage door.
               </span>
@@ -364,14 +364,14 @@ export function CommandEditorModal({
             </span>
             <span className="mt-0.5 block text-xs text-[var(--text-muted)]">
               Everyone on this instance can say it and run it; only you can
-              change it. It shares the phrasing, not access — whatever it
+              change it. It shares the phrasing, not access. Whatever it
               points at is still checked against whoever runs it.
             </span>
           </span>
         </label>
 
         {isSideEffecting(actionType) && (
-          <Field label="Spoken reply" hint="Optional — keeps it model-free and instant">
+          <Field label="Spoken reply" hint="Optional, keeps it model-free and instant">
             <input
               value={form.response_template ?? ""}
               onChange={(e) =>
@@ -442,7 +442,7 @@ function ToolPicker({
   return (
     <Field
       label="Tool"
-      hint="From your connected services — Home Assistant, UniFi, anything else an admin has added."
+      hint="From your connected services, Home Assistant, UniFi, anything else an admin has added."
     >
       {isLoading ? (
         <p className="text-xs text-[var(--text-muted)]">Loading tools…</p>
@@ -452,7 +452,7 @@ function ToolPicker({
         <p className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text-muted)]">
           No tools available.{" "}
           {(sources?.length ?? 0) > 0
-            ? "Your connectors haven't reported any tools yet — an admin can refresh their catalogs in Settings → Connectors."
+            ? "Your connectors haven't reported any tools yet. An admin can refresh their catalogs in Settings → Connectors."
             : "An admin needs to add a connector first (Settings → Connectors)."}
         </p>
       ) : (
@@ -524,7 +524,7 @@ function ToolPicker({
               {active.tools.map((t) => (
                 <option key={t.name} value={t.name}>
                   {t.name}
-                  {t.destructive ? " — changes something" : ""}
+                  {t.destructive ? ", changes something" : ""}
                 </option>
               ))}
             </select>
@@ -625,7 +625,7 @@ function DevicePicker({
   if (error) {
     return (
       <p className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text-muted)]">
-        Couldn't reach the connector for its device list —{" "}
+        Couldn't reach the connector for its device list, {" "}
         {apiErrorMessage(error, "unknown error")}. Pick a tool below
         instead.
       </p>
@@ -896,7 +896,7 @@ function ToolArgs({
       {!deviceChosen && (
         <p className="text-xs text-[var(--text-muted)]">
           For Home Assistant, <code className="font-mono">name</code> is the
-          device as it's named there — e.g. “Kitchen Lamp”.
+          device as it's named there, e.g. “Kitchen Lamp”.
         </p>
       )}
     </div>

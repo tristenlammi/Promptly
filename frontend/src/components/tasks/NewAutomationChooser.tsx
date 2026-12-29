@@ -46,7 +46,7 @@ export function NewAutomationChooser({
 
         {isMobile ? (
           <p className="rounded-card border border-dashed border-[var(--border)] p-4 text-xs text-[var(--text-muted)]">
-            Advanced flows are built on a computer — the flow canvas needs a
+            Advanced flows are built on a computer. The flow canvas needs a
             bigger screen. You can still run and follow them here.
           </p>
         ) : (
@@ -62,7 +62,7 @@ export function NewAutomationChooser({
             Advanced flow
           </span>
           <span className="text-xs text-[var(--text-muted)]">
-            A node graph — chain AI steps and send the result somewhere, like a
+            A node graph, chain AI steps and send the result somewhere, like a
             card on a board. More power.
           </span>
         </button>

@@ -132,7 +132,7 @@ export function FolderEditModal({
           }}
           label="Default model"
           labelHint="(new chats in this folder start here)"
-          clearLabel="No default — use my current model"
+          clearLabel="No default. Use my current model"
         />
 
         <div>

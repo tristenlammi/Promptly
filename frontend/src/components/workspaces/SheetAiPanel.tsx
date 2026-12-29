@@ -333,7 +333,7 @@ export function SheetAiPanel({
               className={field}
             />
             <p className="text-xs text-[var(--text-muted)]">
-              Uses the other columns of each row (row 1 is read as headers) — the selected rows, or every row with data.
+              Uses the other columns of each row (row 1 is read as headers). The selected rows, or every row with data.
             </p>
             <RunButton busy={busy} onClick={runFill} label="Suggest values" />
           </>
@@ -345,7 +345,7 @@ export function SheetAiPanel({
               value={instruction}
               onChange={(e) => setInstruction(e.target.value)}
               rows={2}
-              placeholder="Optional — e.g. Title Case names, dates as YYYY-MM-DD"
+              placeholder="Optional, e.g. Title Case names, dates as YYYY-MM-DD"
               className={field}
             />
             <p className="text-xs text-[var(--text-muted)]">Select the cells first. Formulas are left alone.</p>
@@ -445,7 +445,7 @@ function Preview({
     return (
       <div className="space-y-1" aria-label="Preview">
         <p className="text-xs font-medium">
-          {data.values.length} value{data.values.length === 1 ? "" : "s"} for “{String(meta.targetName)}” — check, then Apply.
+          {data.values.length} value{data.values.length === 1 ? "" : "s"} for “{String(meta.targetName)}”. Check, then Apply.
         </p>
         <div className={box}>
           <table className="w-full">
@@ -504,7 +504,7 @@ function Preview({
   }
   return (
     <div className="space-y-1" aria-label="Preview">
-      <p className="text-xs font-medium">“{data.title || "AI sheet"}” — added as a new tab.</p>
+      <p className="text-xs font-medium">“{data.title || "AI sheet"}”, added as a new tab.</p>
       <div className={box}>
         <table className="w-full">
           <thead>

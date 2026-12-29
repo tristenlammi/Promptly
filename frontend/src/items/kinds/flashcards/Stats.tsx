@@ -218,8 +218,8 @@ export function StatsTab({ item, isPhone, ask, doc }: ItemViewProps<Data>) {
             {s.retention !== null && Math.abs(s.retention - cfg.retention) > 0.04 && (
               <p className="mt-2 text-xs text-[var(--text-muted)]">
                 {s.retention < cfg.retention
-                  ? "You're recalling less than your target — new or badly-worded cards, or long gaps, often explain it."
-                  : "You're recalling more than your target — you could lower desired retention for fewer reviews."}
+                  ? "You're recalling less than your target, new or badly-worded cards, or long gaps, often explain it."
+                  : "You're recalling more than your target. You could lower desired retention for fewer reviews."}
               </p>
             )}
           </Panel>
@@ -269,7 +269,7 @@ export function StatsTab({ item, isPhone, ask, doc }: ItemViewProps<Data>) {
                 </div>
                 {ratings[1] / ratingTotal > 0.25 && (
                   <p className="mt-2 text-xs text-[var(--text-muted)]">
-                    Lots of Hard — remember Hard means “remembered, with effort”. If you forgot, press Again.
+                    Lots of Hard. Remember Hard means “remembered, with effort”. If you forgot, press Again.
                   </p>
                 )}
               </div>
@@ -282,7 +282,7 @@ export function StatsTab({ item, isPhone, ask, doc }: ItemViewProps<Data>) {
           size="sm"
           variant="ghost"
           icon={<Sparkles className="h-3.5 w-3.5" />}
-          onClick={() => ask("Review my study stats — retention vs target, workload, streak — and tell me the one or two changes that would help most.")}
+          onClick={() => ask("Review my study stats, retention vs target, workload, streak, and tell me the one or two changes that would help most.")}
         >
           Review my stats
         </ItemButton>
@@ -290,7 +290,7 @@ export function StatsTab({ item, isPhone, ask, doc }: ItemViewProps<Data>) {
           size="sm"
           variant="ghost"
           icon={<Sparkles className="h-3.5 w-3.5" />}
-          onClick={() => ask("Make a study plan for my exam using the forecast — ask me the date if it isn't saved.")}
+          onClick={() => ask("Make a study plan for my exam using the forecast. Ask me the date if it isn't saved.")}
         >
           Exam plan
         </ItemButton>
@@ -326,7 +326,7 @@ function HistoryPanel({ item, canArchive }: { item: ItemViewProps<Data>["item"];
       setMsg("Older history moved to an archive file next to this one.");
     } catch (e: unknown) {
       const detail = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      setMsg(typeof detail === "string" ? detail : "Couldn't archive right now — try again when you're online.");
+      setMsg(typeof detail === "string" ? detail : "Couldn't archive right now. Try again when you're online.");
     } finally {
       setBusy(false);
     }
