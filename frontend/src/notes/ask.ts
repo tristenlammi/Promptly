@@ -1,11 +1,22 @@
-import type { AskPage } from "@/components/ask/context";
+import { useAskPage, type AskPage } from "@/components/ask/context";
 
-/** What Notes tells the Ask panel: `useAskPage(askNotes(note))`. */
-export function askNotes(note?: { id: string; title: string; list?: boolean } | null): AskPage {
-  if (!note) return { app: "notes", ideas: ["What's on my shopping list?", "Find the note about the wifi", "Make a packing list"] };
+import { displayTitle, type Note } from "./types";
+
+/** What Notes tells the Ask panel: which note is open (never its words; the
+ *  server reads it, after checking you may), and what is worth asking. */
+export function notesPage({ note, shopping }: { note: Pick<Note, "id" | "kind" | "title" | "snippet" | "body_text" | "items" | "shopping"> | null; shopping: boolean }): AskPage {
+  if (!note) return { app: "notes", ideas: [shopping ? "What's on the shopping list?" : "Start a shopping list", "What did I write this week?"] };
   return {
     app: "notes",
-    open: { name: note.title.trim() || (note.list ? "Untitled list" : "Untitled note"), ref: { kind: "note", id: note.id } },
-    ideas: note.list ? ["What's still left?", "Sort this by aisle", "Add what I usually forget"] : ["Make this shorter", "Turn this into a list", "What do I still need to do here?"],
+    open: { name: displayTitle(note), ref: { kind: "note", id: note.id } },
+    ideas: note.shopping
+      ? ["Add what we need for pancakes", "What have we got left to buy?"]
+      : note.kind === "list"
+        ? ["What's left on this list?", "Add something to this list", "Remind me about this tomorrow"]
+        : ["Say this shorter", "What do I have to do here?", "Remind me about this tomorrow"],
   };
+}
+
+export function useNotesAsk(now: Parameters<typeof notesPage>[0]): void {
+  useAskPage(notesPage(now));
 }

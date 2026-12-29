@@ -6,11 +6,16 @@
  * answer replaces it on the next refresh.
  */
 import FOODS from "@/items/kinds/mealplan/foods.json";
-import { aisleFor } from "@/items/kinds/mealplan/foods";
+import { aisleFor, normalize } from "@/items/kinds/mealplan/foods";
 
+import SHOP from "./shop_words.json";
 import type { Note, NoteItem } from "./types";
 
-export const AISLE_NAMES = FOODS.aisles as Record<string, string>;
+export const AISLE_NAMES: Record<string, string> = { ...FOODS.aisles, ...SHOP.names };
+/** What isn't food (soap, batteries), the longest words first. */
+const WORDS = Object.entries(SHOP.words)
+  .flatMap(([aisle, words]) => words.map((w) => ({ aisle, w, re: new RegExp(`(?<![a-z'])${w}(?:s|es)?(?![a-z])`) })))
+  .sort((a, b) => b.w.length - a.w.length);
 export const DEFAULT_ORDER = Object.keys(AISLE_NAMES);
 
 export function aisleName(key: string | null | undefined): string {
@@ -18,7 +23,12 @@ export function aisleName(key: string | null | undefined): string {
 }
 
 export function aisleOf(text: string): string {
-  return text.trim() ? aisleFor(text) : "other";
+  if (!text.trim()) return "other";
+  const low = normalize(text);
+  const ours = WORDS.find((x) => x.re.test(low))?.aisle ?? "other";
+  if (ours === "household") return ours;
+  const food = aisleFor(text);
+  return food === "other" ? ours : food;
 }
 
 export function keptByAisle(note: Pick<Note, "list_opts" | "kind">): boolean {

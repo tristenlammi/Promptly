@@ -38,6 +38,9 @@ HOLDABLE: dict[str, str] = {
     "create_note": "Make a note",
     "add_to_note": "Add to a note",
     "tick_note_items": "Tick off a list",
+    "change_note": "Change a note",
+    "remind_about_note": "Remind you about a note",
+    "share_note": "Share a note",
     "draft_form": "Make a draft form",
     "home_control": "Change something at home",
     "home_music": "Play music at home",
@@ -130,6 +133,22 @@ def _items(value: Any, limit: int = 160) -> str:
     return ", ".join(words)[:limit]
 
 
+def _note_changes(args: dict[str, Any]) -> list[str]:
+    out = []
+    if args.get("title"):
+        out.append(f"name it “{_t(args['title'], 80)}”")
+    if args.get("old"):
+        out.append(f"“{_t(args['old'], 120)}” becomes “{_t(args.get('new'), 120)}”" if args.get("new") else f"take out “{_t(args['old'], 120)}”")
+    elif args.get("text"):
+        out.append(f"its whole text becomes “{_t(args['text'], 300)}”")
+    for key, what in (("remove_items", "take off"), ("add_labels", "label it"), ("remove_labels", "take off the label")):
+        if args.get(key):
+            out.append(f"{what} {_items(args[key])}")
+    if isinstance(args.get("keep_at_hand"), bool):
+        out.append("keep it at hand" if args["keep_at_hand"] else "put it away")
+    return out
+
+
 def question(name: str, args: dict[str, Any]) -> str:
     """What the card asks, from the call's real arguments."""
     if name == "post_to_room":
@@ -158,6 +177,15 @@ def question(name: str, args: dict[str, Any]) -> str:
     if name == "tick_note_items":
         verb = "Untick" if args.get("checked") is False else "Tick off"
         return f"{verb} {_items(args.get('items')) or 'those items'} in {_t(args.get('note'), 60) or 'the list'}?"
+    if name in ("change_note", "remind_about_note", "share_note"):
+        it = f"“{_t(args.get('called') or args.get('note'), 80)}”"
+        if name == "change_note":
+            return f"Change {it}: {'; '.join(_note_changes(args)) or 'nothing'}?"
+        if name == "share_note":
+            return f"Share {it} with {_t(args.get('person'), 60)}? They can read it and change it."
+        if args.get("clear"):
+            return f"Take your reminder off {it}?"
+        return f"Remind you about {it} on {_t(args.get('day'), 10)}{' at ' + _t(args.get('time'), 5) if args.get('time') else ''}?"
     if name == "draft_form":
         qs = args.get("questions") if isinstance(args.get("questions"), list) else []
         return f"Make a draft form “{_t(args.get('title'), 80)}” with {len(qs)} question{'' if len(qs) == 1 else 's'}?"

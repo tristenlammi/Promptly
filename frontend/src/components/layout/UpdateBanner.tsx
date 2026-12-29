@@ -12,7 +12,9 @@ const CHECK_EVERY_MS = 10 * 60 * 1000;
  * — a half-written message isn't lost unless you choose to reload.
  *
  * A lazy-loaded chunk that no longer exists on the server (it was replaced
- * by the update) reloads the page instead of leaving a broken screen.
+ * by the update) reloads the page instead of leaving a broken screen. Only
+ * when the server answers: with no reception (ticking a list in a shop) a
+ * reload would swap a working page for the browser's own error page.
  */
 export function UpdateBanner() {
   const [newVersion, setNewVersion] = useState<string | null>(null);
@@ -37,9 +39,12 @@ export function UpdateBanner() {
     const onVisible = () => {
       if (document.visibilityState === "visible") void check();
     };
-    const onPreloadError = (e: Event) => {
-      e.preventDefault();
-      window.location.reload();
+    const onPreloadError = () => {
+      fetch(`/version.json?t=${Date.now()}`, { cache: "no-store" })
+        .then((res) => {
+          if (res.ok && !stopped) window.location.reload();
+        })
+        .catch(() => {});
     };
     void check();
     const id = window.setInterval(check, CHECK_EVERY_MS);

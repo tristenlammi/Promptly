@@ -81,6 +81,17 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: "cancel swimming" finds every swimming event in the next four months and asks which one, "paid the rego" ticks it off, and a reminder is written in the language you asked in.
 - Chat: writes a new email for you to check and send, not only replies.
 - Chat: puts things on a trip's packing list, and tells you what's still on it.
+- Notes is a board now: the notes you're using, each as a card you can tick, play and read right there. What you keep at hand comes first, then what changed last. A note nobody touched for two weeks goes into a drawer (Home, Family, Trips: your own labels), and older ones fold into one line for each month.
+- Notes: one line to write anything. "Oat milk and limes" offers to put them on the shopping list, "call the vet Thursday 3pm" offers a reminder, "Packing: passport, charger" makes a list, and anything else is a note.
+- Notes: one shopping list. Recipes, the assistant, your voice and the Shopping list in Tasks all add to it, and what was still on the one in Tasks has moved over. Share it and you see who has it open and who got what.
+- Notes: "Start shopping" fills the screen with one aisle at a time and keeps it on. Tick with your thumb, and the next aisle comes by itself. It works without reception: your ticks wait on the phone, and nothing two people do at the same moment is lost.
+- Notes: things to buy find their aisle by themselves, soap and batteries too. Put one in another aisle and the list remembers. What you often buy is one tap away.
+- Notes: ticks inside any note, between the words.
+- Notes: ask your notes. Type "what's the gate code?" in the search box and press Enter: the answer comes from your own notes, with the note beside it. Nothing goes to a model before you press Enter.
+- Notes: a date, a phone number, an address or a recipe in a note gets a button: Add to calendar, Save the contact, Save the place, Save to Recipes, Make tasks. It is found without AI. "Look closer" lets AI read that one note.
+- Notes: "Earlier versions" in a note's menu, to look at them and put one back.
+- Chat: change a note, take something off a list, be reminded about a note, put a label on it, and share it (it always asks you first). What it changed can be undone from its card.
+- Notes: Ask stands beside an open note, and both can be used at once. "Ask about this note" is in the note's menu.
 - Habits is one page now: today's habits as circles, and the last five weeks underneath. Tap a circle and it fills like water from under your finger. Tap a name for its month, where a tap puts a forgotten day right.
 - Habits: the same circles stand above your tasks, on the board and in Tasks. Hold one to take it off there. The tile on the board is as high as its circles need.
 - Habits: add one in a line, "read 20 minutes every evening". The picture, colour, days, time and the rest are one tap away.
@@ -146,6 +157,10 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: small models, such as ones on your own computer, get a set share of tools, and long chats and looked-up text are shortened to fit, oldest first, and the model is told something was left out.
 - Windows app, browser: a tab you drag stays on the bar and slides along it, into groups and among the pinned ones, instead of floating anywhere. Pull it clearly away, onto the page or the bookmarks, and it comes off as before.
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
+- Notes: tap a line anywhere to tick it. It is crossed out and slides into the basket under the list. Changing, moving and removing lines is behind the pencil, and everything you remove can be undone.
+- Notes: the search box marks the words it found.
+- Notes: the long menu of a note is short now, with the rest one step further.
+- Recipes: "Send to list" goes to your shopping list or another list in Notes. Sending it to Tasks is gone, so there is one list.
 - Habits: what counts is how many of the last 30 days you did it. A missed day is one small gap; nothing goes back to zero, and part of the goal shows as part.
 - Habits: a day of something you're giving up counts when you've ticked it. The clean days you had before are ticked for you.
 - Habits: line pictures instead of emoji. Yours were matched where one fits, and kept where none does.
@@ -155,6 +170,7 @@ The in-app version tag (in the You menu) reads the injected
 - Contacts: people and their page are side by side on a computer, and the picture glides from the list onto the page.
 
 ### Fixed
+- With no reception, a page that is open stays open: Promptly no longer reloads itself when a part of it can't be fetched.
 - **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today."
 - Windows app, Promptly side: in a low window Passwords no longer lies over the top edge of the dock.
 - **Phone: calls ring on Android 16 even with other Promptly notifications waiting.** Android put the call in a bundle with them, which can silence it and keep the screen dark.

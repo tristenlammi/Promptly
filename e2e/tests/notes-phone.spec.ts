@@ -1,8 +1,8 @@
 import { expect, stamp, test } from "../fixtures";
-import { card, notesReady, scan, serverNotes } from "../lib/notes";
+import { card, goTo, line, notesReady, scan, serverNotes, writeNote } from "../lib/notes";
 
-/** Notes at phone width (N1.2): Keep's layout — search bar with the menu,
- *  a two-column grid, + and New list at the bottom, the note as a full page. */
+/** Notes at phone width: the board in two columns, the one line at the
+ *  bottom, the note as a full page. */
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -12,7 +12,7 @@ test.describe("notes on a phone", () => {
 
     // + opens a new note as its own page; Back keeps it.
     const t = `Phone note ${stamp}`;
-    await page.getByRole("button", { name: "New note" }).click();
+    await page.getByRole("button", { name: "New note", exact: true }).click();
     await expect(page).toHaveURL(/\/notes\/n\//);
     await page.getByRole("textbox", { name: "Title" }).fill(t);
     await page.getByRole("textbox", { name: "Note text" }).click();
@@ -29,31 +29,22 @@ test.describe("notes on a phone", () => {
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width).toBeLessThanOrEqual(390);
 
-    // New list from the bottom bar.
+    // New list from the line at the bottom; ticked right on its card.
     const list = `Hardware shop ${stamp}`; // (notes-across has a "Hardware <stamp>" of its own)
-    await page.getByRole("button", { name: "New list" }).click();
-    await page.getByRole("textbox", { name: "Title" }).fill(list);
-    await page.getByRole("textbox", { name: "New list item" }).click();
-    await page.keyboard.type("Washers");
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("Tape");
-    await page.getByRole("checkbox", { name: "Tick Washers" }).tap();
-    await page.getByRole("button", { name: "Back to notes" }).click();
+    await writeNote(page, { title: list, items: ["Washers", "Tape"] });
+    await line(card(page, list), "Washers").tap();
     await expect(card(page, list)).toContainText("Tape");
     await expect.poll(async () => (await serverNotes(page, auth)).find((n) => n.title === list)?.items_checked).toBe(1);
 
     // The note opens as a page; the browser's Back returns to the grid.
-    await card(page, t).getByRole("button", { name: `Open ${t}` }).tap();
+    await card(page, t).getByRole("button", { name: `Open ${t}` }).tap({ position: { x: 20, y: 12 } });
     await expect(page.getByRole("button", { name: "Back to notes" })).toBeVisible();
     await page.goBack();
     await expect(card(page, t)).toBeVisible();
 
-    // The menu holds the rail: Archive.
-    await page.getByRole("button", { name: "Notes menu" }).click();
-    const menu = page.getByRole("dialog", { name: "Notes menu" });
-    await expect(menu.getByRole("link", { name: "Trash" })).toBeVisible();
-    await menu.getByRole("link", { name: "Archive" }).click();
-    await expect(page.getByText("Archived notes appear here").or(page.locator("article[data-note-card]").first())).toBeVisible();
+    // The menu holds the other places: Archive.
+    await goTo(page, "Archive");
+    await expect(page.getByText("Nothing in the archive").or(page.locator("article[data-note-card]").first())).toBeVisible();
 
     expect(await scan(page, "phone archive", "main")).toEqual([]);
   });

@@ -36,7 +36,16 @@ from app.chat.tools.read_workspace_item import ReadWorkspaceItemTool
 from app.chat.tools.run_agents import RunAgentsTool
 from app.chat.tools.search_my_files import SearchMyFilesTool
 from app.chat.tools.web_search import WebSearchTool
-from app.chat.tools.notes import AddToNoteTool, CreateNoteTool, FindNotesTool, ReadNoteTool, TickNoteItemsTool  # Notes
+from app.chat.tools.notes import (  # Notes
+    AddToNoteTool,
+    ChangeNoteTool,
+    CreateNoteTool,
+    FindNotesTool,
+    ReadNoteTool,
+    RemindAboutNoteTool,
+    ShareNoteTool,
+    TickNoteItemsTool,
+)
 from app.chat.tools.workspace_write import (
     ProposeBoardCardsTool,
     ProposeBoardUpdatesTool,
@@ -145,6 +154,9 @@ REGISTRY: list[Tool] = [
     CreateNoteTool(),
     AddToNoteTool(),
     TickNoteItemsTool(),
+    ChangeNoteTool(),
+    RemindAboutNoteTool(),
+    ShareNoteTool(),
 ]
 
 # Talk (WP-T3): the phone's own actions (timer, alarm, call, text, open an

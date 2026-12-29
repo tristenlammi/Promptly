@@ -1,8 +1,8 @@
 """Recipes' grocery list → a note (N2.3, "Send to list").
 
-Where it goes: the note you pick, else your Shopping/Groceries note (the one
-"my shopping list" means in chat, ``notes/shopping.find_note``), else a new
-checklist "Groceries", yours, kept sorted by aisle, in green. You must be able
+Where it goes: the note you pick, else your shopping list in Notes (the one
+"my shopping list" means everywhere, ``notes/shopping.py``), made when you
+have none. You must be able
 to open the note (its owner or someone it's shared with); anything else is a
 404, as everywhere in Notes. Everyone on the note sees the items arrive live.
 
@@ -35,8 +35,6 @@ from app.auth.models import User
 from app.items import service as items
 from app.items.spec import ActionError, ActionOutcome, ItemContext
 
-NEW_TITLE = "Groceries"
-NEW_COLOR = "sage"
 EMPTY = "The grocery list is empty — make it from the plan first."
 
 
@@ -61,9 +59,8 @@ class NotFound(Exception):
 
 
 async def _target(db: AsyncSession, user: User, note_id: uuid.UUID | None) -> tuple[Any, bool]:
-    """(note, made): the picked note, else your shopping note, else a new
-    Groceries list."""
-    from app.notes import access, service, shopping
+    """(note, made): the picked note, else your shopping list."""
+    from app.notes import access, shopping
 
     if note_id is not None:
         try:
@@ -71,18 +68,9 @@ async def _target(db: AsyncSession, user: User, note_id: uuid.UUID | None) -> tu
         except HTTPException:
             raise NotFound() from None
         if note.kind != "list":
-            raise ActionError("That note isn't a checklist. Pick a list, or show checkboxes on it first.")
+            raise ActionError("That note isn't a checklist. Pick a list.")
         return note, False
-    found = await shopping.find_note(db, user)
-    if found is not None and found.kind == "list":
-        return await access.load(db, user, found.id, lock=True), False
-    note, _ = await service.create(db, user, note_id=None, kind="list", title=NEW_TITLE, color=NEW_COLOR, source="web")
-    note.list_opts = {"aisles": True}
-    from app.notes.aisles import ensure_order
-
-    await ensure_order(db, user, note)
-    await db.flush()
-    return note, True
+    return await shopping.ensure(db, user, as_list=True)
 
 
 async def send(db: AsyncSession, user: User, mealplan_id: uuid.UUID, grocery: dict, note_id: uuid.UUID | None = None) -> dict:
@@ -196,15 +184,15 @@ async def send_to_note(db: AsyncSession, user: User, mealplan_id: uuid.UUID, not
 
 
 async def target_preview(db: AsyncSession, user: User) -> dict:
-    """What "Send to list" would use without a pick: your shopping note
-    (a list), or a new Groceries note."""
+    """What "Send to list" would use without a pick: your shopping list, or
+    a new one."""
     from app.notes import shopping
     from app.notes.service import display_title
 
     found = await shopping.find_note(db, user)
     if found is not None and found.kind == "list":
         return {"note": {"id": str(found.id), "title": display_title(found), "shared": found.owner_id != user.id}}
-    return {"note": None, "new_title": NEW_TITLE}
+    return {"note": None, "new_title": shopping.NEW_TITLE}
 
 
 # ------------------------------------------------------------------ the action

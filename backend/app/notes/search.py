@@ -21,10 +21,12 @@ tells an admin anything about anyone's notes: :func:`counts` is two numbers.
 from __future__ import annotations
 
 import logging
+import re
 import time
 import uuid
+from typing import Any
 
-from sqlalchemy import Float, cast, literal, literal_column, select, table, text
+from sqlalchemy import Float, cast, func, literal, literal_column, select, table, text
 from sqlalchemy import column as column_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.types import UserDefinedType
@@ -161,6 +163,53 @@ async def nearest(db: AsyncSession, user: User | uuid.UUID, query: str, limit: i
     return list((await db.execute(stmt)).scalars())
 
 
+# Words that are in a question whatever it is about.
+_ASKING = frozenset(
+    "a about again all am an and any are as at be been by can could did do does find for from get give got had has have he her his how i if in "
+    "is it its me mine my note notes of on or our please said say she show so tell that the their them there these they this those to us was we "
+    "were what whats when where which who whose why will with would you your".split()
+)
+
+
+def words_of(question: str) -> list[str]:
+    """What a question is about: its words without the asking ones."""
+    found = [w.casefold() for w in re.findall(r"[^\W_]+", question or "", re.UNICODE)]
+    return list(dict.fromkeys(w for w in found if len(w) > 1 and w not in _ASKING))[:12]
+
+
+async def about(db: AsyncSession, user: User, question: str, limit: int = 8, *, extra: Any = None) -> list[tuple[Note, str]]:
+    """The notes a question is about, best first, each with how it was found:
+    ``words`` (all of them), ``meaning`` (:func:`nearest`) or ``some`` (only
+    some of the words). For chat's ``find_notes`` and "Ask your notes".
+    ``extra`` narrows it (a condition on Note)."""
+    out: dict[uuid.UUID, tuple[Note, str]] = {}
+    base = select(Note).where(access.visible_predicate(user.id))
+    if extra is not None:
+        base = base.where(extra)
+    tsv = literal_column("notes.tsv")
+    words = words_of(question)
+
+    async def take(stmt: Any, how: str) -> None:
+        for n in (await db.execute(stmt.limit(limit))).scalars():
+            if len(out) < limit:
+                out.setdefault(n.id, (n, how))
+
+    if words:
+        # Every word, or its beginning ("bin" finds "bins").
+        every = func.to_tsquery("simple", " & ".join(f"'{w}':*" for w in words)).op("||")(func.plainto_tsquery("english", " ".join(words)))
+        await take(base.where(tsv.op("@@")(every)).order_by(func.ts_rank(tsv, every).desc(), Note.updated_at.desc()), "words")
+    if len(out) < limit:
+        near = await nearest(db, user, question, limit=limit, extra=extra)
+        found = {n.id: n for n in (await db.execute(base.where(Note.id.in_(near)))).scalars()} if near else {}
+        for i in near:
+            if i in found and len(out) < limit:
+                out.setdefault(i, (found[i], "meaning"))
+    if len(words) > 1 and len(out) < limit:
+        some = func.to_tsquery("simple", " | ".join(f"'{w}':*" for w in words)).op("||")(func.to_tsquery("english", " | ".join(f"'{w}'" for w in words)))
+        await take(base.where(tsv.op("@@")(some)).order_by(func.ts_rank(tsv, some).desc(), Note.updated_at.desc()), "some")
+    return list(out.values())
+
+
 class _Vector(UserDefinedType):
     """Just enough of pgvector's type for a CAST."""
 
@@ -243,4 +292,4 @@ async def index_tick(budget_s: float = 50.0) -> int:
     return done
 
 
-__all__ = ["MAX_DISTANCE", "RELATED", "config", "counts", "forget", "index_some", "index_tick", "nearest", "person_on", "set_choice", "set_person"]
+__all__ = ["MAX_DISTANCE", "RELATED", "about", "config", "counts", "forget", "index_some", "index_tick", "nearest", "person_on", "set_choice", "set_person", "words_of"]
