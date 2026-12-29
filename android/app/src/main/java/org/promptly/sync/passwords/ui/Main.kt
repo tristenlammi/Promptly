@@ -383,6 +383,11 @@ internal class Nags(private val desk: Desk) {
 @Composable
 private fun Said(text: String, tag: String, action: Pair<String, () -> Unit>?, tone: Tone = Tone.Card, later: Pair<String, () -> Unit>? = null) {
     Card(Modifier.fillMaxWidth().testTag(tag).semantics { liveRegion = LiveRegionMode.Polite }, tone) {
+        // A short one is one line, so the list moves down as little as it can.
+        if (later == null && action != null && text.length < 70) return@Card Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f))
+            TextButton(action.second, Modifier.testTag("$tag-go")) { Text(action.first) }
+        }
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 6.dp)) {
             Text(text, Modifier.padding(end = 8.dp))
             Row(Modifier.fillMaxWidth(), Arrangement.End) {

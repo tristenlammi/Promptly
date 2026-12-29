@@ -351,7 +351,10 @@ internal fun LineRow(
             if (!detail.isNullOrEmpty()) Small(detail)
         }
         if (value != null) Small(value, Modifier.padding(start = 10.dp))
-        if (end != null) end() else if (onClick != null) Icon(Marks.Next, null, Modifier.padding(start = 6.dp).size(16.dp), tint = c.textSubtle)
+        if (end != null) {
+            Spacer(Modifier.width(8.dp))
+            end()
+        } else if (onClick != null) Icon(Marks.Next, null, Modifier.padding(start = 6.dp).size(16.dp), tint = c.textSubtle)
     }
 }
 

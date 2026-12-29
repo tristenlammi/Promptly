@@ -19,6 +19,7 @@ import androidx.fragment.app.FragmentActivity
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import org.promptly.sync.passwords.Biometrics
 import org.promptly.sync.passwords.Pw
 
 class PasswordsActivity : FragmentActivity() {
@@ -77,11 +78,18 @@ private fun Root(activity: PasswordsActivity) {
     val client = if (Pw.connected) Pw.client() else null
     // Sticky: creating a vault unlocks it, and the Secret Key still has to be shown after that.
     var joining by remember(client) { mutableStateOf(false) }
+    var offering by remember(client) { mutableStateOf(false) }
     if (client != null && !unlocked && !client.unlocked && (client.store.getAccount() == null || !client.keeper.has())) joining = true
     when {
         client == null -> ConnectScreen { refresh++ }
+        offering && client.unlocked -> BiometricOffer(activity) { offering = false }
         joining -> JoinScreen {
             joining = false
+            // Once per phone: it has a fingerprint and isn't using it here.
+            if (client.unlocked && Biometrics.available(activity) && !Biometrics.enrolled && !Pw.prefs.biometricOffered) {
+                Pw.prefs.biometricOffered = true
+                offering = true
+            }
             refresh++
         }
         // Still the unlock pane while it asks, once, about using a fingerprint (A74).

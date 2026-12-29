@@ -388,10 +388,10 @@ internal fun LockedOutScreen() {
         val ready = mine.firstOrNull { it.state == "ready" }
         Lines {
             LineRow(
-                if (ready != null) "${ready.person} can help you back in" else if (mine.isNotEmpty()) "${mine[0].person} hasn't said yes yet" else "Name a trusted person", Modifier.testTag("open-trusted"), Marks.Family,
+                if (ready != null) "${ready.person} can help you back in" else if (mine.isNotEmpty()) "${mine[0].person} hasn't said yes yet" else "Name a trusted person", Modifier.testTag("open-trusted"), Marks.Buoy,
                 if (ready != null) "After 3 days' wait, and you choose a new password. They never see your vault" else if (mine.isNotEmpty()) "See what's still needed" else "Somebody who can let you back in, without ever seeing your vault", first = true,
             ) { desk.go(Go.Trusted) }
-            LineRow("Recovery sheet", Modifier.testTag("open-sheet"), Marks.Buoy, "The key for a new device, to keep on paper") { asking = true }
+            LineRow("Recovery sheet", Modifier.testTag("open-sheet"), Marks.Scroll, "The key for a new device, to keep on paper") { asking = true }
         }
         Card(Modifier.fillMaxWidth(), if (due) Tone.Warn else Tone.Quiet) {
             Column(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp)) {
