@@ -12,10 +12,11 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 
 from tests import study_kit as kit
 
@@ -695,6 +696,7 @@ async def test_the_study_model_setting(client, db, provider):
 
 
 async def test_today_shows_the_subject_in_hand(client, db, model):
+    from app.study.models import StudySubject
     from app.study.router import today_section
 
     u = await mk_user(db, "ana")
@@ -703,5 +705,12 @@ async def test_today_shows_the_subject_in_hand(client, db, model):
     card = await today_section(db, u)
     assert card["subject_id"] == sid and card["title"] == "Tides" and card["next_concept"]["title"] == "Concept 1"
     assert card["progress"]["total"] == 3
+    # Study itself opens on the same one: a change that isn't studying (a file added) moves nothing up.
+    newer = await ready(client, db, u)
+    await db.execute(update(StudySubject).where(StudySubject.id == uuid.UUID(sid)).values(updated_at=datetime.now(timezone.utc) + timedelta(hours=1)))
+    await db.commit()
+    first = (await client.get(f"{API}/subjects", headers=H(u))).json()["subjects"][0]["id"]
+    assert first == newer == (await today_section(db, u))["subject_id"]
+    await client.delete(f"{API}/subjects/{newer}", headers=H(u))
     await client.patch(f"{API}/subjects/{sid}", json={"archived": True}, headers=H(u))
     assert await today_section(db, u) is None

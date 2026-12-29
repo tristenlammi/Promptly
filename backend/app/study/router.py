@@ -397,7 +397,7 @@ async def put_family(body: FamilyIn, db: AsyncSession = Depends(get_db), user: U
 async def list_subjects(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
     await service.catch_up(db, user)
     subs = list(
-        (await db.execute(select(StudySubject).where(StudySubject.user_id == user.id, StudySubject.trashed_at.is_(None)).order_by(StudySubject.updated_at.desc()))).scalars()
+        (await db.execute(select(StudySubject).where(StudySubject.user_id == user.id, StudySubject.trashed_at.is_(None)).order_by(func.coalesce(StudySubject.last_studied_at, StudySubject.created_at).desc()))).scalars()
     )
     concepts: dict[uuid.UUID, list[StudyConcept]] = {s.id: [] for s in subs}
     if subs:

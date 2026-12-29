@@ -37,6 +37,10 @@ def _monday(user: User, now: datetime) -> datetime:
     return (local - timedelta(days=local.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
+def _called(user: User) -> str:
+    return str((user.settings or {}).get("display_name") or user.username).strip()
+
+
 def _names(rows: list[str], most: int = 3) -> str:
     rows = list(dict.fromkeys(rows))
     shown = [r[:70] for r in rows[:most]]
@@ -76,7 +80,7 @@ async def line_of(db: AsyncSession, learner: User, now: datetime | None = None) 
     tricky = [t for t in tricky if t not in learned]
     parts = []
     if learned:
-        parts.append(f"Learned {_names(learned)}.")
+        parts.append(f"Learned: {_names(learned)}.")
     if tricky:
         parts.append(f"Still tricky: {_names(tricky, 2)}.")
     if not parts:
@@ -94,7 +98,7 @@ async def _people(db: AsyncSession, ids: set[uuid.UUID]) -> list[dict[str, str]]
     if not ids:
         return []
     rows = (await db.execute(select(User).where(User.id.in_(ids)).order_by(User.username))).scalars()
-    return [{"id": str(u.id), "name": u.username} for u in rows]
+    return [{"id": str(u.id), "name": _called(u)} for u in rows]
 
 
 async def view(db: AsyncSession, user: User) -> dict[str, Any]:
@@ -113,7 +117,7 @@ async def view(db: AsyncSession, user: User) -> dict[str, Any]:
     out["line"] = await line_of(db, user)
     theirs = set((await db.execute(select(StudyWatcher.user_id).where(StudyWatcher.viewer_id == user.id))).scalars()) & near
     for u in (await db.execute(select(User).where(User.id.in_(theirs)).order_by(User.username))).scalars() if theirs else []:
-        out["from"].append({"id": str(u.id), "name": u.username, "line": await line_of(db, u)})
+        out["from"].append({"id": str(u.id), "name": _called(u), "line": await line_of(db, u)})
     return out
 
 
@@ -167,7 +171,7 @@ async def tell_week(db: AsyncSession, now: datetime | None = None) -> int:
             if not got.rowcount or not line:
                 continue
             await dispatch.notify_user(
-                user_id=viewer.id, category="item_reminder", title=f"{learner.username}'s week in Study", body=line, url="/study", tag=f"study-week:{learner.id}:{week}", extra={"app": "study"},
+                user_id=viewer.id, category="item_reminder", title=f"{_called(learner)}'s week in Study", body=line, url="/study", tag=f"study-week:{learner.id}:{week}", extra={"app": "study"},
             )
             sent += 1
         except Exception:  # noqa: BLE001 — one of them mustn't stop the rest

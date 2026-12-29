@@ -380,7 +380,7 @@ def _off(answer: Answer, value: Fraction, want: Fraction) -> str:
             return "The pieces are the right size. Count how many there are again."
     if abs(value - want) <= max(abs(want) / 10, Fraction(1)) and value.denominator == 1 and want.denominator == 1:
         return "Very close. Go through the last step once more."
-    return "That's too much. Is there a rough answer you can check it against?" if value > want else "That's too little. Is there a rough answer you can check it against?"
+    return "That's a bit too much. Before you work it out: about how big will it be?" if value > want else "That's a bit too little. Before you work it out: about how big will it be?"
 
 
 _COUNT = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}
