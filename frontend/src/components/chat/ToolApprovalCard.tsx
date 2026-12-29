@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Loader2, Mic, ShieldAlert, X } from "lucide-react";
+import { Check, Loader2, Mic, Send, ShieldAlert, X } from "lucide-react";
 
 import { chatApi } from "@/api/chat";
 import type { PersistedToolCall, ToolInvocation } from "@/api/types";
@@ -25,6 +25,9 @@ type Approval = "pending" | "running" | "approved" | "declined" | "failed" | "ex
  * (``meta.held = "outside_content"``, backend ``chat/holds.py``), and says
  * why. A held look at something private (the timeline) shows what it found
  * once you say yes (``meta.show_result``).
+ *
+ * A message to someone is asked about every time (``meta.held =
+ * "always_asked"``): nothing is wrong, so it doesn't look like a warning.
  */
 export function ToolApprovalCards({
   messageId,
@@ -90,6 +93,8 @@ function ApprovalCard({
   const answeredLive = meta.answered === "live";
   const opens = (meta.tool ?? call.name) === "fetch_url";
   const native = meta.native === true;
+  const sends = native && ["tell_person", "post_to_room"].includes(String(meta.tool ?? call.name));
+  const calm = meta.held === "always_asked";
   const spoken = native && meta.spoken === true;
   const why = native && meta.held === "outside_content" && typeof meta.why === "string" ? meta.why : null;
   const result = meta.show_result === true && typeof meta.result === "string" && meta.result.trim() ? meta.result : null;
@@ -147,7 +152,7 @@ function ApprovalCard({
     <div
       className={cn(
         "rounded-lg border bg-[var(--surface)] px-3 py-2.5",
-        shown === "pending" ? "border-[var(--warning)]/60" : "border-[var(--border)]"
+        shown === "pending" && !calm ? "border-[var(--warning)]/60" : "border-[var(--border)]"
       )}
       role="group"
       aria-label={question ?? `${connector}: ${title}`}
@@ -155,6 +160,8 @@ function ApprovalCard({
       <div className="flex items-start gap-2">
         {spoken ? (
           <Mic className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden />
+        ) : calm ? (
+          <Send className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
         ) : (
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" aria-hidden />
         )}
@@ -202,7 +209,7 @@ function ApprovalCard({
                 className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--accent-strong)] px-3.5 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-60"
               >
                 {busy === "approve" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
-                {native ? "Yes, do it" : "Approve"}
+                {sends ? "Send" : native ? "Yes, do it" : "Approve"}
               </button>
               <button
                 type="button"
@@ -211,7 +218,7 @@ function ApprovalCard({
                 className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-muted)] transition hover:text-[var(--text)] disabled:opacity-60"
               >
                 {busy === "decline" ? <Loader2 className="h-3 w-3 animate-spin" /> : <X className="h-3 w-3" />}
-                {native ? "No" : "Don't run it"}
+                {sends ? "Don't send" : native ? "No" : "Don't run it"}
               </button>
               <span className="w-full text-xs text-[var(--text-muted)] sm:w-auto">
                 {spoken
@@ -230,9 +237,9 @@ function ApprovalCard({
             >
               {shown === "running" && "Doing it now…"}
               {shown === "approved" &&
-                (answeredLive ? (opens ? "Opened." : "Done: it's in the reply.") : native ? "Done." : "Approved and done.")}
+                (sends ? "Sent." : answeredLive ? (opens ? "Opened." : "Done: it's in the reply.") : native ? "Done." : "Approved and done.")}
               {shown === "declined" &&
-                (answeredLive && opens ? "Not opened." : native ? "Left alone: nothing was changed." : "Not run.")}
+                (sends ? "Not sent." : answeredLive && opens ? "Not opened." : native ? "Left alone: nothing was changed." : "Not run.")}
               {shown === "expired" && "Not done: nobody said yes in time. Ask again if you still want it."}
               {shown === "failed" && `Approved, but it failed: ${call.error ?? "unknown error"}`}
             </div>

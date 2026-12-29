@@ -23,7 +23,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 
 ### Added
 - Chat: ask for your tasks the way you'd say it. "Paid the rego", "move the overdue ones to Monday", "remind me to ring the plumber tomorrow at 9": it finds the task by its words, and asks which one when two fit.
-- Chat: "tell Sam I'm running late" sends Sam a message in Rooms. Someone who isn't on your Promptly gets an email written for you to check and send, or you're given their number. A name that only partly matches someone is asked about before anything is sent.
+- Chat: "tell Sam I'm running late" writes Sam a message in Rooms, shows it to you and sends it when you press Send. It always asks first, also when posting in a room. Someone who isn't on your Promptly gets an email written for you to check and send, or you're given their number. If a name fits more than one person, it asks which.
 - Chat: writes a new email for you to check and send, not only replies.
 - Chat: puts things on a trip's packing list, and tells you what's still on it.
 

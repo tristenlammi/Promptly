@@ -4379,7 +4379,10 @@ async def _dispatch_tools(
                     if voice_gate is not None:
                         # Talk: say where it came from ("From that email: ...").
                         asked = voice_gate.from_where(asked)
-                    hold_meta = holds.meta_for(name, call_args, asked, spoken=voice_gate is not None)
+                    # A message is asked about every time, not only after
+                    # outside content: the card then has nothing to explain.
+                    from_outside = bool((ctx.turn or {}).get("untrusted"))
+                    hold_meta = holds.meta_for(name, call_args, asked, spoken=voice_gate is not None, outside=from_outside)
                     said: bool | None = None
                     if (
                         voice_gate is None
@@ -4440,7 +4443,7 @@ async def _dispatch_tools(
                             {
                                 "role": "tool",
                                 "tool_call_id": call_id,
-                                "content": holds.note_for_model(asked),
+                                "content": holds.note_for_model(asked, outside=from_outside),
                             },
                         )
                         continue

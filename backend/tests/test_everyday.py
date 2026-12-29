@@ -64,5 +64,5 @@ async def test_a_failed_request_is_told_apart(db, client):  # noqa: F811
         got = await ask(client, db, await build(db), REQUESTS[0], provider_id=provider, model_id=MODEL, wait_s=30)
     finally:
         p.stop()
-    assert not got.passed and any("Sam wasn't told" in x for x in got.problems)
+    assert not got.passed and any("message Sam" in x for x in got.problems)
     assert "0/1" in table([got]) and "dentist-and-sam" in table([got])

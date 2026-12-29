@@ -218,14 +218,18 @@ async def ask(db, user: User, name: str, args: dict[str, Any]) -> tuple[str, str
     return question(name, args), None
 
 
-def meta_for(name: str, args: dict[str, Any], asked: str, *, spoken: bool) -> dict[str, Any]:
+def meta_for(name: str, args: dict[str, Any], asked: str, *, spoken: bool, outside: bool = True) -> dict[str, Any]:
     """The pending approval saved on the reply's ``tool_calls`` entry."""
     now = datetime.now(timezone.utc)
+    if not outside:
+        # Asked every time (``guard_send``): nothing to explain.
+        why = {"held": "always_asked"}
+    else:
+        why = {"held": "outside_content", "why": WHY_OPEN if name == "fetch_url" else WHY}
     meta: dict[str, Any] = {
         "approval": "pending",
         "native": True,
-        "held": "outside_content",
-        "why": WHY_OPEN if name == "fetch_url" else WHY,
+        **why,
         "tool": name,
         "title": HOLDABLE.get(name, name.replace("_", " ")),
         "question": asked,
@@ -243,10 +247,11 @@ def meta_for(name: str, args: dict[str, Any], asked: str, *, spoken: bool) -> di
     return meta
 
 
-def note_for_model(asked: str) -> str:
+def note_for_model(asked: str, *, outside: bool = True) -> str:
     """What the model is told instead of the tool's result."""
+    because = "This turn read outside content, so the user" if outside else "The user"
     return (
-        "Not done yet. This turn read outside content, so the user has been shown an approval card asking: "
+        f"Not done yet. {because} has been shown an approval card asking: "
         f"\"{asked}\" It happens only if they approve it. In one short sentence, say what will happen if they "
         "do. Don't say it's done, and don't ask them to send another message."
     )
