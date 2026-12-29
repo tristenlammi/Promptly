@@ -70,7 +70,7 @@ test("an event and a person have theirs, and Ctrl+K opens the pages", async ({ a
   await alice.goto(`/people/c/${file}/${contact}`);
   await expect(alice.getByTestId("together-next")).toContainText("Give Sam Okafor the ladder back");
   await expect(group(alice, "mail")).toContainText("Saturday football");
-  await expect(group(alice, "trips")).toContainText("Bali trip");
+  await expect(alice.getByTestId("together-next")).toContainText("Bali trip");
 
   await alice.goto("/chat");
   await ready(alice);

@@ -363,10 +363,6 @@ export function EventDetail({
         </div>
       )}
 
-      {!v.extra && !ev.busy_only && (
-        <EventTogether eventId={ev.event_id} on={ev.repeat ? ymd(ev.all_day ? parseYmd(ev.start) : new Date(ev.start)) : undefined} />
-      )}
-
       {ev.can_edit && !v.extra && !ev.busy_only && <RsvpFormAction eventId={ev.event_id} form={full ? full.event.rsvp_form ?? null : undefined} />}
 
       {ev.can_edit && (
@@ -390,6 +386,10 @@ export function EventDetail({
           <EyeOff className="h-3.5 w-3.5" />
           Remove from my calendar
         </button>
+      )}
+      {/* Last: what arrives a moment later moves nothing. */}
+      {!v.extra && !ev.busy_only && (
+        <EventTogether eventId={ev.event_id} on={ev.repeat ? ymd(ev.all_day ? parseYmd(ev.start) : new Date(ev.start)) : undefined} />
       )}
       {ev.can_edit && <ShareToRoomSheet ev={ev} open={sharing} onClose={() => setSharing(false)} sharedIds={rooms.map((r) => r.room_id)} />}
     </div>

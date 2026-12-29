@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { MightItem, TogetherGroup, TogetherItem, TogetherPart } from "@/api/together";
 
-import { accepted, inDays, merge, whoSees, without } from "./merge";
+import { accepted, beyondNext, inDays, merge, whoSees, without } from "./merge";
 
 const item = (id: string, over: Partial<TogetherItem> = {}): TogetherItem => ({ kind: "note", id, title: id, why: "", subtitle: "", href: null, when: null, thumb: null, emoji: null, link_id: null, ...over });
 const group = (key: TogetherGroup["key"], items: TogetherItem[], count = items.length): TogetherGroup => ({ key, title: key, count, note: "", items });
@@ -29,6 +29,11 @@ describe("merging the two parts", () => {
     const m = merge(undefined, part({ groups: [photos] }), ["photos"]);
     expect(m.groups.map((g) => [g.count, g.items.map((i) => i.id)])).toEqual([[1, ["p2"]]]);
     expect(merge(undefined, part({ groups: [group("photos", [item("p1")])] }), ["photos"]).groups).toEqual([]);
+  });
+
+  it("doesn't repeat what's next", () => {
+    const groups = [group("todo", [item("a"), item("b")], 9), group("notes", [item("c")])];
+    expect(beyondNext(groups, [{ kind: "note", id: "a" }, { kind: "note", id: "c" }]).map((g) => [g.key, g.count, g.items.map((i) => i.id)])).toEqual([["todo", 8, ["b"]]]);
   });
 
   it("says once which apps didn't answer", () => {

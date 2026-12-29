@@ -48,7 +48,7 @@ import { useTogether } from "@/together/useTogether";
 import { cn } from "@/utils/cn";
 
 import { requestBooking, takeDay } from "./bus";
-import { TripAlbumStrip } from "./CrossApp";
+import { TripAlbumStrip, useHasAlbum } from "./CrossApp";
 import {
   bookingEvents,
   bookingLabel,
@@ -824,10 +824,11 @@ function ScheduleSheet({ idea, dates, trip, onClose, onPick }: { idea: Idea | nu
 const OWN_ALBUM = ["photos"] as const;
 
 /** Everything about the trip, from every app, as this person sees it. The
- *  trip's own album stands in for the gathered photos. */
+ *  trip's own album, once it has one, stands in for the gathered photos. */
 function Overview({ item, nextUp: offline, onBooking, onDay, goTo }: { item: ItemHandle<Trip>; nextUp: ReactNode; onBooking: (id: string) => void; onDay: (day: string) => void; goTo: (tab: string) => void }) {
   const about = useMemo(() => ({ kind: "trip" as const, id: `${item.fileId}:${item.data.id}` }), [item.fileId, item.data.id]);
-  const t = useTogether(about, { stamp: item.revision, hide: OWN_ALBUM });
+  const album = useHasAlbum(item);
+  const t = useTogether(about, { stamp: item.revision, hide: album === false ? undefined : OWN_ALBUM });
   return (
     <div className="flex flex-col gap-5" data-testid="trip-overview">
       {t.broken ? (

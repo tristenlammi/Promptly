@@ -2,12 +2,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 
 import type { ThingRef } from "@/api/connections";
-import { togetherApi, type GroupKey, type MightItem, type TogetherItem, type TogetherPart } from "@/api/together";
+import { togetherApi, type GroupKey, type MightItem, type TogetherPart } from "@/api/together";
 import { connectionsKey } from "@/components/links/LinkedSection";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
-import { accepted, merge, without } from "./merge";
+import { accepted, beyondNext, merge, sameThing, without } from "./merge";
 
 const NOTHING: readonly GroupKey[] = [];
 
@@ -59,8 +59,9 @@ export function useTogether(about: ThingRef | null, { on, stamp, hide = NOTHING 
     }
   };
 
-  const no = async (item: TogetherItem) => {
+  const no = async (item: ThingRef) => {
     if (!about) return;
+    const linked = merged.groups.some((g) => g.items.some((i) => i.link_id && sameThing(i, item)));
     const thing = { kind: item.kind, id: item.id };
     change((p) => without(p, thing));
     try {
@@ -69,7 +70,7 @@ export function useTogether(about: ThingRef | null, { on, stamp, hide = NOTHING 
         action: {
           label: "Undo",
           onClick: () =>
-            void (item.link_id ? togetherApi.add(about, thing) : togetherApi.undoNo(about, thing))
+            void (linked ? togetherApi.add(about, thing) : togetherApi.undoNo(about, thing))
               .catch((e) => toast.error(apiErrorMessage(e, "Couldn't bring it back.")))
               .finally(refresh),
         },
@@ -81,9 +82,16 @@ export function useTogether(about: ThingRef | null, { on, stamp, hide = NOTHING 
     }
   };
 
+  const next = first.data?.next;
+  const groups = useMemo(() => beyondNext(merged.groups, next ?? []), [merged.groups, next]);
+
   return {
     ...merged,
-    next: first.data?.next ?? [],
+    groups,
+    next: next ?? [],
+    /** Nothing gathered at all, not even in "Next". */
+    nothing: !first.isPending && !rest.isPending && merged.groups.length === 0 && merged.might.length === 0,
+    has: (thing: ThingRef) => merged.groups.some((g) => g.items.some((i) => i.link_id && sameThing(i, thing))),
     ready: first.data?.ready ?? [],
     sharedWith: first.data?.shared_with ?? [],
     /** Nothing yet at all. */

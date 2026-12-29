@@ -43,6 +43,14 @@ export function merge(first: TogetherPart | undefined, rest: TogetherPart | unde
   };
 }
 
+/** One thing once: what's in "Next" isn't said again in the groups below. */
+export function beyondNext(groups: TogetherGroup[], next: { kind: string; id: string }[]): TogetherGroup[] {
+  return groups.flatMap((g) => {
+    const items = g.items.filter((i) => !next.some((n) => sameThing(n, i)));
+    return items.length ? [items.length === g.items.length ? g : { ...g, items, count: g.count - (g.items.length - items.length) }] : [];
+  });
+}
+
 export const TITLES: Record<GroupKey, string> = {
   calendar: "Calendar", trips: "Trips", todo: "To do", money: "Money", places: "Places", linked: "Also linked", mail: "Emails", files: "Files", notes: "Notes", photos: "Photos",
 };

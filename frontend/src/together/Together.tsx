@@ -47,7 +47,33 @@ function under(key: GroupKey, i: TogetherItem): string {
   return key === "mail" && i.subtitle && !i.why.startsWith("From ") && !i.why.startsWith("To ") ? `${i.subtitle} · ${i.why}` : i.why;
 }
 
+/** "09:40" the way this person reads a clock. */
+const clock = (hhmm: string) => new Date(`2000-01-01T${hhmm}:00`).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+/** "Not this": quiet on a phone, only under the pointer on a computer. */
+function NotThis({ title, onNo, over = false }: { title: string; onNo: () => void; over?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onNo}
+      aria-label={`Not this: ${title}`}
+      title="Not this"
+      className={cn(
+        "flex h-10 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] opacity-50 transition hover:text-[var(--text)] hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] [@media(hover:hover)]:absolute [@media(hover:hover)]:right-0 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-100",
+        over && "-mr-1",
+      )}
+    >
+      <X className="h-3.5 w-3.5" />
+    </button>
+  );
+}
+/** What stands at the right gives its place to "Not this" under the pointer. */
+const ASIDE = "shrink-0 tabular-nums text-[var(--text-muted)] transition-opacity [@media(hover:hover)]:group-hover/row:opacity-0 [@media(hover:hover)]:group-focus-within/row:opacity-0";
+
 /* ================================================================ next */
+
+/** Found in another app, so it can be wrong; the trip's own things can't. */
+const FOUND: ReadonlySet<NextItem["kind"]> = new Set<NextItem["kind"]>(["event", "task", "trip"]);
 
 const NEXT_ICONS: Record<NextItem["kind"], LucideIcon> = { booking: Plane, plan: MapPin, event: CalendarDays, task: CheckSquare, trip: Plane, birthday: Cake };
 
@@ -62,7 +88,8 @@ export function TogetherNext({ t, onOpen, onReady }: { t: TogetherState; onOpen?
   return (
     <section aria-label="Next" className="tg-in rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-sm)]" data-testid="together-next">
       {top && (
-        <Link to={top.href} onClick={open(top)} className="group flex items-center gap-4 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+        <div className="group/row relative flex items-center">
+        <Link to={top.href} onClick={open(top)} className="flex min-w-0 flex-1 items-center gap-4 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
           <span aria-hidden className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-[var(--surface-2)] leading-none">
             <span className="text-[11px] font-medium text-[var(--accent-text,var(--accent))]">{day(top.day).toLocaleDateString([], { month: "short" })}</span>
             <span className="mt-1 text-xl font-semibold tabular-nums text-[var(--text)]">{day(top.day).getDate()}</span>
@@ -70,22 +97,25 @@ export function TogetherNext({ t, onOpen, onReady }: { t: TogetherState; onOpen?
           <span className="min-w-0 flex-1">
             <span className="block text-xs font-medium text-[var(--text-muted)]">Next · {inDays(top.days)}</span>
             <span className="mt-0.5 block text-base font-semibold leading-snug text-[var(--text)] [overflow-wrap:anywhere]">{top.title}</span>
-            {(top.time || top.sub) && <span className="mt-0.5 block truncate text-sm tabular-nums text-[var(--text-muted)]">{[top.time, top.sub].filter(Boolean).join(" · ")}</span>}
+            {(top.time || top.sub) && <span className="mt-0.5 block truncate text-sm tabular-nums text-[var(--text-muted)]">{[top.time && clock(top.time), top.sub].filter(Boolean).join(" · ")}</span>}
           </span>
-          <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5" aria-hidden />
+          {!FOUND.has(top.kind) && <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />}
         </Link>
+        {FOUND.has(top.kind) && <NotThis over title={top.title} onNo={() => void t.no({ kind: top.kind as "event" | "task" | "trip", id: top.id })} />}
+        </div>
       )}
       {then.length > 0 && (
         <ul className="mt-3 border-t border-[var(--border)] pt-2">
           {then.map((n) => {
             const Icon = NEXT_ICONS[n.kind];
             return (
-              <li key={`${n.kind}:${n.id}:${n.at}`}>
-                <Link to={n.href} onClick={open(n)} className="-mx-1 flex min-h-11 items-center gap-3 rounded-lg px-1 text-sm hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] sm:min-h-9">
+              <li key={`${n.kind}:${n.id}:${n.at}`} className="group/row relative flex items-center">
+                <Link to={n.href} onClick={open(n)} className="-ml-1 flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg px-1 text-sm hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] sm:min-h-9">
                   <Icon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden />
                   <span className="min-w-0 flex-1 truncate text-[var(--text)]">{n.title}</span>
-                  <span className="shrink-0 tabular-nums text-[var(--text-muted)]">{n.days < 0 ? "Overdue" : [shortDay(n.day), n.time].filter(Boolean).join(", ")}</span>
+                  <span className={FOUND.has(n.kind) ? ASIDE : "shrink-0 tabular-nums text-[var(--text-muted)]"}>{n.days < 0 ? "Overdue" : [shortDay(n.day), n.time && clock(n.time)].filter(Boolean).join(", ")}</span>
                 </Link>
+                {FOUND.has(n.kind) && <NotThis over title={n.title} onNo={() => void t.no({ kind: n.kind as "event" | "task" | "trip", id: n.id })} />}
               </li>
             );
           })}
@@ -125,12 +155,12 @@ function Row({ item, group, onNo }: { item: TogetherItem; group: GroupKey; onNo:
         <span className="block truncate text-sm font-medium text-[var(--text)]">{item.title}</span>
         <span className="block truncate text-xs text-[var(--text-muted)]">{under(group, item)}</span>
       </span>
-      {right && <span className="shrink-0 text-xs tabular-nums text-[var(--text-muted)]">{right}</span>}
+      {right && <span className={cn(ASIDE, "text-xs")}>{right}</span>}
     </>
   );
-  const cls = "flex min-h-[52px] min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1.5";
+  const cls = "flex min-h-[52px] min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-1.5";
   return (
-    <li className="group/row flex items-center">
+    <li className="group/row relative flex items-center">
       {item.href ? (
         <Link to={item.href} title={item.title} className={cn(cls, "transition-colors hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]")}>
           {body}
@@ -138,26 +168,14 @@ function Row({ item, group, onNo }: { item: TogetherItem; group: GroupKey; onNo:
       ) : (
         <span className={cls}>{body}</span>
       )}
-      <button
-        type="button"
-        onClick={onNo}
-        aria-label={`Not this: ${item.title}`}
-        title="Not this"
-        className="flex h-10 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] opacity-50 transition hover:text-[var(--text)] hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-100"
-      >
-        <X className="h-3.5 w-3.5" />
-      </button>
+      <NotThis title={item.title} onNo={onNo} />
     </li>
   );
 }
 
-function Box({ panel, children }: { panel: boolean; children: ReactNode }) {
-  return <div className={panel ? "-mx-2" : "rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5"}>{children}</div>;
-}
-
 function Heading({ title, count, note, children }: { title: string; count?: number; note?: string; children?: ReactNode }) {
   return (
-    <div className="mb-1.5 flex min-h-7 items-center gap-2 px-1">
+    <div className="mb-0.5 flex min-h-8 items-center gap-2 px-1">
       <h3 className="min-w-0 truncate text-sm font-semibold text-[var(--text)]">
         {title}
         {count ? <span className="ml-1.5 font-normal tabular-nums text-[var(--text-muted)]">{count}</span> : null}
@@ -170,7 +188,36 @@ function Heading({ title, count, note, children }: { title: string; count?: numb
 
 const QUIET = "inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
 
-function Group({ g, panel, onNo }: { g: TogetherGroup; panel: boolean; onNo: (i: TogetherItem) => void }) {
+/** Photos are looked at, not read: pictures, and a line for anything else. */
+function PhotoGroup({ g, onNo }: { g: TogetherGroup; onNo: (i: TogetherItem) => void }) {
+  const pictures = g.items.filter((i) => i.kind === "photo" && i.thumb);
+  const others = g.items.filter((i) => !pictures.includes(i));
+  return (
+    <section aria-label={g.title} className="tg-in" data-testid="together-photos">
+      <Heading title={g.title} count={g.count} note={pictures[0]?.why} />
+      {pictures.length > 0 && (
+        <ul className="flex gap-1.5 overflow-x-auto px-1 pb-1">
+          {pictures.map((p) => (
+            <li key={p.id} className="shrink-0">
+              <Link to={p.href ?? "#"} aria-label={p.title} className="block h-24 w-24 overflow-hidden rounded-xl bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+                <img src={p.thumb ?? ""} alt="" loading="lazy" className="h-full w-full object-cover" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {others.length > 0 && (
+        <ul className="flex flex-col">
+          {others.map((i) => (
+            <Row key={`${i.kind}:${i.id}`} item={i} group="photos" onNo={() => onNo(i)} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Group({ g, onNo }: { g: TogetherGroup; onNo: (i: TogetherItem) => void }) {
   const [all, setAll] = useState(false);
   // "See all" for one more row would be silly: show it.
   const few = g.items.length <= HANDFUL + 1;
@@ -184,24 +231,22 @@ function Group({ g, panel, onNo }: { g: TogetherGroup; panel: boolean; onNo: (i:
           </button>
         )}
       </Heading>
-      <Box panel={panel}>
-        <ul className="flex flex-col">
-          {items.map((i) => (
-            <Row key={`${i.kind}:${i.id}`} item={i} group={g.key} onNo={() => onNo(i)} />
-          ))}
-        </ul>
-        {all && g.count > g.items.length && <p className="px-2 py-2 text-xs text-[var(--text-muted)]">And {g.count - g.items.length} more</p>}
-      </Box>
+      <ul className="flex flex-col">
+        {items.map((i) => (
+          <Row key={`${i.kind}:${i.id}`} item={i} group={g.key} onNo={() => onNo(i)} />
+        ))}
+      </ul>
+      {all && g.count > g.items.length && <p className="px-1 py-2 text-xs text-[var(--text-muted)]">And {g.count - g.items.length} more</p>}
     </section>
   );
 }
 
-function Might({ items, panel, sharedWith, onAdd, onNo }: { items: MightItem[]; panel: boolean; sharedWith: string[]; onAdd: (m: MightItem) => Promise<void>; onNo: (m: MightItem) => void }) {
+function Might({ items, sharedWith, onAdd, onNo }: { items: MightItem[]; sharedWith: string[]; onAdd: (m: MightItem) => Promise<void>; onNo: (m: MightItem) => void }) {
   const [busy, setBusy] = useState<MightItem | null>(null);
   return (
     <section aria-label="Might belong" className="tg-in" data-testid="together-might">
       <Heading title="Might belong" />
-      <Box panel={panel}>
+      <div className="rounded-2xl bg-[var(--surface-2)] p-1.5">
         <ul className="flex flex-col">
           {items.map((m) => {
             const sees = whoSees(m.seen_by, sharedWith);
@@ -239,7 +284,7 @@ function Might({ items, panel, sharedWith, onAdd, onNo }: { items: MightItem[]; 
             );
           })}
         </ul>
-      </Box>
+      </div>
     </section>
   );
 }
@@ -256,12 +301,11 @@ export function TogetherGroups({ t, panel = false, extra, empty, title = "Everyt
   const [picking, setPicking] = useState(false);
   const soon = t.groups.filter((g) => !LATE.has(g.key));
   const late = t.groups.filter((g) => LATE.has(g.key));
-  const nothing = !t.loading && !t.more && t.groups.length === 0 && t.might.length === 0;
-  const draw = (g: TogetherGroup) => <Group key={g.key} g={g} panel={panel} onNo={(i) => void t.no(i)} />;
-  const might = !t.more && t.might.length > 0 && <Might key="might" items={t.might} panel={panel} sharedWith={t.sharedWith} onAdd={t.add} onNo={(m) => void t.no(m)} />;
+  const draw = (g: TogetherGroup) => (g.key === "photos" ? <PhotoGroup key={g.key} g={g} onNo={(i) => void t.no(i)} /> : <Group key={g.key} g={g} onNo={(i) => void t.no(i)} />);
+  const might = !t.more && t.might.length > 0 && <Might key="might" items={t.might} sharedWith={t.sharedWith} onAdd={t.add} onNo={(m) => void t.no(m)} />;
   // Two columns only once both have something, so a column never jumps across.
-  const two = !panel && width >= 720 && soon.length > 0 && (t.more || late.length > 0 || !!might);
-  const waiting = (t.loading || t.more) && <Waiting key="waiting" panel={panel} rows={t.loading ? 3 : 2} />;
+  const two = !panel && width >= 640 && soon.length > 0 && (t.more || late.length > 0 || !!might);
+  const waiting = (t.loading || t.more) && <Waiting key="waiting" rows={t.loading ? 3 : 2} />;
   const failed = t.failed.length > 0 && !t.more && (
     <p key="failed" className="px-1 text-xs text-[var(--text-muted)]">
       Couldn't look in {t.failed.join(" and ")} just now.{" "}
@@ -271,14 +315,20 @@ export function TogetherGroups({ t, panel = false, extra, empty, title = "Everyt
     </p>
   );
 
+  const adding = (
+    <button type="button" onClick={() => setPicking(true)} className={cn(QUIET, panel && "-ml-1 self-start")}>
+      <Plus className="h-3.5 w-3.5" aria-hidden /> Add something
+    </button>
+  );
+
   return (
-    <div ref={ref} className="flex flex-col gap-3" data-testid="together">
-      <div className="flex items-center gap-2">
-        <h2 className={cn("min-w-0 flex-1 truncate px-1 text-[var(--text)]", panel ? "sr-only" : "text-base font-semibold")}>{title}</h2>
-        <button type="button" onClick={() => setPicking(true)} className={cn(QUIET, panel && "-ml-2")}>
-          <Plus className="h-3.5 w-3.5" aria-hidden /> Add something
-        </button>
-      </div>
+    <div ref={ref} className="flex flex-col gap-2" data-testid="together">
+      {!panel && (
+        <div className="flex items-center gap-2">
+          <h2 className="min-w-0 flex-1 truncate px-1 text-base font-semibold text-[var(--text)]">{title}</h2>
+          {adding}
+        </div>
+      )}
       {t.broken ? (
         <p className="px-1 text-sm text-[var(--text-muted)]">
           This needs a connection.{" "}
@@ -287,12 +337,12 @@ export function TogetherGroups({ t, panel = false, extra, empty, title = "Everyt
           </button>
         </p>
       ) : two ? (
-        <div className="grid grid-cols-2 items-start gap-5">
-          <div className="flex min-w-0 flex-col gap-5">
+        <div className="grid grid-cols-2 items-start gap-x-8 gap-y-5">
+          <div className="flex min-w-0 flex-col gap-4">
             {soon.map(draw)}
             {extra}
           </div>
-          <div className="flex min-w-0 flex-col gap-5">
+          <div className="flex min-w-0 flex-col gap-4">
             {late.map(draw)}
             {waiting}
             {might}
@@ -300,26 +350,27 @@ export function TogetherGroups({ t, panel = false, extra, empty, title = "Everyt
           </div>
         </div>
       ) : (
-        <div className={cn("flex flex-col", panel ? "gap-3" : "gap-5")}>
+        <div className={cn("flex flex-col", panel ? "gap-2" : "gap-4")}>
           {soon.map(draw)}
           {late.map(draw)}
           {waiting}
           {extra}
           {might}
           {failed}
-          {nothing && empty && <p className="tg-in rounded-2xl border border-dashed border-[var(--border)] px-4 py-6 text-center text-sm text-[var(--text-muted)]">{empty}</p>}
+          {t.nothing && empty && <p className="tg-in rounded-2xl border border-dashed border-[var(--border)] px-4 py-6 text-center text-sm text-[var(--text-muted)]">{empty}</p>}
         </div>
       )}
-      {!panel && t.sharedWith.length > 0 && !nothing && !t.more && (
+      {!panel && t.sharedWith.length > 0 && !t.nothing && !t.more && (
         <p className="px-1 text-xs text-[var(--text-muted)]">Gathered for you: others on this page don't see your emails, files or photos.</p>
       )}
+      {panel && adding}
       <Modal open={picking} onClose={() => setPicking(false)} title="Add something" widthClass="max-w-md">
         <ThingSearch
           onPick={(x) => {
             setPicking(false);
             void t.addThing(x);
           }}
-          exclude={(x) => t.groups.some((g) => g.items.some((i) => sameThing(i, x) && i.link_id))}
+          exclude={t.has}
         />
       </Modal>
     </div>
@@ -327,9 +378,9 @@ export function TogetherGroups({ t, panel = false, extra, empty, title = "Everyt
 }
 
 /** Where late groups will be, at about their size. */
-function Waiting({ panel, rows }: { panel: boolean; rows: number }) {
+function Waiting({ rows }: { rows: number }) {
   return (
-    <div aria-busy aria-label="Looking through your apps" className={cn("tg-wait flex flex-col gap-3", panel ? "py-1" : "rounded-2xl border border-[var(--border)] p-3.5")}>
+    <div aria-busy aria-label="Looking through your apps" className="tg-wait flex flex-col gap-4 px-1 py-2">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-center gap-3">
           <span className="h-9 w-9 shrink-0 rounded-lg bg-[var(--surface-2)]" />
