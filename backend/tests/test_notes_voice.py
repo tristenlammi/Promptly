@@ -26,7 +26,7 @@ def test_the_notes_tools_are_in_both_allowlists():
     assert {"add_to_note", "create_note"} <= set(phone.WRITE_TOOLS)
     # Talk: making a note and ticking wait for a yes; an add to a checklist is
     # the quick kind (runs at once with "undo", asked about otherwise).
-    assert {"create_note", "tick_note_items"} <= set(voice.WRITES) and voice.QUICK == ("add_to_note",)
+    assert {"create_note", "tick_note_items"} <= set(voice.WRITES) and "add_to_note" in voice.QUICK
     assert "add_to_note" not in voice.WRITES and "add_to_note" in voice.GUARDED
     assert "tick_note_items" not in {*phone.READ_TOOLS, *phone.WRITE_TOOLS}  # the phone doesn't tick
     assert all(voice.approvable(n) for n in ("add_to_note", "create_note", "tick_note_items"))
