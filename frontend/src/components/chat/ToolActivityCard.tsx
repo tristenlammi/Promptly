@@ -271,6 +271,24 @@ const TOOL_INFO: Record<
     noun: (n) => (n === 1 ? "list" : "lists"),
     icon: StickyNote,
   },
+  change_note: {
+    verb: "Changing a note",
+    past: "changed",
+    noun: (n) => (n === 1 ? "note" : "notes"),
+    icon: StickyNote,
+  },
+  remind_about_note: {
+    verb: "Setting a reminder on a note",
+    past: "set a reminder on",
+    noun: (n) => (n === 1 ? "note" : "notes"),
+    icon: StickyNote,
+  },
+  share_note: {
+    verb: "Sharing a note",
+    past: "shared",
+    noun: (n) => (n === 1 ? "note" : "notes"),
+    icon: StickyNote,
+  },
   // Your day, people and apps. Once done, what was done is said instead
   // (doneSummary): "Moved Dentist and told Sam".
   my_day: {

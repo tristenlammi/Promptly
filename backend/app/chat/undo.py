@@ -7,6 +7,7 @@ A tool that can be undone says so in ``meta["undo"]``, one of:
 * ``{"note", "items"}`` / ``{"tasks", "items"}``: things put on a list
 * ``{"note", "ticks", "checked"}``: ticks put on (or off) a list
 * ``{"note", "made": true}``: a new note, which goes to the Trash
+* ``{"note", "changed": {...}}``: a note changed (``notes/take_back.py``)
 * ``{"event"}``: a new event nobody was invited to; it goes to the Trash
 
 The rights are the person's own, now. ``meta["undone"]`` marks what was.
@@ -61,6 +62,14 @@ async def _take_back(db: AsyncSession, user: User, info: dict[str, Any]) -> None
         note = await access.load(db, user, uuid.UUID(str(info["note"])), lock=True)
         if info.get("made"):
             await service.trash(db, user, note)
+        if info.get("changed"):
+            from app.notes.take_back import TooLate, take_back as put_note_back
+
+            try:
+                await put_note_back(db, user, note, info["changed"])
+            except TooLate as e:
+                await db.rollback()
+                raise CantUndo(TOO_LATE) from e
         for iid in info.get("items") or []:
             await service.delete_item(db, user, note, uuid.UUID(str(iid)))
         for iid in info.get("ticks") or []:

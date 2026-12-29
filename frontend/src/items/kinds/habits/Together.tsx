@@ -13,7 +13,7 @@ import { UserAvatar } from "@/components/shared/UserAvatar";
 import { habitsApi } from "./api";
 import { sayIt } from "./press";
 import type { Habit } from "./types";
-import type { HabitTools } from "./useHabits";
+import { useAtHome, type HabitTools } from "./useHabits";
 
 /** Who does this one habit with me: ask more people, or stop doing it together. */
 export function Together({ open, onClose, habit, circle, fileId, tools }: { open: boolean; onClose: () => void; habit: Habit; circle: HabitCircleState | undefined; fileId: string; tools: HabitTools }) {
@@ -29,6 +29,8 @@ export function Together({ open, onClose, habit, circle, fileId, tools }: { open
     sayIt(said);
   };
   const mine = !circle || circle.mine;
+  // Who no longer lives here stays in the ones they're in, and asks nobody.
+  const asks = useAtHome() && mine;
   return (
     <Dialog
       open={open}
@@ -43,7 +45,7 @@ export function Together({ open, onClose, habit, circle, fileId, tools }: { open
               Stop doing it together
             </Button>
           )}
-          {mine && (
+          {asks && (
             <Button variant="primary" loading={busy} disabled={!picked.length} onClick={() => void run(() => habitsApi.invite(fileId, habit.id, picked.map((p) => p.id)), picked.length === 1 ? "Asked. Their piece shows when they say yes." : "Asked. Their pieces show when they say yes.")}>
               {picked.length > 1 ? `Ask ${picked.length} people` : "Ask them"}
             </Button>
@@ -67,7 +69,7 @@ export function Together({ open, onClose, habit, circle, fileId, tools }: { open
               ))}
           </div>
         )}
-        {mine && <PeoplePicker selected={picked} onChange={setPicked} exclude={circle?.people.map((p) => p.id) ?? []} />}
+        {asks && <PeoplePicker home selected={picked} onChange={setPicked} exclude={circle?.people.map((p) => p.id) ?? []} />}
       </div>
     </Dialog>
   );

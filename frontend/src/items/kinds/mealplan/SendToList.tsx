@@ -16,7 +16,7 @@ import type { MealPlanData } from "./types";
 /*
  * "Send to list ▾" (Notes N2.3): the grocery list goes to your Shopping note
  * by default — one household list, by aisle, that everyone on it sees change
- * — or another list note, or Tasks as before.
+ * — or another list in Notes.
  */
 
 interface Target {
@@ -87,25 +87,10 @@ export function SendToList({ item, fileId }: { item: ItemHandle<MealPlanData>; f
     }
   };
 
-  const toTasks = async () => {
-    setMenu(false);
-    setBusy(true);
-    try {
-      const r = await item.runAction<{ href: string }>("send_grocery_list_to_tasks");
-      toast.success(`${r.summary}. To shop together, share your Tasks from Tasks.`, {
-        action: { label: "Open Tasks", onClick: () => navigate(r.result.href) },
-      });
-    } catch (e) {
-      toast.error(errDetail(e, "Couldn't send the list to Tasks."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const first = target?.note ? `${target.note.title} (note)` : `A new ${target?.new_title ?? "Groceries"} note`;
+  const first = target?.note ? target.note.title : `A new list: ${target?.new_title ?? "Shopping"}`;
   const helper = target?.note
-    ? `Adds to your ${target.note.title} note, by aisle. Everyone on it sees the changes.`
-    : "Makes a Groceries note, by aisle. Share it from Notes to shop together.";
+    ? `Adds to ${target.note.title} in Notes, by aisle. Everyone on it sees the changes.`
+    : "Makes your shopping list in Notes, by aisle. Share it from there to shop together.";
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -127,7 +112,6 @@ export function SendToList({ item, fileId }: { item: ItemHandle<MealPlanData>; f
           <div role="menu" aria-label="Send the grocery list to" className="absolute left-0 top-10 z-50 w-64 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] py-1 shadow-[var(--shadow-lg)]">
             <Choice icon={StickyNote} label={first} onClick={() => void toNote(target?.note?.id ?? null)} />
             <Choice icon={NotebookPen} label="Another note…" onClick={() => (setMenu(false), setPicking(true))} />
-            <Choice icon={ListChecks} label="Tasks" onClick={() => void toTasks()} />
           </div>
         )}
       </div>
@@ -192,7 +176,7 @@ function PickNote({ open, onClose, onPick }: { open: boolean; onClose: () => voi
             ))}
           </ul>
         ) : (
-          <p className="py-6 text-sm text-[var(--text-muted)]">{q.trim() ? `No list called “${q.trim()}”.` : "You have no checklists in Notes yet. Pick “A new Groceries note” instead."}</p>
+          <p className="py-6 text-sm text-[var(--text-muted)]">{q.trim() ? `No list called “${q.trim()}”.` : "You have no lists in Notes yet."}</p>
         )}
       </div>
     </Sheet>

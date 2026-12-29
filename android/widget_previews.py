@@ -5,7 +5,7 @@ often, and older phones never do: these are what's shown then. They're photograp
 real widgets in the debug app's gallery (sample data, never anyone's own), on white and on
 black, so what's see-through can be worked out.
 
-    python widget_previews.py <adb.exe> <serial>     (needs Pillow, the debug app, Android 14+)
+    python widget_previews.py <adb.exe> <serial> [habits …]     (needs Pillow, the debug app, Android 14+)
 """
 import collections
 import io
@@ -27,6 +27,8 @@ KINDS = {
     "today": (4, 2), "macros": (3, 2), "social": (4, 2), "people": (4, 2), "maps": (3, 2), "on_the_way": (3, 2), "countdown": (2, 2), "health": (3, 2),
     "mail": (3, 2), "study": (3, 2),
 }
+if sys.argv[3:]:  # only these
+    KINDS = {k: KINDS[k] for k in sys.argv[3:]}
 GALLERY = {"one_note": "note", "quick_add": "quickadd", "on_the_way": "ontheway"}
 MORE = {"photo": " shape=heart"}
 

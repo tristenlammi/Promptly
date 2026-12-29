@@ -147,7 +147,8 @@ def note_from_keep(d: dict[str, Any], *, ref: str, resolve: Callable[[str, str |
         kind = extra["kind"]
 
     items: list[dict[str, Any]] = []
-    if kind == "list":
+    # A text note of ours can have lines to tick in it (an id says which).
+    if kind == "list" or isinstance(extra.get("items"), list):
         src = extra.get("items") if isinstance(extra.get("items"), list) else (items_raw or [])
         for it in src:
             if not isinstance(it, dict):
@@ -164,6 +165,7 @@ def note_from_keep(d: dict[str, Any], *, ref: str, resolve: Callable[[str, str |
                 "text": text,
                 "checked": it.get("isChecked") is True or it.get("checked") is True,
                 "indent": bool(it.get("isIndented") or it.get("indent")),
+                **({"id": it["id"][:64]} if kind == "text" and isinstance(it.get("id"), str) else {}),
             })
         if len(items) > MAX_ITEMS:
             items, tell["cut"] = items[:MAX_ITEMS], True

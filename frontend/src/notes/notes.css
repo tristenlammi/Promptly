@@ -1,141 +1,395 @@
-/* Notes: card colours (Keep's palette, in Promptly's light and dark), and
-   the little bits of layout Tailwind doesn't say well. */
+/* Notes: the board. Paper in twelve quiet colours, lines to tick that cross
+   themselves out and slide away, drawers that lie over each other, and the
+   big page for in the shop. Outlines and focus are the app's own grey. */
 
+/* ---- Paper ------------------------------------------------------------- */
 .note-c {
-  --note-bg: var(--surface);
+  --note-tint: transparent;
+  --note-bg: var(--card);
   --note-border: var(--border);
   --note-text: var(--text);
   --note-muted: var(--text-muted);
-  --note-hover: rgba(0, 0, 0, 0.06);
+  --note-hover: var(--hover);
   background: var(--note-bg);
   border-color: var(--note-border);
   color: var(--note-text);
 }
+.note-c[data-color="coral"] { --note-tint: #ef8f86; }
+.note-c[data-color="peach"] { --note-tint: #f0a676; }
+.note-c[data-color="sand"] { --note-tint: #e6c94f; }
+.note-c[data-color="mint"] { --note-tint: #a5d483; }
+.note-c[data-color="sage"] { --note-tint: #7fc0b0; }
+.note-c[data-color="fog"] { --note-tint: #8dbbd3; }
+.note-c[data-color="storm"] { --note-tint: #7d9ac4; }
+.note-c[data-color="dusk"] { --note-tint: #b08fc2; }
+.note-c[data-color="blossom"] { --note-tint: #e39ab0; }
+.note-c[data-color="clay"] { --note-tint: #c2a77f; }
+.note-c[data-color="chalk"] { --note-tint: #a5a5a0; }
 .note-c[data-color]:not([data-color="default"]) {
-  --note-border: transparent;
-  --note-muted: rgba(0, 0, 0, 0.66);
+  --note-bg: color-mix(in srgb, var(--note-tint) 30%, var(--card));
+  --note-muted: color-mix(in srgb, var(--text) 72%, var(--note-bg));
 }
-.note-c[data-color="coral"] { --note-bg: #faafa8; }
-.note-c[data-color="peach"] { --note-bg: #f39f76; }
-.note-c[data-color="sand"] { --note-bg: #fff8b8; }
-.note-c[data-color="mint"] { --note-bg: #e2f6d3; }
-.note-c[data-color="sage"] { --note-bg: #b4ddd3; }
-.note-c[data-color="fog"] { --note-bg: #d4e4ed; }
-.note-c[data-color="storm"] { --note-bg: #aeccdc; }
-.note-c[data-color="dusk"] { --note-bg: #d3bfdb; }
-.note-c[data-color="blossom"] { --note-bg: #f6e2dd; }
-.note-c[data-color="clay"] { --note-bg: #e9e3d4; }
-.note-c[data-color="chalk"] { --note-bg: #efeff1; }
-.note-c[data-color]:not([data-color="default"]) { --note-text: #1a1a19; }
+html.dark .note-c[data-color]:not([data-color="default"]) { --note-bg: color-mix(in srgb, var(--note-tint) 24%, var(--card)); }
 
-html.dark .note-c { --note-hover: rgba(255, 255, 255, 0.08); }
-html.dark .note-c[data-color]:not([data-color="default"]) {
-  --note-text: #f5f5f4;
-  --note-muted: rgba(255, 255, 255, 0.74);
-}
-html.dark .note-c[data-color="coral"] { --note-bg: #77172e; }
-html.dark .note-c[data-color="peach"] { --note-bg: #692b17; }
-html.dark .note-c[data-color="sand"] { --note-bg: #7c4a03; }
-html.dark .note-c[data-color="mint"] { --note-bg: #264d3b; }
-html.dark .note-c[data-color="sage"] { --note-bg: #0c625d; }
-html.dark .note-c[data-color="fog"] { --note-bg: #256377; }
-html.dark .note-c[data-color="storm"] { --note-bg: #284255; }
-html.dark .note-c[data-color="dusk"] { --note-bg: #472e5b; }
-html.dark .note-c[data-color="blossom"] { --note-bg: #6c394f; }
-html.dark .note-c[data-color="clay"] { --note-bg: #4b443a; }
-html.dark .note-c[data-color="chalk"] { --note-bg: #232427; }
-
-/* A swatch in the colour picker shows the colour it gives a card. */
 .note-swatch { background: var(--note-bg); }
-.note-c[data-color="default"].note-swatch { background: var(--surface); }
-
 .note-muted { color: var(--note-muted); }
-.note-hover:hover { background: var(--note-hover); }
-
-/* The note body editor. */
-.note-body .ProseMirror {
-  outline: none;
-  min-height: 1.5em;
-  white-space: pre-wrap;
-  word-break: break-word;
+@media (hover: hover) {
+  .note-hover:hover { background: var(--note-hover); }
 }
-.note-body .ProseMirror p { margin: 0; }
-.note-body .ProseMirror h1 { font-size: 1.35rem; font-weight: 600; margin: 0.4em 0 0.15em; line-height: 1.3; }
-.note-body .ProseMirror h2 { font-size: 1.12rem; font-weight: 600; margin: 0.35em 0 0.1em; line-height: 1.3; }
+
+/* ---- A card ------------------------------------------------------------ */
+.note-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-card);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-sm);
+  transition: box-shadow var(--motion-base), opacity var(--motion-base);
+  -webkit-touch-callout: none;
+}
+@media (hover: hover) {
+  .note-card:hover { box-shadow: 0 0 0 1px var(--border), var(--shadow-md); }
+}
+@media (pointer: coarse) {
+  .note-card { user-select: none; -webkit-user-select: none; }
+}
+.note-card[data-picked] { box-shadow: 0 0 0 2px var(--highlight), var(--shadow-sm); }
+.note-card[data-over] { box-shadow: 0 0 0 2px var(--highlight), var(--shadow-md); }
+.note-card > .note-go { position: absolute; inset: 0; width: 100%; border-radius: var(--r-card); }
+.note-card > .note-go:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
+.note-card-in { position: relative; padding: 14px 15px; pointer-events: none; }
+.note-card-in button { pointer-events: auto; }
+.note-card h3 { font-size: 16px; font-weight: 600; line-height: 1.35; text-wrap: balance; overflow-wrap: anywhere; }
+.note-card-words {
+  margin-top: 4px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: color-mix(in srgb, var(--note-text) 86%, var(--note-bg));
+}
+.note-card-words[data-big] { margin-top: 0; font-size: 21px; font-weight: 500; line-height: 1.32; color: var(--note-text); text-wrap: pretty; }
+.note-card-code { font-size: 42px; font-weight: 600; line-height: 1.15; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.note-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; font-size: 13px; color: var(--note-muted); }
+.note-card[data-shopping] .note-card-in { padding: 16px 18px; }
+.note-card[data-shopping] h3 { font-size: 21px; font-weight: 700; letter-spacing: -0.01em; }
+.note-clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+/* The note a card opened into: the card steps aside while it's open. */
+[data-note-card][data-note-open] { opacity: 0; }
+
+/* The one black button: into the shop. */
+.note-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: transform var(--motion-fast), opacity var(--motion-fast);
+}
+.note-pill:active { transform: scale(0.97); }
+.note-pill:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* ---- Lines to tick ------------------------------------------------------ */
+.note-line { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.24s var(--ease-in-out), opacity 0.2s, transform 0.24s var(--ease-in); }
+.note-line[data-leaving] { grid-template-rows: 0fr; opacity: 0; transform: translateY(14px) scale(0.98); }
+.note-line-hit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  text-align: left;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+.note-line-hit:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@media (hover: hover) {
+  .note-line-hit:hover:not(:disabled) { background: var(--note-hover, var(--hover)); }
+}
+.note-line-hit:active:not(:disabled) .ui-tick > svg { transform: scale(0.86); }
+.note-line-hit .ui-tick { height: 48px; }
+.note-line-hit .ui-tick > svg { transition: transform var(--motion-fast); }
+.note-line .ui-tick:not([data-done]) circle { stroke: color-mix(in srgb, var(--text) 42%, transparent); }
+.note-line-words { flex: 1; min-width: 0; padding: 8px 4px 8px 0; font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
+.note-line .ui-strike { background-position: 0 56%; background-size: 0 1.5px; transition: background-size 0.28s 0.05s ease-out, color var(--motion-base); }
+.note-line .ui-strike:where([data-done]) { background-size: 100% 1.5px; color: var(--note-muted, var(--text-muted)); }
+.note-line[data-indented] { padding-left: 34px; }
+.note-line-by { display: inline-flex; padding-right: 6px; animation: note-pop 0.3s var(--ease-spring); }
+.note-line[data-fresh] { animation: note-fresh 1.6s ease-out; border-radius: 12px; }
+.note-line[data-size="card"] .note-line-words { font-size: 15.5px; padding: 6px 0; }
+.note-line[data-size="card"] .ui-tick { width: 34px; height: 44px; justify-items: start; }
+.note-card[data-shopping] .note-line-words { font-size: 17px; }
+.note-line[data-size="shop"] .note-line-hit { gap: 12px; border-radius: 16px; }
+.note-line[data-size="shop"] .ui-tick { height: 68px; }
+.note-line[data-size="shop"] .note-line-words { font-size: 22px; padding: 12px 6px 12px 0; }
+
+/* ---- Folding ------------------------------------------------------------ */
+.note-fold-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 0 6px; border-radius: 12px; font-weight: 500; color: var(--note-muted, var(--text-muted)); }
+.note-fold-head:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@media (hover: hover) {
+  .note-fold-head:hover { background: var(--note-hover, var(--hover)); }
+}
+.note-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--motion-slow) var(--ease-out); }
+.note-fold[data-open] { grid-template-rows: 1fr; }
+.note-fold > * { min-height: 0; overflow: hidden; }
+.note-fold:not([data-open]) > * { visibility: hidden; transition: visibility 0s var(--motion-slow); }
+
+/* ---- Drawers ------------------------------------------------------------ */
+.note-drawer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 78px;
+  margin-top: -14px;
+  padding: 10px 18px 24px;
+  border-radius: 20px 20px 0 0;
+  text-align: left;
+  box-shadow: 0 -1px 0 0 var(--border), 0 -6px 14px -8px rgba(26, 26, 25, 0.14);
+  transition: transform var(--motion-base) var(--ease-out), box-shadow var(--motion-base);
+}
+.note-drawer:first-child { margin-top: 0; }
+.note-drawer:last-child { min-height: 66px; padding-bottom: 12px; border-radius: 20px; }
+.note-drawer:only-child { padding: 12px 18px; }
+@media (hover: hover) {
+  .note-drawer:hover { transform: translateY(-4px); }
+}
+.note-drawer:focus-visible { outline: 2px solid var(--ring); outline-offset: -4px; }
+.note-drawer[data-over] { transform: translateY(-10px); box-shadow: 0 0 0 2px var(--highlight), 0 -6px 14px -8px rgba(26, 26, 25, 0.2); }
+
+/* ---- What a note says --------------------------------------------------- */
+.note-founds { margin-top: 26px; padding-top: 10px; border-top: 1px solid var(--border); }
+.note-found[data-ok] > svg { color: var(--success-ink); animation: note-pop 0.3s var(--ease-spring); }
+.note-found { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 0; }
+.note-found > svg { flex: none; color: var(--note-muted); }
+.note-text-btn { flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; font-size: 14px; font-weight: 600; }
+.note-text-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@media (hover: hover) {
+  .note-text-btn:hover { background: var(--note-hover, var(--hover)); }
+}
+
+/* ---- An open note ------------------------------------------------------- */
+.note-shade { position: fixed; inset: 0; background: rgba(20, 17, 14, 0.38); cursor: default; }
+.note-sheet { position: fixed; inset: 0; overflow: hidden; outline: none; }
+.note-sheet-in-box { display: flex; flex-direction: column; width: 100%; height: 100%; padding-top: var(--safe-t, env(safe-area-inset-top, 0px)); }
+.note-sheet-top { display: flex; flex: none; align-items: center; gap: 2px; padding: 8px; }
+.note-sheet-top .note-pill { margin-right: 4px; }
+.note-page { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 22px 24px; overscroll-behavior: contain; }
+.note-here { display: flex; align-items: center; gap: 6px; min-width: 0; padding-left: 4px; font-size: 14px; white-space: nowrap; color: var(--note-muted); animation: motion-fade-in var(--motion-slow) ease-out; }
+.note-here > span { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--success-fill); }
+.note-here > b { font-weight: 600; color: var(--note-text); }
+.note-strip { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 14px 6px; padding: 8px 14px; border-radius: 14px; background: color-mix(in srgb, var(--note-text) 8%, transparent); font-size: 14px; }
+.note-stay { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 10px 0 22px; border-top: 1px solid var(--border); font-size: 14px; color: var(--note-muted); }
+.note-stay .note-text-btn { display: inline-flex; align-items: center; gap: 8px; color: var(--note-text); }
+.note-tools { display: flex; flex: none; align-items: center; padding: 2px 10px calc(10px + var(--safe-b, env(safe-area-inset-bottom, 0px))); }
+.note-colours { display: flex; flex: none; gap: 2px; padding: 6px 14px; overflow-x: auto; scrollbar-width: none; animation: motion-rise-in var(--motion-base) var(--ease-out); }
+.note-colours > button { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: none; }
+.note-colours > button::before { content: ""; width: 30px; height: 30px; border-radius: 50%; background: var(--note-bg); box-shadow: inset 0 0 0 1.5px var(--border); transition: transform var(--motion-fast); }
+.note-colours > button[aria-checked="true"]::before { box-shadow: inset 0 0 0 2.5px var(--text-muted); }
+.note-colours > button:active::before { transform: scale(0.9); }
+.note-colours > button:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
+.note-inkpot { width: 22px; height: 22px; border: 2px solid var(--note-muted); border-radius: 50%; background: color-mix(in srgb, var(--note-tint) 70%, var(--card)); }
+@media (min-width: 768px) {
+  .note-sheet { inset: 8vh auto auto 50%; width: min(660px, calc(100vw - 48px)); height: 84vh; margin-left: calc(min(660px, 100vw - 48px) / -2); border-radius: var(--r-dlg); box-shadow: var(--shadow-lg); }
+  /* Ask beside it: the note stands in the middle of what is left, and the dock is free. */
+  [data-beside] > .note-shade { inset: 14px calc(14px + var(--ask-room, 0px)) max(14px, var(--dock-room, 0px)) 14px; border-radius: 24px; }
+  [data-beside] > .note-sheet { --w: min(660px, calc(100vw - var(--ask-room, 0px) - 76px)); inset: 38px auto auto calc((100vw - var(--ask-room, 0px)) / 2); width: var(--w); height: calc(100vh - 62px - max(14px, var(--dock-room, 0px))); margin-left: calc(var(--w) / -2); }
+  .note-page { padding: 4px 32px 24px; }
+  .note-stay { padding-left: 32px; }
+  .note-tools { padding: 2px 20px 12px; }
+  .note-colours { padding: 6px 22px; }
+  .note-strip { margin: 0 24px 6px; }
+}
+.note-sheet-title { width: 100%; resize: none; overflow: hidden; background: transparent; outline: none; font-size: 27px; font-weight: 700; line-height: 1.22; letter-spacing: -0.02em; }
+.note-sheet-title::placeholder { color: var(--note-muted); opacity: 0.8; }
+@media (min-width: 768px) {
+  .note-sheet-title { font-size: 30px; }
+}
+.note-add { display: flex; align-items: center; margin: 8px 14px 10px; padding: 3px; border: 1px solid var(--border); border-radius: 26px; background: color-mix(in srgb, var(--card) 72%, transparent); }
+.note-add:focus-within { border-color: var(--highlight); }
+.note-add input { flex: 1; min-width: 0; height: 44px; padding: 0 8px 0 16px; border: 0; outline: 0; background: none; font-size: 17px; color: var(--note-text, var(--text)); }
+.note-add input::placeholder { color: var(--note-muted, var(--text-muted)); opacity: 1; }
+
+@media (min-width: 768px) {
+  .note-add { margin: 8px 24px 12px; }
+}
+/* What is often bought: one tap, and sideways for the rest. */
+.note-often { display: flex; gap: 8px; padding: 8px 14px 2px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 28px), transparent); }
+@media (min-width: 768px) {
+  .note-often { padding: 8px 24px 2px; }
+}
+
+/* A list, being used and being changed. */
+.note-aisle { min-height: 0; overflow: hidden; padding: 18px 8px 2px; font-size: 14px; font-weight: 600; color: var(--note-muted); }
+section:first-child > .note-line > .note-aisle, .note-aisle:first-child:is(li) { padding-top: 4px; }
+.note-page .note-line, .note-basket { margin: 0 -8px; }
+.note-page .note-basket .note-line { margin: 0; }
+.note-basket { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--border); }
+.note-edit { display: flex; align-items: center; gap: 2px; min-height: 50px; margin: 0 -8px; }
+.note-edit textarea { flex: 1; min-width: 0; min-height: 44px; padding: 10px 6px; resize: none; overflow: hidden; border-bottom: 1px solid var(--border); background: transparent; font-size: 17px; line-height: 24px; outline: none; }
+.note-edit textarea:focus { border-bottom-color: var(--note-muted); }
+.note-edit .ui-ib svg { width: 18px; height: 18px; }
+.note-all-done { padding: 44px 20px 24px; text-align: center; animation: motion-rise-in var(--motion-slow) var(--ease-out); }
+.note-all-done .ui-tick { display: inline-grid; margin: 0 auto 14px; }
+.note-all-done h2 { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+.note-all-done p { margin-top: 4px; font-size: 16px; color: var(--note-muted, var(--text-muted)); }
+
+/* The text of a note. */
+.note-body .ProseMirror { outline: none; min-height: 1.6em; white-space: pre-wrap; word-break: break-word; font-size: 17.5px; line-height: 1.6; }
+.note-body .ProseMirror p { margin: 0 0 0.45em; }
+.note-body .ProseMirror h1 { font-size: 1.35rem; font-weight: 600; margin: 0.6em 0 0.2em; line-height: 1.3; }
+.note-body .ProseMirror h2 { font-size: 1.15rem; font-weight: 600; margin: 0.5em 0 0.15em; line-height: 1.3; }
 .note-body .ProseMirror a { text-decoration: underline; color: inherit; }
 /* A [[ link to something in Promptly: a quiet chip that opens it. */
 .note-body .ProseMirror a[href^="/link/"] { text-decoration: none; cursor: pointer; border-radius: 0.375rem; padding: 0 0.25rem; background: color-mix(in srgb, var(--note-text) 10%, transparent); font-weight: 500; }
 .note-body .ProseMirror a[href^="/link/"]:hover { background: color-mix(in srgb, var(--note-text) 16%, transparent); }
-.note-body .ProseMirror p.is-editor-empty:first-child::before {
-  content: attr(data-placeholder);
-  color: var(--note-muted);
-  float: left;
-  height: 0;
-  pointer-events: none;
+.note-body .ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--note-muted); float: left; height: 0; pointer-events: none; }
+/* A line to tick between the words. */
+.note-tick { display: flex; align-items: flex-start; gap: 2px; margin-left: -10px; }
+.note-tick > button { flex: none; border-radius: 50%; touch-action: manipulation; }
+.note-tick > button:focus-visible { outline: 2px solid var(--ring); outline-offset: -6px; }
+.note-tick .ui-tick { width: 44px; height: 44px; }
+.note-tick .ui-tick:not([data-done]) circle { stroke: color-mix(in srgb, var(--text) 42%, transparent); }
+.note-tick-words { flex: 1; min-width: 0; padding: 8px 0; }
+.note-tick-words > * { background: linear-gradient(currentColor, currentColor) 0 56% / 0 1.5px no-repeat; transition: background-size 0.28s 0.05s ease-out, color var(--motion-base); }
+.note-tick[data-done] .note-tick-words > * { background-size: 100% 1.5px; color: var(--note-muted); }
+
+/* ---- In the shop -------------------------------------------------------- */
+.note-shop { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; outline: none; background: color-mix(in srgb, var(--note-tint, #7fc0b0) 16%, var(--bg)); color: var(--text); }
+.note-shop-top { display: flex; flex: none; align-items: center; gap: 8px; padding: calc(8px + var(--safe-t, env(safe-area-inset-top, 0px))) 14px 8px 8px; }
+.note-shop-foot { display: flex; flex: none; align-items: center; gap: 8px; width: 100%; max-width: 640px; margin: 0 auto; padding: 10px 16px calc(16px + var(--safe-b, env(safe-area-inset-bottom, 0px))); }
+.note-add.note-shop-foot { width: calc(100% - 32px); max-width: 608px; margin-bottom: calc(16px + var(--safe-b, env(safe-area-inset-bottom, 0px))); padding: 5px; }
+.note-shop-plus.ui-ib { width: 56px; height: 56px; border: 1px solid var(--border); border-radius: 50%; background: var(--card); color: var(--text); }
+.note-shop-plus.ui-ib svg { width: 24px; height: 24px; }
+.note-shop-next { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; height: 56px; padding: 0 20px; border: 1px solid var(--border); border-radius: 28px; background: var(--card); font-size: 16px; font-weight: 600; animation: motion-fade-in var(--motion-base) ease-out; transition: transform var(--motion-fast); }
+.note-shop-next.is-end { justify-content: center; border-color: transparent; background: var(--accent); color: var(--on-accent); }
+.note-shop-next:active { transform: scale(0.98); }
+.note-shop-next:focus-visible, .note-shop-seg button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 28px; }
+.note-shop-seg { display: flex; flex: 1; gap: 4px; min-width: 0; padding-right: 4px; }
+html:not([data-item-app]) .note-shop-seg button[aria-label] { min-width: 0; }
+.note-shop-seg button { display: flex; align-items: center; min-width: 0; height: 44px; padding: 0; }
+.note-shop-seg i { display: block; width: 100%; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 14%, transparent); overflow: hidden; transition: height var(--motion-base); }
+.note-shop-seg [aria-current] i { height: 10px; border-radius: 5px; }
+.note-shop-seg i::after { content: ""; display: block; width: var(--done, 0%); height: 100%; border-radius: inherit; background: var(--text); transition: width 0.3s var(--ease-out); }
+.note-shop-lane { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 640px; margin: 0 auto; padding: 14px 22px 20px; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; }
+.note-shop-lane > div { margin-top: auto; }
+.note-shop-lane > .note-all-done { margin-top: 18vh; }
+.note-shop-lane .note-all-done h1 { margin-bottom: 0; }
+.note-shop-lane h1 { margin-bottom: 12px; font-size: 34px; font-weight: 700; line-height: 1.12; letter-spacing: -0.025em; }
+@media (min-width: 860px) {
+  .note-shop-lane > div { margin-top: 6vh; }
 }
+.note-shop-say { position: absolute; top: calc(62px + var(--safe-t, env(safe-area-inset-top, 0px))); left: 50%; z-index: 1; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 8px; transform: translateX(-50%); border-radius: 22px; background: var(--card); box-shadow: var(--shadow-md); font-size: 14px; font-weight: 500; white-space: nowrap; animation: motion-rise-in var(--motion-base) var(--ease-out); }
 
-/* Card previews: headings a touch larger, nothing more. */
-.note-preview h1 { font-size: 1.05rem; font-weight: 600; }
-.note-preview h2 { font-size: 0.98rem; font-weight: 600; }
-
-.note-clamp {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-/* A list item's tick box: the cards' outlined square, filled with the accent
-   and a white tick when it's ticked — the same in light, dark and every note
-   colour (the browser's own box showed as a plain white square in dark). */
-.note-check {
-  appearance: none;
-  -webkit-appearance: none;
-  display: inline-grid;
-  place-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  border: 1.5px solid color-mix(in srgb, var(--note-text) 55%, transparent);
-  background: transparent;
-  cursor: pointer;
-  transition: background-color 0.12s, border-color 0.12s;
-}
-.note-check::before {
-  content: "";
-  width: 10px;
-  height: 10px;
-  background: #fff;
-  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
-  transform: scale(0);
-  transition: transform 0.12s;
-}
-.note-check:hover:not(:disabled) { border-color: var(--note-text); }
-.note-check:checked { background: var(--accent-strong); border-color: var(--accent-strong); }
-.note-check:checked::before { transform: scale(1); }
-.note-check:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.note-check:disabled { cursor: default; opacity: 0.6; }
-
-/* Dark: a plain card sits a step above the page, with an edge you can see. */
-html.dark .note-c:not([data-color]),
-html.dark .note-c[data-color="default"] {
-  --note-bg: var(--surface-1);
-  --note-border: rgba(168, 148, 132, 0.28);
-}
-
-/* The note a card opened into: the card steps aside while it's open. */
-[data-note-card][data-note-open] { opacity: 0; }
-
-/* Small arrivals: menus, the phone's side menu, sheets. (The app-wide
-   reduced-motion rule switches these off.) */
-@keyframes note-pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.97); } }
-@keyframes note-fade-in { from { opacity: 0; } }
-@keyframes note-drawer-in { from { transform: translateX(-100%); } }
-@keyframes note-sheet-up { from { transform: translateY(24px); opacity: 0; } }
-@keyframes note-sheet-in { from { transform: scale(0.97); opacity: 0; } }
-.note-pop-in { animation: note-pop-in 0.12s ease-out; transform-origin: top left; }
-.note-fade-in { animation: note-fade-in 0.18s ease-out; }
-.note-drawer-in { animation: note-drawer-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.note-sheet-in { animation: note-sheet-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* ---- Movement ----------------------------------------------------------- */
+@keyframes note-pop { from { transform: scale(0); } }
+@keyframes note-hop { 40% { transform: scale(1.5); } }
+@keyframes note-fresh { 0%, 40% { background: var(--highlight-soft); } }
+@keyframes note-lane { from { opacity: 0; transform: translateX(var(--from, 36px)); } }
+@keyframes note-draw { from { stroke-dashoffset: 14; } }
+.note-bump { display: inline-block; animation: note-hop 0.35s var(--ease-spring); }
+.note-lane-in { animation: note-lane 0.28s var(--ease-out); }
+.note-all-done .ui-tick > svg { animation: note-pop 0.4s var(--ease-spring); }
+.note-all-done .ui-tick path { animation: note-draw 0.5s 0.2s ease-out backwards; }
+.note-pop-in { animation: motion-pop-in var(--motion-fast) var(--ease-out); transform-origin: top left; }
+.note-fade-in { animation: motion-fade-in var(--motion-base) ease-out; }
+.note-sheet-in { animation: motion-sheet-in var(--motion-slow) var(--ease-out); }
 @media (min-width: 640px) {
-  .note-sheet-in { animation: note-sheet-in 0.16s ease-out; }
+  .note-sheet-in { animation: motion-dialog-in var(--motion-base) var(--ease-out); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-line, .note-line .ui-strike, .note-fold, .note-drawer, .note-tick-words > * { transition: none; }
+  .note-line[data-leaving] { transform: none; }
+}
+
+/* ---- On a card, for a mouse --------------------------------------------- */
+.note-card-tools { position: absolute; top: 6px; right: 6px; display: flex; align-items: center; color: var(--note-muted); }
+.note-card-tools .ui-ib { background: var(--note-bg); opacity: 0; }
+.note-card-tools .ui-ib:focus-visible { opacity: 1; }
+@media (hover: hover) {
+  .note-card:hover .note-card-tools .ui-ib { opacity: 1; }
+}
+/* A finger holds the card instead. */
+@media (hover: none) {
+  .note-card-tools .ui-ib { pointer-events: none; }
+}
+.note-mark { border-radius: 4px; padding: 0 1px; background: var(--hover-strong); color: inherit; }
+
+/* ---- The line to write anything ------------------------------------------ */
+.note-write.is-desk { margin: 2px 0 18px; }
+.note-write.is-phone { position: absolute; right: 0; bottom: 0; left: 0; z-index: 20; padding: 0 12px calc(12px + var(--safe-b, env(safe-area-inset-bottom, 0px))); pointer-events: none; }
+.note-write.is-phone > * { pointer-events: auto; }
+.note-write.is-phone::before { content: ""; position: absolute; inset: -28px 0 0; z-index: -1; background: linear-gradient(transparent, var(--bg) 60%); }
+.note-write-box { display: flex; align-items: flex-end; gap: 2px; padding: 5px; border: 1px solid var(--border); border-radius: 28px; background: var(--card); box-shadow: var(--shadow-sm); transition: border-color var(--motion-fast); }
+.is-phone .note-write-box { border-radius: 32px; padding: 6px; box-shadow: var(--shadow-lg); }
+.note-write-box:focus-within { border-color: var(--highlight); }
+.note-write-box textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 200px; padding: 11px 6px 11px 16px; border: 0; outline: 0; resize: none; background: none; color: var(--text); font-size: 16px; line-height: 22px; }
+.note-write-box textarea::placeholder { color: var(--text-muted); opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-write-box .ui-ib { width: 40px; height: 44px; border-radius: 22px; }
+.note-write-box .ui-ib svg { width: 20px; height: 20px; }
+.note-write-go { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; width: 44px; height: 44px; border-radius: 22px; background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600; transition: transform var(--motion-fast); }
+.note-write-go[data-wide] { width: auto; margin-left: 4px; padding: 0 18px 0 14px; }
+.note-write-go:active { transform: scale(0.95); }
+.note-write-go:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.note-offers { display: flex; flex-wrap: wrap; gap: 8px; }
+.is-phone .note-offers { padding-bottom: 8px; }
+.is-desk { display: flex; flex-direction: column; }
+.is-desk .note-offers { order: 2; padding: 10px 0 0; }
+.note-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 44px; padding: 0 16px 0 13px; border-radius: 22px; background: var(--note-chip, var(--card)); box-shadow: 0 0 0 1px var(--border), var(--shadow-sm); font-size: 15px; font-weight: 500; }
+.note-chip:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (hover: hover) {
+  .note-chip:hover { background: var(--surface-2); }
+}
+.note-drawer[aria-current] { transform: translateY(-6px); }
+
+/* ---- Asking your notes --------------------------------------------------- */
+.note-ask-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 0 18px; border-radius: var(--r-card); background: var(--card); box-shadow: 0 0 0 1px var(--border); font-size: 15px; font-weight: 500; text-align: left; }
+.note-ask-row:focus-visible, .note-source:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (hover: hover) {
+  .note-ask-row:hover { background: var(--surface-2); }
+}
+.note-answer { padding: 18px 20px; border-radius: 20px; background: var(--card); box-shadow: 0 0 0 1px var(--border), var(--shadow-sm); animation: motion-rise-in var(--motion-base) var(--ease-out); }
+.note-source { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; margin-top: 12px; padding: 0 14px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--border); font-size: 15px; text-align: left; }
+.note-source + .note-source { margin-top: 8px; }
+
+/* ---- The page's top ------------------------------------------------------- */
+.note-find { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: 46px; padding: 0 8px 0 16px; border: 1px solid transparent; border-radius: 24px; background: var(--surface-2); color: var(--text-muted); transition: border-color var(--motion-fast), background-color var(--motion-fast); }
+.note-find:focus-within { border-color: var(--highlight); background: var(--card); }
+.note-find input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--text); font-size: 16px; }
+.note-find input::placeholder { color: var(--text-muted); opacity: 1; }
+.note-find input::-webkit-search-cancel-button { display: none; }
+.note-tag { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 18px; background: var(--highlight-soft); font-size: 14px; }
+.note-tag[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.note-tag:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.note-top { display: flex; flex: none; align-items: center; gap: 6px; min-height: calc(62px + var(--safe-t, env(safe-area-inset-top, 0px))); padding: calc(8px + var(--safe-t, env(safe-area-inset-top, 0px))) 8px 6px 14px; }
+.note-top > .ui-ib:first-child, .note-top > :first-child:not(h1) { flex: none; }
+.note-top .ui-ib svg { width: 20px; height: 20px; }
+.note-top-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 28px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
+.note-side { flex: none; width: 300px; overflow-y: auto; padding: 14px 14px 24px 22px; }
+.note-view { position: relative; flex: 1; min-width: 0; overflow-x: hidden; overflow-y: auto; padding: 4px 14px calc(110px + var(--safe-b, env(safe-area-inset-bottom, 0px))); overscroll-behavior: contain; }
+.note-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0 16px; }
+.note-dot { width: 36px; height: 36px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--border); }
+.note-dot[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--highlight); }
+.note-dot:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.note-month { border-top: 1px solid var(--border); }
+.note-month > .note-fold-head { font-size: 16px; min-height: 54px; }
+.note-month > .note-fold-head > :last-child { margin-left: auto; }
+@media (min-width: 768px) {
+  .note-top { min-height: 76px; padding: 14px 20px 10px 18px; }
+  .note-top-name { font-size: 26px; }
+  .note-view { padding: 4px 28px 40px 14px; }
+  .note-view.is-wide { padding-left: 28px; }
+}
+@media (pointer: coarse) {
+  .note-tag { height: 44px; border-radius: 22px; }
+  .note-dot { width: 44px; height: 44px; }
 }

@@ -319,6 +319,70 @@ async def test_leaving_taking_off_and_a_made_up_circle(client, db):  # noqa: F81
     assert (await client.get("/api/items/k/habits/around", headers=H(bob))).json()["circles"] == []
 
 
+async def test_together_is_for_who_lives_here(client, db, pushes):  # noqa: F811
+    async def lives(user, yes: bool) -> None:
+        user.lives_here = yes
+        await db.commit()
+
+    async def around(user) -> dict:
+        return (await client.get("/api/items/k/habits/around", headers=H(user))).json()
+
+    async def offered(user, q: str = "") -> set[str]:
+        got = (await client.get("/api/people/search", params={"q": q, "home": True}, headers=H(user))).json()["people"]
+        return {p["user"]["id"] for p in got}
+
+    ann, bob, cat, day, cid = await _circle(client, db)
+    gus = await mk_user(db, "gus")
+    await lives(gus, False)
+    fid = (await service.primary_file(db, ann, "habits"))[0].id
+    ask = lambda who, f, people: client.post(f"/api/items/k/habits/{f}/together", headers=H(who), json={"habit": "walk", "people": [str(p.id) for p in people]})  # noqa: E731
+
+    # A guest isn't offered, by name either, and is offered nobody.
+    assert await offered(ann) >= {str(bob.id), str(cat.id)} and str(gus.id) not in await offered(ann)
+    assert await offered(ann, "gus") == set() and await offered(gus) == set()
+    # Asked anyway: no. With somebody who lives here, only they are asked.
+    n = len(pushes)
+    no = await ask(ann, fid, [gus])
+    assert no.status_code == 400 and "lives here" in no.json()["detail"] and len(pushes) == n
+    assert (await ask(ann, fid, [gus, cat])).status_code == 200
+    assert (await around(gus))["invites"] == [] and len((await around(cat))["invites"]) == 1
+    # A guest starts none, and their habit isn't marked as if they had.
+    own = await put(db, gus, "habits", {"habits": [hb("walk")]})
+    assert (await ask(gus, own, [ann])).status_code == 400
+    assert not (await get(db, gus))["habits"][0].get("circle_id") and (await around(gus))["circles"] == []
+
+    # Cat moves out before answering: nothing to say yes to, until they're back.
+    await lives(cat, False)
+    assert (await around(cat))["invites"] == []
+    assert (await client.post(f"/api/items/k/habits/together/{cid}/join", headers=H(cat), json={})).status_code == 400
+    await lives(cat, True)
+    assert len((await around(cat))["invites"]) == 1
+
+    # Bob is in it and moves out: still in it, their days still count, and they ask nobody.
+    bobs = (await client.post(f"/api/items/k/habits/together/{cid}/join", headers=H(bob), json={})).json()["habit"]
+    await lives(bob, False)
+    await act(db, bob, "tap_habit", {"habit": bobs})
+    await act(db, ann, "tap_habit", {"habit": "walk"})
+    circle = (await around(ann))["circles"][0]
+    assert next(p for p in circle["people"] if p["id"] == str(bob.id))["today"] and (await around(bob))["circles"][0]["everyone"] == [day.isoformat()]
+    file = (await service.primary_file(db, bob, "habits"))[0].id
+    r = await client.post(f"/api/items/k/habits/{file}/together", headers=H(bob), json={"habit": bobs, "people": [str(cat.id)]})
+    assert r.status_code == 400
+    # They stop it: the habit stays theirs, and coming back is for who lives here.
+    await act(db, bob, "archive_habit", {"habit": bobs})
+    await act(db, bob, "archive_habit", {"habit": bobs, "archived": False})
+    assert (await around(bob))["circles"] == [] and len((await get(db, bob))["habits"]) == 1
+
+
+async def test_who_moved_out_can_be_taken_off(client, db):  # noqa: F811
+    ann, bob, _cat, _day, cid = await _circle(client, db)
+    await client.post(f"/api/items/k/habits/together/{cid}/join", headers=H(bob), json={})
+    bob.lives_here = False
+    await db.commit()
+    assert (await client.delete(f"/api/items/k/habits/together/{cid}?who={bob.id}", headers=H(ann))).status_code == 200
+    assert (await client.get("/api/items/k/habits/around", headers=H(bob))).json()["circles"] == []
+
+
 async def test_joining_with_a_habit_i_already_have(client, db):  # noqa: F811
     _ann, bob, _cat, _day, cid = await _circle(client, db)
     await put(db, bob, "habits", {"habits": [hb("stroll")]})

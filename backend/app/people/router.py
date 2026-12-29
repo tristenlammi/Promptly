@@ -3,7 +3,7 @@
     GET /api/people/u/{user_id}                   a Promptly account
     GET /api/people/c/{file_id}/{contact_id}      a contact (in a Contacts file you can read)
     GET /api/people/p/{person_id}                 one of your Photos people
-    GET /api/people/search?q=                     the people picker: accounts, your contacts and faces
+    GET /api/people/search?q=                     the people picker: accounts, your contacts and faces (``home=1``: who lives here)
 
 All three page addresses resolve to the same merged person and the same
 answer. Everything is the viewer's view: their contacts and Photos people,
@@ -25,6 +25,7 @@ from app.auth.models import User
 from app.database import get_db
 
 from .directory import Person, ask_about, complete, directory, photo_people
+from .home import home_ids
 
 router = APIRouter()
 
@@ -466,6 +467,7 @@ async def host(db: AsyncSession = Depends(get_db), viewer: User = Depends(get_cu
 async def search(
     q: str = Query(default="", max_length=80),
     details: bool = Query(default=False),
+    home: bool = Query(default=False),
     db: AsyncSession = Depends(get_db),
     viewer: User = Depends(get_current_user),
 ) -> dict:
@@ -476,8 +478,13 @@ async def search(
     faces without an account come last, marked not on Promptly
     (``user`` null). ``details``: each row's ``contact`` also carries the
     first phone, email and address on the viewer's own contact card (never
-    an account's email) — the item apps' person fields fill in from it."""
+    an account's email) — the item apps' person fields fill in from it.
+    ``home``: only who lives here (``home.py``), for a viewer who does too."""
     term = q.strip().lower()
+    among = await home_ids(db) if home else None
+    if among is not None and viewer.id not in among:
+        return {"people": []}
+    here = [User.id.in_(among)] if among is not None else []
     people = await directory(db, viewer)
     seen: set[uuid.UUID] = set()
     on: list[dict] = []
@@ -485,11 +492,11 @@ async def search(
 
     def take(p: Person) -> None:
         if p.user is not None:
-            if p.user.id in seen or p.user.id == viewer.id:
+            if p.user.id in seen or p.user.id == viewer.id or (among is not None and p.user.id not in among):
                 return
             seen.add(p.user.id)
             on.append(_row(p, viewer, details))
-        elif term:
+        elif term and among is None:
             off.append(_row(p, viewer, details))
 
     mine = [p for p in people if (not term or _hits(p, term))]
@@ -499,7 +506,7 @@ async def search(
     if not term:
         ids = await _known_ids(db, viewer) - seen
         if ids:
-            rows = (await db.execute(select(User).where(User.id.in_(ids), User.disabled.is_(False)).order_by(User.username).limit(MAX_RESULTS))).scalars()
+            rows = (await db.execute(select(User).where(User.id.in_(ids), User.disabled.is_(False), *here).order_by(User.username).limit(MAX_RESULTS))).scalars()
             for u in rows:
                 take(Person(user=u))
         # Onboarding: someone new knows nobody yet, so a blank picker was
@@ -509,7 +516,7 @@ async def search(
             rows = (
                 await db.execute(
                     select(User)
-                    .where(User.disabled.is_(False), User.id.notin_(seen | {viewer.id}))
+                    .where(User.disabled.is_(False), User.id.notin_(seen | {viewer.id}), *here)
                     .order_by(func.lower(User.username))
                     .limit(EVERYONE_LIMIT - len(on))
                 )
@@ -524,6 +531,7 @@ async def search(
                 .where(
                     User.disabled.is_(False),
                     User.id != viewer.id,
+                    *here,
                     or_(User.username.ilike(f"%{esc}%", escape="\\"), User.email.ilike(f"%{esc}%", escape="\\")),
                 )
                 .order_by(User.username)

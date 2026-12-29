@@ -1,7 +1,8 @@
 """Notes on Today and in the search box (``docs/notes-plan.md`` §6).
 
-* :func:`section` — the Today card: up to three of your pinned notes (a
-  list shows how many items are left) and voice notes whose words are
+* :func:`section` — the Today card: your shopping list while there is
+  something to buy, up to three notes you keep at hand (a list shows how many
+  items are left) and voice notes whose words are
   still being worked out. Reminders already show on Today through Tasks.
 * :func:`search` — Ctrl+K: notes whose title, text, items or recordings'
   words match.
@@ -106,11 +107,24 @@ async def section(db: AsyncSession, user: User) -> dict[str, Any] | None:
             )
         ).scalars()
     )
+    left = await _left(db, [n.id for n in pinned if n.kind == "list"])
+    # The shopping list first, for as long as there is something on it to buy.
+    shop = (
+        await db.execute(
+            select(Note)
+            .join(st, and_(st.note_id == Note.id, st.user_id == user.id))
+            .where(access.visible_predicate(user.id), st.shopping.is_(True), st.archived_at.is_(None))
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if shop is not None:
+        left |= await _left(db, [shop.id])
+        if left.get(shop.id, (0, 0))[0]:
+            pinned = [shop, *(n for n in pinned if n.id != shop.id)]
     if not pinned and not busy:
         return None
     more = len(pinned) > PINNED
     pinned = pinned[:PINNED]
-    left = await _left(db, [n.id for n in pinned if n.kind == "list"])
     return {
         "url": "/notes",
         "pinned": [_card(n, user, left) for n in pinned],

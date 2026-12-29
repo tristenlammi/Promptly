@@ -67,7 +67,7 @@ private fun today(now: Long, clock: Clock): LocalDate = Instant.ofEpochMilli(now
 /** One habit today. [value] of [target] for a counted one. */
 data class HabitRow(
     val id: String, val name: String, val emoji: String, val color: String?, val type: String,
-    val target: Double, val value: Double, val done: Boolean, val streak: Int, val unit: String,
+    val target: Double, val value: Double, val done: Boolean, val said: String?, val icon: Int? = null,
 ) {
     val part: Double get() = if (done) 1.0 else if (target > 0) (value / target).coerceIn(0.0, 0.99) else 0.0
     /** A tap ticks these; a timed one, or one you're avoiding, opens the app. */
@@ -81,7 +81,7 @@ object HabitsLogic {
         return section.optJSONArray("habits").objects().map { h ->
             var r = HabitRow(
                 h.optString("id"), h.text("name") ?: "Habit", h.text("emoji") ?: "", h.text("color"), h.optString("type", "yes_no"),
-                h.num("target") ?: 1.0, h.num("value") ?: 0.0, h.optBoolean("done"), h.intOr("streak"), h.text("streak_unit") ?: "day",
+                h.num("target") ?: 1.0, h.num("value") ?: 0.0, h.optBoolean("done"), h.text("said"), HabitPictures.all[h.text("icon")],
             )
             for (op in ops) {
                 if (op.type != Op.HABIT || op.body.optString("habit_id") != r.id || op.body.optString("day") != day) continue
@@ -112,8 +112,24 @@ object HabitsLogic {
         return true
     }
 
-    /** "5 days", "3 weeks": a run worth showing. */
-    fun run(r: HabitRow): String? = if (r.streak < 2) null else "${r.streak} ${r.unit}s"
+    /** How the circles lie: every one of them, and under the names how it's going ("26 of the
+     *  last 30 days") when a cell is wide enough and the circles stay as large as that needs.
+     *  [told]: over how many lines. */
+    fun lay(n: Int, w: Float, h: Float, name: Float, line: Float): Pair<PeopleWidget.Faces, Int> {
+        val plain = PeopleWidget.grid(n, w, h, name)
+        for (told in 1..2) {
+            val best = (1..min(n, PeopleWidget.MAX)).filter { w / it >= line * (if (told == 1) 9f else 4.1f) }.map { cols ->
+                val rows = (n + cols - 1) / cols
+                PeopleWidget.Faces(cols, rows, minOf(w / cols - 8f, h / rows - 6f - name - told * line, 80f), true)
+            }.maxByOrNull { it.face } ?: continue
+            if (best.face >= min(44f, plain.face)) return best to told
+        }
+        return plain to 0
+    }
+
+    /** Over two lines, broken where it reads well. Always two, so the circles stay level. */
+    fun two(said: String): String = listOf(" last ", " in ").firstNotNullOfOrNull { at -> said.indexOf(at).takeIf { it > 0 } }
+        ?.let { said.take(it) + "\n" + said.drop(it + 1) } ?: "$said\n "
 }
 
 /** Today's habits as circles that fill: a tap ticks one, or adds one more. */
@@ -155,7 +171,8 @@ class HabitsWidget : HubWidget() {
         val label = s.line(11f) + 4f
         val room = s.under - footerRoom(hub, now, s)
         // Everyone's circles as large as they go, names under them when there's room.
-        val (cols, lines, d, named) = PeopleWidget.grid(all.size, s.w, room, label)
+        val (lies, told) = HabitsLogic.lay(all.size, s.w, room, label, if (all.any { it.said != null }) s.line(10.5f) else Float.MAX_VALUE)
+        val (cols, lines, d, named) = lies
         val notice = state.notices.lastOrNull { it.area == "habits" }
         Frame {
             Title("Habits", open) { Muted(if (s.w < 100f) "$done/${all.size}" else if (left == 0) "All done" else "$done of ${all.size}", size = 13.sp, max = 1) }
@@ -167,6 +184,7 @@ class HabitsWidget : HubWidget() {
                             if (named) {
                                 Spacer(GlanceModifier.height(3.dp))
                                 Text(r.name, style = WText.style(11.sp, if (r.done) WColors.muted else WColors.text).copy(textAlign = TextAlign.Center), maxLines = 1)
+                                if (told > 0) Text(if (told == 2) HabitsLogic.two(r.said ?: "") else r.said ?: "", style = WText.style(10.5.sp, WColors.muted).copy(textAlign = TextAlign.Center), maxLines = told)
                             }
                         }
                         repeat(cols - row.size) { Spacer(GlanceModifier.defaultWeight()) }
@@ -177,7 +195,8 @@ class HabitsWidget : HubWidget() {
         }
     }
 
-    /** One habit: its emoji in a ring that fills, solid with a check once it's done. */
+    /** One habit: its line picture in a ring that fills, white on solid colour once it's done.
+     *  An older one with an emoji nothing means the same as keeps that. */
     @Composable
     private fun HabitCircle(r: HabitRow, d: Float, file: String?, day: String?, open: androidx.glance.action.Action) {
         val tap = if (!r.taps || file == null || day == null) open else actionRunCallback<TapHabit>(
@@ -189,10 +208,11 @@ class HabitsWidget : HubWidget() {
             r.type == "count" -> "${r.name}, ${NumberWords.short(r.value)} of ${NumberWords.short(r.target)}. Add one"
             r.type == "yes_no" -> "Tick off ${r.name}"
             else -> "Open ${r.name}"
-        } + (HabitsLogic.run(r)?.let { ", $it in a row" } ?: "")
+        } + (r.said?.let { ". $it" } ?: "")
         Box(GlanceModifier.size(d.dp).clickable(tap).semantics { contentDescription = said }, contentAlignment = Alignment.Center) {
             Image(ImageProvider(Draw.habit(r.color, r.part, r.done, (d * 3).toInt().coerceIn(90, 192))), contentDescription = null, modifier = GlanceModifier.size(d.dp))
-            if (r.done) Icon(R.drawable.wg_check, (d * 0.48f).dp, WColors.onColor)
+            if (r.icon != null) Icon(r.icon, (d * 0.46f).dp, if (r.done) WColors.onColor else WColors.text)
+            else if (r.done) Icon(R.drawable.wg_check, (d * 0.48f).dp, WColors.onColor)
             else Text(r.emoji.ifBlank { r.name.take(1).uppercase() }, style = WText.style(exactly(LocalContext.current, d * if (r.emoji.isBlank()) 0.4f else 0.42f), bold = r.emoji.isBlank()), maxLines = 1)
         }
     }

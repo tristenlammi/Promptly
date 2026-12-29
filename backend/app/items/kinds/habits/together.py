@@ -34,6 +34,9 @@ logger = logging.getLogger("promptly.items.habits.together")
 
 WINDOW = timedelta(days=45)
 MAX_PEOPLE = 12
+# Asking and saying yes are for who lives here (``people/home.py``). Somebody
+# already in one who no longer does stays, until they or its owner stop it.
+FOR_HOME = "Doing a habit together is for the people who live here."
 
 
 class Refused(Exception):
@@ -71,6 +74,8 @@ async def after_save(db: AsyncSession, row: Any, data: dict) -> None:
 
 
 async def _publish(db: AsyncSession, user_id: uuid.UUID, data: dict) -> None:
+    from app.people.home import at_home
+
     rows = (
         await db.execute(select(HabitCircleMember).where(HabitCircleMember.user_id == user_id, HabitCircleMember.status.in_(("joined", "left"))))
     ).scalars().all()
@@ -86,7 +91,10 @@ async def _publish(db: AsyncSession, user_id: uuid.UUID, data: dict) -> None:
         if h is None:
             m.status = "left"  # stopped or deleted; an undo brings it back
             continue
-        m.status = "joined"
+        if m.status == "left":
+            if not await at_home(db, owner):
+                continue  # they stopped it, and coming back is for who lives here
+            m.status = "joined"
         since = max(m.since or today, today - WINDOW)
         logs = E.logs_by_day(h)
         done = {d for d, log in logs.items() if since <= d <= today and E.is_met(E.config_on(h, d), log, d, today)}
@@ -111,6 +119,7 @@ async def _publish(db: AsyncSession, user_id: uuid.UUID, data: dict) -> None:
 
 async def state(db: AsyncSession, user: User, today: date) -> dict[str, Any]:
     """``{circles: [...], invites: [...]}`` for this person."""
+    from app.people.home import at_home
     from app.porch.core import users_map
 
     rows = (
@@ -121,6 +130,9 @@ async def state(db: AsyncSession, user: User, today: date) -> dict[str, Any]:
             .order_by(HabitCircle.created_at)
         )
     ).all()
+    # Moved out before answering: nothing to say yes to any more.
+    if any(m.status == "invited" for _, m in rows) and not await at_home(db, user):
+        rows = [r for r in rows if r[1].status != "invited"]
     if not rows:
         return {"circles": [], "invites": []}
     ids = [c.id for c, _ in rows]
@@ -178,15 +190,19 @@ async def invite(db: AsyncSession, user: User, data: dict, habit_id: str, people
     from app.notifications.actions import buttons
     from app.notifications.dispatch import notify_user
     from app.people.blocks import either
+    from app.people.home import at_home, home_ids
     from app.porch.core import display_name
 
     h = next((h for h in E.active(data) if h["id"] == habit_id), None)
     if h is None:
         raise Refused("That habit isn't there any more.")
+    if not await at_home(db, user):
+        raise Refused(FOR_HOME)
+    home = await home_ids(db)
     asked = [u for u in (await db.execute(select(User).where(User.id.in_(people), User.disabled.is_(False), User.id != user.id))).scalars()]
-    asked = [u for u in asked if not await either(db, user.id, u.id)]
+    asked = [u for u in asked if u.id in home and not await either(db, user.id, u.id)]
     if not asked:
-        raise Refused("Choose someone to do it with.")
+        raise Refused("Choose someone who lives here to do it with.")
     cid = _uid(h.get("circle_id") or "")
     me = await _member(db, cid, user.id) if cid else None
     if me is None or me.status not in ("joined", "left"):
@@ -221,11 +237,14 @@ async def join(db: AsyncSession, user: User, circle_id: uuid.UUID, like: str | N
     """Yes to an invite: a habit of my own that belongs to the circle, or
     (``like``) one I already have. Returns its id."""
     from app.items import service
+    from app.people.home import at_home
 
     m = await _member(db, circle_id, user.id)
     circle = await db.get(HabitCircle, circle_id)
     if m is None or circle is None or m.status not in ("invited", "joined"):
         raise Refused("That invite isn't there any more.")
+    if m.status == "invited" and not await at_home(db, user):
+        raise Refused(FOR_HOME)
     row, _made = await service.open_app(db, user, "habits")
     row, doc, _access = await service.load(db, user, row.id, need="edit", lock=True)
     data = copy.deepcopy(doc.data)

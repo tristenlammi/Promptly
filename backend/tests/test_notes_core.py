@@ -173,7 +173,7 @@ async def test_create_checks_its_input(client, people):
     ann, _, _ = people
     r = await client.post("/api/notes", headers=H(ann), json={"color": "neon"})
     assert r.status_code == 400
-    r = await client.post("/api/notes", headers=H(ann), json={"kind": "text", "items": [{"text": "x"}]})
+    r = await client.post("/api/notes", headers=H(ann), json={"kind": "list", "body_doc": {"type": "doc", "content": []}})
     assert r.status_code == 400
     r = await client.post("/api/notes", headers=H(ann), json={"text": "x" * 20_001})
     assert r.status_code == 400 and "Open as document" in r.json()["detail"]
@@ -222,13 +222,13 @@ async def test_body_colour_and_kind(client, people):
     assert note["body_text"] == "Eggs\nMilk" and note["color"] == "mint" and note["body_doc"]["content"][0]["attrs"]["id"] == "p1"
     r = await client.patch(f"/api/notes/{n['id']}", headers=H(ann), json={"base_revision": 2, "color": "neon"})
     assert r.status_code == 400
-    # Show checkboxes: a line each. Hide them: back to lines, nothing lost.
+    # Made into a list: a line each. Back to text: each a line to tick, nothing lost.
     r = await client.patch(f"/api/notes/{n['id']}", headers=H(ann), json={"base_revision": 2, "kind": "list"})
     note = r.json()["note"]
     assert note["kind"] == "list" and [i["text"] for i in note["items"]] == ["Eggs", "Milk"] and note["body_text"] == ""
     r = await client.patch(f"/api/notes/{n['id']}", headers=H(ann), json={"base_revision": 3, "kind": "text"})
     note = r.json()["note"]
-    assert note["kind"] == "text" and note["body_text"] == "Eggs\nMilk" and note["items"] == []
+    assert note["kind"] == "text" and note["body_text"] == "☐ Eggs\n☐ Milk" and [i["text"] for i in note["items"]] == ["Eggs", "Milk"]
     r = await client.patch(f"/api/notes/{n['id']}", headers=H(ann), json={"base_revision": 4, "list_opts": {"hide_checked": True}})
     assert r.json()["note"]["list_opts"] == {"hide_checked": True}
 
@@ -274,10 +274,6 @@ async def test_items_are_idempotent_and_never_conflict(client, people, live):
     assert r.status_code == 404
     r = await client.post(url, headers=H(ann), json={"id": other["items"][0]["id"], "text": "steal"})
     assert r.status_code == 404
-    # Items only on lists.
-    text_note = await new_note(client, ann)
-    r = await client.post(f"/api/notes/{text_note['id']}/items", headers=H(ann), json={"id": str(uuid.uuid4()), "text": "x"})
-    assert r.status_code == 400
 
 
 async def test_item_bulk_actions(client, people):
@@ -320,8 +316,15 @@ async def test_pin_archive_order_are_per_person(client, people):
     c = await new_note(client, ann, title="C")
     assert [x["title"] for x in (await home(client, ann))["notes"]] == ["C", "B", "A"]  # newest first
     await client.put(f"/api/notes/{a['id']}/me", headers=H(ann), json={"pinned": True})
-    await client.put(f"/api/notes/{c['id']}/me", headers=H(ann), json={"position": 100})
+    assert [x["title"] for x in (await home(client, ann))["notes"]] == ["A", "C", "B"]
+    # Your own order is for the pinned ones: a newly pinned one comes first, until it is moved.
+    await client.put(f"/api/notes/{b['id']}/me", headers=H(ann), json={"pinned": True})
+    assert [x["title"] for x in (await home(client, ann))["notes"]] == ["B", "A", "C"]
+    await client.put(f"/api/notes/{b['id']}/me", headers=H(ann), json={"position": 100})
     assert [x["title"] for x in (await home(client, ann))["notes"]] == ["A", "B", "C"]
+    await client.put(f"/api/notes/{b['id']}/me", headers=H(ann), json={"pinned": False})
+    # Of the others, the newest change comes first.
+    await client.patch(f"/api/notes/{b['id']}", headers=H(ann), json={"base_revision": 1, "color": "mint"})
     await share(client, ann, a["id"], bob)
     bob_view = (await home(client, bob))["notes"]
     assert [x["title"] for x in bob_view] == ["A"] and not bob_view[0]["pinned"]

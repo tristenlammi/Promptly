@@ -2,7 +2,7 @@ import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, us
 import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Archive, CircleCheckBig, FileDown, Moon, NotebookPen, Settings2, Sparkles } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import type { TodayHabit } from "@/api/today";
@@ -21,6 +21,7 @@ import { askHabits } from "./ask";
 import { habitsApi, type Invite } from "./api";
 import { DataSheet } from "./DataSheet";
 import { beads, configOn, dn, isFlexible, logMap, sayHits, targetOn, type Bead } from "./engine";
+import { fitPage } from "./fit";
 import { HabitSheet } from "./HabitSheet";
 import { NewHabit } from "./NewHabit";
 import "./page.css";
@@ -73,6 +74,47 @@ function Beads({ list }: { list: Bead[] }) {
       ))}
     </span>
   );
+}
+
+/** Where it is in the window before it scrolls, whatever is still moving in. */
+function topOf(el: HTMLElement): number {
+  let y = 0;
+  for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) y += e.offsetTop;
+  return y;
+}
+
+/** On a phone: the circles lie so that the first view cuts no words, not by the
+ *  round + and not by its end. */
+function useClearWords(on: boolean, changed: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [lie, setLie] = useState<{ size: number; gap: number } | null>(null);
+  useLayoutEffect(() => {
+    const look = () => {
+      const el = ref.current;
+      const pane = el?.closest(".hb")?.parentElement;
+      if (!on || !el || !pane) return setLie(null);
+      const names: number[] = [];
+      Array.from(el.children).forEach((cell, i) => {
+        const line = Math.floor(i / 3);
+        names[line] = Math.max(names[line] ?? 0, cell.querySelector<HTMLElement>(".hb-lab")?.offsetHeight ?? 48);
+      });
+      const top = topOf(el);
+      const plus = document.querySelector(".ui-float") as HTMLElement | null;
+      const low = parseFloat(plus ? getComputedStyle(plus).bottom : "") || 0;
+      const at = plus && { top: window.innerHeight - low - plus.offsetHeight, bottom: window.innerHeight - low };
+      const ends = top + el.offsetHeight;
+      const below = Array.from(pane.querySelectorAll<HTMLElement>(".hb-row > span:first-child"), (line) => {
+        const at = topOf(line) - ends;
+        return { top: at, bottom: at + line.offsetHeight };
+      });
+      const next = fitPage(top, names, Math.floor(el.children.length / 3), at, topOf(pane) + pane.offsetHeight, below);
+      setLie((was) => (was?.size === next.size && was.gap === next.gap ? was : next));
+    };
+    look();
+    window.addEventListener("resize", look);
+    return () => window.removeEventListener("resize", look);
+  }, [on, changed]);
+  return [ref, lie ? ({ "--hc": `${lie.size}px`, rowGap: lie.gap } as CSSProperties) : undefined] as const;
 }
 
 /**
@@ -195,6 +237,7 @@ export function HabitsPage({ item, isPhone, doc, shell }: ItemViewProps<HabitsDa
     ...(shell?.menu.length ? [{ type: "divider" } as MenuItem, ...shell.menu] : []),
   ];
   const wide = !isPhone && width >= 700;
+  const [board, lie] = useClearWords(isPhone, `${width} ${circles.map((c) => c.name).join()}`);
   const isToday = day === today;
   const name = isToday || day !== back(today, 1) ? parseDay(day).toLocaleDateString([], { weekday: "long" }) : "Yesterday";
   const invites = around?.invites ?? [];
@@ -277,7 +320,7 @@ export function HabitsPage({ item, isPhone, doc, shell }: ItemViewProps<HabitsDa
               <div className="hb-two">
                 <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
                   <SortableContext items={circles.map((c) => c.id)} strategy={rectSortingStrategy}>
-                    <div className="hb-board" role="group" aria-label={`Habits, ${name}`}>
+                    <div ref={board} style={lie} className="hb-board" role="group" aria-label={`Habits, ${name}`}>
                       {circles.map((c, i) => {
                         const pieces = piecesOf(around?.circles, c);
                         const h = byId.get(c.id);

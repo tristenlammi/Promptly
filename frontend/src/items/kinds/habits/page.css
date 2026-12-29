@@ -42,6 +42,9 @@
   .hb-wd[aria-pressed="true"]:hover { background: var(--highlight-soft); }
 }
 
+/* On a phone the round + floats at the right-hand edge: no words there. */
+.hb:not([data-wide]) .hb-row > span:first-child { justify-content: flex-start; gap: 8px; padding-right: 66px; }
+
 .hb[data-wide] { padding: 20px 40px 48px; }
 .hb[data-wide] .hb-day { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
 .hb[data-wide] .hb-day h1 { font-size: 36px; }

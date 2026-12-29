@@ -726,6 +726,15 @@ def fixture_outputs(h: dict, today: str, ws: int) -> dict:
     }
 
 
+def test_the_phone_draws_the_same_pictures_as_the_page():
+    from app.items.kinds.habits.actions import ICONS
+    from app.items.kinds.habits.pictures import FROM_EMOJI, FROM_WORDS, picture_of
+
+    for c in __import__("json").loads(FIXTURES.with_name("habits_pictures_fixtures.json").read_text(encoding="utf-8")):
+        assert picture_of(c, ICONS) == c["picture"], c
+    assert {*FROM_EMOJI.values(), *(p for _, p in FROM_WORDS)} <= set(ICONS)
+
+
 def test_parity_fixtures_match_the_python_engine():
     cases = json.loads(FIXTURES.read_text(encoding="utf-8"))
     assert len(cases) >= 12

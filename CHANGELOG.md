@@ -55,7 +55,7 @@ The in-app version tag (in the You menu) reads the injected
 - Android widget: Alarms shows your next alarm large, with a switch, and the others under it.
 - Android widget: Weather at your Home, on the sky as it is outside: now, the next hours, when the rain comes, and the week. It works without signal and says when a forecast is old.
 - Android: the phone's widget picker shows a picture of every Promptly widget, light and dark. Before, phones older than Android 15 only saw the logo.
-- Android widget: Habits shows today's as circles in their own colours. A tap ticks one, or adds one glass of water, also without signal; a second tap takes it back.
+- Android widget: Habits shows today's as circles in their own colours. A tap ticks one, or adds one glass of water, also without signal; a second tap takes it back. Each has the same line picture as in Habits, which turns white when it's done, and says how it's going ("26 of the last 30 days") where there's room.
 - Android widget: Month shows the month with a dot in your events' colours, and what's coming up when there's room.
 - Android widget: Dinner says what's planned tonight and the days after, from P Recipes, with your grocery list one tap away.
 - Android widget: Budget shows what's left this month, how far along you are and the bills on their way.
@@ -81,11 +81,22 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: "cancel swimming" finds every swimming event in the next four months and asks which one, "paid the rego" ticks it off, and a reminder is written in the language you asked in.
 - Chat: writes a new email for you to check and send, not only replies.
 - Chat: puts things on a trip's packing list, and tells you what's still on it.
+- Notes is a board now: the notes you're using, each as a card you can tick, play and read right there. What you keep at hand comes first, then what changed last. A note nobody touched for two weeks goes into a drawer (Home, Family, Trips: your own labels), and older ones fold into one line for each month.
+- Notes: one line to write anything. "Oat milk and limes" offers to put them on the shopping list, "call the vet Thursday 3pm" offers a reminder, "Packing: passport, charger" makes a list, and anything else is a note.
+- Notes: one shopping list. Recipes, the assistant, your voice and the Shopping list in Tasks all add to it, and what was still on the one in Tasks has moved over. Share it and you see who has it open and who got what.
+- Notes: "Start shopping" fills the screen with one aisle at a time and keeps it on. Tick with your thumb, and the next aisle comes by itself. It works without reception: your ticks wait on the phone, and nothing two people do at the same moment is lost.
+- Notes: things to buy find their aisle by themselves, soap and batteries too. Put one in another aisle and the list remembers. What you often buy is one tap away.
+- Notes: ticks inside any note, between the words.
+- Notes: ask your notes. Type "what's the gate code?" in the search box and press Enter: the answer comes from your own notes, with the note beside it. Nothing goes to a model before you press Enter.
+- Notes: a date, a phone number, an address or a recipe in a note gets a button: Add to calendar, Save the contact, Save the place, Save to Recipes, Make tasks. It is found without AI. "Look closer" lets AI read that one note.
+- Notes: "Earlier versions" in a note's menu, to look at them and put one back.
+- Chat: change a note, take something off a list, be reminded about a note, put a label on it, and share it (it always asks you first). What it changed can be undone from its card.
+- Notes: Ask stands beside an open note, and both can be used at once. "Ask about this note" is in the note's menu.
 - Habits is one page now: today's habits as circles, and the last five weeks underneath. Tap a circle and it fills like water from under your finger. Tap a name for its month, where a tap puts a forgotten day right.
-- Habits: the same circles stand above your tasks, on the board and in Tasks. Hold one to take it off there.
+- Habits: the same circles stand above your tasks, on the board and in Tasks. Hold one to take it off there. The tile on the board is as high as its circles need.
 - Habits: add one in a line, "read 20 minutes every evening". The picture, colour, days, time and the rest are one tap away.
 - Habits: some tick themselves. Finish a workout, write in your journal, finish a lesson, or reach your protein, water, steps or sleep. Promptly offers it when you add the habit, and you can still tick it yourself.
-- Habits: do one together. Ask the people you live with, and everyone gets a piece of the circle. They see that habit only, who's done it today and the days you all did; never who missed one.
+- Habits: do one together. Ask the people you live with (not guests), and everyone gets a piece of the circle. They see that habit only, who's done it today and the days you all did; never who missed one.
 - Habits: say it and it's ticked. "Did my vitamins and two glasses of water" works in any chat and out loud, and you can undo it.
 - Habits: when one keeps slipping, Promptly offers one small change with a button, such as ten minutes at weekends. On Sunday it looks at whether any needs one. Ask "why does reading keep slipping?" for the same in a chat.
 - Habits: rest one, or all of them, until a day you choose. A habit can have a smaller goal at weekends.
@@ -146,6 +157,10 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: small models, such as ones on your own computer, get a set share of tools, and long chats and looked-up text are shortened to fit, oldest first, and the model is told something was left out.
 - Windows app, browser: a tab you drag stays on the bar and slides along it, into groups and among the pinned ones, instead of floating anywhere. Pull it clearly away, onto the page or the bookmarks, and it comes off as before.
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
+- Notes: tap a line anywhere to tick it. It is crossed out and slides into the basket under the list. Changing, moving and removing lines is behind the pencil, and everything you remove can be undone.
+- Notes: the search box marks the words it found.
+- Notes: the long menu of a note is short now, with the rest one step further.
+- Recipes: "Send to list" goes to your shopping list or another list in Notes. Sending it to Tasks is gone, so there is one list.
 - Habits: what counts is how many of the last 30 days you did it. A missed day is one small gap; nothing goes back to zero, and part of the goal shows as part.
 - Habits: a day of something you're giving up counts when you've ticked it. The clean days you had before are ticked for you.
 - Habits: line pictures instead of emoji. Yours were matched where one fits, and kept where none does.
@@ -155,11 +170,13 @@ The in-app version tag (in the You menu) reads the injected
 - Contacts: people and their page are side by side on a computer, and the picture glides from the list onto the page.
 
 ### Fixed
+- With no reception, a page that is open stays open: Promptly no longer reloads itself when a part of it can't be fetched.
 - **"Read me my day"** no longer ends with "That's it" when there was more than it had room for. It then says "The rest is on Today."
 - Windows app, Promptly side: in a low window Passwords no longer lies over the top edge of the dock.
 - **Phone: calls ring on Android 16 even with other Promptly notifications waiting.** Android put the call in a bundle with them, which can silence it and keep the screen dark.
 - Apps: Undo on one of the assistant's messages takes back only what that message changed. It used to put the whole app back to how it was then, so anything added since went too.
 - Apps: an example in the assistant ("BP 128/82 this morning") goes into the box for you to change. Tapping it used to send it, which could log something that never happened.
+- Every app that keeps its things in a file (Habits, Tasks, Meals and the rest): closing the page just as a change was being saved could add it a second time on the next visit, or take out the wrong entry. It's in there once now.
 - Today: ticking a counted habit adds one, as it does in Habits, and unticking takes one off. It used to jump to the whole goal, then wipe the day.
 - Budget: the amount a day counts every bill still to come this month, and the Budget tab shows the same number.
 - Contacts: someone whose first name happens to be a username here is asked about ("Is this @ben on Promptly?") before Contacts says it's them or offers to call them. Importing people you already have fills in what's missing instead of adding them twice.

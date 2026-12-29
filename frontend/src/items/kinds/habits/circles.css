@@ -81,7 +81,13 @@ button.hc:disabled { cursor: default; }
 .hc[data-wave] { animation: hc-wave 720ms var(--ease-out) both; animation-delay: var(--wait, 0ms); }
 @keyframes hc-wave { 40% { transform: translateY(-9px) scale(1.04); } }
 
+.hc-more { border: 1.5px solid var(--border); color: var(--text-muted); font-size: 13px; font-weight: 600; text-decoration: none; }
+
+/* In the tile: they use all of its room, and never ask for more. */
+.hc-fit { flex: 1; min-height: 0; display: grid; align-content: center; contain: size; }
+.hc-fit > .hc-row { --hc-line: 6; --hc-pic: 0.38; }
+
 /* The row above the tasks. */
 .hc-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(62px, 10.5%), 1fr)); gap: 10px 0; --hc: 46px; --hc-line: 7; --hc-pic: 0.41; }
 .hc-row > div { display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.hc-row > div > span { margin-top: 5px; max-width: 100%; padding: 0 3px; color: var(--text-muted); font-size: 11.5px; line-height: 1.2; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hc-row > div > span { margin-top: 5px; max-width: 100%; padding: 0 3px 2px; color: var(--text-muted); font-size: 11.5px; line-height: 1.2; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

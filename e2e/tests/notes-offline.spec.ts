@@ -1,5 +1,5 @@
 import { expect, stamp, test } from "../fixtures";
-import { card, notesReady, serverNotes } from "../lib/notes";
+import { card, closeNote, line, notesReady, serverNotes, writeNote } from "../lib/notes";
 
 /** Notes with no connection (N1.2): changes show at once, wait on the
  *  device (surviving the page closing), and reach the server when the
@@ -11,29 +11,20 @@ test.describe("notes offline", () => {
     const list = `Supermarket ${stamp}`;
 
     // A list made online.
-    await page.getByRole("button", { name: "New list" }).click();
-    await page.getByRole("textbox", { name: "Title" }).fill(list);
-    await page.getByRole("textbox", { name: "New list item" }).click();
-    await page.keyboard.type("Apples");
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("Rice");
-    await page.getByRole("heading", { name: "Notes", exact: true }).click();
+    await writeNote(page, { title: list, items: ["Apples", "Rice"] });
     await expect.poll(async () => (await serverNotes(page, auth)).find((n) => n.title === list)?.items.length).toBe(2);
 
     // No signal in the supermarket.
     await page.context().setOffline(true);
-    await card(page, list).getByRole("button", { name: `Open ${list}` }).click();
+    await card(page, list).getByRole("button", { name: `Open ${list}` }).click({ position: { x: 20, y: 12 } });
     const d = page.getByRole("dialog", { name: list });
-    await d.getByRole("checkbox", { name: "Tick Apples" }).check();
-    await expect(d.getByText("Offline — changes will save when you're back.")).toBeVisible();
-    await d.getByRole("button", { name: "Close", exact: true }).click();
+    await line(d, "Apples").click();
+    await expect(d.getByText("No connection. Your changes are kept and saved later.")).toBeVisible();
+    await closeNote(page);
     const offlineNote = `Written offline ${stamp}`;
-    await page.getByRole("button", { name: "Take a note…" }).click();
-    await page.getByRole("textbox", { name: "Title" }).fill(offlineNote);
-    await page.getByRole("heading", { name: "Notes", exact: true }).click();
+    await writeNote(page, { title: offlineNote });
     await expect(card(page, offlineNote)).toBeVisible();
     await expect(card(page, offlineNote)).toContainText("Saved on this device");
-    await expect(page.getByText(/^Offline · \d changes? waiting$/)).toBeVisible();
 
     // Back online: everything goes up.
     await page.context().setOffline(false);
@@ -51,9 +42,7 @@ test.describe("notes offline", () => {
     const auth = await notesReady(page);
     await page.context().setOffline(true);
     const t = `Kept on the device ${stamp}`;
-    await page.getByRole("button", { name: "Take a note…" }).click();
-    await page.getByRole("textbox", { name: "Title" }).fill(t);
-    await page.getByRole("heading", { name: "Notes", exact: true }).click();
+    await writeNote(page, { title: t });
     await expect(card(page, t)).toBeVisible();
     // Give IndexedDB a moment, then close the tab while still offline.
     await page.waitForTimeout(500);

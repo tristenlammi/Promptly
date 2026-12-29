@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuthStore } from "@/store/authStore";
 
 import { itemsApi, type ItemDoc } from "./api";
-import { applyPatch, diff, type PatchOp } from "./jsonpatch";
+import { applyPatch, diff, keepOps, replayPatch, type PatchOp } from "./jsonpatch";
 import { offlineStore } from "./offlineStore";
 
 /**
@@ -67,6 +67,7 @@ function clone<T>(v: T): T {
 
 /** ``d`` becomes ``next`` in place (mutators edit the draft they're given). */
 function replaceInPlace(d: unknown, next: unknown) {
+  if (d === next) return;
   const o = d as Record<string, unknown>;
   for (const k of Object.keys(o)) delete o[k];
   Object.assign(o, next);
@@ -119,7 +120,7 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
         if (ops.length) {
           void offlineStore.putOutbox(userId, fileId, {
             base_revision: confirmed.current.revision,
-            ops,
+            ops: keepOps(confirmed.current.data, ops),
             at: new Date().toISOString(),
           });
         }
@@ -311,8 +312,12 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
     let live = true;
     void offlineStore.getOutbox(userId, fileId).then((box) => {
       if (!live || !box?.ops?.length) return;
-      const ops = box.ops;
-      pending.current.unshift((d) => replaceInPlace(d, applyPatch(d, ops)));
+      const { ops, base_revision } = box;
+      // Newer than they were made on? They may be in it already: the app can
+      // close between a save landing and hearing that it did.
+      pending.current.unshift((d) =>
+        replaceInPlace(d, confirmed.current.revision === base_revision ? applyPatch(d, ops) : replayPatch(d, ops)),
+      );
       recompute();
       schedule();
     });
