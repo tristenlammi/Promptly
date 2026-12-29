@@ -1,22 +1,20 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowLeftRight, FileUp, Plus, Receipt, RefreshCw, Search, Tags, X } from "lucide-react";
+import { ArrowLeftRight, Receipt, RefreshCw, Search, Tags, X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
 
 import { toast } from "@/store/toastStore";
-import type { ItemViewProps } from "@/items/types";
-import { Chip, EmptyState, Fab, IconButton, ItemButton, Page, ScrollRow, Select, TextInput, fmtDay } from "@/items/ui";
+import { Chip, EmptyState, IconButton, ItemButton, Page, ScrollRow, Select, TextInput, fmtDay } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
 import { errorText, upApi } from "./api";
 import { Amount, CatBadge, CategoryPicker, Pill, useMoney, useWidth, type H } from "./common";
-import { CsvImportSheet } from "./CsvImport";
 import { catIndex, counts, isIncomeLine, txnLines } from "./logic";
+import { KindIcon } from "./kinds";
 import { FileFullNotice } from "./Settings";
 import { RecategoriseSheet, TxnSheet } from "./TxnSheet";
 import type { BudgetData, Txn } from "./types";
 
-type Filter = "all" | "uncategorised" | "pending" | "transfers" | "in" | "out";
+export type Filter = "all" | "uncategorised" | "pending" | "transfers" | "in" | "out";
 
 export interface TxnFilterState {
   q: string;
@@ -82,31 +80,20 @@ function useScrollParent(active: boolean) {
   return { ref, el, margin };
 }
 
-export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetData>) {
+/** Every purchase there is: search, filters, many at once. Only the rows in
+ *  sight are drawn, so five years of them scroll like one day. */
+export function Purchases({ item, isPhone, ask, start = "all" }: { item: H; isPhone: boolean; ask: (text: string) => void; start?: Filter }) {
   const data = item.data;
   const fmt = useMoney(item);
   const cats = useMemo(() => catIndex(data), [data]);
   const accounts = useMemo(() => new Map(data.accounts.map((a) => [a.id, a])), [data.accounts]);
-  const [f, setF] = useState<TxnFilterState>({ q: "", filter: "all", account: "", category: null, month: "" });
+  const [f, setF] = useState<TxnFilterState>({ q: "", filter: start, account: "", category: null, month: "" });
   const rows = useFiltered(data, f);
   const [selected, setSelected] = useState<string | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Txn | null>(null);
-  const [adding, setAdding] = useState(false);
-  // ``?txn=<id>`` — a link or mention opening one transaction.
-  const [params, setParams] = useSearchParams();
-  const linkedTxn = params.get("txn");
-  useEffect(() => {
-    if (!linkedTxn) return;
-    const t = data.transactions.find((x) => x.id === linkedTxn);
-    if (t) setEditing(t);
-    const next = new URLSearchParams(params);
-    next.delete("txn");
-    setParams(next, { replace: true });
-  }, [linkedTxn, data.transactions, params, setParams]);
   const [recat, setRecat] = useState<Txn[] | null>(null);
   const [catFilter, setCatFilter] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [syncing, setSyncing] = useState(false);
   // Layout follows the room the tab really has (the AI panel can take a
   // third of the window): a full table with a detail panel when wide, the
@@ -220,35 +207,17 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
 
   const filters: { v: Filter; label: string }[] = [
     { v: "all", label: "All" },
-    { v: "uncategorised", label: `Uncategorised${uncategorised ? ` · ${uncategorised}` : ""}` },
-    { v: "pending", label: "Pending" },
+    { v: "uncategorised", label: `Not sorted${uncategorised ? ` · ${uncategorised}` : ""}` },
+    { v: "pending", label: "On its way" },
     { v: "out", label: "Spending" },
     { v: "in", label: "Money in" },
-    { v: "transfers", label: "Transfers" },
+    { v: "transfers", label: "Between accounts" },
   ];
 
   if (!data.transactions.length) {
     return (
       <Page>
-        <EmptyState
-          icon={Receipt}
-          title="No transactions yet"
-          text="Connect Up Bank (Overview → Accounts & settings), import a CSV from any bank, or add one by hand."
-          action={
-            item.canEdit && (
-              <div className="flex flex-wrap justify-center gap-2">
-                <ItemButton icon={<FileUp className="h-4 w-4" />} onClick={() => setImporting(true)}>
-                  Import CSV
-                </ItemButton>
-                <ItemButton variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
-                  Add transaction
-                </ItemButton>
-              </div>
-            )
-          }
-        />
-        <TxnSheet item={item} txn={null} open={adding} onClose={() => setAdding(false)} />
-        <CsvImportSheet item={item} open={importing} onClose={() => setImporting(false)} />
+        <EmptyState icon={Receipt} title="Nothing yet" text="What you spend shows here." />
       </Page>
     );
   }
@@ -264,14 +233,14 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
             <span className="sr-only">Select</span>
           </span>
           <span>Date</span>
-          <span>Payee</span>
-          <span>Category</span>
+          <span>Shop</span>
+          <span>Kind</span>
           {showAccount && <span>Account</span>}
           <span className="text-right">Amount</span>
         </div>
       )}
       {rows.length === 0 ? (
-        <p className="px-4 py-10 text-center text-sm text-[var(--text-muted)]">Nothing matches those filters.</p>
+        <p className="px-4 py-10 text-center text-sm text-[var(--text-muted)]">Nothing like that.</p>
       ) : (
         <div style={{ height: virt.getTotalSize(), position: "relative" }}>
           {items.map((v) => {
@@ -287,7 +256,7 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
             }
             const t = r.t;
             const c = t.category_id ? cats.get(t.category_id) : null;
-            const catLabel = t.transfer ? "Transfer" : t.splits.length ? `Split · ${t.splits.length}` : c?.name ?? "Uncategorised";
+            const catLabel = t.transfer ? "Between your accounts" : t.splits.length ? `Split · ${t.splits.length}` : c?.name ?? "What was this?";
             if (compact) {
               return (
                 <div key={v.key} data-index={v.index} ref={virt.measureElement} style={style}>
@@ -311,7 +280,7 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">
                         <span className="truncate text-sm font-medium text-[var(--text)]">{t.payee || t.description}</span>
-                        {t.pending && <Pill tone="warn">Pending</Pill>}
+                        {t.pending && <Pill tone="warn">On its way</Pill>}
                         {t.review && <Pill tone="warn">Check</Pill>}
                       </span>
                       <span className={cn("block truncate text-xs", !c && !t.transfer && !t.splits.length ? "font-medium text-[var(--item-accent)]" : "text-[var(--text-muted)]")}>
@@ -359,7 +328,7 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
                   <span className="tabular-nums text-[var(--text-muted)]">{fmtDay(t.date)}</span>
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="truncate font-medium text-[var(--text)]">{t.payee || t.description}</span>
-                    {t.pending && <Pill tone="warn">Pending</Pill>}
+                    {t.pending && <Pill tone="warn">On its way</Pill>}
                     {t.review && <Pill tone="warn">Check</Pill>}
                     {t.notes && <span className="truncate text-xs text-[var(--text-muted)]">{t.notes}</span>}
                   </span>
@@ -375,7 +344,7 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
                       !c && !t.transfer && !t.splits.length ? "font-medium text-[var(--item-accent)]" : "text-[var(--text)]",
                     )}
                   >
-                    <span aria-hidden>{t.transfer ? "↔️" : c?.emoji || "❔"}</span>
+                    <KindIcon cat={c} transfer={t.transfer} className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
                     <span className="truncate">{catLabel}</span>
                   </button>
                   {showAccount && <span className="truncate text-[var(--text-muted)]">{a?.name ?? "—"}</span>}
@@ -403,18 +372,12 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
               id="budget-txn-search"
               value={f.q}
               onChange={(e) => setF({ ...f, q: e.target.value })}
-              placeholder={isPhone ? "Search" : "Search payee, notes, tags or amount  ( / )"}
+              placeholder={isPhone ? "Search" : "Shop, note, tag or amount"}
               className="pl-9"
-              aria-label="Search transactions"
+              aria-label="Search purchases"
             />
           </div>
           {data.up.connected && <IconButton label={syncing ? "Syncing with Up…" : "Sync with Up now"} icon={RefreshCw} onClick={() => void sync()} disabled={syncing} className={syncing ? "animate-spin" : ""} />}
-          {item.canEdit && <IconButton label="Import a bank CSV" icon={FileUp} onClick={() => setImporting(true)} />}
-          {item.canEdit && !isPhone && (
-            <ItemButton variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>
-              Add
-            </ItemButton>
-          )}
         </div>
         {(() => {
           // On a phone the date/account pickers ride in the chip row (pill
@@ -447,7 +410,7 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
           );
           const summary = (
             <span className={cn("text-xs tabular-nums text-[var(--text-muted)]", compact ? "px-1" : "ml-auto")} aria-live="polite">
-              {rows.length.toLocaleString()} transaction{rows.length === 1 ? "" : "s"} · {fmt(totals.inn, { whole: true })} in · {fmt(totals.out, { whole: true })} out
+              {rows.length.toLocaleString()} purchase{rows.length === 1 ? "" : "s"} · {fmt(totals.inn, { whole: true })} in · {fmt(totals.out, { whole: true })} out
             </span>
           );
           return (
@@ -469,7 +432,7 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
                   </Chip>
                 ))}
                 <Chip active={!!f.category} onClick={() => (f.category ? setF({ ...f, category: null }) : setCatFilter(true))} icon={f.category ? <X className="h-3 w-3" /> : <Tags className="h-3 w-3" />}>
-                  {fcat ? fcat.name : "Category"}
+                  {fcat ? fcat.name : "Kind"}
                 </Chip>
               </ScrollRow>
               {compact ? (
@@ -492,8 +455,8 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
         })()}
         {f.filter === "uncategorised" && rows.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-[var(--border)] p-3 text-sm">
-            <span className="flex-1 text-[var(--text-muted)]">{rows.length} to sort. Tap a category icon, or let Ask do a first pass.</span>
-            <ItemButton size="sm" onClick={() => ask("Categorise my uncategorised transactions. Use rules for payees that repeat.")}>
+            <span className="flex-1 text-[var(--text-muted)]">{rows.length} to sort. Tap the picture of one, or let Ask do a first pass.</span>
+            <ItemButton size="sm" onClick={() => ask("Sort the purchases that have no kind yet. Use rules for shops that come back.")}>
               Let Ask sort them
             </ItemButton>
           </div>
@@ -502,7 +465,7 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
           <div className="sticky top-0 z-10 flex items-center gap-2 rounded-2xl bg-[var(--surface-2)] p-2 text-sm shadow-[var(--shadow-sm)]">
             <span className="px-2 font-medium">{checked.size} selected</span>
             <ItemButton size="sm" variant="primary" onClick={() => setRecat(data.transactions.filter((t) => checked.has(t.id)))}>
-              Categorise
+              Set the kind
             </ItemButton>
             <ItemButton
               size="sm"
@@ -519,7 +482,7 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
                 setChecked(new Set());
               }}
             >
-              Mark transfer
+              Don't count them
             </ItemButton>
             <ItemButton size="sm" variant="ghost" onClick={() => setChecked(new Set())}>
               Clear
@@ -538,18 +501,15 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
               <TxnDetail item={item} t={sel} onEdit={() => setEditing(sel)} onCategorise={() => setRecat([sel])} />
             ) : (
               <div className="rounded-2xl border border-dashed border-[var(--border)] p-6 text-center text-sm text-[var(--text-muted)]">
-                Select a transaction to see its details.
-                <p className="mt-2 text-xs">j / k to move · c to categorise · Enter to edit · / to search</p>
+                Pick one to see more of it.
+                <p className="mt-2 text-xs">j / k to move · c for its kind · Enter to edit · / to search</p>
               </div>
             )}
           </aside>
         </div>
       )}
 
-      {compact && <div aria-hidden className="h-14" />}
-      {compact && item.canEdit && <Fab label="Add" icon={Plus} onClick={() => setAdding(true)} />}
       <TxnSheet item={item} txn={editing} open={!!editing} onClose={() => setEditing(null)} />
-      <TxnSheet item={item} txn={null} open={adding} onClose={() => setAdding(false)} />
       {recat && (
         <RecategoriseSheet
           item={item}
@@ -565,13 +525,12 @@ export function TransactionsView({ item, isPhone, ask }: ItemViewProps<BudgetDat
         data={data}
         open={catFilter}
         onClose={() => setCatFilter(false)}
-        title="Show category"
+        title="Which kind"
         onPick={(c) => {
           setF({ ...f, category: c });
           setCatFilter(false);
         }}
       />
-      <CsvImportSheet item={item} open={importing} onClose={() => setImporting(false)} />
     </Page>
   );
 }
@@ -599,7 +558,7 @@ function TxnDetail({ item, t, onEdit, onCategorise }: { item: H; t: Txn; onEdit:
         <Amount cents={t.amount_cents} fmt={fmt} className="text-lg" muted={t.transfer} />
       </div>
       <div className="flex flex-wrap gap-1.5">
-        {t.pending && <Pill tone="warn">Pending</Pill>}
+        {t.pending && <Pill tone="warn">On its way</Pill>}
         {t.review && <Pill tone="warn">Needs a look</Pill>}
         {t.transfer && <Pill>Transfer{ta ? ` · ${ta.name}` : ""}</Pill>}
         <Pill tone={t.source === "up" ? "accent" : "neutral"}>{t.source === "up" ? "Up" : t.source === "csv" ? "CSV" : "Manual"}</Pill>
@@ -611,7 +570,7 @@ function TxnDetail({ item, t, onEdit, onCategorise }: { item: H; t: Txn; onEdit:
       {t.review && <p className="rounded-xl bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] p-2.5 text-xs">{t.review}</p>}
       <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
         <dt className="text-[var(--text-muted)]">Category</dt>
-        <dd className="truncate">{t.transfer ? "—" : t.splits.length ? t.splits.map((s) => `${cats.get(s.category_id ?? "")?.name ?? "?"} ${fmt(Math.abs(s.amount_cents))}`).join(", ") : c?.name ?? "Uncategorised"}</dd>
+        <dd className="truncate">{t.transfer ? "—" : t.splits.length ? t.splits.map((s) => `${cats.get(s.category_id ?? "")?.name ?? "?"} ${fmt(Math.abs(s.amount_cents))}`).join(", ") : c?.name ?? "What was this?"}</dd>
         <dt className="text-[var(--text-muted)]">Account</dt>
         <dd className="truncate">{a?.name ?? "—"}</dd>
         {t.description && t.description !== t.payee && (

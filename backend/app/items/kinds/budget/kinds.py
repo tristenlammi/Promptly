@@ -22,7 +22,7 @@ KIND_IDS = [k for k, _n, _b in KINDS]
 INCOME: list[tuple[str, str]] = [("salary", "Pay"), ("other_income", "Other money in")]
 
 # Words → kind, tried in this order. The app has the same list
-# (``frontend/.../budget/words.ts``); ``tests/data/budget_say.json`` holds both to it.
+# (``frontend/.../budget/say.ts``); ``tests/data/budget_say.json`` holds both to it.
 WORDS: list[tuple[str, str]] = [
     ("kids", "schools?|swim|swimming|nappies|nappy|toys?|kids|daycare|childcare|kindy|babysitter|uniform"),
     ("gifts", "gifts?|presents?|birthday|flowers|donation|charity|wedding"),
@@ -31,7 +31,7 @@ WORDS: list[tuple[str, str]] = [
     ("getting_around", "fuel|petrol|diesel|bp|shell|ampol|caltex|trains?|bus|tram|ferry|opal|myki|go card|uber|taxi|cab|didi|parking|tolls?|linkt|tyres?|car|rego|mechanic|bike|flights?"),
     ("home", "bunnings|ikea|garden|paint|plumber|electrician|lamp|furniture|home|rent|mortgage|power|electricity|gas|water|internet|cleaner|cleaning|mitre 10"),
     ("health", "chemist|doctor|gp|dentist|physio|pharmacy|priceline|health|medicine|script|psych\\w*|optometrist|glasses|gym|haircut|hairdresser|barber|vet"),
-    ("shopping", "kmart|big w|target|myer|clothes|shoes|jacket|shirts?|pants|jeans|dress|socks|amazon|ebay|jb|shopping|phone case|headphones"),
+    ("shopping", "kmart|big w|target|myer|clothes|shoes|\\w*boots|jacket|shirts?|pants|jeans|dress|socks|amazon|ebay|jb|shopping|phone case|headphones"),
     ("fun", "movies?|cinema|zoo|books?|games?|concert|tickets?|fun|netflix|spotify|stan|disney|museum|bowling|golf|holiday|hotel|airbnb|camping|steam"),
 ]
 _WORDS = [(k, re.compile(rf"\b(?:{w})\b", re.I)) for k, w in WORDS]

@@ -35,6 +35,7 @@ function handle(data: ContactsData): Handle {
     connected: true,
     update: () => {},
     runAction: async () => ({ summary: "", result: undefined as never }),
+    saveNow: () => undefined,
     undo: () => {},
     canUndo: false,
     accept: () => {},

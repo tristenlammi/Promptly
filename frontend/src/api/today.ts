@@ -297,14 +297,18 @@ export interface TodayHub {
   budget?: {
     file_id: string;
     url: string;
-    label: string;
-    spent: string;
-    budgeted: string | null;
-    left: string | null;
+    /** False: it can't say yet, and ``say`` tells what it needs. */
+    ok: boolean;
+    say: string;
+    /** Free to spend until payday (or over by), worked out by Budget. */
+    free?: string;
     over: boolean;
-    pct: number | null;
-    days_left: number;
-    projected_over: string | null;
+    a_day?: string | null;
+    payday?: string;
+    payday_text?: string;
+    late?: boolean;
+    today_is_payday?: boolean;
+    spent?: string;
     bills: { name: string; date: string; amount: string }[];
     overspent: { name: string; by: string }[];
   };

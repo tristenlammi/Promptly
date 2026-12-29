@@ -53,6 +53,36 @@ def section(file_id: uuid.UUID, data: dict, today: date) -> dict | None:
     }
 
 
+def bills_now(data: dict, today: date) -> dict[str, dict]:
+    """When each bill comes next: ``{id: {day, when}}`` (no day = they gave none)."""
+    out: dict[str, dict] = {}
+    for x in sorted(bills_between(data, today, today + timedelta(days=400), today), key=lambda x: x["day"]):
+        if not x["paid"] and x["id"] not in out:
+            out[x["id"]] = {"day": x["day"].isoformat(), "when": money.day_words(x["day"], today)}
+    return out
+
+
+def savings_now(data: dict, today: date, n: dict) -> list[dict]:
+    """What's being saved for, and the savers at the bank that aren't a goal
+    here. ``there`` = the month it's reached at what goes in each pay."""
+    goals = [g for g in data.get("goals") or [] if not g.get("done")]
+    out = []
+    for g in goals:
+        have, each, target = logic.goal_progress(data, g), g.get("each_pay_cents") or 0, g.get("target_cents") or 0
+        there = None
+        if n["ok"] and each > 0 and target > have:
+            pays = -(-(target - have) // each)
+            day = today + timedelta(days=min(36500, pays * n["length"]))
+            there = f"{day.strftime('%B')} {day.year}"
+        out.append({"id": g["id"], "name": g["name"], "have_cents": have, "target_cents": target, "each_pay_cents": each, "there": there, "account_id": g.get("account_id")})
+    taken = {g.get("account_id") for g in goals}
+    for a in data.get("accounts") or []:
+        if a.get("type") == "saver" and not a.get("archived") and a["id"] not in taken:
+            out.append({"id": None, "name": a["name"], "have_cents": logic.account_balance(data, a), "target_cents": 0, "each_pay_cents": 0, "there": None,
+                        "account_id": a["id"], "holds": money.saver_holds(a)})
+    return out
+
+
 def _limits(data: dict, today: date, cur: str) -> list[dict]:
     """Kinds past the limit somebody put on them."""
     if not any(c.get("budget_cents") for c in data.get("categories") or []) and not data.get("months"):

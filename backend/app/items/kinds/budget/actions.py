@@ -306,40 +306,42 @@ def _dupe_key(day: str, cents: int, text: str) -> tuple:
     return (day, cents, logic.merchant_key(text) or (text or "").strip().lower()[:40])
 
 
-def import_transactions(ctx: ItemContext, data: dict, p: ImportTransactions) -> ActionOutcome:
-    """A bank CSV (parsed in the browser) → transactions. Duplicates (same
-    day, amount and description already on that account — counted, so two
-    identical coffees stay two) are skipped. Rules and learned payees apply."""
-    _acct(data, p.account_id)
-    have = Counter(
-        _dupe_key(t["date"], t["amount_cents"], t.get("description") or t.get("payee") or "")
-        for t in data["transactions"] if (t.get("account_id") == p.account_id)
-    )
-    have_payee = Counter(
-        _dupe_key(t["date"], t["amount_cents"], t.get("payee") or "")
-        for t in data["transactions"] if (t.get("account_id") == p.account_id)
-    )
+def already_here(data: dict, account_id: str | None, rows: list[ImportRow]) -> list[int]:
+    """For each row of a statement: 0 when it's here already (same day, amount
+    and words on that account), else which one of its like it is. Counted, so
+    two identical coffees stay two."""
+    mine = [t for t in data["transactions"] if t.get("account_id") == account_id]
+    have = Counter(_dupe_key(t["date"], t["amount_cents"], t.get("description") or t.get("payee") or "") for t in mine)
+    have_payee = Counter(_dupe_key(t["date"], t["amount_cents"], t.get("payee") or "") for t in mine)
     incoming: Counter = Counter()
+    out = []
+    for r in rows:
+        cents, text = logic.to_cents(r.amount), r.description or r.payee or ""
+        k = _dupe_key(r.date, cents, text)
+        incoming[k] += 1
+        here = cents == 0 or incoming[k] <= max(have[k], have_payee[_dupe_key(r.date, cents, r.payee or logic.clean_payee(text))])
+        out.append(0 if here else incoming[k])
+    return out
+
+
+def import_transactions(ctx: ItemContext, data: dict, p: ImportTransactions) -> ActionOutcome:
+    """A bank CSV (parsed in the browser) → transactions. What's here already
+    is skipped. Rules and learned payees apply."""
+    _acct(data, p.account_id)
     learned = logic.learned_categories(data)
     by_name = {c["name"].lower(): c["id"] for c in data["categories"]}
     ids = {c["id"] for c in data["categories"]}
     taken = {t["id"] for t in data["transactions"]}
     added = skipped = 0
-    for i, r in enumerate(p.rows):
-        cents = logic.to_cents(r.amount)
-        if cents == 0:
+    for r, nth in zip(p.rows, already_here(data, p.account_id, p.rows), strict=True):
+        if not nth:
             skipped += 1
             continue
-        text = r.description or r.payee or ""
-        k = _dupe_key(r.date, cents, text)
-        incoming[k] += 1
-        if incoming[k] <= max(have[k], have_payee[_dupe_key(r.date, cents, r.payee or logic.clean_payee(text))]):
-            skipped += 1
-            continue
+        cents, text = logic.to_cents(r.amount), r.description or r.payee or ""
         if len(data["transactions"]) >= MAX_TRANSACTIONS:
             raise ActionError(f"Imported {added}; this budget is full now.")
         payee = (r.payee or logic.clean_payee(text) or "Unknown")[:120]
-        tid = logic.unique_id("t" + logic.short_hash("csv", p.account_id, r.date, cents, text, incoming[k]), taken)
+        tid = logic.unique_id("t" + logic.short_hash("csv", p.account_id, r.date, cents, text, nth), taken)
         taken.add(tid)
         cat = None
         if r.category:
@@ -358,6 +360,11 @@ def import_transactions(ctx: ItemContext, data: dict, p: ImportTransactions) -> 
         added += 1
     _sort(data)
     subs = subscriptions.merge(data, ctx.today)
+    if not data.get("pays"):
+        from app.items.kinds.budget.upgrade import guess_pays
+
+        data["pays"] = guess_pays(data, ctx.today)
+        data["settings"]["pay_guess"] = bool(data["pays"])
     msg = f"Imported {added} transaction{'s' if added != 1 else ''}"
     if skipped:
         msg += f", skipped {skipped} already there"

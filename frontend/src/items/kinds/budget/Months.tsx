@@ -1,17 +1,19 @@
-import { ChevronDown, ChevronLeft, ChevronRight, PiggyBank, Plus, Repeat2, Sparkles, Target } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, PiggyBank, Repeat2, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { toast } from "@/store/toastStore";
-import type { ItemViewProps } from "@/items/types";
-import { Card, EmptyState, Field, IconButton, ItemButton, List, ListRow, Page, ProgressRing, Section, Segmented, Select, Sheet, TextInput, Toggle, fmtDay, todayISO } from "@/items/ui";
+import { Card, EmptyState, Field, IconButton, ItemButton, List, ListRow, Page, Section, Segmented, Select, Sheet, TextInput, Toggle, fmtDay, todayISO } from "@/items/ui";
 import { cn } from "@/utils/cn";
 
 import { errorText } from "./api";
-import { Bar, Pill, useMoney, type H } from "./common";
-import { addMonths, assignedFor, budgetTable, currentMonth, goalProgress, monthLabel, monthRange, parseMoney, txnLines, upcoming, type BudgetRow } from "./logic";
-import type { BudgetData, Category, Goal } from "./types";
+import { Bar, useMoney, type H } from "./common";
+import { KindIcon } from "./kinds";
+import { addMonths, assignedFor, budgetTable, currentMonth, monthLabel, monthRange, parseMoney, txnLines, type BudgetRow } from "./logic";
+import type { Category } from "./types";
 
-export function BudgetView({ item, isPhone, ask }: ItemViewProps<BudgetData>) {
+/** Limits month by month, and for older budgets their envelopes: what rolls
+ *  over, what is still to be budgeted, moving money between kinds. */
+export function Months({ item, isPhone, ask }: { item: H; isPhone: boolean; ask: (text: string) => void }) {
   const data = item.data;
   const fmt = useMoney(item);
   const sd = data.settings.month_start_day || 1;
@@ -19,7 +21,6 @@ export function BudgetView({ item, isPhone, ask }: ItemViewProps<BudgetData>) {
   const [month, setMonth] = useState(thisMonth);
   const table = useMemo(() => budgetTable(data, month), [data, month]);
   const [open, setOpen] = useState<string | null>(null);
-  const [goal, setGoal] = useState<Goal | "new" | null>(null);
   // Categories with no budget, no spending and nothing carried are folded
   // away (most of the 40 starters, for most people), like YNAB's "hide unused".
   const [showUnused, setShowUnused] = useState<Set<string>>(new Set());
@@ -37,8 +38,6 @@ export function BudgetView({ item, isPhone, ask }: ItemViewProps<BudgetData>) {
   const [start, end] = monthRange(month, sd);
   const daysLeft = month === thisMonth ? Math.max(0, Math.round((new Date(`${end}T00:00:00`).getTime() - new Date(`${todayISO()}T00:00:00`).getTime()) / 86_400_000) + 1) : null;
   const left = table.assigned - table.spent;
-  // The same number the first tab shows: bills still to come are spoken for.
-  const toCome = useMemo(() => (daysLeft ? upcoming(data, daysLeft - 1).reduce((n, b) => n + b.sub.amount_cents, 0) : 0), [data, daysLeft]);
 
   return (
     <Page wide>
@@ -57,7 +56,7 @@ export function BudgetView({ item, isPhone, ask }: ItemViewProps<BudgetData>) {
       {table.beforeStart && (
         <p className="rounded-2xl border border-dashed border-[var(--border)] p-3 text-sm text-[var(--text-muted)]" role="status">
           {table.budgetStart && month < table.budgetStart
-            ? `Budgeting starts ${monthLabel(table.budgetStart, sd)} — this month shows what you spent, without rollover or “to be budgeted”. Change it in Accounts & settings → Budget.`
+            ? `Budgeting starts ${monthLabel(table.budgetStart, sd)} — this month shows what you spent, without rollover or “to be budgeted”. Change it in Settings.`
             : "This month is in an archive file — shown on its own, without rollover."}
         </p>
       )}
@@ -85,8 +84,6 @@ export function BudgetView({ item, isPhone, ask }: ItemViewProps<BudgetData>) {
           <span className={cn("text-xl font-semibold tabular-nums", left < 0 && "text-[var(--danger)]")}>{fmt(left, { whole: true })}</span>
           {left < 0 ? (
             <span className="text-[11px] font-medium text-[var(--danger)]">Overspent</span>
-          ) : daysLeft ? (
-            <span className="text-[11px] text-[var(--text-muted)]">{fmt(Math.floor(Math.max(0, left - toCome) / daysLeft), { whole: true })} a day</span>
           ) : null}
         </Card>
       </div>
@@ -108,7 +105,6 @@ export function BudgetView({ item, isPhone, ask }: ItemViewProps<BudgetData>) {
                 onClick={() => setOpen(r.id)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[color-mix(in_srgb,var(--danger)_35%,transparent)] bg-[var(--surface)] px-3 text-xs font-medium transition hover:border-[var(--danger)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--danger)]"
               >
-                <span aria-hidden>{r.emoji}</span>
                 {r.name}
                 <span className="font-semibold tabular-nums text-[var(--danger)]">{fmt(r.available, { whole: true })}</span>
               </button>
@@ -143,7 +139,7 @@ export function BudgetView({ item, isPhone, ask }: ItemViewProps<BudgetData>) {
             <Section key={g.id} className={cn(!isPhone && "mb-5 break-inside-avoid")} title={g.name} action={ga || gs ? <span className="text-xs tabular-nums text-[var(--text-muted)]">{fmt(gs, { whole: true })} of {fmt(ga, { whole: true })}</span> : undefined}>
               <List>
                 {shown.map((r) => (
-                  <BudgetRowView key={r.id} r={r} fmt={fmt} onClick={() => setOpen(r.id)} envelope={envelope} />
+                  <BudgetRowView key={r.id} r={r} cat={data.categories.find((c) => c.id === r.id)} fmt={fmt} onClick={() => setOpen(r.id)} envelope={envelope} />
                 ))}
                 {canFold && (
                   <button
@@ -169,42 +165,12 @@ export function BudgetView({ item, isPhone, ask }: ItemViewProps<BudgetData>) {
         })}
       </div>
 
-      <Section
-        title="Savings goals"
-        hint="Sinking funds and targets — link an Up saver to track it automatically"
-        action={
-          item.canEdit && (
-            <ItemButton size="sm" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setGoal("new")}>
-              Goal
-            </ItemButton>
-          )
-        }
-      >
-        {data.goals.filter((g) => !g.done).length === 0 ? (
-          <EmptyState
-            icon={Target}
-            title="No goals yet"
-            text="An emergency fund of 3–6 months of expenses is a great first one."
-            action={<ItemButton onClick={() => ask("Set up an emergency fund goal for 3 months of my essential expenses.")}>Suggest a goal</ItemButton>}
-          />
-        ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {data.goals
-              .filter((g) => !g.done)
-              .map((g) => (
-                <GoalCard key={g.id} data={data} g={g} fmt={fmt} onClick={() => item.canEdit && setGoal(g)} />
-              ))}
-          </div>
-        )}
-      </Section>
-
       {open && <CategorySheet item={item} month={month} catId={open} onClose={() => setOpen(null)} />}
-      {goal && <GoalSheet item={item} goal={goal === "new" ? null : goal} onClose={() => setGoal(null)} />}
     </Page>
   );
 }
 
-function BudgetRowView({ r, fmt, onClick, envelope }: { r: BudgetRow; fmt: (c: number, o?: { whole?: boolean }) => string; onClick: () => void; envelope: boolean }) {
+function BudgetRowView({ r, cat, fmt, onClick, envelope }: { r: BudgetRow; cat?: Category; fmt: (c: number, o?: { whole?: boolean }) => string; onClick: () => void; envelope: boolean }) {
   const budget = r.assigned + r.carried;
   const pct = budget > 0 ? r.spent / budget : r.spent > 0 ? 1 : 0;
   const over = r.available < 0;
@@ -219,9 +185,7 @@ function BudgetRowView({ r, fmt, onClick, envelope }: { r: BudgetRow; fmt: (c: n
       className="flex w-full flex-col gap-1.5 px-3 py-2.5 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
     >
       <div className="flex min-h-[28px] items-center gap-2.5">
-        <span aria-hidden className="w-5 text-center text-base">
-          {r.emoji || "•"}
-        </span>
+        <KindIcon cat={cat} className="h-[18px] w-[18px] shrink-0 text-[var(--text-muted)]" />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
             <span className="truncate text-sm font-medium text-[var(--text)]">{r.name}</span>
@@ -326,7 +290,7 @@ function CategorySheet({ item, month, catId, onClose }: { item: H; month: string
     </div>
   );
   return (
-    <Sheet open onClose={onClose} title={`${cat.emoji} ${cat.name}`} size="md">
+    <Sheet open onClose={onClose} title={cat.name} size="md">
       <div className="flex flex-col gap-5">
         {row && (
           <div className="grid grid-cols-3 gap-2 text-center">
@@ -396,136 +360,6 @@ function CategorySheet({ item, month, catId, onClose }: { item: H; month: string
               ))}
             </List>
           </Section>
-        )}
-      </div>
-    </Sheet>
-  );
-}
-
-function GoalCard({ data, g, fmt, onClick }: { data: BudgetData; g: Goal; fmt: (c: number, o?: { whole?: boolean }) => string; onClick: () => void }) {
-  const have = goalProgress(data, g.account_id, g.saved_cents);
-  const pct = g.target_cents ? have / g.target_cents : 0;
-  let need: string | null = null;
-  if (g.target_date && have < g.target_cents) {
-    const days = Math.round((new Date(`${g.target_date}T00:00:00`).getTime() - Date.now()) / 86_400_000);
-    if (days > 0) need = `${fmt(Math.ceil((g.target_cents - have) / Math.max(1, Math.floor(days / 14))), { whole: true })} a fortnight to ${fmtDay(g.target_date)}`;
-    else need = "Past its date";
-  }
-  const acct = data.accounts.find((a) => a.id === g.account_id);
-  return (
-    <Card onClick={onClick} className="flex items-center gap-4">
-      <ProgressRing value={pct} size={60}>
-        {Math.round(pct * 100)}%
-      </ProgressRing>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold">
-          {g.emoji} {g.name}
-        </p>
-        <p className="text-xs tabular-nums text-[var(--text-muted)]">
-          {fmt(have, { whole: true })} of {fmt(g.target_cents, { whole: true })}
-        </p>
-        {need && <p className="text-xs text-[var(--text-muted)]">{need}</p>}
-        {acct && <Pill className="mt-1">{acct.name}</Pill>}
-      </div>
-    </Card>
-  );
-}
-
-function GoalSheet({ item, goal, onClose }: { item: H; goal: Goal | null; onClose: () => void }) {
-  const data = item.data;
-  const [name, setName] = useState(goal?.name ?? "");
-  const [target, setTarget] = useState(goal ? String(goal.target_cents / 100) : "");
-  const [date, setDate] = useState(goal?.target_date ?? "");
-  const [account, setAccount] = useState(goal?.account_id ?? "");
-  const [saved, setSaved] = useState(goal ? String(goal.saved_cents / 100) : "0");
-  const [emoji, setEmoji] = useState(goal?.emoji ?? "🎯");
-  const savers = data.accounts.filter((a) => !a.archived);
-  const t = parseMoney(target);
-  const save = async () => {
-    if (!name.trim() || !Number.isFinite(t) || t <= 0) return;
-    try {
-      if (!goal) {
-        const r = await item.runAction("add_goal", { name: name.trim(), target: t / 100, target_date: date || null, account_id: account || null, saved: account ? 0 : Math.max(0, parseMoney(saved) || 0) / 100, emoji });
-        toast.success(r.summary);
-      } else {
-        // Only what changed in the sheet (the goal may have moved on meanwhile — an AI top-up…).
-        const next: Partial<Goal> = {
-          name: name.trim(),
-          target_cents: t,
-          target_date: date || null,
-          account_id: account || null,
-          saved_cents: Math.max(0, parseMoney(saved) || 0),
-          emoji,
-        };
-        const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => goal[k as keyof Goal] !== v)) as Partial<Goal>;
-        item.update((d) => {
-          const g = d.goals.find((x) => x.id === goal.id);
-          if (g) Object.assign(g, changed);
-        });
-      }
-      onClose();
-    } catch (e) {
-      toast.error(errorText(e));
-    }
-  };
-  return (
-    <Sheet
-      open
-      onClose={onClose}
-      title={goal ? "Edit goal" : "New savings goal"}
-      footer={
-        <>
-          {goal && (
-            <ItemButton
-              variant="ghost"
-              onClick={() => {
-                item.update((d) => {
-                  const g = d.goals.find((x) => x.id === goal.id);
-                  if (g) g.done = true;
-                });
-                onClose();
-              }}
-            >
-              Mark done
-            </ItemButton>
-          )}
-          <ItemButton variant="primary" className="flex-1" disabled={!name.trim() || !Number.isFinite(t) || t <= 0} onClick={() => void save()}>
-            {goal ? "Save" : "Create goal"}
-          </ItemButton>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <div className="grid grid-cols-[72px_1fr] gap-3">
-          <Field label="Emoji">
-            <TextInput value={emoji} onChange={(e) => setEmoji(e.target.value.slice(0, 4))} className="text-center" />
-          </Field>
-          <Field label="Name">
-            <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Emergency fund" maxLength={80} />
-          </Field>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Target">
-            <TextInput inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="10000" className="tabular-nums" />
-          </Field>
-          <Field label="By (optional)">
-            <TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </Field>
-        </div>
-        <Field label="Track with an account" hint="Its balance is the progress — perfect for an Up saver">
-          <Select value={account} onChange={(e) => setAccount(e.target.value)}>
-            <option value="">No — I'll enter what's saved</option>
-            {savers.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        {!account && (
-          <Field label="Saved so far">
-            <TextInput inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} className="tabular-nums" />
-          </Field>
         )}
       </div>
     </Sheet>

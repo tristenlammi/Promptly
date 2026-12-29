@@ -67,6 +67,9 @@ export const offlineStore = {
     run<ItemDoc<T>>("docs", "readonly", (s) => s.get(key(userId, fileId))),
   putDoc: (userId: string, doc: ItemDoc<unknown>) =>
     run("docs", "readwrite", (s) => s.put(doc, key(userId, doc.file_id))),
+  /** What else a page showed of a file (a sum the server made), to show again offline. */
+  getShown: <T>(userId: string, fileId: string) => run<T>("docs", "readonly", (s) => s.get(`${key(userId, fileId)}:shown`)),
+  putShown: (userId: string, fileId: string, shown: unknown) => run("docs", "readwrite", (s) => s.put(shown, `${key(userId, fileId)}:shown`)),
   getOutbox: (userId: string, fileId: string) => run<Outbox>("outbox", "readonly", (s) => s.get(key(userId, fileId))),
   putOutbox: (userId: string, fileId: string, box: Outbox) => run("outbox", "readwrite", (s) => s.put(box, key(userId, fileId))),
   clearOutbox: (userId: string, fileId: string) => run("outbox", "readwrite", (s) => s.delete(key(userId, fileId))),

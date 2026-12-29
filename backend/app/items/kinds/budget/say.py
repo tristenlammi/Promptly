@@ -16,7 +16,10 @@ _DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "su
 _WEEKDAY = re.compile(r"\b(?:last |on |this )?(mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\b", re.I)
 _AGO = re.compile(r"\b(\d{1,2}|two|three|four|five|six) days ago\b", re.I)
 _WORD_N = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
-_DATE = re.compile(r"\b(?:on )?(?:the )?(\d{1,2})(?:/(\d{1,2})|(?:st|nd|rd|th)\b(?: of)?)(?: (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)?", re.I)
+_MONTH = r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b"
+# 5/12 · 24 dec, the 24th of december · dec 24 · the 24th
+_DATE = re.compile(
+    rf"\b(?:on )?(?:the )?(?<![\d.,$-])(?:(\d{{1,2}})/(\d{{1,2}})(?:/\d{{2,4}})?\b|(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? {_MONTH}|{_MONTH} (\d{{1,2}})(?:st|nd|rd|th)?\b(?![.,]\d)|(\d{{1,2}})(?:st|nd|rd|th)\b)", re.I)
 _MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 _IN = re.compile(r"\b(refund(?:ed)?|got|received|sold|paid me|payday|salary|wages|cashback|money in|pay(?:cheque|check)?)\b", re.I)
 _PAY = re.compile(r"\b(got paid|payday|salary|wages|my pay|pay(?:cheque|check))\b|^\s*pay\b", re.I)
@@ -40,7 +43,8 @@ def _day(text: str, today: date) -> tuple[date, str]:
         return today - timedelta(days=n), text[: m.start()] + " " + text[m.end():]
     m = _DATE.search(text)
     if m:
-        d, mo = int(m[1]), int(m[2]) if m[2] else (_MONTHS.index(m[3].lower()) + 1 if m[3] else None)
+        d, named = int(m[1] or m[3] or m[6] or m[7]), m[4] or m[5]
+        mo = int(m[2]) if m[2] else _MONTHS.index(named[:3].lower()) + 1 if named else None
         for back in range(0, 13):
             y, mm = (today.year, today.month) if mo is None else (today.year, mo)
             if mo is None:

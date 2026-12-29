@@ -865,7 +865,7 @@ def free_to_spend(data: dict, today: date) -> dict:
         lines.append({"key": "in", "label": "Other money in", "cents": p.money_in, "items": p.extra[-20:]})
     bills = [{"id": x.bill["id"], "label": x.bill["name"], "cents": -x.cents, "day": x.day.isoformat(), "paid": bool(x.paid),
               "note": ("Paid " if x.paid or x.day < today else "") + day_words(x.day, today)} for x in pl.due]
-    bills += [{"id": x["id"], "label": x["name"], "cents": -c, "day": None, "paid": False, "note": f"A share of {f(x['amount_cents'])}"} for x, c in pl.undated if c]
+    bills += [{"id": x["id"], "label": x["name"], "cents": -c, "day": None, "paid": False, "note": f"A share of {f(x['amount_cents'])}" if c < x["amount_cents"] else ""} for x, c in pl.undated if c]
     if pl.later:
         bills.append({"id": "later", "label": "For bills after payday", "cents": -pl.later, "day": None, "paid": False, "note": ""})
     if pl.used:

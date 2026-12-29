@@ -45,6 +45,9 @@ export interface ItemHandle<T> {
   update: (mutator: (draft: T) => void) => void;
   /** Run one of the kind's server actions as the person (saves first). */
   runAction: <R = unknown>(name: string, args?: Record<string, unknown>) => Promise<{ summary: string; result: R }>;
+  /** Send what's waiting now, rather than in a moment: when the page shows
+   *  something the server works out from it. */
+  saveNow: () => void;
   /** Undo this session's last own edit — only what it changed, so edits
    *  from other devices or the assistant made since are kept. */
   undo: () => void;
@@ -253,6 +256,11 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
     [canEdit, persistOutbox, recompute, schedule, setStatus],
   );
 
+  const saveNow = useCallback(() => {
+    if (timer.current) window.clearTimeout(timer.current);
+    void flush();
+  }, [flush]);
+
   const undo = useCallback(() => {
     const ops = history.current.pop();
     if (!ops) return;
@@ -388,12 +396,13 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
       status,
       connected,
       update,
+      saveNow,
       runAction,
       undo,
       canUndo: history.current.length > 0,
       accept,
       refresh,
     }),
-    [fileId, view, canEdit, status, connected, update, runAction, undo, accept, refresh],
+    [fileId, view, canEdit, status, connected, update, saveNow, runAction, undo, accept, refresh],
   );
 }

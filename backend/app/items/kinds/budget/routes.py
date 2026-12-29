@@ -44,8 +44,8 @@ from app.auth.deps import get_current_user
 from app.auth.models import User
 from app.database import SessionLocal, get_db
 from app.items import service
-from app.items.kinds.budget.glance import owner_today
-from app.items.kinds.budget import ask, house, kinds, money, receipt, up
+from app.items.kinds.budget.glance import bills_now, owner_today, savings_now
+from app.items.kinds.budget import actions, ask, house, kinds, money, receipt, up
 
 logger = logging.getLogger("promptly.items.budget.routes")
 
@@ -82,9 +82,12 @@ async def now(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User
     row, doc = await _edit(db, user, file_id)
     today = await owner_today(db, row)
     joined = row.user_id != user.id and await house.file_for(db, user) == file_id
+    n = money.free_to_spend(doc.data, today)
     return {
         "revision": doc.revision,
-        "number": money.free_to_spend(doc.data, today),
+        "number": n,
+        "bills": bills_now(doc.data, today),
+        "savings": savings_now(doc.data, today, n),
         "where": money.where_it_went(doc.data, today),
         "people": await house.people(db, row, user),
         "mine": row.user_id == user.id,
@@ -116,6 +119,14 @@ async def ask_it(file_id: uuid.UUID, body: Question, db: AsyncSession = Depends(
 async def tidy(file_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     _row, doc = await _edit(db, user, file_id)
     return {"moves": kinds.tidy_plan(doc.data), "kinds": [{"id": k, "name": n} for k, n, _b in kinds.KINDS]}
+
+
+@router.post("/{file_id}/statement")
+async def look_at_statement(file_id: uuid.UUID, body: actions.ImportTransactions, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """What a statement would add, before it does."""
+    _row, doc = await _edit(db, user, file_id)
+    new = sum(1 for n in actions.already_here(doc.data, body.account_id, body.rows) if n)
+    return {"new": new, "here": len(body.rows) - new}
 
 
 @router.post("/{file_id}/receipt")
