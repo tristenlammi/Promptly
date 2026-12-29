@@ -15,7 +15,7 @@ function cachedCatalog(): Catalog {
     const raw = window.localStorage.getItem(STORE_KEY);
     if (raw) {
       const c = JSON.parse(raw) as Catalog;
-      if (Array.isArray(c?.exercises) && c.exercises.length >= BUNDLED_CATALOG.exercises.length && c.muscles && c.patterns && c.equipment) return c;
+      if (Array.isArray(c?.exercises) && c.exercises.length >= BUNDLED_CATALOG.exercises.length && c.exercises[0].tips && c.muscles && c.patterns && c.equipment) return c;
     }
   } catch {
     /* private mode / quota / bad JSON: the bundle will do */

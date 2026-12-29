@@ -1,0 +1,103 @@
+// Changes kept for later, on a file that has moved on since.
+import { describe, expect, it } from "vitest";
+
+import { applyKept, applyPatch, changes, diff, draftOf } from "./jsonpatch";
+
+const set = (id: string, more: object = {}) => ({ id, reps: 8, done: false, ...more });
+const file = () => ({
+  settings: { units: "kg" },
+  active: { id: "w9", notes: "", exercises: [{ id: "e1", sets: [set("t1"), set("t2")] }] } as null | { id: string; notes: string; exercises: { id: string; sets: object[] }[] },
+  workouts: [{ id: "w1", notes: "" }, { id: "w2", notes: "" }] as { id: string; notes: string; exercises?: { id: string; sets: object[] }[] }[],
+});
+
+/** What was changed from ``a`` to ``b``, replayed on ``now``. */
+function replay(a: object, b: object, now: object) {
+  const { draft, done } = draftOf(now);
+  applyKept(draft, changes(a, b));
+  return done() as ReturnType<typeof file>;
+}
+
+describe("a change kept for later", () => {
+  it("finds its workout again, whatever was put before it", () => {
+    const a = file();
+    const b = file();
+    b.workouts[1].notes = "good one";
+    const now = file();
+    now.workouts.unshift({ id: "w0", notes: "" });
+    expect(replay(a, b, now).workouts).toEqual([{ id: "w0", notes: "" }, { id: "w1", notes: "" }, { id: "w2", notes: "good one" }]);
+  });
+  it("follows a live workout that another device has finished", () => {
+    const a = file();
+    const b = file();
+    b.active!.exercises[0].sets[1] = set("t2", { done: true, reps: 7 });
+    const now = file();
+    now.workouts.push(now.active!);
+    now.active = null;
+    const out = replay(a, b, now);
+    expect(out.active).toBeNull();
+    expect(out.workouts[2].exercises![0].sets).toEqual([set("t1"), set("t2", { done: true, reps: 7 })]);
+  });
+  it("is one change when it had already arrived", () => {
+    const a = file();
+    const b = file();
+    b.active!.exercises[0].sets.push(set("t3"));
+    b.workouts.splice(1, 0, { id: "w5", notes: "" });
+    expect(replay(a, b, b)).toEqual(b);
+    expect(replay(a, b, a)).toEqual(b);
+  });
+  it("doesn't touch another live workout than the one it was about", () => {
+    const a = file();
+    const b = { ...file(), active: null };
+    const now = file();
+    now.active!.id = "w10";
+    expect(replay(a, b, now).active!.id).toBe("w10");
+    const c = file();
+    c.active!.notes = "hard";
+    expect(replay(a, c, now).active!.notes).toBe("");
+  });
+  it("leaves out what was about something that's gone", () => {
+    const a = file();
+    const b = file();
+    b.workouts[0].notes = "x";
+    b.settings.units = "lb";
+    const now = file();
+    now.workouts.shift();
+    const out = replay(a, b, now);
+    expect(out.workouts).toHaveLength(1);
+    expect(out.settings.units).toBe("lb");
+  });
+  it("removes, moves and replaces like the plain one", () => {
+    const list = (...ids: string[]) => ({ x: ids.map((id) => ({ id, n: 1 })), plain: [1, 2, 3] });
+    for (const [a, b] of [
+      [list("a", "b", "c", "d"), list("a", "d")],
+      [list("a", "b", "c"), list("c", "a", "b")],
+      [list("a"), list("z", "a", "y", "q")],
+      [list("a", "b"), { ...list("b", "a"), plain: [3] }],
+      [list("a", "b", "c"), list()],
+    ]) {
+      expect(applyPatch(a, diff(a, b))).toEqual(b);
+      expect(replay(a, b, a)).toEqual(b);
+    }
+  });
+});
+
+describe("a draft", () => {
+  it("copies only what is touched", () => {
+    const base = file();
+    const { draft, done } = draftOf(base);
+    draft.active!.exercises[0].sets.push(set("t3"));
+    const out = done();
+    expect(out.workouts).toBe(base.workouts);
+    expect(out.active).not.toBe(base.active);
+    expect(base.active!.exercises[0].sets).toHaveLength(2);
+    expect(diff(base, out)).toHaveLength(1);
+  });
+  it("takes new, replaced and removed parts", () => {
+    const base = file();
+    const { draft, done } = draftOf(base) as { draft: any; done: () => any };
+    draft.active = null;
+    draft.extra = { a: 1 };
+    delete draft.settings;
+    expect(done()).toEqual({ active: null, workouts: base.workouts, extra: { a: 1 } });
+  });
+});

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuthStore } from "@/store/authStore";
 
 import { itemsApi, type ItemDoc } from "./api";
-import { applyPatch, diff, type PatchOp } from "./jsonpatch";
+import { applyKept, applyPatch, changes, diff, draftOf, type KeptOp } from "./jsonpatch";
 import { offlineStore } from "./offlineStore";
 
 /**
@@ -24,7 +24,7 @@ import { offlineStore } from "./offlineStore";
  * someone else's newer state adds to it instead of overwriting it.
  *
  * Offline: unsaved changes are kept on the device (an outbox patch in
- * IndexedDB) and survive the app being closed; the last confirmed state is
+ * IndexedDB, written at once) and survive the app being closed; the last confirmed state is
  * cached so the item opens with no connection. Saving resumes when the
  * connection comes back.
  */
@@ -61,17 +61,6 @@ const UNDO_DEPTH = 30;
 const OUTBOX_DELAY_MS = 250;
 const CACHE_DELAY_MS = 1500;
 
-function clone<T>(v: T): T {
-  return typeof structuredClone === "function" ? structuredClone(v) : JSON.parse(JSON.stringify(v));
-}
-
-/** ``d`` becomes ``next`` in place (mutators edit the draft they're given). */
-function replaceInPlace(d: unknown, next: unknown) {
-  const o = d as Record<string, unknown>;
-  for (const k of Object.keys(o)) delete o[k];
-  Object.assign(o, next);
-}
-
 export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
   const fileId = doc.file_id;
   const canEdit = doc.access === "edit";
@@ -84,7 +73,7 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
   const retry = useRef(0);
   // After a refused save: send one change at a time, so only the bad one is lost.
   const isolate = useRef(false);
-  const history = useRef<PatchOp[][]>([]);
+  const history = useRef<KeptOp[][]>([]);
   const outboxTimer = useRef<number | null>(null);
   const cacheTimer = useRef<number | null>(null);
   const [view, setViewState] = useState<{ data: T; revision: number }>({ data: doc.data, revision: doc.revision });
@@ -107,15 +96,20 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
   const [connected, setConnected] = useState(!doc.offline);
 
   // ---- the device copy: outbox (unsaved changes) + last confirmed state
+  // What an earlier visit left there is read first, or it would be written over.
+  const boxRead = useRef(!canEdit);
+  const boxWritten = useRef(0);
   const persistOutbox = useCallback(
     (now = false) => {
       if (!canEdit) return;
       const write = () => {
+        if (!boxRead.current) return;
+        boxWritten.current = Date.now();
         if (!pending.current.length) {
           void offlineStore.clearOutbox(userId, fileId);
           return;
         }
-        const ops = diff(confirmed.current.data, viewRef.current.data);
+        const ops = changes(confirmed.current.data, viewRef.current.data);
         if (ops.length) {
           void offlineStore.putOutbox(userId, fileId, {
             base_revision: confirmed.current.revision,
@@ -125,7 +119,8 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
         }
       };
       if (outboxTimer.current) window.clearTimeout(outboxTimer.current);
-      if (now) write();
+      // The first change at once: the phone may close the app the next moment.
+      if (now || Date.now() - boxWritten.current > OUTBOX_DELAY_MS) write();
       else outboxTimer.current = window.setTimeout(write, OUTBOX_DELAY_MS);
     },
     [canEdit, fileId, userId],
@@ -141,14 +136,15 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
   const recompute = useCallback(() => {
     let d = confirmed.current.data;
     if (pending.current.length) {
-      d = clone(d);
+      const { draft, done } = draftOf(d);
       for (const m of pending.current) {
         try {
-          m(d);
+          m(draft);
         } catch (e) {
           console.warn("item change no longer applies", e);
         }
       }
+      d = done();
     }
     setView({ data: d, revision: confirmed.current.revision });
   }, [setView]);
@@ -158,14 +154,15 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
     inFlight.current = true;
     setStatus("saving");
     const batch = isolate.current ? pending.current.slice(0, 1) : pending.current.slice();
-    const next = clone(confirmed.current.data);
+    const { draft, done } = draftOf(confirmed.current.data);
     for (const m of batch) {
       try {
-        m(next);
+        m(draft);
       } catch {
         /* dropped: didn't apply to the newer state */
       }
     }
+    const next = done();
     try {
       // Send only what changed (a few fields, not a multi-MB file); the
       // whole file only when the change is most of it anyway.
@@ -244,7 +241,7 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
       pending.current.push(mutator);
       recompute();
       // Undo = the inverse of just this change (not a snapshot of the file).
-      const inverse = diff(viewRef.current.data, before);
+      const inverse = changes(viewRef.current.data, before);
       if (inverse.length) history.current = [...history.current.slice(-(UNDO_DEPTH - 1)), inverse];
       setStatus("saving");
       persistOutbox();
@@ -256,7 +253,7 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
   const undo = useCallback(() => {
     const ops = history.current.pop();
     if (!ops) return;
-    pending.current.push((d) => replaceInPlace(d, applyPatch(d, ops)));
+    pending.current.push((d) => applyKept(d, ops));
     recompute();
     persistOutbox();
     schedule();
@@ -310,11 +307,15 @@ export function useItem<T>(doc: ItemDoc<T>): ItemHandle<T> {
     if (!canEdit) return;
     let live = true;
     void offlineStore.getOutbox(userId, fileId).then((box) => {
-      if (!live || !box?.ops?.length) return;
-      const ops = box.ops;
-      pending.current.unshift((d) => replaceInPlace(d, applyPatch(d, ops)));
-      recompute();
-      schedule();
+      boxRead.current = true;
+      const ops = box?.ops;
+      if (ops?.length) pending.current.unshift((d) => applyKept(d, ops));
+      if (!live) return;
+      if (ops?.length) {
+        recompute();
+        schedule();
+      }
+      if (pending.current.length) persistOutbox(true);
     });
     cacheConfirmed();
     return () => {
