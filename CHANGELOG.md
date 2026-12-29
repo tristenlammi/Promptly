@@ -74,6 +74,13 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: "cancel swimming" finds every swimming event in the next four months and asks which one, "paid the rego" ticks it off, and a reminder is written in the language you asked in.
 - Chat: writes a new email for you to check and send, not only replies.
 - Chat: puts things on a trip's packing list, and tells you what's still on it.
+- Contacts: everything about a person on one page, whichever app you come from: what's coming up, what's worth remembering, your last calls, emails and plans, your photos together and their details. Only you see it, and you can hide any part.
+- Contacts: one Message and one Call button. Message opens a chat on Promptly if they're here, and otherwise a text or an email; it says which before anything is sent. Hold it for the other ways.
+- Contacts: add someone by typing or pasting a line, such as "Nina, 0412 555 777, met at swimming". On an Android phone you can pick people from your phone, and only those are brought in. Someone you already have is added to, not added twice.
+- Contacts: House, one group of people everybody at home sees and can add to, such as the plumber and the school. What you write about them stays yours.
+- Contacts: groups are tabs on the list, each with Message all and Plan something.
+- Contacts: "Priya is here twice" shows once at the top, with Join and an undo.
+- Chat: ask "what should I know before I see Sam?" and it looks at your calendar, your email and what you wrote about them.
 
 ### Changed
 - Every page starts the same way: its name, its parts, and on the left the way back to the board.
@@ -107,6 +114,10 @@ The in-app version tag (in the You menu) reads the injected
 - Chat: small models, such as ones on your own computer, get a set share of tools, and long chats and looked-up text are shortened to fit, oldest first, and the model is told something was left out.
 - Windows app, browser: a tab you drag stays on the bar and slides along it, into groups and among the pinned ones, instead of floating anywhere. Pull it clearly away, onto the page or the bookmarks, and it comes off as before.
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
+- Contacts: what you want to remember, questions for next time, gift ideas and notes are one short list with one box to write in. Everything you had is in it. Gift ideas come up before a birthday, questions before you meet.
+- Contacts: calls, emails and plans together count as having been in touch by themselves, and so does the day of your last message in Rooms (only the day, and the assistant doesn't get it). You get a gentle line at the top, only for people you chose. The Keep in touch tab is gone.
+- Contacts: a first name is never enough to say someone is on Promptly. It asks once if it's them, and remembers your answer.
+- Contacts: people and their page are side by side on a computer, and the picture glides from the list onto the page.
 
 ### Fixed
 - **Phone: calls ring on Android 16 even with other Promptly notifications waiting.** Android put the call in a bundle with them, which can silence it and keep the screen dark.
