@@ -350,7 +350,7 @@ class AddToNoteTool(Tool):
     timeout_seconds = 20.0
     description = (
         "Add items to a note or list. Their shopping list is note='shopping list' (it may live in Notes or in Tasks): "
-        "say where it went."
+        "say where it went. Something vague goes on as they said it ('that oat stuff'); don't ask."
     )
     everyday = True
     brings = ("read_note",)

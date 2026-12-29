@@ -94,7 +94,8 @@ class MyTasksTool(Tool):
 
     description = (
         "The user's tasks and reminders. do=add for 'remind me to…'; change (a new day, time, list or title), done or "
-        "reopen for ones they have, named by their words; list to see them. A time means a reminder then. It's saved "
+        "reopen for ones they have, named by their words; list to see them. When they say they did one ('paid the "
+        "rego'), do=done straight away. A time means a reminder then. It's saved "
         "at once, so only what they asked."
     )
     parameters: dict[str, Any] = {
@@ -105,7 +106,7 @@ class MyTasksTool(Tool):
                 "type": "array",
                 "items": {"type": "string"},
                 "maxItems": 30,
-                "description": "add: what to do, one each. Else: which ones ('plumber').",
+                "description": "add: what to do, one each, in the language they used. Else: which ones ('plumber').",
             },
             "due": {"type": "string", "description": "'friday', 'tomorrow 9am'; 'none' clears it. list: up to this day."},
             "repeat": {"type": "string", "description": "'daily', 'weekly', 'mon,thu', 'monthly', 'yearly', 'every 2 weeks'; 'none' stops it."},

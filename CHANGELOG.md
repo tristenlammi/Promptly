@@ -38,6 +38,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Ctrl+K finds trips and people and opens their page.
 - Chat: ask for your tasks the way you'd say it. "Paid the rego", "move the overdue ones to Monday", "remind me to ring the plumber tomorrow at 9": it finds the task by its words, and asks which one when two fit.
 - Chat: "tell Sam I'm running late" writes Sam a message in Rooms, shows it to you and sends it when you press Send. It always asks first, also when posting in a room. Someone who isn't on your Promptly gets an email written for you to check and send, or you're given their number. If a name fits more than one person, it asks which.
+- Chat: "cancel swimming" finds every swimming event in the next four months and asks which one, "paid the rego" ticks it off, and a reminder is written in the language you asked in.
 - Chat: writes a new email for you to check and send, not only replies.
 - Chat: puts things on a trip's packing list, and tells you what's still on it.
 
