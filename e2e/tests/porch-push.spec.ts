@@ -203,7 +203,7 @@ test("Settings, This Promptly, Porch off hides Porch; on again brings it back", 
   await porchReady(bob, bAuth);
   try {
     await dana.goto("/settings/server/porch");
-    const on = dana.getByRole("checkbox", { name: /Porch is on/ });
+    const on = dana.getByRole("switch", { name: /Porch is on/ });
     await expect(on).toBeChecked();
     await on.click();
     await expect(on).not.toBeChecked();

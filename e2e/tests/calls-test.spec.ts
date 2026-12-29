@@ -74,53 +74,53 @@ test.describe("calls: admin and test calls", () => {
   test("an admin turns voice on, tests a call, and the checklist shows it", async ({ dana: page }) => {
     await page.goto("/settings/server/calls");
     await ready(page);
-    const settings = card(page, "Voice channels");
-    const checklist = card(page, "Set-up checklist");
+    const settings = page;
+    const checklist = card(page, "Does it work?");
     await expect(checklist.getByText("The calls service is answering.")).toBeVisible({ timeout: 30_000 });
     await expect(checklist.getByText("The calls service accepts this server's key.")).toBeVisible();
     await expect(checklist.getByText("Not tested from outside yet.")).toBeVisible();
 
-    const on = settings.getByRole("checkbox", { name: /Voice is on/ });
+    const on = settings.getByRole("switch", { name: /Voice is on/ });
     await expect(on).not.toBeChecked();
     await on.click();
     await expect(on).toBeChecked();
     await page.reload();
     await ready(page);
-    await expect(card(page, "Voice channels").getByRole("checkbox", { name: /Voice is on/ })).toBeChecked();
-    await expect(card(page, "Live usage").getByText("In voice now")).toBeVisible();
+    await expect(page.getByRole("switch", { name: /Voice is on/ })).toBeChecked();
+    await expect(card(page, "Right now").getByText("In voice now")).toBeVisible();
 
     // Test calls, from Settings, Apps, Calls.
     await page.goto("/settings/apps/calls");
     await ready(page);
-    const tc = page.getByRole("region", { name: "Test calls" });
+    const tc = page.getByRole("region", { name: "Try a call" });
     await expect(tc).toBeVisible();
-    await tc.getByRole("button", { name: "Check my microphone" }).click();
-    await expect(tc.getByRole("meter", { name: "Microphone level" })).toBeVisible();
-    await expect(tc.getByLabel("Microphone", { exact: true })).toContainText("Fake");
+    const voiceSettings = page.getByTestId("voice-settings");
+    await voiceSettings.getByRole("button", { name: "Check" }).click();
+    await expect(voiceSettings.getByRole("meter", { name: "How loud your microphone is" })).toBeVisible();
+    await expect(voiceSettings.getByLabel("Microphone", { exact: true })).toContainText("Fake");
 
-    await tc.getByRole("button", { name: "Start test" }).click();
+    await tc.getByRole("button", { name: "Start" }).click();
     const result = tc.getByRole("status").filter({ hasText: /Direct \(best\)|Fallback over TCP|Through a relay/ });
     await expect(result).toBeVisible({ timeout: 45_000 });
     await expect(result).toContainText("On your home network");
     await expect(result).toContainText(/Round trip \d+ ms/);
     await tc.getByRole("button", { name: "Stop" }).click();
-    await expect(tc.getByRole("button", { name: "Test again" })).toBeVisible();
+    await expect(tc.getByRole("button", { name: "Start" })).toBeVisible();
 
     // Back in Settings, This Promptly, Calls: LiveKit's webhooks arrived, and the test from
     // home is mentioned under "outside".
     await page.goto("/settings/server/calls");
     await ready(page);
-    const after = card(page, "Set-up checklist");
+    const after = card(page, "Does it work?");
     await expect(after.getByText(/^Last message /)).toBeVisible({ timeout: 30_000 });
     await expect(after.getByText(/At home: (direct connection|fallback over TCP)/)).toBeVisible();
   });
 
-  test("with voice off, people don't see Test calls", async ({ bob: page }) => {
+  test("with voice off, people can't try one", async ({ bob: page }) => {
     voice(false);
     await page.goto("/settings/apps/calls");
     await ready(page);
-    await expect(page.locator("#section-voice")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Voice", exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Test calls" })).toHaveCount(0);
+    await expect(page.getByTestId("voice-settings")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Try a call" })).toHaveCount(0);
   });
 });

@@ -32,7 +32,7 @@ async function chat(page: Page, text: string): Promise<void> {
   await expect(page.locator(".promptly-message:not(.flex-row-reverse)").last()).toContainText(/Echo #\d+/);
 }
 
-const usage = (page: Page) => page.locator("#section-usage");
+const usage = (page: Page) => page.locator("main");
 
 test.describe.serial("usage and cost", () => {
   test.setTimeout(120_000);
@@ -75,8 +75,8 @@ test.describe.serial("usage and cost", () => {
     await alice.goto("/settings/you/usage");
     await ready(alice);
     const panel = usage(alice);
-    await expect(panel.getByRole("heading", { name: "Usage & cost" })).toBeVisible();
-    await expect(panel.getByText("Costs are in US dollars", { exact: false })).toBeVisible();
+    await expect(alice.getByRole("heading", { name: "What the AI used" })).toBeVisible();
+    await expect(panel.getByText("In US dollars", { exact: false })).toBeVisible();
     // "Unknown" on a fresh server; "… + unknown" where an earlier run left priced calls too.
     await expect(panel.locator("[data-cost-kind]").filter({ hasText: /unknown/i }).first()).toBeVisible();
     await expect(panel.getByText(/had no known cost and (is|are) not in the total/)).toBeVisible();

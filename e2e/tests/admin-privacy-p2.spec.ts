@@ -71,7 +71,7 @@ test("a password reset by the admin is shown to the person; the privacy statemen
   const banner = page.getByRole("status").filter({ hasText: "Your administrator reset your password" });
   await expect(banner).toBeVisible();
   await banner.getByRole("link", { name: "See recent activity" }).click();
-  await expect(page).toHaveURL(/\/account\/privacy/);
+  await expect(page).toHaveURL(/\/settings\/safe\/activity/);
   const activity = page.locator("#recent-activity");
   await expect(activity.getByText("Password reset to a temporary one")).toBeVisible();
   await expect(activity.getByText(/By your administrator/).first()).toBeVisible();

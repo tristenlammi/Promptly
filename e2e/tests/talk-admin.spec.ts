@@ -78,7 +78,7 @@ test.describe("talk admin", () => {
     // Dana sees it on Settings, This Promptly, Talk: numbers, never words.
     await dana.goto("/settings/server/talk");
     await expect(dana.getByRole("heading", { name: "Talk", exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(dana.getByRole("checkbox", { name: /Talk is on/ })).toBeChecked();
+    await expect(dana.getByRole("switch", { name: /Talk is on/ })).toBeChecked();
     await expect(dana.getByText(/Whisper\s+base\s+for Talk/)).toBeVisible();
     await expect(dana.getByText("Kokoro-82M")).toBeVisible();
     const usage = dana.getByTestId("talk-usage");
@@ -103,7 +103,7 @@ test.describe("talk admin", () => {
     try {
       // Switched off on Settings, This Promptly, Talk.
       await dana.goto("/settings/server/talk");
-      const on = dana.getByRole("checkbox", { name: /Talk is on/ });
+      const on = dana.getByRole("switch", { name: /Talk is on/ });
       await expect(on).toBeChecked({ timeout: 20_000 });
       await on.click();
       await expect(on).not.toBeChecked();

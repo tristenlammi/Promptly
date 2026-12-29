@@ -14,8 +14,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "0561_one_bell"
-# Contacts (0541) and Notes (0530) both came after 0560: this is where they meet again.
-down_revision = ("0541_lives_here", "0530_notes_board")
+down_revision = "0530_notes_board"
 branch_labels = None
 depends_on = None
 

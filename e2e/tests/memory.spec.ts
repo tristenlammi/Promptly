@@ -10,10 +10,10 @@ test.describe("memory", () => {
 
     // The seed turns memory off (no capture calls in other tests). Bob,
     // not alice: alice chats in parallel tests, and memory on changes them.
-    const modes = page.getByRole("radiogroup", { name: "Memory mode" });
-    await modes.getByRole("radio", { name: "Auto" }).click();
+    const modes = page.getByRole("radiogroup", { name: "Remember things about you" });
+    await modes.getByRole("radio", { name: "By itself" }).click();
 
-    const add = page.getByPlaceholder("Add something for Promptly to remember…");
+    const add = page.getByRole("textbox", { name: "Tell it something" });
     await add.fill(fact);
     await add.locator("xpath=ancestor::form").locator('button[type="submit"]').click();
     // The box clears once the server has saved it (the text in the box

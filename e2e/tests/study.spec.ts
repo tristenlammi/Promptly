@@ -538,8 +538,8 @@ test.describe("study", () => {
       // Settings, This Promptly, Models: the Study model card, set to the fake teacher for this test.
       await dana.goto("/settings/server/models");
       await ready(dana);
-      await dana.getByText("Defaults", { exact: true }).first().click();
-      const card = dana.getByText("The teacher in the Study app").first();
+      await dana.getByText("What does what", { exact: true }).first().click();
+      const card = dana.getByText("Teaching in Study").first();
       await expect(card).toBeVisible({ timeout: 15_000 });
       await card.scrollIntoViewIfNeeded();
       await dana.screenshot({ path: shot("admin-study-model") });

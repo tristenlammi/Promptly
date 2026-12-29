@@ -65,10 +65,10 @@ test("what it keeps in mind, and a fact's dates, people and history", async ({ b
   await expect.poll(() => state.posted).toContain("POST /profile/rebuild");
 
   await expect(page.getByText("Sam Reyes")).toBeVisible();
-  await expect(page.getByText(/^· Until \d/)).toBeVisible();
-  await expect(page.getByText("In one workspace")).toBeVisible();
+  await expect(page.getByText(/Until \d/).first()).toBeVisible();
 
-  await page.getByRole("button", { name: "What it used to say" }).click();
+  await page.getByRole("button", { name: /^More about: / }).first().click();
+  await page.getByRole("menuitem", { name: "What it used to say" }).click();
   await expect(page.getByText(/brother Sam is an apprentice/)).toBeVisible();
   await page.getByRole("button", { name: "Use this" }).click();
   await expect.poll(() => state.posted).toContain("POST /a1/history/v1/restore");
@@ -76,20 +76,20 @@ test("what it keeps in mind, and a fact's dates, people and history", async ({ b
 
 test("a suggestion waits for a yes or a no, and shows where it came from", async ({ bob: page }) => {
   const state = await store(page);
-  await expect(page.getByText("None of these are used until you say yes.")).toBeVisible();
+  await expect(page.getByText("Not used until you say yes.")).toBeVisible();
   await expect(page.getByRole("link", { name: /From mail: Booking/ })).toHaveAttribute("href", "/mail?open=x/y");
   await expect(page.getByRole("link", { name: "From a chat" })).toHaveAttribute("href", "/chat/11111111-1111-4111-8111-111111111111");
 
-  await page.getByRole("button", { name: "Keep: User has asthma", exact: true }).click();
+  await page.getByRole("button", { name: "Yes: User has asthma", exact: true }).click();
   await expect.poll(() => state.posted).toContain("POST /s1/approve");
-  await page.getByRole("button", { name: "Don't keep: User is flying to Tokyo" }).click();
+  await page.getByRole("button", { name: "No: User is flying to Tokyo" }).click();
   await expect.poll(() => state.posted).toContain("POST /s2/dismiss");
-  await expect(page.getByText("Waiting for your approval")).toHaveCount(0);
+  await expect(page.getByText("May it keep this?")).toHaveCount(0);
 });
 
 test("learning from other apps is off until you turn it on", async ({ bob: page }) => {
   const state = await store(page);
-  const mail = page.getByRole("checkbox", { name: /^Mail/ });
+  const mail = page.getByRole("switch", { name: /^Mail/ });
   await expect(mail).not.toBeChecked();
   await expect(page.getByRole("button", { name: "Look now" })).toHaveCount(0);
 
@@ -103,15 +103,15 @@ test("learning from other apps is off until you turn it on", async ({ bob: page 
 test("an admin's no on AI reading mail is shown, and the switch can't be used", async ({ bob: page }) => {
   await page.route("**/api/memory/learning", (r) => r.fulfill({ json: { mail: false, calendar: false, health: false, mail_allowed: false } }));
   await page.goto("/settings/you/memory");
-  await expect(page.getByRole("checkbox", { name: /^Mail/ })).toBeDisabled();
-  await expect(page.getByText("Your admin has turned off AI reading mail")).toBeVisible();
+  await expect(page.getByRole("switch", { name: /^Mail/ })).toBeDisabled();
+  await expect(page.getByText("An admin turned off that AI reads mail")).toBeVisible();
 });
 
 test("older chats are only read when you ask", async ({ bob: page }) => {
   const state = await store(page);
   await expect.poll(() => state.posted).toEqual([]);
-  await page.getByRole("button", { name: "Read my older chats" }).click();
-  await expect(page.getByText(/14 chats queued/)).toBeVisible();
+  await page.getByRole("button", { name: "Read them" }).click();
+  await expect(page.getByText(/14 chats to read/)).toBeVisible();
   expect(state.posted).toContain("POST /read-older-chats");
 });
 

@@ -169,7 +169,7 @@ test("on an iPhone in Safari, Install apps shows Add to Home Screen first", asyn
 /** After a skipped or half-done first-run setup: what's left is on Today for
  *  the admin (until closed) and always under Settings, This Promptly, each row read
  *  from the server and linking to where it's done. */
-test("an admin finds what is left to set up, on Today and in Admin", async ({ dana: admin, alice }) => {
+test("an admin finds what is left to set up, on Today and in Settings", async ({ dana: admin, alice }) => {
   test.setTimeout(120_000);
   await admin.goto("/settings/server");
   await ready(admin);
@@ -193,7 +193,7 @@ test("an admin finds what is left to set up, on Today and in Admin", async ({ da
   await expect(step.locator("#setup-model-chat option")).not.toHaveCount(1);
   await expect(step.getByLabel("Talk")).toBeVisible();
   await admin.getByRole("link", { name: "Back to the list" }).click();
-  await expect(admin).toHaveURL(/\/admin\?tab=setup/);
+  await expect(admin).toHaveURL(/\/settings\/server$/);
 
   // Away from home: only what this server has, nothing invented.
   await admin.goto("/setup?step=outside");
@@ -215,7 +215,7 @@ test("an admin finds what is left to set up, on Today and in Admin", async ({ da
   await ready(admin);
   await admin.waitForTimeout(1500);
   await expect(admin.getByTestId("today-setup-card")).toHaveCount(0);
-  // The list itself is still in Admin; leave the reminder as it was found.
+  // The list itself is still in Settings; leave the reminder as it was found.
   await admin.goto("/settings/server");
   await admin.getByTestId("setup-panel").getByRole("button", { name: "Show it again" }).click();
   await expect(admin.getByTestId("setup-panel").getByRole("button", { name: "Show it again" })).toHaveCount(0);
