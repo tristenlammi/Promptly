@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Eye } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
+import { Popover } from "@/components/shared/Popover";
 import { useChatModels } from "@/hooks/useProviders";
 import { useAuthStore } from "@/store/authStore";
 import { useModelStore, useSelectedModel } from "@/store/modelStore";
@@ -16,9 +17,12 @@ interface ModelSelectorProps {
   compact?: boolean;
   /** Sitting at the bottom of the screen: open above the button, not off the edge. */
   upward?: boolean;
+  /** Inside a sheet or dialog: the list floats over it, so the sheet needs
+   *  no empty space for it to open into. */
+  floating?: boolean;
 }
 
-export function ModelSelector({ compact = false, upward = false }: ModelSelectorProps) {
+export function ModelSelector({ compact = false, upward = false, floating = false }: ModelSelectorProps) {
   const { isLoading } = useChatModels();
   const available = useModelStore((s) => s.available);
   const selected = useSelectedModel();
@@ -43,13 +47,13 @@ export function ModelSelector({ compact = false, upward = false }: ModelSelector
   }, [pickerOpenNonce]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || floating) return; // floating: the popover closes itself
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
     window.addEventListener("mousedown", onDoc);
     return () => window.removeEventListener("mousedown", onDoc);
-  }, [open]);
+  }, [open, floating]);
 
   // Group models for the dropdown. Custom models render as a single
   // top "Internal" section (they share no real provider) so they're easy
@@ -170,6 +174,72 @@ export function ModelSelector({ compact = false, upward = false }: ModelSelector
     );
   }
 
+  const list = grouped.map((group) => (
+    <div key={group.key} className="py-1">
+      <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+        {group.name}
+      </div>
+      {group.models.map((m) => {
+        const active =
+          selected?.provider_id === m.provider_id &&
+          selected?.model_id === m.model_id;
+        const subtitle = m.needs_setup
+          ? isAdmin
+            ? "Not ready: choose the model behind it"
+            : "Not ready: an admin needs to choose its model"
+          : m.is_custom
+          ? `Internal model${m.context_window ? ` · ${(m.context_window / 1000).toFixed(0)}k ctx` : ""}`
+          : m.note
+          ? m.note
+          : `${m.model_id}${m.context_window ? ` · ${(m.context_window / 1000).toFixed(0)}k ctx` : ""}`;
+        return (
+          <button
+            key={`${m.provider_id}:${m.model_id}`}
+            role="option"
+            aria-selected={active}
+            data-needs-setup={m.needs_setup ? "true" : undefined}
+            onClick={() => {
+              setOpen(false);
+              // Not ready: an admin goes straight to choosing its
+              // model; for anyone else it stays selectable, and a
+              // message to it explains itself.
+              if (m.needs_setup && isAdmin) {
+                navigate("/setup?step=models");
+                return;
+              }
+              setSelection(m.provider_id, m.model_id);
+            }}
+            className={cn(
+              "flex w-full items-start gap-2 px-3 py-2 text-left text-sm transition",
+              "hover:bg-[var(--hover)]",
+              active && "bg-[var(--accent)]/10"
+            )}
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate font-medium">
+                  {m.display_name}
+                </span>
+                {m.supports_vision && <VisionBadge />}
+              </div>
+              <div
+                className={cn(
+                  "truncate text-[11px]",
+                  m.needs_setup ? "text-amber-700 dark:text-amber-400" : "text-[var(--text-muted)]"
+                )}
+              >
+                {subtitle}
+              </div>
+            </div>
+            {active && (
+              <Check className="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  ));
+
   return (
     <div ref={ref} className="relative">
       {compact ? (
@@ -217,7 +287,20 @@ export function ModelSelector({ compact = false, upward = false }: ModelSelector
         </button>
       )}
 
-      {open && (
+      {floating && (
+        <Popover
+          open={open}
+          onClose={() => setOpen(false)}
+          anchor={ref.current}
+          placement="bottom-end"
+          role="listbox"
+          aria-label="Models"
+          className="promptly-scroll max-h-[min(24rem,calc(100dvh-16px))] w-[min(20rem,calc(100vw-1.5rem))]"
+        >
+          {list}
+        </Popover>
+      )}
+      {open && !floating && (
         <div
           role="listbox"
           className={cn(
@@ -229,71 +312,7 @@ export function ModelSelector({ compact = false, upward = false }: ModelSelector
             "w-[min(20rem,calc(100vw-1.5rem))]"
           )}
         >
-          {grouped.map((group) => (
-            <div key={group.key} className="py-1">
-              <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                {group.name}
-              </div>
-              {group.models.map((m) => {
-                const active =
-                  selected?.provider_id === m.provider_id &&
-                  selected?.model_id === m.model_id;
-                const subtitle = m.needs_setup
-                  ? isAdmin
-                    ? "Not ready: choose the model behind it"
-                    : "Not ready: an admin needs to choose its model"
-                  : m.is_custom
-                  ? `Internal model${m.context_window ? ` · ${(m.context_window / 1000).toFixed(0)}k ctx` : ""}`
-                  : m.note
-                  ? m.note
-                  : `${m.model_id}${m.context_window ? ` · ${(m.context_window / 1000).toFixed(0)}k ctx` : ""}`;
-                return (
-                  <button
-                    key={`${m.provider_id}:${m.model_id}`}
-                    role="option"
-                    aria-selected={active}
-                    data-needs-setup={m.needs_setup ? "true" : undefined}
-                    onClick={() => {
-                      setOpen(false);
-                      // Not ready: an admin goes straight to choosing its
-                      // model; for anyone else it stays selectable, and a
-                      // message to it explains itself.
-                      if (m.needs_setup && isAdmin) {
-                        navigate("/setup?step=models");
-                        return;
-                      }
-                      setSelection(m.provider_id, m.model_id);
-                    }}
-                    className={cn(
-                      "flex w-full items-start gap-2 px-3 py-2 text-left text-sm transition",
-                      "hover:bg-[var(--hover)]",
-                      active && "bg-[var(--accent)]/10"
-                    )}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate font-medium">
-                          {m.display_name}
-                        </span>
-                        {m.supports_vision && <VisionBadge />}
-                      </div>
-                      <div
-                        className={cn(
-                          "truncate text-[11px]",
-                          m.needs_setup ? "text-amber-700 dark:text-amber-400" : "text-[var(--text-muted)]"
-                        )}
-                      >
-                        {subtitle}
-                      </div>
-                    </div>
-                    {active && (
-                      <Check className="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+          {list}
         </div>
       )}
     </div>

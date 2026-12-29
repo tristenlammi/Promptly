@@ -383,8 +383,7 @@ export function MailSettingsSheet({ phone, onClose }: { phone: boolean; onClose:
       ) : (
         <p className="px-1 text-xs text-[var(--text-muted)]">It will use {selected?.model_id ?? "the model chosen here"}. To use a different one, pick it here:</p>
       )}
-      {/* The list of models opens downwards, inside the sheet: room for it to open into. */}
-      <div className="flex min-h-[26rem] items-start justify-end px-1"><div className="relative"><ModelSelector /></div></div>
+      <div className="flex justify-end px-1"><ModelSelector floating /></div>
     </Sheet>
   );
 }

@@ -160,15 +160,14 @@ export function SuggestionsSheet({ onClose }: { onClose: () => void }) {
         <li>Birthdays come from your Contacts. No model is needed for those.</li>
         <li>Nothing is added until you press the button, and you can undo it.</li>
       </ul>
-      {/* The list of models opens downwards, over the space above the buttons. */}
-      <div className="flex min-h-[20rem] flex-col justify-between gap-4 px-1">
+      <div className="flex flex-col gap-4 px-1">
         <div className="flex items-start justify-between gap-3">
           <span className="min-w-0 text-sm text-[var(--text)]">
             Model
             <span className="mt-0.5 block text-xs text-[var(--text-muted)]">{on ? `Using ${data?.model?.model_id} now.` : "A small, cheap one is enough."}</span>
           </span>
           <div className="relative shrink-0">
-            <ModelSelector />
+            <ModelSelector floating />
           </div>
         </div>
         <div className="flex justify-end gap-2">

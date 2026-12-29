@@ -56,6 +56,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Windows app, browser: a bookmarks folder has no scroll bar. It is as tall as it needs to be; one longer than the window moves with the wheel and fades out where there is more.
 
 ### Fixed
+- Settings where you pick a model (Suggestions, sorting mail) no longer have a big empty space in them: the list opens over the window.
 - Today: when one part can't be read, the others still show, and it says so instead of calling the day empty.
 - Admin → Users: the menu of someone low on the screen opens upwards, so Delete can be reached.
 - Windows app, browser: the icons of websites are there again from the start. They were saved all along, but the tabs and bookmarks could be drawn before the app had read them, and then stayed letters.
