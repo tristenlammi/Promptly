@@ -58,7 +58,7 @@ test.describe("version history", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Restore", exact: true }).click();
 
     // Both tabs reload onto it.
-    await expect(page.getByText(/reloading…/)).toBeVisible();
+    await expect(page.getByText(/Reloading…/)).toBeVisible();
     await page.waitForLoadState("load");
     await expect(page.locator(".ProseMirror").first()).toContainText("Version one.", { timeout: 30_000 });
     await expect(page.locator(".ProseMirror").first()).not.toContainText("Plus two.");
@@ -102,7 +102,7 @@ test.describe("version history", () => {
     await expect(changes).toContainText("tabs added since: Q2");
     await panel.getByRole("button", { name: "Restore this version" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Restore", exact: true }).click();
-    await expect(page.getByText(/reloading…/)).toBeVisible();
+    await expect(page.getByText(/Reloading…/)).toBeVisible();
     await expect
       .poll(async () => {
         const body = await (await page.request.get(`/api/files/${sheetId}/sheet`, { headers: { Authorization: auth } })).json();
