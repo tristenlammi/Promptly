@@ -129,13 +129,9 @@ function bucket(iso: string, now = new Date()): "Today" | "This week" | "Earlier
   return "Earlier";
 }
 
-function Thumb({ src, text }: { src: string | null; text: string }) {
-  if (src) return <img src={src} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />;
-  return (
-    <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--surface-2)] p-1 text-xs leading-tight text-[var(--text-muted)]">
-      {text.slice(0, 40)}
-    </span>
-  );
+/** The photo it is about. A post of words has none: the row quotes it. */
+function Thumb({ src }: { src: string | null }) {
+  return src ? <img src={src} alt="" className="h-12 w-12 shrink-0 rounded-[var(--r-btn)] object-cover" /> : null;
 }
 
 function ItemRow({ it }: { it: ActivityItem }) {
@@ -146,6 +142,7 @@ function ItemRow({ it }: { it: ActivityItem }) {
 function TalkRow({ it, post }: { it: ActivityItem; post: NonNullable<ActivityItem["post"]> }) {
   const Icon = ICONS[it.kind];
   const w = itemWords(it);
+  const about = w.quote ?? (!post.thumb && post.body ? `“${post.body.length > 60 ? `${post.body.slice(0, 60).trimEnd()}…` : post.body}”` : null);
   const to = `/porch/p/${post.id}${it.comment_id ? `#comment-${it.comment_id}` : ""}`;
   return (
     <Link
@@ -164,7 +161,7 @@ function TalkRow({ it, post }: { it: ActivityItem; post: NonNullable<ActivityIte
       </span>
       <span className="min-w-0 flex-1 text-sm leading-snug text-[var(--text)]">
         <b className="font-semibold">{w.lead}</b> {w.rest}
-        {w.quote && <span className="text-[var(--text-muted)]">: {w.quote}</span>}
+        {about && <span className="text-[var(--text-muted)]">: {about}</span>}
         <span className="mt-0.5 block text-xs text-[var(--text-muted)]">
           <time dateTime={it.at} title={fullTime(it.at)}>
             {shortAgo(it.at)}
@@ -172,7 +169,7 @@ function TalkRow({ it, post }: { it: ActivityItem; post: NonNullable<ActivityIte
           {it.unseen && <span className="sr-only">, new</span>}
         </span>
       </span>
-      <Thumb src={post.thumb} text={post.body} />
+      <Thumb src={post.thumb} />
     </Link>
   );
 }
@@ -196,10 +193,10 @@ function TagRequestRow({ t, onDone }: { t: TagRequest; onDone: () => void }) {
   return (
     <div data-tag-request={t.id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
       <Link to={`/porch/p/${t.post.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-        <Thumb src={t.thumb ?? t.post.thumb} text={t.post.body} />
+        <Thumb src={t.thumb ?? t.post.thumb} />
         <span className="min-w-0 text-sm text-[var(--text)]">
           <b className="font-semibold">{t.by?.name ?? "Someone"}</b> tagged you in a photo
-          <span className="block text-xs text-[var(--text-muted)]">It shows once you say yes.{t.created_at ? `, ${shortAgo(t.created_at)}` : ""}</span>
+          <span className="block text-xs text-[var(--text-muted)]">{t.created_at ? `${shortAgo(t.created_at)}. ` : ""}It shows once you say yes.</span>
         </span>
       </Link>
       <div className="flex shrink-0 gap-2">

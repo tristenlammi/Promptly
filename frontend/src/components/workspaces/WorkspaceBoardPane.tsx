@@ -21,6 +21,8 @@ import {
   X,
 } from "lucide-react";
 
+import { MenuButton } from "@/components/shared/Menu";
+import { promptText } from "@/components/shared/PromptDialog";
 import { Segmented } from "@/components/shared/Segmented";
 import {
   boardMutationKey,
@@ -1027,119 +1029,29 @@ function ViewsMenu({
   onSave: (name: string) => void;
   onDelete: (id: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [naming, setNaming] = useState(false);
-  const [name, setName] = useState("");
-
-  const save = () => {
-    const n = name.trim();
-    if (!n) return;
-    onSave(n);
-    setName("");
-    setNaming(false);
-    setOpen(false);
+  const save = async () => {
+    const name = (await promptText({ title: "Keep this view", message: "The cards you see now, under a name.", label: "Name", placeholder: "Mine this week" }))?.trim();
+    if (name) onSave(name);
   };
 
   return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className={cn(
-          "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition",
-          open
-            ? "border-[var(--highlight)] text-[var(--text)]"
-            : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
-        )}
-      >
-        <Bookmark className="h-3.5 w-3.5" />
-        Views
-        {views.length > 0 && ` (${views.length})`}
-      </button>
-      {open && (
-        <>
-          <button
-            aria-hidden
-            tabIndex={-1}
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 z-10 cursor-default"
-          />
-          <div
-            role="menu"
-            className="ui-pop ui-menu motion-pop-in absolute left-0 top-full z-20 mt-1 w-56"
-          >
-            {views.length === 0 && (
-              <p className="px-3 py-1.5 text-xs text-[var(--text-muted)]">
-                No saved views yet.
-              </p>
-            )}
-            {views.map((v) => (
-              <div
-                key={v.id}
-                className="group flex items-center gap-1 px-1.5"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    onApply(v);
-                    setOpen(false);
-                  }}
-                  className="min-w-0 flex-1 truncate rounded-md px-1.5 py-1.5 text-left text-xs text-[var(--text)] transition hover:bg-[var(--hover)]"
-                >
-                  {v.name}
-                </button>
-                {canEdit && (
-                  <button
-                    type="button"
-                    title="Delete view"
-                    aria-label={`Delete view ${v.name}`}
-                    onClick={() => onDelete(v.id)}
-                    className="shrink-0 rounded p-1 text-[var(--text-muted)] opacity-0 transition hover:text-[var(--danger)] group-hover:opacity-100"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-            ))}
-            {canEdit && filtersActive && (
-              <div className="mt-1 border-t border-[var(--border)] px-2 pt-1.5">
-                {naming ? (
-                  <div className="flex items-center gap-1 pb-1">
-                    <input
-                      autoFocus
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") save();
-                        if (e.key === "Escape") setNaming(false);
-                      }}
-                      placeholder="View name…"
-                      className="min-w-0 flex-1 rounded border border-[var(--highlight)] bg-[var(--surface)] px-1.5 py-1 text-xs text-[var(--text)] outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={save}
-                      className="shrink-0 rounded bg-[var(--accent)] px-1.5 py-1 text-xs text-[var(--on-accent)]"
-                    >
-                      Save
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setNaming(true)}
-                    className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-xs text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text)]"
-                  >
-                    <Plus className="h-3 w-3" />
-                    Save current filters as view
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </>
-      )}
-    </div>
+    <MenuButton
+      label="Views"
+      placement="bottom-start"
+      className="ui-btn !h-8 !px-2.5 !text-[13px]"
+      items={[
+        ...views.map((v) => ({ label: v.name, icon: Bookmark, onSelect: () => onApply(v) })),
+        !views.length && { type: "label", label: "No views kept yet. Filter the cards first, then keep it here." },
+        canEdit && filtersActive && { type: "divider" },
+        canEdit && filtersActive && { label: "Keep this view", icon: Plus, onSelect: () => void save() },
+        canEdit && views.length > 0 && { type: "divider" },
+        ...(canEdit ? views.map((v) => ({ label: `Remove "${v.name}"`, icon: Trash2, onSelect: () => onDelete(v.id) })) : []),
+      ]}
+    >
+      <Bookmark className="h-3.5 w-3.5" />
+      Views
+      {views.length > 0 && ` (${views.length})`}
+    </MenuButton>
   );
 }
 
