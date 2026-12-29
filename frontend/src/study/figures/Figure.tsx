@@ -129,7 +129,7 @@ function Slider({ c, value, onChange, disabled, ghost }: { c: Control; value: nu
         {fmt(value, 3)}
         {c.unit ? ` ${c.unit}` : ""}
         {ghost !== undefined && ghost !== value && (
-          <span className="ml-2 text-[var(--st-good)]">
+          <span className="ml-2 text-[var(--success)]">
             → {fmt(ghost, 3)}
             {c.unit ? ` ${c.unit}` : ""}
           </span>
@@ -219,8 +219,8 @@ function Plot({
             {spec.y.label}
           </text>
           <g clipPath={`url(#${clip})`}>
-            {right.length > 0 && <path d={path(right)} fill="none" stroke="var(--st-good)" strokeWidth={2} strokeDasharray="5 4" data-testid="fig-plot-solution" />}
-            <path d={path(mine)} fill="none" stroke="var(--st-accent)" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+            {right.length > 0 && <path d={path(right)} fill="none" stroke="var(--success)" strokeWidth={2} strokeDasharray="5 4" data-testid="fig-plot-solution" />}
+            <path d={path(mine)} fill="none" stroke="var(--accent)" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
           </g>
           {targets?.map((t, i) => (
             <g key={i} data-testid="fig-plot-target">
@@ -308,7 +308,7 @@ function Scale({
             ))}
           {solution !== undefined && (
             <span className="absolute -top-[26px] flex -translate-x-1/2 flex-col items-center" style={{ left: pct(solution) }} data-testid="fig-scale-solution">
-              <i className="h-5 w-[3px] rounded bg-[var(--st-good)]" />
+              <i className="h-5 w-[3px] rounded bg-[var(--success)]" />
             </span>
           )}
         </div>
@@ -323,7 +323,7 @@ function Scale({
         </p>
       )}
       {solution !== undefined && (
-        <p className="text-sm text-[var(--st-good)]">
+        <p className="text-sm text-[var(--success)]">
           It belongs at {fmt(solution, 3)}
           {spec.unit ? ` ${spec.unit}` : ""}.
         </p>
@@ -386,16 +386,16 @@ function Parts({
                 "study-press flex min-h-[2.75rem] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-center text-sm font-medium transition-colors",
                 spec.layout === "rings" && "rounded-full",
                 right
-                  ? "border-[var(--st-good-border)] bg-[var(--st-good-bg)] text-[var(--text)]"
+                  ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--text)]"
                   : wrong
-                    ? "border-[var(--st-bad-border)] bg-[var(--st-bad-bg)] text-[var(--text)]"
+                    ? "border-[var(--highlight)] bg-[var(--hover)] text-[var(--text)]"
                     : chosen
-                      ? "border-[var(--highlight)] bg-[var(--st-soft)] text-[var(--text)]"
+                      ? "border-[var(--highlight)] bg-[var(--surface-1)] text-[var(--text)]"
                       : "border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:bg-[var(--hover)]",
               )}
             >
-              {right && <Check aria-hidden className="h-4 w-4 text-[var(--st-good)]" />}
-              {wrong && <X aria-hidden className="h-4 w-4 text-[var(--st-bad)]" />}
+              {right && <Check aria-hidden className="h-4 w-4 text-[var(--success)]" />}
+              {wrong && <X aria-hidden className="h-4 w-4 text-[var(--text-muted)]" />}
               <span>{p.label}</span>
               {right && <span className="sr-only"> (the right part)</span>}
               {wrong && <span className="sr-only"> (your pick)</span>}
@@ -404,7 +404,7 @@ function Parts({
         })}
       </div>
       {note ? (
-        <p className="rounded-xl bg-[var(--st-softer)] px-3 py-2 text-sm text-[var(--text)]" aria-live="polite" data-testid="fig-part-note">
+        <p className="rounded-xl bg-[var(--surface-1)] px-3 py-2 text-sm text-[var(--text)]" aria-live="polite" data-testid="fig-part-note">
           <span className="font-semibold">{spec.parts.find((p) => p.id === shown)?.label}: </span>
           {note}
         </p>
@@ -442,7 +442,7 @@ function Table({
           onChange={(v) => set({ ...state, values: { ...state.values, [c.name]: v }, touched: true })}
         />
       ))}
-      <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 rounded-xl bg-[var(--st-softer)] px-3 py-2.5" aria-live="polite" data-testid="fig-table">
+      <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 rounded-xl bg-[var(--surface-1)] px-3 py-2.5" aria-live="polite" data-testid="fig-table">
         {spec.outputs.map((o, i) => {
           const v = exprValue(o.expr, state.values);
           return (

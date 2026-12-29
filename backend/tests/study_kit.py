@@ -4,7 +4,8 @@
 writes has a known right answer (an option whose text is ``RIGHT``, steps
 numbered in order, pairs ``L1``↔``R1``…), and it grades a written answer by
 the word in it: ``GOOD`` correct, ``HALF`` partial, ``MISC`` wrong with a
-misconception, anything else wrong.
+misconception, anything else wrong. It writes a whole small lesson at once
+(``pack``) of the kinds it is offered.
 
 :func:`run_course` plays a learner through a whole subject and counts what
 it took, so tests can show the course really shortens, lengthens and adds a
@@ -33,45 +34,65 @@ class FakeModel:
         self.language: str | None = None
         #: Raw steps to hand back instead of the usual one, by kind (tests of bad figures).
         self.override: dict[str, Any] = {}
+        #: Whole answers to hand back instead of the usual one, by task: text, an
+        #: object, or something called with the prompt.
+        self.instead: dict[str, Any] = {}
+        #: Tasks that can't be reached at all.
+        self.down: set[str] = set()
+        self.made = self.made_steps = 0
+        self.learner_right = True
 
     def tasks(self) -> list[str]:
         return [c["task"] for c in self.calls]
 
-    async def __call__(self, t: Any, task: str, *, system: str, messages: list[dict[str, str]], max_tokens: int, temperature: float = 0.4) -> str:
+    async def __call__(self, t: Any, task: str, *, system: str, messages: list[dict[str, Any]], max_tokens: int, temperature: float = 0.4) -> str:
         prompt = messages[0]["content"]
+        if isinstance(prompt, list):  # with a picture
+            prompt = prompt[0].text
         self.calls.append({"task": task, "system": system, "prompt": prompt, "messages": messages})
         if self.garbage.get(task, 0) > 0:
             self.garbage[task] -= 1
             return "Sure! Here is what you asked for."
+        if task in self.down:
+            from app.study.ai import ModelFailed
+
+            raise ModelFailed("The model couldn't be reached.")
+        if task in self.instead:
+            got = self.instead[task]
+            got = got(prompt) if callable(got) else got
+            return got if isinstance(got, str) else json.dumps(got)
         if task == "ask":
-            return "Think of it like a **seesaw**."
+            return json.dumps({"reply": "Think of it like a **seesaw**.", "do": None, "wish": ""})
         return json.dumps(self.answer(task, prompt, messages))
 
     def answer(self, task: str, prompt: str, messages: list[dict[str, str]]) -> dict[str, Any]:
         if task == "plan":
+            self.made_steps = 0
             if self.unsuitable:
-                return {"suitable": False, "unsuitable_reason": "Not for this age."}
-            units, n = [], 0
-            for u in range(self.units):
-                concepts = []
-                for _ in range(self.per_unit):
-                    n += 1
-                    concepts.append({
-                        "key": f"c{n}", "title": f"Concept {n}", "summary": f"Idea number {n}.", "objectives": [f"can use idea {n}"],
-                        "nature": self.nature, "prereqs": [f"c{n - 1}"] if n > 1 else [], "sources": [1, 99],
-                        "tool": self.tools.get(n, "none"),
-                    })
-                units.append({"title": f"Unit {u + 1}", "summary": "A unit.", "concepts": concepts})
-            return {"suitable": True, "title": "Tides", "summary": "You will understand tides.", "units": units, "programming_language": self.language}
-        if task == "placement":
-            keys = re.findall(r'key "([^"]+)"', prompt)
-            return {"questions": [{"key": k, "question": f"Probe for {k}?", "options": _opts(), "correct": 0} for k in keys]}
+                return {"suitable": False, "why_not": "Not for this age."}
+            return {
+                "suitable": True, "title": "Tides", "by_the_end": "By the end you'll read a tide table.", "programming_language": self.language,
+                "first": {"title": "Unit 1", "steps": self.steps()}, "later": [{"title": f"Unit {u + 1}", "about": "A unit."} for u in range(1, self.units)],
+            }
+        if task == "more":
+            return {"steps": self.steps()}
+        if task == "pack":
+            return self.pack(prompt)
+        if task == "spares":
+            self.made += 1
+            return {"checks": [{**raw_step(k), "kind": k, **said(k, f"spare {self.made}.{i}")} for i, k in enumerate(self.kinds(prompt)[:4])]}
+        if task == "again":
+            return {"body": "You put the sea first, and it does move. But what moves it? The moon."}
+        if task == "look":
+            return {"working": "…", "answer": "RIGHT", "learner_right": self.learner_right, "say": "You're right, I had that wrong." if self.learner_right else "I worked it out again, and it stands."}
+        if task == "change":
+            return {"say": "More waves, less history.", "remember": "more waves", "changes": [{"add": {"title": "Big waves", "idea": "Waves.", "nature": "principle"}, "after": None}]}
         if task == "grade":
             text = prompt.split("<learner_answer>")[1].split("</learner_answer>")[0]
             if "GOOD" in text:
                 return {"outcome": "correct", "met": [0, 1], "feedback": "Yes, that's it.", "misconception": None}
             if "HALF" in text:
-                return {"outcome": "partial", "met": [0], "feedback": "Half of it.", "misconception": None}
+                return {"outcome": "partial", "met": [0], "feedback": "Half of it.", "reveal": "The sea bulges.", "misconception": None}
             if "MISC" in text:
                 return {"outcome": "wrong", "met": [], "feedback": "Not quite.", "misconception": {"label": MISC, "detail": "Thinks the effect comes first."}}
             return {"outcome": "wrong", "met": [], "feedback": "No.", "misconception": None}
@@ -110,10 +131,61 @@ class FakeModel:
         return raw_step(kind)
 
 
+    # ---------------------------------------------------- a whole small lesson
+
+    def steps(self) -> list[dict[str, Any]]:
+        out = []
+        for _ in range(self.per_unit):
+            self.made_steps += 1
+            n = self.made_steps
+            out.append({"title": f"Concept {n}", "idea": f"Idea number {n}.", "nature": self.nature, "tool": self.tools.get(n, "none"), "from": [1, 99]})
+        return out
+
+    def kinds(self, prompt: str) -> list[str]:
+        """The kinds on offer that have a question of their own in ``raw_step``."""
+        offered = re.findall(r'^\{"kind": "([a-z_]+)"', prompt, re.M)
+        return [k for k in offered if k != "teach_student"]
+
+    def pack(self, prompt: str) -> dict[str, Any]:
+        self.made += 1
+        kinds = self.kinds(prompt)
+        easy = [k for k in kinds if k not in ("explain_back", "scenario")]
+        opener = "predict" if "predict" in kinds else easy[0]
+        checks = [k for k in kinds if k != "predict"]
+        while len(checks) < 5:
+            checks.append(checks[len(checks) - 1 if len(checks) % 2 else 0])
+        qs = [{**raw_step(k), "kind": k, **said(k, f"q{self.made}.{i}")} for i, k in enumerate(checks[:5])]
+        if "explore" in prompt and (m := re.search(r'\{"type": "(plot|scale|parts|table)"', prompt)):
+            qs[1] = {"kind": "explore", **self.override.get("explore", raw_explore(m.group(1)))}
+        if '"kind": "write_code"' in prompt:
+            for i in (1, 3):
+                qs[i] = {"kind": "write_code", **raw_step("write_code"), **self.override.get("write_code", {}), "prompt": f"Write `double(n)`, way {self.made}.{i}."}
+        hard = "scenario" if "scenario" in kinds else next((k for k in kinds if k in ("number", "spot_error", "build_sentence", "do_it")), easy[-1])
+        explain = raw_step("explain")
+        if '"figure"' in prompt and (m := re.search(r'\{"type": "(plot|scale|parts|table)"', prompt)):
+            explain["figure"] = FIGURES[m.group(1)]
+        return {
+            "idea": "The moon pulls.", "can": "You can say why the sea rises.",
+            "open": {**raw_step(opener), "kind": opener, **said(opener, f"open {self.made}")},
+            "explain": {**explain, "from": [1]},
+            "ways": [{"title": "Another way", "body": "Think of a magnet."}, {"title": "A third way", "body": "Think of a blanket pulled at one end."}],
+            "checks": qs, "hard": {**raw_step(hard), "kind": hard, **said(hard, f"hard {self.made}")},
+        }
+
+
+def said(kind: str, tag: str) -> dict[str, str]:
+    """A question's own words, so no two in a lesson are the same."""
+    field = {
+        "mcq": "question", "predict": "question", "number": "question", "bars": "question", "number_line": "question", "scenario": "question",
+        "worked_example": "problem", "spot_error": "intro",
+    }.get(kind, "prompt")
+    return {field: f"{raw_step(kind)[field]} ({tag})"}
+
+
 def _opts() -> list[dict[str, str]]:
     return [
         {"text": "RIGHT", "why": "Because it is."},
-        {"text": "WRONG 1", "why": "No.", "misconception": MISC},
+        {"text": "WRONG 1", "why": "No.", "nudge": "What pulls, and what is pulled?", "misconception": MISC},
         {"text": "WRONG 2", "why": "No."},
         {"text": "WRONG 3", "why": "No."},
     ]
@@ -166,17 +238,24 @@ def raw_step(kind: str) -> dict[str, Any]:
                        "checks": [{"call": "double(2)", "expect": 4, "label": "doubles 2"}, {"call": "double(0)", "expect": 0, "label": "keeps 0"},
                                   {"call": "double(-3)", "expect": -6, "label": "works below zero"}],
                        "explain": "Multiply by two.", "hints": hints},
+        "number": {"question": "What is a quarter and two quarters?", "answer": "3/4", "calc": "1/4 + 2/4", "wrong": [{"answer": "3/8", "nudge": "The pieces stay the same size."}],
+                   "explain": "Three quarters.", "hints": hints},
+        "bars": {"mode": "add", "question": "Put them together.", "a": "1/2", "b": "1/4", "wrong": [{"answer": "2/6", "nudge": "Cut the half in two first."}], "explain": "Three quarters.", "hints": hints},
+        "number_line": {"question": "Where is five quarters?", "from": "0", "to": "2", "step": "1/4", "marks": ["0", "1", "2"], "answer": "5/4", "explain": "One step past one.", "hints": hints},
+        "build_sentence": {"prompt": "Say: I want water.", "sentence": ["Yo", "quiero", "agua"], "extra": ["quieres"], "lang": "es", "explain": "Quiero is I want.", "hints": hints},
+        "tap_notes": {"prompt": "Play C and E.", "notes": ["C4", "E4"], "in_order": False, "explain": "Two keys up.", "hints": hints},
+        "do_it": {"prompt": "Clap it four times.", "how": ["Slowly."], "seconds": 30, "explain": "In time."},
     }[kind]
 
 
 def install(monkeypatch: Any, model: FakeModel | None = None) -> FakeModel:
     """Put the fake model in. Builds don't start by themselves: call
-    ``service.build_subject(id)``."""
+    ``course.build(id)``."""
     from app.study import ai, service, sources
 
     model = model or FakeModel()
 
-    async def resolve(db: Any, user: Any) -> ai.Teacher:
+    async def resolve(db: Any, user: Any, job: str = "write") -> ai.Teacher:
         return ai.Teacher(None, "fake", user)
 
     async def no_web(db: Any, user: Any, query: str) -> list[Any]:
@@ -185,6 +264,7 @@ def install(monkeypatch: Any, model: FakeModel | None = None) -> FakeModel:
     monkeypatch.setattr(ai, "resolve", resolve)
     monkeypatch.setattr(ai, "raw_call", model)
     monkeypatch.setattr(service, "start_build", lambda subject_id: None)
+    monkeypatch.setattr(ai, "can_see", lambda t: True)
     # Nothing is written ahead by itself either: ``service.prepare_ahead(session_id, user_id)``.
     monkeypatch.setattr(service, "start_ahead", lambda session_id, user_id: None)
     monkeypatch.setattr(sources, "search", no_web)
@@ -237,36 +317,58 @@ def answer_for(step: Any, how: str) -> dict[str, Any]:
     if kind == "write_code":
         ids = [c["id"] for c in pub["run"]["checks"]]
         return {"code": "function double(n) { return n * 2; }" if good else "function double(n) {}", "results": {i: good for i in ids}, "output": "", "error": ""}
+    if kind == "number":
+        return {"text": "3/4" if good else "3/8"}
+    if kind == "bars":
+        return {"text": "3/4" if good else "2/6"}
+    if kind == "number_line":
+        return {"value": "5/4" if good else "1/2"}
+    if kind == "build_sentence":
+        ids = {t["text"]: t["id"] for t in pub["tiles"]}
+        return {"order": [ids[w] for w in (("Yo", "quiero", "agua") if good else ("Yo", "quieres", "agua"))]}
+    if kind == "tap_notes":
+        return {"notes": [60, 64] if good else [60, 62]}
+    if kind == "do_it":
+        return {"went": "easy" if good else "hard"}
     if kind in ("explain_back", "scenario", "capstone"):
         return {"text": {"good": "GOOD answer", "misc": "MISC answer", "half": "HALF answer", "last": "LASTONLY answer"}.get(how, "a poor answer")}
     return {}
 
 
-async def answer(db: Any, user: Any, step: Any, how: str, confidence: int | None = None) -> dict[str, Any]:
+async def answer(db: Any, user: Any, step: Any, how: str, confidence: int | None = None, second: str | None = None) -> dict[str, Any]:
+    """Answer a step. A miss that leaves it open is followed by a second go
+    (``second``, else the same again)."""
     from app.study import service
 
     if step.kind == "teach_student":
         await service.student_turn(db, user, step.id, {"good": "GOOD: the moon pulls.", "misc": "MISC"}.get(how, "dunno"))
-    return await service.answer_step(db, user, step.id, answer_for(step, how), confidence)
+    out = await service.answer_step(db, user, step.id, answer_for(step, how), confidence)
+    if out["step"].status == "pending":
+        out = await service.answer_step(db, user, step.id, answer_for(step, second or how), confidence)
+    return out
 
 
-async def make_subject(db: Any, user: Any, *, placement: str | None = "skip", **over: Any) -> Any:
-    """A built subject. ``placement``: ``skip``, ``None`` (left at the
-    placement stage), or ``all``/``none`` (take it, every probe right/wrong)."""
-    from app.study import service
+async def make_subject(db: Any, user: Any, **over: Any) -> Any:
+    """A course, planned."""
+    from app.study import course
 
     data = {"title": "Tides", "goal": "", "prior": "", "depth": "overview", "level": "adult", "use_web": False, "file_ids": [], "note_ids": [], **over}
-    s = await service.create_subject(db, user, data)
-    await service.build_subject(s.id)
+    s = await course.create(db, user, data)
+    await course.build(s.id)
     await db.refresh(s)
-    if placement == "skip":
-        await service.skip_placement(db, s)
-    elif placement in ("all", "none"):
-        se = await service.start_placement(db, user, s)
-        while (st := await service.next_step(db, user, se, s)) is not None:
-            await service.answer_step(db, user, st.id, answer_for(st, "good" if placement == "all" else "bad"), None)
-        await db.refresh(s)
     return s
+
+
+async def teach_all(db: Any, user: Any, subject: Any) -> None:
+    """Every chapter planned, every step known (for tests of what comes after)."""
+    from app.study import base, course, service
+
+    while await course.next_chapter(db, subject, await base.concepts_of(db, subject.id)) is not None:
+        await course.plan_more(subject.id, user.id)
+    for c in await base.concepts_of(db, subject.id):
+        c.state, c.mastery, c.evidence_count, c.production_ok, c.mastered_at = "mastered", 0.9, 3, 1, base.now()
+        service._schedule(c, "lesson", user)
+    await db.commit()
 
 
 Policy = Callable[[Any, Any, int], tuple[str, int | None]]
@@ -285,8 +387,9 @@ async def run_course(db: Any, user: Any, subject: Any, policy: Policy, max_steps
         if subject.status == "complete":
             out["complete"] = True
             break
-        se = await service.start_lesson(db, subject)
+        se = await service.start_lesson(db, user, subject, minutes=20)
         out["sessions"] += 1
+        before = out["steps"]
         while out["steps"] < max_steps:
             st = await service.next_step(db, user, se, subject)
             if st is None:
@@ -301,6 +404,8 @@ async def run_course(db: Any, user: Any, subject: Any, policy: Policy, max_steps
                 if st.role not in ("recall", "capstone"):
                     seen[st.concept_id] = seen.get(st.concept_id, 0) + 1
             out["changes"] += res["changes"]
+        if out["steps"] == before:
+            break  # nothing left that can be taught
     return out
 
 

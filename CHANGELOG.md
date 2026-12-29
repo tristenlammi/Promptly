@@ -22,6 +22,16 @@ The in-app version tag (in the You menu) reads the injected
 ## [Unreleased]
 
 ### Added
+- Study is new: one thing at a time. Pick 5, 10 or 20 minutes and press Start. Each step fills the screen, and the teacher waits behind one button.
+- Study: start a new subject in seconds. Type what you want to learn, answer two quick questions, and your first lesson is ready while the rest of the plan is made. What you already know is asked, not tested.
+- Study: more to do, less to read. Type a number, cut and shade fraction bars, find a place on a number line, build a sentence, tap notes, or play along on your own instrument (the microphone listens only when you ask it to, and nothing is recorded or sent).
+- Study: homework from a photo. It finds the questions and does them with you one at a time, or checks what you've already written. The answer comes only after two real tries, and then there's one like it to do alone.
+- Study: add a file, a photo, a note or a link to a course at any time. All of it is read, a lesson says which page it's from, and what can't be read is said.
+- Study: say "too easy", "slow down" or "another way" and the lesson changes on the spot. On the course page, type what you want more or less of, see the plan change, and undo it if you like.
+- Study: "That doesn't look right" under an answer has the teacher look again. If the teacher was wrong, it never counts against you.
+- Study: ask in Chats or by voice: "teach me this", "quiz me on Spanish", "what am I forgetting?". A finished lesson can be kept as a page in Notes.
+- Study: let somebody at home see how it goes, if you want to. They get one line a week with what you learned and what's tricky, never your answers. You see the same line, and can stop it at any time.
+- Settings, This Promptly, Models: Study can use two models, one that writes the lessons and one that marks. Leave the second empty to use one for everything.
 - Health opens with one sentence that says how you're going ("Weight is easing down, blood pressure is steady. Sleep has been shorter this week."). Tap a word and its chart opens right there. The sentence comes from fixed rules on your own numbers, with no AI, and it says so when there is too little to go by.
 - Health: type "75.4, slept 11 to 6:30" or "128/82" and it's written down, also without signal. Weight is on a ruler you slide with your thumb. Everything you save can be undone.
 - Health: every test result shows where you are in the range of the lab that did it, with your earlier values and the original report. One box finds any result, visit, medicine or doctor.
@@ -162,6 +172,10 @@ The in-app version tag (in the You menu) reads the injected
 - Budget: pays every week, fortnight or month, on the last working day, or more than one at once. One that's late or a different amount is taken as it comes.
 
 ### Changed
+- Study: a wrong answer gets a nudge and another go, and the way is shown if you ask or miss twice. Nothing turns red and no score falls.
+- Study: sums are worked out by Promptly itself, not by the AI. 0.5, 0,5, 1/2 and 2/4 are the same answer.
+- Study: a whole small lesson is written at once, so the next step is there right away. If the AI can't be reached you still get something sensible to do.
+- Study: reviews are the first minute of a lesson, not a separate pile. The entry quiz and the course map are gone; the course page shows the plan as a simple list. Your courses and everything you've learned are kept.
 - Body & Health is now just Health, with two parts (Now and Records) instead of four tabs. New people pick two or three things to follow, and nothing has a goal until you ask for one.
 - Health: one reading on its own is never called high or low any more. Only your average is held against the usual line. The warnings for a real emergency are as they were.
 - Water is written down in Macros. What Health had moves along by itself, and Health still shows today's. Without Macros it stays in Health.

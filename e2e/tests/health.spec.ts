@@ -10,7 +10,10 @@ async function openHealth(page: Page): Promise<void> {
   await ready(page);
   // A new file asks what to follow first.
   const start = page.getByRole("button", { name: "Just look around" });
-  if (await start.isVisible().catch(() => false)) await start.click();
+  const log = page.getByRole("button", { name: "Log", exact: true }).first();
+  await expect(start.or(log).first()).toBeVisible();
+  if (await start.isVisible()) await start.click();
+  await expect(log).toBeVisible();
 }
 
 test("type it, see it, undo it, and find it in Records", async ({ alice: page }) => {

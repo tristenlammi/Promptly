@@ -323,39 +323,15 @@ def test_a_code_step_is_checked_and_graded_by_count():
 # -------------------------------------------------------------------- rules
 
 
-def test_a_figure_or_code_only_where_the_concept_suits_it():
-    from app.study import rules as r
-
-    plain = r.ConceptState(id="a", position=1, nature="principle")
-    seen = set()
-    hist = []
-    for _ in range(12):
-        k, _angle = r.choose_kind(plain, hist)
-        seen.add(k)
-        hist.append((k, None if k == "explain" else "correct"))
-    assert not seen & {"explore", "write_code"}
-
-    fig = r.ConceptState(id="b", position=2, nature="principle", tool="plot")
-    assert r.choose_kind(fig, [("explain", None)])[0] == "explore"  # the figure is its first check
-    assert r.choose_kind(fig, [("explain", None), ("explore", "wrong"), ("explain", None)])[0] != "explore"  # then another way
-
-    code = r.ConceptState(id="c", position=3, nature="skill", tool="code")
-    assert r.choose_kind(code, [("explain", None), ("mcq", "correct")])[0] == "write_code"
-    assert r.test_out_kind(code) == "write_code" and r.test_out_kind(plain) == "scenario"
-    # A faulty code task (no outcome) is followed by other work of the learner's own, not the explanation again.
-    k, _ = r.choose_kind(code, [("explain", None), ("mcq", "correct"), ("write_code", None)])
-    assert k in r.PRODUCTION and k != "write_code"
-    assert r.KIND_WEIGHT["explore"] > r.KIND_WEIGHT["mcq"] and "explore" in r.RECOGNITION and "write_code" in r.PRODUCTION
-
-
 # ------------------------------------------------------------------- engine
 
 
 async def test_the_plan_marks_concepts_and_the_course_uses_it(db, user, model):
-    from app.study import service
+    from app.study import course, service
 
     model.tools = {1: "plot", 2: "table", 3: "parts", 4: "scale", 5: "code", 6: "hologram"}
     s = await kit.make_subject(db, user)
+    await course.plan_more(s.id, user.id)
     rows = await service.concepts_of(db, s.id)
     # "code" without a programming language the app can run is dropped; so is a tool that doesn't exist.
     assert [c.tool for c in rows] == ["plot", "table", "parts", "scale", "", ""] and s.code_lang is None
@@ -364,19 +340,18 @@ async def test_the_plan_marks_concepts_and_the_course_uses_it(db, user, model):
     explored = {title for title, kind, _role, _how in out["kinds"] if kind == "explore"}
     assert explored == {"Concept 1", "Concept 2", "Concept 3", "Concept 4"}
     assert not any(kind == "write_code" for _t, kind, _r, _h in out["kinds"])
-    # The explanation for a concept with a figure asked for one.
-    explain = next(c for c in model.calls if c["task"] == "step:explain" and "Concept being taught now: Concept 1" in c["prompt"])
-    assert '"figure"' in explain["prompt"] and '"type": "plot"' in explain["prompt"]
-    plain = next(c for c in model.calls if c["task"] == "step:explain" and "Concept being taught now: Concept 5" in c["prompt"])
-    assert '"figure"' not in plain["prompt"]
+    # Only a lesson that suits one was asked for a figure.
+    asked = {t: next(c for c in model.calls if c["task"] == "pack" and f"{t}\n" in c["prompt"] or c["task"] == "pack" and f"{t}." in c["prompt"])["prompt"] for t in ("Concept 1", "Concept 5")}
+    assert '"figure"' in asked["Concept 1"] and '"type": "plot"' in asked["Concept 1"] and '"figure"' not in asked["Concept 5"]
 
 
 async def test_a_programming_subject_gets_code_to_write(db, user, model):
-    from app.study import service
+    from app.study import course, service
 
     model.tools, model.language, model.nature = {2: "code", 3: "code"}, "JavaScript", "skill"
     s = await kit.make_subject(db, user)
     assert s.code_lang == "javascript"
+    await course.plan_more(s.id, user.id)
     assert [c.tool for c in await service.concepts_of(db, s.id)] == ["", "code", "code", "", "", ""]
     out = await kit.run_course(db, user, s, kit.strong)
     assert out["complete"]
@@ -388,23 +363,17 @@ async def test_a_programming_subject_gets_code_to_write(db, user, model):
     assert s2.code_lang is None and not any(c.tool for c in await service.concepts_of(db, s2.id))
 
 
-async def test_a_bad_figure_from_the_model_is_asked_for_again_then_fails_cleanly(db, user, model):
-    from app.study import service
-    from app.study.models import StudyStep
+async def test_a_bad_figure_from_the_model_is_left_out_and_the_lesson_stands(db, user, model):
+    from app.study import base
 
     model.tools = {1: "plot"}
-    s = await kit.make_subject(db, user)
-    se = await service.start_lesson(db, s)
-    st = await service.next_step(db, user, se, s)
-    assert st.kind == "explain"
-    await kit.answer(db, user, st, "good")
     model.override["explore"] = {**kit.raw_explore("plot"), "figure": {**kit.FIGURES["plot"], "expr": "a * fetch(x)"}}
-    with pytest.raises(service.StudyError) as e:
-        await service.next_step(db, user, se, s)
-    assert e.value.code == "model_failed"
-    assert model.tasks().count("step:explore") == 3  # told what was wrong, twice more
-    assert "can't be used" in model.calls[-1]["messages"][-1]["content"]
-    assert (await db.execute(select(StudyStep).where(StudyStep.kind == "explore"))).first() is None
+    s = await kit.make_subject(db, user)
+    pack = (await base.concepts_of(db, s.id))[0].pack
+    kinds = [i["kind"] for i in pack["items"]]
+    assert "explore" not in kinds and "fetch(" not in str(pack) and pack["left_out"]
+    assert kinds.count("explain") >= 2 and len([i for i in pack["items"] if i["use"] == "check"]) >= 3
+    assert model.tasks().count("pack") == 1  # one bad part isn't worth asking for all of it again
 
 
 async def test_a_faulty_code_task_counts_for_nothing(db, user, model):
@@ -413,7 +382,7 @@ async def test_a_faulty_code_task_counts_for_nothing(db, user, model):
 
     model.tools, model.language, model.nature = {1: "code"}, "javascript", "skill"
     s = await kit.make_subject(db, user)
-    se = await service.start_lesson(db, s)
+    se = await service.start_lesson(db, user, s, minutes=20)
     for _ in range(8):
         st = await service.next_step(db, user, se, s)
         if st.kind == "write_code":
@@ -442,10 +411,16 @@ async def test_the_browser_gets_the_figure_and_never_the_answer(client, db, mode
     assert full["units"][0]["concepts"][0]["tool"] == "parts" and full["code_lang"] is None and full["shared_from"] is None
     se = await lesson(client, u, sid)
     st = (await nxt(client, u, se))["step"]
+    await client.post(f"{API}/steps/{st['id']}/answer", json={"answer": {"dont_know": True}}, headers=H(u))
+    st = (await nxt(client, u, se))["step"]
     assert st["kind"] == "explain" and st["public"]["figure"]["type"] == "parts"
     assert st["public"]["figure"]["parts"][0]["note"] == "does the pulling"  # an explanation shows the notes
     await client.post(f"{API}/steps/{st['id']}/answer", json={"answer": {}}, headers=H(u))
-    st = (await nxt(client, u, se))["step"]
+    for _ in range(6):
+        st = (await nxt(client, u, se))["step"]
+        if st["kind"] == "explore":
+            break
+        await client.post(f"{API}/steps/{st['id']}/answer", json={"answer": {"dont_know": True} if st["kind"] != "explain" else {}}, headers=H(u))
     assert st["kind"] == "explore" and st["reveal"] is None and st["void"] is False
     assert all(p["note"] == "" for p in st["public"]["figure"]["parts"])
     assert "p2" not in json.dumps({k: v for k, v in st["public"].items() if k != "figure"})
@@ -483,15 +458,15 @@ async def _studied(client, db, u):  # noqa: F811
 
     sid = await ready(client, db, u, goal="For sailing with Dad")
     s = await db.get(StudySubject, uuid.UUID(sid))
-    se = await service.start_lesson(db, s)
+    se = await service.start_lesson(db, u, s, minutes=20)
     for _ in range(14):
         st = await service.next_step(db, u, se, s)
         if st is None:
-            se = await service.start_lesson(db, s)
+            se = await service.start_lesson(db, u, s, minutes=20)
             continue
         c = await db.get(StudyConcept, st.concept_id)
         graded = sum(1 for x in await service._concept_history(db, c.id) if x.grade)
-        muddled = c.title == "Concept 2" and c.origin == "planned" and graded < 2
+        muddled = c.title == "Concept 2" and c.origin == "planned" and st.payload.get("use") != "open" and graded < 4
         await kit.answer(db, u, st, "misc" if muddled else "good", 3)
     return sid
 
@@ -515,11 +490,11 @@ async def test_a_shared_course_is_the_map_and_none_of_the_givers_progress(client
     bens = (await client.get(f"{API}/subjects", headers=H(ben))).json()["subjects"]
     assert len(bens) == 1 and bens[0]["id"] != sid
     copy_ = (await client.get(f"{API}/subjects/{bens[0]['id']}", headers=H(ben))).json()
-    assert (copy_["title"], copy_["goal"], copy_["shared_from"], copy_["status"]) == ("Tides", "For sailing with Dad", ana.username, "placement")
-    assert copy_["prior"] == "" and copy_["progress"] == {"total": 6, "done": 0, "learning": 0, "percent": 0}
+    assert (copy_["title"], copy_["goal"], copy_["shared_from"], copy_["status"]) == ("Tides", "For sailing with Dad", ana.username, "active")
+    assert copy_["prior"] == "" and copy_["progress"] == {"total": 3, "done": 0, "learning": 0, "percent": 0}
     theirs = [c for u in copy_["units"] for c in u["concepts"]]
     # The plan, without the concept that was added for the giver's own gap.
-    assert [c["title"] for c in theirs] == [f"Concept {i}" for i in range(1, 7)]
+    assert [c["title"] for c in theirs] == [f"Concept {i}" for i in range(1, 4)]
     assert all(c["origin"] == "planned" and c["mastery"] == 0 and c["state"] == "new" and c["steps_done"] == 0 and c["reviews"] == 0 for c in theirs)
     assert copy_["misconceptions"] == [] and copy_["active_session"] is None and copy_["capstone"] is None
     assert all(u["capstone"] is None for u in copy_["units"])
@@ -549,7 +524,6 @@ async def test_a_shared_course_is_the_map_and_none_of_the_givers_progress(client
 
     # Separate from here on: ben studies his, ana deletes hers; each is untouched by the other.
     before = (await client.get(f"{API}/subjects/{sid}", headers=H(ana))).json()["progress"]
-    assert (await client.post(f"{API}/subjects/{copy_['id']}/placement/skip", headers=H(ben))).status_code == 200
     bs = await db.get(StudySubject, cid)
     await db.refresh(bs)
     out = await kit.run_course(db, ben, bs, kit.strong)
@@ -636,7 +610,7 @@ async def test_the_study_widget_shows_your_own_due_and_next_and_nobody_elses(cli
     }
     # Learn the first idea, then let time pass: it comes due.
     s = await db.get(StudySubject, uuid.UUID(sid))
-    se = await service.start_lesson(db, s)
+    se = await service.start_lesson(db, ana, s, minutes=20)
     for _ in range(4):
         st = await service.next_step(db, ana, se, s)
         await kit.answer(db, ana, st, "good", 3)
@@ -661,10 +635,24 @@ async def test_the_export_has_every_step_you_answered_and_never_the_answer_key(d
     from app.study.export import study_export
 
     model.tools = {1: "table"}
-    s = await kit.make_subject(db, user, placement="none")  # the quick check, every question missed
+    s = await kit.make_subject(db, user)
+    # A question of an entry quiz from before these lessons existed.
+    from app.study import base, steps
+    from app.study.models import StudySession, StudyStep
+
+    old = StudySession(subject_id=s.id, kind="placement", status="done", plan={})
+    db.add(old)
+    await db.flush()
+    payload = steps.build("mcq", kit.raw_step("mcq"), seed=1)
+    wrong = next(o["id"] for o in payload["public"]["options"] if o["text"] == "WRONG 2")
+    db.add(StudyStep(
+        session_id=old.id, subject_id=s.id, concept_id=(await base.concepts_of(db, s.id))[0].id, position=0, kind="mcq", role="placement", status="answered",
+        payload=payload, answer={"option_id": wrong}, grade={"outcome": "wrong", "feedback_md": "No."}, answered_at=base.now(),
+    ))
+    await db.commit()
 
     def one_slip(step, concept, n):
-        if concept.title == "Concept 2" and n == 0:
+        if concept.title == "Concept 2" and n in (0, 1):
             return "bad", 3
         return "good", 2
 
@@ -674,7 +662,7 @@ async def test_the_export_has_every_step_you_answered_and_never_the_answer_key(d
     steps_ = subject["steps"]
     assert len(steps_) >= out["steps"]  # the quick check's questions are there too
     kinds = {x["kind"] for x in steps_}
-    assert {"explain", "explore", "mcq", "capstone"} <= kinds
+    assert {"explain", "explore", "predict", "capstone"} <= kinds
     quick = [x for x in steps_ if x["role"] == "placement"]
     assert quick and all(x["outcome"] == "wrong" and x["feedback"] is None and x["answer"] == "WRONG 2" for x in quick)
     explore = next(x for x in steps_ if x["kind"] == "explore")
@@ -682,7 +670,8 @@ async def test_the_export_has_every_step_you_answered_and_never_the_answer_key(d
     assert "Work the figure." in explore["asked"] and "(A figure to work: Tide height)" in explore["asked"]
     slipped = next(x for x in steps_ if x["idea"] == "Concept 2" and x["outcome"] == "wrong")
     assert slipped["confidence"] == 3 and slipped["answer"]
-    written = next(x for x in steps_ if x["kind"] in ("explain_back", "scenario") and x["role"] == "lesson")
+    assert any(x["first_try"] for x in steps_ if x["idea"] == "Concept 2")
+    written = next(x for x in steps_ if x["kind"] in ("explain_back", "scenario"))
     assert written["answer"] == "GOOD answer" and written["feedback"] == "Yes, that's it."
     assert next(x for x in steps_ if x["kind"] == "explain")["answer"] is None
     cap = next(x for x in steps_ if x["kind"] == "capstone")
@@ -720,7 +709,8 @@ def test_what_an_answer_reads_as_for_every_kind():
     assert said("order_steps", "good") == "1. 1 first\n2. 2 second\n3. 3 third\n4. 4 fourth"
     assert said("match_pairs", "good").splitlines()[0] == "- L1 → R1"
     assert said("spot_error", "good") == "ERROR here" and said("worked_example", "good") == "- RIGHT"
-    assert said("explain_back", "good") == "GOOD answer"
+    assert said("explain_back", "good") == "GOOD answer" and said("number", "good") == "3/4" and said("number_line", "good") == "5/4"
+    assert said("build_sentence", "good") == "Yo quiero agua" and said("tap_notes", "good") == "C4 E4" and said("do_it", "bad") == "Hard"
     assert said("explore", "good", tool="plot").startswith("range = ")
     assert "function double" in said("write_code", "good", tool="code", lang="javascript")
     pub = steps.build("teach_student", kit.raw_step("teach_student"))["public"]

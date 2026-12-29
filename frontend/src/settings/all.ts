@@ -48,13 +48,15 @@ export const APP_SETTINGS: Record<string, string> = {
   flashcards: "/apps/flashcards?open=settings",
   home: "/home?open=settings",
   porch: "/porch/settings",
+  study: "/study?open=settings",
 };
 const APP_NAMES: Record<string, string> = {
-  mail: "Mail", tasks: "Tasks", notes: "Notes", photos: "Photos", contacts: "Contacts", budget: "Budget", habits: "Habits", journal: "Journal", health: "Health", workout: "Workout", macros: "Macros", flashcards: "Flashcards", home: "Home", porch: "Porch",
+  mail: "Mail", tasks: "Tasks", notes: "Notes", photos: "Photos", contacts: "Contacts", budget: "Budget", habits: "Habits", journal: "Journal", health: "Health", workout: "Workout", macros: "Macros", flashcards: "Flashcards", home: "Home", porch: "Porch", study: "Study",
 };
 const APP_WORDS: Record<string, string> = {
   mail: "mailbox signature reading replies layout undo send sorting newsletters notify me people", tasks: "lists reminders", notes: "find by meaning", photos: "faces places backup", contacts: "birthday reminders name order", budget: "accounts bank payday month", habits: "week start", journal: "prompt reminder", health: "medicine reminders blood pressure goals units watch",
   workout: "kit rest timer", macros: "meals calories food reminders", flashcards: "cards a day", home: "house assistant pin people", porch: "profile feed",
+  study: "level reminder teacher lessons who sees",
 };
 
 export const SECTIONS: SectionDef[] = [
@@ -180,6 +182,7 @@ export const SECTIONS: SectionDef[] = [
         ["model-vision-relay", "Model for looking at pictures", "vision relay"],
         ["model-research", "Model for Deep Research"],
         ["model-study", "Model for teaching in Study"],
+        ["model-study-mark", "Model for marking in Study", "homework answers"],
         ["model-memory", "Model for remembering", "memory"],
         ["model-photos-vision", "Model for describing photos", "vision captions"],
         ["model-embedding", "Model for finding by meaning", "embedding search files"],

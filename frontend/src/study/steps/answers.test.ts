@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Step, StepKind } from "@/api/study";
 
-import { buildAnswer, canSayDontKnow, clearPair, draftFromAnswer, emptyDraft, isInstant, isReady, moveItem, setPair } from "./answers";
+import { buildAnswer, canSayDontKnow, clearPair, draftFromAnswer, emptyDraft, fractionText, isInstant, isReady, isTap, moveItem, secondGo, setPair } from "./answers";
 
 function step<K extends StepKind>(kind: K, pub: object, extra: Partial<Step> = {}): Step {
   return {
@@ -100,7 +100,84 @@ describe("the answer sent for each kind of step", () => {
   });
 });
 
+describe("the steps done by hand", () => {
+  it("a typed number: as it stands", () => {
+    const s = step("number", { question_md: "", pad: "number" });
+    expect(isReady(s, emptyDraft(s))).toBe(false);
+    expect(isReady(s, { ...emptyDraft(s), text: "," })).toBe(false);
+    expect(buildAnswer(s, { ...emptyDraft(s), text: " 0,5 " })).toEqual({ text: "0,5" });
+  });
+
+  it("a fraction in its boxes: whole, half filled or with nothing under it", () => {
+    const s = step("number", { question_md: "", pad: "fraction" });
+    const put = (whole: string, top: string, bottom: string) => ({ ...emptyDraft(s), whole, top, bottom });
+    expect(isReady(s, put("", "", "4"))).toBe(false);
+    expect(isReady(s, put("", "3", "0"))).toBe(false);
+    expect(isReady(s, put("", "3", "4"))).toBe(true);
+    expect(isReady(s, put("", "3", ""))).toBe(true); // a whole number is an answer
+    expect(isReady(s, put("1", "3", ""))).toBe(false);
+    expect(buildAnswer(s, put("1", "3", "4"))).toEqual({ text: "1 3/4" });
+    expect(fractionText({ whole: "", top: "7", bottom: "" })).toBe("7");
+  });
+
+  it("bars: the sum in its boxes, or what is shaded", () => {
+    const sum = step("bars", { question_md: "", mode: "sum", bars: [] });
+    expect(buildAnswer(sum, { ...emptyDraft(sum), top: "3", bottom: "4", pieces: 4 })).toEqual({ text: "3/4", pieces: 4 });
+    expect(buildAnswer(sum, { ...emptyDraft(sum), top: "3", bottom: "4" })).toEqual({ text: "3/4" });
+    const shade = step("bars", { question_md: "", mode: "shade" });
+    expect(isReady(shade, { ...emptyDraft(shade), pieces: 4 })).toBe(false);
+    expect(buildAnswer(shade, { ...emptyDraft(shade), pieces: 4, shaded: [0, 2, 3] })).toEqual({ pieces: 4, shaded: 3 });
+  });
+
+  it("a number line, a sentence, notes and something to do", () => {
+    const line = step("number_line", { question_md: "" });
+    expect(isReady(line, emptyDraft(line))).toBe(false);
+    expect(buildAnswer(line, { ...emptyDraft(line), point: "5/8" })).toEqual({ value: "5/8" });
+    const sentence = step("build_sentence", { prompt_md: "", tiles: opts("t1", "t2") });
+    expect(buildAnswer(sentence, { ...emptyDraft(sentence), tiles: ["t2", "t1"] })).toEqual({ order: ["t2", "t1"] });
+    const notes = step("tap_notes", { prompt_md: "", in_order: true, count: 3 });
+    expect(isReady(notes, { ...emptyDraft(notes), notes: [60, 64] })).toBe(false);
+    expect(buildAnswer(notes, { ...emptyDraft(notes), notes: [60, 64, 67] })).toEqual({ notes: [60, 64, 67] });
+    const doit = step("do_it", { prompt_md: "", how: [] });
+    expect(isReady(doit, emptyDraft(doit))).toBe(false);
+    expect(buildAnswer(doit, { ...emptyDraft(doit), went: "getting", heard: 2 })).toEqual({ went: "getting", heard: 2 });
+    expect(buildAnswer(doit, { ...emptyDraft(doit), went: "easy" })).toEqual({ went: "easy" });
+  });
+});
+
+describe("the second go", () => {
+  const go = (answer: object, kept: object | null = null) => ({ answer, kept, outcome: "wrong", nudge: "" }) as never;
+
+  it("keeps what was right and clears the rest", () => {
+    const pairs = step("match_pairs", { prompt_md: "", left: opts("l1", "l2", "l3"), right: opts("r1", "r2", "r3") });
+    expect(secondGo(pairs, go({ pairs: { l1: "r1", l2: "r3", l3: "r2" } }, { pairs: ["l1"] })).pairs).toEqual({ l1: "r1" });
+    const words = step("build_sentence", { prompt_md: "", tiles: opts("a", "b", "c") });
+    expect(secondGo(words, go({ order: ["a", "c", "b"] }, { first: 1 })).tiles).toEqual(["a"]);
+    const worked = step("worked_example", { problem_md: "", steps: [{ id: "w1", blank: true, text_md: "", options: opts("a", "b") }, { id: "w2", blank: true, text_md: "", options: opts("c", "d") }] });
+    expect(secondGo(worked, go({ blanks: { w1: "a", w2: "c" } }, { blanks: ["w1"] })).blanks).toEqual({ w1: "a" });
+  });
+
+  it("starts empty where the first try would only be in the way, and keeps written words", () => {
+    const n = step("number", { question_md: "", pad: "fraction" });
+    expect(fractionText(secondGo(n, go({ text: "3/6" })))).toBe("");
+    const mcq = step("mcq", { question_md: "", options: opts("a", "b") });
+    expect(secondGo(mcq, go({ option_id: "a" })).optionId).toBeNull();
+    const text = step("explain_back", { prompt_md: "" });
+    expect(secondGo(text, go({ text: "The sea pushes" })).text).toBe("The sea pushes");
+  });
+});
+
 describe("helpers", () => {
+  it("shows a fraction again in its boxes", () => {
+    const s = step("number", { question_md: "", pad: "mixed" }, { answer: { text: "1 3/4" } });
+    expect(draftFromAnswer(s)).toMatchObject({ whole: "1", top: "3", bottom: "4" });
+  });
+
+  it("a tap is the answer for choices only", () => {
+    expect(isTap("mcq")).toBe(true);
+    expect(isTap("order_steps")).toBe(false);
+  });
+
   it("offers I-do-not-know on graded kinds except the student chat", () => {
     expect(canSayDontKnow("mcq")).toBe(true);
     expect(canSayDontKnow("explain_back")).toBe(true);

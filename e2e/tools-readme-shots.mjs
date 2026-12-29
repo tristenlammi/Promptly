@@ -87,7 +87,7 @@ async function openFile(page, name) {
 
 async function openCourse(page) {
   await page.getByText("How home solar power works").first().click();
-  await page.getByTestId("study-map").waitFor({ timeout: 30_000 });
+  await page.getByTestId("study-course").waitFor({ timeout: 30_000 });
 }
 
 async function vault(page) {

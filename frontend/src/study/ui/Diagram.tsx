@@ -155,7 +155,7 @@ function Graph({ spec }: { spec: Extract<DiagramSpec, { type: "flow" | "cycle" |
         <svg width={w} height={height} className="absolute inset-0" aria-hidden>
           <defs>
             <marker id={marker} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--st-accent)" />
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent)" />
             </marker>
           </defs>
           {width > 0 &&
@@ -175,7 +175,7 @@ function Graph({ spec }: { spec: Extract<DiagramSpec, { type: "flow" | "cycle" |
                     y1={p.y}
                     x2={q.x}
                     y2={q.y}
-                    stroke="var(--st-accent)"
+                    stroke="var(--accent)"
                     strokeWidth={1.75}
                     markerEnd={spec.type === "tree" ? undefined : `url(#${marker})`}
                   />
@@ -208,7 +208,7 @@ function Graph({ spec }: { spec: Extract<DiagramSpec, { type: "flow" | "cycle" |
                 {...(n.note ? { type: "button" as const, onClick: () => setPicked(picked === n.id ? null : n.id), "aria-expanded": picked === n.id } : {})}
                 className={cn(
                   "study-in absolute flex items-center justify-center rounded-xl border bg-[var(--surface)] px-2 text-center text-xs font-medium leading-tight text-[var(--text)]",
-                  picked === n.id ? "border-[var(--highlight)] ring-2 ring-[var(--st-soft)]" : "border-[var(--st-line)]",
+                  picked === n.id ? "border-[var(--highlight)] ring-2 ring-[var(--surface-1)]" : "border-[var(--st-line)]",
                   n.note && "cursor-pointer hover:border-[var(--highlight)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 )}
                 style={{ left: p.x - boxW / 2, top: p.y - BOX_H / 2, width: boxW, height: BOX_H, animationDelay: `${i * 60}ms` }}
@@ -230,8 +230,8 @@ function Timeline({ spec }: { spec: Extract<DiagramSpec, { type: "timeline" }> }
     <ol className="relative ml-2 border-l-2 border-[var(--st-line)] pl-5">
       {spec.items.map((it, i) => (
         <li key={i} className="study-in relative pb-4 last:pb-0" style={{ animationDelay: `${i * 70}ms` }}>
-          <span aria-hidden className="absolute -left-[27px] top-1 h-3 w-3 rounded-full border-2 border-[var(--surface)] bg-[var(--st-accent)]" />
-          {it.when && <p className="text-xs font-semibold uppercase tracking-wide text-[var(--st-accent-text)]">{it.when}</p>}
+          <span aria-hidden className="absolute -left-[27px] top-1 h-3 w-3 rounded-full border-2 border-[var(--surface)] bg-[var(--accent)]" />
+          {it.when && <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent-text)]">{it.when}</p>}
           <p className="text-sm font-medium text-[var(--text)]">{it.label}</p>
           {it.note && <p className="text-xs text-[var(--text-muted)]">{it.note}</p>}
         </li>
@@ -248,7 +248,7 @@ function Compare({ spec }: { spec: Extract<DiagramSpec, { type: "compare" }> }) 
           <tr>
             <th className="w-[26%] p-2" />
             {spec.columns.map((c, i) => (
-              <th key={i} scope="col" className="rounded-t-lg bg-[var(--st-soft)] p-2 text-left font-semibold text-[var(--st-accent-text)]">
+              <th key={i} scope="col" className="rounded-t-lg bg-[var(--surface-1)] p-2 text-left font-semibold text-[var(--accent-text)]">
                 {c}
               </th>
             ))}
@@ -301,7 +301,7 @@ function BarFill({ pct }: { pct: number }) {
     const id = requestAnimationFrame(() => setW(pct));
     return () => cancelAnimationFrame(id);
   }, [pct]);
-  return <i style={{ width: `${w}%`, background: "var(--st-accent)" }} />;
+  return <i style={{ width: `${w}%`, background: "var(--accent)" }} />;
 }
 
 /** What the picture shows, in words, for a screen reader. */
