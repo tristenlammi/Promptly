@@ -339,7 +339,7 @@ function HealthTile({ health, today, hideWater, room }: { health: Has<"health">;
           >
             <span className="min-w-0 flex-1">
               <span className="tl-num block truncate">{health.weight ?? "–"}</span>
-              <span className="tl-second">{health.weight_change ? `${health.weight_change} in 30 days` : health.weight_day ? `Weight, ${dayName(health.weight_day, today).toLowerCase()}` : "Weight"}</span>
+              <span className="tl-second">{health.weight_change ? `${health.weight_change} in 30 days` : health.weight_day ? `Weight, ${dayName(health.weight_day, today).replace(/^(Today|Yesterday)/, (d) => d.toLowerCase())}` : "Weight"}</span>
             </span>
             <input value={weight} onChange={(e) => setWeight(e.target.value)} inputMode="decimal" aria-label={`Log weight in ${health.weight_unit}`} placeholder={health.weight_unit} className="ui-field !w-[58px]" />
             <Button size="sm" type="submit" disabled={!!busy || !weight} className="mb-px">

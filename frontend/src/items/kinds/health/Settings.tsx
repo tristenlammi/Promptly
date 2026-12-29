@@ -220,9 +220,9 @@ function TargetFields({ item, open, onClose }: { item: Item; open: boolean; onCl
   );
 }
 
-function GoalForm({ item, goal, onClose }: { item: Item; goal: Goal | "new" | null; onClose: () => void }) {
+function GoalForm({ item, goal, macros, onClose }: { item: Item; goal: Goal | "new" | null; macros: boolean; onClose: () => void }) {
   const { n, held } = useFresh(!!goal, goal);
-  return n ? <GoalFields key={n} item={item} open={!!goal} editing={held === "new" ? null : held} onClose={onClose} /> : null;
+  return n ? <GoalFields key={n} item={item} open={!!goal} editing={held === "new" ? null : held} macros={macros} onClose={onClose} /> : null;
 }
 function GoalFields({ item, open, editing, macros, onClose }: { item: Item; open: boolean; editing: Goal | null; macros: boolean; onClose: () => void }) {
   const { data } = item;
