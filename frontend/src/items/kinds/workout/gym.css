@@ -13,6 +13,7 @@
 .wk-segs i { display: block; height: 100%; border-radius: 5px; background: var(--text); transition: width 500ms var(--ease-out); }
 
 .wk-body { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden auto; }
+.wk-next { margin: 0 -10px; padding: 0 10px; }
 .wk-who { flex: none; animation: wk-slide 360ms var(--ease-out); }
 @keyframes wk-slide { from { opacity: 0; transform: translateX(24px); } }
 .wk-who h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; text-wrap: balance; overflow-wrap: anywhere; }
