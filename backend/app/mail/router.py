@@ -1478,6 +1478,12 @@ class DraftBody(BaseModel):
     thread_key: str | None = Field(default=None, max_length=40)
     instruction: str = Field(default="", max_length=2000)
     subject: str = Field(default="", max_length=2000)
+    # What you've written already, said again another way. Only those words are read then.
+    words: str = Field(default="", max_length=20_000)
+    way: Literal["shorter", "warmer"] | None = None
+
+
+_WAYS = {"shorter": "Make it shorter and plainer.", "warmer": "Make it warmer and friendlier, without laying it on thick."}
 
 
 @router.post("/draft")
@@ -1490,6 +1496,12 @@ async def draft(body: DraftBody, request: Request, db: AsyncSession = Depends(ge
     await _enforce_send_quotas(request, user, db)
     account = await _mine(db, user, body.account_id)
     provider, model_id = await resolve_model(db, user, body.provider_id, body.model_id)
+    if body.way:
+        if not body.words.strip():
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Write something first.")
+        prompt = f"This is an email I wrote. {_WAYS[body.way]} Keep every fact, name, date and amount, my language, and how I greet and sign. Answer with the email only.\n\n=====\n{body.words.strip()}"
+        answer = await complete(provider, model_id, source="mail", system=_DRAFT_SYSTEM, messages=[ChatMessage(role="user", content=prompt)], max_tokens=1500, temperature=0.4, timeout=60.0, user=user)
+        return {"text": answer.strip()}
     messages: list[MailMessage] = []
     if body.thread_key:
         messages = list((await db.execute(

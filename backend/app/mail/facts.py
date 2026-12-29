@@ -196,7 +196,7 @@ def _made_url(s: Suggestion) -> str | None:
     if made.get("event_id"):
         return f"/calendar?event={made['event_id']}"
     if s.kind == "file" and made.get("file_id"):
-        return f"/files?open={made['file_id']}"
+        return f"/files/f/{made['file_id']}"
     if s.kind == "phone" and made.get("file_id"):
         return f"/apps/contacts/{made['file_id']}?c={made.get('contact_id')}"
     return f"/apps/tasks/{made['file_id']}" if made.get("file_id") else None

@@ -53,8 +53,8 @@ export function FileChips({ files, total, room, onOpen, className = "", style }:
             data-mail-chip
             onClick={(e) => { e.stopPropagation(); onOpen(f); }}
             aria-label={`Open attachment ${f.name}, ${sizeWords(f.size)}`}
-            title={`${f.name} · ${sizeWords(f.size)}`}
-            className={`pointer-events-auto inline-flex h-8 min-w-0 md:h-6 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] pl-2 pr-2.5 text-xs text-[var(--text)] transition-colors hover:border-[var(--highlight)] hover:text-[var(--accent-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)] max-w-[15rem]`}
+            title={`${f.name}, ${sizeWords(f.size)}`}
+            className={`pointer-events-auto inline-flex h-8 min-w-0 md:h-7 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--card)] pl-2 pr-2.5 text-[13px] text-[var(--text)] transition-colors hover:border-[var(--highlight)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)] max-w-[15rem]`}
           >
             <Icon aria-hidden className={`h-3.5 w-3.5 shrink-0 ${TINTS[fileKind(f.name, f.mime)] ?? "text-[var(--text-muted)]"}`} />
             {/* Cut in the middle: the start gives way, the end (with what kind of file it is) stays. */}
