@@ -283,7 +283,18 @@ object PushNotes {
         nm.notify(tag, ID, b.build())
     }
 
+    /** Reply on an email's notification: the email, with an answer started. Nothing goes by itself. */
+    internal fun replyPath(path: String): String = path + (if ('?' in path) "&" else "?") + "reply=1"
+
     private fun button(app: Context, a: PushAction, tag: String, path: String, index: Int): Notification.Action {
+        // It opens a page, and only a tap may do that: straight from the button, not by the receiver.
+        if (a.action == "mail_reply") {
+            val open = PendingIntent.getActivity(
+                app, tag.hashCode() * 31 + index, Open.page(app, launcherFor(path), replyPath(path)).putExtra(Open.EXTRA_TAG, tag),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            return Notification.Action.Builder(Icon.createWithResource(app, R.drawable.ic_promptly_status), a.title, open).build()
+        }
         val intent = Intent(app, PushButtonReceiver::class.java).setAction(ACTION_BUTTON)
             .setData(Uri.parse("promptly-push://button/${Uri.encode(tag)}/${Uri.encode(a.action)}"))
             .putExtra("token", a.token).putExtra("action", a.action).putExtra("tag", tag).putExtra("path", path)
