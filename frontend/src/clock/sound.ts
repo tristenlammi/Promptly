@@ -13,6 +13,7 @@ export const soundOf = (key: string) => SOUNDS.find((s) => s.key === key) ?? SOU
 
 let ctx: AudioContext | null = null;
 let timer: Promise<AudioBuffer> | null = null;
+let soft: Promise<AudioBuffer> | null = null;
 let ringing = 0;
 
 function context(): AudioContext {
@@ -26,8 +27,11 @@ export function getReady(): void {
   try {
     const c = context();
     void c.resume().then(() => (ringing ? undefined : c.suspend())).catch(() => undefined);
-    timer ??= fetch("/sounds/clock_timer.wav").then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("no sound")))).then((b) => c.decodeAudioData(b));
+    const load = (name: string) => fetch(`/sounds/${name}.wav`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("no sound")))).then((b) => c.decodeAudioData(b));
+    timer ??= load("clock_timer");
     timer.catch(() => (timer = null));
+    soft ??= load("clock_soft");
+    soft.catch(() => (soft = null));
   } catch {
     /* no sound in this browser: the words are still there */
   }
@@ -65,6 +69,31 @@ export function ring(): () => void {
     source?.stop();
     if (--ringing === 0) void c?.suspend().catch(() => undefined);
   };
+}
+
+/** Once, short, with a buzz: a rest is over. */
+export function softly(): void {
+  navigator.vibrate?.([350, 150, 350]);
+  getReady();
+  const c = ctx;
+  ringing++;
+  const over = () => {
+    if (--ringing === 0) void c?.suspend().catch(() => undefined);
+  };
+  if (!soft || !c) return over();
+  soft
+    .then(async (sound) => {
+      const loud = c.createGain();
+      loud.gain.value = 0.6;
+      loud.connect(c.destination);
+      const source = c.createBufferSource();
+      source.buffer = sound;
+      source.connect(loud);
+      source.onended = over;
+      await c.resume();
+      source.start();
+    })
+    .catch(over);
 }
 
 let playing: HTMLAudioElement | null = null;
