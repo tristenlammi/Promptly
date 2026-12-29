@@ -34,6 +34,8 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
@@ -44,6 +46,14 @@ import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.Text
 import org.json.JSONObject
 import org.promptly.sync.R
+
+/** The widget's own id, for the tap that opens its settings; none in the picker's
+ *  preview (Glance's own LocalGlanceId throws there, which is why the App panel,
+ *  Favourite people and Countdown had no preview). */
+val LocalWidgetId = androidx.compose.runtime.compositionLocalOf { android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID }
+
+/** What was tapped on this phone and hasn't been sent yet (Habits draws it); empty in previews. */
+val LocalWidgetState = androidx.compose.runtime.compositionLocalOf { WidgetState() }
 
 /**
  * An at-a-glance widget: draws from [HubStore] (the last `/api/widgets/glance`
@@ -56,13 +66,17 @@ abstract class HubWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         HubStore.load(context)
+        WidgetStore.load(context) // Habits also draws what was ticked here and not sent yet
+        val widgetId = runCatching { androidx.glance.appwidget.GlanceAppWidgetManager(context).getAppWidgetId(id) }.getOrDefault(android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID)
         provideContent {
             // Read before any branch, so every new answer (and bump) redraws.
             val hub = HubStore.state.collectAsState().value
+            val mine = WidgetStore.state.collectAsState().value
             val prefs = currentState<Preferences>()
             val ctx = LocalContext.current
             val link = Widgets.link(ctx)
-            if (needsAccount && link != Link.LINKED) LinkMessage(ctx, link) else Body(hub, prefs, System.currentTimeMillis())
+            if (needsAccount && link != Link.LINKED) LinkMessage(ctx, link)
+            else androidx.compose.runtime.CompositionLocalProvider(LocalWidgetId provides widgetId, LocalWidgetState provides mine) { Body(hub, prefs, System.currentTimeMillis()) }
         }
     }
 
@@ -94,17 +108,16 @@ fun openPage(ctx: Context, launcher: String, path: String?): Action =
 
 fun openIntent(intent: Intent): Action = actionStartActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
-/** A widget's title line: its name in the accent colour, optionally a small button on the right. */
+/** A widget's title line: its name, optionally something small on the right. */
 @Composable
 fun Title(text: String, action: Action? = null, end: @Composable (() -> Unit)? = null) {
-    Row(GlanceModifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp).height((6f + maxOf(34f, Fit.line(14f, LocalContext.current.resources.configuration.fontScale))).dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text,
-            modifier = if (action != null) GlanceModifier.clickable(action) else GlanceModifier,
-            style = WText.style(14.sp, WColors.accent, bold = true),
+            modifier = GlanceModifier.defaultWeight().then(if (action != null) GlanceModifier.clickable(action) else GlanceModifier),
+            style = WText.style(14.sp, bold = true),
             maxLines = 1,
         )
-        Spacer(GlanceModifier.defaultWeight())
         if (end != null) end()
     }
 }
@@ -113,38 +126,31 @@ fun Title(text: String, action: Action? = null, end: @Composable (() -> Unit)? =
 @Composable
 fun Pill(label: String, action: Action, icon: Int? = null, modifier: GlanceModifier = GlanceModifier) {
     Row(
-        modifier.background(WColors.fill).cornerRadius(18.dp).padding(horizontal = 12.dp, vertical = 7.dp).clickable(action).semantics { contentDescription = label },
+        modifier.shape(WColors.fill, 100.dp).padding(horizontal = 14.dp, vertical = 7.dp).clickable(action).semantics { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Image(ImageProvider(icon), contentDescription = null, modifier = GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(WColors.onFill))
+            Icon(icon, 16.dp, WColors.onFill)
             Spacer(GlanceModifier.width(6.dp))
         }
         Text(label, style = WText.style(13.sp, WColors.onFill, bold = true), maxLines = 1)
     }
 }
 
-/** A round icon button in the accent fill. */
+/** How tall a [Pill] is, with the gap above it. */
+fun pillHeight(scale: Float): Float = Fit.line(13f, scale) + 14f + 8f
+
+/** A round icon button: terracotta, or [fill] with its icon in [tint]. */
 @Composable
-fun RoundIcon(icon: Int, label: String, action: Action, size: Dp = 48.dp, iconSize: Dp = 24.dp) {
+fun RoundIcon(icon: Int, label: String, action: Action, size: Dp = 48.dp, iconSize: Dp = 24.dp, fill: androidx.glance.unit.ColorProvider = WColors.fill, tint: androidx.glance.unit.ColorProvider = WColors.onFill) {
     Box(
-        GlanceModifier.size(size).background(WColors.fill).cornerRadius(size / 2).clickable(action).semantics { contentDescription = label },
+        GlanceModifier.size(size).shape(fill, 100.dp).clickable(action).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) {
-        Image(ImageProvider(icon), contentDescription = null, modifier = GlanceModifier.size(iconSize), colorFilter = ColorFilter.tint(WColors.onFill))
-    }
-}
-
-/** The small pencil in a corner that opens a widget's settings. */
-@Composable
-fun EditButton(action: Action) {
-    Box(GlanceModifier.size(28.dp).cornerRadius(14.dp).clickable(action).semantics { contentDescription = "Change this widget" }, contentAlignment = Alignment.Center) {
-        Image(ImageProvider(R.drawable.wg_edit), contentDescription = null, modifier = GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(WColors.muted))
-    }
+    ) { Icon(icon, iconSize, tint) }
 }
 
 @Composable
-fun Words(text: String, size: TextUnit = 13.sp, bold: Boolean = false, color: androidx.glance.unit.ColorProvider = WColors.text, max: Int = 1, modifier: GlanceModifier = GlanceModifier) {
+fun Words(text: String, size: TextUnit = 14.sp, bold: Boolean = false, color: androidx.glance.unit.ColorProvider = WColors.text, max: Int = 1, modifier: GlanceModifier = GlanceModifier) {
     Text(text, modifier = modifier, style = WText.style(size, color, bold = bold), maxLines = max)
 }
 
@@ -176,6 +182,28 @@ object Draw {
         return b
     }
 
+    /** The second colour, for a second ring. */
+    val SECOND: androidx.glance.unit.ColorProvider = WColors.fixed("#E5A93D")
+
+    /** Two rings, one inside the other: [outer] in terracotta (red once it's over 1), [inner] in gold. */
+    fun rings(outer: Double, inner: Double, px: Int): Bitmap {
+        val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val w = px * 0.125f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = w; strokeCap = Paint.Cap.ROUND }
+        fun one(inset: Float, part: Double, color: Int) {
+            val r = RectF(inset, inset, px - inset, px - inset)
+            p.color = (color and 0xFFFFFF) or 0x33000000
+            c.drawArc(r, 0f, 360f, false, p)
+            if (part <= 0) return
+            p.color = color
+            c.drawArc(r, -90f, (360 * part.coerceIn(0.0, 1.0)).toFloat(), false, p)
+        }
+        one(w / 2, outer, if (outer > 1.0) 0xFFC0362C.toInt() else FILL)
+        one(w * 1.75f, inner, 0xFFE5A93D.toInt())
+        return b
+    }
+
     /** A line through [values] (gaps skipped), with a dot on the last one. */
     fun trend(values: List<Double?>, w: Int = 360, h: Int = 120): Bitmap? {
         val pts = values.mapIndexedNotNull { i, v -> v?.let { i to it } }
@@ -185,16 +213,16 @@ object Draw {
         val lo = pts.minOf { it.second }
         val hi = pts.maxOf { it.second }
         val span = (hi - lo).takeIf { it > 0 } ?: 1.0
-        val pad = 10f
+        val pad = 14f
         fun x(i: Int) = pad + (w - 2 * pad) * i / (values.size - 1).coerceAtLeast(1)
         fun y(v: Double) = (h - pad) - ((v - lo) / span * (h - 2 * pad)).toFloat()
         val path = Path()
         pts.forEachIndexed { n, (i, v) -> if (n == 0) path.moveTo(x(i), y(v)) else path.lineTo(x(i), y(v)) }
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 5f; color = FILL; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 7f; color = FILL; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
         c.drawPath(path, p)
         val (li, lv) = pts.last()
         p.style = Paint.Style.FILL
-        c.drawCircle(x(li), y(lv), 8f, p)
+        c.drawCircle(x(li), y(lv), 11f, p)
         return b
     }
 }

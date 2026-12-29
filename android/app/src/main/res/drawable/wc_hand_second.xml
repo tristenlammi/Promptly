@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by android/gen_widget_art.py: change it there. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="420dp" android:height="420dp" android:viewportWidth="200" android:viewportHeight="200">
+    <path android:strokeColor="#FFD97757" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M100.00,117.00L100.00,18.00" />
+    <path android:fillColor="#FFD97757" android:pathData="M96.40,100.00a3.60,3.60 0 1,0 7.20,0a3.60,3.60 0 1,0 -7.20,0Z" />
+    <path android:fillColor="@color/wg_dial" android:pathData="M98.70,100.00a1.30,1.30 0 1,0 2.60,0a1.30,1.30 0 1,0 -2.60,0Z" />
+</vector>

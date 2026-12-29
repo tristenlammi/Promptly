@@ -34,6 +34,9 @@ object Open {
     const val HEALTH = "org.promptly.app.HealthLauncher"
     const val WORKOUT = "org.promptly.app.WorkoutLauncher"
     const val STUDY = "org.promptly.app.StudyLauncher"
+    const val HABITS = "org.promptly.app.HabitsLauncher"
+    const val BUDGET = "org.promptly.app.BudgetLauncher"
+    const val RECIPES = "org.promptly.app.MealplanLauncher"
     const val PROJECTS = "org.promptly.app.ProjectsLauncher"
 
     /** An intent for a widget: through [OpenActivity], which decides at tap time. */

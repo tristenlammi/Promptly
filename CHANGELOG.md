@@ -26,6 +26,16 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Android: Promptly has its own timers and alarms. They ring without your server or a connection, start softly and get louder, show over the lock screen with big Snooze and Stop buttons, and set themselves again when the phone restarts, even before it's unlocked. A running timer counts down in your notifications, with Pause, 1 more minute and Stop. Without permission for notifications and exact alarms, the phone's own clock app is used as before.
 - Talk: ask about your timers and alarms. "How long's left on the pasta?", "add five minutes", "pause it", "cancel all timers", "what alarms have I got", "skip tomorrow's alarm", "wake me at six every weekday". On a locked phone too.
 - Talk: timers, alarms and the weather are answered at once, without the AI model. "Set a pasta timer for nine minutes", "wake me up at half past six", "will it rain tomorrow", "what's the weather this week". An alarm at a clear time is set straight away and said back with its day; one that could be morning or evening is still asked about. The weather is for your Home place in P Maps, with the hours or days on the phone's screen.
+- Android widget: Clock, with four faces: a dial with a second hand, Orbit (the hour and minute as two balls going round), big digits, and the time in up to six other places.
+- Android widget: Timers count down live, with pause, a minute more and stop. With none running, one tap starts a timer; you pick which lengths it offers.
+- Android widget: Alarms shows your next alarm large, with a switch, and the others under it.
+- Android widget: Weather at your Home, on the sky as it is outside: now, the next hours, when the rain comes, and the week. It works without signal and says when a forecast is old.
+- Android: the phone's widget picker shows a picture of every Promptly widget, light and dark. Before, phones older than Android 15 only saw the logo.
+- Android widget: Habits shows today's as circles in their own colours. A tap ticks one, or adds one glass of water, also without signal; a second tap takes it back.
+- Android widget: Month shows the month with a dot in your events' colours, and what's coming up when there's room.
+- Android widget: Dinner says what's planned tonight and the days after, from P Recipes, with your grocery list one tap away.
+- Android widget: Budget shows what's left this month, how far along you are and the bills on their way.
+- Talk: timers, alarms and the weather are answered at once, without the AI model. "Set a pasta timer for nine minutes", "wake me up at half past six", "will it rain tomorrow", "what's the weather this week". An alarm at a clear time is set straight away and said back with its day; one that could be morning or evening is still asked about. The weather is for your Home place in P Maps, with the hours or days on the phone's screen. Asked to check or cancel a timer, it says it can't, instead of making something up.
 - Android: the assistant has a new look, and there are two to pick from in Phone assistant (the cog on it opens that). The bar, which everyone starts with, is a small panel that floats over what you're doing and is only as tall as the answer; its line moves with your voice. The light goes dark all over, with words large enough to read from across the room and a warm light that rises as you talk.
 - Android: the assistant shows the real thing beside its answer: your day as a list, a timer counting down, and a message whole, with who it's for, above Send and Don't send.
 - Today starts with your day in a few plain sentences: what's on, two things at the same time, when to leave, who is waiting for an answer, what is due when there's no time left for it, a birthday without a present, a trip without a packed bag. Every name opens its own thing, and a quiet day is quiet: "Nothing until Dentist at 3."
@@ -54,6 +64,12 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Short messages at the bottom are one dark line with one button, such as Undo.
 - Empty pages say so without a box around it, and grey waiting shapes only show when something takes longer than a moment.
 - The colours of the web app, the Windows app and the Android browser come from one place (`design/tokens.json`), so they can't drift apart.
+- Android widgets: all of them redrawn as one family. Each now has a shape for every size, down to a single place on the home screen: an icon and the number that matters, a line, a small list, or the whole thing. Nothing is cut off any more, also with large text.
+- Android widget: Today shows what comes after the next event too, and the hours ahead when it's tall enough.
+- Android widget: Macros (it was Meals & Macros) shows calories and protein as two rings, one in the other.
+- Android widgets: Rooms and Porch and Mail list up to eight, P Maps shows Home and Work with their own pictures, Health's line grows with the widget, and Countdown's number fills it.
+- Android widget: Notes puts cards of different heights side by side without gaps, and a card that's too tall shows its title.
+- Android widgets: ticks in Tasks and Notes are round, and the pencil on widgets is gone. A widget's settings are in the menu when you hold it.
 - Talk on a locked phone: everything that's yours now needs an unlock, not only email, files, photos and your timeline. That covers your day, calendar, tasks, notes, contacts, what it remembers, your own commands and every message it sends. It asks for the unlock when it needs one, and then carries on with what you asked. Timers, alarms, the shopping list, lights and music at home, and general questions work without. Locking the phone halfway through a conversation counts too, and clears it from the lock screen. Needs the new Android app for that last part.
 - "Read me my day" reads the same sentences you see on Today, instead of counting things up.
 - Today no longer says the same thing twice: what the sentences at the top say is left out of the rows under them.
@@ -78,6 +94,7 @@ The in-app version tag (bottom of the sidebar) reads the injected
 - Rooms: when @promptly can't answer, the room no longer sees a technical error.
 - On a phone, Search in the menu works inside Rooms, the Porch and Maps.
 - Faint backgrounds that never showed, such as the selected folder in Mail, are there now, in grey.
+- Android widgets: App panel, Favourite people and Countdown have a real preview when you pick a widget.
 - Talk: on a locked phone, an automation you had let open a door by voice could still run when the assistant picked it itself. A locked phone opens nothing now, however it's asked.
 - Talk: asked what's on, it said the rest was on your screen when nothing was. Now it is, except on a locked phone.
 - Settings where you pick a model (Suggestions, sorting mail) no longer have a big empty space in them: the list opens over the window.

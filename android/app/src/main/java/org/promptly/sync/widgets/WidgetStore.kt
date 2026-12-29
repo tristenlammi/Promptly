@@ -27,6 +27,9 @@ data class Op(val id: String, val type: String, val body: JSONObject, val create
         const val NOTE_ADD = "note_add"
         const val NOTE_TICK = "note_tick"
         const val NOTE_ITEM = "note_item"
+
+        // A tap on the Habits widget: ticked or not ("done"), or one more ("add").
+        const val HABIT = "habit"
         val NOTES = setOf(NEW_NOTE, NOTE_ADD, NOTE_TICK, NOTE_ITEM)
 
         fun from(j: JSONObject) = Op(j.getString("id"), j.getString("type"), j.optJSONObject("body") ?: JSONObject(), j.optLong("created"), j.optString("label"), j.optInt("tries"))
@@ -211,7 +214,13 @@ object WidgetStore {
 
     /** The server did it: out of the outbox, and its answer into the saved copy
      *  (so it doesn't flicker back before the next snapshot). */
-    suspend fun done(ctx: Context, op: Op, answer: JSONObject) = change(ctx) { s ->
+    suspend fun done(ctx: Context, op: Op, answer: JSONObject) {
+        if (op.type == Op.HABIT) answer.optJSONObject("habit")?.let { HubStore.habit(ctx, it) }
+        change(ctx) { s -> finished(ctx, s, op, answer) }
+    }
+
+    private fun finished(ctx: Context, s: WidgetState, op: Op, answer: JSONObject): Pair<WidgetState, Unit> {
+        if (op.type == Op.HABIT) return s.copy(ops = s.ops.filter { it.id != op.id }) to Unit
         if (op.type in Op.NOTES) {
             // The server's copy of the note, in at once: no flicker back before the next snapshot.
             val notesRaw = raw.optJSONObject("notes")
@@ -220,7 +229,7 @@ object WidgetStore {
                 saveSnapshot(ctx)
             }
             Capture.delete(op)
-            return@change s.copy(ops = s.ops.filter { it.id != op.id }, snapshot = Snapshot.parse(raw)) to Unit
+            return s.copy(ops = s.ops.filter { it.id != op.id }, snapshot = Snapshot.parse(raw)) to Unit
         }
         val task = answer.optJSONObject("task")
         val tasksRaw = raw.optJSONObject("tasks")
@@ -244,7 +253,7 @@ object WidgetStore {
             raw.put("tasks", tasksRaw)
             saveSnapshot(ctx)
         }
-        s.copy(ops = s.ops.filter { it.id != op.id }, snapshot = Snapshot.parse(raw)) to Unit
+        return s.copy(ops = s.ops.filter { it.id != op.id }, snapshot = Snapshot.parse(raw)) to Unit
     }
 
     /** The server said no for good (the task was deleted, say): drop it, undo what
@@ -257,17 +266,31 @@ object WidgetStore {
             Op.NEW_NOTE -> if (op.body.optString("source") == "voice") "Couldn't save the voice note$why" else "Couldn't save “$label” to Notes$why"
             Op.NOTE_ADD -> "Couldn't add to “$label” — the note isn't there any more."
             Op.NOTE_TICK -> "Couldn't tick “$label” — the list or item is gone."
+            Op.HABIT -> "Couldn't tick “$label” — the habit isn't there any more."
             Op.NOTE_ITEM -> "Couldn't add “$label” — the list isn't there any more."
             else -> "Couldn't add “$label” to Tasks."
         }
         val ticks = if (op.type == Op.COMPLETE) s.ticks.filter { it.key != op.key() } else s.ticks
         Capture.delete(op)
-        val area = if (op.type in Op.NOTES) "notes" else "tasks"
+        val area = if (op.type in Op.NOTES) "notes" else if (op.type == Op.HABIT) "habits" else "tasks"
         s.copy(
             ops = s.ops.filter { it.id != op.id },
             ticks = ticks,
             notices = (s.notices + Notice(op.id, text, now, area)).filter { now - it.at < NOTICE_MS }.takeLast(3),
         ) to Unit
+    }
+
+    // ------------------------------------------------------------ habits
+
+    /** A habit tapped on its widget. [done]: ticked or not; null: one more of a
+     *  counted one. Tapped back before it went: the waiting change is dropped. */
+    suspend fun tapHabit(ctx: Context, fileId: String, habitId: String, day: String, done: Boolean?, label: String, now: Long) = change(ctx) { s ->
+        val waiting = if (done == null) null else s.ops.firstOrNull {
+            it.type == Op.HABIT && it.body.optString("habit_id") == habitId && it.body.optString("day") == day && it.body.has("done") && it.body.optBoolean("done") != done
+        }
+        val body = JSONObject().put("file_id", fileId).put("habit_id", habitId).put("day", day)
+        if (done == null) body.put("add", 1) else body.put("done", done)
+        s.copy(ops = if (waiting != null) s.ops - waiting else s.ops + Op(UUID.randomUUID().toString(), Op.HABIT, body, now, label.take(80))) to Unit
     }
 
     // ------------------------------------------------------------ notes (W1.3)

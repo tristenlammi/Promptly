@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by android/gen_widget_art.py: change it there. -->
+<TextClock xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wc_text"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:gravity="start|center_vertical" android:includeFontPadding="false" android:maxLines="1" android:singleLine="true"
+    android:fontFamily="sans-serif" android:textColor="#CCFFFFFF" android:textSize="14dp" android:textAlignment="gravity" />

@@ -11,14 +11,15 @@ off, or no answer: no weather line, nothing else changes.
 "Sunny, 31 degrees. A storm likely after three."
 
 The brief on Today reads the same forecast (:func:`hours`), and mentions it only
-when it changes something the person is doing (``brief._weather_facts``).
+when it changes something the person is doing (``brief._weather_facts``). The phone's Weather widget gets all of it
+(:func:`week`), never the place.
 """
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 import httpx
@@ -118,11 +119,49 @@ def hours(data: dict[str, Any], now: datetime) -> dict[str, Any]:
     return {"storm": storm, "rain": rain, "high": first("temperature_2m_max"), "low": first("temperature_2m_min")}
 
 
+def week(data: dict[str, Any], now: datetime) -> dict[str, Any] | None:
+    """The whole forecast for the phone's Weather widget: every hour of the
+    week, so it goes on being right with no signal. Never where it's for: the
+    provider's answer has the coordinates in it, and those stay here."""
+    hourly, daily = data.get("hourly") or {}, data.get("daily") or {}
+    times = hourly.get("time") or []
+    if not times or not hourly.get("temperature_2m"):
+        return None
+
+    def col(src: dict[str, Any], key: str, digits: int | None = None) -> list[Any]:
+        return [None if v is None else (round(float(v), digits) if digits else round(float(v))) for v in src.get(key) or []]
+
+    dates = daily.get("time") or []
+    cols = {
+        "code": col(daily, "weather_code"),
+        "high": col(daily, "temperature_2m_max", 1),
+        "low": col(daily, "temperature_2m_min", 1),
+        # Asked for since the widget: a forecast cached before that has none.
+        "rain": col(daily, "precipitation_probability_max"),
+        "rise": daily.get("sunrise") or [],
+        "set": daily.get("sunset") or [],
+    }
+    days = [{"date": d, **{k: v[i] for k, v in cols.items() if i < len(v) and v[i] is not None}} for i, d in enumerate(dates)]
+    return {
+        "state": "ok",
+        "at": data.get("asked_at") or now.isoformat(),
+        "tz": data.get("timezone"),
+        "offset": int(data.get("utc_offset_seconds") or 0),
+        "hours": {
+            "from": times[0],
+            "temp": col(hourly, "temperature_2m", 1),
+            "code": col(hourly, "weather_code"),
+            "rain": col(hourly, "precipitation_probability"),
+        },
+        "days": days,
+    }
+
+
 async def _fetch(lat: float, lon: float) -> dict[str, Any] | None:
     params = {
         "latitude": lat,
         "longitude": lon,
-        "daily": "weather_code,temperature_2m_max,temperature_2m_min",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset",
         "hourly": "weather_code,precipitation_probability,temperature_2m",
         "timezone": "auto",
         "forecast_days": 7,  # today for the brief, the rest for Talk (``talk/instant.py``)
@@ -133,7 +172,9 @@ async def _fetch(lat: float, lon: float) -> dict[str, Any] | None:
             if r.status_code != 200:
                 logger.info("weather: Open-Meteo said %s", r.status_code)
                 return None
-            return r.json()
+            data = r.json()
+            data["asked_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            return data
     except (httpx.HTTPError, ValueError):
         logger.info("weather: Open-Meteo unreachable")
         return None

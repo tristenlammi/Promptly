@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A switch that's on, drawn by us: Android's own looks washed out on a widget. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="42dp" android:height="26dp" android:viewportWidth="42" android:viewportHeight="26">
+    <path android:fillColor="#D97757" android:pathData="M13,0h16a13,13 0 0,1 0,26h-16a13,13 0 0,1 0,-26z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M29,13m-10.5,0a10.5,10.5 0 1,0 21,0a10.5,10.5 0 1,0 -21,0" />
+</vector>
