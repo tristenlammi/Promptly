@@ -36,3 +36,10 @@ test("a tab in Chrome on the same phone keeps it too", async () => {
   sessionStorage.clear();
   expect((await opened("/chat")).projectsIsItsOwnApp()).toBe(false);
 });
+
+test("a watch only where this build of the app reads one", async () => {
+  const app = await opened("/?source=android&caps=voice,sound,rest,watch");
+  expect(app.hasAndroidWatch()).toBe(true);
+  expect(app.watchLink("abc123abc123")).toBe(`intent://health/watch?server=${encodeURIComponent(window.location.origin)}&code=abc123abc123#Intent;scheme=promptly;package=org.promptly.app;end`);
+  expect((await opened("/?source=android&caps=voice,sound,rest")).hasAndroidWatch()).toBe(false);
+});

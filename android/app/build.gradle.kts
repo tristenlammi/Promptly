@@ -11,6 +11,11 @@ val signingProps: Properties? = (findProperty("signing") as String?)?.let { path
     Properties().apply { file(path).inputStream().use { load(it) } }
 }
 
+// Watch and phone reads Health Connect (the watch package). Google wants its Health apps form
+// filled in and approved before a build from Play may ask for that, so the Play build goes
+// without until then: no permission, no screen. Once it is approved, this one line says true.
+val healthOnPlay = false
+
 android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
@@ -83,10 +88,12 @@ android {
             dimension = "store"
             isDefault = true
             buildConfigField("boolean", "SELF_UPDATE", "true")
+            buildConfigField("boolean", "HEALTH", "true")
         }
         create("play") {
             dimension = "store"
             buildConfigField("boolean", "SELF_UPDATE", "false")
+            buildConfigField("boolean", "HEALTH", healthOnPlay.toString())
         }
     }
 
@@ -154,6 +161,7 @@ val copyPasswordVectors = tasks.register<CopyPasswordAssets>("copyPasswordVector
 }
 androidComponents {
     onVariants { variant ->
+        if (variant.flavorName == "server" || healthOnPlay) variant.sources.manifests.addStaticManifestFile("src/health/AndroidManifest.xml")
         variant.sources.assets?.addGeneratedSourceDirectory(copyPasswordAssets, CopyPasswordAssets::output)
         // The same shared vectors, read on the device itself by the instrumented tests.
         variant.androidTest?.sources?.assets?.addGeneratedSourceDirectory(copyPasswordVectors, CopyPasswordAssets::output)
@@ -251,6 +259,9 @@ dependencies {
     implementation("androidx.glance:glance-appwidget:1.2.0")
     implementation("androidx.glance:glance-material3:1.2.0")
     testImplementation("androidx.glance:glance-appwidget-testing:1.2.0")
+
+    // Watch and phone (see the watch package): reading Health Connect. Apache-2.0, stable.
+    implementation("androidx.health.connect:connect-client:1.1.0")
 
     // The Browser (see the browser package): the engine inside Firefox, MPL-2.0. Mozilla
     // publishes it once per processor, with the same classes in each, so a build carries

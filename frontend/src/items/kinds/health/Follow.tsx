@@ -7,6 +7,7 @@ import { IconButton } from "@/components/shared/IconButton";
 import { Segmented } from "@/components/shared/Segmented";
 import { Toggle } from "@/components/shared/Toggle";
 
+import { ConnectWatch } from "./Connect";
 import type { Item } from "./edit";
 import { allMetrics, metricDef, type MetricDef } from "./metrics";
 import type { Settings } from "./types";
@@ -105,6 +106,7 @@ export function Welcome({ item, go }: { item: Item; go: (tab: string) => void })
       <Button variant={picked.length ? "primary" : "secondary"} size="lg" block className="mt-6" onClick={start}>
         {picked.length ? "Start" : "Just look around"}
       </Button>
+      <ConnectWatch />
       <p className="mt-5 text-sm text-[var(--text-muted)]">Everything stays on this server, and only you see it unless you share it. Health keeps your records. It isn't a doctor, and for anything urgent call your local emergency number.</p>
     </div>
   );

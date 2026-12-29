@@ -24,6 +24,7 @@ const CALLS_KEY = "promptly.android.calls";
 const PROJECTS_KEY = "promptly.android.projects";
 const CALLOUT_KEY = "promptly.android.callout";
 const REST_KEY = "promptly.android.rest";
+const WATCH_KEY = "promptly.android.watch";
 const NO_CALL_APP_HASH = "#call-no-app";
 
 /** Remember that this phone has the app (from the launcher's address). */
@@ -41,6 +42,9 @@ export function captureAppCaps(): void {
       // Its Clock buzzes when a rest between sets is over, also with the screen off.
       if (caps.includes("rest")) window.localStorage.setItem(REST_KEY, "1");
       else window.localStorage.removeItem(REST_KEY);
+      // It reads Google's Health Connect: what a watch, a scale or the phone measured.
+      if (caps.includes("watch")) window.localStorage.setItem(WATCH_KEY, "1");
+      else window.localStorage.removeItem(WATCH_KEY);
     }
     // Calls WP-D3: the app rings DM calls itself.
     if (caps.includes("calls")) window.localStorage.setItem(CALLS_KEY, String(Date.now()));
@@ -175,6 +179,23 @@ export function hasAndroidRest(): boolean {
   } catch {
     return false;
   }
+}
+
+/** This phone's app can bring a watch's readings to Health. Not every build of it can. */
+export function hasAndroidWatch(): boolean {
+  if (!isAndroid()) return false;
+  try {
+    return window.localStorage.getItem(WATCH_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** The app's "Watch and phone". ``code`` links the phone if it isn't yet: it works once, and
+ *  only for the server the app was set up with. */
+export function watchLink(code: string): string {
+  const q = new URLSearchParams({ server: window.location.origin, code });
+  return `intent://health/watch?${q.toString()}#Intent;scheme=promptly;package=org.promptly.app;end`;
 }
 
 /** Opens the app's sound picker over this page. */

@@ -46,11 +46,12 @@ class From(BaseModel):
 
 
 class DayIn(BaseModel):
-    """A day's number, added up by the source. Sent again when it changes."""
+    """A day's number, added up by the source. Sent again when it changes, and
+    without a value when there's nothing left of that day."""
 
     day: str = Field(pattern=DAY)
     metric: Literal["steps", "resting_hr", "heart", "spo2"]
-    value: float = Field(ge=0, le=200_000)
+    value: float | None = Field(ge=0, le=200_000)
     low: float | None = Field(default=None, ge=0, le=300)
     high: float | None = Field(default=None, ge=0, le=300)
     source: From = Field(default_factory=From)
@@ -104,11 +105,15 @@ def _rev(changed: datetime | None) -> int:
     return int(changed.timestamp()) if changed is not None and changed.tzinfo is not None else 0
 
 
+def _source_id(src: From) -> str:
+    return hashlib.sha256(f"{src.kind}|{' '.join(src.name.split()).casefold()}".encode()).hexdigest()[:8]
+
+
 def _source(data: dict, src: From) -> dict | None:
     """Its entry in ``sources`` (made when it's new), or None when the person
     said no more of this one."""
     name = " ".join(src.name.split())
-    sid = hashlib.sha256(f"{src.kind}|{name.casefold()}".encode()).hexdigest()[:8]
+    sid = _source_id(src)
     for s in data["sources"]:
         if s["id"] == sid:
             return None if s.get("off") else s
@@ -251,6 +256,18 @@ def _where(data: dict) -> dict[str, tuple[str, int]]:
     return out
 
 
+def _empty_day(data: dict, d: DayIn) -> bool:
+    """The source took back all it had of a day. Only its own number goes."""
+    day = data["watch"].get(d.day) or {}
+    old = day.get(d.metric)
+    if not old or old.get("src") != _source_id(d.source) or _rev(d.changed) < int(old.get("rev") or 0):
+        return False
+    del day[d.metric]
+    if not any(day.values()):
+        del data["watch"][d.day]
+    return True
+
+
 def _take_day(data: dict, d: DayIn, now: datetime, gone: set[str]) -> bool:
     if date.fromisoformat(d.day) > (now + MAX_AHEAD).date():
         raise Skip("that day hasn't been yet")
@@ -369,14 +386,18 @@ def merge(data: dict, got: Import, now: datetime) -> dict[str, Any]:
     no values in it, so it can be said anywhere."""
     for k, empty in (("watch", {}), ("sources", []), ("gone", [])):
         data.setdefault(k, empty)
+    first = not data["sources"]
     gone = set(data["gone"])
     here = _where(data)
     # Corrected by hand since it came: it's the person's now.
     theirs = {r["id"] for r in data["readings"] if r["id"].startswith("w") and not r.get("src")}
-    saved, skipped, heard = 0, [], []
+    saved, removed, skipped, heard = 0, 0, [], []
     for i, raw in enumerate(got.days):
         try:
             d = DayIn.model_validate(raw)
+            if d.value is None:
+                removed += _empty_day(data, d)
+                continue
             saved += _take_day(data, d, now, gone)
             _hear(data, d.source, heard)
         except (Skip, ValidationError) as e:
@@ -388,10 +409,12 @@ def merge(data: dict, got: Import, now: datetime) -> dict[str, Any]:
             _hear(data, r.source, heard)
         except (Skip, ValidationError) as e:
             skipped.append({"at": f"records/{i}", "why": str(e) if isinstance(e, Skip) else "that isn't a record we know"})
-    removed = 0
     for rid in dict.fromkeys(our_id(ext) for ext in got.deleted):
         removed += rid in here and _drop(data, rid, here[rid][0])
     data["readings"].sort(key=lambda r: r["at"])
+    if first and saved and not data["settings"]["today_tiles"]:
+        # A watch, and nothing chosen to keep an eye on: what it measures by itself.
+        data["settings"]["today_tiles"] = [m for m in ("sleep", "steps", "resting_hr") if any(w.get(m) for w in data["watch"].values())]
     return {"saved": saved, "removed": removed, "skipped": skipped, "heard": heard}
 
 

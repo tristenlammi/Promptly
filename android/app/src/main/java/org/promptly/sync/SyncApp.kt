@@ -39,6 +39,8 @@ class SyncApp : Application() {
         Sync.upgrade(this)
         // Your timers and alarms on your other devices.
         org.promptly.sync.clock.ClockSync.init(this)
+        // Watch and phone: what is new in Health Connect, for Health.
+        org.promptly.sync.watch.Watch.init(this)
         // DM calls: Chrome hands call pushes to the app (Delegation), which rings.
         org.promptly.sync.calls.CallCenter.init(this)
         org.promptly.sync.widgets.Widgets.upgrade(this)

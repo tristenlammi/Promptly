@@ -213,6 +213,8 @@ class PromptlyPushService : PushService() {
                 runCatching { org.promptly.sync.maps.LocationKeeper.wake(app, ask = payload.category == "maps", force = true) }
                 // Not something to show: a timer or an alarm changed on another device.
                 if (payload.category == "clock") org.promptly.sync.clock.ClockSync.soon(app)
+                // Somebody opened Health on a page: bring what the watch has by now.
+                else if (payload.category == "health") org.promptly.sync.watch.Watch.asked(app)
                 else if (payload.category == "sent_tab") org.promptly.sync.passwords.browser.TabPost.arrived(app, payload, JSONObject(text).optString("id"))
                 else PushNotes.show(app, payload)
             } catch (e: Exception) {

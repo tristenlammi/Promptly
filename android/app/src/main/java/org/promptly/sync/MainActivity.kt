@@ -170,6 +170,7 @@ private fun App(incoming: PairLink?, consumed: () -> Unit) {
                     Ledger(ctx).reset()
                     store.clear()
                     org.promptly.sync.widgets.Widgets.unlinked(ctx)
+                    org.promptly.sync.watch.Watch.unlinked(ctx)
                     account = null
                     buckets = null
                 },
@@ -541,6 +542,11 @@ private fun StatusScreen(store: Store, account: Store.Account, onChooseFolders: 
             onClick = { ctx.startActivity(Intent(ctx, org.promptly.sync.maps.offline.OfflineAreasActivity::class.java)) },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Offline maps") }
+
+        if (org.promptly.sync.watch.Watch.HERE) OutlinedButton(
+            onClick = { org.promptly.sync.watch.WatchActivity.open(ctx) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Watch and phone") }
 
         OutlinedButton(
             onClick = { org.promptly.sync.widgets.WidgetsActivity.open(ctx) },
