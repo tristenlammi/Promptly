@@ -26,11 +26,11 @@ export function Finish({ session, onDone, onMore, starting }: { session: Session
 
   const title = s?.subject_complete
     ? "You've learned the whole course."
-    : can[0] || (learned.length ? `You've got it: ${learned[0]}.` : !did ? "Nothing to do here right now." : worked.length && lesson ? `Good work on ${worked[0]}.` : "Done for today.");
+    : can[0] || (learned.length ? `You've got it: ${learned[0]}.` : !did ? "Nothing to do here right now." : worked.length && lesson ? "Good work." : "Done for today.");
   const lines: string[] = [];
   if (can.length > 1) lines.push(can.slice(1).join(" "));
   if (s?.back_at && learned.length) lines.push(`It comes back ${backOn(s.back_at)}, as one quick question.`);
-  else if (lesson && worked.length && did) lines.push("Your place is kept. Next time carries on from here.");
+  else if (lesson && worked.length && did) lines.push(`Your place is kept. Next time carries on with "${s?.next || worked[0]}".`);
   if (s?.reopened?.length) lines.push(`${s.reopened.join(" and ")} had slipped a little. ${s.reopened.length === 1 ? "It gets" : "They get"} a short lesson again.`);
   else if (!lesson && s?.reviewed) lines.push(s.remembered === s.reviewed ? "You still know all of it." : `You still knew ${s.remembered} of ${s.reviewed}. The others come back soon.`);
 
