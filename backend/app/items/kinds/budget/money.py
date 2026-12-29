@@ -754,10 +754,12 @@ def stand(data: dict, today: date) -> Standing:
             return s
         # Close it and begin the next.
         p = s.now
+        began = {"due": st.get("due"), "carry_cents": carry, "pot_cents": int(st.get("pot_cents") or 0),
+                 "spent_before_cents": int(st.get("spent_before_cents") or 0), "puts": {g["id"]: g.get("put_cents", 0) for g in s.goals}}
         s.goals = _new_pay(s.goals, b.savers)
         st.update(
             start=landed[1].isoformat(), due=landed[0].isoformat(), carry_cents=0, spent_before_cents=0, pot_cents=p.plan.pot_after,
-            closed={"start": st["start"], "end": landed[1].isoformat(), "free_cents": p.free, "out_cents": p.spent - p.money_in,
+            closed={**began, "start": st["start"], "end": landed[1].isoformat(), "free_cents": p.free, "out_cents": p.spent - p.money_in,
                     "known": p.known[:400],
                     "waiting": [{"key": bill_key(x.bill), "cents": x.cents, "variable": bool(x.bill.get("variable")), "due": x.day.isoformat()}
                                 for x in p.plan.due if not x.paid][:300]},
@@ -797,6 +799,22 @@ def settle(data: dict, today: date) -> bool:
             if tid and by_id[tid].get("source") in ("up", "csv"):
                 p["match"] = logic.merchant_key(by_id[tid].get("payee") or "")[:120]
     return True
+
+
+def unstep(data: dict) -> None:
+    """The payday that was counted hasn't come after all: back to the period
+    before it, as that one began."""
+    st = data["money"]
+    c = st.get("closed")
+    if not c:
+        return
+    savers = {a["id"]: a for a in data.get("accounts") or [] if a.get("type") == "saver" and not a.get("archived")}
+    for g in data.get("goals") or []:
+        if goal_saver(g, savers) is None:
+            g["saved_cents"] = max(0, g.get("saved_cents", 0) - g.get("put_cents", 0))
+        g["put_cents"] = c.get("puts", {}).get(g["id"], 0)
+    st.update(start=c["start"], due=c.get("due"), carry_cents=c.get("carry_cents", 0), pot_cents=c.get("pot_cents", 0),
+              spent_before_cents=c.get("spent_before_cents", 0), closed=None, starts=(st.get("starts") or [])[:-1])
 
 
 def freeze(data: dict, today: date) -> None:
@@ -1002,3 +1020,43 @@ def can_afford(data: dict, today: date, cents: int) -> dict:
         more = (f"After payday, {day_words(day, today)}, it fits: you'd have {whole(then - cents, cur)} left of that pay." if then >= cents
                 else f"It's more than the next pay leaves free too ({whole(max(0, then), cur)}). Saving for it over a few pays would do it.")
     return {"ok": True, "yes": False, "left_cents": left, "answer": a, "more": more, "say": f"{a} {more}".strip(), "now": n["say"]}
+
+
+# ------------------------------------------------------------ where it went
+
+
+def where_it_went(data: dict, today: date, start: date | None = None, end: date | None = None) -> dict | None:
+    """What was spent per kind from ``start`` up to (not with) ``end`` — this
+    pay period when not given. Bill payments are bill money, listed apart, so
+    this period's total is the "spent" of the sum. None = no pay period yet."""
+    if start is None or end is None:
+        s = stand(data, today)
+        if s.now is None or s.book is None:
+            return None
+        b, start, end, known = s.book, s.now.start, s.now.end, set(s.now.known)
+        paid = {x.paid: x.cents for x in s.now.plan.due if x.paid}
+        loose = set(s.now.plan.loose)
+    else:
+        b = Book.read(data, today, start - timedelta(days=45))
+        taken: set[str] = set()
+        paid = {x.paid: x.cents for x in _bills_between(b, start, end, taken) if x.paid}
+        loose = {t["id"] for s_ in b.bills if not s_.get("next_due") for t in b.txns if t["id"] not in taken and b.pocket(t) and _pays_bill(s_, t)}
+        known = taken | loose
+    lo, hi = start.isoformat(), end.isoformat()
+    rows: dict[str, dict] = {}
+    total = 0
+    for t in b.txns:
+        if t["date"] < lo or t["date"] >= hi or t["id"] in known or not b.pocket(t):
+            continue
+        for cid, cents in logic.txn_lines(t):
+            c = b.cats.get(cid or "")
+            if (c and c["kind"] == "income") or (c is None and cents > 0):
+                continue
+            r = rows.setdefault(c["id"] if c else "", {"id": c["id"] if c else None, "name": c["name"] if c else "To sort", "cents": 0, "count": 0})
+            r["cents"] -= cents
+            r["count"] += 1
+            total -= cents
+    in_bills = {i for i in {*paid, *loose} if i}
+    bills = sum(-t["amount_cents"] for t in b.txns if t["id"] in in_bills and lo <= t["date"] < hi)
+    return {"start": lo, "end": hi, "total_cents": total, "kinds": sorted(rows.values(), key=lambda r: -r["cents"]),
+            "bills_cents": bills, "bill_ids": sorted(t["id"] for t in b.txns if t["id"] in in_bills and lo <= t["date"] < hi)}

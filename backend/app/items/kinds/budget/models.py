@@ -267,6 +267,12 @@ class ClosedPay(BaseModel):
     out_cents: int = 0  # purchases less other money in, when it closed
     known: list[str] = Field(default_factory=list, max_length=400)  # pay and bill payments
     waiting: list[WaitingBill] = Field(default_factory=list, max_length=300)
+    # As it began, to go back to it when a payday turns out not to have come.
+    due: str | None = Field(default=None, pattern=DAY)
+    carry_cents: int = 0
+    pot_cents: int = 0
+    spent_before_cents: int = 0
+    puts: dict[str, int] = Field(default_factory=dict, max_length=MAX_GOALS)
 
 
 class MoneyState(BaseModel):
