@@ -622,6 +622,23 @@ export class VaultClient {
     await this.rekeyWith(current, next, kdf, null);
   }
 
+  /** For someone who forgot it, on a device that still opens with a fingerprint, Windows Hello or
+   *  a passkey. `secret` is what that just gave, asked for again at this moment: being unlocked
+   *  isn't enough (D200). */
+  async changeForgotten(secret: Uint8Array, next: string): Promise<void> {
+    if (secret.length !== 64) throw new Error("bad unlock secret");
+    const s = this.need();
+    const account = await this.store.getAccount();
+    if (!account) throw new Error("This device isn't set up");
+    await this.mustBeGood(next);
+    try {
+      await unwrapKeyset(await aesKey(secret.slice(0, 32)), s.accountId, fromB64u(account.wrappedKeyset));
+    } catch {
+      throw new WrongPasswordError();
+    }
+    await this.rekeyWith(secret.slice(32), next, undefined, null);
+  }
+
   /** A new Secret Key, same vault password. Other devices have to join again, and the
    *  old kit stops working. Returns the new key for a new kit. */
   async rotateSecretKey(password: string): Promise<Uint8Array> {
@@ -635,12 +652,12 @@ export class VaultClient {
     await this.rekeyWith(password, password, kdf, null);
   }
 
-  private async rekeyWith(current: string, next: string, kdf: KdfParams | undefined, newKey: Uint8Array | null): Promise<void> {
+  private async rekeyWith(current: string | Uint8Array, next: string, kdf: KdfParams | undefined, newKey: Uint8Array | null): Promise<void> {
     const s = this.need();
     const secretKey = await this.loadSecretKey();
     const account = await this.store.getAccount();
     if (!secretKey || !account) throw new Error("This device isn't set up");
-    const { authKey: currentAuth } = await deriveRoot(current, secretKey, fromB64u(account.salt), account.kdf);
+    const currentAuth = typeof current === "string" ? (await deriveRoot(current, secretKey, fromB64u(account.salt), account.kdf)).authKey : current;
     const salt = randomBytes(16);
     const params = this.strongerKdf(account.kdf, kdf);
     const { unlockKey, authKey } = await deriveRoot(next, newKey ?? secretKey, salt, params);

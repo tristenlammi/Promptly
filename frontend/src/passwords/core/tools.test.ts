@@ -190,7 +190,7 @@ describe("recovery kit", () => {
     const text = (await (await doc.getPage(1)).getTextContent()).items.map((i) => ("str" in i ? i.str : "")).join(" ");
     expect(text).toContain(sk);
     expect(text).toContain("home.example.org");
-    expect(text).toContain("gone for good");
+    expect(text).toContain("only a trusted person");
   });
 
   it("escapes PDF syntax in what it prints", () => {

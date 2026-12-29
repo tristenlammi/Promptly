@@ -1,144 +1,184 @@
-// Unlock, and getting the Secret Key onto a new device.
-import { KeyRound, Lock } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+// The lock, and getting the vault onto a new device: its password is all it takes (D150).
+import { LifeBuoy } from "lucide-react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "../core/api";
 import { parseKitQr } from "../core/kit";
 import { parseSecretKey } from "../core/keys";
 import { type DeviceJoin, JoinRefusedError, type VaultClient, WrongPasswordError } from "../core/vault";
-import { Button, Callout, errorText, inputClass, Label, Spinner } from "./kit";
+import { BackInWarning, ForgotSheet, momentText, useBackIn } from "./BackIn";
+import { Button, Callout, errorText, inputClass, Label, Modal, Spinner } from "./kit";
 import { QrImage, scanQrFromCamera } from "./qr";
-import { ResetVault } from "./Screens";
 
-export function Unlock({ vault, preview, onOpen, hello, delegate, passkey, pin, resetKind, resetUrl }: { resetKind?: string; resetUrl?: string; passkey?: () => Promise<void>; pin?: (pin: string) => Promise<void>; vault: VaultClient; preview: boolean; onOpen: (password?: string) => void; hello?: () => Promise<void>; delegate?: (password: string) => Promise<void> }) {
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-  const [pinText, setPinText] = useState("");
-
-  useEffect(() => input.current?.focus(), []);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setBusy(true);
-    try {
-      // Let the spinner paint: Argon2 blocks the page for a moment.
-      await new Promise((r) => setTimeout(r, 30));
-      if (delegate) await delegate(password);
-      else await vault.unlock(password);
-      setPassword("");
-      onOpen(password);
-    } catch (err) {
-      if (err instanceof WrongPasswordError) setError("That vault password isn't right.");
-      else if (err instanceof ApiError && err.status === 429) setError(errorText(err));
-      else setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
+/** The terracotta tile whose shackle lifts. */
+export function LockTile() {
   return (
-    <main className="mx-auto flex min-h-[var(--page-h,100dvh)] max-w-sm flex-col justify-center gap-4 p-4">
-      <h1 className="flex items-center gap-2 text-xl font-semibold text-[var(--text)]">
-        <Lock className="h-6 w-6 text-[var(--accent)]" /> Your vault is locked
-      </h1>
-      {preview && <span className="w-fit rounded bg-[color-mix(in_srgb,var(--warning)_20%,transparent)] px-2 py-0.5 text-xs font-medium text-[var(--text)]">Preview</span>}
-      <form onSubmit={submit} className="flex flex-col gap-3">
-        <Label text="Vault password">
-          <input ref={input} className={inputClass} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </Label>
-        {error && <Callout kind="danger">{error}</Callout>}
-        {busy ? <Spinner label="Unlocking…" /> : <Button kind="primary" type="submit" disabled={!password}>Unlock</Button>}
-        {pin && (
-          <div className="flex gap-2">
-            <input className={inputClass} type="password" inputMode="numeric" aria-label="PIN" placeholder="PIN" autoComplete="off" value={pinText} onChange={(e) => setPinText(e.target.value)} />
-            <Button
-              disabled={!pinText}
-              onClick={() => {
-                setError("");
-                pin(pinText)
-                  .then(() => onOpen())
-                  .catch((e) => {
-                    setPinText("");
-                    setError(errorText(e));
-                  });
-              }}
-            >
-              Use PIN
-            </Button>
-          </div>
-        )}
-        {passkey && <Button onClick={() => { setError(""); passkey().then(() => onOpen()).catch((e) => setError(errorText(e))); }}>Unlock with a passkey</Button>}
-        {hello && <Button onClick={() => hello().then(() => onOpen()).catch((e) => setError(errorText(e)))}>Unlock with Windows Hello</Button>}
-      </form>
-      {resetKind && (
-        <details className="text-sm text-[var(--text-muted)]">
-          <summary className="cursor-pointer">I've lost my vault password and my kit</summary>
-          <div className="mt-2">
-            <ResetVault vault={vault} kind={resetKind} baseUrl={resetUrl ?? ""} />
-          </div>
-        </details>
-      )}
+    <span className="pw-locktile" aria-hidden>
+      <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="4" y="11" width="16" height="10" rx="2.5" />
+        <path className="pw-shackle" d="M7 11V7a5 5 0 0 1 10 0v4" />
+      </svg>
+    </span>
+  );
+}
+
+export function LockScreen({ title, note, children, wrong, top }: { title: string; note?: ReactNode; children?: ReactNode; wrong?: number; top?: ReactNode }) {
+  return (
+    <main className="pw-lock">
+      {top && <div className="absolute inset-x-0 top-0 pt-3">{top}</div>}
+      <div className="pw-lockbox">
+        <span key={wrong} data-wrong={wrong ? "" : undefined} className="pw-lockshake"><LockTile /></span>
+        <h1 className="pw-h">{title}</h1>
+        {note && <p className="-mt-2 text-[var(--text-muted)]">{note}</p>}
+        {children}
+      </div>
     </main>
   );
 }
 
-/** A device with no Secret Key yet: the vault password alone, where the server has its locked
- *  copy. Otherwise, or if that's locked, approve from another device or use the kit. */
-export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient; deviceName: string; onReady: (password: string) => void }) {
-  const [mode, setMode] = useState<"asking" | "password" | "choose" | "approve" | "kit">("asking");
+type UnlockProps = {
+  vault: VaultClient;
+  deviceName: string;
+  notice?: string;
+  onRetry?: () => void;
+  onOpen: (password?: string) => void;
+  hello?: () => Promise<void>;
+  delegate?: (password: string) => Promise<void>;
+  passkey?: () => Promise<void>;
+  pin?: (pin: string) => Promise<void>;
+  kind: string;
+  baseUrl: string;
+};
+
+export function Unlock({ vault, deviceName, notice, onRetry, onOpen, hello, delegate, passkey, pin, kind, baseUrl }: UnlockProps) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [wrong, setWrong] = useState(0);
+  const [pinText, setPinText] = useState("");
+  const [usePin, setUsePin] = useState(!!pin);
+  const [forgot, setForgot] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const backIn = useBackIn(vault, forgot);
+  const { mine, state } = backIn;
+  useEffect(() => input.current?.focus({ preventScroll: true }), [usePin]);
+
+  const fail = (e: unknown, text?: string) => {
+    setError(text ?? errorText(e));
+    setWrong((n) => n + 1);
+    input.current?.select();
+  };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setError("");
+    setBusy(true);
+    try {
+      if (usePin && pin) {
+        await pin(pinText);
+        return onOpen();
+      }
+      // Let the button turn first: this takes a moment on purpose.
+      await new Promise((r) => setTimeout(r, 30));
+      if (delegate) await delegate(password);
+      else await vault.unlock(password);
+      onOpen(password);
+    } catch (err) {
+      if (usePin) setPinText("");
+      fail(err, err instanceof WrongPasswordError ? "That's not the right vault password. Try again." : undefined);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const quick = async (way: () => Promise<void>) => {
+    setError("");
+    try {
+      await way();
+      onOpen();
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const waiting = mine && ["waiting", "given"].includes(mine.request.state);
+  const fingerprint = hello ? { label: "Use Windows Hello", run: () => quick(hello) } : passkey ? { label: "Use my passkey", run: () => quick(passkey) } : undefined;
+
+  return (
+    <LockScreen
+      title="Passwords is locked"
+      wrong={wrong}
+      top={
+        <>
+          {state?.request && !waiting && <BackInWarning request={state.request} onStop={backIn.stop} />}
+          {notice && <div className="pw-notice"><span>{notice}</span>{onRetry && <Button onClick={onRetry}>Try again</Button>}</div>}
+        </>
+      }
+    >
+      <form onSubmit={submit}>
+        {usePin && pin ? (
+          <input ref={input} className={inputClass} type="password" inputMode="numeric" aria-label="PIN" placeholder="PIN" autoComplete="off" value={pinText} onChange={(e) => setPinText(e.target.value)} aria-invalid={!!error || undefined} />
+        ) : (
+          <input ref={input} className={inputClass} type="password" aria-label="Vault password" placeholder="Vault password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={!!error || undefined} />
+        )}
+        {error && <p role="alert" className="text-[var(--danger-ink)]">{error}</p>}
+        <Button kind="primary" type="submit" block busy={busy} disabled={usePin ? !pinText : !password}>Open</Button>
+        {pin && <Button kind="ghost" block onClick={() => { setUsePin(!usePin); setError(""); }}>{usePin ? "Use my vault password" : "Use my PIN"}</Button>}
+        {fingerprint && <Button kind="ghost" block onClick={() => void fingerprint.run()}>{fingerprint.label}</Button>}
+      </form>
+      {waiting ? (
+        <button type="button" className="pw-nudge" data-testid="backin-mine" onClick={() => setForgot(true)}>
+          <LifeBuoy className="h-6 w-6 shrink-0 text-[var(--text-muted)]" />
+          <span className="min-w-0 flex-1">{mine.ready ? `${mine.request.helper} let you back in. Choose a new vault password.` : Date.now() >= new Date(mine.request.opens_at).getTime() ? `${mine.request.helper} can let you back in now.` : `${mine.request.helper} can let you back in ${momentText(mine.request.opens_at)}.`}</span>
+        </button>
+      ) : (
+        <button type="button" className="ui-btn" data-variant="ghost" onClick={() => setForgot(true)}>Forgot it?</button>
+      )}
+      {forgot && <ForgotSheet vault={vault} backIn={backIn} deviceName={deviceName} kind={kind} baseUrl={baseUrl} fingerprint={fingerprint} onClose={() => setForgot(false)} onOpen={onOpen} />}
+    </LockScreen>
+  );
+}
+
+/** A device with nothing on it yet: the vault password alone, where the server has its locked copy
+ *  of the key. Another device or the recovery sheet are behind "Other ways". */
+export function JoinDevice({ vault, deviceName, kind, baseUrl, onReady }: { vault: VaultClient; deviceName: string; kind: string; baseUrl: string; onReady: (password: string) => void }) {
+  const [ready, setReady] = useState(false);
   /** The server has a copy, but too many wrong passwords were tried. */
   const [locked, setLocked] = useState(false);
   /** The server has none: say how to get one, and look for it now and then. */
   const [none, setNone] = useState(false);
-  const [join, setJoin] = useState<DeviceJoin | null>(null);
-  const [words, setWords] = useState<string[] | null>(null);
-  const [status, setStatus] = useState("");
-  const [secret, setSecret] = useState("");
+  const [sheet, setSheet] = useState<"ways" | "approve" | "kit" | "forgot" | null>(null);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [wrong, setWrong] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const backIn = useBackIn(vault, sheet === "forgot");
+  const waiting = backIn.mine && ["waiting", "given"].includes(backIn.mine.request.state);
+  const blocked = locked || none;
 
   useEffect(() => {
     let live = true;
-    vault.joinOffer().then(
-      (o) => {
-        if (!live) return;
-        setLocked(o.locked);
-        setNone(!o.offered);
-        setMode(o.offered && !o.locked ? "password" : "choose");
-      },
-      () => live && setMode("choose"),
-    );
-    return () => {
-      live = false;
-    };
-  }, [vault]);
-
-  useEffect(() => {
-    if (!none || mode !== "choose") return;
-    let live = true;
-    const t = setInterval(() => {
+    const look = () =>
       vault.joinOffer().then(
         (o) => {
-          if (!live || !o.offered) return;
-          setNone(false);
+          if (!live) return;
           setLocked(o.locked);
-          if (!o.locked) setMode("password");
+          setNone(!o.offered);
+          setReady(true);
         },
-        () => undefined,
+        () => live && setReady(true),
       );
-    }, 5000);
+    void look();
+    const t = setInterval(() => blocked && void look(), 5000);
     return () => {
       live = false;
       clearInterval(t);
     };
-  }, [vault, none, mode]);
+  }, [vault, blocked]);
+  useEffect(() => input.current?.focus({ preventScroll: true }), [ready, blocked]);
 
-  const submitPassword = async (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setError("");
     setBusy(true);
     try {
@@ -146,10 +186,10 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
       await vault.joinWithPassword(password);
       onReady(password);
     } catch (err) {
-      if (err instanceof JoinRefusedError && err.locked) {
-        setLocked(true);
-        setMode("choose");
-      } else if (err instanceof JoinRefusedError && err.left !== undefined && err.left <= 5) {
+      setWrong((n) => n + 1);
+      input.current?.select();
+      if (err instanceof JoinRefusedError && err.locked) setLocked(true);
+      else if (err instanceof JoinRefusedError && err.left !== undefined && err.left <= 5) {
         setError(`${err.message} ${err.left === 1 ? "One more wrong one" : `${err.left} more wrong ones`} and adding devices is locked.`);
       } else setError(err instanceof ApiError && err.status === 429 ? waitText(err) : errorText(err));
     } finally {
@@ -157,16 +197,63 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
     }
   };
 
-  const start = async () => {
-    setError("");
-    try {
-      setJoin(await vault.requestDevice(deviceName));
-      setMode("approve");
-    } catch (e) {
-      setError(errorText(e));
-    }
-  };
+  return (
+    <LockScreen title="Open your vault here" wrong={wrong} note={blocked ? undefined : "This device only needs your vault password."}>
+      {!ready ? (
+        <Spinner label="Loading…" />
+      ) : blocked ? (
+        <div className="grid w-full gap-3 text-left">
+          {locked ? (
+            <Callout kind="danger">
+              <span data-testid="join-locked">Too many wrong passwords, so a new device can't be added with the password for now. Lift that in Passwords, Settings, Devices on a device you already use, or ask your admin. Your other devices still work.</span>
+            </Callout>
+          ) : (
+            <Callout>
+              <span data-testid="join-how">To need only your vault password here: on a device you already use, open Passwords, Settings, Devices, and type it there. This screen then asks for it by itself.</span>
+            </Callout>
+          )}
+          <Button block kind="primary" onClick={() => setSheet("approve")}>Approve it from another device</Button>
+          <Button block onClick={() => setSheet("kit")}>Use my recovery sheet</Button>
+        </div>
+      ) : (
+        <form onSubmit={submit} data-testid="join-password">
+          <input ref={input} className={inputClass} type="password" aria-label="Vault password" placeholder="Vault password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={!!error || undefined} />
+          {error && <p role="alert" className="text-[var(--danger-ink)]">{error}</p>}
+          <Button kind="primary" type="submit" block busy={busy} disabled={!password}>Open</Button>
+          <p className="ui-small">Not the one you sign in to Promptly with.</p>
+          <Button kind="ghost" block onClick={() => setSheet("ways")}>Other ways</Button>
+        </form>
+      )}
+      <button type="button" className="ui-btn" data-variant="ghost" onClick={() => setSheet("forgot")}>{waiting ? `${backIn.mine!.request.helper} has been asked` : "Forgot it?"}</button>
 
+      {sheet === "ways" && (
+        <Modal title="Other ways" onClose={() => setSheet(null)}>
+          <div className="grid gap-2">
+            <Button block onClick={() => setSheet("approve")}>Approve it from another device</Button>
+            <Button block onClick={() => setSheet("kit")}>Use my recovery sheet</Button>
+          </div>
+        </Modal>
+      )}
+      {sheet === "approve" && <ApproveMe vault={vault} deviceName={deviceName} onClose={() => setSheet(null)} onReady={onReady} />}
+      {sheet === "kit" && <UseSheet vault={vault} onClose={() => setSheet(null)} onReady={onReady} />}
+      {sheet === "forgot" && <ForgotSheet vault={vault} backIn={backIn} deviceName={deviceName} kind={kind} baseUrl={baseUrl} onKit={() => setSheet("kit")} onClose={() => setSheet(null)} onOpen={onReady} />}
+    </LockScreen>
+  );
+}
+
+function ApproveMe({ vault, deviceName, onClose, onReady }: { vault: VaultClient; deviceName: string; onClose: () => void; onReady: (password: string) => void }) {
+  const [join, setJoin] = useState<DeviceJoin | null>(null);
+  const [words, setWords] = useState<string[] | null>(null);
+  const [status, setStatus] = useState<"" | "approved" | "denied">("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    vault.requestDevice(deviceName).then(setJoin, (e) => setError(errorText(e)));
+  }, [vault, deviceName]);
   useEffect(() => {
     if (!join) return;
     let live = true;
@@ -175,26 +262,70 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
         const s = await join.poll();
         if (!live) return;
         setWords(s.words);
-        if (s.status === "approved") {
-          setStatus("approved");
-          return;
-        }
-        if (s.status === "denied") {
-          setStatus("denied");
-          return;
-        }
+        if (s.status === "approved" || s.status === "denied") return setStatus(s.status);
         setTimeout(tick, 2000);
       } catch (e) {
         if (live) setError(errorText(e));
       }
     };
-    tick();
+    void tick();
     return () => {
       live = false;
     };
   }, [join]);
+  const open = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      await new Promise((r) => setTimeout(r, 30));
+      await vault.unlock(password);
+      onReady(password);
+    } catch (err) {
+      setError(err instanceof WrongPasswordError ? "That vault password isn't right." : errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title="Approve it from another device" onClose={onClose}>
+      <div className="grid gap-4">
+        {status === "approved" ? (
+          <form onSubmit={open} className="grid gap-4">
+            <p>Approved. Now your vault password.</p>
+            <Label text="Vault password"><input className={inputClass} type="password" data-autofocus="" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Label>
+            <Button kind="primary" type="submit" block busy={busy}>Open</Button>
+          </form>
+        ) : status === "denied" ? (
+          <Callout kind="danger">Your other device said no.</Callout>
+        ) : join ? (
+          <>
+            <p>On a device where your vault opens: Passwords, Settings, Devices. Point its camera at this square, or choose <strong>{deviceName}</strong> there. Its code is <span className="font-mono">{join.code}</span>.</p>
+            <div className="justify-self-center"><QrImage text={join.qrText} size={180} /></div>
+            {words ? (
+              <div>
+                <p className="pb-2">Both devices have to show these words:</p>
+                <p className="pw-words" data-testid="safety-words">{words.join(" ")}</p>
+              </div>
+            ) : (
+              <Spinner label="Waiting for your other device…" />
+            )}
+          </>
+        ) : (
+          !error && <Spinner label="Asking…" />
+        )}
+        {error && <Callout kind="danger">{error}</Callout>}
+      </div>
+    </Modal>
+  );
+}
 
-  const submitKit = async (e: FormEvent) => {
+function UseSheet({ vault, onClose, onReady }: { vault: VaultClient; onClose: () => void; onReady: (password: string) => void }) {
+  const [secret, setSecret] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
     setBusy(true);
@@ -209,117 +340,34 @@ export function JoinDevice({ vault, deviceName, onReady }: { vault: VaultClient;
       setBusy(false);
     }
   };
-
   const scan = async () => {
     try {
       const text = await scanQrFromCamera();
       const kit = text ? parseKitQr(text) : null;
       if (kit) setSecret(kit.secretKey);
-      else if (text) setError("That QR isn't a recovery kit.");
+      else if (text) setError("That square isn't from a recovery sheet.");
     } catch (e) {
       setError(errorText(e));
     }
   };
-
   return (
-    <main className="mx-auto flex min-h-[var(--page-h,100dvh)] max-w-md flex-col justify-center gap-4 p-4">
-      <h1 className="flex items-center gap-2 text-xl font-semibold text-[var(--text)]">
-        <KeyRound className="h-6 w-6 text-[var(--accent)]" /> {mode === "password" || mode === "asking" ? "Unlock your vault" : "Add this device"}
-      </h1>
-      {mode === "asking" && <Spinner label="Loading…" />}
-      {mode === "password" && (
-        <form data-testid="join-password" onSubmit={submitPassword} className="flex flex-col gap-3 text-sm text-[var(--text)]">
-          <Label text="Vault password" hint="The vault password you chose for Passwords, not the one you sign in to Promptly with.">
-            <input className={inputClass} type="password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Label>
-          {error && <Callout kind="danger">{error}</Callout>}
-          {busy ? <Spinner label="Unlocking…" /> : <Button kind="primary" type="submit" disabled={!password}>Unlock</Button>}
-          <button type="button" className="text-left text-xs text-[var(--accent-text)] underline" onClick={() => { setError(""); setMode("choose"); }}>Use another device or my recovery kit</button>
-        </form>
-      )}
-      {mode === "choose" && (
-        <div className="flex flex-col gap-3 text-sm text-[var(--text)]">
-          {locked ? (
-            <Callout kind="danger">
-              <span data-testid="join-locked">Too many wrong passwords, so a new device can't be added with the password for now. Lift that in Passwords, Settings on a device you already use, or ask your admin. Your other devices still work.</span>
-            </Callout>
-          ) : (
-            <p>This device doesn't have your Secret Key yet.</p>
-          )}
-          {none && (
-            <Callout>
-              <span data-testid="join-how">To need only your vault password here: on a device you already use, open Promptly in a web browser, then Passwords, Settings, New devices, and type it there. This screen then asks for it by itself.</span>
-            </Callout>
-          )}
-          <Button kind="primary" onClick={start}>Approve from another device</Button>
-          <Button onClick={() => setMode("kit")}>Use my recovery kit</Button>
-        </div>
-      )}
-      {mode === "approve" && join && status === "" && (
-        <div className="flex flex-col gap-3 text-sm text-[var(--text)]">
-          <div className="self-center"><QrImage text={join.qrText} size={180} /></div>
-          <p className="text-xs text-[var(--text-muted)]">On your other device, Devices then Scan a new device's QR opens this request directly. Or:</p>
-          <p>Open Passwords on a device that's unlocked, go to Devices, and approve <strong>{deviceName}</strong>. Your code is <code className="font-mono">{join.code}</code>.</p>
-          {words ? (
-            <Callout>
-              <div className="mb-1 font-medium">Check both devices show these words:</div>
-              <div data-testid="safety-words" className="font-mono">{words.join(" ")}</div>
-            </Callout>
-          ) : (
-            <Spinner label="Waiting for your other device…" />
-          )}
-        </div>
-      )}
-      {status === "approved" && (
-        <form onSubmit={unlockOnSubmit(setError, setBusy, vault, password, onReady)} className="flex flex-col gap-3">
-          <Callout>Approved. Now your vault password.</Callout>
-          <Label text="Vault password">
-            <input className={inputClass} type="password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Label>
-          {error && <Callout kind="danger">{error}</Callout>}
-          {busy ? <Spinner label="Unlocking…" /> : <Button kind="primary" type="submit">Unlock</Button>}
-        </form>
-      )}
-      {status === "denied" && <Callout kind="danger">That request was refused from your other device.</Callout>}
-      {mode === "kit" && (
-        <form onSubmit={submitKit} className="flex flex-col gap-3">
-          <Label text="Secret Key" hint="From your recovery kit. Starts with PWK1.">
-            <input className={`${inputClass} font-mono`} autoFocus value={secret} autoComplete="off" spellCheck={false} onChange={(e) => setSecret(e.target.value)} />
-          </Label>
-          <Button onClick={scan}>Scan the QR on my kit</Button>
-          <Label text="Vault password">
-            <input className={inputClass} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Label>
-          {error && <Callout kind="danger">{error}</Callout>}
-          {busy ? <Spinner label="Unlocking…" /> : <Button kind="primary" type="submit">Unlock</Button>}
-          <button type="button" className="text-left text-xs text-[var(--accent-text)] underline" onClick={() => setMode("choose")}>Back</button>
-        </form>
-      )}
-      {mode === "choose" && error && <Callout kind="danger">{error}</Callout>}
-    </main>
+    <Modal title="Use my recovery sheet" onClose={onClose}>
+      <form onSubmit={submit} className="grid gap-4">
+        <Label text="Secret Key" hint="The long line on the sheet. It starts with PWK1.">
+          <input className={`${inputClass} font-mono`} data-autofocus="" value={secret} autoComplete="off" spellCheck={false} onChange={(e) => setSecret(e.target.value)} />
+        </Label>
+        <Button onClick={() => void scan()}>Scan the square on it</Button>
+        <Label text="Vault password">
+          <input className={inputClass} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Label>
+        {error && <Callout kind="danger">{error}</Callout>}
+        <Button kind="primary" type="submit" block busy={busy} disabled={!secret || !password}>Open</Button>
+      </form>
+    </Modal>
   );
 }
 
 function waitText(e: ApiError): string {
   const minutes = Math.max(1, Math.ceil((e.retryAfter ?? 60) / 60));
   return `Too many wrong tries. Wait ${minutes === 1 ? "a minute" : `${minutes} minutes`}, then try again.`;
-}
-
-/** The submit handler for the vault password after another device approved this one.
- *  A plain function, not a React hook (it used to be named like one). */
-function unlockOnSubmit(setError: (s: string) => void, setBusy: (b: boolean) => void, vault: VaultClient, password: string, onReady: (password: string) => void) {
-  return async (e: FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setBusy(true);
-    try {
-      await new Promise((r) => setTimeout(r, 30));
-      await vault.unlock(password);
-      onReady(password);
-    } catch (err) {
-      setError(err instanceof WrongPasswordError ? "That vault password isn't right." : errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  };
 }

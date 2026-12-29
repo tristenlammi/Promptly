@@ -1,19 +1,37 @@
-// Small building blocks in Promptly's look. Own file so the vault bundle doesn't
-// pull in the main app's stores.
-import { Check, Copy, Eye, EyeOff, X } from "lucide-react";
-import { type ButtonHTMLAttributes, createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+// Small building blocks for the vault's screens. They're Promptly's shared parts
+// (components/shared) with the vault's own habits: a secret is dots until asked for and is only
+// in the page while it shows. Nothing here reaches the main app's stores.
+import { Check, Copy, Eye, EyeOff } from "lucide-react";
+import { type ButtonHTMLAttributes, createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { Button as SharedButton } from "../../components/shared/Button";
+import { Dialog } from "../../components/shared/Dialog";
+import { Field } from "../../components/shared/Field";
+import { Tooltip } from "../../components/shared/Tooltip";
+import { buf } from "../core/bytes";
+import type { Look } from "../core/look";
+import type { Item, ItemBody } from "../core/model";
+import type { Uses } from "../core/uses";
 import type { VaultClient } from "../core/vault";
+import { useBackLayer } from "./backstack";
 import type { Platform } from "./platform";
+import type { People } from "./people";
+import type { CheckState } from "./useCheckUp";
 
 export type Settings = {
+  /** 0: never by itself. */
   autoLockMinutes: number;
   clipboardSeconds: number;
   lockOnSleep: boolean;
   healthOptIn: boolean;
   fillOnClickOnly: boolean;
+  /** Ask, five characters of a hash at a time, whether passwords are in known leaks. */
+  checkLeaks: boolean;
 };
-export const DEFAULT_SETTINGS: Settings = { autoLockMinutes: 15, clipboardSeconds: 30, lockOnSleep: true, healthOptIn: false, fillOnClickOnly: false };
+export const DEFAULT_SETTINGS: Settings = { autoLockMinutes: 15, clipboardSeconds: 30, lockOnSleep: true, healthOptIn: false, fillOnClickOnly: false, checkLeaks: true };
+
+/** The one button in the bar at the bottom. */
+export type Offer = { label: ReactNode; run: () => void };
 
 export type Ctx = {
   platform: Platform;
@@ -24,12 +42,42 @@ export type Ctx = {
   version: number;
   bump: () => void;
   go: (route: string) => void;
+  /** Up to the page this one belongs to. */
+  up: (parent: string) => void;
   route: string;
-  toast: (message: string, kind?: "ok" | "err") => void;
-  copy: (text: string, what: string, sensitive?: boolean) => Promise<void>;
+  toast: (message: string, kind?: "ok" | "err", offer?: Offer) => void;
+  copy: (text: string, what: string, sensitive?: boolean, offer?: Offer) => Promise<boolean>;
+  /** Copy one line of an entry, and offer the one wanted after it. */
+  copyLine: (item: Item, lineId?: string) => Promise<void>;
   /** Lock now, as the Lock button does. */
   lock: () => Promise<void>;
+  /** Wide enough for the list and what's opened beside each other. */
+  wide: boolean;
+  look: Look;
+  setLook: (l: Partial<Look>) => Promise<void>;
+  uses: Uses;
+  /** Vaults whose entries show their sites' own icons. */
+  icons: Set<string>;
+  people: People;
+  check: CheckState;
+  /** An entry that wants the vault password first. Resolves to false when they didn't give it. */
+  confirmIt: (item: Item) => Promise<boolean>;
+  open: (sheet: Sheet) => void;
+  /** Something half typed, so a lock (or a slip) doesn't lose it. */
+  draft: { current: Draft | null };
 };
+
+export type Draft = { id?: string; vaultId: string; body: ItemBody };
+
+/** What can lie over the page, from anywhere in the vault. */
+export type Sheet =
+  | { t: "add"; title?: string; kind?: string; vaultId?: string; folderId?: string; draft?: Draft; note?: string }
+  | { t: "edit"; id: string; draft?: Draft }
+  | { t: "share"; id: string }
+  | { t: "fix"; id: string }
+  | { t: "once"; id: string }
+  | { t: "folder" };
+
 export const VaultContext = createContext<Ctx | null>(null);
 
 export function useVault(): Ctx {
@@ -38,123 +86,166 @@ export function useVault(): Ctx {
   return c;
 }
 
-type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "primary" | "plain" | "danger" | "ghost"; small?: boolean };
+type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "primary" | "plain" | "danger" | "ghost"; small?: boolean; busy?: boolean; block?: boolean };
 
-export function Button({ kind = "plain", small, className = "", ...rest }: BtnProps) {
-  const looks = {
-    primary: "bg-[var(--accent-strong)] text-white hover:bg-[var(--accent-strong-hover)] border-transparent",
-    plain: "bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-1)] border-[var(--border)]",
-    danger: "bg-[var(--surface)] text-[var(--danger)] hover:bg-[var(--surface-1)] border-[color-mix(in_srgb,var(--danger)_40%,transparent)]",
-    ghost: "bg-transparent text-[var(--text)] hover:bg-[var(--surface-1)] border-transparent",
-  }[kind];
+export function Button({ kind = "plain", small, busy, className = "", ...rest }: BtnProps) {
+  const variant = kind === "primary" ? "primary" : kind === "ghost" ? "ghost" : "secondary";
+  return <SharedButton type="button" {...rest} variant={variant} size={small ? "sm" : "md"} loading={busy} className={kind === "danger" ? `!text-[var(--danger-ink)] ${className}` : className} />;
+}
+
+export function IconButton({ label, onClick, children, disabled, pressed }: { label: string; onClick: () => void; children: ReactNode; disabled?: boolean; pressed?: boolean }) {
   return (
-    <button
-      type="button"
-      {...rest}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium transition disabled:opacity-50 ${small ? "px-2 py-1 text-xs" : "px-3 py-2 text-sm"} ${looks} ${className}`}
-    />
+    <Tooltip label={label}>
+      <button type="button" aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick} className="ui-ib ui-reach">
+        {children}
+      </button>
+    </Tooltip>
   );
 }
 
-export function IconButton({ label, onClick, children, disabled }: { label: string; onClick: () => void; children: ReactNode; disabled?: boolean }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-1)] hover:text-[var(--text)] disabled:opacity-50"
-    >
-      {children}
-    </button>
-  );
-}
-
-export const inputClass =
-  "w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--highlight)]";
+export const inputClass = "ui-field";
 
 export function Label({ text, children, hint }: { text: string; children: ReactNode; hint?: string }) {
   return (
-    <label className="flex flex-col gap-1 text-sm">
-      <span className="font-medium text-[var(--text)]">{text}</span>
+    <Field label={text} hint={hint}>
       {children}
-      {hint && <span className="text-xs text-[var(--text-muted)]">{hint}</span>}
-    </label>
+    </Field>
   );
 }
 
 export function Callout({ kind = "info", children }: { kind?: "info" | "warn" | "danger"; children: ReactNode }) {
-  const c = {
-    info: "border-[var(--border)] bg-[var(--surface-1)] text-[var(--text)]",
-    warn: "border-[color-mix(in_srgb,var(--warning)_50%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] text-[var(--text)]",
-    danger: "border-[color-mix(in_srgb,var(--danger)_50%,transparent)] bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] text-[var(--text)]",
-  }[kind];
-  return <div className={`rounded-lg border px-3 py-2 text-sm ${c}`}>{children}</div>;
-}
-
-export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div
-        ref={ref}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={`max-h-[90dvh] w-full overflow-auto rounded-2xl bg-[var(--surface)] p-4 shadow-lg outline-none ${wide ? "max-w-2xl" : "max-w-md"}`}
-      >
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-[var(--text)]">{title}</h2>
-          <IconButton label="Close" onClick={onClose}>
-            <X className="h-4 w-4" />
-          </IconButton>
-        </div>
-        {children}
-      </div>
+    <div className="pw-note" data-kind={kind} role={kind === "danger" ? "alert" : undefined}>
+      {children}
     </div>
   );
 }
 
-/** A secret shown as dots until asked for, with copy. Only in the DOM when revealed. */
-export function SecretRow({ label, value, what, mono = true }: { label: string; value: string; what?: string; mono?: boolean }) {
+let modals = 0;
+const watching = new Set<() => void>();
+const counted = (by: number) => {
+  modals += by;
+  watching.forEach((f) => f());
+};
+/** Whether something lies over the page now, so what floats knows to keep out of its way. */
+export const useModals = (): boolean =>
+  useSyncExternalStore(
+    (f) => {
+      watching.add(f);
+      return () => watching.delete(f);
+    },
+    () => modals > 0,
+  );
+
+/** One task over the page: in the middle on a computer, from the bottom on a phone, where Back
+ *  closes it too. */
+export function Modal({ title, description, onClose, children, wide, small, foot, onBack, bar }: { title: string; description?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; small?: boolean; foot?: ReactNode; onBack?: () => boolean | void; /** In place of the title, which stays its name. */ bar?: ReactNode }) {
+  useBackLayer(true, onBack ?? onClose);
+  useEffect(() => {
+    counted(1);
+    return () => counted(-1);
+  }, []);
+  return (
+    <Dialog open onClose={onClose} title={bar ?? title} label={bar ? title : undefined} description={description} footer={foot} size={wide ? "lg" : small ? "sm" : "md"} widthClass={wide || small ? undefined : "max-w-[460px]"}>
+      <div className="text-[var(--text)]">{children}</div>
+    </Dialog>
+  );
+}
+
+/** Dots, and never how many characters there really are. */
+export const DOTS = "••••••••••";
+
+/** Showing a secret. Press and hold the eye: it shows while held. A short press (or the keyboard)
+ *  leaves it showing until pressed again. It goes back to dots when the page is put away. */
+export function useReveal() {
   const [shown, setShown] = useState(false);
+  const press = useRef<{ at: number; was: boolean } | null>(null);
+  const hide = useCallback(() => setShown(false), []);
+  useEffect(() => {
+    if (!shown) return;
+    const away = () => document.visibilityState === "hidden" && hide();
+    document.addEventListener("visibilitychange", away);
+    return () => document.removeEventListener("visibilitychange", away);
+  }, [shown, hide]);
+  const eye = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.button) return;
+      press.current = { at: Date.now(), was: shown };
+      setShown(true);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* a made-up pointer in a test */
+      }
+    },
+    onPointerUp: () => {
+      const p = press.current;
+      if (p && Date.now() - p.at > 400) setShown(false);
+    },
+    onPointerCancel: () => {
+      press.current = null;
+      setShown(false);
+    },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    onClick: () => {
+      const p = press.current;
+      press.current = null;
+      if (!p) setShown((s) => !s); // The keyboard, or a screen reader.
+      else if (Date.now() - p.at <= 400) setShown(!p.was);
+    },
+  };
+  return { shown, hide, eye };
+}
+
+export function Eyelet({ label, reveal }: { label: string; reveal: ReturnType<typeof useReveal> }) {
+  return (
+    <button type="button" className="ui-ib ui-reach pw-eye" aria-label={reveal.shown ? `Hide ${label}` : `Show ${label}`} aria-pressed={reveal.shown} title={reveal.shown ? undefined : "Hold to look, press to keep it showing"} {...reveal.eye}>
+      {reveal.shown ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
+    </button>
+  );
+}
+
+/** A secret with its digits and signs in colours of their own, so an l and a 1 can be told apart. */
+export function SecretText({ text, plain }: { text: string; plain?: boolean }) {
+  return (
+    <span className="pw-secret" data-testid="revealed">
+      {[...text].map((c, i) => (
+        <span key={i} data-c={/\d/.test(c) ? "digit" : /\p{L}/u.test(c) ? undefined : "sign"} style={plain ? undefined : { animationDelay: `${Math.min(i, 40) * 11}ms` }}>
+          {c}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** A secret shown as dots until asked for, with copy. Only in the page while it shows. */
+export function SecretRow({ label, value, what }: { label: string; value: string; what?: string; mono?: boolean }) {
+  const reveal = useReveal();
   const { copy } = useVault();
   return (
-    <div className="flex items-start justify-between gap-2 border-b border-[var(--border)] py-2 last:border-0">
-      <div className="min-w-0 flex-1">
-        <div className="text-xs text-[var(--text-muted)]">{label}</div>
-        <div className={`break-all text-sm text-[var(--text)] ${mono ? "font-mono" : ""}`}>{shown ? value : "•".repeat(Math.min(value.length || 8, 16))}</div>
+    <div className="pw-line">
+      <div className="pw-line-words">
+        <span className="pw-line-label">{label}</span>
+        <span className="pw-line-value">{reveal.shown ? <SecretText text={value} /> : <span className="pw-dots">{DOTS}</span>}</span>
       </div>
-      <IconButton label={shown ? `Hide ${label}` : `Show ${label}`} onClick={() => setShown(!shown)}>
-        {shown ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-      </IconButton>
+      <Eyelet label={label} reveal={reveal} />
       <CopyButton label={label} value={value} onCopy={() => copy(value, what ?? label, true)} />
     </div>
   );
 }
 
-export function CopyButton({ label, onCopy }: { label: string; value: string; onCopy: () => Promise<void> | void }) {
+export function CopyButton({ label, onCopy }: { label: string; value?: string; onCopy: () => Promise<unknown> | void }) {
   const [done, setDone] = useState(false);
   return (
     <IconButton
       label={`Copy ${label}`}
       onClick={async () => {
-        await onCopy();
+        if ((await onCopy()) === false) return;
         setDone(true);
         setTimeout(() => setDone(false), 1200);
       }}
     >
-      {done ? <Check className="h-4 w-4 text-[var(--success)]" /> : <Copy className="h-4 w-4" />}
+      {done ? <Check className="pw-done h-[18px] w-[18px]" /> : <Copy className="h-[18px] w-[18px]" />}
     </IconButton>
   );
 }
@@ -162,12 +253,12 @@ export function CopyButton({ label, onCopy }: { label: string; value: string; on
 export function PlainRow({ label, value, copyable = true }: { label: string; value: string; copyable?: boolean }) {
   const { copy } = useVault();
   return (
-    <div className="flex items-start justify-between gap-2 border-b border-[var(--border)] py-2 last:border-0">
-      <div className="min-w-0 flex-1">
-        <div className="text-xs text-[var(--text-muted)]">{label}</div>
-        <div className="whitespace-pre-wrap break-words text-sm text-[var(--text)]">{value}</div>
+    <div className="pw-line">
+      <div className="pw-line-words">
+        <span className="pw-line-label">{label}</span>
+        <span className="pw-line-value whitespace-pre-wrap">{value}</span>
       </div>
-      {copyable && <CopyButton label={label} value={value} onCopy={() => copy(value, label)} />}
+      {copyable && <CopyButton label={label} onCopy={() => copy(value, label)} />}
     </div>
   );
 }
@@ -182,6 +273,14 @@ export function safeHref(url: string): string | undefined {
   }
 }
 
+export function downloadBlob(data: Uint8Array | string, name: string, type: string): void {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([typeof data === "string" ? data : buf(data)], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
 export function errorText(e: unknown): string {
   if (e instanceof Error) return e.message;
   return "Something went wrong";
@@ -189,8 +288,8 @@ export function errorText(e: unknown): string {
 
 export function Spinner({ label }: { label?: string }) {
   return (
-    <div role="status" className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-      <span className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--accent)]" />
+    <div role="status" className="pw-wait">
+      <span className="ui-spin" />
       {label}
     </div>
   );

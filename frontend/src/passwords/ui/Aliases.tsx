@@ -1,12 +1,14 @@
 // Aliases on your own domain: set up the domain, then every login can have its own
 // address. The vault decides the word and judges leaks; the server only routes mail.
-import { AtSign, RefreshCw, Trash2 } from "lucide-react";
+import { AtSign, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { Toggle } from "../../components/shared/Toggle";
 import { ApiError } from "../core/api";
 import { type Alias, type AliasDomain, aliasApi, aliasWarnings, aliasWord, type MailFolderRow, type WordStyle } from "../core/aliases";
 import type { LoginUrl } from "../core/model";
 import { Button, Callout, CopyButton, errorText, inputClass, Label, useVault } from "./kit";
+import { Group, Page } from "./Page";
 
 const WORD_STYLES: { value: WordStyle; label: string }[] = [
   { value: "word", label: "A random word (shop.k7m2)" },
@@ -65,12 +67,7 @@ export function AliasesScreen() {
   });
 
   return (
-    <section data-testid="aliases" className="flex max-w-2xl flex-col gap-4">
-      <h1 className="text-lg font-semibold text-[var(--text)]">Aliases</h1>
-      <p className="text-sm text-[var(--text-muted)]">
-        A different email address for every login, on a domain you own. Mail sent to any of them lands in one of your mailboxes, so you can see who sold or leaked an
-        address, and turn it off.
-      </p>
+    <Page testId="aliases" title="Email aliases" parent="settings/tools" sub="An address of its own for every site, on a domain you own. All their mail lands in one mailbox, so you see who passed an address on, and can turn it off.">
       {error && <Callout kind="danger">{error}</Callout>}
       {domains === null ? null : (
         <>
@@ -81,15 +78,16 @@ export function AliasesScreen() {
         </>
       )}
       {aliases.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold text-[var(--text)]">Your aliases</h2>
+        <Group title="Your aliases">
           <input className={inputClass} placeholder="Search aliases" aria-label="Search aliases" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="pw-lines mt-3">
           {shown.map((a) => (
             <AliasRow key={a.id} alias={a} onChange={replace} onRemoved={() => setAliases((list) => list.filter((x) => x.id !== a.id))} />
           ))}
-        </div>
+          </div>
+        </Group>
       )}
-    </section>
+    </Page>
   );
 }
 
@@ -111,7 +109,7 @@ function AddDomain({ accounts, first, onAdded }: { accounts: { id: string; email
   }
   return (
     <form
-      className="flex flex-col gap-2 rounded-xl border border-[var(--border)] p-4"
+      className="grid gap-4 rounded-[var(--r-tile)] border border-[var(--border)] bg-[var(--card)] p-4"
       onSubmit={async (e) => {
         e.preventDefault();
         setError("");
@@ -126,8 +124,8 @@ function AddDomain({ accounts, first, onAdded }: { accounts: { id: string; email
         }
       }}
     >
-      <h2 className="text-sm font-semibold text-[var(--text)]">{first ? "Set up an alias domain" : "Add another domain"}</h2>
-      <p className="text-xs text-[var(--text-muted)]">
+      <h2 className="ui-heading">{first ? "Set up an alias domain" : "Add another domain"}</h2>
+      <p className="ui-small">
         First, at your mail provider, add the domain and turn on a catch-all, so mail to anything@thatdomain reaches the mailbox below. The guide has steps for common
         providers. Then add it here and run the check.
       </p>
@@ -164,25 +162,25 @@ function DomainCard({ domain: d, accounts, onChange, onRemoved }: { domain: Alia
       setError(errorText(e));
     }
   };
-  const tone = d.status === "ok" ? "text-[var(--success,#2e7d32)]" : d.status === "failed" ? "text-[var(--danger)]" : "text-[var(--text-muted)]";
+  const tone = d.status === "ok" ? "text-[var(--success-text)]" : d.status === "failed" ? "text-[var(--danger-ink)]" : "text-[var(--text-muted)]";
   return (
-    <div data-testid="alias-domain" className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4 text-sm text-[var(--text)]">
+    <div data-testid="alias-domain" className="grid gap-4 rounded-[var(--r-tile)] border border-[var(--border)] bg-[var(--card)] p-4">
       <div className="flex flex-wrap items-center gap-2">
         <AtSign className="h-4 w-4 text-[var(--text-muted)]" />
         <span className="font-semibold">{d.domain}</span>
-        <span className="text-xs text-[var(--text-muted)]">into {d.account_email}</span>
-        <span data-testid="domain-status" className={`ml-auto text-xs font-medium ${tone}`}>{STATUS[d.status]}</span>
+        <span className="ui-small">into {d.account_email}</span>
+        <span data-testid="domain-status" className={`ml-auto text-[13px] font-medium ${tone}`}>{STATUS[d.status]}</span>
       </div>
       {d.status_detail && <Callout kind={d.status === "failed" ? "danger" : "warn"}>{d.status_detail}</Callout>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button small disabled={d.status === "checking"} onClick={() => void api.check(d.id).then(onChange).catch((e) => setError(errorText(e)))}>
-          <RefreshCw className="h-3 w-3" /> {d.status === "new" ? "Run the check" : "Check again"}
+        <Button disabled={d.status === "checking"} onClick={() => void api.check(d.id).then(onChange).catch((e) => setError(errorText(e)))}>
+          <RefreshCw className="h-4 w-4" /> {d.status === "new" ? "Run the check" : "Check again"}
         </Button>
-        <span className="text-xs text-[var(--text-muted)]">
+        <span className="ui-small">
           Sends a test from {d.account_email} to a random address on {d.domain}, and waits for it to arrive. {d.checked_at ? `Last worked ${when(d.checked_at)}.` : ""}
         </span>
       </div>
-      <p className="text-xs">
+      <p>
         <span className="font-medium">Replying from an alias:</span> {SEND_AS[d.send_as]}.{d.send_as_detail ? ` ${d.send_as_detail}` : ""}
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -194,7 +192,7 @@ function DomainCard({ domain: d, accounts, onChange, onRemoved }: { domain: Alia
           </select>
         </Label>
         <Label text={`Random part: ${d.random_len} characters`}>
-          <input type="range" min={3} max={12} value={d.random_len} onChange={(e) => void edit({ random_len: Number(e.target.value) })} aria-label="Random part length" />
+          <input type="range" className="h-11 w-full accent-[var(--accent)]" min={3} max={12} value={d.random_len} onChange={(e) => void edit({ random_len: Number(e.target.value) })} aria-label="Random part length" />
         </Label>
         <Label text="Between word and random part">
           <select className={inputClass} value={d.separator} onChange={(e) => void edit({ separator: e.target.value as AliasDomain["separator"] })}>
@@ -229,12 +227,12 @@ function DomainCard({ domain: d, accounts, onChange, onRemoved }: { domain: Alia
       {error && <Callout kind="danger">{error}</Callout>}
       {removing ? (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs">Forget {d.domain} and its {d.aliases} aliases? Their mail keeps arriving; it just isn't counted or turned off any more.</span>
-          <Button small kind="danger" onClick={() => void api.removeDomain(d.id).then(onRemoved).catch((e) => setError(errorText(e)))}>Forget it</Button>
-          <Button small onClick={() => setRemoving(false)}>Keep it</Button>
+          <span>Forget {d.domain} and its {d.aliases} aliases? Their mail keeps arriving; it just isn't counted or turned off any more.</span>
+          <Button kind="danger" onClick={() => void api.removeDomain(d.id).then(onRemoved).catch((e) => setError(errorText(e)))}>Forget it</Button>
+          <Button onClick={() => setRemoving(false)}>Keep it</Button>
         </div>
       ) : (
-        <Button small kind="ghost" className="w-fit" onClick={() => setRemoving(true)}><Trash2 className="h-3 w-3" /> Remove domain</Button>
+        <Button kind="ghost" className="w-fit !-ml-2" onClick={() => setRemoving(true)}>Remove domain</Button>
       )}
     </div>
   );
@@ -249,16 +247,13 @@ function AliasRow({ alias: a, onChange, onRemoved }: { alias: Alias; onChange: (
   const [removing, setRemoving] = useState(false);
   const act = (p: Promise<Alias>) => p.then(onChange).catch((e) => setError(errorText(e)));
   return (
-    <div data-testid="alias-row" className="flex flex-col gap-1.5 rounded-xl border border-[var(--border)] px-3 py-2 text-sm text-[var(--text)]">
+    <div data-testid="alias-row" className="grid gap-1.5 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <code className={`min-w-0 flex-1 break-all font-mono ${a.enabled ? "" : "text-[var(--text-muted)] line-through"}`}>{a.address}</code>
         <CopyButton label="alias" value={a.address} onCopy={() => copy(a.address, "Alias", false)} />
-        <label className="flex items-center gap-1 text-xs">
-          <input type="checkbox" checked={a.enabled} onChange={(e) => void act(api.edit(a.id, { enabled: e.target.checked }))} aria-label={`${a.address} is on`} />
-          On
-        </label>
+        <Toggle label={`${a.address} is on`} checked={a.enabled} onChange={(v) => void act(api.edit(a.id, { enabled: v }))} />
       </div>
-      <p className="text-xs text-[var(--text-muted)]">
+      <p className="ui-small">
         {item ? (
           <button className="underline" onClick={() => go(`item/${item.id}`)}>{item.body.title}</button>
         ) : a.item_id ? (
@@ -266,9 +261,9 @@ function AliasRow({ alias: a, onChange, onRemoved }: { alias: Alias; onChange: (
         ) : (
           "Not linked to a login"
         )}
-        {" · "}
+{". "}
         {a.count === 1 ? "1 email" : `${a.count} emails`}, last {when(a.last_at)}
-        {!a.enabled && a.disabled_at ? ` · off since ${when(a.disabled_at)}` : ""}
+        {!a.enabled && a.disabled_at ? `. Off since ${when(a.disabled_at)}` : ""}
       </p>
       {warnings.map((w) => (
         <Callout key={w.sender} kind="warn">
@@ -283,13 +278,13 @@ function AliasRow({ alias: a, onChange, onRemoved }: { alias: Alias; onChange: (
       ))}
       {error && <Callout kind="danger">{error}</Callout>}
       {removing ? (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
           Forget this alias? Mail to it will still arrive, unfiltered. To keep it out, turn it off instead.
-          <Button small kind="danger" onClick={() => void api.remove(a.id).then(onRemoved).catch((e) => setError(errorText(e)))}>Forget it</Button>
-          <Button small onClick={() => setRemoving(false)}>Keep it</Button>
+          <Button kind="danger" onClick={() => void api.remove(a.id).then(onRemoved).catch((e) => setError(errorText(e)))}>Forget it</Button>
+          <Button onClick={() => setRemoving(false)}>Keep it</Button>
         </div>
       ) : (
-        <button className="w-fit text-xs text-[var(--text-muted)] underline" onClick={() => setRemoving(true)}>Forget</button>
+        <button className="w-fit ui-small underline" onClick={() => setRemoving(true)}>Forget</button>
       )}
     </div>
   );
@@ -313,7 +308,7 @@ export function NewAliasButton({ urls, itemId, onMade }: { urls: LoginUrl[]; ite
   if (domains === null) return null;
   if (!domains.length) {
     return (
-      <button type="button" className="w-fit text-xs text-[var(--text-muted)] underline" onClick={() => go("aliases")}>
+      <button type="button" className="w-fit ui-small underline" onClick={() => go("aliases")}>
         Use an alias on your own domain…
       </button>
     );
@@ -333,7 +328,7 @@ export function NewAliasButton({ urls, itemId, onMade }: { urls: LoginUrl[]; ite
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2">
-        <Button small onClick={() => void make()} disabled={busy} data-testid="new-alias"><AtSign className="h-3 w-3" /> New alias</Button>
+        <Button onClick={() => void make()} disabled={busy} data-testid="new-alias"><AtSign className="h-3 w-3" /> New alias</Button>
         {domains.length > 1 && (
           <select className={`${inputClass} w-auto py-1 text-xs`} value={domain.id} onChange={(e) => setChosen(e.target.value)} aria-label="Alias domain">
             {domains.map((d) => (
@@ -346,7 +341,7 @@ export function NewAliasButton({ urls, itemId, onMade }: { urls: LoginUrl[]; ite
         )}
         {domain.status !== "ok" && <span className="text-xs text-[var(--warning)]">{domain.domain} hasn't passed its check yet.</span>}
       </div>
-      {error && <span className="text-xs text-[var(--danger)]">{error}</span>}
+      {error && <span className="text-xs text-[var(--danger-ink)]">{error}</span>}
     </div>
   );
 }

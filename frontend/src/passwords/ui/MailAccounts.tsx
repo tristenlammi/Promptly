@@ -18,8 +18,9 @@ import {
   type SiteState,
   withSiteState,
 } from "../core/accounts";
-import { ItemEditor } from "./ItemEditor";
-import { Button, Callout, errorText, Modal, safeHref, useVault } from "./kit";
+import { type MenuItem, MenuButton } from "../../components/shared/Menu";
+import { EntrySheet } from "./EntrySheet";
+import { Button, Callout, errorText, Modal, safeHref, Spinner, useVault } from "./kit";
 
 const SHOWN = 25;
 
@@ -65,74 +66,63 @@ export function MailAccounts() {
     [vault, vid, bump, toast],
   );
 
-  if (!data || !data.mail) return null;
+  if (!data) return <Spinner label="Looking…" />;
+  if (!data.mail) return <Callout>This looks at which sites your email knows. Add an address in Mail to use it.</Callout>;
   const base = platform.baseUrl;
   return (
-    <section data-testid="mail-accounts" className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-      <h2 className="text-sm font-semibold text-[var(--text)]">
-        Accounts not in your vault <span data-testid="count-mail-accounts" className="ml-1 rounded bg-[var(--surface-1)] px-1.5 text-xs">{rows.length}</span>
-      </h2>
-      <p className="mb-1 text-xs text-[var(--text-muted)]">
+    <section data-testid="mail-accounts" className="grid gap-4">
+      <p className="text-[var(--text-muted)]">
         Sites your email says you have an account with, and no login here. Your server finds them in your mail. It never sees your vault: the comparison is done on this device.
         {!data.complete && " Still reading older mail, so more may turn up."}
       </p>
-      {rows.length > 0 && (
-        <ul>
+      {rows.length > 0 ? (
+        <ul className="pw-lines" aria-label={`${rows.length} accounts`}>
           {(all ? rows : rows.slice(0, SHOWN)).map((row) => {
-            const site = row.sites[0];
-            const mail = openHref(base, site.open);
+            const mail = openHref(base, row.sites[0].open);
             const addresses = [...new Set(row.sites.map((s) => s.address))];
+            const deletingIt = row.state?.state === "deleting";
+            const more: MenuItem[] = [
+              !!mail && { label: "Open the email", onSelect: () => window.open(mail, "_blank", "noopener,noreferrer") },
+              deletingIt && { label: "I'm keeping it", onSelect: () => void mark(row.domain, null, `${row.domain}: kept`) },
+              !deletingIt && { label: "Delete the account…", onSelect: () => setDeleting(row) },
+              !deletingIt && { label: "Not an account", onSelect: () => void mark(row.domain, "hidden", `${row.domain} won't be shown again`) },
+            ];
             return (
-              <li key={row.domain} data-testid={`mail-account-${row.domain}`} className="flex flex-col gap-1 border-b border-[var(--border)] py-2 text-sm text-[var(--text)] last:border-0">
-                <div className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-medium">{row.domain}</span>
-                  {row.state?.state === "deleting" && <span className="rounded bg-[var(--surface-1)] px-1.5 text-xs">Deleting</span>}
-                  <span className="text-xs text-[var(--text-muted)]">{addresses.join(", ")}</span>
-                </div>
-                <div className="text-xs text-[var(--text-muted)]">
-                  {row.kinds.map((k) => KIND_TEXT[k]).join(", ")} · first {day(row.firstSeen)}, last {day(row.lastSeen)}
-                  {mail && (
+              <li key={row.domain} data-testid={`mail-account-${row.domain}`} className="pw-line flex-wrap">
+                <span className="pw-line-words basis-52">
+                  <span className="truncate font-medium">{row.domain}{deletingIt && <span className="ui-small font-normal"> Being deleted</span>}</span>
+                  <span className="pw-line-label">{addresses.join(", ")}. {row.kinds.map((k) => KIND_TEXT[k]).join(", ")}, first {day(row.firstSeen)}, last {day(row.lastSeen)}</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  {deletingIt ? (
                     <>
-                      {" · "}
-                      <a className="underline" href={mail} target="_blank" rel="noopener noreferrer">Open the email</a>
-                    </>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {row.state?.state === "deleting" ? (
-                    <>
-                      <Button small onClick={() => setDeleting(row)}>How to delete it</Button>
-                      <Button small onClick={() => mark(row.domain, "gone", `${row.domain}: marked as gone`)}>It's gone</Button>
-                      <Button small onClick={() => mark(row.domain, null, `${row.domain}: kept`)}>I'm keeping it</Button>
+                      <Button kind="ghost" onClick={() => setDeleting(row)}>How to</Button>
+                      <Button onClick={() => mark(row.domain, "gone", `${row.domain}: marked as gone`)}>It's gone</Button>
                     </>
                   ) : (
-                    <>
-                      <Button small onClick={() => setAdding(row)}>Add login</Button>
-                      <Button small onClick={() => setDeleting(row)}>Delete account…</Button>
-                      <Button small onClick={() => mark(row.domain, "hidden", `${row.domain} won't be shown again`)}>Not an account</Button>
-                    </>
+                    <Button onClick={() => setAdding(row)}>Add login</Button>
                   )}
-                </div>
+                  <MenuButton label={`More for ${row.domain}`} items={more} />
+                </span>
               </li>
             );
           })}
         </ul>
+      ) : (
+        <Callout>Every site your email knows has a login here.</Callout>
       )}
-      {!all && rows.length > SHOWN && <Button small className="mt-2" onClick={() => setAll(true)}>Show all {rows.length}</Button>}
+      {!all && rows.length > SHOWN && <Button className="w-fit" onClick={() => setAll(true)}>Show all {rows.length}</Button>}
       {adding && vid && (
-        <Modal title={`Add a login for ${adding.domain}`} onClose={() => setAdding(null)} wide>
-          <ItemEditor
-            vaultId={vid}
-            initial={loginFor(adding)}
-            onCancel={() => setAdding(null)}
-            onDone={() => {
-              setAdding(null);
-              vault.sync().catch(() => undefined);
-              bump();
-              toast("Saved");
-            }}
-          />
-        </Modal>
+        <EntrySheet
+          start={{ prefill: loginFor(adding) }}
+          vaultId={vid}
+          onClose={() => setAdding(null)}
+          onSaved={() => {
+            setAdding(null);
+            bump();
+            toast("Saved");
+          }}
+        />
       )}
       {deleting && (
         <DeleteHelp
@@ -164,32 +154,29 @@ function DeleteHelp({ row, baseUrl, onClose, onDeleting }: { row: AccountRow; ba
   const settings = safeHref(links.settings);
   return (
     <Modal title={`Delete your ${row.domain} account`} onClose={onClose}>
-      <div data-testid="delete-help" className="flex flex-col gap-3 text-sm text-[var(--text)]">
+      <div data-testid="delete-help" className="grid gap-4">
         <p>Delete it on the site if you can. If you can't, ask them by email.</p>
-        <ol className="flex list-decimal flex-col gap-2 pl-5">
+        <ol className="pw-steps">
           {known ? (
             <li>
               <a className="underline" href={known} target="_blank" rel="noopener noreferrer">Their account deletion page</a>
-              {links.difficulty && DIFFICULTY[links.difficulty] && <span className="text-xs text-[var(--text-muted)]"> {DIFFICULTY[links.difficulty]}</span>}
+              {links.difficulty && DIFFICULTY[links.difficulty] && <span className="ui-small"> {DIFFICULTY[links.difficulty]}</span>}
             </li>
           ) : null}
           {settings && (
             <li>
               <a className="underline" href={settings} target="_blank" rel="noopener noreferrer">Their account settings</a>
-              <span className="text-xs text-[var(--text-muted)]"> Deleting an account is usually in there, near the bottom.</span>
+              <span className="ui-small"> Deleting an account is usually in there, near the bottom.</span>
             </li>
           )}
           <li>
             <a className="underline" href={composeHref(baseUrl, email)} target="_blank" rel="noopener noreferrer">Write a deletion request in Mail</a>
-            <span className="text-xs text-[var(--text-muted)]"> It opens as a draft to {email.to}. Nothing is sent until you press Send.</span>
+            <span className="ui-small"> It opens as a draft to {email.to}. Nothing is sent until you press Send.</span>
           </li>
         </ol>
         {email.guessed && <Callout kind="warn">{email.to} is a guess. Check the site's privacy policy for the right address before you send it.</Callout>}
-        <div className="flex flex-wrap gap-2">
-          <Button kind="primary" onClick={onDeleting}>Mark as deleting</Button>
-          <Button onClick={onClose}>Close</Button>
-        </div>
-        <p className="text-xs text-[var(--text-muted)]">It stays on the list, marked, until you say it's gone.{known ? " Deletion pages from JustDeleteMe (justdeleteme.xyz), MIT licence." : ""}</p>
+        <Button kind="primary" block onClick={onDeleting}>I'm deleting it</Button>
+        <p className="ui-small">It stays on the list, marked, until you say it's gone.{known ? " Deletion pages from JustDeleteMe (justdeleteme.xyz), MIT licence." : ""}</p>
       </div>
     </Modal>
   );

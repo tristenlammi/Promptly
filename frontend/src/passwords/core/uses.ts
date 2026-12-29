@@ -37,4 +37,4 @@ export function oftenUsed(items: Item[], uses: Uses, most = 6, now = Date.now())
 }
 
 /** For the order of what a search finds. */
-export const useWorth = (uses: Uses, id: string, now = Date.now()): number => worth(uses[id], now);
+export const worthOf = (uses: Uses, id: string, now = Date.now()): number => worth(uses[id], now);

@@ -6,6 +6,8 @@ import { Clip, type ClipState } from "./clip";
 import { sha1Hex } from "./health";
 import { lookBody, readLook } from "./look";
 import { type Item, type ItemBody, newBody } from "./model";
+import { type Chip, fits, inFours, linesOf, mainLine, nextLine, ranked, secondLine, siteOf } from "./show";
+import { siteFrom, SITES, suggestSites, usualName } from "./sites";
 import { movedUses, oftenUsed, used, type Uses } from "./uses";
 
 const NOW = Date.parse("2026-12-30T00:00:00Z");
@@ -184,5 +186,69 @@ describe("the layout", () => {
     expect(readLook([item], null).look.layout).toBe("list");
     expect(lookBody(item.body, { layout: "list" }).prefs).toEqual({ layout: "list", later: 1 });
     expect(readLook([{ ...item, body: { ...item.body, prefs: { layout: "<b>" } } }], "own").look.layout).toBe("list");
+  });
+});
+
+describe("what an entry shows", () => {
+  const make = (kind: ItemBody["kind"], title: string, extra: Partial<ItemBody>): Item => ({ id: title, vaultId: "own", revision: 1, deleted: false, updatedAt: ago(0), body: newBody(kind, title, extra) });
+
+  it("copies the password first and then offers the code, or the back of a card", () => {
+    const git = make("login", "Git", { username: "mara", password: "x", totp: { secret: "GEZDGNBV" }, urls: [{ url: "https://www.git.example/a" }] });
+    expect(linesOf(git).map((l) => l.id)).toEqual(["username", "password", "code"]);
+    expect(mainLine(git)?.id).toBe("password");
+    expect(nextLine(git, "username")?.id).toBe("password");
+    expect(nextLine(git, "password")?.id).toBe("code");
+    expect(nextLine(git, "code")).toBeNull();
+    expect(siteOf(git)).toBe("git.example");
+    const card = make("card", "Visa", { cardNumber: "4111 1111 1111 1111", cardCvv: "123", cardExpMonth: "4", cardExpYear: "2031" });
+    expect(linesOf(card).map((l) => [l.id, l.value])).toEqual([["cardNumber", "4111 1111 1111 1111"], ["expires", "04/31"], ["cardCvv", "123"]]);
+    expect(nextLine(card, "cardNumber")?.id).toBe("cardCvv");
+    expect(secondLine(card, "Card")).toBe("Ends in 1111");
+    expect(inFours("4111-1111-1111-1111")).toBe("4111 1111 1111 1111");
+  });
+
+  it("gives nothing secret where someone may only fill", () => {
+    const wifi = make("wifi", "Home", { ssid: "Net", wifiPassword: "pw", fields: [{ name: "Pin", value: "1", type: "hidden" }, { name: "Room", value: "Hall", type: "text" }] });
+    expect(linesOf(wifi, true).map((l) => l.label)).toEqual(["Network", "Room"]);
+    expect(mainLine(make("login", "A", { username: "u", password: "p", totp: { secret: "GEZDGNBV" } }), true)?.id).toBe("username");
+    expect(nextLine(make("login", "A", { username: "u", password: "p" }), "username", true)).toBeNull();
+  });
+
+  it("puts each entry under one of the four", () => {
+    const code = make("login", "a", { totp: { secret: "GEZDGNBV" } });
+    expect(["all", "codes", "cards", "other"].map((c) => fits(code, c as Chip))).toEqual([true, true, false, false]);
+    expect(fits(make("document", "Passport", {}), "cards")).toBe(true);
+    expect(fits(make("note", "n", {}), "other")).toBe(true);
+    expect(fits(make("login", "n", {}), "other")).toBe(false);
+  });
+
+  it("finds the likely one first", () => {
+    const items = ["Annette's Netflix", "Internet", "Netball club", "Netflix", "Planet Fitness"].map((t) => make("login", t, {}));
+    expect(ranked(items, "net", {}, NOW).map((i) => i.id)).toEqual(["Netball club", "Netflix", "Annette's Netflix", "Internet", "Planet Fitness"]);
+    expect(ranked(items, "net", { Netflix: [3, NOW] }, NOW)[0].id).toBe("Netflix");
+  });
+});
+
+describe("adding a login", () => {
+  it("knows an address from a name, and a name from an address", () => {
+    expect(suggestSites("dis").map((s) => s.name)).toEqual(["Discord", "Disney+"]);
+    expect(siteFrom("netflix")).toEqual({ title: "Netflix", url: "https://netflix.com" });
+    expect(siteFrom("https://www.github.com/login")).toEqual({ title: "GitHub", url: "https://www.github.com/login" });
+    expect(siteFrom("shop.example.org")).toEqual({ title: "Shop", url: "https://shop.example.org" });
+    expect(siteFrom("http://192.168.1.4:5000")).toEqual({ title: "192.168.1.4:5000", url: "http://192.168.1.4:5000" });
+    expect(siteFrom("Mum's old router")).toEqual({ title: "Mum's old router", url: null });
+    expect(siteFrom("Dr. Smith")).toEqual({ title: "Dr. Smith", url: null });
+    expect(siteFrom("4.5")).toEqual({ title: "4.5", url: null });
+  });
+
+  it("has only whole addresses in its list, each name once", () => {
+    for (const s of SITES) expect(s.host).toMatch(/^[a-z0-9.-]+\.[a-z]{2,}$/);
+    expect(new Set(SITES.map((s) => s.name)).size).toBe(SITES.length);
+  });
+
+  it("fills in the usual email, and nothing when there isn't one", () => {
+    expect(usualName(["a@x.example", "mara", "a@x.example", "mara", undefined])).toBe("a@x.example");
+    expect(usualName(["a@x.example"])).toBe("");
+    expect(usualName([])).toBe("");
   });
 });

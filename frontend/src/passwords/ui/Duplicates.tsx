@@ -1,7 +1,7 @@
 // Duplicates: logins saved more than once, found on this device (core/duplicates.ts). Merging
-// keeps one, moves everything else onto it, and puts the others in Trash for 30 days. What
+// keeps one, moves everything else onto it, and puts the others in Recently deleted for 30 days. What
 // someone says isn't a duplicate is kept in their personal vault, encrypted.
-import { CheckCircle2, KeyRound, Paperclip, ShieldCheck, StickyNote } from "lucide-react";
+import { KeyRound, Paperclip, ShieldCheck, StickyNote } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 
 import { moveAttachment } from "../core/attachments";
@@ -9,7 +9,9 @@ import { type DupeGroup, type DupePrefs, dupePrefsBody, findDuplicateGroups, liv
 import { hostOf } from "../core/match";
 import type { Item, ItemBody } from "../core/model";
 import type { VaultClient, VaultInfo } from "../core/vault";
-import { Button, Callout, errorText, Modal, Spinner, useVault } from "./kit";
+import { Button, errorText, Modal, Spinner, useVault } from "./kit";
+import { Page } from "./Page";
+import { DrawnTick } from "./parts";
 import type { Platform } from "./platform";
 
 /** The groups to show, with what the person has already said about some. Recomputed on every
@@ -147,7 +149,7 @@ export function DuplicatesScreen() {
       const step = await mergeGroup(vault, platform.api, items, keepOf(g));
       const kept = vault.get(step.keepId)?.body.title ?? "the login you kept";
       const n = step.dropped.length;
-      return { text: `Merged into ${kept}. ${n === 1 ? "The other one is" : `The other ${n} are`} in Trash for 30 days.`, undo: undoable([step]) };
+      return { text: `Merged into ${kept}. ${n === 1 ? "The other one is" : `The other ${n} are`} in Recently deleted for 30 days.`, undo: undoable([step]) };
     });
 
   const mergeAll = () =>
@@ -165,7 +167,7 @@ export function DuplicatesScreen() {
       if (failed.length) toast(`Couldn't merge ${failed.join(", ")}. The rest are done.`, "err");
       const dropped = steps.reduce((n, s) => n + s.dropped.length, 0);
       if (!steps.length) return null;
-      return { text: `Merged ${steps.length} ${steps.length === 1 ? "set" : "sets"}. ${dropped} ${dropped === 1 ? "login is" : "logins are"} in Trash for 30 days.`, undo: undoable(steps) };
+      return { text: `Merged ${steps.length} ${steps.length === 1 ? "set" : "sets"}. ${dropped} ${dropped === 1 ? "login is" : "logins are"} in Recently deleted for 30 days.`, undo: undoable(steps) };
     });
 
   const notDuplicate = (g: DupeGroup) =>
@@ -189,35 +191,27 @@ export function DuplicatesScreen() {
   const totalDrop = mergeable.reduce((n, g) => n + g.items.length - 1, 0);
 
   return (
-    <section data-testid="duplicates-screen" className="flex max-w-5xl flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="text-lg font-semibold text-[var(--text)]">Duplicates</h1>
-          <p className="max-w-2xl text-sm text-[var(--text-muted)]">
-            Logins saved more than once, found on this device. Merging keeps the one you choose, puts the other passwords in its history, and brings across websites, notes, 2FA, passkeys and attachments. The others go to Trash for 30 days.
-          </p>
-        </div>
-        {mergeable.length > 0 && (
-          <Button kind="primary" disabled={!!busy} onClick={() => setConfirmAll(true)}>
-            Merge all sure duplicates ({mergeable.length})
-          </Button>
-        )}
-      </div>
-
+    <Page
+      testId="duplicates-screen"
+      title="Saved twice"
+      parent="check-up"
+      wide
+      sub="Merging keeps the one you choose, puts the other passwords in its history, and brings across websites, notes, codes, passkeys and files. The others go to Recently deleted for 30 days."
+      action={mergeable.length > 1 && <Button kind="primary" disabled={!!busy} onClick={() => setConfirmAll(true)}>Merge all {mergeable.length}</Button>}
+    >
       {done && (
-        <div role="status" data-testid="dupes-done" className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-sm text-[var(--text)]">
+        <div role="status" data-testid="dupes-done" className="pw-warn !bg-[var(--inset)]">
           <span className="min-w-0 flex-1">{done.text}</span>
-          <Button small disabled={!!busy} onClick={() => run("Undoing…", async () => { await done.undo(); setDone(null); toast("Undone"); return null; })}>Undo</Button>
-          <Button small kind="ghost" onClick={() => setDone(null)}>Dismiss</Button>
+          <Button disabled={!!busy} onClick={() => run("Undoing…", async () => { await done.undo(); setDone(null); toast("Undone"); return null; })}>Undo</Button>
+          <Button kind="ghost" onClick={() => setDone(null)}>Okay</Button>
         </div>
       )}
       {busy && <Spinner label={busy} />}
 
       {groups.length === 0 && (
-        <div data-testid="dupes-empty" className="flex flex-col items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center">
-          <CheckCircle2 className="h-8 w-8 text-[var(--success)]" aria-hidden="true" />
-          <p className="font-medium text-[var(--text)]">No duplicates</p>
-          <p className="text-sm text-[var(--text-muted)]">Every login here is saved once. New ones are checked as you save them.</p>
+        <div data-testid="dupes-empty" className="pw-big">
+          <DrawnTick />
+          <h3>Nothing is saved twice</h3>
         </div>
       )}
 
@@ -241,28 +235,25 @@ export function DuplicatesScreen() {
       )}
 
       {decided > 0 && (
-        <p className="flex flex-wrap items-center gap-2 text-sm text-[var(--text-muted)]">
+        <p className="flex flex-wrap items-center gap-2 ui-small">
           You've marked {decided} {decided === 1 ? "pair" : "pairs"} of logins as not duplicates.
           <Button small disabled={!!busy} onClick={suggestAgain}>Suggest them again</Button>
         </p>
       )}
 
       {confirmAll && (
-        <Modal title="Merge all sure duplicates?" onClose={() => setConfirmAll(false)}>
-          <div className="flex flex-col gap-3 text-sm text-[var(--text)]">
+        <Modal title="Merge all of them?" onClose={() => setConfirmAll(false)}>
+          <div className="grid gap-3">
             <p>
-              {mergeable.length} {mergeable.length === 1 ? "set" : "sets"} of logins saved twice will each keep the newest. {totalDrop} {totalDrop === 1 ? "login goes" : "logins go"} to Trash for 30 days, and nothing in them is lost: passwords go to history, and everything else comes across.
+              {mergeable.length} {mergeable.length === 1 ? "set" : "sets"} of logins saved twice will each keep the newest. {totalDrop} {totalDrop === 1 ? "login goes" : "logins go"} to Recently deleted for 30 days, and nothing in them is lost: passwords go to history, and everything else comes across.
             </p>
             {likely.length > 0 && <p className="text-[var(--text-muted)]">Logins that are only probably the same aren't included. Look at those one by one.</p>}
             <p className="text-[var(--text-muted)]">You can undo this straight after.</p>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button onClick={() => setConfirmAll(false)}>Cancel</Button>
-              <Button kind="primary" onClick={mergeAll}>Merge {mergeable.length}</Button>
-            </div>
+            <Button kind="primary" block onClick={mergeAll}>Merge {mergeable.length}</Button>
           </div>
         </Modal>
       )}
-    </section>
+    </Page>
   );
 }
 
@@ -286,10 +277,10 @@ type ListProps = {
 function GroupList({ title, testId, why, groups, ...rest }: ListProps) {
   return (
     <section data-testid={testId} aria-labelledby={`${testId}-h`} className="flex flex-col gap-2">
-      <h2 id={`${testId}-h`} className="text-sm font-semibold text-[var(--text)]">
-        {title} <span className="ml-1 rounded bg-[var(--surface-1)] px-1.5 text-xs">{groups.length}</span>
+      <h2 id={`${testId}-h`} className="ui-heading">
+        {title}
       </h2>
-      <p className="text-xs text-[var(--text-muted)]">{why}</p>
+      <p className="ui-small">{why}</p>
       <ul className="flex flex-col gap-3">
         {groups.map((g) => (
           <GroupCard key={g.key} group={g} {...rest} />
@@ -308,12 +299,12 @@ function GroupCard({ group: g, keepOf, setKeep, left, setLeft, canEdit, vaultNam
   const taking = g.items.filter((i) => i.id === keep || !out.includes(i.id)).length;
   const heading = `${g.site}, ${g.items.length} logins`;
   return (
-    <li data-testid="dupe-group" aria-label={heading} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+    <li data-testid="dupe-group" aria-label={heading} className="rounded-[var(--r-tile)] border border-[var(--border)] bg-[var(--card)] p-4">
       <div className="mb-2 flex flex-wrap items-baseline gap-x-2">
-        <h3 className="font-medium text-[var(--text)]">{g.site}</h3>
-        <span className="text-xs text-[var(--text-muted)]">{g.items.length} logins{shared ? ` · ${shared}` : ""}</span>
+        <h3 className="ui-heading">{g.site}</h3>
+        <span className="ui-small">{g.items.length} logins{shared ? ` in ${shared}` : ""}</span>
       </div>
-      <p className="mb-2 text-xs text-[var(--text-muted)]">{REASON[g.reason]}</p>
+      <p className="mb-2 ui-small">{REASON[g.reason]}</p>
       <fieldset>
         <legend className="sr-only">Which one to keep for {g.site}</legend>
         <div className={`grid grid-cols-1 gap-2 ${g.items.length >= 3 ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2"}`}>
@@ -334,12 +325,12 @@ function GroupCard({ group: g, keepOf, setKeep, left, setLeft, canEdit, vaultNam
           ))}
         </div>
       </fieldset>
-      {!editable && <p className="mt-2 text-xs text-[var(--text-muted)]">You can't change logins in this shared vault, so these can't be merged here. Someone who can edit it can.</p>}
+      {!editable && <p className="mt-2 ui-small">You can't change logins in this shared vault, so these can't be merged here. Someone who can edit it can.</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button kind="primary" small disabled={!editable || busy || taking < 2} onClick={() => merge(g)}>
+        <Button disabled={!editable || busy || taking < 2} onClick={() => merge(g)}>
           {taking < g.items.length ? `Merge ${taking}` : "Merge"}
         </Button>
-        <Button small disabled={busy} onClick={() => notDuplicate(g)}>Not a duplicate</Button>
+        <Button kind="ghost" disabled={busy} onClick={() => notDuplicate(g)}>Not the same</Button>
       </div>
     </li>
   );
@@ -363,30 +354,30 @@ function LoginCard({ item, group, newest, kept, included, showInclude, disabled,
   const files = b.attachments?.length ?? 0;
   const id = `keep-${item.id}`;
   return (
-    <div data-testid="dupe-login" className={`flex min-w-0 flex-col gap-1 rounded-lg border p-2.5 text-sm ${kept ? "border-[var(--highlight)] bg-[var(--surface-1)]" : "border-[var(--border)]"} ${included ? "" : "opacity-60"}`}>
+    <div data-testid="dupe-login" className={`flex min-w-0 flex-col gap-1 rounded-[14px] border p-3 ${kept ? "border-[var(--highlight)] bg-[var(--inset)]" : "border-[var(--border)]"} ${included ? "" : "opacity-60"}`}>
       <div className="flex items-center gap-2">
-        <input id={id} type="radio" name={`keep-${group.key}`} aria-label={`Keep ${b.title || "this login"}`} checked={kept} disabled={disabled} onChange={onKeep} className="accent-[var(--accent)]" />
+        <input id={id} type="radio" name={`keep-${group.key}`} aria-label={`Keep ${b.title || "this login"}`} checked={kept} disabled={disabled} onChange={onKeep} className="h-4 w-4" />
         <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer truncate font-medium text-[var(--text)]">
           {b.title || "(no name)"}
         </label>
-        {kept && <span className="shrink-0 rounded bg-[var(--surface-2)] px-1.5 text-xs text-[var(--text)]">Keeping</span>}
+        {kept && <span className="ui-small shrink-0">Kept</span>}
       </div>
       <div className="truncate text-[var(--text)]">{b.username ? b.username : <span className="text-[var(--text-muted)]">No username</span>}</div>
-      <div className="truncate text-xs text-[var(--text-muted)]">{hosts.join(", ") || "No website"}</div>
-      <div className="text-xs text-[var(--text-muted)]">Last changed {day(b.updatedAt)}{newest ? " · newest" : ""}</div>
-      <div className="flex flex-wrap gap-1 text-xs text-[var(--text)]">
-        {b.totp && <Tag icon={<ShieldCheck className="h-3 w-3" />} text="2FA" />}
+      <div className="truncate ui-small">{hosts.join(", ") || "No website"}</div>
+      <div className="ui-small">Last changed {day(b.updatedAt)}{newest ? ", the newest" : ""}</div>
+      <div className="flex flex-wrap gap-1 text-[13px]">
+        {b.totp && <Tag icon={<ShieldCheck className="h-3 w-3" />} text="One-time code" />}
         {passkeys > 0 && <Tag icon={<KeyRound className="h-3 w-3" />} text={passkeys === 1 ? "Passkey" : `${passkeys} passkeys`} />}
-        {files > 0 && <Tag icon={<Paperclip className="h-3 w-3" />} text={files === 1 ? "1 attachment" : `${files} attachments`} />}
-        {b.notes && <Tag icon={<StickyNote className="h-3 w-3" />} text="Notes" />}
-        {b.archived && <Tag text="Archived" />}
+        {files > 0 && <Tag icon={<Paperclip className="h-3 w-3" />} text={files === 1 ? "1 file" : `${files} files`} />}
+        {b.notes && <Tag icon={<StickyNote className="h-3 w-3" />} text="Note" />}
+        {b.archived && <Tag text="Put away" />}
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <Button small kind="ghost" onClick={onOpen} aria-label={`Open ${b.title || "login"}`}>Open</Button>
         {showInclude && !kept && (
-          <label className="flex items-center gap-1 text-xs text-[var(--text)]">
-            <input type="checkbox" checked={included} disabled={disabled} onChange={(e) => onInclude(e.target.checked)} className="accent-[var(--accent)]" />
-            Include in merge
+          <label className="flex items-center gap-1 text-[13px]">
+            <input type="checkbox" checked={included} disabled={disabled} onChange={(e) => onInclude(e.target.checked)} className="h-4 w-4" />
+            Merge this one too
           </label>
         )}
       </div>
@@ -396,30 +387,9 @@ function LoginCard({ item, group, newest, kept, included, showInclude, disabled,
 
 function Tag({ icon, text }: { icon?: ReactNode; text: string }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-1.5 py-0.5">
+    <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--well)] px-2 py-0.5">
       {icon}
       {text}
     </span>
-  );
-}
-
-/** For Security check: how many there are, and the way to them. */
-export function DuplicatesSummary() {
-  const { vault, version, go } = useVault();
-  const { groups } = useDuplicates(vault, version);
-  if (!groups.length) return null;
-  const sure = groups.filter((g) => g.kind === "sure").length;
-  const likely = groups.length - sure;
-  const text = sure
-    ? `${sure} ${sure === 1 ? "login is" : "logins are"} saved twice${likely ? `, and ${likely} more might be` : ""}.`
-    : `${likely} ${likely === 1 ? "login" : "logins"} might be saved twice.`;
-  return (
-    <section data-testid="duplicates" className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold text-[var(--text)]">Duplicates</h2>
-      <Callout>
-        <span>{text}</span>
-        <Button small className="ml-2" onClick={() => go("duplicates")}>Review duplicates</Button>
-      </Callout>
-    </section>
   );
 }

@@ -1,4 +1,4 @@
-// Security page: breach alerts for your email addresses, from Have I Been Pwned.
+// Check-up: leaks for your email addresses, from Have I Been Pwned.
 // The server checks the addresses (opt-in); which of your logins a breach touches is
 // worked out here, so the server never learns what's in the vault.
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Breach, type BreachWatch, exposedPasswords, loginsForBreach } from "../core/alerts";
 import type { Item } from "../core/model";
 import { Button, Callout, errorText, useVault } from "./kit";
+import { Tile } from "./parts";
 
 function when(iso: string | null): string {
   if (!iso) return "";
@@ -15,43 +16,43 @@ function when(iso: string | null): string {
 
 function Credit() {
   return (
-    <p className="text-xs text-[var(--text-muted)]">
-      Breach data from{" "}
-      <a className="text-[var(--accent)] underline" href="https://haveibeenpwned.com" target="_blank" rel="noreferrer">Have I Been Pwned</a>, licensed{" "}
+    <p className="ui-small">
+      Data from{" "}
+      <a className="underline" href="https://haveibeenpwned.com" target="_blank" rel="noreferrer">Have I Been Pwned</a>, licensed{" "}
       <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.
     </p>
   );
 }
 
-function BreachRow({ breach, items, onChange }: { breach: Breach; items: Item[]; onChange: (item: Item) => void }) {
-  const { go } = useVault();
+function BreachRow({ breach, items }: { breach: Breach; items: Item[] }) {
+  const { go, open } = useVault();
   const logins = useMemo(() => loginsForBreach(breach, items), [breach, items]);
   return (
-    <li className="flex flex-col gap-1 border-b border-[var(--border)] py-2 text-sm text-[var(--text)] last:border-0" data-testid="breach-row">
-      <div>
-        <span className="font-medium">{breach.title}</span>
-        {breach.domain && <span className="ml-2 text-xs text-[var(--text-muted)]">{breach.domain}</span>}
-        <span className="ml-2 text-xs text-[var(--text-muted)]">{breach.breach_date ? `breached ${when(breach.breach_date)}` : ""} · {breach.address}</span>
+    <li className="pw-lines" data-testid="breach-row">
+      <div className="px-4 py-3">
+        <h3 className="ui-heading">{breach.title}</h3>
+        <p className="ui-small">{breach.breach_date ? `Leaked ${when(breach.breach_date)}, with ` : ""}{breach.address}</p>
+        {breach.data_classes.length > 0 && <p className="ui-small">What got out: {breach.data_classes.join(", ").toLowerCase()}.</p>}
       </div>
-      {breach.data_classes.length > 0 && <p className="text-xs text-[var(--text-muted)]">Exposed: {breach.data_classes.join(", ")}</p>}
       {logins.length > 0 ? (
         logins.map((item) => (
-          <div key={item.id} className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 flex-1 truncate text-xs">{item.body.title}</span>
-            <Button small kind={exposedPasswords(breach) ? "primary" : "plain"} onClick={() => onChange(item)}>Change password</Button>
-            <Button small onClick={() => go(`item/${item.id}`)}>Open</Button>
+          <div key={item.id} className="pw-line">
+            <button type="button" className="pw-hit" aria-label={`Open ${item.body.title}`} onClick={() => go(`item/${item.id}`)} />
+            <Tile item={item} />
+            <span className="pw-line-words pl-3"><span className="truncate font-medium">{item.body.title}</span></span>
+            <Button className="relative z-[1]" kind={exposedPasswords(breach) ? "primary" : "plain"} onClick={() => open({ t: "fix", id: item.id })}>Change password</Button>
           </div>
         ))
       ) : (
-        <p className="text-xs text-[var(--text-muted)]">
-          {breach.domain ? `No login for ${breach.domain} in your vault.` : "This breach isn't tied to one website."} If you used that password anywhere else, change it there.
+        <p className="ui-small px-4 py-3">
+          {breach.domain ? `No login for ${breach.domain} in your vault.` : "This leak isn't tied to one website."} If you used that password anywhere else, change it there.
         </p>
       )}
     </li>
   );
 }
 
-export function BreachAlerts({ onChange }: { onChange: (item: Item) => void }) {
+export function BreachAlerts() {
   const { vault, version, toast } = useVault();
   const [state, setState] = useState<BreachWatch | null>(null);
   const [busy, setBusy] = useState(false);
@@ -71,7 +72,7 @@ export function BreachAlerts({ onChange }: { onChange: (item: Item) => void }) {
     setError("");
     try {
       setState(await vault.api.request<BreachWatch>("PUT", "/breach-watch", { on }));
-      toast(on ? "Breach alerts on. The first check runs within a few minutes." : "Breach alerts off, and what was found is forgotten");
+      toast(on ? "On. The first check runs within a few minutes." : "Off, and what was found is forgotten");
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -81,46 +82,41 @@ export function BreachAlerts({ onChange }: { onChange: (item: Item) => void }) {
 
   if (!state.available && !state.on) {
     return (
-      <section data-testid="breach-alerts" className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-        <h2 className="text-sm font-semibold text-[var(--text)]">Breaches</h2>
-        <p className="text-xs text-[var(--text-muted)]">Alerts when your email address shows up in a data breach need your admin to add a Have I Been Pwned key.</p>
+      <section data-testid="breach-alerts">
+                <p className="ui-small">Alerts when your email address shows up in a data leak need your admin to add a Have I Been Pwned key.</p>
       </section>
     );
   }
 
   const list = state.addresses.map((a) => a.address).join(", ");
   return (
-    <section data-testid="breach-alerts" className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-      <h2 className="text-sm font-semibold text-[var(--text)]">
-        Breaches {state.on && <span className="ml-1 rounded bg-[var(--surface-1)] px-1.5 text-xs">{state.breaches.length}</span>}
-      </h2>
-      {!state.on ? (
+    <section data-testid="breach-alerts" className="grid gap-4">
+            {!state.on ? (
         <>
-          <p className="text-xs text-[var(--text-muted)]">
-            Get told when one of your email addresses turns up in a data breach. Your server sends these addresses to Have I Been Pwned about once a day: {list || "none yet"}. It keeps the names of the breaches each one is in, which your admin could see. Your vault isn't involved.
+          <p className="ui-small">
+            Get told when one of your email addresses turns up in a data leak. Your server sends these addresses to Have I Been Pwned about once a day: {list || "none yet"}. It keeps the names of the leaks each one is in, which your admin could see. Your vault isn't involved.
           </p>
-          <Button small className="w-fit" disabled={busy || !state.addresses.length} onClick={() => turn(true)}>Turn on breach alerts</Button>
+          <Button kind="primary" className="w-fit" disabled={busy || !state.addresses.length} onClick={() => turn(true)}>Tell me about leaks</Button>
         </>
       ) : (
         <>
-          <p className="text-xs text-[var(--text-muted)]">
+          <p className="ui-small">
             Watching {list}.{" "}
             {state.addresses.some((a) => a.checked_at)
               ? `Last checked ${when(state.addresses.map((a) => a.checked_at ?? "").sort().slice(-1)[0] || null)}.`
               : "The first check runs within a few minutes."}
           </p>
           {state.breaches.length > 0 ? (
-            <ul>
+            <ul className="grid gap-3">
               {state.breaches.map((b) => (
-                <BreachRow key={`${b.address}/${b.name}`} breach={b} items={items} onChange={onChange} />
+                <BreachRow key={`${b.address}/${b.name}`} breach={b} items={items} />
               ))}
             </ul>
           ) : (
-            state.addresses.some((a) => a.checked_at) && <p className="text-xs text-[var(--text)]">None of your addresses is in a known breach.</p>
+            state.addresses.some((a) => a.checked_at) && <Callout>None of your addresses is in a known leak.</Callout>
           )}
           <div className="flex flex-wrap gap-2">
             <Button
-              small
               disabled={busy}
               onClick={async () => {
                 try {
@@ -133,7 +129,7 @@ export function BreachAlerts({ onChange }: { onChange: (item: Item) => void }) {
             >
               Check again soon
             </Button>
-            <Button small disabled={busy} onClick={() => turn(false)}>Turn off</Button>
+            <Button kind="ghost" disabled={busy} onClick={() => turn(false)}>Turn off</Button>
           </div>
         </>
       )}

@@ -1,25 +1,30 @@
-// Import and export. Files are read here, on this device. They are never uploaded.
-import { useState } from "react";
+// Bringing passwords in, and saving a backup. Files are read and made here, on this device. They
+// are never uploaded.
+import { FileUp, QrCode } from "lucide-react";
+import { useRef, useState } from "react";
 
 import { encryptedExport, plainCsvExport, plainJsonExport } from "../core/exporter";
 import { AFTER_IMPORT, dedupe, type Imported, importFile, type ImportResult, NeedsPasswordError } from "../core/importers";
 import { newBody } from "../core/model";
-import { Button, Callout, errorText, inputClass, Label, Modal, Spinner, useVault } from "./kit";
-import { downloadBlob } from "./Onboarding";
+import { Button, Callout, downloadBlob, errorText, inputClass, Label, Modal, Spinner, useVault } from "./kit";
+import { NewPasswordFields, useNewPassword } from "./NewPassword";
+import { GoRow, Group, Page } from "./Page";
+import { DrawnTick } from "./parts";
 import { decodeQrFile, scanQrFromCamera } from "./qr";
 
-export function TransferScreen() {
-  return (
-    <section className="flex max-w-2xl flex-col gap-6">
-      <h1 className="text-lg font-semibold text-[var(--text)]">Import and export</h1>
-      <ImportPanel />
-      <ExportPanel />
-    </section>
-  );
-}
+type Source = { id: string; name: string; steps: string[]; note?: string };
+const SOURCES: Source[] = [
+  { id: "google", name: "Google or Chrome", steps: ["Open passwords.google.com, or Google Password Manager in Chrome", "Choose Settings, then Export passwords", "Choose the file it saved"], note: "Edge, Brave and Opera have the same under their password settings." },
+  { id: "1password", name: "1Password", steps: ["Open 1Password on a computer", "Choose File, Export, and your account", "Pick 1PUX, so notes and files come along", "Choose the file it saved"] },
+  { id: "bitwarden", name: "Bitwarden", steps: ["Open Bitwarden, then Tools, Export vault", "Pick .json, or .json with a password", "Choose the file it saved"] },
+  { id: "apple", name: "Apple Passwords", steps: ["Open Passwords on a Mac", "Choose File, Export All Passwords", "Choose the file it saved"], note: "An iPhone can export them too: Settings, Apps, Safari, Export." },
+  { id: "proton", name: "Proton Pass", steps: ["Open Proton Pass, then Settings, Export", "Pick ZIP without PGP", "Choose the file it saved"] },
+  { id: "firefox", name: "Firefox", steps: ["Open Passwords from Firefox's menu", "Choose the three dots, then Export passwords", "Choose the file it saved"] },
+];
 
-function ImportPanel() {
-  const { vault, bump, toast } = useVault();
+export function TransferScreen() {
+  const { vault, bump, go } = useVault();
+  const [from, setFrom] = useState<Source | "other" | null>(null);
   const [file, setFile] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [password, setPassword] = useState("");
   const [needPw, setNeedPw] = useState("");
@@ -28,7 +33,8 @@ function ImportPanel() {
   const [dupes, setDupes] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ count: number; more: string } | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
 
   const read = async (f: { name: string; bytes: Uint8Array }, pw?: string) => {
     setError("");
@@ -52,18 +58,16 @@ function ImportPanel() {
   const choose = async (f: File | undefined) => {
     if (!f) return;
     setResult(null);
-    setDone(null);
     const loaded = { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) };
     setFile(loaded);
-    read(loaded);
+    await read(loaded);
   };
 
-  /** A transfer QR from Google Authenticator, from a picture of it or the camera. */
+  /** A transfer square from Google Authenticator, from a picture of it or the camera. */
   const fromQr = async (text: string | null) => {
-    if (!text) return setError("No QR code found there.");
-    if (!text.startsWith("otpauth-migration://") && !text.startsWith("otpauth://")) return setError("That QR code isn't a 2FA transfer code.");
+    if (!text) return setError("No square found there.");
+    if (!text.startsWith("otpauth-migration://") && !text.startsWith("otpauth://")) return setError("That square isn't from an app with one-time codes.");
     setResult(null);
-    setDone(null);
     const loaded = { name: "authenticator-transfer.txt", bytes: new TextEncoder().encode(text) };
     setFile(loaded);
     await read(loaded);
@@ -88,8 +92,7 @@ function ImportPanel() {
       });
       await vault.sync();
       bump();
-      toast(`Imported ${fresh.length} items`);
-      setDone(AFTER_IMPORT[result?.format ?? ""] ?? "");
+      setDone({ count: fresh.length, more: AFTER_IMPORT[result?.format ?? ""] ?? "" });
       setResult(null);
       setFile(null);
       setPassword("");
@@ -100,71 +103,119 @@ function ImportPanel() {
     }
   };
 
+  const clear = () => {
+    setResult(null);
+    setFile(null);
+    setNeedPw("");
+    setError("");
+  };
+  const wordless = fresh.filter((i) => i.body.kind === "note").length;
+
+  if (done) {
+    return (
+      <Page title="Bring in passwords" parent="settings">
+        <div className="pw-big">
+          <DrawnTick />
+          <h3 data-testid="import-done">{done.count === 1 ? "One is in" : `All ${done.count} are in`}</h3>
+          <p className="max-w-[420px] text-[var(--text-muted)]">Now delete the file you exported, and empty the bin. Anyone who finds it could read them all.</p>
+          {done.more && <p className="max-w-[420px] text-[var(--text-muted)]">{done.more}</p>}
+        </div>
+        <div className="mx-auto grid w-full max-w-[320px] gap-2">
+          <Button kind="primary" block onClick={() => go("all")}>Show my vault</Button>
+          <Button kind="ghost" block onClick={() => go("check-up")}>See which ones to change</Button>
+        </div>
+      </Page>
+    );
+  }
   return (
-    <div className="flex flex-col gap-3">
-      <h2 className="text-sm font-semibold text-[var(--text)]">Import</h2>
-      <p className="text-sm text-[var(--text-muted)]">From Chrome, Edge, Firefox, Google Password Manager, Bitwarden, 1Password, LastPass, Dashlane, Proton Pass, Apple Passwords, KeePass, a Credential Exchange file, Aegis or 2FAS. The file stays on this device.</p>
-      <input aria-label="Choose a file to import" type="file" className="text-sm text-[var(--text)]" onChange={(e) => choose(e.target.files?.[0])} />
-      <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--text)]">
-        <span>A 2FA transfer QR, from Google Authenticator:</span>
-        <label className="inline-flex cursor-pointer items-center rounded-lg border border-[var(--border)] px-2 py-1 text-xs font-medium">
-          From a QR image
-          <input aria-label="From a QR image" type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) await fromQr(await decodeQrFile(f)); }} />
-        </label>
-        <button type="button" className="rounded-lg border border-[var(--border)] px-2 py-1 text-xs font-medium" onClick={() => { void scanQrFromCamera().then((t) => { if (t) void fromQr(t); }); }}>Scan with camera</button>
-      </div>
-      {needPw && file && (
+    <Page title="Bring in passwords" parent="settings" sub="They're read on this device and locked before they go anywhere.">
+      <input ref={picker} aria-label="Choose a file to import" type="file" className="sr-only" tabIndex={-1} onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ""; }} />
+      {busy && <Spinner label={busy} />}
+      {error && <Callout kind="danger">{error}</Callout>}
+      {needPw && file && !busy && (
         <form
-          className="flex flex-col gap-2"
+          className="grid gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            read(file, password);
+            void read(file, password);
           }}
         >
           <Label text={`This ${needPw} file has a password`}>
             <input className={inputClass} type="password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
           </Label>
-          <Button kind="primary" type="submit" className="w-fit">Open it</Button>
+          <Button kind="primary" type="submit" block disabled={!password}>Open it</Button>
         </form>
       )}
-      {busy && <Spinner label={busy} />}
-      {error && <Callout kind="danger">{error}</Callout>}
-      {result && !busy && (
-        <div className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-          <p data-testid="import-summary" className="text-sm font-medium text-[var(--text)]">
-            {result.format}: {fresh.length} to import{dupes ? `, ${dupes} already here` : ""}.
-          </p>
+      {result && !busy ? (
+        <>
+          <div className="grid gap-1.5">
+            <h2 className="text-[19px] font-semibold" data-testid="import-summary">{fresh.length ? `${fresh.length} ${fresh.length === 1 ? "is" : "are"} new` : "Nothing new in there"}</h2>
+            <p className="text-[var(--text-muted)]">
+              From {result.format}.{dupes ? ` ${dupes} ${dupes === 1 ? "is" : "are"} here already and ${dupes === 1 ? "gets" : "get"} left alone.` : ""}{wordless ? ` ${wordless} ${wordless === 1 ? "comes" : "come"} in as ${wordless === 1 ? "a note" : "notes"}.` : ""}
+            </p>
+          </div>
           {result.warnings.length > 0 && (
             <Callout kind="warn">
               <ul className="list-disc pl-4">{result.warnings.slice(0, 20).map((w, i) => <li key={i}>{w}</li>)}</ul>
-              {result.warnings.length > 20 && <p>…and {result.warnings.length - 20} more.</p>}
+              {result.warnings.length > 20 && <p>And {result.warnings.length - 20} more.</p>}
             </Callout>
           )}
-          <ul className="max-h-64 overflow-auto text-sm text-[var(--text)]">
-            {fresh.slice(0, 200).map((it, i) => (
-              <li key={i} className="truncate border-b border-[var(--border)] py-1 last:border-0">{it.body.title} <span className="text-xs text-[var(--text-muted)]">{it.body.kind}{it.body.username ? ` · ${it.body.username}` : ""}</span></li>
-            ))}
-          </ul>
-          <div className="flex gap-2">
-            <Button kind="primary" onClick={commit} disabled={!fresh.length}>Import {fresh.length}</Button>
-            <Button onClick={() => { setResult(null); setFile(null); }}>Cancel</Button>
+          {fresh.length > 0 && (
+            <ul className="ui-list promptly-scroll max-h-72 overflow-auto">
+              {fresh.slice(0, 200).map((it, i) => (
+                <li key={i} className="ui-row"><span className="ui-row-title min-w-0 flex-1 truncate">{it.body.title}</span><span className="ui-row-right max-w-[50%] truncate">{it.body.username}</span></li>
+              ))}
+            </ul>
+          )}
+          <div className="grid gap-2">
+            {fresh.length > 0 && <Button kind="primary" block onClick={() => void commit()}>Bring {fresh.length === 1 ? "it" : "them"} in</Button>}
+            <Button kind="ghost" block onClick={clear}>{fresh.length ? "Not now" : "Back"}</Button>
           </div>
-        </div>
+        </>
+      ) : from ? (
+        <>
+          <Group title={from === "other" ? "Another file" : from.name}>
+            {from === "other" ? (
+              <p>LastPass, Dashlane, KeePass, Aegis, 2FAS, a Promptly backup, a Credential Exchange file, or any table saved as CSV. Export it there, then choose the file here.</p>
+            ) : (
+              <>
+                <ol className="pw-steps">{from.steps.map((x) => <li key={x}>{x}</li>)}</ol>
+                {from.note && <p className="ui-small pt-3">{from.note}</p>}
+              </>
+            )}
+          </Group>
+          <div className="grid gap-2">
+            <Button kind="primary" block disabled={!!busy} onClick={() => picker.current?.click()}><FileUp className="h-4 w-4" /> Choose the file</Button>
+            <Button kind="ghost" block onClick={() => { setFrom(null); clear(); }}>Somewhere else</Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <Group title="Where are they now?">
+            <div className="ui-list">
+              {SOURCES.map((x) => <GoRow key={x.id} title={x.name} onClick={() => setFrom(x)} />)}
+              <GoRow title="Another file" detail="LastPass, Dashlane, KeePass, a Promptly backup, any CSV" onClick={() => setFrom("other")} />
+            </div>
+          </Group>
+          <Group title="One-time codes from Google Authenticator" hint="In that app: Transfer accounts, Export. It shows a square.">
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => void scanQrFromCamera().then((t) => (t ? fromQr(t) : undefined))}><QrCode className="h-4 w-4" /> Scan it</Button>
+              <label className="ui-btn cursor-pointer" data-variant="secondary">
+                From a picture
+                <input aria-label="From a QR image" type="file" accept="image/*" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (f) await fromQr(await decodeQrFile(f)); }} />
+              </label>
+            </div>
+          </Group>
+        </>
       )}
-      {done !== null && (
-        <Callout>
-          <p className="font-medium">Done. Delete the file you imported from: it isn't encrypted.</p>
-          {done && <p className="mt-1">{done}</p>}
-        </Callout>
-      )}
-    </div>
+    </Page>
   );
 }
 
-function ExportPanel() {
-  const { vault, platform } = useVault();
-  const [pw, setPw] = useState("");
-  const [again, setAgain] = useState("");
+/** One locked file with everything in it, or the same in the clear for moving away. */
+export function ExportPage() {
+  const { vault, platform, toast } = useVault();
+  const fields = useNewPassword();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [plainOpen, setPlainOpen] = useState(false);
@@ -181,16 +232,17 @@ function ExportPanel() {
   const encrypted = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    if (pw.length < 10) return setError("Use at least 10 characters.");
-    if (pw !== again) return setError("Those two don't match.");
+    const problem = await fields.check();
+    if (problem) return setError(problem);
     setBusy(true);
     await new Promise((r) => setTimeout(r, 20));
     try {
       if (!(await confirmMaster())) return;
-      downloadBlob(await encryptedExport(vault.exportable(), pw), `promptly-vault-${stamp()}.json`, "application/json");
+      downloadBlob(await encryptedExport(vault.exportable(), fields.password), `promptly-vault-backup-${stamp()}.json`, "application/json");
       platform.api.noteExport().catch(() => undefined);
-      setPw("");
-      setAgain("");
+      fields.clear();
+      setMaster("");
+      toast("Saved. Keep it somewhere else than this device");
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -199,6 +251,7 @@ function ExportPanel() {
   };
 
   const plain = async (kind: "csv" | "json") => {
+    setError("");
     if (!(await confirmMaster())) return;
     const items = vault.exportable();
     if (kind === "csv") downloadBlob(plainCsvExport(items), `promptly-vault-${stamp()}.csv`, "text/csv");
@@ -209,32 +262,39 @@ function ExportPanel() {
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <h2 className="text-sm font-semibold text-[var(--text)]">Export</h2>
-      <Label text="Your vault password" hint="Needed for either kind of export.">
-        <input className={inputClass} type="password" autoComplete="current-password" value={master} onChange={(e) => setMaster(e.target.value)} />
-      </Label>
-      <form onSubmit={encrypted} className="flex flex-col gap-2">
-        <p className="text-sm text-[var(--text-muted)]">An encrypted file with its own password. Keep it somewhere safe as a backup. Even if your server's gone, it opens here.</p>
-        <Label text="Password for this file"><input className={inputClass} type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Label>
-        <Label text="Type it again"><input className={inputClass} type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></Label>
-        {error && <Callout kind="danger">{error}</Callout>}
-        <Button kind="primary" type="submit" className="w-fit" disabled={busy}>Export encrypted file</Button>
+    <Page title="Save a backup" parent="settings" sub="One locked file with everything in it. It opens with a password you choose now, even if this server is gone.">
+      <form onSubmit={encrypted} className="grid gap-4" data-testid="backup">
+        <Label text="Your vault password">
+          <input className={inputClass} type="password" autoComplete="current-password" value={master} onChange={(e) => setMaster(e.target.value)} />
+        </Label>
+        <NewPasswordFields fields={fields} label="A password for this file" />
+        {error && !plainOpen && <Callout kind="danger">{error}</Callout>}
+        <Button kind="primary" type="submit" block busy={busy} disabled={!master || !fields.password || !fields.again}>Save the file</Button>
       </form>
-      <Button className="w-fit" onClick={() => setPlainOpen(true)}>Export without encryption…</Button>
+      <p className="ui-small">To open it again: Bring in passwords, Another file. Things shared with you to fill only aren't in it.</p>
+      <details>
+        <summary className="ui-small cursor-pointer">Moving to another app</summary>
+        <div className="grid gap-3 pt-3">
+          <p>Other apps can't read the locked file. This makes one anybody can read, with all your passwords in it.</p>
+          <Button className="w-fit" onClick={() => { setError(""); setPlainOpen(true); }}>Save without a lock…</Button>
+        </div>
+      </details>
       {plainOpen && (
-        <Modal title="Export without encryption?" onClose={() => setPlainOpen(false)}>
-          <div className="flex flex-col gap-3 text-sm text-[var(--text)]">
-            <Callout kind="danger">This makes a file with all your passwords in plain text. Anyone who gets it can read them. Delete it as soon as you're done, and empty your trash.</Callout>
-            {error && <Callout kind="danger">{error}</Callout>}
+        <Modal title="Save without a lock?" onClose={() => setPlainOpen(false)}>
+          <div className="grid gap-4">
+            <Callout kind="danger">Anyone who gets this file can read all your passwords. Delete it as soon as you're done, and empty the bin.</Callout>
+            <Label text="Your vault password">
+              <input className={inputClass} type="password" autoComplete="current-password" value={master} onChange={(e) => setMaster(e.target.value)} />
+            </Label>
             <Label text="Type EXPORT to go on"><input className={inputClass} value={typed} onChange={(e) => setTyped(e.target.value)} /></Label>
-            <div className="flex gap-2">
-              <Button kind="danger" disabled={typed !== "EXPORT"} onClick={() => plain("csv")}>Logins as CSV</Button>
-              <Button kind="danger" disabled={typed !== "EXPORT"} onClick={() => plain("json")}>Everything as JSON</Button>
+            {error && <Callout kind="danger">{error}</Callout>}
+            <div className="grid gap-2">
+              <Button kind="danger" block disabled={typed !== "EXPORT" || !master} onClick={() => void plain("csv")}>Only logins, as CSV</Button>
+              <Button kind="danger" block disabled={typed !== "EXPORT" || !master} onClick={() => void plain("json")}>Everything, as JSON</Button>
             </div>
           </div>
         </Modal>
       )}
-    </div>
+    </Page>
   );
 }

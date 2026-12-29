@@ -17,6 +17,8 @@ export type Platform = {
   signIn?: () => void;
   copy: (text: string, sensitive: boolean) => Promise<void>;
   clearClipboard?: () => Promise<void>;
+  /** What's on it now, where that can be read without asking the person. Null: can't tell. */
+  readClipboard?: () => Promise<string | null>;
   /** Native extras, where the platform has them. */
   hello?: { available: () => Promise<boolean>; enable: (secret: Uint8Array) => Promise<void>; unlock: () => Promise<Uint8Array | null>; disable: () => Promise<void> };
   backup?: { save: (data: string, name: string) => Promise<string> };
@@ -93,5 +95,10 @@ export function webPlatform(): Platform {
     },
     copy: (text) => navigator.clipboard.writeText(text),
     clearClipboard: () => navigator.clipboard.writeText(""),
+    // Only once the browser already allows it: this never makes it ask.
+    readClipboard: async () => {
+      const may = await navigator.permissions?.query({ name: "clipboard-read" as PermissionName }).catch(() => null);
+      return may?.state === "granted" ? navigator.clipboard.readText() : null;
+    },
   };
 }

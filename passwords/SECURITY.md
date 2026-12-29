@@ -122,13 +122,19 @@ Limits we accept and state plainly:
 
 - Anything you've filled into a page belongs to that page.
 - A shared vault's "fill-only" role hides passwords in the UI. It's not secure against a determined member, since their client holds the key, and the app says so.
-- A trusted person's help takes at least 3 days, on purpose. If you need your vault sooner, use your recovery sheet or a device that still opens.
+- A trusted person's help takes at least 3 days, on purpose. If you need your vault sooner, use a device that still opens, or your vault password if you wrote it on your recovery sheet.
 - Taking a shared login back stops anything new from reaching that person. It can't make them forget the password, or delete what their device already showed them. Change it on the site.
 - A copied password stays in the clipboard if you close the page before it's cleared, and in the clipboard history of Windows or your phone if that's on. The app clears it when it can and says so when it couldn't.
 
 ## Recovery
 
-If you lose both the vault password and the recovery kit, the vault is gone. Nobody can recover it, including the admin. "Reset vault" destroys the data.
+If you forget your vault password, nobody can look it up, including the admin. There are three ways back:
+
+- **Someone you trust**, if you named them beforehand (see below).
+- **A device that still opens** with Windows Hello, a passkey or a fingerprint. It asks for that once more and lets you choose a new vault password. Someone who can pass that check on your device could do the same. A PIN isn't enough for it.
+- **Your recovery sheet, if you wrote your vault password on it.** The Secret Key printed there doesn't open anything by itself. It's for a new device when the password alone isn't enough.
+
+With none of these the vault is gone. "Reset vault" destroys the data.
 
 ## Things that must never happen (tested)
 
@@ -196,7 +202,7 @@ What this rests on:
 
 - **Your trusted person.** Someone who pretends to be you has to talk them through the six words. Agree that they always hear your voice first.
 - **Your server, for the wait.** It keeps the clock and sends the notices. A dishonest one can skip both. It still can't open anything without your trusted person.
-- **Not both together.** Your server and your trusted person, working together, can open your vault without you. If the person who runs your server is the only one you could name, use your recovery sheet instead.
+- **Not both together.** Your server and your trusted person, working together, can open your vault without you. If the person who runs your server is the only one you could name, write your vault password on your recovery sheet instead and lock it away.
 
 If they reset their own vault, their old half stops working and you have to compare words again. If their account is removed, or you take them off, the box is deleted from the server. Getting back in uses the key up; your device makes a new one by itself.
 

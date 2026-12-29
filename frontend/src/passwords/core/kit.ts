@@ -63,9 +63,9 @@ export function buildKitPdf(opts: { secretKey: string; serverUrl: string; userna
   const below = top - size * box - 30;
   text(50, below, 13, "What this is for", "F2");
   const notes = [
-    "You need the Secret Key and your vault password to open your vault on a new device.",
-    "If you lose both this page and your vault password, your vault is gone for good.",
-    "Nobody can recover it. Not your server's admin, not anyone.",
+    "With your vault password, this opens your vault on a new device when the password alone isn't enough.",
+    "It doesn't replace your vault password. Write that above, or keep it somewhere else safe.",
+    "If you forget it, only a trusted person or a device that still opens can get you back in. Not the admin.",
     "Anyone holding this page and your vault password can open your vault. Keep them apart if you can.",
   ];
   notes.forEach((n, i) => text(50, below - 18 - i * 15, 10, n));

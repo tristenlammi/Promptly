@@ -1,7 +1,9 @@
-// Expiry reminders in Calendar and Tasks, and the Security page's "Expiring soon".
-// Own file so the item editor, item view and Security page each need only a line.
+// Reminders in Calendar and Tasks before something runs out, and the check-up's list of what will.
+import { Bell, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { type MenuItem, MenuButton } from "../../components/shared/Menu";
+import { ToggleRow } from "../../components/shared/Toggle";
 import {
   defaultPrefs,
   expiringSoon,
@@ -19,7 +21,8 @@ import {
 } from "../core/alerts";
 import type { Item, ItemBody } from "../core/model";
 import type { VaultClient } from "../core/vault";
-import { Button, Callout, errorText, inputClass, Label, useVault } from "./kit";
+import { Button, Callout, errorText, inputClass, Label, Modal, useVault } from "./kit";
+import { Tile } from "./parts";
 
 type Listing = { reminders: ServerReminder[]; tasks_available: boolean };
 
@@ -65,7 +68,7 @@ function PrefsForm({ body, prefs, onChange }: { body: ItemBody; prefs: ReminderP
   const set = (next: Partial<ReminderPrefs>) => onChange({ ...prefs, ...next });
   const sent = safeLabel(prefs.label, body);
   return (
-    <div className="flex flex-col gap-2" data-testid="reminder-form">
+    <div className="grid gap-4" data-testid="reminder-form">
       <Callout kind="warn">{SERVER_NOTE}</Callout>
       <Label text="Reminder wording" hint={`Shows as "${sent} expires". Numbers of three or more digits are left out.`}>
         <input className={inputClass} maxLength={60} value={prefs.label} onChange={(e) => set({ label: e.target.value })} />
@@ -77,35 +80,24 @@ function PrefsForm({ body, prefs, onChange }: { body: ItemBody; prefs: ReminderP
           ))}
         </select>
       </Label>
-      <div className="flex flex-wrap gap-4 text-sm text-[var(--text)]">
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={prefs.calendar} onChange={(e) => set({ calendar: e.target.checked })} />
-          In Calendar
-        </label>
-        {(tasks || prefs.task) && (
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={prefs.task} onChange={(e) => set({ task: e.target.checked })} />
-            In Tasks
-          </label>
-        )}
+      <div className="ui-list">
+        <ToggleRow title="In Calendar" checked={prefs.calendar} onChange={(v) => set({ calendar: v })} />
+        {(tasks || prefs.task) && <ToggleRow title="In Tasks" checked={prefs.task} onChange={(v) => set({ task: v })} />}
       </div>
-      {!prefs.calendar && !prefs.task && <p className="text-xs text-[var(--danger)]">Choose Calendar, Tasks or both.</p>}
+      {!prefs.calendar && !prefs.task && <p className="text-[var(--danger-ink)]">Choose Calendar, Tasks or both.</p>}
     </div>
   );
 }
 
-/** In the item editor: the "Remind me" toggle, for items with an expiry date. */
+/** While adding or changing something with an expiry date. */
 export function ReminderFields({ body, onChange }: { body: ItemBody; onChange: (p: ReminderPrefs) => void }) {
   if (body.kind !== "document" && body.kind !== "card") return null;
   const prefs = prefsOf(body) ?? defaultPrefs(body);
   const date = expiryOf(body);
+  if (!date && !prefs.on) return null;
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-[var(--border)] p-3">
-      <label className="flex items-center gap-2 text-sm text-[var(--text)]">
-        <input type="checkbox" checked={prefs.on} disabled={!date && !prefs.on} onChange={(e) => onChange({ ...prefs, on: e.target.checked })} />
-        Remind me before the expiry date (puts its wording and the date on your server)
-      </label>
-      {!date && <p className="text-xs text-[var(--text-muted)]">Add an expiry date to get a reminder.</p>}
+    <div className="grid gap-4">
+      <div className="ui-list"><ToggleRow title="Remind me before it runs out" detail="Puts its wording and the date on your server" checked={prefs.on} onChange={(v) => onChange({ ...prefs, on: v })} /></div>
       {prefs.on && <PrefsForm body={body} prefs={prefs} onChange={onChange} />}
     </div>
   );
@@ -163,64 +155,69 @@ export function ReminderPanel({ item, canEdit }: { item: Item; canEdit: boolean 
     }
   };
 
-  if (editing) {
-    return (
-      <div className="flex flex-col gap-2 py-2">
+  const sheet = editing && (
+    <Modal title="Remind me" onClose={() => setEditing(null)}>
+      <div className="grid gap-4">
         <PrefsForm body={item.body} prefs={editing} onChange={setEditing} />
         {error && <Callout kind="danger">{error}</Callout>}
-        <div className="flex gap-2">
-          <Button small kind="primary" disabled={busy || (!editing.calendar && !editing.task)} onClick={() => save({ ...editing, on: true })}>Set reminder</Button>
-          <Button small onClick={() => setEditing(null)}>Cancel</Button>
-        </div>
+        <Button kind="primary" block busy={busy} disabled={!editing.calendar && !editing.task} onClick={() => save({ ...editing, on: true })}>Set reminder</Button>
       </div>
-    );
-  }
+    </Modal>
+  );
+  const bell = <Bell className="mr-3 h-5 w-5 shrink-0 text-[var(--text-muted)]" aria-hidden />;
 
   if (server) {
-    const where = [server.calendar && "on your Calendar", server.task && "in Tasks"].filter(Boolean).join(" and ");
+    const where = [server.calendar && "in Calendar", server.task && "in Tasks"].filter(Boolean).join(" and ");
+    const items: MenuItem[] = [
+      { label: "Change it", onSelect: () => setEditing(prefs ?? { ...defaultPrefs(item.body), on: true }) },
+      { label: "Turn it off", onSelect: () => void save({ ...(prefs ?? defaultPrefs(item.body)), on: false }) },
+    ];
     return (
-      <div className="flex flex-col gap-1 py-2 text-xs text-[var(--text-muted)]" data-testid="reminder-status">
-        <p>
-          A reminder is {where}: "{server.label} expires" on {prettyDate(server.expires_on)}, {weeksText(server.weeks)}.
-        </p>
-        {server.calendar_gone && <p>The Calendar event was deleted there. Save the reminder again to put it back.</p>}
-        {server.task_gone && <p>The task was deleted in Tasks. Save the reminder again to put it back.</p>}
-        <div className="flex flex-wrap gap-2">
-          {/* The server's own pages: from the extension or the Windows app, this page isn't on it. */}
-          {server.event_url && <a className="text-[var(--accent)] underline" href={`${platform.baseUrl}${server.event_url}`} target="_blank" rel="noreferrer">Open in Calendar</a>}
-          {server.task_url && <a className="text-[var(--accent)] underline" href={`${platform.baseUrl}${server.task_url}`} target="_blank" rel="noreferrer">Open in Tasks</a>}
-          {canEdit && <Button small onClick={() => setEditing(prefs ?? { ...defaultPrefs(item.body), on: true })}>Change reminder</Button>}
-          {canEdit && <Button small disabled={busy} onClick={() => save({ ...(prefs ?? defaultPrefs(item.body)), on: false })}>Turn off reminder</Button>}
+      <div className="pw-lines" data-testid="reminder-status">
+        <div className="pw-line" data-low="">
+          {bell}
+          <span className="pw-line-words">
+            <span>You'll be reminded {weeksText(server.weeks)}</span>
+            <span className="pw-line-label">
+              "{server.label} expires" on {prettyDate(server.expires_on)}, {where}.{" "}
+              {server.calendar_gone && "The Calendar event was deleted there. Save the reminder again to put it back. "}
+              {server.task_gone && "The task was deleted in Tasks. Save the reminder again to put it back. "}
+              {/* The server's own pages: from the Windows app, this page isn't on it. */}
+              {server.event_url && <a className="underline" href={`${platform.baseUrl}${server.event_url}`} target="_blank" rel="noreferrer">Open in Calendar</a>}{" "}
+              {server.task_url && <a className="underline" href={`${platform.baseUrl}${server.task_url}`} target="_blank" rel="noreferrer">Open in Tasks</a>}
+            </span>
+          </span>
+          {canEdit && <MenuButton label="The reminder" items={items} />}
         </div>
-        {error && <Callout kind="danger">{error}</Callout>}
+        {error && !editing && <Callout kind="danger">{error}</Callout>}
+        {sheet}
       </div>
     );
   }
 
   if (!canEdit) return null;
   return (
-    <div className="flex flex-col gap-1 py-2 text-xs text-[var(--text-muted)]" data-testid="reminder-status">
-      {item.body.remindExpiry && <p>An older reminder saying "Document expires soon" may be on your Calendar. It isn't linked to this item and won't move with it.</p>}
-      {prefs?.on && <p>This reminder isn't on your Calendar or in Tasks right now.</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button small disabled={busy} onClick={() => (prefs?.on ? save(prefs) : setEditing({ ...(prefs ?? defaultPrefs(item.body)), on: true }))}>
-          {prefs?.on ? "Put the reminder back" : "Remind me before it expires"}
-        </Button>
+    <div className="pw-lines" data-testid="reminder-status">
+      <div className="pw-line" data-low="">
+        {bell}
+        <span className="pw-line-words">
+          <span>{prefs?.on ? "The reminder is gone" : "Before it runs out"}</span>
+          {item.body.remindExpiry && <span className="pw-line-label">An older reminder saying "Document expires soon" may be on your Calendar. It won't move with this.</span>}
+          {prefs?.on && <span className="pw-line-label">It isn't in Calendar or Tasks right now.</span>}
+        </span>
+        <Button busy={busy} onClick={() => (prefs?.on ? void save(prefs) : setEditing({ ...(prefs ?? defaultPrefs(item.body)), on: true }))}>{prefs?.on ? "Put it back" : "Remind me"}</Button>
       </div>
-      {error && <Callout kind="danger">{error}</Callout>}
+      {error && !editing && <Callout kind="danger">{error}</Callout>}
+      {sheet}
     </div>
   );
 }
 
-/** Security page: what's expired or expiring in the next three months. All worked out here. */
-export function ExpiringSoon() {
-  const { vault, version, go } = useVault();
+/** Keeps the server in step with dates changed on other devices, and with entries that went on
+ *  under another id because they were shared. */
+export function useReminders(): ServerReminder[] {
+  const { vault, version } = useVault();
   const [server, setServer] = useState<ServerReminder[]>([]);
-  const list = useMemo(() => {
-    void version;
-    return expiringSoon(vault.allItems(), localToday());
-  }, [vault, version]);
-
   useEffect(() => {
     let live = true;
     (async () => {
@@ -240,29 +237,38 @@ export function ExpiringSoon() {
       live = false;
     };
   }, [vault, version]);
+  return server;
+}
 
+/** What ran out, or will in the next three months. All worked out here. */
+export function ExpiringSoon() {
+  const { vault, version, go } = useVault();
+  const server = useReminders();
+  const list = useMemo(() => {
+    void version;
+    return expiringSoon(vault.allItems(), localToday());
+  }, [vault, version]);
   const reminded = new Set(server.map((r) => r.item_id));
   return (
-    <section data-testid="expiring-soon" className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-      <h2 className="text-sm font-semibold text-[var(--text)]">
-        Expiring soon <span className="ml-1 rounded bg-[var(--surface-1)] px-1.5 text-xs">{list.length}</span>
-      </h2>
-      <p className="mb-1 text-xs text-[var(--text-muted)]">IDs, licences and cards that have expired or expire in the next three months. Worked out on this device.</p>
-      {list.length > 0 && (
-        <ul>
+    <section data-testid="expiring-soon" className="grid gap-3">
+      {list.length > 0 ? (
+        <ul className="pw-lines">
           {list.map(({ item, on, days }) => (
-            <li key={item.id} className="flex items-center justify-between gap-2 border-b border-[var(--border)] py-1.5 text-sm text-[var(--text)] last:border-0">
-              <span className="min-w-0 flex-1 truncate">
-                {item.body.title}
-                <span className={`ml-2 text-xs ${days < 0 ? "text-[var(--danger)]" : "text-[var(--text-muted)]"}`}>
-                  {expiryText(days)} ({prettyDate(on)}){reminded.has(item.id) ? " · reminder set" : ""}
-                </span>
+            <li key={item.id} className="pw-line">
+              <button type="button" className="pw-hit" aria-label={`Open ${item.body.title}`} onClick={() => go(`item/${item.id}`)} />
+              <Tile item={item} />
+              <span className="pw-line-words pl-3">
+                <span className="truncate font-medium">{item.body.title}</span>
+                <span className={days < 0 ? "ui-small !text-[var(--danger-ink)]" : "pw-line-label"}>{expiryText(days)}, {prettyDate(on)}{reminded.has(item.id) ? ". You'll be reminded" : ""}</span>
               </span>
-              <Button small onClick={() => go(`item/${item.id}`)}>Open</Button>
+              <ChevronRight className="mr-2 h-4 w-4 text-[var(--text-muted)]" aria-hidden />
             </li>
           ))}
         </ul>
+      ) : (
+        <Callout>Nothing runs out soon.</Callout>
       )}
+      <p className="ui-small px-1">Worked out on this device.</p>
     </section>
   );
 }
