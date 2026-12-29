@@ -328,7 +328,7 @@ test("something deleted can be restored from the Bookmarks screen, everywhere", 
   const deleted = page.getByTestId("bookmarks-deleted");
   await expect(deleted).toBeVisible({ timeout: 30_000 });
   await deleted.locator("summary").click();
-  await deleted.getByRole("listitem").filter({ hasText: "Restore me" }).getByRole("button", { name: "Restore" }).click();
+  await deleted.getByRole("listitem").filter({ hasText: "Restore me" }).getByRole("button", { name: "Put back" }).click();
   await expect(deleted.getByRole("listitem").filter({ hasText: "Restore me" })).toHaveCount(0, { timeout: 15_000 });
   await page.close();
   await settle();

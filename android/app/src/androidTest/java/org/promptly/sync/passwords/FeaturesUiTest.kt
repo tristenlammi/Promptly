@@ -292,6 +292,8 @@ class FeaturesUiTest {
         Pw.connect(server, t.token, t.deviceId)
         val client = Pw.client()!!
         val old = Harness.retrying429 { client.setup(Harness.MASTER, org.promptly.sync.passwords.core.calibrateKdf(900L)) }
+        // As opening it on the screen does, or it counts as unused since the phone started.
+        Pw.touch()
         val item = client.saveNew(client.personalVaultId(), newBody("login", "Survives").withText("password", "pw-Survives-1!"))
         client.sync()
         client.lock()
@@ -343,6 +345,8 @@ class FeaturesUiTest {
         val alreadyHasVault = Harness.retrying429 { client.api.prelogin() }.exists
         assumeTrue("Needs a fresh user: this script run already used it", !alreadyHasVault)
         val secret = Harness.retrying429 { client.setup(Harness.MASTER, org.promptly.sync.passwords.core.calibrateKdf(900L)) }
+        // As opening it on the screen does, or it counts as unused since the phone started.
+        Pw.touch()
         Harness.note("Secret Key size ${secret.size}")
         client.api.confirmKit()
         val other = VaultClient(VaultApi(server, { otherBearer }), MemoryStore(), MemoryKeeper())
@@ -403,7 +407,9 @@ class FeaturesUiTest {
         waitFor(By.text("A shared vault is waiting"), 10_000)
         device.pressBack()
 
+        // The shade, then the list of passwords to change, then the vault's own screen.
         device.pressBack()
+        if (has(By.res("shared-vault"), 1500)) tap("back")
         // Who it's from and their words show before anything's trusted; the name doesn't yet.
         waitFor(By.res("invitation"), 30_000)
         assertFalse(has(By.textContains("Their vault"), 300))

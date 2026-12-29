@@ -413,7 +413,7 @@ private fun Notices(nags: Nags, go: Go?, place: Place) {
     val family = go == null && place == Place.Family
     val request = desk.backin?.request
     val asked = desk.help.firstOrNull { it.state != "given" }
-    val changed = remember(desk.everything) { desk.client.keyChanges.values.firstOrNull() }
+    val changed = desk.keysChanged.values.firstOrNull()
     val look = { desk.at(Place.Family) }
     val home = go == null && place == Place.Vault
     val offline: @Composable () -> Unit = { Said("Your server can't be reached. Everything here still works, and changes go along later.", "offline", "Try again" to { desk.sync() }) }

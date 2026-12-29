@@ -122,8 +122,8 @@ internal fun FamilyScreen(lock: @Composable () -> Unit, back: (() -> Unit)?) {
     val listed = desk.ready.sortedWith(compareBy({ count(it.id) == 0 }, { !it.home }, { it.username.lowercase() })).filter { p -> p.home || count(p.id) > 0 || trusted.mine.any { it.personId == p.id } }
     val shared = desk.vaults.filter { it.vault.kind == "shared" }
     val groups = shared.map { v -> Triple(v, desk.nameOf(v.vault.id), items.filter { it.vaultId == v.vault.id }) }
-        // Made for sharing one login and empty again: nothing to see there.
-        .filter { it.third.isNotEmpty() || !client.isDirect(it.first.vault.id) }
+        // Made for sharing one login and empty again: nothing to see there. Shut because of new keys: KeyChanges says so.
+        .filter { (it.third.isNotEmpty() || !client.isDirect(it.first.vault.id)) && it.first.vault.id !in desk.keysChanged }
         .sortedWith(compareBy({ it.second != "Everyone at home" }, { it.second.lowercase() }))
 
     Page("Family", back, "family", end = {
@@ -261,8 +261,7 @@ internal fun Flow(content: @Composable () -> Unit) = FlowRow(Modifier.fillMaxWid
 @Composable
 private fun KeyChanges() {
     val desk = desk
-    val changed = remember(desk.everything) { desk.client.keyChanges.values.distinctBy { it.userId } }
-    changed.forEach { e -> KeyWarning(e) { desk.sync { desk.scope.launch { desk.reread() } } } }
+    desk.keysChanged.values.distinctBy { it.userId }.forEach { e -> KeyWarning(e) { desk.sync { desk.scope.launch { desk.reread() } } } }
 }
 
 /** On the trusted person's side. Nothing of the other's vault is here, or ever comes here. */

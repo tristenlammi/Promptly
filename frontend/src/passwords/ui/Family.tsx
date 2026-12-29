@@ -76,8 +76,8 @@ function Family({ helpAsked, onHelped }: { helpAsked: HelpAsked[]; onHelped: () 
   const listed = ready.filter((p) => p.home || count(p.id) > 0 || trusted.mine.some((t) => t.grantee_id === p.id)).sort((a, b) => Number(count(b.id) > 0) - Number(count(a.id) > 0));
   const groups = shared
     .map((v) => ({ v, name: people.nameOf(v.id), items: items.filter((i) => i.vaultId === v.id) }))
-    // Made for sharing one login and empty again: nothing to see there.
-    .filter((g) => g.items.length > 0 || !vault.isDirect(g.v.id))
+    // Made for sharing one login and empty again: nothing to see there. Shut because of new keys: KeyChanges says so.
+    .filter((g) => (g.items.length > 0 || !vault.isDirect(g.v.id)) && !vault.keyChanges.has(g.v.id))
     .sort((a, b) => Number(b.name === "Everyone at home") - Number(a.name === "Everyone at home") || a.name.localeCompare(b.name));
   const helper = (id: string) => trusted.mine.some((t) => t.grantee_id === id && t.state === "ready");
 

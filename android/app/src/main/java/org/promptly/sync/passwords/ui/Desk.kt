@@ -38,6 +38,7 @@ import org.promptly.sync.passwords.core.DeviceRequestOut
 import org.promptly.sync.passwords.core.HelpAsked
 import org.promptly.sync.passwords.core.Item
 import org.promptly.sync.passwords.core.ItemBody
+import org.promptly.sync.passwords.core.KeyChangedError
 import org.promptly.sync.passwords.core.OfflineError
 import org.promptly.sync.passwords.core.Person
 import org.promptly.sync.passwords.core.Show
@@ -122,6 +123,9 @@ internal class Desk(val activity: PasswordsActivity, val client: VaultClient, va
         private set
     var vaults by mutableStateOf<List<VaultClient.VaultInfo>>(emptyList())
         private set
+    /** Who has new keys: what they shared stays shut until this person has looked. */
+    var keysChanged by mutableStateOf<Map<String, KeyChangedError>>(emptyMap())
+        private set
     var invited by mutableStateOf<List<VaultClient.VaultInfo>>(emptyList())
         private set
     var iconVaults by mutableStateOf<Set<String>>(emptySet())
@@ -149,6 +153,7 @@ internal class Desk(val activity: PasswordsActivity, val client: VaultClient, va
         trashed = seen.trash
         vaults = seen.vaults.filter { client.chosen(it.vault) && !it.vault.hidden }.sortedBy { if (it.vault.kind == "personal") 0 else 1 }
         invited = seen.vaults.filter { it.vault.kind == "shared" && !client.chosen(it.vault) }
+        keysChanged = client.keyChanges.toMap()
         iconVaults = seen.icons
         wallet = seen.wallet
         read = true
