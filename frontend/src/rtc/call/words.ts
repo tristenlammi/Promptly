@@ -92,7 +92,7 @@ export function callLineWords(c: CallLineMeta, meId: string, names: Record<strin
 export interface HistoryWords {
   /** "Missed video call", "Outgoing call", "Incoming call". */
   text: string;
-  /** "12 min", "No answer", "Cancelled", "Declined", or "". */
+  /** "12 min", "no answer", "cancelled", "nobody joined", or "": it follows the text after a comma. */
   detail: string;
   /** Red, like a phone's missed calls. */
   missed: boolean;
@@ -108,7 +108,7 @@ export function historyWords(e: Pick<CallHistoryEntry, "media" | "direction" | "
   switch (e.outcome) {
     case "cancelled":
     case "no_answer":
-      return { text: `Outgoing ${kind}`, detail: e.group ? "Nobody joined" : e.outcome === "cancelled" ? "Cancelled" : "No answer", missed: false };
+      return { text: Kind, detail: e.group ? "nobody joined" : e.outcome === "cancelled" ? "cancelled" : "no answer", missed: false };
     case "missed":
       return { text: `Missed ${kind}`, detail: "", missed: true };
     case "declined":

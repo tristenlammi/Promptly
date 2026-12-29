@@ -26,7 +26,7 @@ import { useRoomFeatures } from "../features";
 import { fileSize } from "../format";
 import { takeIncomingShare, useIncomingShare } from "../incomingShare";
 import { continueList } from "../listContinue";
-import { toSent, toShown, type Tag } from "../mentions";
+import { asksPromptly, toSent, toShown, type Tag } from "../mentions";
 import { useRoomsStore, type LocalFile } from "../store";
 import { useCamera } from "../useCamera";
 import { useUploads } from "../useUploads";
@@ -61,9 +61,6 @@ interface Candidate {
   hint?: string;
   user?: RoomUser;
 }
-
-/** Will Promptly be asked? (The server's rule: ``@promptly``, alone.) */
-const ASKS = /(^|[^\w@.])@promptly(?![\w-])/i;
 
 export const Composer = forwardRef<
   ComposerHandle,
@@ -161,9 +158,9 @@ export const Composer = forwardRef<
     [editing, add],
   );
   const ask = useCallback(() => {
-    setText((t) => (ASKS.test(t) ? t : `@promptly ${t}`));
+    setText((t) => (asksPromptly(toSent(t, tags)) ? t : `@promptly ${t}`));
     focusEnd();
-  }, []);
+  }, [tags]);
   useImperativeHandle(ref, () => ({ addFiles, focus: () => ta.current?.focus({ preventScroll: true }), ask }), [addFiles, ask]);
 
   // Shared into Rooms from another app, and this chat was chosen: the files
@@ -222,7 +219,7 @@ export const Composer = forwardRef<
   const good = uploads.filter((u) => !u.error);
   const canSend = !sharing && (text.trim().length > 0 || (!editing && (good.length > 0 || chosen.length > 0)) || !!attached || !!withPlace);
   const showMic = features.voice_messages && micCapable && !editing && (voiceActive || !canSend);
-  const asks = ASKS.test(text);
+  const asks = asksPromptly(toSent(text, tags));
 
   /** What was chosen, for the message: shown from here, sent when it's up. */
   const takeFiles = (): { files: LocalFile[]; ready: () => Promise<Attachment[]> } | undefined => {

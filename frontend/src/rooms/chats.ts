@@ -3,7 +3,9 @@
  * them. Worked out from the bootstrap (which knows rooms, groups and people
  * apart); pure, so the unit tests run it without a browser.
  */
+import type { CallLineMeta } from "@/api/dmCalls";
 import { groupLineOf, type Bootstrap, type Message, type MessageWhat, type Room, type RoomPreview, type RoomUser, type Space } from "@/api/rooms";
+import { callLineWords } from "@/rtc/call/words";
 
 import { dmTitle, effectiveNotify, groupTitle, shortName } from "./cache";
 import { plainSnippet } from "./format";
@@ -205,7 +207,13 @@ export function previewWords(b: Bootstrap | undefined, chat: Chat): PreviewWords
   const p: RoomPreview | null | undefined = chat.last?.preview;
   if (!p) return null;
   const topic = chat.last && chat.last.id !== chat.id ? chat.last.name : null;
-  if (p.kind === "system") return { topic, who: null, text: p.meta?.call ? plainSnippet(p.body) : groupLineWords(b, { body: p.body, meta: p.meta }) };
+  if (p.kind === "system") {
+    // A call in your own words: who rang sees "No answer", not "Missed call".
+    const call = p.meta?.call as CallLineMeta | undefined;
+    const said = call && b ? callLineWords(call, b.me.id, b.users, !!chat.group).text : null;
+    if (call) return { topic, who: null, text: said ? (chat.group ? said : said.replace(/^(Missed .*call) from .*$/, "$1")) : plainSnippet(p.body) };
+    return { topic, who: null, text: groupLineWords(b, { body: p.body, meta: p.meta }) };
+  }
   const mine = !!p.author_id && p.author_id === b?.me.id && p.kind === "user";
   const text = saidWords(p, mine);
   const others = chat.group ? 2 : (chat.room.members?.length ?? 2) - 1;

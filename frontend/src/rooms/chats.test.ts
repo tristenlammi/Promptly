@@ -51,4 +51,13 @@ describe("the one list", () => {
     expect(saidWords({ body: "", deleted: false, what: { type: "video", count: 1 } })).toBe("A video");
     expect(saidWords({ body: "gone", deleted: true })).toBe("Message taken back");
   });
+  it("says a call from your own side", () => {
+    const rang = (by: string, missed: string[]) => ({ author_id: null, kind: "system" as const, body: "Missed video call", meta: { call: { id: "c", media: "video", outcome: "missed", seconds: 0, started_by: by, joined: [by], missed, declined: [] } } });
+    const said = (by: string, missed: string[]) => {
+      const b = boot([], [room("d", { preview: rang(by, missed) })]);
+      return previewWords(b, chatOf(b, "d")!)?.text;
+    };
+    expect(said("me", ["ann"])).toBe("No answer");
+    expect(said("ann", ["me"])).toBe("Missed video call");
+  });
 });

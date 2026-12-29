@@ -283,9 +283,9 @@ test.describe("Call history and missed calls", () => {
     axeProblems.push(...(await axe(bob, "calls list", "[data-testid=calls-list]")));
 
     // Missed only.
-    await bob.getByRole("radio", { name: "Missed" }).click();
+    await bob.getByRole("tab", { name: "Missed", exact: true }).click();
     await expect(rows(bob)).toHaveCount(1);
-    await bob.getByRole("radio", { name: "All" }).click();
+    await bob.getByRole("tab", { name: "All", exact: true }).click();
 
     // Details: every call with Alice, and Call / Video call / Message.
     await missed.getByRole("link").click();
@@ -321,8 +321,7 @@ test.describe("Call history and missed calls", () => {
     await expect(bob.getByTestId("call-ended")).toContainText("Can't talk right now", { timeout: 15_000 });
     await expect(screen(bob)).toHaveCount(0, { timeout: 15_000 });
     // ...and the list has it on top.
-    await expect(rows(bob).first()).toContainText("Outgoing call", { timeout: 15_000 });
-    await expect(rows(bob).first()).toContainText("No answer");
+    await expect(rows(bob).first()).toContainText("Call, no answer", { timeout: 15_000 });
   });
 
   test("Call and Video call on the person page and in Contacts", async () => {
@@ -405,7 +404,7 @@ test.describe("Call history and missed calls", () => {
     }
   });
 
-  test("on a phone: the calls, details, New call", async () => {
+  test("on a phone: the calls, details, calling somebody", async () => {
     test.setTimeout(120_000);
     const phone = await person("bob", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     await setTheme(phone, "light");
@@ -426,7 +425,7 @@ test.describe("Call history and missed calls", () => {
     await phone.getByRole("button", { name: "Back to calls" }).tap();
     await expect(phone).toHaveURL(/\/rooms\/calls$/);
 
-    await phone.getByRole("button", { name: "New call" }).tap();
+    await phone.getByRole("button", { name: "Call somebody" }).tap();
     await phone.getByTestId("new-call-search").fill("alice");
     await expect(phone.getByTestId("new-call-person").first()).toContainText(name("alice"), { timeout: 15_000 });
     expect(await noHScroll(phone)).toBe(true);

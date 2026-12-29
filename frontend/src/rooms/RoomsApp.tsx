@@ -276,7 +276,7 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
                   title="Rooms"
                   end={
                     <>
-                      {callsOn && <IconButton label="Calls" icon={Phone} count={missed} active={onCalls} onClick={() => navigate("/rooms/calls")} />}
+                      {callsOn && <IconButton label="Calls" icon={Phone} count={missed} counted="missed" active={onCalls} onClick={() => navigate("/rooms/calls")} />}
                       <IconButton label="New chat" icon={SquarePen} onClick={() => setNewChat({})} />
                     </>
                   }

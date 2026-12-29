@@ -518,7 +518,9 @@ async def start(db: AsyncSession, user: User, room: Room, cs: access.CallsSettin
     existing = await live_call_of_room(db, room.id)
     if existing is None and not targets:
         if room.kind == "dm":
-            name = skipped[0].username if skipped else "They"
+            from app.rooms import names as chat_names
+
+            name = (await chat_names.one(db, user, skipped[0].id)).full if skipped else "They"
             raise CallError(409, f"{name} can't take calls right now")
         raise CallError(409, "Nobody in this chat can take a call right now")
     await leave_elsewhere(db, user, keep_call=existing.id if existing else None)

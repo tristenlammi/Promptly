@@ -82,8 +82,8 @@ describe("call history", () => {
   it("missed calls are red; your own unanswered calls aren't", () => {
     expect(historyWords({ ...base, outcome: "missed", duration: 0 })).toEqual({ text: "Missed call", detail: "", missed: true });
     expect(historyWords({ ...base, outcome: "missed", group: true, media: "video" }).text).toBe("Missed group video call");
-    expect(historyWords({ ...base, direction: "outgoing", outcome: "no_answer", duration: 0 })).toEqual({ text: "Outgoing call", detail: "No answer", missed: false });
-    expect(historyWords({ ...base, direction: "outgoing", outcome: "cancelled", duration: 0 }).detail).toBe("Cancelled");
+    expect(historyWords({ ...base, direction: "outgoing", outcome: "no_answer", duration: 0 })).toEqual({ text: "Call", detail: "no answer", missed: false });
+    expect(historyWords({ ...base, direction: "outgoing", outcome: "cancelled", duration: 0 }).detail).toBe("cancelled");
     expect(historyWords({ ...base, outcome: "declined" }).text).toBe("Declined call");
   });
 

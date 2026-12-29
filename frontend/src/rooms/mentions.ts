@@ -27,6 +27,13 @@ export function tagsFor(people: RoomUser[]): Tag[] {
   return people.map((p) => ({ username: p.username, shown: [p.short, p.name].find((n) => free(n) && theirs(n!, p)) ?? p.username }));
 }
 
+/**
+ * Will Promptly be asked? Exactly the server's rule (``core._MENTION``), read
+ * from the words as they go out: what it will see is said before you send, so
+ * this may never miss one.
+ */
+export const asksPromptly = (sent: string) => /(^|[^\p{L}\p{N}_@])@promptly(?=[.-]*(?:[^\w.-]|$))/iu.test(sent);
+
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function swap(text: string, pairs: [from: string, to: string][]): string {

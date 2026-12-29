@@ -123,6 +123,20 @@ def test_promptly_never_hears_what_anybody_calls_anybody():
     assert "unanswered" in inspect.getsource(core._meta_out)
 
 
+async def test_when_promptly_is_asked_and_that_sending_on_never_does():
+    """The page says before you send what it will see, by the same rule
+    (``rooms/mentions.ts``, ``mentions.test.ts`` has this list too). A message
+    sent on to another chat is somebody's words: they never wake it."""
+    from app.rooms import core
+
+    yes = ["@promptly hi", "hey @Promptly?", "(@promptly)", "ok.@promptly", "@promptly.", "@promptly- what", "@promptly...", "@promptly…", "@promptlyé"]
+    no = ["promptly", "me@promptly", "@promptlyx", "@promptly.app", "@promptly_", "@@promptly", "hi@promptly.com"]
+    for words in yes + no:
+        assert ("promptly" in await core.parse_mentions(None, words, [])) is (words in yes), words
+        assert await core.parse_mentions(None, core.unmentioned(words), []) == [], words
+    assert core.unmentioned("write to dad@home.example") == "write to dad@home.example"
+
+
 async def test_promptly_is_given_the_one_message():
     from types import SimpleNamespace
 

@@ -293,8 +293,8 @@ function CallRow({ b, g, users }: { b: Bootstrap; g: CallGroup; users: Users }) 
           </span>
         }
         subtitle={
-          <span className={cn("inline-flex items-center gap-1.5", w.missed && "text-[var(--danger)]")}>
-            <DirectionIcon e={e} />
+          <span className={cn(w.missed && "text-[var(--danger)]")}>
+            <DirectionIcon e={e} className="mr-1.5 inline align-[-2px]" />
             {w.text}
             {w.detail ? `, ${w.detail}` : ""}
           </span>
@@ -403,7 +403,7 @@ export function CallDetail({ b, callKey, onBack }: { b: Bootstrap; callKey: stri
                     selected={ids.has(x.id)}
                     leading={<DirectionIcon e={x} className={cn("h-[18px] w-[18px]", w.missed && "text-[var(--danger)]")} />}
                     title={<span className={cn(w.missed && "text-[var(--danger)]", x.new && "font-semibold")}>{w.text}</span>}
-                    subtitle={`${timeOf(x.started_at)}${w.detail ? `, ${w.detail}` : ""}${x.group && x.started_by && x.direction === "incoming" ? `, ${userName(allUsers, x.started_by)} called` : ""}`}
+                    subtitle={`${timeOf(x.started_at)}${w.detail ? `, ${w.detail}` : ""}${x.group && x.started_by && x.direction === "incoming" ? `, ${userName(allUsers, x.started_by)} started it` : ""}`}
                     action={
                       !x.live && (
                         <IconButton

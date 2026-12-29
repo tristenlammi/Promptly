@@ -288,7 +288,8 @@ async def forward(message_id: uuid.UUID, body: ForwardIn, db: AsyncSession = Dep
     if poll is None and not words and not files:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="There's nothing left of it to send")
     # Mentions were for the other chat: here they'd call people.
-    words = words.replace("@", "@\u200b") if msg.mentions else words
+    # And sending somebody's words on never asks Promptly.
+    words = core.unmentioned(words)
     sent = []
     for rid in targets:
         room, _ = await core.load_room(db, rid, user, lock=True)

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { RoomUser } from "@/api/rooms";
 
-import { tagsFor, toSent, toShown } from "./mentions";
+import { asksPromptly, tagsFor, toSent, toShown } from "./mentions";
 
 const person = (username: string, name?: string, short?: string): RoomUser => ({ id: username, username, name, short, avatar_url: null, color: null });
 
@@ -31,4 +31,10 @@ describe("names in a message", () => {
   it("leaves a longer word alone", () => {
     expect(toSent("@Daddy @Dad's @Dad.", tags)).toBe("@Daddy @bob.h's @bob.h.");
   });
+});
+
+describe("whether Promptly is asked", () => {
+  // The same list as test_social_no_ai.py: the page may never miss one the server answers.
+  it.each(["@promptly hi", "hey @Promptly?", "(@promptly)", "ok.@promptly", "@promptly.", "@promptly- what", "@promptly...", "@promptly…", "@promptlyé"])("yes: %s", (t) => expect(asksPromptly(t)).toBe(true));
+  it.each(["promptly", "me@promptly", "@promptlyx", "@promptly.app", "@promptly_", "@@promptly", "hi@promptly.com"])("no: %s", (t) => expect(asksPromptly(t)).toBe(false));
 });

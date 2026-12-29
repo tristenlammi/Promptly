@@ -4,7 +4,7 @@
  * phone.
  */
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bell, BellOff, Camera, ChevronRight, FileText, House, LogOut, MessageCircle, Phone, Pin, Play, Plus, Search as SearchIcon, Smile, Trash2, UserPlus, Video, X } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Bell, BellOff, Camera, ChevronRight, FileText, House, LogOut, MessageCircle, Phone, Pin, Play, Plus, Search as SearchIcon, Smile, Trash2, UserCheck, UserMinus, UserPlus, UserX, Video, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -120,7 +120,7 @@ function Main({ b, chat, room, onView, onClose, onPhoto, onJump, onPlan, onTopic
   const boss = isManager(chat);
   const topic = room.id !== chat.id;
   const other = !group ? b.users[(room.members ?? []).find((id) => id !== b.me.id) ?? ""] : undefined;
-  const ids = group ? group.member_ids : (room.members ?? []);
+  const ids = useMemo(() => (group ? group.member_ids : (room.members ?? [])), [group, room.members]);
   const photos = useMedia(room.id, "photos");
   const files = useQuery({ queryKey: ["rooms", "media-files", room.id], queryFn: () => roomsApi.media(room.id, "files", null, 3), staleTime: 30_000 });
   const plans = useQuery({ queryKey: roomPlansKey(room.id), queryFn: () => calendarApi.roomUpcoming(room.id), staleTime: 30_000 });
@@ -549,12 +549,13 @@ function Person({ id, b, group, title, run }: { id: string; b: Bootstrap; group:
   const sorry = "That didn't work. Try again.";
   const items: MenuItem[] = [
     { label: `Write to ${shortName(b.users, id)}`, icon: MessageCircle, onSelect: () => void write() },
-    ...(boss && role === "member" ? [{ label: "Let them look after the group too", onSelect: () => void run(() => roomsApi.setSpaceMemberRole(group.id, id, "admin"), sorry) }] : []),
+    ...(boss && role === "member" ? [{ label: "Let them look after the group too", icon: UserCheck, onSelect: () => void run(() => roomsApi.setSpaceMemberRole(group.id, id, "admin"), sorry) }] : []),
     ...(mine === "owner" && role === "admin"
       ? [
-          { label: "No longer looks after it", onSelect: () => void run(() => roomsApi.setSpaceMemberRole(group.id, id, "member"), sorry) },
+          { label: "No longer looks after it", icon: UserX, onSelect: () => void run(() => roomsApi.setSpaceMemberRole(group.id, id, "member"), sorry) },
           {
             label: "Hand the group over to them",
+            icon: ArrowRightLeft,
             onSelect: () =>
               void confirm({ title: `Hand ${title} over to ${name}?`, message: `${name} decides from then on who looks after it. You go on helping.`, confirmLabel: "Hand it over" }).then((ok) => {
                 if (ok) void run(() => roomsApi.setSpaceMemberRole(group.id, id, "owner"), sorry);
@@ -566,6 +567,7 @@ function Person({ id, b, group, title, run }: { id: string; b: Bootstrap; group:
       ? [
           {
             label: "Take them out of the group",
+            icon: UserMinus,
             danger: true,
             onSelect: () =>
               void confirm({ title: `Take ${name} out of ${title}?`, message: "They don't see what's said from then on, and need somebody to let them back in.", confirmLabel: "Take them out", danger: true }).then((ok) => {

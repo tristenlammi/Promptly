@@ -209,6 +209,11 @@ async def users_map(db: AsyncSession, ids: Iterable[uuid.UUID], viewer: User | N
 _MENTION = re.compile(r"(?<![\w@])@([A-Za-z0-9_][A-Za-z0-9_.\-]{0,63})")
 
 
+def unmentioned(body: str) -> str:
+    """The same words, calling nobody (a message sent on to another chat)."""
+    return _MENTION.sub(lambda m: "@\u200b" + m.group(1), body or "")
+
+
 async def parse_mentions(db: AsyncSession, body: str, members: list[uuid.UUID]) -> list[str]:
     """``@username`` of people who can see the room → their ids; plus
     ``everyone`` and ``promptly``."""
