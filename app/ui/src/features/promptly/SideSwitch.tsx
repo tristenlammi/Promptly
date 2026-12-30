@@ -15,6 +15,7 @@ import { useThere } from "@/features/there/store";
 import { useThreadsStore } from "@/stores/threads";
 import { BAR, UpdateBar, UpdateHint, useUpdateBar } from "@/features/updates";
 import { leaveAppSettings, openAppSettings, promptly, usePromptlyStore } from "./store";
+import { SizeNote, useRowSize, type Sized } from "./size";
 import { SideName, Switch, type SideChoice } from "./Switch";
 import "@/features/browser/browser.css";
 
@@ -49,6 +50,9 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
   const height = row ? 46 : 40;
   const bar = useUpdateBar();
   const whole = height + (bar ? BAR : 0);
+  const zoom = useRowSize(state.scale);
+  // The browser says its size in the address box, where there is one.
+  const sized = sizedSide(state, browser) ?? (layout === "side" && rail ? "browser" : null);
   useEffect(() => void web("strip", { height: whole }), [whole]);
 
   /** False when this window stays as it is. */
@@ -94,6 +98,7 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
   );
   const tools = (
     <>
+      {sized && state.sizes ? <SizeNote side={sized} percent={state.sizes[sized]} /> : null}
       {ready ? (
         <>
           <Tool label="Go to Promptly's start page" icon={<House className="i" />} onClick={() => void promptly()?.home()} />
@@ -120,7 +125,7 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
         </div>
       );
     return (
-      <>
+      <Row zoom={zoom}>
         <header className={cn("strip tall", at)} style={{ height }} data-handle {...handle}>
           {at === "left" ? corner : null}
           <div className={cn("over", !corner && "whole")} data-handle>
@@ -131,11 +136,11 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
           {at === "right" ? corner : null}
         </header>
         <UpdateBar />
-      </>
+      </Row>
     );
   }
   return (
-    <>
+    <Row zoom={zoom}>
       <header className={cn("strip", row && "row", !browsing && "line", tall && at === "left" && rail && "past")} style={{ height }} data-handle {...handle}>
         {row ? (
           <>
@@ -167,9 +172,19 @@ export function SideSwitch({ state, browser }: { state: PpPromptlyState; browser
         )}
       </header>
       <UpdateBar />
-    </>
+    </Row>
   );
 }
+
+/** Whose size this page has now. In the browser its pages have one, and nothing here. */
+export const sizedSide = (state: PpPromptlyState, browser: PpWebState | null): Sized | null => (browser?.showing ? null : state.showing ? "promptly" : "projects");
+
+/** The row is as large as the window's other parts, however large what lies under it is shown. */
+const Row = ({ zoom, children }: { zoom: number; children: ReactNode }) => (
+  <div className="relative z-[41] flex-none" style={{ zoom }}>
+    {children}
+  </div>
+);
 
 function Tool({ label, icon, on, onClick }: { label: string; icon: ReactNode; on?: boolean; onClick: () => void }) {
   return (

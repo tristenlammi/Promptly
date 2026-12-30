@@ -43,6 +43,7 @@ mod marks;
 mod nav;
 mod notify;
 mod promptly;
+mod sizes;
 mod state;
 mod tray;
 mod update;
@@ -141,6 +142,7 @@ fn main() {
             commands::shell_promptly_disconnect,
             commands::shell_promptly_home,
             commands::shell_promptly_reload,
+            commands::shell_size,
             commands::shell_promptly_lend,
             commands::shell_promptly_lend_end,
             commands::shell_promptly_lend_agent,
@@ -157,6 +159,7 @@ fn main() {
             promptly::bridge::desktop_look,
             promptly::bridge::desktop_vault,
             promptly::bridge::desktop_settings,
+            promptly::bridge::desktop_size,
         ])
         .setup(move |app| {
             lifecycle::begun();

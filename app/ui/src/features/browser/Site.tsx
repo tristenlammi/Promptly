@@ -69,8 +69,8 @@ function About({ tab, how, close }: { tab: PpWebTab; how: Safety; close: () => v
         ) : null}
       </div>
       <div className="flex items-center border-t border-border px-4 py-2">
-        <span className="flex-1">Size</span>
-        <Zoom tab={tab} />
+        <span className="flex-1">Size of every page</span>
+        <Zoom />
       </div>
       {answers.length ? (
         <ul className="border-t border-border px-4 py-1.5">
@@ -100,34 +100,35 @@ function About({ tab, how, close }: { tab: PpWebTab; how: Safety; close: () => v
   );
 }
 
-const percent = (tab: PpWebTab) => Math.round((tab.zoom || 1) * 100);
+/** How large the browser's pages are, all of them. */
+export const usePageSize = (): number => useWebStore((s) => s.state?.zoom ?? 100);
 
 /** Smaller, how large it is now, larger. The number puts it back. */
-export function Zoom({ tab }: { tab: PpWebTab | null }) {
-  const off = !tab?.url || !!tab.trouble;
-  const now = tab ? percent(tab) : 100;
-  const by = (on?: boolean) => tab && void web("zoom", { id: tab.id, ...(on === undefined ? {} : { on }) });
+export function Zoom() {
+  const now = usePageSize();
+  const by = (on?: boolean) => void web("zoom", on === undefined ? {} : { on });
   return (
-    <span className="zoom" role="group" aria-label="Size of the page">
-      <button type="button" title="Smaller (Ctrl+-)" aria-label="Smaller" disabled={off || now <= 25} onClick={() => by(false)}>
+    <span className="zoom" role="group" aria-label="Size of the pages">
+      <button type="button" title="Smaller (Ctrl+-)" aria-label="Smaller" disabled={now <= 25} onClick={() => by(false)}>
         <Minus />
       </button>
-      <button type="button" className="n" title="Back to 100% (Ctrl+0)" aria-label={`${now}%, back to 100%`} disabled={off || now === 100} onClick={() => by()}>
+      <button type="button" className="n" title="Back to 100% (Ctrl+0)" aria-label={`${now}%, back to 100%`} disabled={now === 100} onClick={() => by()}>
         {now}%
       </button>
-      <button type="button" title="Larger (Ctrl++)" aria-label="Larger" disabled={off || now >= 400} onClick={() => by(true)}>
+      <button type="button" title="Larger (Ctrl++)" aria-label="Larger" disabled={now >= 500} onClick={() => by(true)}>
         <Plus />
       </button>
     </span>
   );
 }
 
-/** In the address bar while the page is not as large as it is by itself. */
-export function ZoomChip({ tab }: { tab: PpWebTab }) {
-  if (percent(tab) === 100 || tab.trouble) return null;
+/** In the address bar while the pages are not as large as they are by themselves. */
+export function ZoomChip() {
+  const now = usePageSize();
+  if (now === 100) return null;
   return (
-    <button type="button" className="pc" title="Back to 100% (Ctrl+0)" aria-label={`Shown at ${percent(tab)}%. Back to 100%`} onClick={() => void web("zoom", { id: tab.id })}>
-      {percent(tab)}%
+    <button type="button" className="pc" title="Back to 100% (Ctrl+0)" aria-label={`Shown at ${now}%. Back to 100%`} onClick={() => void web("zoom")}>
+      {now}%
     </button>
   );
 }

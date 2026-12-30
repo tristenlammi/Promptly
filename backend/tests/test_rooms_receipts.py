@@ -172,6 +172,23 @@ async def test_a_group_shows_how_far_everyone_is_too(client, db, people, events)
     assert {u for u, e in events if e["type"] == "receipt"} == {str(ann.id)}
 
 
+async def test_a_new_topic_has_everybody_in_it(client, db, people):  # noqa: F811
+    """Also those who haven't opened it: "Seen by everyone" would leave them out,
+    and while nobody has, there'd be no "Sent" either."""
+    ann, bob, cat, _dan = people
+    sid, _room = await make_space(client, ann, bob, cat)
+    r = await client.post(f"/api/rooms/spaces/{sid}/rooms", headers=H(ann), json={"name": "Trip"})
+    assert r.status_code == 201, r.text
+    topic = r.json()["id"]
+    m = await say(client, ann, topic, "where to?")
+    await _drain()
+    got = (await _mine(client, ann, topic))["receipts"]
+    assert set(got) == {str(bob.id), str(cat.id)} and all(g["read"] == 0 for g in got.values())
+    await client.post(f"/api/rooms/rooms/{topic}/read", headers=H(bob), json={"seq": m["seq"]})
+    got = (await _mine(client, ann, topic))["receipts"]
+    assert (got[str(bob.id)]["read"], got[str(cat.id)]["read"]) == (m["seq"], 0)
+
+
 async def test_someone_outside_cant_mark_or_see(client, db, people):  # noqa: F811
     ann, bob, cat, _dan = people
     dm = await _dm(client, ann, bob)

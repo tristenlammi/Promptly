@@ -428,6 +428,7 @@ fn build(app: &AppHandle, side: Side) -> tauri::Result<Window> {
             .shadow(true)
             .visible(false)
             .data_directory(shell.webview_dir())
+            .zoom_hotkeys_enabled(cfg!(windows))
             .initialization_script(script)
             // As in the app's first window.
             .on_navigation(move |url| match nav::decide(url, &own) {
@@ -454,6 +455,9 @@ fn build(app: &AppHandle, side: Side) -> tauri::Result<Window> {
     let _ = window.set_resizable(true);
     #[cfg(windows)]
     crate::marks::wear(&window, side);
+    if let Some(page) = app.get_webview(side.label()) {
+        crate::sizes::page(app, &page);
+    }
     let had = window_state::load(&file(app, side));
     window::restore(&window, had);
     if let Some(had) = had {

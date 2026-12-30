@@ -194,6 +194,9 @@ export function applyRoomEvent(qc: QueryClient, ev: RoomEvent) {
       );
       return;
     case "receipt":
+      // A list that's on its way may have been made before this: ask again, or
+      // it would put "Seen" back to "Delivered".
+      if (qc.isFetching({ queryKey: BOOTSTRAP_KEY })) refetchBootstrapSoon(qc);
       patchRoom(qc, ev.room_id, (r) => {
         const was = r.receipts?.[ev.user_id];
         return {
@@ -245,6 +248,14 @@ function deliveredSoon(roomId: string, seq: number) {
     }, 400),
   };
   deliveredTimers.set(roomId, entry);
+}
+
+/** You've read up to here. The others see "Seen" by it, so on a line that drops
+ *  it's said again: this page itself already counts it as read. */
+export function tellRead(roomId: string, seq: number, tries = 0): void {
+  void roomsApi.markRead(roomId, seq).catch(() => {
+    if (tries < 5) setTimeout(() => tellRead(roomId, seq, tries + 1), 2000 * 2 ** tries);
+  });
 }
 
 /** Clear a room's stacked push notification from the tray (it's been read). */

@@ -71,6 +71,17 @@ export function keepMiddleClick(e: MouseEvent) {
 
 const zoomed = (k: string) => ({ "+": "zoom-in", "=": "zoom-in", "-": "zoom-out", _: "zoom-out", "0": "zoom-reset" })[k];
 
+/** What one turn of the wheel by a notch says. A touchpad says it in many small ones. */
+const NOTCH = 100;
+
+/** How many steps larger (or smaller, below 0) the pages become by what the wheel said, and what
+ *  is left over for the next time. One move is never more than one step, however fast. */
+export function wheelSteps(rest: number, e: { deltaY: number; deltaMode: number }): [steps: number, rest: number] {
+  const by = -e.deltaY * (e.deltaMode === 1 ? NOTCH / 3 : e.deltaMode === 2 ? NOTCH : 1);
+  const sum = rest * by < 0 ? by : rest + by;
+  return Math.abs(sum) < NOTCH - 1 ? [0, sum] : [Math.sign(sum), 0];
+}
+
 /** With Shift a digit's key is another sign, so it goes by where it is. */
 function shifted(k: string, code: string): string | undefined {
   const profile = useWebStore.getState().state?.profile;
@@ -100,10 +111,24 @@ export function useBrowserKeys() {
       if (what === "reload") void web("reload");
       else act(what);
     };
+    // Over a page the engine does it itself. Over the rows around them it would make those larger.
+    let rest = 0;
+    let last = 0;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey || e.defaultPrevented) return;
+      e.preventDefault();
+      if (e.timeStamp - last > 400) rest = 0;
+      last = e.timeStamp;
+      const [steps, left] = wheelSteps(rest, e);
+      rest = left;
+      if (steps) void web("zoom", { on: steps > 0 });
+    };
+    window.addEventListener("wheel", wheel, { passive: false });
     window.addEventListener("pp-shell:web-key", fromPage);
     window.addEventListener("keydown", here, true);
     window.addEventListener("mousedown", keepMiddleClick, true);
     return () => {
+      window.removeEventListener("wheel", wheel);
       window.removeEventListener("mousedown", keepMiddleClick, true);
       window.removeEventListener("pp-shell:web-key", fromPage);
       window.removeEventListener("keydown", here, true);

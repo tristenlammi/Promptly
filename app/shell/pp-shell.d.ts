@@ -49,6 +49,10 @@ export interface PpPromptlyState {
   lend?: PpLend;
   /** The sides that are in a window of their own (`apart.rs`). */
   apart?: ("promptly" | "browser" | "projects")[];
+  /** How large each side is shown, in percent (`sizes.rs`). */
+  sizes?: { promptly: number; projects: number; browser: number };
+  /** The scale of the screen this page is on, without the page's own size. */
+  scale?: number | null;
 }
 
 /** Where lending this computer's models to the person's Promptly account stands. */
@@ -203,6 +207,8 @@ export interface PpShell {
   quit(): Promise<void>;
   /** Writes an error of the page in the app's log. Missing in a shell built before it was added. */
   report?(what: string): Promise<void>;
+  /** Shows a side larger or smaller, one step, or at 100% again (without `up`). */
+  size?(side: "promptly" | "browser" | "projects", up?: boolean): Promise<void>;
   /** A picture of a piece of this page as it is on screen, in the page's own pixels, as a
    *  `data:image` address, drawn `scale` times as large. Rejects where the system cannot. Missing in a shell built before it
    *  was added. */

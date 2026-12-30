@@ -189,6 +189,7 @@ const TEMPLATE: &str = r#"(function () {
       install: function () { return call("shell_update_install"); },
       setAuto: function (on) { return call("shell_update_auto", { on: !!on }); }
     }),
+    size: function (side, up) { return call("shell_size", { side: String(side), up: typeof up === "boolean" ? up : null }); },
     apart: function (side) { return call("shell_apart", { side: String(side) }); },
     capture: function (x, y, width, height, scale) {
       return call("shell_capture", { x: Number(x), y: Number(y), width: Number(width), height: Number(height), scale: Number(scale) || 1 });

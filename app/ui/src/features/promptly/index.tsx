@@ -5,7 +5,8 @@ import { useFollowWeb } from "@/features/browser/store";
 import { useThere } from "@/features/there";
 import { DeviceAsk } from "./DeviceAsk";
 import { PromptlyPage } from "./PromptlyPage";
-import { SideSwitch } from "./SideSwitch";
+import { SideSwitch, sizedSide } from "./SideSwitch";
+import { useSizeBack } from "./size";
 import { promptly, useFollowPromptly } from "./store";
 
 export { openAppSettings, promptly, projectsOn, usePromptlyStore, useProjectsOn } from "./store";
@@ -19,6 +20,7 @@ export function Sides({ children }: { children: ReactNode }) {
   const state = useFollowPromptly();
   const web = useFollowWeb();
   useFollowSync();
+  useSizeBack(state?.sizes ? sizedSide(state, web) : null);
   const asking = state?.lend?.projects?.asking;
   const there = useThere((s) => s.asking);
   const at = useThere((s) => s.computers.find((c) => c.id === there?.at)?.name);

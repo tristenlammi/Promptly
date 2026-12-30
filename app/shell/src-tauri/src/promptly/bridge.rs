@@ -1,4 +1,4 @@
-//! What the server's page can ask of the app: seven things, and that is the list. The names are
+//! What the server's page can ask of the app: eight things, and that is the list. The names are
 //! those Promptly's web app already knows (`frontend/src/lib/desktop.ts`).
 //!
 //! The page is remote. If the server were ever taken over, its page is the attacker, so
@@ -15,6 +15,7 @@
 //!                          It learns nothing of it and cannot reach into it. It says only how
 //!                          much room its menus need, and the vault takes no click in its first
 //!                          moment, so that it cannot be slid under one meant for the page
+//!   desktop_size           be shown at 100% again
 //!   desktop_settings       show the app's own settings, at the browser's or at Projects' (counted).
 //!                          It changes none and learns none
 //!
@@ -34,7 +35,7 @@ use crate::notify::{self, Leads};
 use crate::state::{lock, Shell};
 use crate::{checks, tray};
 
-const PERMISSIONS: [&str; 7] = [
+const PERMISSIONS: [&str; 8] = [
     "allow-desktop-info",
     "allow-desktop-open-external",
     "allow-desktop-notify",
@@ -42,6 +43,7 @@ const PERMISSIONS: [&str; 7] = [
     "allow-desktop-look",
     "allow-desktop-vault",
     "allow-desktop-settings",
+    "allow-desktop-size",
 ];
 const PATH_MAX: usize = 512;
 
@@ -208,8 +210,9 @@ impl Room {
     }
 
     /// Left, top, width and height of what is left for the vault in a page of this size. Never
-    /// a sliver: a page that asks for more room than a menu needs does not get it.
-    pub fn around(&self, width: f64, height: f64) -> [f64; 4] {
+    /// a sliver: a page that asks for more room than a menu needs does not get it. `px`: how many
+    /// of the screen's pixels one of the page's is, which grows with the size it is shown at.
+    pub fn around(&self, width: f64, height: f64, px: f64) -> [f64; 4] {
         let at_most = |asked: f64, most: f64| {
             if asked.is_finite() {
                 asked.clamp(0.0, most)
@@ -220,7 +223,10 @@ impl Room {
         let left = at_most(self.left, width * 0.45);
         let top = at_most(self.top, height * 0.25);
         // The dock is as high in a low window as in a tall one.
-        let bottom = at_most(self.bottom, (height * 0.2).max(DOCK.min(height * 0.4)));
+        let bottom = at_most(
+            self.bottom,
+            (height * 0.2).max((DOCK * px).min(height * 0.4)),
+        );
         [left, top, width - left, height - top - bottom]
     }
 }
@@ -266,6 +272,14 @@ pub async fn desktop_vault(
     };
     let at = at.filter(|_| opened).and_then(|a| vault_screen(&a));
     crate::web::vault_moved(&app, opened, at.as_deref()).await
+}
+
+/// The person pressed Ctrl+0 on the page.
+#[tauri::command]
+pub fn desktop_size(webview: Webview, app: AppHandle) -> Result<(), String> {
+    from_server(&webview, &app.state::<Shell>())?;
+    crate::sizes::change(&app, Side::Promptly, None);
+    Ok(())
 }
 
 /// The parts of the app's own settings a page can lead to, and no others.
@@ -321,22 +335,27 @@ mod tests {
             dark: None,
         };
         assert_eq!(
-            room(260.0, 48.0, 0.0).around(1200.0, 800.0),
+            room(260.0, 48.0, 0.0).around(1200.0, 800.0, 1.0),
             [260.0, 48.0, 940.0, 752.0]
         );
         // A low window: the dock keeps all of its room, and the vault still most of the page.
         assert_eq!(
-            room(0.0, 0.0, 108.0).around(900.0, 492.0),
+            room(0.0, 0.0, 108.0).around(900.0, 492.0, 1.0),
             [0.0, 0.0, 900.0, 384.0]
         );
-        let [_, _, _, h] = room(0.0, 0.0, 1e9).around(420.0, 270.0);
+        // Shown at 200% the dock is twice as high.
+        assert_eq!(
+            room(0.0, 0.0, 216.0).around(1200.0, 800.0, 2.0),
+            [0.0, 0.0, 1200.0, 584.0]
+        );
+        let [_, _, _, h] = room(0.0, 0.0, 1e9).around(420.0, 270.0, 5.0);
         assert!(h >= 160.0);
         for odd in [
             room(1e9, 1e9, 1e9),
             room(f64::INFINITY, f64::NAN, -5.0),
             room(-50.0, -50.0, 1e300),
         ] {
-            let [left, top, w, h] = odd.around(1000.0, 1000.0);
+            let [left, top, w, h] = odd.around(1000.0, 1000.0, 1.0);
             assert!(left >= 0.0 && top >= 0.0 && w >= 550.0 && h >= 550.0);
             assert!(left + w <= 1000.0 && top + h <= 1000.0);
         }

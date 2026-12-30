@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-size"
+description = "Enables the shell_size command without any pre-configured scope."
+commands.allow = ["shell_size"]
+
+[[permission]]
+identifier = "deny-shell-size"
+description = "Denies the shell_size command without any pre-configured scope."
+commands.deny = ["shell_size"]

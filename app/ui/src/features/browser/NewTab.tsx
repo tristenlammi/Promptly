@@ -10,6 +10,7 @@ import { spoken } from "./history/suggest";
 import { ImportOffer } from "./ImportOffer";
 import { behind } from "./Marks";
 import { AboutPrivate } from "./private/About";
+import { usePageSize } from "./Site";
 import { flat, setLook, useWebStore, visit, web, type Look } from "./store";
 
 interface Site {
@@ -69,6 +70,7 @@ export function NewTab({ id, narrow, first = true }: { id: number; narrow: boole
   const look = useWebStore((s) => s.look);
   const server = useWebStore((s) => !!s.state?.server);
   // There is one of it, for the first of two new tabs side by side.
+  const size = usePageSize();
   const today = useToday(own && look.today && server && first);
   const day = today !== "not";
   const sites = useSites(own ? look.sites : "marks", narrow ? 6 : day ? 8 : 12);
@@ -81,7 +83,7 @@ export function NewTab({ id, narrow, first = true }: { id: number; narrow: boole
     { label: "None", icon: chosen(look.sites === "none"), onSelect: () => setLook({ sites: "none" }) },
   ];
   return (
-    <div className={cn("nt", day && "day", today === "there" && "there")}>
+    <div className={cn("nt", day && "day", today === "there" && "there")} style={{ zoom: size / 100 }}>
       <div className="top">
         <div ref={box} className="q">
           <Search className="i" />

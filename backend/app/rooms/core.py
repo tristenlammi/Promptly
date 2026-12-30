@@ -518,7 +518,7 @@ async def rooms_out(db: AsyncSession, rooms: list[Room], user: User) -> list[dic
             members = [m for m in members if m.user_id in in_group.get(r.space_id, ())]
         if show_receipts and r.id in small and r.kind != "voice":
             # How far the others have got: Delivered / Seen under your messages.
-            d["receipts"] = receipts.receipts_out(members, user.id)
+            d["receipts"] = receipts.receipts_out(members, user.id, in_group.get(r.space_id, ()) if r.space_id else ())
         if r.space_id is None:
             d["members"] = [str(m.user_id) for m in members]
             others = {m.user_id for m in members} - {user.id}

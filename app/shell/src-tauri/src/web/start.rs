@@ -14,6 +14,8 @@ use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Webview, WebviewUr
 use url::Url;
 
 use super::{arrange, front, history, load_in, open_tab, tell, view, window, with, Space};
+use crate::apart::Side;
+use crate::sizes;
 use crate::state::lock;
 
 /// Its number among the places the app's page tells of, which no tab has.
@@ -250,6 +252,7 @@ fn add(app: &Space, home: &Url, look: &Value) -> tauri::Result<()> {
     let builder = WebviewBuilder::new(VIEW, WebviewUrl::External(at))
         // The person may be typing in the box above it already.
         .focused(false)
+        .zoom_hotkeys_enabled(cfg!(windows))
         .data_directory(folder)
         .additional_browser_args(&crate::promptly::engine_args())
         .on_navigation(move |to| {
@@ -272,6 +275,8 @@ fn add(app: &Space, home: &Url, look: &Value) -> tauri::Result<()> {
     )?;
     let _ = v.hide();
     super::alive::watch(&v);
+    sizes::follow(app, &v, false, |_| Some(Side::Browser));
+    sizes::put(&v, app, |app| sizes::of(app, Side::Browser));
     let (app, home) = (app.clone(), home.clone());
     let look = with(&app, |i| i.dark);
     if let Some(dark) = look {
@@ -288,7 +293,6 @@ fn add(app: &Space, home: &Url, look: &Value) -> tauri::Result<()> {
                 let core = controller.CoreWebView2()?;
                 let settings = core.Settings()?;
                 settings.SetAreDefaultContextMenusEnabled(false)?;
-                settings.SetIsZoomControlEnabled(false)?;
                 settings
                     .cast::<ICoreWebView2Settings3>()?
                     .SetAreBrowserAcceleratorKeysEnabled(false)?;

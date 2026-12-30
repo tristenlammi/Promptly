@@ -13,12 +13,14 @@ export interface Receipt {
   delivered: number;
 }
 
-export type ReceiptState = "sent" | "delivered" | "seen";
+export type ReceiptState = "sent" | "delivered";
 
 export interface ReceiptMark {
-  /** Who has read up to exactly here (their picture sits under this message). */
+  /** Whose reading ends here (their picture and "Seen" stand under this message). */
   seenBy: string[];
-  /** The word under your latest message, when nobody's picture is there. */
+  /** Everybody in the chat has read it. */
+  all?: boolean;
+  /** How far your latest message has got, while nobody has read it. */
   state?: ReceiptState;
 }
 
@@ -31,53 +33,41 @@ interface Msg {
 }
 
 /**
- * Where the marks go, by message id. Each person's picture sits under the
- * last of *your* messages they have read (once they've written something
- * after it, it's plain they've seen it, so there's no picture). Your latest
- * message says Sent or Delivered until somebody has seen it.
+ * Where the marks go, by message id. Each person's picture stands under the
+ * last of *your* messages they have read, once, whatever was said after it:
+ * by Promptly, by somebody else or by them. Your latest message says Sent or
+ * Delivered until somebody has seen it.
  */
 export function receiptMarks(messages: Msg[], receipts: Record<string, Receipt> | undefined, meId: string): Record<string, ReceiptMark> {
   const out: Record<string, ReceiptMark> = {};
   if (!receipts) return out;
   const people = Object.keys(receipts);
-  if (people.length === 0 || messages.length === 0) return out;
-  const mine = (m: Msg) => m.kind === "user" && m.author_id === meId && !m.deleted;
+  const mine = messages.filter((m) => m.kind === "user" && m.author_id === meId && !m.deleted);
+  const latest = mine[mine.length - 1];
+  if (!latest || !people.length) return out;
 
   for (const uid of people) {
-    const read = receipts[uid].read;
-    // The last thing they've read that's on screen.
-    let at: Msg | undefined;
-    for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].seq <= read) {
-        at = messages[i];
-        break;
-      }
-    }
-    if (at && mine(at)) (out[at.id] ??= { seenBy: [] }).seenBy.push(uid);
+    let at = mine.length - 1;
+    while (at >= 0 && mine[at].seq > receipts[uid].read) at--;
+    if (at >= 0) (out[mine[at].id] ??= { seenBy: [] }).seenBy.push(uid);
   }
-
-  let latest: Msg | undefined;
-  for (let i = messages.length - 1; i >= 0; i--) {
-    if (mine(messages[i])) {
-      latest = messages[i];
-      break;
-    }
-  }
-  if (latest && !out[latest.id]) {
-    // Somebody has answered since: nothing to say.
-    const last = messages[messages.length - 1];
-    const answered = last.seq > latest.seq && messages.some((m) => m.seq > latest!.seq && m.kind === "user" && m.author_id !== meId);
-    if (!answered) {
-      const seq = latest.seq;
-      const seen = people.some((u) => receipts[u].read >= seq);
-      const delivered = people.some((u) => receipts[u].delivered >= seq);
-      out[latest.id] = { seenBy: [], state: seen ? "seen" : delivered ? "delivered" : "sent" };
-    }
-  }
+  const seen = out[latest.id];
+  if (!seen) out[latest.id] = { seenBy: [], state: people.some((u) => receipts[u].delivered >= latest.seq) ? "delivered" : "sent" };
+  else if (seen.seenBy.length === people.length) seen.all = true;
   return out;
 }
 
-export const RECEIPT_WORD: Record<ReceiptState, string> = { sent: "Sent", delivered: "Delivered", seen: "Seen" };
+export const RECEIPT_WORD: Record<ReceiptState, string> = { sent: "Sent", delivered: "Delivered" };
+
+/** As many faces as fit beside the word on a small phone. */
+export const FACES = 6;
+
+/** The word beside the faces. In a group it says so when that's everybody. */
+export function seenWords(mark: ReceiptMark, group: boolean): string {
+  const n = mark.seenBy.length;
+  if (group && mark.all && n > 1) return "Seen by everyone";
+  return n > FACES ? `Seen by ${n}` : "Seen";
+}
 
 // ---- muting for a while ---------------------------------------------------
 

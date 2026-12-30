@@ -77,7 +77,8 @@ test("a message arrives live, and goes from Sent to Seen", async ({ alice, bob }
   // He opens the conversation: it's there without a reload on her side.
   await bob.goto(`/rooms/r/${dm}`);
   await expect(log(bob).getByText(words)).toBeVisible();
-  await expect(log(alice).getByRole("note").last()).toHaveText("Seen", { timeout: 20_000 });
+  // (His letter, in the picture left of the word, is text here too.)
+  await expect(log(alice).getByRole("note").last()).toHaveText(/^.?Seen$/, { timeout: 20_000 });
 
   // And his answer shows on her page as it's sent.
   const back = `Seven works ${stamp}`;

@@ -49,6 +49,7 @@ pub fn open(app: &AppHandle, engine_url: &str, shown: bool) -> tauri::Result<Web
         .shadow(true)
         .visible(false)
         .data_directory(shell.webview_dir())
+        .zoom_hotkeys_enabled(cfg!(windows))
         .initialization_script(init_script::script(engine_url, &shell.own_origins))
         // The whole window going somewhere: only the app's own page.
         .on_navigation(move |url| match nav::decide(url, &own_nav) {
@@ -81,6 +82,7 @@ pub fn open(app: &AppHandle, engine_url: &str, shown: bool) -> tauri::Result<Web
     let window = builder.build()?;
     if let Some(page) = app.get_webview(MAIN) {
         crate::web::watch(&page);
+        crate::sizes::page(app, &page);
     }
 
     // Without the system's frame the top edge is a strip the framework lays over the page. It

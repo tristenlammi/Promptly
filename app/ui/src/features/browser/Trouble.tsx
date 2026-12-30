@@ -2,6 +2,7 @@ import { CloudOff, Compass, Download, Hourglass, PlugZap, RefreshCcwDot, RotateC
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui";
 import type { PpTrouble, PpWebTab } from "@/lib/shell";
+import { usePageSize } from "./Site";
 import { hostOf, web } from "./store";
 
 interface Said {
@@ -74,12 +75,13 @@ export function Trouble({ tab, trouble }: { tab: PpWebTab; trouble: PpTrouble })
     setWas(waits);
   }, [was, waits, online, tab.id]);
 
+  const size = usePageSize();
   const said = told(trouble, online);
   const host = hostOf(url);
   const again = () => void web("reload", { id: tab.id });
   const Icon = said.icon;
   return (
-    <div className="trouble" role="alert">
+    <div className="trouble" role="alert" style={{ zoom: size / 100 }}>
       <div>
         <Icon className="big" aria-hidden />
         <h2>{said.title}</h2>

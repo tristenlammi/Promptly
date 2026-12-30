@@ -8,7 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { roomsApi, type Message, type Room } from "@/api/rooms";
+import type { Message, Room } from "@/api/rooms";
 import { Button } from "@/components/shared/Button";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Skeleton } from "@/components/shared/Skeleton";
@@ -20,8 +20,9 @@ import { loadAround, loadNewer, loadOlder, loadTail, patchRoom, refreshLinks, re
 import { nameList } from "../chats";
 import { dayLabel, sameDay, timeOf } from "../format";
 import { heartAt, watchGestures } from "../gestures";
-import { clearRoomNotifications, readingNow } from "../live";
-import { RECEIPT_WORD, receiptMarks, type ReceiptMark } from "../receipts";
+import { clearRoomNotifications, readingNow, tellRead } from "../live";
+import { calm, EASE } from "../motion";
+import { FACES, RECEIPT_WORD, receiptMarks, seenWords, type ReceiptMark } from "../receipts";
 import { useRoomsStore, type PendingMessage } from "../store";
 import { Bubble, Dots, Line, PendingBubble } from "./Bubble";
 import type { MessageCtx } from "./ctx";
@@ -54,9 +55,10 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
   const thinking = useRoomsStore((s) => !!s.thinking[roomId]);
   const jump = useRoomsStore((s) => s.jump);
   // Who has seen what, only at the live end: scrolled back it says nothing.
-  const marks = useMemo(() => (w && room.receipts && !w.hasMoreAfter ? receiptMarks(w.messages, room.receipts, ctx.meId) : {}), [w, room.receipts, ctx.meId]);
+  const marks = useMemo(() => (w && !w.hasMoreAfter ? receiptMarks(w.messages, room.receipts, ctx.meId) : null), [w, room.receipts, ctx.meId]);
 
   const scroller = useRef<HTMLDivElement>(null);
+  useFacesMove(scroller, marks);
   const atBottom = useRef(true);
   const anchor = useRef<{ id: string; offset: number } | null>(null);
   const initialScroll = useRef(true);
@@ -108,7 +110,7 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
     if (markTimer.current) window.clearTimeout(markTimer.current);
     markTimer.current = window.setTimeout(() => {
       patchRoom(qc, roomId, (cur) => ({ ...cur, last_read_seq: Math.max(cur.last_read_seq, seq), unread: 0, mentions: 0 }));
-      void roomsApi.markRead(roomId, seq).catch(() => undefined);
+      tellRead(roomId, seq);
       clearRoomNotifications(roomId);
     }, 400);
   }, [qc, roomId]);
@@ -205,7 +207,8 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
       const lineTop = line ? line.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop : 0;
       if (line && el.scrollHeight - lineTop > el.clientHeight * 0.7) {
         el.scrollTop = Math.max(0, lineTop - el.clientHeight * 0.3);
-        atBottom.current = false;
+        // All of it may be in view: then nothing scrolls, and it's read.
+        atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
       } else {
         scrollToBottom();
       }
@@ -449,7 +452,7 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
                     ) : (
                       <Bubble m={m} first={newLine || !goesWith(prev, m)} last={!next || !goesWith(m, next) || isNew(next, m)} flash={flashId === m.id} ctx={listCtx} />
                     )}
-                    {marks[m.id] && <Seen mark={marks[m.id]} ctx={ctx} onSeen={onSeen} />}
+                    {marks?.[m.id] && <Seen mark={marks[m.id]} ctx={ctx} onSeen={onSeen} />}
                   </Fragment>
                 );
               })}
@@ -487,33 +490,60 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
 
 const newWords = (n: number) => `${n} new message${n === 1 ? "" : "s"}`;
 
-/** Under your message: the faces of who has read up to here, or how far the
- *  latest has got. */
+/** Under your message: the faces of who has read up to here with "Seen", or how
+ *  far the latest has got. In a group a press tells who. */
 function Seen({ mark, ctx, onSeen }: { mark: ReceiptMark; ctx: MessageCtx; onSeen: (ids: string[]) => void }) {
-  if (mark.seenBy.length) {
-    const names = nameList(mark.seenBy.map((id) => shortName(ctx.users, id)));
-    const faces = (
-      <>
-        {!ctx.group && "Seen"}
-        {ctx.group && (
-          <span className="rm-faces" aria-hidden>
-            {mark.seenBy.slice(0, 6).map((id) => (
-              <UserAvatar key={id} user={ctx.users[id]} size={16} />
-            ))}
-          </span>
-        )}
-        {mark.seenBy.length > 6 && `and ${mark.seenBy.length - 6} more`}
-      </>
-    );
-    return ctx.group ? (
-      <button type="button" className="rm-seen ui-reach" aria-label={`Seen by ${names}`} title={`Seen by ${names}`} onClick={() => onSeen(mark.seenBy)}>
-        {faces}
-      </button>
-    ) : (
-      <div className="rm-seen" role="note">{faces}</div>
-    );
+  if (!mark.seenBy.length) {
+    return mark.state ? <div className="rm-seen" role="note">{RECEIPT_WORD[mark.state]}</div> : null;
   }
-  return mark.state ? <div className="rm-seen" role="note">{RECEIPT_WORD[mark.state]}</div> : null;
+  const names = `Seen by ${nameList(mark.seenBy.map((id) => shortName(ctx.users, id)))}`;
+  const what = (
+    <>
+      <span className="rm-faces" aria-hidden>
+        {mark.seenBy.slice(0, FACES).map((id) => (
+          <span key={id} data-face={id}>
+            <UserAvatar user={ctx.users[id]} size={16} />
+          </span>
+        ))}
+      </span>
+      <span>{seenWords(mark, ctx.group)}</span>
+    </>
+  );
+  return ctx.group ? (
+    <button type="button" className="rm-seen ui-reach" aria-label={names} title={names} onClick={() => onSeen(mark.seenBy)}>
+      {what}
+    </button>
+  ) : (
+    <div className="rm-seen" role="note" aria-label={names}>
+      {what}
+    </div>
+  );
+}
+
+/** Somebody has read on: their picture goes down to the newest message they've
+ *  read, and one that wasn't there comes up. Not when a chat opens. */
+function useFacesMove(scroller: React.RefObject<HTMLDivElement>, marks: Record<string, ReceiptMark> | null) {
+  const was = useRef<Record<string, string> | null>(null);
+  useLayoutEffect(() => {
+    const before = was.current;
+    const now: Record<string, string> = {};
+    for (const [id, m] of Object.entries(marks ?? {})) for (const uid of m.seenBy) now[uid] = id;
+    was.current = marks && now;
+    const el = scroller.current;
+    if (!before || !marks || !el || calm()) return;
+    const foot = (id: string) => el.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect().bottom;
+    for (const [uid, id] of Object.entries(now)) {
+      if (before[uid] === id) continue;
+      const face = el.querySelector<HTMLElement>(`[data-face="${CSS.escape(uid)}"]`);
+      if (!face?.animate) continue;
+      const [from, to] = [before[uid] ? foot(before[uid]) : undefined, foot(id)];
+      // From far up it only comes the last part of the way.
+      const by = from === undefined || to === undefined ? 0 : Math.max(-160, Math.min(0, from - to));
+      face.animate([{ transform: by ? `translateY(${by}px)` : "scale(0.5)", opacity: by > -160 && by < 0 ? 1 : 0 }, { transform: "none", opacity: 1 }], { duration: by ? 420 : 260, easing: EASE });
+      const word = face.closest(".rm-seen")?.lastElementChild;
+      word?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
+    }
+  }, [marks, scroller]);
 }
 
 /** The top of a chat, when there is nothing older. */

@@ -241,6 +241,14 @@ pub fn shell_promptly_reload(app: AppHandle) {
     promptly::reload(&app);
 }
 
+/// How large a side is shown: larger, smaller, or 100% (without `up`).
+#[tauri::command]
+pub fn shell_size(app: AppHandle, side: String, up: Option<bool>) -> Result<(), String> {
+    let side = crate::apart::Side::named(&side).ok_or("There is no such side.")?;
+    crate::sizes::change(&app, side, up);
+    Ok(())
+}
+
 /// Asks the Promptly server to let the person use this computer's models there, and shows
 /// the page where they say yes.
 #[tauri::command]

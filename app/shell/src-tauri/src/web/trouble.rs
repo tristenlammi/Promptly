@@ -171,7 +171,6 @@ pub unsafe fn follow(app: &Space, core: &ICoreWebView2, id: u32) -> windows_core
             } else {
                 with(&at, |i| i.failed.remove(&id));
                 over(&at, id);
-                super::zoom::settle(&at, id);
             }
             Ok(())
         })),

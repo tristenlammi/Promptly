@@ -57,9 +57,6 @@ pub struct Tab {
     /// Why its page is not there.
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub trouble: Option<super::trouble::Trouble>,
-    /// How large its site is shown, 1 being as it is by itself. 0: not said yet.
-    #[serde(skip_deserializing)]
-    pub zoom: f64,
     /// What it says of the language it is in: by its own mark, and some of its words.
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub tongue: Option<(String, String)>,

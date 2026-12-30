@@ -10,7 +10,7 @@ import type { PpBookmark, PpHistoryCall, PpPane, PpPromptlyState, PpShell, PpWeb
 
 const SERVER = "https://promptly.example";
 
-const tab = (id: number, title: string, url: string, more: Partial<PpWebTab> = {}): PpWebTab => ({ id, title, url, pinned: false, group: null, loading: false, back: id % 2 === 0, forward: false, sound: false, muted: false, asleep: false, zoom: 1, ...more });
+const tab = (id: number, title: string, url: string, more: Partial<PpWebTab> = {}): PpWebTab => ({ id, title, url, pinned: false, group: null, loading: false, back: id % 2 === 0, forward: false, sound: false, muted: false, asleep: false, ...more });
 
 const TABS: PpWebTab[] = [
   tab(1, "Mail", `${SERVER}/mail`, { pinned: true, app: "mail" }),
@@ -65,6 +65,7 @@ export function startMockShell(first: string): void {
     lend: { state: "off", username: "eden", ended: null, agents: [] },
     apart: [],
     look: null,
+    sizes: { promptly: 100, projects: 100, browser: 100 },
   };
   let web: PpWebState = {
     showing: first === "browser",
@@ -84,6 +85,7 @@ export function startMockShell(first: string): void {
     downloads: [],
     maximised: false,
     full: false,
+    zoom: 100,
     server: SERVER,
     start: "not",
     shield: { host: "campground.example", on: true, stage: "ready", level: 2, home: false, windows: [], cookies: true },
@@ -134,9 +136,13 @@ export function startMockShell(first: string): void {
     );
   };
 
+  const STEPS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
+  const sized = (now: number, up?: boolean) => (up === undefined ? 100 : ((up ? STEPS.find((s) => s > now) : STEPS.findLast((s) => s < now)) ?? now));
+
   const answers: Record<string, (a: PpWebArgs) => unknown> = {
     state: () => web,
     show: () => (tellPromptly({ showing: false }), tellWeb({ showing: true })),
+    zoom: (a) => tellWeb({ zoom: sized(web.zoom ?? 100, a.on) }),
     strip: (a) => ((strip = a.height ?? strip), drawPromptly()),
     lay: (a) => lay(a.panes ?? []),
     icons: () => ({}),
@@ -166,6 +172,11 @@ export function startMockShell(first: string): void {
   };
 
   const shell: PpShell = {
+    size: async (side, up) => {
+      const had = promptly.sizes!;
+      if (side === "browser") tellWeb({ zoom: sized(web.zoom ?? 100, up) });
+      tellPromptly({ sizes: { ...had, [side]: sized(had[side], up) } });
+    },
     web: async (op, args = {}) => answers[op]?.(args),
     pickFolder: async () => null,
     notify: async () => {},

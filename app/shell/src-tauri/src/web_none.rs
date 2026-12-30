@@ -53,6 +53,9 @@ pub fn vault_back(_: &AppHandle) -> Option<tauri::Webview> {
     None
 }
 
+pub fn sized(_: &AppHandle, _: Option<&str>) {}
+pub fn vault_sized(_: &AppHandle) {}
+
 pub fn move_to(_: &AppHandle, _: &tauri::Window) {}
 pub fn showing(_: &AppHandle) -> bool {
     false

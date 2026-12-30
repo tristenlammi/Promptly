@@ -69,6 +69,7 @@ use view::cdp;
 /// lie it is number 0.
 pub use alive::watch;
 pub use booking::{asked as booking, begin as begin_booking};
+pub use zoom::{sized, vault_sized};
 
 const PANEL: &str = "web-panel";
 /// The app has the vault itself.
@@ -176,8 +177,6 @@ struct Inner {
     /// The address a tab was sent to a second time by itself, as the first load broke off.
     tried: HashMap<u32, String>,
     stopped: HashMap<u32, i32>,
-    /// How large sites are shown (`zoom`).
-    zooms: Option<HashMap<String, f64>>,
     /// The tabs as they were before they were tidied, and those that were closed in it.
     untidy: Option<(Book, Vec<u32>)>,
     /// Tabs whose searches are heard (`find`).
@@ -208,6 +207,8 @@ struct State<'a> {
     downloads: &'a [Download],
     maximised: bool,
     full: bool,
+    /// How large its pages are, all of them, in percent.
+    zoom: u16,
     /// The person's Promptly server, such as `https://home.example`.
     server: Option<String>,
     /// Tabs of projects whose group was closed.
@@ -293,6 +294,7 @@ fn state(app: &Space) -> Value {
             extension: i.extension.is_some(),
             downloads: &i.downloads,
             maximised,
+            zoom: crate::sizes::of(app, Side::Browser),
             full: i.full.is_some(),
             server,
             kept: &i.book.kept,
@@ -652,6 +654,9 @@ fn arrange(app: &Space) {
                 position: PhysicalPosition::new(p.x, p.y).into(),
                 size: PhysicalSize::new(p.w.max(1) as u32, p.h.max(1) as u32).into(),
             });
+            if p.id != 0 && p.id != start::ID {
+                zoom::shown(app, &v);
+            }
             let _ = v.show();
             if p.id == 0 {
                 // Beside a page it is a small window with round corners; as the vault it fills
@@ -668,6 +673,7 @@ fn arrange(app: &Space) {
             }
         }
     }
+    zoom::vault_sized(app);
     // Only now, so that nothing is empty in between.
     for id in hide {
         // An agent goes on with it out of sight.
@@ -1046,8 +1052,8 @@ async fn run(app: &Space, op: &str, a: Args) -> Result<Value, String> {
             menu::chosen(app, a.no, a.command);
             return Ok(Value::Null);
         }
-        // `on`: larger, or smaller; without it, as the site is by itself.
-        "zoom" => zoom::change_by(app, which.ok_or(NONE)?, a.on),
+        // `on`: larger, or smaller; without it, 100%.
+        "zoom" => crate::sizes::change(app, Side::Browser, a.on),
         "find" => {
             let step = match (a.text, a.on) {
                 (Some(words), _) => find::Step::Look(crate::checks::clamp_text(&words, 500)),
@@ -1308,6 +1314,7 @@ async fn come_forward(app: &Space) -> Result<(), String> {
     if had {
         vault_look(app).await;
     }
+    crate::sizes::pages(app);
     tell(app);
     start(app).await
 }
@@ -1451,6 +1458,10 @@ fn read_files(app: &Space) {
     }
     let book = load::<Book>(app, "tabs.json");
     trouble::ready(app);
+    // Until 0.12 each site had a size of its own. Nobody reads that any more, and it names sites.
+    if let Some(at) = dir(app) {
+        let _ = std::fs::remove_file(at.join("zoom.json"));
+    }
     let icons = load(app, "site-icons.json").or_else(|| load(app, "icons.json").map(old_icons));
     with(app, |i| {
         if std::mem::replace(&mut i.read, true) {
@@ -1590,6 +1601,7 @@ async fn start_vault(app: &Space) -> Result<(), String> {
             .ok_or("no window")?
             .add_child(
                 view::profile(&at, WebviewBuilder::new(at.name(PANEL), blank))
+                    .zoom_hotkeys_enabled(cfg!(windows))
                     .on_new_window(move |url, f| view::new_window(&own, None, url, f))
                     .on_document_title_changed(move |_, title| {
                         // The extension's popup closed itself, as one in a toolbar does.
@@ -1603,6 +1615,7 @@ async fn start_vault(app: &Space) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
         let _ = v.hide();
         alive::watch(&v);
+        crate::sizes::vault(&at, &v);
         Ok::<_, String>(())
     })
     .await
@@ -1802,6 +1815,7 @@ fn drop_view(app: &Space, id: u32) {
         let _ = v.hide();
         let _ = v.close();
     }
+    crate::sizes::begins(&label(id));
     with(app, |i| {
         i.visible.remove(&id);
         i.at_work.remove(&id);

@@ -1,160 +1,71 @@
-//! How large a site is shown. It is kept by site (`zoom.json`), and holds for all its pages.
+//! How large the browser's pages are shown: one size for all of them (`sizes`), in every tab,
+//! profile and private window. Small windows (a sign-in, a payment) are as they are.
 
-use std::collections::HashMap;
+use tauri::{AppHandle, Manager};
+use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller;
 
-use tauri::Manager;
-use url::Url;
-use webview2_com::ZoomFactorChangedEventHandler;
-use windows_core::Interface;
+use super::tabs::Life;
+use super::{label, space, start, with, Space};
+use crate::apart::Side;
+use crate::sizes;
 
-use super::{change, dir, label, load, site_of, with, Space};
-
-const FILE: &str = "zoom.json";
-const STEPS: [f64; 16] = [
-    0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0,
-];
-const MOST: usize = 500;
-
-fn same(a: f64, b: f64) -> bool {
-    (a - b).abs() < 0.005
-}
-
-/// The next step up or down.
-fn step(now: f64, up: bool) -> f64 {
-    let next = match up {
-        true => STEPS.iter().find(|s| **s > now + 0.005),
-        false => STEPS.iter().rev().find(|s| **s < now - 0.005),
-    };
-    next.copied().unwrap_or(now)
-}
-
-fn kept<T>(app: &Space, f: impl FnOnce(&mut HashMap<String, f64>) -> T) -> T {
-    if with(app, |i| i.zooms.is_none()) {
-        let had = load(app, FILE).unwrap_or_default();
-        with(app, |i| i.zooms.get_or_insert(had).len());
-    }
-    with(app, |i| f(i.zooms.get_or_insert_default()))
-}
-
-fn site(app: &Space, id: u32) -> Option<String> {
-    let url = with(app, |i| i.book.get(id).map(|t| t.url.clone()))?;
-    site_of(&Url::parse(&url).ok()?)
-}
-
-/// How large the site in this tab is to be shown.
-fn wanted(app: &Space, id: u32) -> f64 {
-    site(app, id).map_or(1.0, |s| kept(app, |z| z.get(&s).copied().unwrap_or(1.0)))
-}
-
-/// Follows a tab's web view: Ctrl and the wheel change it without a word. Called on its thread.
+/// Follows a tab's web view, which begins as large as the others are. Called on its thread.
 ///
 /// # Safety
 /// `controller` must be that of tab `id`, on the thread it was made on.
 pub unsafe fn follow(
     app: &Space,
-    controller: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller,
+    controller: &ICoreWebView2Controller,
     id: u32,
 ) -> windows_core::Result<()> {
-    let at = app.clone();
-    let mut token = 0i64;
-    controller.add_ZoomFactorChanged(
-        &ZoomFactorChangedEventHandler::create(Box::new(move |controller, _| {
-            let Some(controller) = controller else {
-                return Ok(());
-            };
-            let controller: webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller =
-                controller.cast()?;
-            let mut now = 1.0;
-            controller.ZoomFactor(&mut now)?;
-            // Between two pages the engine goes back to what it had, which nobody chose.
-            if with(&at, |i| i.book.get(id).is_none_or(|t| t.loading)) {
-                return Ok(());
-            }
-            keep(&at, id, now);
-            Ok(())
-        })),
-        &mut token,
-    )
+    sizes::begins(&label(id));
+    controller.SetZoomFactor(sizes::factor(sizes::of(app, Side::Browser)))?;
+    // Its keys are the browser's own (`view::keys`).
+    sizes::follow_view(app, controller, label(id), false, |_| Some(Side::Browser))
 }
 
-/// This is how large that site is from now on.
-fn keep(app: &Space, id: u32, now: f64) {
-    if !same(wanted(app, id), now) {
-        if let Some(site) = site(app, id) {
-            kept(app, |z| {
-                if z.len() >= MOST {
-                    z.clear();
-                }
-                match same(now, 1.0) {
-                    true => z.remove(&site),
-                    false => z.insert(site, now),
+/// The size is another one: every page there is follows, but for the one it was changed in (`by`).
+/// A paused one does once it is looked at (`shown`): it would only be woken by it.
+pub fn sized(app: &AppHandle, by: Option<&str>) {
+    for space in space::all(app) {
+        let tabs: Vec<u32> = with(&space, |i| {
+            let peek = i.book.peek.iter();
+            let awake = i.book.tabs.iter().filter(|t| t.life != Life::Paused);
+            awake.chain(peek).map(|t| t.id).collect()
+        });
+        let names = tabs
+            .into_iter()
+            .map(label)
+            .filter(|l| Some(l.as_str()) != by);
+        for view in names.filter_map(|l| app.get_webview(&l)) {
+            shown(app, &view);
+        }
+        if space.is_private() {
+            super::tell(&space);
+        }
+    }
+    if let Some(view) = start::view(app).filter(|v| Some(v.label()) != by) {
+        sizes::put(&view, app, |app| sizes::of(app, Side::Browser));
+    }
+    super::tell(&super::front(app));
+}
+
+/// This tab's page is looked at, or was while the size changed.
+pub fn shown(app: &AppHandle, view: &tauri::Webview) {
+    sizes::keep(view, app, |app| sizes::of(app, Side::Browser));
+}
+
+/// The vault is as large as the page it lies in: Promptly's. Beside a page of the browser's it is
+/// a small window of the app's, and as it is by itself.
+pub fn vault_sized(app: &AppHandle) {
+    for space in space::all(app) {
+        if let Some(view) = space.panel() {
+            sizes::keep(&view, app, |app| {
+                match crate::promptly::vault_at(app).is_some() {
+                    true => sizes::of(app, Side::Promptly),
+                    false => 100,
                 }
             });
-            if let Some(at) = dir(app) {
-                let part = at.join("zoom.part");
-                let text = kept(app, |z| serde_json::to_vec(z).unwrap_or_default());
-                let _ = std::fs::create_dir_all(&at)
-                    .and_then(|()| std::fs::write(&part, text))
-                    .and_then(|()| std::fs::rename(&part, at.join(FILE)));
-            }
         }
-    }
-    if with(app, |i| i.book.get(id).is_some_and(|t| !same(t.zoom, now))) {
-        change(app, id, |t| t.zoom = now);
-    }
-}
-
-/// Another page is there: it is shown as large as its site is.
-pub fn settle(app: &Space, id: u32) {
-    let to = wanted(app, id);
-    set(app, id, to);
-    if with(app, |i| i.book.get(id).is_some_and(|t| !same(t.zoom, to))) {
-        change(app, id, |t| t.zoom = to);
-    }
-}
-
-fn set(app: &Space, id: u32, to: f64) {
-    if let Some(v) = app.get_webview(&label(id)) {
-        let _ = v.with_webview(move |v| {
-            // SAFETY: on the web view's own thread.
-            unsafe {
-                let mut had = 1.0;
-                let controller = v.controller();
-                if controller.ZoomFactor(&mut had).is_ok() && !same(had, to) {
-                    let _ = controller.SetZoomFactor(to);
-                }
-            }
-        });
-    }
-}
-
-/// Larger, smaller, or as it is by itself (`None`).
-pub fn change_by(app: &Space, id: u32, up: Option<bool>) {
-    let to = up.map_or(1.0, |up| step(wanted(app, id), up));
-    set(app, id, to);
-    keep(app, id, to);
-    // Its other tabs too, as they are to be seen again.
-    let site_here = site(app, id);
-    let others: Vec<u32> = with(app, |i| i.book.tabs.iter().map(|t| t.id).collect());
-    for other in others {
-        if other != id && site_here.is_some() && site(app, other) == site_here {
-            settle(app, other);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::step;
-
-    #[test]
-    fn it_goes_by_steps_and_stops_at_the_ends() {
-        assert_eq!(step(1.0, true), 1.1);
-        assert_eq!(step(1.0, false), 0.9);
-        // Ctrl and the wheel stop in between.
-        assert_eq!(step(1.05, true), 1.1);
-        assert_eq!(step(1.05, false), 1.0);
-        assert_eq!(step(4.0, true), 4.0);
-        assert_eq!(step(0.25, false), 0.25);
     }
 }

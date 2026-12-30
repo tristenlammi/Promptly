@@ -7,6 +7,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::address;
+use crate::sizes::Sizes;
 
 pub const FILE: &str = "promptly.json";
 
@@ -22,6 +23,8 @@ pub struct Settings {
     pub projects: Option<bool>,
     /// "It keeps running in the tray" has been said. Once is enough.
     pub tray_hint_shown: bool,
+    /// How large each side is shown.
+    pub sizes: Sizes,
 }
 
 /// A missing or damaged file gives the defaults. A server in it that `normalise` would not
@@ -31,6 +34,7 @@ pub fn load(dir: &Path) -> Settings {
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
+    s.sizes = s.sizes.sound();
     s.server = s
         .server
         .filter(|o| address::normalise(o).is_ok_and(|n| n == *o));
@@ -58,6 +62,10 @@ mod tests {
             showing: true,
             projects: Some(true),
             tray_hint_shown: true,
+            sizes: Sizes {
+                browser: 80,
+                ..Sizes::default()
+            },
         };
         save(dir.path(), &s).unwrap();
         assert_eq!(load(dir.path()), s);

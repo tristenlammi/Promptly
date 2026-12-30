@@ -139,7 +139,7 @@ export function Address({ tab, state, small = false }: { tab: PpWebTab | null; s
           <Omnibox tab={id ?? null} start={typed} again={asked} anchor={whole} onLeave={(back) => (setTyped(null), back && void web("focus"))} />
         </div>
       )}
-      {tab && host && typed === null ? <ZoomChip tab={tab} /> : null}
+      {typed === null && !vault ? <ZoomChip /> : null}
       {tab && host && typed === null ? <TurnButton tab={tab} /> : null}
       {tab && host && state.shield ? <ShieldButton tab={tab} state={state.shield} /> : null}
       {host && !state.private ? (
@@ -249,7 +249,7 @@ export function More({ state, tab }: { state: PpWebState; tab: PpWebTab | null }
         ...sendEntry(sync, { tabs: tab ? [tab] : [] }, "Send this page to"),
         { label: tab?.turned && !tab.turned.back ? "Show this page as it was written" : "Translate this page", icon: <Languages />, disabled: !savable(tab) || !!tab?.trouble || !!state.private, onSelect: () => tab && startTurn(tab) },
         { label: "Find on this page", icon: <TextSearch />, chord: "mod+f", disabled: !tab?.url || !!tab.trouble, onSelect: () => setTimeout(() => find("open"), 60) },
-        { row: <><ZoomIn /><span className="flex-1">Size of the page</span><Zoom tab={tab} /></> },
+        { row: <><ZoomIn /><span className="flex-1">Size of the pages</span><Zoom /></> },
         { label: "Print", icon: <Printer />, disabled: !tab?.url, onSelect: () => void web("print") },
         {},
         { label: "When text is selected", icon: <TextSelect />, items: pickedEntries(look) },

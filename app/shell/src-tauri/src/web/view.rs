@@ -103,6 +103,7 @@ pub fn add(app: &Space, id: u32, url: Url, scroll: f64) -> tauri::Result<()> {
             .additional_browser_args(&crate::promptly::engine_args()),
         None => profile(app, plain),
     }
+    .zoom_hotkeys_enabled(cfg!(windows))
     .on_navigation(move |to| {
         // A link to one of the apps opens there too, whatever page it is on.
         if !own && is_promptly(&nav, to) {

@@ -38,6 +38,7 @@ const COMMANDS: &[&str] = &[
     "shell_promptly_disconnect",
     "shell_promptly_home",
     "shell_promptly_reload",
+    "shell_size",
     "shell_promptly_lend",
     "shell_promptly_lend_end",
     "shell_promptly_lend_agent",
@@ -54,6 +55,7 @@ const COMMANDS: &[&str] = &[
     "desktop_look",
     "desktop_vault",
     "desktop_settings",
+    "desktop_size",
 ];
 
 /// The icons of the browser and of Projects, beside the program's own (`src/marks.rs`).

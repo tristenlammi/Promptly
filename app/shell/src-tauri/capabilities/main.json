@@ -38,6 +38,7 @@
     "allow-shell-promptly-disconnect",
     "allow-shell-promptly-home",
     "allow-shell-promptly-reload",
+    "allow-shell-size",
     "allow-shell-promptly-lend",
     "allow-shell-promptly-lend-end",
     "allow-shell-promptly-lend-agent",

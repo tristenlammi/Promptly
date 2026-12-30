@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -91,13 +92,15 @@ def shows_receipts(room: Room) -> bool:
     return room.kind != "voice"
 
 
-def receipts_out(members: list[RoomMember], me: uuid.UUID) -> dict[str, dict[str, int]]:
-    """The others' positions in a conversation, for its members only."""
-    return {
-        str(m.user_id): {"read": m.last_read_seq, "delivered": max(m.delivered_seq or 0, m.last_read_seq)}
-        for m in members
-        if m.user_id != me
-    }
+def receipts_out(members: list[RoomMember], me: uuid.UUID, people: Iterable[uuid.UUID] = ()) -> dict[str, dict[str, int]]:
+    """The others' positions in a conversation, for its members only.
+    ``people``: everybody in it. One who never opened it (a topic somebody just
+    began) has no position of their own yet, and is at its beginning."""
+    out = {str(uid): {"read": 0, "delivered": 0} for uid in sorted(people) if uid != me}
+    for m in members:
+        if m.user_id != me:
+            out[str(m.user_id)] = {"read": m.last_read_seq, "delivered": max(m.delivered_seq or 0, m.last_read_seq)}
+    return out
 
 
 async def _tell(db: AsyncSession, room: Room, user_id: uuid.UUID) -> None:

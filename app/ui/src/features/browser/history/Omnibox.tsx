@@ -300,14 +300,16 @@ function List({
   go: (s: Suggestion, where: "here" | "front" | "behind", there?: boolean) => void;
   forget: (s: Suggestion) => void;
 }) {
-  const [at, setAt] = useState<{ left: number; top: number; width: number } | null>(null);
+  const [at, setAt] = useState<{ left: number; top: number; width: number; zoom: number } | null>(null);
   useLayoutEffect(() => {
     const place = () => {
       const r = anchor.current?.getBoundingClientRect();
       if (!r) return;
-      const room = window.innerWidth - 16;
-      const width = Math.min(room, Math.max(r.width, 480));
-      setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - 8 - width)), top: r.bottom + 5, width });
+      // On a new tab the box is as large as the pages are, and so is this.
+      const zoom = r.width / (anchor.current?.offsetWidth || r.width) || 1;
+      const all = window.innerWidth / zoom;
+      const width = Math.min(all - 16, Math.max(r.width / zoom, 480));
+      setAt({ left: Math.max(8, Math.min(r.left / zoom, all - 8 - width)), top: r.bottom / zoom + 5, width, zoom });
     };
     place();
     window.addEventListener("resize", place);

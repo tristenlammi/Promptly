@@ -39,6 +39,8 @@ const MAY_ASK: &[&str] = &[
     "reload",
     "stop",
     "print",
+    // One size for the pages of every window, and the size is all it says.
+    "zoom",
     "focus",
     "mute",
     "sleep",
@@ -319,5 +321,6 @@ mod tests {
         ] {
             assert!(!may_ask(op), "{op}");
         }
+        assert!(may_ask("zoom"));
     }
 }

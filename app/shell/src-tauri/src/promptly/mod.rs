@@ -34,6 +34,7 @@ use self::pin::{Nav, Pin};
 use self::settings::Settings;
 use crate::apart::{self, Side};
 use crate::limiter::Limiter;
+use crate::sizes::{self, Sizes};
 use crate::state::{lock, Shell};
 use crate::{init_script, tray, update, window};
 
@@ -142,6 +143,16 @@ impl Promptly {
     }
 }
 
+/// Ctrl+0 on the server's page, unless the page has a use for it itself, as a drawing has. The
+/// engine would only go back to what the size was when the page came.
+const SIZE_BACK: &str = r#"addEventListener("keydown", function (e) {
+  if (e.defaultPrevented || !e.ctrlKey || e.altKey || e.shiftKey || (e.code !== "Digit0" && e.code !== "Numpad0")) return;
+  var tauri = window.__TAURI_INTERNALS__;
+  if (!tauri || typeof tauri.invoke !== "function") return;
+  e.preventDefault();
+  tauri.invoke("desktop_size").catch(function () {});
+});"#;
+
 /// What the app's page is told (`promptly.state()` and the `pp-shell:promptly` event).
 #[derive(Debug, Clone, Serialize)]
 pub struct State {
@@ -162,15 +173,24 @@ pub struct State {
     pub apart: Vec<&'static str>,
     /// The colours of the page there, as it said (`desktop_look`).
     pub look: Option<serde_json::Value>,
+    /// How large each side is shown, in percent.
+    pub sizes: Sizes,
+    /// The scale of the screen this page is on, without its own size.
+    pub scale: Option<f64>,
+}
+
+/// Is it the Promptly side that shows in the window with this page of the app's?
+pub fn shows(app: &AppHandle, page: &str) -> bool {
+    apart::label_of(app, Side::Promptly) == page && showing(app)
 }
 
 /// As one of the app's own pages sees it: a side shows only in the window it is in.
 pub fn state(app: &AppHandle, page: &str) -> State {
-    let shown = apart::label_of(app, Side::Promptly) == page && showing(app);
+    let shown = shows(app, page);
     let shell = app.state::<Shell>();
-    let (server, projects_on) = {
+    let (server, projects_on, sizes) = {
         let s = lock(&shell.promptly.settings);
-        (s.server.clone(), s.projects == Some(true))
+        (s.server.clone(), s.projects == Some(true), s.sizes)
     };
     let live = lock(&shell.promptly.live);
     State {
@@ -183,6 +203,8 @@ pub fn state(app: &AppHandle, page: &str) -> State {
         projects_on,
         lend: shell.promptly.feed.status(),
         apart: apart::out(app).into_iter().map(Side::name).collect(),
+        sizes,
+        scale: sizes::scale(page),
     }
 }
 
@@ -244,6 +266,7 @@ pub fn use_projects(app: &AppHandle, on: bool) {
 
 /// Tells the app's pages where the Promptly side stands.
 pub fn tell(app: &AppHandle) {
+    sizes::pages(app);
     for page in apart::pages(app) {
         if let Ok(json) = serde_json::to_string(&state(app, page.label())) {
             let _ = page.eval(init_script::promptly(&json));
@@ -296,7 +319,7 @@ pub fn pane(app: &AppHandle) -> Option<Webview> {
     app.get_webview(PANE)
 }
 
-fn save(app: &AppHandle) {
+pub fn save(app: &AppHandle) {
     let shell = app.state::<Shell>();
     let s = lock(&shell.promptly.settings).clone();
     if let Err(e) = settings::save(&shell.shell_dir, &s) {
@@ -428,7 +451,8 @@ pub fn vault_at(app: &AppHandle) -> Option<[i32; 4]> {
     let (size, scale) = (main.inner_size().ok()?, main.scale_factor().ok()?);
     let strip = f64::from(layout::strip_pixels(&main, scale));
     let page = (f64::from(size.height) - strip).max(1.0);
-    let [left, top, w, h] = room.around(f64::from(size.width), page);
+    let px = scale * f64::from(sizes::of(app, Side::Promptly)) / 100.0;
+    let [left, top, w, h] = room.around(f64::from(size.width), page, px);
     Some([left, top + strip, w, h].map(|n| n.round() as i32))
 }
 
@@ -631,6 +655,8 @@ fn add(app: &AppHandle, pin: Pin, profile: std::path::PathBuf) -> tauri::Result<
     #[allow(unused_mut)]
     let mut builder = WebviewBuilder::new(PANE, WebviewUrl::External(blank))
         .data_directory(profile)
+        .zoom_hotkeys_enabled(cfg!(windows))
+        .initialization_script(SIZE_BACK)
         .on_navigation(move |url| navigating(&nav_app, &nav_pin, url))
         // A link that wants a new window never gets one of ours: the server's own pages load
         // in place, the rest of the web goes to the normal browser.
@@ -664,6 +690,8 @@ fn add(app: &AppHandle, pin: Pin, profile: std::path::PathBuf) -> tauri::Result<
     layout::place(&main, &pane, false);
     let handle = app.clone();
     crate::web::watch(&pane);
+    sizes::follow(app, &pane, false, |_| Some(Side::Promptly));
+    sizes::put(&pane, app, |app| sizes::of(app, Side::Promptly));
     layout::watch_loads(&pane, app, |app, ok| {
         later(app, if ok { landed } else { unreachable });
     });

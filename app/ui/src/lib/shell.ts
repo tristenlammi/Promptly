@@ -54,6 +54,10 @@ export interface PpPromptlyState {
   apart?: ("promptly" | "browser" | "projects")[];
   /** The colours the page there wears, as it said: `{ dark, colours }`. Not from an older Promptly. */
   look?: { dark?: unknown; colours?: unknown; /** Whether its dock shows names. */ names?: unknown } | null;
+  /** How large each side is shown, in percent. Missing in a shell built before it was added. */
+  sizes?: { promptly: number; projects: number; browser: number };
+  /** The scale of the screen this page is on, without the page's own size. */
+  scale?: number | null;
 }
 
 /** Where lending this computer's models to the person's Promptly account stands. */
@@ -208,8 +212,6 @@ export interface PpWebTab {
   trouble?: PpTrouble | null;
   /** Its certificate does not hold, and the person went on all the same. */
   exposed?: boolean;
-  /** How large it is shown, 1 being as it is by itself. 0: not known yet. */
-  zoom?: number;
   /** The language its page says it is in, and some of its words. */
   tongue?: [lang: string, words: string] | null;
   turned?: PpTurned | null;
@@ -338,6 +340,8 @@ export interface PpWebState {
   maximised: boolean;
   /** A page has the whole screen. */
   full: boolean;
+  /** How large its pages are, all of them, in percent. Missing in a shell built before it was added. */
+  zoom?: number;
   /** The person's Promptly server, such as `https://home.example`. */
   server: string | null;
   kept?: PpWebKept[];
@@ -654,6 +658,9 @@ export interface PpShell {
   /** Puts a side in a window of its own, or brings that forward. Missing in a shell built before
    *  it was added. */
   apart?(side: "promptly" | "browser" | "projects"): Promise<void>;
+  /** Shows a side larger or smaller, one step, or at 100% again (without `up`). Missing in a
+   *  shell built before it was added. */
+  size?(side: "promptly" | "browser" | "projects", up?: boolean): Promise<void>;
   /** The Promptly side of the window. Missing in a shell built before it was added. */
   promptly?: PpPromptly;
   /** New versions of the app. Missing in a shell built before it was added. */
