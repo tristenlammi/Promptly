@@ -719,14 +719,23 @@
   let covered = [];
   /** Before a picture is taken: what is not told in words is not shown either. */
   function cover(on) {
+    // While somebody looks on it stays: put on and taken off all the time, the page never came to rest.
+    if (on === "stay") {
+      for (const e of fieldsOf()) if (e.value && (kept.has(e) || secret(e)) && !covered.some(([c]) => c === e)) covered.push([e, veil(e)]);
+      return { there: document.readyState !== "loading" && !!document.body?.childElementCount };
+    }
     for (const [e, was] of covered) e.style.setProperty("-webkit-text-security", was);
     covered = [];
     if (!on) return;
     for (const e of fieldsOf()) {
       if (!e.value || !(kept.has(e) || secret(e))) continue;
-      covered.push([e, e.style.getPropertyValue("-webkit-text-security")]);
-      e.style.setProperty("-webkit-text-security", "disc");
+      covered.push([e, veil(e)]);
     }
+  }
+  function veil(e) {
+    const was = e.style.getPropertyValue("-webkit-text-security");
+    e.style.setProperty("-webkit-text-security", "disc");
+    return was;
   }
 
   /** The page as a recipe is read from it: what it says of itself in data, and its words. */

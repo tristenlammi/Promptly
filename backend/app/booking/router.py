@@ -94,6 +94,20 @@ async def picture(run_id: uuid.UUID, user: User = Depends(get_current_user)) -> 
     return Response(live.picture, media_type="image/jpeg", headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
 
+@router.get("/runs/{run_id}/watch")
+async def watch(run_id: uuid.UUID, after: int = Query(default=0, ge=0), user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> Response:
+    """The page as it is at the computer, for who looks on. The answer comes when
+    there is a newer picture than ``after``, or without one after a while."""
+    await db.close()
+    try:
+        seen = await service.watch(user.id, run_id, after, LOOK_S)
+    except service.No as e:
+        raise _no(e) from e
+    if seen is None:
+        return Response(status_code=204)
+    return Response(seen[1], media_type="image/jpeg", headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "X-Picture": str(seen[0])})
+
+
 @router.post("/runs/{run_id}/answer")
 async def answer(run_id: uuid.UUID, body: AnswerIn, user: User = Depends(get_current_user)) -> dict[str, Any]:
     try:

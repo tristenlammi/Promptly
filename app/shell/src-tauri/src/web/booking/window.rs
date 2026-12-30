@@ -7,6 +7,7 @@
 //! When the person wants to see it, it comes to the middle of the screen, with a strip on top.
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
@@ -18,18 +19,19 @@ use tauri::{
 use url::Url;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
-    take_pwstr, BasicAuthenticationRequestedEventHandler, HistoryChangedEventHandler,
-    LaunchingExternalUriSchemeEventHandler, NavigationCompletedEventHandler,
-    PermissionRequestedEventHandler, ProcessFailedEventHandler, ScriptDialogOpeningEventHandler,
-    SourceChangedEventHandler, WindowCloseRequestedEventHandler,
+    take_pwstr, BasicAuthenticationRequestedEventHandler, FocusChangedEventHandler,
+    HistoryChangedEventHandler, LaunchingExternalUriSchemeEventHandler,
+    NavigationCompletedEventHandler, PermissionRequestedEventHandler, ProcessFailedEventHandler,
+    ScriptDialogOpeningEventHandler, SourceChangedEventHandler, WindowCloseRequestedEventHandler,
 };
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows_core::{Interface, BOOL, PWSTR};
 
 use super::super::trouble::{self, Trouble};
-use super::super::{passwords, shield, space, view};
+use super::super::{agent, passwords, shield, space, view};
 use super::{change, feed, may_open, steps, way, with, Shell, Tab, MOST_TABS};
 use crate::apart::{self, Side};
 use crate::init_script;
@@ -47,6 +49,8 @@ const SIZE: LogicalSize<f64> = LogicalSize {
 };
 /// Outside of every screen, and not where Windows puts what is minimised.
 const AWAY: i32 = -20_000;
+/// For how long the page can get the keyboard without a click, once the window has come up.
+const COMES_UP: Duration = Duration::from_millis(700);
 
 /// What the engine is started with. It draws and counts time as for a page that is looked at,
 /// asks nobody for the number of a name, and connects to nothing but the way out.
@@ -87,6 +91,16 @@ fn window(app: &AppHandle) -> Option<Window> {
 
 fn is_seen(app: &AppHandle) -> bool {
     *app.state::<Shell>().web.booking.seen.borrow()
+}
+
+/// The person has taken it over.
+fn is_held(app: &AppHandle) -> bool {
+    *app.state::<Shell>().web.booking.held.borrow()
+}
+
+/// The web view of a tab.
+pub fn page(app: &AppHandle, id: u32) -> Option<Webview> {
+    app.get_webview(&label(id))
 }
 
 // ---- in sight and out of it --------------------------------------------------------------------------
@@ -180,25 +194,101 @@ fn bring_up(window: &Window) {
     });
 }
 
-/// Shows the person the page, and what it is that they are asked to do there.
-pub async fn show(app: &AppHandle, why: Option<String>) {
+/// Shows the person the page: to do there what they are asked to (`theirs`), or to look on.
+pub async fn show(app: &AppHandle, why: Option<String>, theirs: bool) {
     let web = &app.state::<Shell>().web;
     let _one = web.booking.making.lock().await;
     if !feed(app).status().booking.working {
         return;
     }
+    let Ok(window) = there(app).await else { return };
     with(app, |n| {
-        if why.is_some() {
+        if theirs && why.is_some() {
             n.why = why;
         }
-        // From here on the page may know who they are.
-        n.about = true;
+        n.up = Some(Instant::now());
     });
-    let Ok(window) = there(app).await else { return };
     web.booking.seen.send_replace(true);
-    set_dialogs(app, true);
+    if theirs {
+        take(app);
+    }
     bring_up(&window);
+    news(app);
+}
+
+/// The server hears where the window is, and so does the strip.
+fn news(app: &AppHandle) {
+    feed(app).hand_window(is_seen(app), is_held(app));
     tell(app);
+}
+
+/// From here on it is the person's, and the steps wait for them.
+fn take(app: &AppHandle) {
+    if app.state::<Shell>().web.booking.held.send_replace(true) {
+        return;
+    }
+    // The page may know who they are from now on.
+    with(app, |n| n.about = true);
+    set_dialogs(app, true);
+    let ids: Vec<u32> = with(app, |n| n.tabs.iter().map(|t| t.id).collect());
+    for v in ids.into_iter().filter_map(|id| page(app, id)) {
+        // What was covered for who looks on from afar.
+        tauri::async_runtime::spawn(async move {
+            let _ = agent::evaluate(&v, "globalThis.pp?.cover(false)").await;
+        });
+    }
+}
+
+/// They give it back. The window can stay.
+fn give_back(app: &AppHandle) {
+    let web = &app.state::<Shell>().web;
+    with(app, |n| n.why = None);
+    if !web.booking.held.send_replace(false) {
+        return;
+    }
+    set_dialogs(app, false);
+    for (name, popup) in app.webview_windows() {
+        if name.starts_with(POPUP) {
+            let _ = popup.close();
+        }
+    }
+}
+
+/// The page has the keyboard. That is so after a click in it, which takes it over; and by itself
+/// when the window comes up, which does not.
+fn touched(app: &AppHandle) {
+    if !is_seen(app) || is_held(app) {
+        return;
+    }
+    let by_itself = with(app, |n| n.up.is_some_and(|at| at.elapsed() < COMES_UP));
+    if by_itself && !pressed_on_page(app) {
+        // The next click is to be heard as one.
+        if let Some(bar) = app.get_webview(BAR) {
+            let _ = bar.set_focus();
+        }
+        return;
+    }
+    take(app);
+    news(app);
+}
+
+fn pressed_on_page(app: &AppHandle) -> bool {
+    let Some(window) = window(app) else {
+        return false;
+    };
+    let (Ok(at), Ok(size), Ok(scale), Ok(mouse)) = (
+        window.inner_position(),
+        window.inner_size(),
+        window.scale_factor(),
+        app.cursor_position(),
+    ) else {
+        return false;
+    };
+    let (x, y) = (mouse.x - f64::from(at.x), mouse.y - f64::from(at.y));
+    let over =
+        x >= 0.0 && x < f64::from(size.width) && y > BAR_HIGH * scale && y < f64::from(size.height);
+    // SAFETY: asks for the state of a mouse button, and nothing else.
+    over && unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) } != 0
 }
 
 /// Out of sight again, and the booking goes on.
@@ -207,17 +297,11 @@ pub fn hide(app: &AppHandle) {
     if !web.booking.seen.send_replace(false) {
         return;
     }
-    with(app, |n| n.why = None);
-    set_dialogs(app, false);
-    for (name, popup) in app.webview_windows() {
-        if name.starts_with(POPUP) {
-            let _ = popup.close();
-        }
-    }
+    give_back(app);
     if let Some(window) = window(app) {
         put_away(&window);
     }
-    tell(app);
+    news(app);
 }
 
 // ---- making it ----------------------------------------------------------------------------------------
@@ -279,6 +363,7 @@ fn make(app: &AppHandle) -> tauri::Result<Window> {
                 hide(&at);
             }
         }
+        WindowEvent::Focused(true) => with(&at, |n| n.up = Some(Instant::now())),
         WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
             let Some(w) = self::window(&at) else { return };
             if w.is_minimized().unwrap_or(false) {
@@ -474,7 +559,7 @@ fn wants_window(
     if !empty && may_open(app, &url).is_err() {
         return NewWindowResponse::Deny;
     }
-    if is_seen(app) && features.size().is_some() {
+    if is_held(app) && features.size().is_some() {
         let name = format!(
             "{POPUP}{}",
             with(app, |n| {
@@ -502,7 +587,7 @@ fn wants_window(
         };
     }
     if !empty && with(app, |n| n.tabs.len()) < MOST_TABS {
-        let (app, front) = (app.clone(), is_seen(app));
+        let (app, front) = (app.clone(), is_held(app));
         tauri::async_runtime::spawn(async move {
             if let Ok(id) = open_tab(&app, url, front).await {
                 with(&app, |n| {
@@ -541,11 +626,20 @@ fn follow(app: &AppHandle, view: &Webview, id: u32) {
             let mut token = 0i64;
             // SAFETY: plain COM calls on the web view's own thread, with values it hands over.
             unsafe {
+                let at = app.clone();
+                v.controller().add_GotFocus(
+                    &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                        let at = at.clone();
+                        tauri::async_runtime::spawn(async move { touched(&at) });
+                        Ok(())
+                    })),
+                    &mut token,
+                )?;
                 let core = v.controller().CoreWebView2()?;
                 let settings = core.Settings()?;
                 settings.SetIsBuiltInErrorPageEnabled(false)?;
                 settings.SetIsStatusBarEnabled(false)?;
-                settings.SetAreDefaultScriptDialogsEnabled(is_seen(&app))?;
+                settings.SetAreDefaultScriptDialogsEnabled(is_held(&app))?;
                 settings
                     .cast::<ICoreWebView2Settings3>()?
                     .SetAreBrowserAcceleratorKeysEnabled(false)?;
@@ -669,7 +763,7 @@ fn follow(app: &AppHandle, view: &Webview, id: u32) {
                     .add_BasicAuthenticationRequested(
                         &BasicAuthenticationRequestedEventHandler::create(Box::new(
                             move |_, args| match args {
-                                Some(args) if !is_seen(&at) => args.SetCancel(true),
+                                Some(args) if !is_held(&at) => args.SetCancel(true),
                                 _ => Ok(()),
                             },
                         )),
@@ -752,6 +846,7 @@ fn state(app: &AppHandle) -> Value {
             "loading": front.is_some_and(|t| t.loading),
             "back": front.is_some_and(|t| t.back),
             "why": n.why,
+            "held": is_held(app),
             "vault": n.waits_for_vault,
             "tabs": n.tabs.iter().filter(|_| several).map(|t| json!({
                 "id": t.id, "title": t.title, "front": Some(t.id) == n.front,
@@ -775,6 +870,19 @@ pub async fn asked(app: &AppHandle, op: &str, args: &Value) -> Result<Value, Str
     let window = window(app).ok_or("The window is closed.")?;
     match op {
         "state" => return Ok(state(app)),
+        // These are for who has it. The steps have a place in the pages otherwise.
+        "back" | "reload" | "tab" if !is_held(app) => {}
+        "take" => {
+            take(app);
+            news(app);
+        }
+        // And it goes on in sight. It counts as "Done" too, when that was waited for.
+        "go" => {
+            with(app, |n| n.waits_for_vault = false);
+            give_back(app);
+            news(app);
+            feed(app).hand_done();
+        }
         "done" => {
             with(app, |n| n.waits_for_vault = false);
             hide(app);

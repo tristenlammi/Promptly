@@ -271,6 +271,12 @@ impl Feed {
         self.tell(Tell::Offers);
     }
 
+    /// Whether the booking window is in sight, and whether the person has taken it over: then
+    /// the steps wait for them.
+    pub fn hand_window(&self, seen: bool, held: bool) {
+        self.inner.desk.window_is(seen, held);
+    }
+
     /// Ends the booking under way, if there is one.
     pub async fn end_booking(&self) {
         self.inner.over().await;

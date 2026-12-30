@@ -114,6 +114,10 @@ class Pc(Computer):
         self.did: dict[str, dict[str, Any]] = {}
         self.deaf: bool | str = False  # does the step, and its answer is lost; "allowed": only of a press
         self.shows = 0
+        self.shown_for: list[tuple[str, bool]] = []  # what it said, and whether only to look on
+        self.watched = 0
+        self.hidden = 0
+        self.view: bytes | None = JPEG
         self.ended: list[str] = []
 
     def say(self, msg):
@@ -131,8 +135,16 @@ class Pc(Computer):
                 self.did[m["id"]] = self.site.do(m)
             if not (self.deaf is True or (self.deaf and m.get("allowed"))):
                 self.say({"t": "handed", "id": m["id"], **self.did[m["id"]]})
-        elif m["t"] in ("hand_show", "hand_end"):
+        elif m["t"] == "hand_watch":
+            self.watched += 1
+            image = {} if self.view is None else {"image": "data:image/jpeg;base64," + base64.b64encode(self.view + str(self.watched).encode()).decode()}
+            self.say({"t": "hand_view", "run": m["run"], **image})
+        elif m["t"] in ("hand_show", "hand_hide", "hand_end"):
             self.got.append(m)
+            if m["t"] == "hand_hide":
+                self.hidden += 1
+            if m["t"] == "hand_show":
+                self.shown_for.append((m.get("why", ""), m.get("watch", False)))
             self.shows += m["t"] == "hand_show"
             if m["t"] == "hand_end":
                 self.ended.append(m["run"])

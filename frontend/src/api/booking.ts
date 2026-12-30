@@ -66,6 +66,8 @@ export interface BookingRun {
   version: number;
   computer: string;
   computer_here: boolean;
+  /** They took the window at the computer over; it waits for them. */
+  held?: boolean;
   request: { what?: string; place?: string; when?: string };
   steps: string[];
   doing: string;
@@ -99,6 +101,11 @@ export const bookingApi = {
   /** With `after` the answer comes when there is something newer, or after a while. */
   get: async (id: string, after?: number, signal?: AbortSignal) => (await apiClient.get<BookingRun>(run(id), { params: after === undefined ? {} : { after }, signal, timeout: 40_000 })).data,
   picture: async (id: string) => (await apiClient.get<Blob>(`${run(id)}/picture`, { responseType: "blob" })).data,
+  /** The page while it works: the answer comes when there is a newer picture than `after`, or without one after a while. */
+  watch: async (id: string, after: number, signal: AbortSignal) => {
+    const r = await apiClient.get<Blob>(`${run(id)}/watch`, { params: { after }, responseType: "blob", signal, timeout: 40_000 });
+    return r.status === 200 ? { n: Number(r.headers["x-picture"]), image: r.data } : null;
+  },
   answer: async (id: string, question: string, choice: string | null, text = "") => (await apiClient.post<BookingRun>(`${run(id)}/answer`, { question, choice, text })).data,
   book: async (id: string, version: number) => (await apiClient.post<BookingRun>(`${run(id)}/book`, { version })).data,
   done: async (id: string) => (await apiClient.post<BookingRun>(`${run(id)}/done`)).data,

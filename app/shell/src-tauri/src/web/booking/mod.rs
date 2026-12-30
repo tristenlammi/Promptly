@@ -15,16 +15,17 @@ mod login;
 mod mask;
 mod proxy;
 mod steps;
+mod watch;
 mod window;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pp_feed::hands::{Handed, Hands, Step};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, Webview};
-use tokio::sync::{watch, OnceCell};
+use tokio::sync::{watch as flag, OnceCell};
 use url::Url;
 
 use super::trouble::Trouble;
@@ -36,8 +37,10 @@ const MOST_TABS: usize = 8;
 #[derive(Default)]
 pub struct Booking {
     now: Mutex<Now>,
-    /// Is the window in sight? What is asked for meanwhile waits.
-    seen: watch::Sender<bool>,
+    /// Is the window in sight?
+    seen: flag::Sender<bool>,
+    /// Has the person taken it over? What is asked for meanwhile waits.
+    held: flag::Sender<bool>,
     /// Where all it loads goes out (`proxy`), once it was needed.
     way: OnceCell<u16>,
     /// The window and the web views are made and closed one at a time.
@@ -83,6 +86,12 @@ struct Now {
     /// The press that is being done.
     press: Option<(u32, Value, Option<String>)>,
     question: Option<Question>,
+    /// When the window came up, or to the front: the page has the keyboard then without a click.
+    up: Option<Instant>,
+    /// It is signing in. Nobody looks on meanwhile.
+    veiled: bool,
+    /// The last picture that went to who looks on, and when.
+    view: Option<(u64, Instant)>,
     /// The words of the one that may be said yes to, just now.
     yes: Option<String>,
     /// What pages said in small windows.
@@ -160,9 +169,18 @@ impl Hands for Booker {
         with(&self.0, |n| masked(n, done))
     }
 
-    fn show(&self, why: Option<String>) {
+    fn show(&self, why: Option<String>, watch: bool) {
         let app = self.0.clone();
-        tauri::async_runtime::spawn(async move { window::show(&app, why).await });
+        tauri::async_runtime::spawn(async move { window::show(&app, why, !watch).await });
+    }
+
+    fn hide(&self) {
+        let app = self.0.clone();
+        tauri::async_runtime::spawn(async move { window::hide(&app) });
+    }
+
+    async fn view(&self, fresh: bool) -> Option<String> {
+        watch::view(&self.0, fresh).await
     }
 
     async fn end(&self) {
@@ -198,6 +216,7 @@ pub fn begin(app: &AppHandle) {
 async fn end(app: &AppHandle) {
     let web = &app.state::<Shell>().web;
     web.booking.seen.send_replace(false);
+    web.booking.held.send_replace(false);
     let _one = web.booking.making.lock().await;
     window::close(app).await;
     with(app, |n| {
@@ -230,7 +249,7 @@ pub async fn asked(page: &Webview, op: &str, args: &Value) -> Result<Value, Stri
     match op {
         "on" => feed.book_here(on).await,
         "logins" => feed.use_logins(on),
-        "show" => window::show(app, None).await,
+        "show" => window::show(app, None, false).await,
         "forget" => forget(app).await?,
         _ => return Err("The app does not know that.".into()),
     }

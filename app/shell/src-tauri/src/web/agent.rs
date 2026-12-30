@@ -672,6 +672,22 @@ async fn picture(v: &Webview) -> Result<String, String> {
     picture_at(v, 70, 1200.0).await
 }
 
+/// The page as it stands there, for somebody who looks on. It is not made smaller here: the engine
+/// lays the page out anew for that, which is seen, and which the page itself hears of.
+pub(super) async fn glimpse(v: &Webview, quality: u32) -> Option<String> {
+    let page = driver(v, "cover", &json!("stay")).await.ok()?;
+    // Before the first of a page is drawn there is only black.
+    if page["there"] != json!(true) {
+        return None;
+    }
+    // From the surface the engine waits for the next frame, a second or more on a page that rests.
+    let how = json!({ "format": "jpeg", "quality": quality, "fromSurface": false });
+    // One that is asked for while the page changes may never come.
+    let shot = super::view::cdp_within(v, "Page.captureScreenshot", how, 2).await?;
+    let data = shot["data"].as_str()?;
+    Some(format!("data:image/jpeg;base64,{data}"))
+}
+
 /// `most`: how wide it may be.
 pub(super) async fn picture_at(v: &Webview, quality: u32, most: f64) -> Result<String, String> {
     let size = driver(v, "cover", &json!(true)).await;

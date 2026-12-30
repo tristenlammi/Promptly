@@ -10,7 +10,7 @@ import { bookingApi, type BookingRun } from "@/api/booking";
 import { BookingCards } from "./BookingCard";
 
 vi.mock("@/api/booking", () => ({
-  bookingApi: Object.fromEntries(["get", "picture", "answer", "book", "done", "show", "stop", "again", "status", "saveDetails"].map((k) => [k, vi.fn()])),
+  bookingApi: Object.fromEntries(["get", "picture", "watch", "answer", "book", "done", "show", "stop", "again", "status", "saveDetails"].map((k) => [k, vi.fn()])),
 }));
 const api = vi.mocked(bookingApi);
 
@@ -56,6 +56,7 @@ async function press(name: string) {
   await settle();
 }
 const buttons = () => [...host.querySelectorAll("button")].map((b) => b.textContent);
+const watching = () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Watch")?.getAttribute("aria-expanded");
 const main = () => host.querySelectorAll('[data-variant="primary"]').length;
 
 beforeEach(() => vi.clearAllMocks());
@@ -73,8 +74,47 @@ describe("a booking's card", () => {
   test("while it works: what it does, and no button that books", async () => {
     await show({});
     expect(host.textContent).toContain("Opening harbour.example");
-    expect(buttons()).toEqual(["Show steps", "Stop"]);
+    expect(buttons()).toEqual(["Watch", "Steps", "Stop"]);
+    expect(api.watch).not.toHaveBeenCalled();
     expect(main()).toBe(0);
+  });
+
+  test("is watched while that is open, from one part of the way to the next, and not longer", async () => {
+    let n = 0;
+    const asked: AbortSignal[] = [];
+    const bring: (() => void)[] = [];
+    URL.createObjectURL = vi.fn(() => `blob:${++n}`);
+    URL.revokeObjectURL = vi.fn();
+    HTMLImageElement.prototype.decode = vi.fn(async () => {});
+    api.watch.mockImplementation((_id, after, signal) => {
+      asked.push(signal);
+      return new Promise((ok) => bring.push(() => ok({ n: after + 1, image: new Blob() })));
+    });
+    await show({});
+    await press("Watch");
+    expect(host.textContent).toContain("The page comes in a moment");
+    for (const src of ["blob:1", "blob:2"]) {
+      await act(async () => bring.pop()?.());
+      await settle();
+      expect(host.querySelector("img")?.getAttribute("src")).toBe(src);
+    }
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:1");
+    expect(api.watch.mock.calls.map((c) => c[1])).toEqual([0, 1, 2]);
+    await press("Open it on STUDY-PC");
+    expect(api.show).toHaveBeenCalledWith("r1");
+    // The press that books: still open. They took the window over: it says so.
+    await act(async () => answers.shift()?.({ ...RUN, version: 8, state: "booking", card: CARD, held: true }));
+    await settle();
+    expect(watching()).toBe("true");
+    expect(host.textContent).toContain("Waiting for you");
+    // The chat draws the reply anew: still open.
+    act(() => root.unmount());
+    host.remove();
+    await show({});
+    expect(watching()).toBe("true");
+    await press("Watch");
+    expect(asked.every((s) => s.aborted)).toBe(true);
+    expect(host.querySelector("img")).toBeNull();
   });
 
   test("Book it sends the number of the card that is shown, once", async () => {
@@ -90,7 +130,7 @@ describe("a booking's card", () => {
     done({ ...RUN, version: 9, state: "booking", card: CARD });
     await settle();
     // Once it is pressed there is nothing to stop any more.
-    expect(buttons()).toEqual(["Show steps"]);
+    expect(buttons()).toEqual(["Watch", "Steps"]);
   });
 
   test("an answer that is older than what is shown changes nothing", async () => {

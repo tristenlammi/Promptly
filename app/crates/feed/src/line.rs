@@ -170,7 +170,7 @@ async fn dial(inner: &Arc<Inner>, link: &Link, tell: &mut mpsc::UnboundedReceive
                             Some("data") => { pages.data(msg); Ok(()) }
                             Some("close") => { pages.close(&msg); Ok(()) }
                             Some("file") => { pages.file(&msg); Ok(()) }
-                            Some("hand" | "hand_show" | "hand_end") if welcome => {
+                            Some("hand" | "hand_show" | "hand_hide" | "hand_watch" | "hand_end") if welcome => {
                                 inner.handed_over(&msg);
                                 Ok(())
                             }

@@ -15,7 +15,7 @@
     flex: 0 1 150px; min-width: 40px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; color: var(--fg-muted);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background .16s, color .16s;
   }
-  & .pages button:hover { color: var(--fg); }
+  & .pages button:hover:not(:disabled) { color: var(--fg); }
   & .pages button.on { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
 
   & .does { display: flex; align-items: center; gap: 6px; flex: none; }

@@ -752,6 +752,9 @@ class Booking:
         # The window comes forward when they ask for it on the card: they may be
         # out with their phone, or busy with something else at that computer.
         self.live.detail = detail
+        if self.live.hands is not None and self.live.hands.seen:
+            # Unless they are looking at it just now.
+            await self.live.hands.show(title.removesuffix(" at your computer").removesuffix(" on your computer"))
         return await self.ask({"kind": kind, "text": title, "more": text}, state="yours")
 
     # ------------------------------------------------------------ signing in
