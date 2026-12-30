@@ -25,7 +25,7 @@ Protocol (JSON text frames, each with a ``t``)::
     pc  -> {"t":"asks","name"}                      a device waits for the person's yes
     pc  -> {"t":"hands","on":bool,"v":1}            it may book appointments (app/booking/hands.py)
     srv -> {"t":"hand","id","run","tool","args","allowed"?} | {"t":"hand_show","run","why"?} | {"t":"hand_end","run"}
-    pc  -> {"t":"handed","id","ok",…} | {"t":"hand_done","run"}
+    pc  -> {"t":"handed","id","ok",…} | {"t":"hand_done","run"} | {"t":"hand_view",…} | {"t":"hand_window",…}
     pc  -> {"t":"forget"}        disconnected there: take it off the person's list
     either side -> {"t":"ping"} / {"t":"pong"}
 
@@ -393,7 +393,7 @@ async def _heard(line: Line, msg: dict[str, Any]) -> None:
         from . import projects
 
         await projects.heard(line, msg)
-    elif t in ("hands", "handed", "hand_done"):
+    elif t in ("hands", "handed", "hand_done", "hand_view", "hand_window"):
         from app.booking import hands
 
         await hands.heard(line, msg)

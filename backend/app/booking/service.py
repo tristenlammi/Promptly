@@ -389,17 +389,37 @@ async def done(user_id: uuid.UUID, run_id: uuid.UUID) -> dict[str, Any]:
     live = _open(user_id, run_id)
     if live.state != "yours":
         raise No(409, "There is nothing to do right now.")
+    if live.hands is not None:
+        await live.hands.hide()
+    if live.state != "yours":
+        raise No(409, "That has been answered already.")
     live.answer({"kind": "done"})
     await live.put(state="working", question=None, logins=[], detail="", doing="Going on")
     return view_live(live)
+
+
+def doing_at(user_id: uuid.UUID, link_id: uuid.UUID, run: str) -> hands.Computer | None:
+    """The booking that this computer is doing for its own owner."""
+    live = of_user(user_id)
+    doing = live.hands if live is not None else None
+    return doing if isinstance(doing, hands.Computer) and doing.run == run and doing.link_id == link_id else None
+
+
+async def window_is(user_id: uuid.UUID, doing: hands.Computer, *, seen: bool, held: bool) -> None:
+    """The booking window came up or went, or they took it over (``hand_window``)."""
+    live = of_user(user_id)
+    changed = held != doing.held
+    doing.seen, doing.held = seen, held
+    if live is not None and changed and live.state in ("working", "booking"):
+        await live.put()
 
 
 def done_at_computer(user_id: uuid.UUID, link_id: uuid.UUID, run: str) -> None:
     """"Done" in the booking window (``hand_done``). Counts for the booking that
     computer is doing for its own owner, and for nothing but a "yours to do"."""
     live = of_user(user_id)
-    doing = live.hands if live is not None else None
-    if live is None or not isinstance(doing, hands.Computer) or doing.run != run or doing.link_id != link_id:
+    doing = doing_at(user_id, link_id, run)
+    if live is None or doing is None:
         return
     doing.shown = False
     if live.state == "yours" and live.open_question:
@@ -408,11 +428,31 @@ def done_at_computer(user_id: uuid.UUID, link_id: uuid.UUID, run: str) -> None:
 
 
 async def show(user_id: uuid.UUID, run_id: uuid.UUID) -> None:
+    """The booking window comes forward at the computer: for what is theirs to do
+    there, or else to look on while it goes on."""
     live = live_of(user_id, run_id)
     if live is None:
         raise No(404, "Not found")
-    if live.ended_at is not None or live.hands is None or not await live.hands.show():
+    theirs = live.state == "yours"
+    if live.ended_at is not None or live.hands is None or not await live.hands.show(there(live) if theirs else "", watch=not theirs):
         raise No(409, "Your computer isn't there right now.")
+
+
+def there(live: Live) -> str:
+    """What they are asked to do, as it's said in that very window."""
+    said = str((live.question or {}).get("text") or "")
+    return said.removesuffix(" at your computer").removesuffix(" on your computer")
+
+
+async def watch(user_id: uuid.UUID, run_id: uuid.UUID, after: int, timeout_s: float) -> tuple[int, bytes] | None:
+    """The page while it works, for its owner's card. Nothing of it is kept."""
+    live = live_of(user_id, run_id)
+    if live is None or live.ended_at is not None:
+        raise No(404, "Not found")
+    if live.hands is None:
+        await asyncio.sleep(1.0)
+        return None
+    return await live.hands.watch(after, timeout_s)
 
 
 async def stop(user_id: uuid.UUID, run_id: uuid.UUID, *, why: str = "You stopped it.") -> dict[str, Any]:
@@ -440,6 +480,7 @@ async def end(live: Live, state: str, result: dict[str, Any]) -> None:
         result = {**result, "pressed": True}
     await live.put(state=state, question=None, result=result, logins=[], detail="", doing="", until=None)
     if live.hands is not None:
+        live.hands.forget()
         background.spawn(live.hands.end(), name="booking-close")
     if state != "stopped":
         tell(live)
@@ -508,7 +549,7 @@ def _out(*, id_: uuid.UUID, state: str, version: int, computer: str, request: di
     return {
         "id": str(id_), "state": state, "version": version, "computer": computer, "request": request, "steps": steps, "doing": steps[-1] if steps else "",
         "question": question, "card": card, "result": result, "event": f"/calendar/?event={event_id}" if event_id else None, "picture": None, "until": None,
-        "computer_here": False, "created_at": created_at.isoformat(), "ended_at": ended_at.isoformat() if ended_at else None,
+        "computer_here": False, "held": False, "created_at": created_at.isoformat(), "ended_at": ended_at.isoformat() if ended_at else None,
     }
 
 
@@ -531,6 +572,7 @@ def view_live(live: Live) -> dict[str, Any]:
     )
     out["doing"] = live.doing or out["doing"]
     out["computer_here"] = bool(live.hands and live.hands.here())
+    out["held"] = bool(live.hands and live.hands.held)
     out["until"] = live.until.isoformat() if live.until else None
     out["picture"] = live.card.get("version") if live.card and live.picture else live.version if live.picture and (question or {}).get("kind") == "press" else None
     return out

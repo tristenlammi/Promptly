@@ -77,8 +77,14 @@ pub struct Handed {
 pub trait Hands: Send + Sync {
     /// Does one step. `Err` is a plain sentence. Dropped when the booking ends meanwhile.
     async fn hand(&self, step: Step) -> Result<Handed, String>;
-    /// The person wants to see the page, or has something to do there.
-    fn show(&self, why: Option<String>);
+    /// The person has something to do at the page, or, with `watch`, only wants to look on.
+    fn show(&self, why: Option<String>, watch: bool);
+    /// They said elsewhere that it is done: the window goes, and the steps go on.
+    fn hide(&self);
+    /// The page as it is now, for the person who looks on from afar: a `data:image/jpeg` address.
+    /// It comes when something has changed since the last one, or at once when `fresh`; `None`
+    /// when nothing has for a while.
+    async fn view(&self, fresh: bool) -> Option<String>;
     /// The booking is over: closes what it had open, and forgets what was typed.
     async fn end(&self);
 }
@@ -111,6 +117,8 @@ struct Run {
     heard: Instant,
     /// The line was lost since the server last spoke of this one.
     lost: bool,
+    /// A picture was asked for, and is on its way.
+    viewed: bool,
 }
 
 #[derive(Default)]
@@ -202,6 +210,17 @@ impl Desk {
         lock(&self.state).done = done["run"].as_str().map(str::to_owned);
     }
 
+    /// Something about the window has changed. Not said again when it isn't heard: the next step
+    /// that is done says as much.
+    pub(crate) fn window_is(&self, seen: bool, held: bool) {
+        let s = lock(&self.state);
+        if let (Some(line), Some(run)) = (&s.line, &s.run) {
+            let _ = line.send(json!({
+                "t": "hand_window", "run": run.id, "seen": seen, "held": held,
+            }));
+        }
+    }
+
     pub(crate) fn line_ends(&self) {
         lock(&self.state).line = None;
     }
@@ -221,12 +240,57 @@ impl Desk {
 }
 
 impl Inner {
-    /// One of the server's three words about a booking.
+    /// The person looks on from their phone. One picture for each time it is asked, one at a time.
+    fn view(self: &Arc<Self>, run: &str, fresh: bool) {
+        let Some(hands) = self.desk.hands() else {
+            return;
+        };
+        let (id, mut until) = {
+            let mut s = lock(&self.desk.state);
+            let Some(r) = s.run.as_mut().filter(|r| r.id == run && !r.viewed) else {
+                return;
+            };
+            r.viewed = true;
+            (r.id.clone(), r.until.clone())
+        };
+        let me = self.clone();
+        tokio::spawn(async move {
+            let image = tokio::select! {
+                biased;
+                _ = until.changed() => return,
+                image = hands.view(fresh) => image,
+            };
+            let mut msg = json!({ "t": "hand_view", "run": id });
+            if let Some(image) = image.filter(|i| i.len() <= IMAGE_MAX) {
+                msg["image"] = image.into();
+            }
+            let mut s = lock(&me.desk.state);
+            let State { line, run, .. } = &mut *s;
+            if let Some(run) = run.as_mut().filter(|r| r.id == id) {
+                run.viewed = false;
+                if let Some(line) = line {
+                    let _ = line.send(msg);
+                }
+            }
+        });
+    }
+
+    /// One of the server's words about a booking.
     pub(crate) fn handed_over(self: &Arc<Self>, msg: &Value) {
         let word = |key: &str| msg[key].as_str().unwrap_or_default();
         let run = word("run");
         match word("t") {
             "hand" => self.hand(msg),
+            "hand_watch" => self.view(run, msg["fresh"] == json!(true)),
+            "hand_hide" => {
+                let mine = lock(&self.desk.state)
+                    .run
+                    .as_ref()
+                    .is_some_and(|r| r.id == run);
+                if let (true, Some(hands)) = (mine, self.desk.hands()) {
+                    hands.hide();
+                }
+            }
             "hand_show" => {
                 let mine = {
                     let mut s = lock(&self.desk.state);
@@ -236,7 +300,8 @@ impl Inner {
                 };
                 if let (Some(()), Some(hands)) = (mine, self.desk.hands()) {
                     let why = msg["why"].as_str();
-                    hands.show(why.map(|w| w.chars().take(300).collect()));
+                    let watch = msg["watch"] == json!(true);
+                    hands.show(why.map(|w| w.chars().take(300).collect()), watch);
                 }
             }
             "hand_end" => {
@@ -311,6 +376,7 @@ impl Inner {
                 known: VecDeque::new(),
                 heard: now,
                 lost: false,
+                viewed: false,
             }
         });
         (r.heard, r.lost) = (now, false);

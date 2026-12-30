@@ -11,7 +11,7 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
-import { useBooking } from "./useBooking";
+import { useBooking, useWatch } from "./useBooking";
 
 import "./booking.css";
 
@@ -27,6 +27,10 @@ export function BookingCards({ steps }: { steps: ActivityStep[] }) {
   );
 }
 
+/** The ones they watch. The chat draws a reply anew once it is all there, and the
+ *  card with it: what was opened meanwhile stays open. */
+const watched = new Set<string>();
+
 /**
  * One booking, from "Looking for a time" to "Booked": the same card all the
  * way, changing in place. Nothing is booked before "Book it" is pressed here,
@@ -35,12 +39,18 @@ export function BookingCards({ steps }: { steps: ActivityStep[] }) {
 export function BookingCard({ id }: { id: string }) {
   const { run, gone, put, follow } = useBooking(id);
   const [busy, setBusy] = useState<string | null>(null);
+  const [watching, setWatching] = useState(watched.has(id));
+  const watch = (on: boolean) => {
+    if (on) watched.add(id);
+    else watched.delete(id);
+    setWatching(on);
+  };
   const card = useRef<HTMLElement | null>(null);
   // A new part of the way eases in; what only changes a line doesn't.
   const part = run && `${run.state === "booking" ? "working" : run.state}-${run.question?.id ?? run.card?.version ?? ""}`;
   useEffect(() => {
     if (part && card.current) keepInSight(card.current);
-  }, [part]);
+  }, [part, watching]);
   if (gone) return null;
   if (!run) return <div aria-hidden className="bk bk-wait" />;
 
@@ -80,7 +90,7 @@ export function BookingCard({ id }: { id: string }) {
         ) : run.ended_at ? (
           <Over {...props} follow={follow} />
         ) : (
-          <Working {...props} />
+          <Working {...props} watching={watching} watch={watch} />
         )}
       </div>
     </section>
@@ -110,6 +120,7 @@ function spoken(run: BookingRun): string {
   if (run.state === "ready" && c) return `Ready to book: ${c.place}, ${c.long_day}, ${c.time}. Nothing is booked yet.`;
   if (run.state === "booking") return "Booking it.";
   if (run.state === "booked") return c ? `Booked. ${c.place}, ${c.long_day}, ${c.time}.` : "Booked.";
+  if (run.held && !run.question && !run.ended_at) return "It waits for you at your computer.";
   if (run.question) return run.question.kind === "times" ? "Choose a time." : run.question.text;
   if (run.ended_at) return `${ENDED[run.state] ?? "It didn't work out"}. ${run.result?.why ?? ""}`;
   return "Working on your booking.";
@@ -120,25 +131,28 @@ const wish = (r: BookingRun["request"]) => [r.what, r.place].filter(Boolean).joi
 
 // ---- while it works ---------------------------------------------------------
 
-function Working({ run, act, busy }: Part) {
+function Working({ run, act, busy, watching, watch }: Part & { watching: boolean; watch: (on: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const list = useId();
+  const page = useId();
+  const doing = run.held ? "Waiting for you" : run.doing || "Getting ready";
   const pressing = run.state === "booking";
   return (
     <>
       <div className="bk-now">
-        <span aria-hidden className="bk-mark">
+        <span aria-hidden className="bk-mark" data-still={run.held || undefined}>
           <i />
           <i />
           <i />
         </span>
         <div className="min-w-0 flex-1">
-          <p key={run.doing} className="bk-doing">
-            {run.doing || "Getting ready"}
+          <p key={doing} className="bk-doing">
+            {doing}
           </p>
-          <p className="bk-soft truncate">{pressing && run.card ? `${run.card.place}, ${run.card.day}, ${run.card.time}` : wish(run.request)}</p>
+          <p className="bk-soft truncate">{run.held ? `You have the page at ${run.computer || "your computer"}. Press Done there` : pressing && run.card ? `${run.card.place}, ${run.card.day}, ${run.card.time}` : wish(run.request)}</p>
         </div>
       </div>
+      {watching && <Watch id={page} run={run} act={act} busy={busy} />}
       {open && (
         <ol id={list} className="bk-steps">
           {run.steps.map((s, i) => (
@@ -147,9 +161,13 @@ function Working({ run, act, busy }: Part) {
         </ol>
       )}
       <Acts>
+        <button type="button" className="bk-fold" aria-expanded={watching} aria-controls={page} onClick={() => watch(!watching)}>
+          Watch
+          <ChevronDown aria-hidden />
+        </button>
         {run.steps.length > 1 && (
           <button type="button" className="bk-fold" aria-expanded={open} aria-controls={list} onClick={() => setOpen(!open)}>
-            {open ? "Hide steps" : "Show steps"}
+            Steps
             <ChevronDown aria-hidden />
           </button>
         )}
@@ -160,6 +178,30 @@ function Working({ run, act, busy }: Part) {
         )}
       </Acts>
     </>
+  );
+}
+
+/** The page at their computer, live. Pictures only: what is pressed here does nothing there. */
+function Watch({ id, run, act, busy }: Part & { id: string }) {
+  const src = useWatch(run.id);
+  const [near, setNear] = useState(false);
+  const site = run.computer || "your computer";
+  return (
+    <div id={id} className="bk-watch">
+      <div className="bk-live" data-near={near || undefined} tabIndex={near ? 0 : undefined} role={near ? "group" : undefined} aria-label={near ? "The page, larger" : undefined}>
+        {src ? (
+          <button type="button" aria-label={near ? "Show the whole page" : "Show it larger"} onClick={() => setNear(!near)}>
+            <img src={src} alt={`The page on ${site} as it is now`} />
+          </button>
+        ) : (
+          <p className="bk-soft">{run.held ? "You have it on your screen there." : run.computer_here ? "The page comes in a moment" : `${site} isn't there right now.`}</p>
+        )}
+      </div>
+      <button type="button" className="bk-fold" disabled={!!busy || !run.computer_here} onClick={() => void act("show", async () => void (await bookingApi.show(run.id)))}>
+        <Monitor aria-hidden />
+        Open it on {site}
+      </button>
+    </div>
   );
 }
 

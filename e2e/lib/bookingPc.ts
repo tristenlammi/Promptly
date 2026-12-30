@@ -30,6 +30,10 @@ export class BookingPc {
   readonly sent: string[] = [];
   /** How often the window was asked for. */
   shown = 0;
+  /** How many pictures were asked for by who looks on. */
+  watched = 0;
+  /** Before each step, so there is something to watch. */
+  slow = 0;
   logins: Login[] = [];
   locked = false;
   /** Cuts the line once, right after this tool was done and before the answer is sent. */
@@ -46,6 +50,7 @@ export class BookingPc {
   private answers = new Map<string, Promise<Row>>();
   private busy: Promise<unknown> = Promise.resolve();
   private closed = false;
+  private closing: Promise<void> = Promise.resolve();
 
   private constructor(private browser: Browser, private base: string, private linked: Linked) {}
 
@@ -83,6 +88,7 @@ export class BookingPc {
         } else if (m.t === "ping") this.tell({ t: "pong" });
         else if (m.t === "hand") void this.hand(m as unknown as Job);
         else if (m.t === "hand_show") this.shown++;
+        else if (m.t === "hand_watch") void this.look(String(m.run));
         else if (m.t === "hand_end" && m.run === this.run) void this.end();
       };
     });
@@ -116,13 +122,24 @@ export class BookingPc {
     this.ws.send(JSON.stringify(m));
   }
 
+  /** A picture for who looks on, whatever the steps are doing. */
+  private async look(run: string): Promise<void> {
+    await new Promise((ok) => setTimeout(ok, 400));
+    const p = this.tabs.get(this.front);
+    const image = run === this.run && (await p?.screenshot({ type: "jpeg", quality: 45 }).catch(() => null));
+    this.watched++;
+    this.tell({ t: "hand_view", run, ...(image ? { image: `data:image/jpeg;base64,${image.toString("base64")}` } : {}) });
+  }
+
   private async end(): Promise<void> {
     const old = this.context;
     this.context = null;
     this.tabs.clear();
     this.answers.clear();
     [this.run, this.typed, this.hidden, this.front] = ["", false, [], 0];
-    await old?.close().catch(() => {});
+    // Whoever ends it second waits for the first.
+    if (old) this.closing = old.close().catch(() => {});
+    await this.closing;
   }
 
   /** The same id is never done twice: asked again, it gets the answer it had. */
@@ -148,6 +165,7 @@ export class BookingPc {
   private async answer(job: Job): Promise<Row> {
     if (this.run && this.run !== job.run) return { t: "handed", id: job.id, ok: false, error: "This computer is busy with another booking." };
     this.run = job.run;
+    await new Promise((ok) => setTimeout(ok, this.slow));
     try {
       const { text, image, ask } = await this.step(job);
       const out: Row = { t: "handed", id: job.id, ok: true };

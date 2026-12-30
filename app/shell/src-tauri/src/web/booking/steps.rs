@@ -66,10 +66,10 @@ pub(super) async fn settled(app: &AppHandle, id: u32, v: &Webview) {
     rest(v, || with(app, |n| n.tab(id).is_some_and(|t| t.loading))).await;
 }
 
-/// While the person has the window, it is theirs.
+/// Once the person has taken the window over, it is theirs until they give it back.
 pub(super) async fn alone(app: &AppHandle) {
-    let mut seen = app.state::<Shell>().web.booking.seen.subscribe();
-    let _ = seen.wait_for(|seen| !seen).await;
+    let mut held = app.state::<Shell>().web.booking.held.subscribe();
+    let _ = held.wait_for(|held| !held).await;
 }
 
 fn number(args: &Value, key: &str) -> Option<u32> {
@@ -162,7 +162,10 @@ pub async fn hand(app: &AppHandle, step: Step) -> Result<Handed, String> {
         }
         "again" => after(app, id, &v, "").await?,
         "sign_in" => {
-            let done = login::sign_in(app, id, &v, args["login"].as_str()).await?;
+            with(app, |n| n.veiled = true);
+            let done = login::sign_in(app, id, &v, args["login"].as_str()).await;
+            with(app, |n| n.veiled = false);
+            let done = done?;
             if done.ask.is_some() {
                 return Ok(done);
             }

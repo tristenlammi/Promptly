@@ -9,7 +9,11 @@ person's own Promptly for Windows, over the line it keeps open
     srv -> {"t":"hand","id","run","tool","args","allowed"?}
     pc  -> {"t":"handed","id","ok":true,"text"?,"image"?,"ask"?} | {"t":"handed","id","ok":false,"error"}
     srv -> {"t":"hand_show","run","why"?}
+    srv -> {"t":"hand_hide","run"}
     pc  -> {"t":"hand_done","run"}
+    srv -> {"t":"hand_watch","run","fresh"}
+    pc  -> {"t":"hand_view","run","image"?}
+    pc  -> {"t":"hand_window","run","seen","held"}
     srv -> {"t":"hand_end","run"}
 
 A line that is lost doesn't end a booking: the computer keeps its pages for half
@@ -46,6 +50,9 @@ STEP_S = 120.0
 SHOWN_S = 900.0
 #: How long a booking waits for a computer that went away.
 AWAY_S = 600.0
+#: A picture that was asked for and hasn't come by then is asked for again.
+VIEW_S = 12.0
+NEVER = float("-inf")
 
 
 class Away(Exception):
@@ -74,14 +81,27 @@ class Hands(abc.ABC):
     """Does one step at a time, for one booking."""
 
     name: str = ""
-    #: The window is in front of the person.
+    #: The window is in front of the person, for something they have to do there.
     shown: bool = False
+    #: It is in sight, whatever for; and they have taken it over, so the steps wait.
+    seen: bool = False
+    held: bool = False
 
     @abc.abstractmethod
     async def do(self, tool: str, args: dict[str, Any], *, allowed: str | None = None) -> Said: ...
 
     @abc.abstractmethod
-    async def show(self, why: str = "") -> bool: ...
+    async def show(self, why: str = "", *, watch: bool = False) -> bool: ...
+
+    async def hide(self) -> None:
+        """They are done there, and said so elsewhere."""
+
+    async def watch(self, after: int, timeout_s: float) -> tuple[int, bytes] | None:
+        """The page as it is now, once there is a newer picture than ``after``."""
+        return None
+
+    def forget(self) -> None:
+        """Nobody looks on any more."""
 
     @abc.abstractmethod
     async def end(self) -> None: ...
@@ -180,6 +200,11 @@ class Computer(Hands):
         self.run = uuid.uuid4().hex
         self.shown = False
         self.began = False
+        # Only the last picture for who looks on, and only in memory. They are
+        # asked for one by one, so nobody watching means that none is made.
+        self._view: tuple[int, bytes] | None = None
+        self._asked = NEVER
+        self._came = asyncio.Event()
 
     def _there(self) -> link.Line | None:
         line = link.online(self.link_id)
@@ -200,7 +225,7 @@ class Computer(Hands):
         loop = asyncio.get_running_loop()
         gone_since: float | None = None
         sent_on: link.Line | None = None
-        left = SHOWN_S if self.shown else STEP_S
+        spent = 0.0
         try:
             while True:
                 line = self._there()
@@ -220,37 +245,79 @@ class Computer(Hands):
                         logger.info("a step didn't get through to a computer")
                 began = loop.time()
                 moved = asyncio.ensure_future(_moved.wait())
+                most = SHOWN_S if self.shown or self.held else STEP_S
                 try:
-                    await asyncio.wait({answer, moved}, timeout=min(left, 5.0) if line is not None else 5.0, return_when=asyncio.FIRST_COMPLETED)
+                    await asyncio.wait({answer, moved}, timeout=5.0 if line is None else min(5.0, max(0.01, most - spent)), return_when=asyncio.FIRST_COMPLETED)
                 finally:
                     moved.cancel()
                 if answer.done():
                     return self._said(answer.result())
                 if self._there() is not None:
-                    left -= loop.time() - began
-                    if left <= 0:
+                    spent += loop.time() - began
+                    if spent >= (SHOWN_S if self.shown or self.held else STEP_S):
                         raise TooLong("The computer took too long over that, and may still do it. Read the page to see where it is.")
         finally:
             _open.pop(msg["id"], None)
 
     def _said(self, m: dict[str, Any]) -> Said:
         # A step waits while the person has the window, so an answer means they are done with it.
-        self.shown = False
+        self.shown = self.held = False
         if m.get("ok") is not True:
             raise Refused(_line(m.get("error"), 600) or "The computer couldn't do that.")
         text = m.get("text") if isinstance(m.get("text"), str) else ""
         return Said(text=text[:TEXT_MAX], image=_image(m.get("image")), ask=clean_ask(m.get("ask")))
 
-    async def show(self, why: str = "") -> bool:
+    async def show(self, why: str = "", *, watch: bool = False) -> bool:
         line = self._there()
         if line is None or not self.began:
             return False
         try:
-            await line.send({"t": "hand_show", "run": self.run, **({"why": why[:300]} if why else {})})
+            await line.send({"t": "hand_show", "run": self.run, **({"why": why[:300]} if why else {}), **({"watch": True} if watch else {})})
         except Exception:  # noqa: BLE001
             return False
-        self.shown = True
+        self.shown = self.shown or not watch
         return True
+
+    async def hide(self) -> None:
+        line = self._there()
+        if line is None or not (self.seen or self.shown):
+            return
+        try:
+            await line.send({"t": "hand_hide", "run": self.run})
+        except Exception:  # noqa: BLE001 - then it stays until they put it away there
+            return
+        self.shown = self.held = self.seen = False
+
+    async def watch(self, after: int, timeout_s: float) -> tuple[int, bytes] | None:
+        loop = asyncio.get_running_loop()
+        until = loop.time() + timeout_s
+        while self._view is None or self._view[0] <= after:
+            left = until - loop.time()
+            if left <= 0:
+                return None
+            line = self._there()
+            if line is not None and self.began and loop.time() - self._asked > VIEW_S:
+                self._asked = loop.time()
+                try:
+                    await line.send({"t": "hand_watch", "run": self.run, "fresh": self._view is None})
+                except Exception:  # noqa: BLE001 - the next line gets it
+                    self._asked = NEVER
+            try:
+                await asyncio.wait_for(self._came.wait(), timeout=min(left, 2.0))
+            except asyncio.TimeoutError:
+                pass
+        return self._view
+
+    def viewed(self, image: bytes | None) -> None:
+        """What was asked for. Without a picture nothing has changed."""
+        self._asked = NEVER
+        if image is not None:
+            self._view = ((self._view[0] if self._view else 0) + 1, image)
+        self._came.set()
+        self._came = asyncio.Event()
+
+    def forget(self) -> None:
+        self._view = None
 
     async def end(self) -> None:
         line = self._there()
@@ -280,6 +347,18 @@ async def heard(line: link.Line, msg: dict[str, Any]) -> None:
             from . import service
 
             service.done_at_computer(line.user_id, line.link_id, run)
+    elif t in ("hand_view", "hand_window"):
+        run = msg.get("run")
+        if isinstance(run, str) and ID.match(run):
+            from . import service
+
+            doing = service.doing_at(line.user_id, line.link_id, run)
+            if doing is None:
+                return
+            if t == "hand_view":
+                doing.viewed(_image(msg.get("image")))
+            else:
+                await service.window_is(line.user_id, doing, seen=msg.get("seen") is True, held=msg.get("held") is True)
 
 
 def gone(line: link.Line) -> None:

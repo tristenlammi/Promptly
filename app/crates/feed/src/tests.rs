@@ -1110,8 +1110,17 @@ impl crate::hands::Hands for Booker {
             }),
         }
     }
-    fn show(&self, why: Option<String>) {
-        self.note(format!("show {}", why.unwrap_or_default()));
+    fn show(&self, why: Option<String>, watch: bool) {
+        let how = if watch { "watch" } else { "show" };
+        self.note(format!("{how} {}", why.unwrap_or_default()));
+    }
+    fn hide(&self) {
+        self.note("hide".into());
+    }
+    async fn view(&self, fresh: bool) -> Option<String> {
+        self.note(format!("view {fresh}"));
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        fresh.then(|| "data:image/jpeg;base64,AA".into())
     }
     async fn end(&self) {
         self.note("end".into());
@@ -1220,6 +1229,52 @@ async fn only_the_tools_of_a_booking_and_one_booking_at_a_time() {
     feed.stop().await;
     assert_eq!(booker.did().last().unwrap(), "end");
     assert!(feed.books_here());
+}
+
+#[tokio::test]
+async fn it_can_be_watched_one_picture_at_a_time() {
+    let (_dir, _server, feed, booker, mut ws) = booking(true).await;
+    let watch = |run: &str, fresh: bool| json!({ "t": "hand_watch", "run": run, "fresh": fresh });
+    // Nothing is under way: nobody sees anything.
+    say(&mut ws, watch("r", true)).await;
+    feed.hand_window(true, true);
+    say(&mut ws, hand("1", "r", "open")).await;
+    heard(&mut ws, "handed").await;
+    assert_eq!(booker.did(), ["open -"]);
+    // Of another booking either. And the second time while the first is on its way is one too many.
+    for (run, fresh) in [("other", true), ("r", true), ("r", true)] {
+        say(&mut ws, watch(run, fresh)).await;
+    }
+    let seen = heard(&mut ws, "hand_view").await;
+    assert_eq!(
+        (&seen["run"], &seen["image"]),
+        (&json!("r"), &json!("data:image/jpeg;base64,AA"))
+    );
+    say(&mut ws, watch("r", false)).await;
+    assert_eq!(heard(&mut ws, "hand_view").await.get("image"), None);
+    assert_eq!(booker.did(), ["open -", "view true", "view false"]);
+    // While a step takes its time it is seen all the same.
+    say(&mut ws, hand("2", "r", "wait")).await;
+    say(&mut ws, watch("r", true)).await;
+    assert_eq!(heard(&mut ws, "hand_view").await["run"], "r");
+    say(
+        &mut ws,
+        json!({ "t": "hand_show", "run": "r", "watch": true }),
+    )
+    .await;
+    say(&mut ws, json!({ "t": "hand_hide", "run": "other" })).await;
+    say(&mut ws, json!({ "t": "hand_hide", "run": "r" })).await;
+    while !booker.did().contains(&"hide".into()) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    feed.hand_window(true, false);
+    let window = heard(&mut ws, "hand_window").await;
+    assert_eq!(
+        (&window["seen"], &window["held"]),
+        (&json!(true), &json!(false))
+    );
+    assert_eq!(booker.did().iter().filter(|d| *d == "hide").count(), 1);
+    feed.stop().await;
 }
 
 #[tokio::test]

@@ -431,7 +431,7 @@ async def test_an_old_card_a_second_press_and_somebody_else(client, db, me, othe
     first = live.card["version"]
     url = f"/api/booking/runs/{live.id}"
     # Somebody else, an admin too, finds nothing there.
-    for method, path, body in [("get", "", None), ("get", "/picture", None), ("post", "/book", {"version": first}), ("post", "/stop", None), ("post", "/done", None), ("post", "/show", None), ("post", "/again", None), ("post", "/answer", {"question": live.card["id"], "choice": "no"})]:
+    for method, path, body in [("get", "", None), ("get", "/picture", None), ("get", "/watch", None), ("post", "/book", {"version": first}), ("post", "/stop", None), ("post", "/done", None), ("post", "/show", None), ("post", "/again", None), ("post", "/answer", {"question": live.card["id"], "choice": "no"})]:
         r = await getattr(client, method)(url + path, headers=_auth(other), **({"json": body} if body else {}))
         assert r.status_code == 404, path
     # "Not this one", then a new card: the old number is worth nothing.
@@ -519,7 +519,7 @@ async def test_paying_is_theirs_and_after_the_card(client, db, me, monkeypatch):
     await at(live, "yours")
     assert live.question["kind"] == "pay" and site.booked == 0
     assert (await client.post(f"/api/booking/runs/{live.id}/show", headers=_auth(me))).status_code == 204
-    assert pc.shows == 1
+    assert pc.shows == 1 and pc.shown_for == [("Pay", False)]
     site.goes("done")  # they paid there
     pc.say({"t": "hand_done", "run": live.hands.run})
     await at(live, "booked")
@@ -1055,3 +1055,96 @@ def test_boxes_that_agree_to_something():
     assert [b.number for b in check.boxes_to_agree(page)] == [1]
     assert [b.number for b in check.boxes_to_agree(page, 3)] == [1, 3]
     assert check.is_box(page, 2) and not check.is_box(page, 5)
+
+
+# ------------------------------------------------------------------ looking on
+
+
+async def test_it_can_be_watched_and_nothing_is_made_unless_it_is(client, db, me, monkeypatch, caplog):
+    from app.booking import hands, router
+
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setattr(router, "LOOK_S", 0.3)
+    site = Site()
+    pc, _t, _ = await pc_of(client, me, site)
+    model(monkeypatch, script(site))
+    live = await begin(db, me)
+    await at(live, "ready")
+    assert pc.watched == 0
+    url = f"/api/booking/runs/{live.id}"
+    first = await client.get(f"{url}/watch", headers=_auth(me))
+    assert (first.status_code, first.content, first.headers["x-picture"]) == (200, JPEG + b"1", "1")
+    assert first.headers["cache-control"] == "private, no-store" and pc.watched == 1
+    # One that has it already waits for the next; two at once are one picture.
+    both = await asyncio.gather(*(client.get(f"{url}/watch?after=1", headers=_auth(me)) for _ in range(2)))
+    assert {(r.content, r.headers["x-picture"]) for r in both} == {(JPEG + b"2", "2")} and pc.watched == 2
+    # Nothing has changed: no picture, and it's asked again only after that was said.
+    pc.view = None
+    assert (await client.get(f"{url}/watch?after=2", headers=_auth(me))).status_code == 204
+    # What isn't a picture, or comes from another computer or for another booking, is nothing.
+    for bad in [{"run": live.hands.run, "image": "data:text/html;base64,AAAA"}, {"run": "other", "image": "data:image/jpeg;base64,/9j/"}]:
+        pc.say({"t": "hand_view", **bad})
+    assert (await client.get(f"{url}/watch?after=2", headers=_auth(me))).status_code == 204
+    assert hands._image("data:image/jpeg;base64,/9j/") and live.hands._view[0] == 2
+    # It opens at the computer to look on, and that is no "theirs to do".
+    assert (await client.post(f"{url}/show", headers=_auth(me))).status_code == 204
+    assert pc.shown_for == [("", True)] and not live.hands.shown
+    await client.post(f"{url}/stop", headers=_auth(me))
+    assert (await client.get(f"{url}/watch", headers=_auth(me))).status_code == 404
+    assert live.hands._view is None and "picture" not in caplog.text
+
+
+async def test_who_takes_the_window_over_has_time(client, db, me, monkeypatch):
+    """The step waits, the card says so, and a sign-in is asked for in that window."""
+    from app.booking import hands
+
+    site = Site()
+    pc, _t, _ = await pc_of(client, me, site)
+    model(monkeypatch, script(site))
+    live = await begin(db, me)
+    await at(live, "ready")
+    run = live.hands.run
+    live.state = "working"  # as if it were on its way
+    before = live.version
+    pc.say({"t": "hand_window", "run": run, "seen": True, "held": True})
+    await _until(lambda: live.hands.held)
+    seen = (await client.get(f"/api/booking/runs/{live.id}", headers=_auth(me))).json()
+    assert seen["held"] is True and live.version > before
+    monkeypatch.setattr(hands, "STEP_S", 0.05)
+    monkeypatch.setattr(hands, "SHOWN_S", 0.4)
+    pc.deaf = True
+    began = asyncio.get_running_loop().time()
+    with pytest.raises(hands.TooLong):
+        await live.hands.do("read", {})
+    assert asyncio.get_running_loop().time() - began > 0.35
+    pc.say({"t": "hand_window", "run": run, "seen": True, "held": False})
+    await _until(lambda: not live.hands.held)
+    assert live.hands.seen
+    # Another computer's word for this booking is nothing.
+    pc.say({"t": "hand_window", "run": "other", "seen": False, "held": True})
+    pc.say({"t": "hand_window", "run": run, "seen": False, "held": False})
+    await _until(lambda: not live.hands.seen)
+    assert not live.hands.held
+
+
+async def test_done_said_on_the_phone_puts_the_window_away(client, db, me, monkeypatch):
+    site = Site()
+    u, title, words, b = site.pages["review"]
+    site.pages["review"] = (u, title, words, {7: ("Pay $95", ("ask", "pay", "done", {}))})
+    pc, _t, _ = await pc_of(client, me, site)
+    site.pages["details"][3][6] = ("Next", "review")
+    s = script(site, button=7)
+    model(monkeypatch, [*s[:6], t("click", target=6), t("click", target=7), s[6], t("booked", reference="HL-4F2A9C")])
+    live = await begin(db, me)
+    await at(live, "ready")
+    # They look on already when it comes to paying: the window says what to do by itself.
+    pc.say({"t": "hand_window", "run": live.hands.run, "seen": True, "held": False})
+    await _until(lambda: live.hands.seen)
+    await client.post(f"/api/booking/runs/{live.id}/book", headers=_auth(me), json={"version": live.card["version"]})
+    await at(live, "yours")
+    await _until(lambda: pc.shown_for)
+    assert pc.shown_for == [("Pay", False)]
+    site.goes("done")
+    assert (await client.post(f"/api/booking/runs/{live.id}/done", headers=_auth(me))).status_code == 200
+    assert pc.hidden == 1 and not live.hands.seen
+    await at(live, "booked")

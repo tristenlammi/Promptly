@@ -61,3 +61,43 @@ export function useBooking(id: string) {
   const follow = useCallback(() => setRound((n) => n + 1), []);
   return { run, gone, put, follow };
 }
+
+/** The page as it is at the computer, picture after picture, for as long as this
+ *  is mounted and in sight. Nobody looking means that none is made. */
+export function useWatch(id: string) {
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    const stop = new AbortController();
+    let last = "";
+    void (async () => {
+      let [n, tries] = [0, 0];
+      while (!stop.signal.aborted) {
+        await inSight(stop.signal);
+        if (stop.signal.aborted) return;
+        try {
+          const got = await bookingApi.watch(id, n, stop.signal);
+          tries = 0;
+          if (!got || stop.signal.aborted) continue;
+          n = got.n;
+          const next = URL.createObjectURL(got.image);
+          // Ready before it takes the other's place: nothing flickers.
+          const img = new Image();
+          img.src = next;
+          await img.decode().catch(() => {});
+          if (stop.signal.aborted) return URL.revokeObjectURL(next);
+          setSrc(next);
+          if (last) URL.revokeObjectURL(last);
+          last = next;
+        } catch (e) {
+          if (stop.signal.aborted || (e as { response?: { status?: number } }).response?.status === 404) return;
+          await pause(Math.min(15_000, 1000 * 2 ** tries++), stop.signal);
+        }
+      }
+    })();
+    return () => {
+      stop.abort();
+      if (last) URL.revokeObjectURL(last);
+    };
+  }, [id]);
+  return src;
+}

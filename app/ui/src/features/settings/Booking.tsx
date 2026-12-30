@@ -31,7 +31,7 @@ export function Booking({ booking, link, run, busy }: { booking: PpBooking; link
         </Row>
       ) : null}
       {on && working ? (
-        <Row label={<span role="status">Booking something for you</span>} hint="You can look on. It waits while you do.">
+        <Row label={<span role="status">Booking something for you</span>} hint="You can watch it work. Click on the page and it is yours, until you press Done.">
           <Button onClick={() => void run(() => shell.booking?.("show"))}>Show</Button>
         </Row>
       ) : null}

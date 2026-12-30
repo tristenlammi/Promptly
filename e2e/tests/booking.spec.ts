@@ -138,6 +138,29 @@ test("is booked once, after one press, and is in the calendar", async ({ alice: 
   await expect(page.getByText(/Harbour Lane Physio/).first()).toBeVisible({ timeout: 20_000 });
 });
 
+test("can be watched while it works, and nobody watching means no pictures", async ({ alice: page }) => {
+  pc.slow = 2500;
+  const card = await ask(page);
+  await expect(card.getByRole("button", { name: "Watch" })).toBeVisible({ timeout: 20_000 });
+  expect(pc.watched).toBe(0);
+  await card.getByRole("button", { name: "Watch" }).click();
+  const live = card.getByRole("img", { name: /as it is now/ });
+  await expect(live).toBeVisible({ timeout: 20_000 });
+  const first = await live.getAttribute("src");
+  await expect(live).not.toHaveAttribute("src", first!, { timeout: 20_000 });
+  pc.slow = 0;
+  const { violations } = await new AxeBuilder({ page }).include(".bk").analyze();
+  expect(await seriousFindings(page, "watch", violations)).toEqual([]);
+  if (shots) await page.screenshot({ path: `${shots}/real-watch.png` });
+  await choose(card);
+  await isReady(card);
+  // The question took its place; the pictures ended with it.
+  const then = pc.watched;
+  await page.waitForTimeout(1500);
+  expect(pc.watched).toBeLessThanOrEqual(then + 1);
+  expect(await made()).toEqual([]);
+});
+
 test("a site whose last button is only called Continue asks once, before the first of them", async ({ alice: page }) => {
   const card = await ask(page, "?wizard=1");
   await choose(card);
