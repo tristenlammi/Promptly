@@ -15,7 +15,7 @@ import { MeMenu, MyFace } from "./MeMenu";
 import { NewsRow } from "./News";
 import { Rise } from "./Rise";
 
-/** All apps: what's new on top, then every app. On a phone you are here too. */
+/** All apps: what's new on top, then every app from A to Z. On a phone you are here too. */
 export function AppsSheet() {
   const open = useFrame((s) => s.panel === "apps");
   const set = useFrame((s) => s.open);
@@ -34,6 +34,8 @@ function Inside({ close }: { close: () => void }) {
   const { readAll } = useBellActions();
   const show = useFrame((s) => s.show);
   const { all } = useAllApps();
+  // By the name that stands under the icon. The dock has their own order.
+  const apps = useMemo(() => [...all].sort((a, b) => shortName(a).localeCompare(shortName(b), undefined, { sensitivity: "base" })), [all]);
   const { iconStyle } = useNavApps();
   const badges = useNavBadges(useMemo(() => all.map((a) => a.id), [all]));
   const lines = bell?.lines ?? [];
@@ -111,7 +113,7 @@ function Inside({ close }: { close: () => void }) {
         </div>
       </div>
       <div ref={grid} className="apps-grid" onKeyDown={keys}>
-        {all.map((a) => (
+        {apps.map((a) => (
           <Link key={a.id} to={a.to} onClick={close} aria-label={dockLabel(a, badges[a.id])} className="apps-one">
             <AppFace app={a} icons={iconStyle as DockIcons} size={42} n={badges[a.id]} />
             <span>{shortName(a)}</span>

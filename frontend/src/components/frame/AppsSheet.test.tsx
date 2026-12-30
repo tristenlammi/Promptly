@@ -62,6 +62,13 @@ test("nothing left out: no button for it, and the bell still opens the list", as
   expect(buttons()).toContain("What's new");
 });
 
+test("the apps are in the order of the alphabet, by the name you see", async () => {
+  await show();
+  const names = [...document.querySelectorAll(".apps-one > span:last-child")].map((s) => s.textContent!);
+  expect(names.length).toBeGreaterThan(10);
+  expect(names).toEqual([...names].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())));
+});
+
 test("nothing new: no list, no heading, only the bell", async () => {
   await show(line("old", false));
   expect(news()).toBeNull();
