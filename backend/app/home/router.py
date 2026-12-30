@@ -15,7 +15,7 @@ import base64
 import re
 import time
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, SecretStr, field_validator
@@ -28,7 +28,7 @@ from app.auth.models import User
 from app.database import get_db
 from app.net.internal_hosts import may_reach_private_network
 
-from . import access, connection, manage, ours, pin, relay, undo
+from . import access, connection, history, manage, ours, pin, relay, undo
 from .models import Home, HomeBox, HomeMember
 
 router = APIRouter()
@@ -327,8 +327,10 @@ async def act(home_id: uuid.UUID, body: ActBody, db: AsyncSession = Depends(get_
     entity = live.entities.get(body.entity_id) if live is not None else None
     if live is None or entity is None:
         raise HTTPException(status.HTTP_409_CONFLICT, AWAY)
+    if relay.already(entity, body.action):
+        return {"ok": True}
     if not relay.can_do(entity, body.action):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "This device can't do that.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, relay.cant(entity))
     try:
         value = relay.clean_value(domain, body.action, body.value, entity, live.entities)
     except ValueError as e:
@@ -419,6 +421,40 @@ async def art(home_id: uuid.UUID, box_id: uuid.UUID, entity_id: str, db: AsyncSe
     if kind not in relay.ART_TYPES or not data or len(data) > relay.ART_MAX:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No picture")
     return Response(content=data, media_type=kind, headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'"})
+
+
+async def _history_limit(request: Request) -> None:
+    from limits import parse
+
+    from app.rate_limit import rate_limit
+
+    await rate_limit(parse("120/minute"), bucket="home_history")(request)
+
+
+@router.get("/{home_id}/boxes/{box_id}/history/{entity_id}", dependencies=[Depends(_on), Depends(_history_limit)])
+async def past(
+    home_id: uuid.UUID, box_id: uuid.UUID, entity_id: str,
+    span: Literal["day", "week", "month"] = Query("day", alias="range"),
+    db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """What one of the home's devices said over the last day, week or month,
+    ready for a graph (``history.py`` says how it looks)."""
+    box = await _box_of(db, user, home_id, box_id)
+    live = relay.ready(box.id)
+    if live is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, AWAY)
+    entity = live.entities.get(entity_id)
+    if entity is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Device not found")
+    if not history.allowed(entity, span):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, history.NOT_THIS)
+    await db.close()  # the wait holds no database connection
+    try:
+        return await history.look(box_id, entity_id, span)
+    except relay.BoxOffline as e:
+        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, NO_ANSWER) from e
+    except relay.BoxSaidNo as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
 
 
 async def _ask_box(db: AsyncSession, box_id: uuid.UUID, op: str, args: dict[str, Any], *, timeout: float = relay.CALL_S) -> Any:

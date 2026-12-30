@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 
 from app.auth.email_address import EmailAddress, ShownEmail
 
@@ -16,6 +16,7 @@ from app.auth.password_policy import (
     MIN_PASSWORD_LENGTH,
     validate_password_strength,
 )
+from app.home.widget import Widget
 
 UserRole = Literal["admin", "user"]
 
@@ -201,6 +202,23 @@ TODAY_SECTIONS = (
 )
 
 
+HOME_TILE = re.compile(r"home-[a-z0-9]{1,16}")
+
+
+class TodayHome(BaseModel):
+    """One of a home's cards on Today."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^home-[a-z0-9]{1,16}$")
+    home: uuid.UUID
+    widget: Widget
+
+    @field_serializer("home")
+    def _as_text(self, v: uuid.UUID) -> str:
+        return str(v)  # (settings are kept as JSON)
+
+
 class VoicePrefs(BaseModel):
     """Voice & video settings (Calls), stored as ``user.settings.voice``."""
 
@@ -343,6 +361,10 @@ class UserPreferencesUpdate(BaseModel):
     # column, row, width and height in cells. A layout that is None is
     # forgotten, and that board arranges itself again.
     today_grid: dict[Literal["wide", "narrow", "phone"], dict[str, tuple[int, int, int, int]] | None] | None = None
+    # Cards of a home (Promptly Home) on Today, each a tile of its own with
+    # the key "home-…" in the layout above. Only ids: what they show, and
+    # whether this person may see it, is Home's to say each time.
+    today_home: list[TodayHome] | None = Field(default=None, max_length=12)
     # One-shot flag: the org admin has finished (or skipped) the post-signup
     # onboarding wizard. Gates the wizard so it shows once and never nags again,
     # even if they later remove every provider. Purely a client-driven marker.
@@ -559,7 +581,7 @@ class UserPreferencesUpdate(BaseModel):
             x, y, w, h = at
             return 0 <= x < 60 and 0 <= y < 1000 and 1 <= w <= 60 and 1 <= h <= 40
         return {
-            screen: None if tiles is None else {k: list(at) for k, at in tiles.items() if k in TODAY_SECTIONS and fits(at)}
+            screen: None if tiles is None else {k: list(at) for k, at in tiles.items() if (k in TODAY_SECTIONS or HOME_TILE.fullmatch(k)) and fits(at)}
             for screen, tiles in v.items()
         }
 

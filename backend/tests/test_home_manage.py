@@ -129,6 +129,7 @@ def test_every_home_endpoint_is_in_the_table():
         ("DELETE", "/api/home/{home_id}/members/{user_id}"),
         ("POST", "/api/home/{home_id}/undo"),  # test_home_pin.py: only for who it was given to
         ("GET", "/api/home/{home_id}/boxes/{box_id}/art/{entity_id}"),
+        ("GET", "/api/home/{home_id}/boxes/{box_id}/history/{entity_id}"),  # test_home_history.py
         ("POST", "/api/home/connect"),  # test_home_connect.py
         ("PUT", "/api/home/{home_id}/boxes/{box_id}/door"),  # test_home_door.py
         ("GET", "/api/home"),

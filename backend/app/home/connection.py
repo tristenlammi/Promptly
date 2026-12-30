@@ -48,7 +48,7 @@ from app.auth.models import User
 from app.net.internal_hosts import INTERNAL_HOSTS, may_reach_private_network
 from app.net.safe_fetch import UnsafeURLError, _ip_is_blocked, assert_url_is_safe
 
-from . import ha, ours, relay
+from . import ha, history, ours, relay
 from .models import Home, HomeBox
 
 logger = logging.getLogger("promptly.home.connection")
@@ -352,6 +352,7 @@ async def stop(box_id: uuid.UUID) -> None:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
     _trouble.pop(box_id, None)
+    history.forget(box_id)
 
 
 async def start_all() -> None:

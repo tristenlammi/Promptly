@@ -21,6 +21,10 @@ isn't answering, and nothing takes its place. Lights and warnings are the
 other way round, kept as what was left *out*, so a new lamp or a new smoke
 alarm counts by itself.
 
+And one thing it says differently: a TV, a speaker or a receiver that Home
+Assistant can't reach is **off**. Most drop off the network when they're
+switched off, so that's all it means (:func:`asleep`).
+
 Everything that reads a home's devices gets them through here (``relay.py``
 dresses what comes in, and what was last heard), so nothing has to remember
 to look.
@@ -91,6 +95,12 @@ def doors_among(o: dict[str, Any], entities: dict[str, dict[str, Any]]) -> set[s
     return out | {i for i, e in entities.items() if e.get("domain") in MARKABLE and out & set((e.get("x") or {}).get("sets") or [])}
 
 
+def asleep(e: dict[str, Any]) -> bool:
+    """A TV or a speaker that's off, and so far off that Home Assistant can't
+    reach it: nothing here can switch it on. Not something to warn about."""
+    return e.get("asleep") is True
+
+
 def dress(o: dict[str, Any], e: dict[str, Any], doors: set[str], entities: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """One device as Promptly shows and treats it. ``doors``:
     :func:`doors_among`. Never changes ``e``."""
@@ -114,6 +124,10 @@ def dress(o: dict[str, Any], e: dict[str, Any], doors: set[str], entities: dict[
         out["door"] = True
     elif domain == "light" and eid in (o["shows"]["rooms"].get(str(e.get("area") or "")) or {}).get("lights_out", ()):
         out["apart"] = True  # its room's lamp leaves it alone
+    elif domain == "media_player" and e.get("state") in ("unavailable", "unknown", ""):
+        out["state"] = "off"
+        if e.get("state") == "unavailable":
+            out["asleep"] = True
     return out
 
 

@@ -73,6 +73,10 @@ class FakeHA:
         self.refused: list[str] = []
         self.music: dict[str, Any] = {}  # what music_assistant.search finds
         self.library: dict[str, list[dict[str, Any]]] = {}
+        # entity -> [(seconds since 1970, what it said, attributes?)…], and what it keeps
+        # averages of: (entity, period) -> [{"start": seconds, "mean"…}].
+        self.past: dict[str, list[tuple]] = {}
+        self.averages: dict[tuple[str, str], list[dict[str, Any]]] = {}
         self.before_states = None  # called while the answer to get_states is being put together
         self._subs: list[tuple[web.WebSocketResponse, int, str]] = []
         self._sockets: set[web.WebSocketResponse] = set()
@@ -175,6 +179,15 @@ class FakeHA:
             result = self.devices
         elif kind == "config/entity_registry/list":
             result = self.registry
+        elif kind == "history/history_during_period":
+            result = self._history(msg)
+        elif kind == "recorder/statistics_during_period":
+            start = datetime.fromisoformat(msg["start_time"]).timestamp()
+            result = {}
+            for i in msg["statistic_ids"]:
+                rows = [r for r in self.averages.get((i, msg["period"]), []) if r["start"] >= start - 3600]
+                if rows:
+                    result[i] = [{**{k: v for k, v in r.items() if k in ("start", *msg.get("types", ()))}, "start": int(r["start"] * 1000), "end": int(r["start"] * 1000) + 1} for r in rows]
         elif kind == "subscribe_events":
             self._subs.append((ws, rid, str(msg.get("event_type"))))
         elif kind == "call_service":
@@ -185,6 +198,19 @@ class FakeHA:
         else:
             return await no("unknown_command", "Unknown command.")
         await ws.send_json({"id": rid, "type": "result", "success": True, "result": result})
+
+    def _history(self, msg: dict[str, Any]) -> dict[str, Any]:
+        """As its ``compressed`` states: ``s``, ``lu`` in seconds, and ``a``
+        unless asked without; first what it was when the time began."""
+        start, end = (datetime.fromisoformat(msg[k]).timestamp() for k in ("start_time", "end_time"))
+        out: dict[str, Any] = {}
+        for i in msg["entity_ids"]:
+            rows = self.past.get(i, [])
+            before = [r for r in rows if r[0] <= start]
+            got = ([(start, *before[-1][1:])] if before else []) + [r for r in rows if start < r[0] < end]
+            if got:
+                out[i] = [{"s": r[1], "lu": r[0], **({} if msg.get("no_attributes") else {"a": r[2] if len(r) > 2 else {}})} for r in got]
+        return out
 
     async def _service(self, msg: dict[str, Any]) -> Any:
         domain, service, data = msg["domain"], msg["service"], msg.get("service_data") or {}

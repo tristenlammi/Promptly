@@ -117,7 +117,7 @@ def _checked(device: dict[str, Any], action: str, value: Any, *, settled: bool =
     if not settled and relay.ask_first(entity):
         raise CantDo(NOT_FROM_HERE)  # (marked as a door since the devices were read)
     if not relay.can_do(entity, action):
-        raise CantDo(f"{device['name']} can't do that.")
+        raise CantDo(relay.cant(entity) if ours.asleep(entity) else f"{device['name']} can't do that.")
     try:
         return relay.clean_value(domain, action, value, entity, live.entities)
     except ValueError as e:
@@ -127,6 +127,8 @@ def _checked(device: dict[str, Any], action: str, value: Any, *, settled: bool =
 async def act(device: dict[str, Any], action: str, value: Any = None, *, settled: bool = False) -> None:
     """Switch or set one device. No database connection is held while
     Home Assistant is asked: the caller has finished with its session."""
+    if relay.already(device, action):
+        return
     cleaned = _checked(device, action, value, settled=settled)
     try:
         await relay.request(device["box_id"], "do", {"entity": device["id"], "action": action, "value": cleaned})

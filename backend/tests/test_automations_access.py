@@ -131,3 +131,22 @@ async def test_the_dock_is_kept_as_it_was_put(db, user, client):
     st = r.json()["settings"]
     assert st["nav_apps"] == apps[:40]
     assert st["dock_names"] is False
+
+
+async def test_a_homes_cards_on_today_are_kept_with_their_places(db, user, client):
+    async def put(**prefs):
+        r = await client.patch("/api/auth/me/preferences", headers=_auth(user), json=prefs)
+        return r.status_code, r.json().get("settings") or {}
+
+    home = "22222222-2222-2222-2222-222222222222"
+    card = {"id": "home-a1", "home": home, "widget": {"id": "a1", "type": "device", "size": "m", "key": "box/sensor.garage"}}
+    grid = {"wide": {"tasks": [0, 0, 3, 4], "home-a1": [3, 0, 3, 4], "home-NO!": [0, 9, 3, 4]}}
+    status, st = await put(today_home=[card], today_grid=grid)
+    assert status == 200 and st["today_home"] == [card] and set(st["today_grid"]["wide"]) == {"tasks", "home-a1"}
+    # Taken off again: that and nothing else.
+    status, st = await put(today_home=[])
+    assert st["today_home"] == [] and "today_grid" in st
+    assert (await put(today_home=[{**card, "id": "tasks"}]))[0] == 422
+    assert (await put(today_home=[{**card, "home": "mine"}]))[0] == 422
+    assert (await put(today_home=[{**card, "widget": {**card["widget"], "state": "on"}}]))[0] == 422
+    assert (await put(today_home=[{**card, "id": f"home-{i}"} for i in range(13)]))[0] == 422

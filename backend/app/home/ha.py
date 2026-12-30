@@ -4,7 +4,8 @@ Promptly's screens are a dashboard for it. This reads what it has (over its
 WebSocket interface) and switches the devices somebody asks for, and that is
 all it can do: every message to it goes through :meth:`HomeAssistant._may`,
 which lets through a short list of questions that only read, the switching of
-named devices, and playing music. Nothing in it is ever added, removed,
+named devices, playing music, and what one device said before now
+(``history.py``). Nothing in it is ever added, removed,
 renamed, moved or set up. Rooms and names are Home Assistant's own, and a
 change made there shows here without a restart. Nothing it asks needs an
 administrator's token.
@@ -31,11 +32,14 @@ import logging
 import os
 import random
 import re
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from datetime import datetime
 from typing import Any
 
 import aiohttp
+
+from . import history
 
 logger = logging.getLogger("promptly.home.ha")
 
@@ -413,6 +417,12 @@ READS = frozenset({
     "get_states", "subscribe_events",
     "config/area_registry/list", "config/device_registry/list", "config/entity_registry/list",
 })
+# …and the two that ask about one device's past (``history.py``), with all they may say.
+PAST = {
+    "history/history_during_period": ("entity_ids", {"start_time", "end_time", "minimal_response", "no_attributes", "significant_changes_only"}),
+    "recorder/statistics_during_period": ("statistic_ids", {"start_time", "end_time", "period", "types"}),
+}
+PAST_DAYS = 32
 MUSIC = "music_assistant"
 MUSIC_READS = {(MUSIC, "search"), (MUSIC, "get_library")}
 MUSIC_PLAY = (MUSIC, "play_media")
@@ -588,7 +598,7 @@ class HomeAssistant:
         whatever isn't a question that only reads, or switching or playing
         to devices that are named one by one."""
         kind = msg.get("type")
-        if kind in READS:
+        if kind in READS or self._past(msg):
             return
         only = only_entities()
         no = RuntimeError(NOT_OURS if only is None else ONLY_THESE)
@@ -608,6 +618,19 @@ class HomeAssistant:
             raise no
         if only is not None and any(i not in only or i.startswith("scene.") for i in (*ids, *(data.get("group_members") or []))):
             raise no
+
+    def _past(self, msg: dict[str, Any]) -> bool:
+        """A question about the past of one device this home shows, no
+        further back than a month."""
+        which, may = PAST.get(str(msg.get("type")), ("", set()))
+        ids = msg.get(which)
+        if not which or not isinstance(ids, list) or len(ids) != 1 or ids[0] not in self.entities or not set(msg) <= {"type", which, *may}:
+            return False
+        try:
+            start = datetime.fromisoformat(str(msg.get("start_time")))
+        except ValueError:
+            return False
+        return start.tzinfo is not None and start.timestamp() > time.time() - PAST_DAYS * 86400
 
     async def ask(self, msg: dict[str, Any], timeout: float = 15.0) -> Any:
         self._may(msg)
@@ -824,6 +847,8 @@ class HomeAssistant:
             out["unit"] = str(attrs["unit_of_measurement"])
         if attrs.get("device_class"):
             out["cls"] = str(attrs["device_class"])
+        if domain == "sensor" and attrs.get("state_class") in ("total", "total_increasing"):
+            out["tot"] = True  # a meter: what it says is how much ever, and a graph shows how much when
         if domain == "light" and isinstance(attrs.get("brightness"), (int, float)):
             out["bri"] = round(attrs["brightness"] / 255 * 100)
         if battery or eid in self._quiet:
@@ -912,6 +937,11 @@ class HomeAssistant:
                 raise RuntimeError(NO_LIGHTS)
             # (A light that can't be dimmed takes this as "on": Home Assistant leaves the number out for it.)
             return await self.call("light", "turn_on", {"brightness_pct": bri}, lights_target(lights, self.groups))
+        if op == "history":
+            entity = self.entities.get(str(a.get("entity") or ""))
+            if entity is None:
+                raise RuntimeError("That device isn't here any more.")
+            return await history.fetch(self.ask, entity, str(a.get("range") or ""))
         if op == "music.search":
             return await self._search(str(a.get("q") or ""), [k for k in a.get("kinds") or [] if k in PLURAL], int(a.get("limit") or 5), str(a.get("entity") or ""))
         if op == "music.suggest":
