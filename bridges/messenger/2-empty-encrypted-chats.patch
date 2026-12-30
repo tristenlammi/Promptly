@@ -1,0 +1,139 @@
+diff --git a/pkg/connector/events.go b/pkg/connector/events.go
+index b7e2d79..c86a6e4 100644
+--- a/pkg/connector/events.go
++++ b/pkg/connector/events.go
+@@ -798,7 +798,9 @@ func (r *FBChatResync) CheckNeedsBackfill(ctx context.Context, lastMessage *data
+ 		}
+ 	}
+ 	if r.Backfill == nil {
+-		return false, nil
++		// An encrypted chat whose room was made before the history PIN was accepted got no
++		// history then. Fetch it now that it can be, as it would be for a new room.
++		return lastMessage == nil && lastActivity != 0 && r.isEncrypted() && r.m.canBackfillEncrypted(), nil
+ 	} else if lastMessage == nil {
+ 		return true, nil
+ 	} else if metaid.MakeFBMessageID(r.Backfill.Range.MaxMessageId) == lastMessage.ID {
+@@ -820,6 +822,13 @@ func (r *FBChatResync) GetBundledBackfillData() any {
+ 	return r.Backfill
+ }
+ 
++func (r *FBChatResync) isEncrypted() bool {
++	if r.Raw != nil {
++		return r.Raw.ThreadType.IsWhatsApp()
++	}
++	return r.Update != nil && r.Update.ThreadType.IsWhatsApp()
++}
++
+ func (r *FBChatResync) getLastActivityTimestampMs() int64 {
+ 	if r.Raw != nil {
+ 		return r.Raw.LastActivityTimestampMs
+diff --git a/pkg/connector/events_test.go b/pkg/connector/events_test.go
+new file mode 100644
+index 0000000..f344c97
+--- /dev/null
++++ b/pkg/connector/events_test.go
+@@ -0,0 +1,47 @@
++package connector
++
++import (
++	"context"
++	"testing"
++
++	"go.mau.fi/mautrix-meta/pkg/messagix/securehistory"
++	"go.mau.fi/mautrix-meta/pkg/messagix/table"
++	"go.mau.fi/mautrix-meta/pkg/metaid"
++)
++
++func TestResyncFillsEmptyEncryptedChat(t *testing.T) {
++	client := func(enabled bool, device *securehistory.Device) *MetaClient {
++		return &MetaClient{Main: &MetaConnector{Config: Config{E2EEBackfill: enabled}}, LoginMeta: &metaid.UserLoginMetadata{HistoryDevice: device}}
++	}
++	ready := client(true, &securehistory.Device{ID: "device"})
++	encrypted, group, plain := table.ENCRYPTED_OVER_WA_ONE_TO_ONE, table.ENCRYPTED_OVER_WA_GROUP, table.ONE_TO_ONE
++	for _, tc := range []struct {
++		name     string
++		m        *MetaClient
++		kind     table.ThreadType
++		activity int64
++		want     bool
++	}{
++		{"empty, history available", ready, encrypted, 1, true},
++		{"empty group, history available", ready, group, 1, true},
++		{"no history device", client(true, nil), encrypted, 1, false},
++		{"device not confirmed", client(true, &securehistory.Device{}), encrypted, 1, false},
++		{"turned off", client(false, &securehistory.Device{ID: "device"}), encrypted, 1, false},
++		{"not encrypted", ready, plain, 1, false},
++		{"never used", ready, encrypted, 0, false},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			for _, r := range []*FBChatResync{
++				{m: tc.m, Raw: &table.LSDeleteThenInsertThread{ThreadType: tc.kind, LastActivityTimestampMs: tc.activity}},
++				{m: tc.m, Update: &table.LSUpdateOrInsertThread{ThreadType: tc.kind, LastActivityTimestampMs: tc.activity}},
++			} {
++				if got, err := r.CheckNeedsBackfill(context.Background(), nil); err != nil || got != tc.want {
++					t.Errorf("got %v, %v, want %v", got, err, tc.want)
++				}
++			}
++		})
++	}
++	if got, err := (&FBChatResync{m: ready}).CheckNeedsBackfill(context.Background(), nil); got || err != nil {
++		t.Errorf("resync without a thread: got %v, %v", got, err)
++	}
++}
+diff --git a/pkg/connector/handlemeta.go b/pkg/connector/handlemeta.go
+index 44c1ae2..e201ab2 100644
+--- a/pkg/connector/handlemeta.go
++++ b/pkg/connector/handlemeta.go
+@@ -99,6 +99,9 @@ func (m *MetaClient) handleMetaEvent(ctx context.Context, rawEvt any) {
+ 		go m.tryConnectE2EE(false)
+ 		m.metaState = status.BridgeState{StateEvent: status.StateConnected}
+ 		m.sendBridgeState(m.metaState)
++		if err := m.addMissingEncryptedTasks(ctx); err != nil {
++			log.Err(err).Msg("Failed to add missing backfill tasks of encrypted chats")
++		}
+ 		if tbl := m.initialTable.Swap(nil); tbl != nil {
+ 			log.Debug().Msg("Handling cached initial table")
+ 			m.parseAndQueueTable(ctx, tbl, true)
+diff --git a/pkg/connector/history.go b/pkg/connector/history.go
+index 9790756..d210ab1 100644
+--- a/pkg/connector/history.go
++++ b/pkg/connector/history.go
+@@ -90,6 +90,38 @@ func (m *MetaClient) queueEncryptedBackfill(ctx context.Context) error {
+ 	return nil
+ }
+ 
++// addMissingEncryptedTasks lets history be asked for in encrypted chats that were made while it
++// wasn't available yet, and so have no backfill task. It only writes the tasks: it fetches nothing.
++func (m *MetaClient) addMissingEncryptedTasks(ctx context.Context) error {
++	if !m.canBackfillEncrypted() || !m.Main.Bridge.Config.Backfill.Enabled || !m.Main.Bridge.Config.Backfill.Queue.AnyEnabled() {
++		return nil
++	}
++	portals, err := m.Main.Bridge.DB.UserPortal.GetAllForLogin(ctx, m.UserLogin.UserLogin)
++	if err != nil {
++		return fmt.Errorf("failed to get user portals to add backfill tasks: %w", err)
++	}
++	var added int
++	for _, userPortal := range portals {
++		portal, err := m.Main.Bridge.GetExistingPortalByKey(ctx, userPortal.Portal)
++		if err != nil {
++			return fmt.Errorf("failed to get existing portal by key: %w", err)
++		} else if portal == nil || portal.MXID == "" || !portal.Metadata.(*metaid.PortalMetadata).ThreadType.IsWhatsApp() {
++			continue
++		}
++		task, err := m.Main.Bridge.DB.BackfillTask.GetNextForPortal(ctx, portal.PortalKey, true)
++		if err != nil {
++			return fmt.Errorf("failed to check backfill task for portal: %w", err)
++		} else if task != nil {
++			continue
++		} else if _, err = m.resetMessengerBackfill(ctx, portal.PortalKey); err != nil {
++			return fmt.Errorf("failed to add backfill task for portal: %w", err)
++		}
++		added++
++	}
++	zerolog.Ctx(ctx).Debug().Int("added", added).Msg("Checked backfill tasks of encrypted chats")
++	return nil
++}
++
+ type messengerHistoryCursor struct {
+ 	Timestamp    int64  `json:"timestamp,omitempty"`
+ 	OpenThreadID int64  `json:"open_thread_id,omitempty"`

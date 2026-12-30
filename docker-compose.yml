@@ -701,7 +701,7 @@ services:
   # ------------------------------------------------------------
   bridge-messenger:
     profiles: ["bridges"]
-    image: promptly-bridge-messenger:v26.12-p1
+    image: promptly-bridge-messenger:v26.12-p2
     build: ./bridges/messenger
     container_name: Promptly-BridgeMessenger
     logging: *default-logging

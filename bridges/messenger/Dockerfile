@@ -10,6 +10,7 @@ WORKDIR /src
 RUN git init -q . \
  && git fetch -q --depth 1 https://github.com/mautrix/meta.git 45192fc35cf42cbd19fea608a60b6d189ede4394 \
  && git checkout -q FETCH_HEAD
+# In order of name: the second changes what the first left.
 COPY *.patch /patches/
 RUN for p in /patches/*.patch; do echo "$p"; git apply --check "$p" && git apply "$p" || exit 1; done
 ENV GOTOOLCHAIN=local GOFLAGS=-mod=readonly
@@ -28,4 +29,4 @@ RUN MAUTRIX=$(awk '$1 == "maunium.net/go/mautrix" { print $2 }' go.mod) \
 FROM dock.mau.dev/mautrix/meta:v26.12@sha256:5a996399df188c6e5cf3a1c9c9636e488d1191f13b5eb12ed443d217bb360432
 COPY --from=build /mautrix-meta /usr/bin/mautrix-meta
 COPY --from=source /patches /usr/share/mautrix-meta/patches
-LABEL org.opencontainers.image.source="https://github.com/mautrix/meta" org.opencontainers.image.licenses="AGPL-3.0-or-later" promptly.patches="recent-encrypted-chats (mautrix/meta pull request 825)"
+LABEL org.opencontainers.image.source="https://github.com/mautrix/meta" org.opencontainers.image.licenses="AGPL-3.0-or-later" promptly.patches="1-recent-encrypted-chats (mautrix/meta pull request 825), 2-empty-encrypted-chats (Promptly)"
