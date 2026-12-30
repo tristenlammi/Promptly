@@ -103,6 +103,8 @@ Category = Literal[
     "projects",
     # A tab you sent to your phone (0508). Only which device it came from.
     "sent_tab",
+    # A booking being made for you needs you, or has ended. Never what or where.
+    "booking",
     # ``test`` is reserved for the "send me a test push" button on
     # the Notifications panel and bypasses the per-category
     # preference lookup but *not* the master enable toggle.
@@ -135,6 +137,7 @@ CATEGORIES: tuple[str, ...] = (
     "maps",
     "projects",
     "sent_tab",
+    "booking",
     "test",
 )
 
@@ -236,6 +239,8 @@ RULES["maps"] = Rule(False, app="P Maps", one="shared trip", many="shared trips"
 RULES["projects"] = Rule(True, app="Projects", one="update", many="updates", url="/projects")
 # You sent it a moment ago, to the phone in your hand.
 RULES["sent_tab"] = Rule(False)
+# You asked for it a moment ago, and the time it found may be gone in the morning.
+RULES["booking"] = Rule(False)
 _missing = set(CATEGORIES) - set(RULES)
 assert not _missing, f"notification categories without a quiet-hours rule: {_missing}"
 
@@ -743,7 +748,7 @@ DEFAULT_TTL = 24 * 3600
 
 # Pushes a person expects at once: these wake a dozing phone ("high");
 # everything else may wait for the phone's next check-in ("normal").
-_URGENT = frozenset({"room_message", "call", "item_reminder", "calendar", "talk_followup", "maps", "sent_tab", "test"})
+_URGENT = frozenset({"room_message", "call", "item_reminder", "calendar", "talk_followup", "maps", "sent_tab", "booking", "test"})
 
 
 def default_urgency(category: str | None) -> str:

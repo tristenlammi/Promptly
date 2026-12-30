@@ -83,6 +83,10 @@ async def lifespan(_: FastAPI):
     from app.home.automations import close_interrupted
 
     await close_interrupted()
+    # A booking lives in this process too: one that was open says that it was cut short.
+    from app.booking.service import close_interrupted as close_bookings
+
+    await close_bookings()
     # The Home Assistant each home is connected to (app/home/connection.py).
     from app.home import connection as home_connection
 
@@ -775,8 +779,10 @@ app.include_router(home_admin_router, prefix="/api/admin/home", tags=["home"])
 # Models on your computer: a person's own subscriptions, from their own PC.
 # The Promptly desktop app dials in to /api/computer-models/ws.
 from app.computer_models.router import router as computer_models_router  # noqa: E402
+from app.booking.router import router as booking_router  # noqa: E402
 
 app.include_router(computer_models_router, prefix="/api/computer-models", tags=["computer-models"])
+app.include_router(booking_router, prefix="/api/booking", tags=["booking"])
 # Mail: the mailboxes people connect (app/mail).
 from app.mail.router import router as mail_router  # noqa: E402
 

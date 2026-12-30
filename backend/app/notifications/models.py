@@ -214,6 +214,10 @@ class PushPreferences(Base):
     sent_tab: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
+    # Booking (0651): "Your booking needs you", and that it's booked.
+    booking: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
     # Quiet hours (0320), in the person's own time zone. One setting for all
     # of Promptly; ``dispatch.RULES`` says which categories they may hold.
     # The weekend pair, when set, is used for quiet periods that end on a

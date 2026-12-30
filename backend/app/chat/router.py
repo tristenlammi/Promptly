@@ -3772,6 +3772,11 @@ async def _talk_categories(
 
     if await has_home(db, user.id):
         cats.add("home")
+    # Booking an appointment, for the grown-ups at home (app/booking).
+    from app.booking.service import may_book
+
+    if await may_book(db, user):
+        cats.add("booking")
     # "Send that to my phone", once something with a link has come up.
     if talk.get("links"):
         cats.add("talk")
@@ -5330,6 +5335,10 @@ async def _stream_generator(
         ]
         reinline_doc_turn_ids = set(doc_turns[-_EARLIER_DOC_TURNS:])
 
+        from app.booking.service import notes as notes_of_bookings
+
+        booking_notes = await notes_of_bookings(db, user.id, history_rows)
+
         history: list[ChatMessage] = []
         for m in history_rows:
             if m.role not in ("user", "assistant", "system"):
@@ -5434,6 +5443,9 @@ async def _stream_generator(
                 full_text += "\n\n[Files from this reply: " + ", ".join(
                     f"{f.filename or 'file'} (file id {f.id})" for f in attachments
                 ) + "]"
+            if m.role == "assistant" and m.id in booking_notes:
+                # What came of the booking it began, which ended after it was written.
+                full_text += "\n\n" + booking_notes[m.id]
 
             # Image bytes: re-fed on EVERY user turn that had them, so the
             # model can keep referring back to the picture across multi-
@@ -5599,6 +5611,11 @@ async def _stream_generator(
 
                 if await has_home(db, user.id):
                     enabled_categories.add("home")
+                # Booking an appointment, for the grown-ups at home (app/booking).
+                from app.booking.service import may_book
+
+                if await may_book(db, user):
+                    enabled_categories.add("booking")
                 # Mail: for anyone who's connected a mailbox.
                 from app.chat.tools.mail import has_mail
 

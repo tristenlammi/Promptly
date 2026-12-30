@@ -23,6 +23,9 @@ Protocol (JSON text frames, each with a ``t``)::
     pc  -> {"t":"file","id","ok":true,"s","more"?} | {"t":"file","id","ok":false}
     pc  -> {"t":"news","kind","title","project","thread"}
     pc  -> {"t":"asks","name"}                      a device waits for the person's yes
+    pc  -> {"t":"hands","on":bool,"v":1}            it may book appointments (app/booking/hands.py)
+    srv -> {"t":"hand","id","run","tool","args","allowed"?} | {"t":"hand_show","run","why"?} | {"t":"hand_end","run"}
+    pc  -> {"t":"handed","id","ok",…} | {"t":"hand_done","run"}
     pc  -> {"t":"forget"}        disconnected there: take it off the person's list
     either side -> {"t":"ping"} / {"t":"pong"}
 
@@ -91,6 +94,8 @@ class Line:
     files: dict[str, asyncio.Queue] = field(default_factory=dict)
     news: list[float] = field(default_factory=list)
     asked: list[float] = field(default_factory=list)
+    # It may book appointments in a browser of its own (app/booking/hands.py).
+    hands: bool = False
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     async def send(self, msg: dict[str, Any]) -> None:
@@ -199,6 +204,9 @@ def _give_up(line: Line) -> None:
     from . import projects
 
     projects.gone(line)
+    from app.booking import hands
+
+    hands.gone(line)
     for queue in line.asks.values():
         queue.put_nowait(None)
 
@@ -385,6 +393,10 @@ async def _heard(line: Line, msg: dict[str, Any]) -> None:
         from . import projects
 
         await projects.heard(line, msg)
+    elif t in ("hands", "handed", "hand_done"):
+        from app.booking import hands
+
+        await hands.heard(line, msg)
     elif t == "models":
         agents = clean_agents(msg.get("agents"))
         if agents != line.agents:

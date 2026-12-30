@@ -192,6 +192,12 @@ def busy(user_id: uuid.UUID) -> bool:
     return lock is not None and lock.locked()
 
 
+def wanted(user_id: uuid.UUID) -> bool:
+    """Another message of this person waits for its turn. A booking, which asks
+    many times over, lets go between two steps then (app/booking/runner.py)."""
+    return _waiting.get(user_id, 0) > 0
+
+
 async def _take_turn(user_id: uuid.UUID) -> None:
     """One turn per person at a time, in the order they arrived. A second
     waits its turn (up to :data:`QUEUE_WAIT_S`); nothing ever runs beside

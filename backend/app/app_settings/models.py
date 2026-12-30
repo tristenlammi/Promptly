@@ -356,6 +356,16 @@ class AppSettings(Base):
     )
     study_mark_model_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
+    # Booking (0651): the model that makes an appointment on a website, for who
+    # has no Claude of their own on a connected computer. NULL = a middle Claude
+    # of the server's, else the default chat model.
+    booking_provider_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("model_providers.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    booking_model_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
     # Describing photos (PH-2, 0217): the model that writes each photo's
     # sentence and tags for the people who turned it on. A cloud model only
     # describes ``photos_vision_monthly_limit`` photos a month (everyone's).
@@ -495,6 +505,11 @@ class AppSettings(Base):
     def study_mark_configured(self) -> bool:
         """True when marking in Study has a model of its own."""
         return bool(self.study_mark_provider_id and self.study_mark_model_id)
+
+    @property
+    def booking_configured(self) -> bool:
+        """True when booking appointments has a model of its own."""
+        return bool(self.booking_provider_id and self.booking_model_id)
 
     @property
     def photos_vision_configured(self) -> bool:

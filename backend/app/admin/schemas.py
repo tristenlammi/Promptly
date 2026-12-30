@@ -271,6 +271,9 @@ class AppSettingsResponse(BaseModel):
     study_mark_provider_id: uuid.UUID | None = None
     study_mark_model_id: str | None = None
     study_mark_configured: bool = False
+    booking_provider_id: uuid.UUID | None = None
+    booking_model_id: str | None = None
+    booking_configured: bool = False
 
     # ----- Photos vision (PH-2) -----
     photos_vision_provider_id: uuid.UUID | None = None
@@ -395,6 +398,8 @@ class AppSettingsUpdate(BaseModel):
     study_model_id: str | None = Field(default=None, max_length=255)
     study_mark_provider_id: uuid.UUID | None = None
     study_mark_model_id: str | None = Field(default=None, max_length=255)
+    booking_provider_id: uuid.UUID | None = None
+    booking_model_id: str | None = Field(default=None, max_length=255)
 
     # ----- Photos vision (PH-2) -----
     # Same paired semantics; the limit is photos a cloud model may describe

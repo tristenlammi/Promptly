@@ -46,10 +46,16 @@ class EffectiveDefaults:
     study_model_id: str | None = None
     study_mark_provider_id: uuid.UUID | None = None
     study_mark_model_id: str | None = None
+    booking_provider_id: uuid.UUID | None = None
+    booking_model_id: str | None = None
 
     @property
     def study_configured(self) -> bool:
         return bool(self.study_provider_id and self.study_model_id)
+
+    @property
+    def booking_configured(self) -> bool:
+        return bool(self.booking_provider_id and self.booking_model_id)
 
     @property
     def default_chat_configured(self) -> bool:
@@ -85,6 +91,7 @@ _PAIR_FIELDS = (
     ("voice_provider_id", "voice_model_id"),
     ("study_provider_id", "study_model_id"),
     ("study_mark_provider_id", "study_mark_model_id"),
+    ("booking_provider_id", "booking_model_id"),
 )
 
 

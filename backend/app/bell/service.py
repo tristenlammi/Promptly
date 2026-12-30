@@ -26,7 +26,7 @@ KEEP = timedelta(days=60)
 APP = {
     "export_ready": "files", "import_done": "files", "shared_message": "chat", "task_complete": "automations", "mention": "workspaces", "assignment": "workspaces",
     "invite": "workspaces", "system_alert": "server", "calendar": "calendar", "mail": "mail", "passwords": "passwords", "form_response": "forms", "notes": "notes",
-    "talk_followup": "chat", "maps": "maps", "projects": "projects", "item_reminder": "tasks",
+    "talk_followup": "chat", "maps": "maps", "projects": "projects", "item_reminder": "tasks", "booking": "chat",
 }
 #: What a button says here, where there's no room for more.
 SAYS = {"task_snooze": "Later", "cal_snooze": "Later", "habit_snooze": "Later", "room_read": "Read"}

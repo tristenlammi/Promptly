@@ -70,6 +70,10 @@ QUICK = ("add_to_note", "my_habits", "my_money")
 # easily switched back); the tool never opens, unlocks or disarms anything.
 # On a turn that read outside content its own guard asks first.
 HOME = ("home_control", "home_music", "home_automation")
+# Booking an appointment only begins at once: what comes of it is on a card, and
+# only a press there books (never a spoken yes). Its own guard asks first on a
+# turn that read outside content.
+BOOK = ("book_appointment",)
 # "Send that to my phone" (WP-T11, ``chat/tools/talk_phone.py``): offered when the
 # conversation has found something with a link; it ends the turn on what it said.
 SEND = ("send_to_phone",)
@@ -105,7 +109,7 @@ GUARDED = frozenset(
 )
 
 # Tool categories a spoken turn may draw from; the names above narrow them.
-CATEGORIES = frozenset({"calendar", "apps", "items", "mail", "phone", "photos", "memory", "search", "drive", "device", "notes", "home"})
+CATEGORIES = frozenset({"calendar", "apps", "items", "mail", "phone", "photos", "memory", "search", "drive", "device", "notes", "home", "booking"})
 
 # ---- Talk phase 2 (WP-T9): in the car, or with a trip running.
 # The trip's own tools (``drive.py``), offered only while there's a trip.
@@ -114,7 +118,7 @@ DRIVE = ("trip_status", "check_route", "add_stop", "end_trip")
 DRIVE_SPOKEN = frozenset({"check_route", "add_stop", "end_trip"})
 # Things that need the phone's screen, or that you'd want to check first, are
 # never offered while driving.
-NOT_DRIVING = frozenset({"dial", "message", "open_app", "remember"})
+NOT_DRIVING = frozenset({"dial", "message", "open_app", "remember", "book_appointment"})
 NEEDS_SCREEN = "That needs your phone's screen."
 # Calls are made from the phone, never from the car's screen (owner decision).
 CALL_FROM_PHONE = "I can only call from your phone."
@@ -171,6 +175,7 @@ LABELS = {
     "read_note": "Reading the note",
     "add_to_note": "Getting that ready",
     "create_note": "Getting that ready",
+    "book_appointment": "Getting that started",
     "home_devices": "Checking the house",
     "home_control": "Doing that",
     "home_music": "Finding that music",
@@ -195,6 +200,7 @@ _SCREEN_NOTES = {
     "read_note": "For a list, say only the items not ticked yet, plainly and without ids; for a text note, the gist in one or two sentences.",
     "my_study": "For a question: read out just the question and its options, then wait for their answer. Otherwise one or two sentences.",
     "home_devices": "Answer only what they asked, in one sentence; never read the whole list out.",
+    "book_appointment": "Say in one short sentence that you're on it and that the card is on their screen: they press Book it there. Never say it's booked.",
     "home_control": "Say it's done in a few words, as the result puts it.",
     "home_music": "If it played, say what started in a few words and nothing else. If it gave a list, ask which one in one short sentence, naming at most three.",
     "home_automation": "Say what it reports in a few words. For a list, name at most three.",
@@ -208,7 +214,7 @@ def device_tools(caps: list[str] | None) -> set[str]:
 
 
 def voice_tool_names(caps: list[str] | None, *, device: str = "web", trip: bool = False) -> set[str]:
-    names = {*READS, *WRITES, *QUICK, *SEND, *HOME, *device_tools(caps)}
+    names = {*READS, *WRITES, *QUICK, *SEND, *HOME, *BOOK, *device_tools(caps)}
     if trip:
         names |= set(DRIVE)
     if device == "car" or trip:
