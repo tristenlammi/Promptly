@@ -80,6 +80,7 @@ PUBLIC: dict[str, str] = {
     "GET /api/health": "health checks: no data",
     "GET /api/health/live": "health checks: no data",
     "POST /api/hooks/{task_id}/{secret}": "an automation's webhook: its secret is in the address",
+    "ANY /api/internal/bridges, for a bridge": "a chat app's bridge to the server: that bridge's own secret, checked before anything (bridges/homeserver.py::Caller); nginx answers 404 for /api/internal/",
     "POST /api/internal/documents/{document_id}/snapshot": "service to service inside the deployment: a shared secret, checked in the handler",
     "POST /api/rooms/camera/send": "a camera ticket, signed: one person, one conversation, photos and videos only, 6 hours and 40 sends; membership checked on each (rooms/camera.py)",
     "POST /api/internal/tus-hook": "service to service inside the deployment: a shared secret, checked in the handler",
@@ -101,6 +102,7 @@ PUBLIC: dict[str, str] = {
     "WS /api/passwords/live": "the vault's live channel: its token arrives in the first message",
     "GET /api/passwords/public/sends/{send_id}": "a Send link: its id and key",
     "POST /api/passwords/public/sends/{send_id}/open": "a Send link: its id and key",
+    "GET /api/rooms/apps/pictures/{name}": "a face from another chat app: a signed link, given only to whoever has the chat (bridges/router.py)",
     "GET /api/rooms/attachments/{att_id}": "a signed Rooms file link (reviewed 2026-11)",
     "GET /api/rooms/emojis/{emoji_id}/file": "a signed Rooms media link (reviewed 2026-11)",
     "GET /api/rooms/previews/{message_id}/image": "a signed Rooms media link (reviewed 2026-11)",
@@ -154,6 +156,10 @@ def unauthenticated() -> dict[str, str]:
             guards = sorted(n for n in names if n not in ("get_db", "blanket_rate_limit", "_dep"))
             # WebDAV answers a dozen verbs on the same two paths: one entry each.
             key = f"ANY {r.path}" if r.path.startswith("/dav") else f"{m} {r.path}"
+            # The calls a bridge makes, all behind the one check. Without it, a
+            # route there is told like any other.
+            if r.path.startswith("/api/internal/bridges/") and "Caller" in names:
+                key = "ANY /api/internal/bridges, for a bridge"
             out[key] = f"{r.endpoint.__module__}.{r.endpoint.__name__} deps={guards}"
     return out
 
