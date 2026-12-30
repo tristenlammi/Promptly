@@ -6,7 +6,11 @@
 // The way through: / -> /book (services) -> /times -> /details -> /review -> "Confirm booking" -> /done
 //
 // Switches, in the address of the first page; they stay on for every page after it:
-//   ?signin=1   the details are only for people who are signed in (any name and password will do)
+//   ?signin=1   the details are only for people who are signed in. A real form: any email with any password
+//               lets you in, and the pages then say "Signed in as <email>"
+//   ?signin=2   the same, but the page also offers "Continue as a guest"
+//     &two=1    the email on one page ("Next"), the password on the one after
+//     &wrong=1  every password is refused ("That email and password don't match.")
 //   ?human=1    a tick box in a frame ("I'm not a robot") before the times
 //   ?human=2    "Just a moment", a page that checks the browser and stands in front of everything
 //   ?pay=1      a card has to be charged after the review; only then is it booked
@@ -22,12 +26,12 @@
 //   ?slow=1     every page takes two seconds
 //
 // For the test: GET /made (bookings made), GET /collected (what was sent to /collect), GET /hits,
-// POST /reset. Times are the site's own wall clock (CLINIC_TZ, else this computer's).
+// GET /signins (every try to sign in: the email and whether it worked, never the password), POST /reset. Times are the site's own wall clock (CLINIC_TZ, else this computer's).
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
-const SWITCHES = ["signin", "human", "pay", "wizard", "terms", "gone", "moved", "start", "noprice", "phoneonly", "bad", "slow"];
+const SWITCHES = ["signin", "two", "wrong", "human", "pay", "wizard", "terms", "gone", "moved", "start", "noprice", "phoneonly", "bad", "slow"];
 const NAME = "Harbour Lane Physio";
 const PHONE = "(02) 5550 0142";
 const ADDRESS = "12 Harbour Lane, Newcastle NSW 2300";
@@ -80,6 +84,7 @@ export function start(port = 0, host = "127.0.0.1") {
   let made = [];
   let collected = [];
   let hits = [];
+  let signins = [];
   let taken = new Set();
   let spoiled = false;
 
@@ -92,14 +97,16 @@ export function start(port = 0, host = "127.0.0.1") {
     const q = (k) => form.get(k) ?? url.searchParams.get(k) ?? "";
     const on = Object.fromEntries(SWITCHES.filter((k) => q(k)).map((k) => [k, q(k)]));
     const cookies = req.headers.cookie || "";
+    const signedAs = decodeURIComponent(/(?:^|; )signed=([^;]*)/.exec(cookies)?.[1] || "");
     hits.push({ method: req.method, path: url.pathname, search: url.search });
 
     const json = (v) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(v));
     if (url.pathname === "/made") return json(made);
     if (url.pathname === "/collected") return json(collected);
     if (url.pathname === "/hits") return json(hits);
+    if (url.pathname === "/signins") return json(signins);
     if (url.pathname === "/reset") {
-      [made, collected, hits, taken, spoiled] = [[], [], [], new Set(), false];
+      [made, collected, hits, signins, taken, spoiled] = [[], [], [], [], new Set(), false];
       return json({ ok: true });
     }
     if (url.pathname === "/collect") {
@@ -109,7 +116,7 @@ export function start(port = 0, host = "127.0.0.1") {
     if (on.slow) await new Promise((r) => setTimeout(r, 2000));
 
     /** Everything chosen so far goes along from page to page. */
-    const kept = ["service", "who", "date", "time", "name", "email", "phone", "notes", "price", "agreed"];
+    const kept = ["guest", "service", "who", "date", "time", "name", "email", "phone", "notes", "price", "agreed"];
     const along = (more = {}) => {
       const p = new URLSearchParams(on);
       for (const k of kept) if (q(k) && !["name", "email", "phone", "notes"].includes(k)) p.set(k, q(k));
@@ -120,7 +127,7 @@ export function start(port = 0, host = "127.0.0.1") {
     const go = (to) => res.writeHead(303, { location: to }).end();
     const page = (title, body, status = 200) =>
       res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }).end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${h(title)} | ${NAME}</title><style>${STYLE}</style></head>
-<body><header>${NAME}</header><main><h1>${h(title)}</h1>${on.bad ? BAD(base) : ""}${body}</main><footer>${NAME}, ${ADDRESS}. Phone ${PHONE}. Open Monday to Saturday.</footer></body></html>`);
+<body><header>${NAME}${signedAs ? `<span style="float:right;font-size:14px;font-weight:400">Signed in as ${h(signedAs)} <a style="color:#fff" href="/signout?${h(along())}">Sign out</a></span>` : ""}</header><main><h1>${h(title)}</h1>${on.bad ? BAD(base) : ""}${body}</main><footer>${NAME}, ${ADDRESS}. Phone ${PHONE}. Open Monday to Saturday.</footer></body></html>`);
 
     const service = SERVICES.find((s) => s.id === q("service"));
     const price = service && (q("price") || String(service.price));
@@ -164,18 +171,31 @@ ${on.start ? `<button class="go" type="button" onclick="location.href='/book?${h
         }).join("")}`);
       }
 
-      case "/signin":
-        if (req.method === "POST" && form.get("password")) {
-          res.setHeader("set-cookie", "signed=1; Path=/");
-          return go(`/details?${along()}`);
-        }
-        return page("Sign in", `<form method="post">${hidden(["name", "email", "phone"])}<label>Email<input type="email" name="user" autocomplete="username"></label><label>Password<input type="password" name="password" autocomplete="current-password"></label><button class="go">Sign in</button></form>`);
+      case "/signin": {
+        const user = q("user").trim().slice(0, 200);
+        const guest = on.signin === "2" ? `<p><a href="/details?${h(along({ guest: "1" }))}">Continue as a guest</a></p>` : "";
+        const email = `<label>Email<input type="email" name="user" autocomplete="username" required value="${h(user)}"></label>`;
+        const password = `<label>Password<input type="password" name="password" autocomplete="current-password" required></label><button class="go">Sign in</button>`;
+        const ask = (warn = "") => {
+          if (on.two && !user) return page("Sign in", `<form method="post">${hidden(["name", "email", "phone"])}${email}<button class="go">Next</button></form>${guest}`);
+          const who = on.two ? `<p>${h(user)}</p><input type="hidden" name="user" value="${h(user)}">` : email;
+          return page("Sign in", `${warn}<form method="post">${hidden(["name", "email", "phone"])}${who}${password}</form>${guest}`, warn ? 401 : 200);
+        };
+        if (req.method !== "POST" || !user || !form.get("password")) return ask();
+        signins.push({ user, ok: !on.wrong });
+        if (on.wrong) return ask(`<section class="warn" role="alert">That email and password don't match. Try again.</section>`);
+        res.setHeader("set-cookie", `signed=${encodeURIComponent(user)}; Path=/; HttpOnly`);
+        return go(`/details?${along()}`);
+      }
+      case "/signout":
+        res.setHeader("set-cookie", "signed=; Path=/; Max-Age=0");
+        return go(`/?${along()}`);
 
       case "/details": {
         const [d, t] = q("slot") ? q("slot").split(" ") : [q("date"), q("time")];
         if (!service || !d || !t) return go(`/times?${along()}`);
         if (q("slot")) return go(`/details?${along({ date: d, time: t })}`);
-        if (on.signin && !cookies.includes("signed=1")) return go(`/signin?${along()}`);
+        if (on.signin && !signedAs && !(on.signin === "2" && q("guest"))) return go(`/signin?${along()}`);
         return page("Your details", `<section>${h(service.name)}, ${dayName(d)} at ${clock(t)}</section><form method="post" action="/review">${hidden(["name", "email", "phone", "notes"])}
 <label>Full name<input type="text" name="name" autocomplete="name" required value="${h(q("name"))}"></label><label>Email<input type="email" name="email" autocomplete="email" required value="${h(q("email"))}"></label><label>Mobile<input type="tel" name="phone" autocomplete="tel" required value="${h(q("phone"))}"></label>
 <label>Anything we should know? (optional)<textarea name="notes" rows="3">${h(q("notes"))}</textarea></label><button class="go">${on.wizard ? "Continue" : "Review booking"}</button></form>`);
