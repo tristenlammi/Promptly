@@ -39,6 +39,7 @@ class Site:
         self.typed: dict[int, str] = {}
         self.steps: list[dict[str, Any]] = []
         self.booked = 0
+        self.ticked: set[int] = set()  # boxes: a button that does ``("box", required)``
         self.fail: dict[str, str] = {}
         self.pages: dict[str, tuple[str, str, str, dict[int, tuple[str, Any]]]] = {
             "home": ("/", "Harbour Physio", "Physiotherapy by the water. Phone 02 5550 0142.", {1: ("See times", ("ask", "confirm", "times", {"step": True}))}),
@@ -53,7 +54,9 @@ class Site:
 
     def text(self) -> str:
         _u, title, words, buttons = self.pages[self.open_page]
-        rows = [f"[{n} {'field' if to == 'field' else 'button'}] {label}{f': {self.typed[n]}' if n in self.typed else ''}" for n, (label, to) in buttons.items()]
+        boxes = {n: to[1] for n, (_l, to) in buttons.items() if isinstance(to, tuple) and to[0] == "box"}
+        rows = [f'[{n} checkbox "{buttons[n][0]}"{", required" if must else ""}: {"on" if n in self.ticked else "off"}] {buttons[n][0]}' for n, must in boxes.items()]
+        rows += [f"[{n} {'field' if to == 'field' else 'button'}] {label}{f': {self.typed[n]}' if n in self.typed else ''}" for n, (label, to) in buttons.items() if n not in boxes]
         return "\n".join([f"Tab 1: {title}", self.url(), words, *rows])
 
     def goes(self, to: str) -> None:
@@ -80,6 +83,13 @@ class Site:
             label, to = self.pages[self.open_page][3].get(args["target"], (None, None))
             if label is None:
                 return {"ok": False, "error": "That number isn't on the page."}
+            if isinstance(to, tuple) and to[0] == "box":
+                if "agree" in label and allowed != label:
+                    return {"ok": True, "text": "", "ask": {"why": "confirm", "label": label, "host": self.host, "url": self.url(), "title": "x", "tab": 1}}
+                self.ticked.add(args["target"])
+                return {"ok": True, "text": f'Done. Clicked "{label}".'}
+            if any(isinstance(d, tuple) and d[0] == "box" and d[1] and n not in self.ticked for n, (_l, d) in self.pages[self.open_page][3].items()):
+                return {"ok": True, "text": f"Done. Still {self.url()}. Nothing on the page changed."} if allowed else {"ok": True, "text": "", "ask": {"why": "confirm", "label": label, "host": self.host, "url": self.url(), "title": "x", "tab": 1}}
             if isinstance(to, tuple):
                 _ask, why, after, more = to
                 if isinstance(more, str) and allowed == label and why == "confirm":

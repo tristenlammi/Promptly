@@ -1011,3 +1011,47 @@ def test_same_site(a, b, same):
     from app.booking.runner import same_site
 
     assert same_site(a, b) is same
+
+
+def test_a_note_is_the_places_own():
+    from app.booking import check
+
+    page = "You're booked in. Reference HL-914150. Please arrive ten minutes early and bring your referral. Free to cancel up to 24 hours before."
+    assert check.says_so("Arrive ten minutes early and bring your referral.", page)
+    assert check.says_so("Cancel up to 24 hours before", page)
+    assert not check.says_so("Bring something to fill in, and wear comfortable clothes.", page)
+    assert not check.says_so("Bring something to fill in.", "You're booked in. Reference HL-914150.")
+    assert [check.person(n) for n in ("Any therapist", "No preference", "Anya Reed", "Sam Okafor")] == ["", "", "Anya Reed", "Sam Okafor"]
+
+
+TERMS = "I agree to the cancellation terms"
+
+
+@pytest.mark.parametrize("tries", [True, False])
+async def test_the_terms_are_on_the_card_and_their_yes_ticks_them(client, db, me, monkeypatch, tries):
+    """The model can't agree to anything for them, and needn't try."""
+    site = Site()
+    b = site.pages["review"][3]
+    b[8], b[9] = (TERMS, ("box", True)), ("I agree to get news and offers", ("box", False))
+    await pc_of(client, me, site)
+    s = script(site)
+    m = model(monkeypatch, reviewed(site, [t("booked", reference="HL-4F2A9C")]) if not tries else [*s[:6], t("click", target=6), t("click", target=8), {**s[6], "args": {**s[6]["args"], "button": 7}}, t("booked", reference="HL-4F2A9C")])
+    if tries:
+        site.pages["details"][3][6] = ("Review booking", ("ask", "confirm", "review", {}))
+    live = await begin(db, me)
+    await at(live, "ready")
+    assert live.card["agrees"] == [TERMS] and site.ticked == set() and site.booked == 0
+    assert ("Not ticked yet" in told(m)) is tries
+    await client.post(f"/api/booking/runs/{live.id}/book", headers=_auth(me), json={"version": live.card["version"]})
+    await at(live, "booked")
+    assert site.ticked == {8} and site.booked == 1
+    assert [x["allowed"] for x in site.steps if x.get("allowed")][-2:] == [TERMS, "Confirm booking"]
+
+
+def test_boxes_that_agree_to_something():
+    from app.booking import check
+
+    page = '[1 checkbox "I agree to the terms", required: off] x\n[2 checkbox "Send me news", required: off]\n[3 checkbox "I accept the policy": off]\n[4 checkbox "I agree to it", required: on]\n[5 button]Book'
+    assert [b.number for b in check.boxes_to_agree(page)] == [1]
+    assert [b.number for b in check.boxes_to_agree(page, 3)] == [1, 3]
+    assert check.is_box(page, 2) and not check.is_box(page, 5)

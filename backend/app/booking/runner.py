@@ -173,6 +173,8 @@ class Booking:
         self.search = False
         self.approval: Approval | None = None
         self.pending: Pending | None = None
+        #: The box the model wanted to tick to agree to something.
+        self.box: int | None = None
         self.host = ""
         #: Prices the pages of a site have said: the last one often leaves it out.
         self.prices: dict[str, set[float]] = {}
@@ -602,6 +604,13 @@ class Booking:
                 return await self.to_the_summary(ask, tool, args)
             if self.approval is not None:
                 return await self.approved_press(ask, tool, args)
+            n = _int(args.get("target"))
+            if tool == "click" and n is not None and check.is_box((await self.whole(self.tab(args))).text, n):
+                self.pending, self.box = None, n
+                return Result(
+                    f'Not ticked yet: "{shown}" agrees to something, and only the person does that. The card shows it to them, and Promptly ticks it after their yes. '
+                    "Don't ask them about it. When the rest is filled in, call ready, with the number of the button that books, not of this box."
+                )
             return Result(
                 f'Not pressed: "{shown}" may be what books it, and only the person decides that. If the form is filled in, call ready with what the pages say. '
                 "If it only opens the booking page, call ask_to_press."
@@ -981,6 +990,9 @@ class Booking:
             self.doubted = True
             say = f"{words.long_day(start.astimezone(recur.zone(tz)))}, {words.clock(start.astimezone(recur.zone(tz)))}{f', {price}' if price else ''}"
             return Result(f"Look again: the page in front of you doesn't say the {' and the '.join(unsure)} you gave ({say}). Correct it. If the page really doesn't show it, call ready again just the same.\n" + self.page(said.text))
+        boxes = check.boxes_to_agree(said.text, self.box)
+        if n is not None and check.is_box(said.text, n):
+            return Result("That number is a box to tick, and Promptly does that after their yes. Give the number of the button that books.")
         await self.photograph(tab)
         self.form = said.text
         self.approval = None
@@ -996,8 +1008,8 @@ class Booking:
         card = {
             "id": f"card-{version}", "version": version, "host": host, "url": m[3][:600], "place": self.scrub(place), "service": self.scrub(what), **words.when(start, end, tz, live.tz),
             "price": price, "cancellation": words.line(args.get("cancellation"), 200), "address": words.line(args.get("address"), 200), "phone": words.phone(args.get("phone")),
-            "with_whom": words.line(args.get("with_whom"), 80), "for_whom": words.line(args.get("for_whom"), 80), "extra": again or words.line(args.get("extra"), 200),
-            "unsure": unsure, "pressed": live.pressed, "near": await self.near(start, end or start + timedelta(minutes=45)), "name": self.me["name"], "email": self.me["email"],
+            "with_whom": check.person(words.line(args.get("with_whom"), 80)), "for_whom": words.line(args.get("for_whom"), 80), "extra": again or words.line(args.get("extra"), 200),
+            "agrees": [self.scrub(b.label)[:200] for b in boxes], "unsure": unsure, "pressed": live.pressed, "near": await self.near(start, end or start + timedelta(minutes=45)), "name": self.me["name"], "email": self.me["email"],
         }
         await core.let_go(live.user_id, self.talk)
         try:
@@ -1012,6 +1024,9 @@ class Booking:
             return Result(f"The person said no to this one. Nothing was booked.{more}", stop=True)
         # Theirs, from ``service.press`` and from nowhere else.
         self.approval = Approval(host=host, page=page)
+        for b in boxes:
+            await self.tick(b, host, tab)
+        self.box = None
         p = self.pending
         if n is None and p is None:
             return Result("The person said yes. Press the last button now.", stop=True)
@@ -1032,6 +1047,22 @@ class Booking:
         out.stop = True
         return out
 
+    async def tick(self, box: check.Box, host: str, tab: dict[str, Any]) -> None:
+        """A box that was on the card, by the name it had there. If it can't be
+        ticked, the site says so at the button, and the model reads that."""
+        args = {**tab, "target": box.number}
+        try:
+            ask = (await self.hand("click", args)).ask
+            if ask is None or ask["why"] != "confirm" or not same_site(ask["host"], host):
+                return
+            named, shown = (" ".join(x.split()).rstrip(".… ").lower() for x in (ask["label"], box.label))
+            if named and (named.startswith(shown) or shown.startswith(named)):
+                await self.hand("click", args, allowed=ask["label"])
+        except hands.TooLong:
+            raise
+        except hands.Refused:
+            return
+
     # ------------------------------------------------------------ the end
 
     async def t_booked(self, args: dict[str, Any]) -> Result:
@@ -1049,6 +1080,9 @@ class Booking:
             return Result(f"The page still has a button \"{self.safe(left)[:60]}\", so it may not be booked yet. If that finishes the same booking, press it. If it really is booked, call booked again.")
         if self.proof is None and (not ref or self.warned):
             return await self.unsure()
+        # On the card as if the place had said it, so it has to have said it.
+        if text and not check.says_so(text, f"{self.after} {self.proof or ''}"):
+            text = ""
         await self.success({"reference": ref, "text": text})
         raise Over
 

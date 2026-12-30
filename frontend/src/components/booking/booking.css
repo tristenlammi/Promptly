@@ -63,6 +63,7 @@
 .bk-facts dt { color: var(--text-muted); font-size: var(--t-small); line-height: calc(1.45 * var(--t-body)); }
 .bk-facts dd { min-width: 0; margin: 0; overflow-wrap: break-word; }
 .bk-facts dd small { display: block; font-size: var(--t-small); color: var(--text-muted); overflow-wrap: anywhere; }
+.bk-agree { display: block; }
 .bk-none { color: var(--text-muted); }
 .bk-see { margin-top: 8px; }
 .bk-picture { min-height: 120px; margin-top: 6px; overflow: hidden; border-radius: 12px; background: var(--surface-2); box-shadow: 0 0 0 1px var(--border); }

@@ -182,6 +182,34 @@ def label_of(text: str, number: int) -> str:
     return " ".join(m[1].split()) if m else ""
 
 
+#: A box as the page is told: [4 checkbox "I agree to the terms", required: off]
+_BOX = re.compile(r'\[(\d+) (?:checkbox|switch)(?: "([^"\n]*)")?([^\]\n]*): off\]')
+_AGREES = re.compile(r"\b(agree|accept|consent|terms|authori[sz]e|polic(y|ies))\b", re.I)
+
+
+@dataclass(frozen=True)
+class Box:
+    number: int
+    label: str
+
+
+def is_box(text: str, number: int) -> bool:
+    return any(int(m[1]) == number for m in _BOX.finditer(text or ""))
+
+
+def boxes_to_agree(text: str, tried: int | None = None) -> list[Box]:
+    """The boxes that must be ticked before it can be booked, and that agree to
+    something: they go on the card, and the person's yes ticks them. The rest,
+    such as one for a newsletter, stay as they are. ``tried``: one the model
+    pressed, on a site that doesn't say which are required."""
+    out = []
+    for m in _BOX.finditer(text or ""):
+        n, label = int(m[1]), " ".join((m[2] or "").split())
+        if label and _AGREES.search(label) and ("required" in m[3] or n == tried):
+            out.append(Box(n, label))
+    return out[:4]
+
+
 def still_open(text: str, before: set[str] | frozenset[str] = frozenset(), *, only: re.Pattern[str] | None = None) -> str:
     """The button a page still has to book or go on with. ``before``: buttons
     that were there all along, such as "Book now" at the top of every page."""
@@ -224,6 +252,22 @@ def only_reviews(label: str, text: str) -> bool:
     """A button that only leads to a summary, by the whole of its name, on a page
     that doesn't say that pressing it does more. No model is asked."""
     return bool(_REVIEW.fullmatch(" ".join((label or "").split()))) and not _MEANS_IT.search(text or "")
+
+
+def says_so(note: str, text: str) -> bool:
+    """Whether a note of the model's is made of words the page has. Small models
+    like to add a kind one of their own ("Bring something to fill in")."""
+    said = {w[:5] for w in re.findall(r"[^\W_]{4,}|\d+", note.lower())}
+    there = {w[:5] for w in re.findall(r"[^\W_]{4,}|\d+", (text or "").lower())}
+    return not said or len(said & there) >= 0.7 * len(said)
+
+
+_ANYONE = re.compile(r"(any|no preference|anyone|whoever|first available|next available)\b", re.I)
+
+
+def person(name: str) -> str:
+    """Who it is with. "Any therapist" is nobody."""
+    return "" if _ANYONE.match(name) else name
 
 
 def says_not(text: str) -> bool:

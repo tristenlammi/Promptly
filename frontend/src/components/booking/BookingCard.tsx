@@ -396,6 +396,15 @@ function Ready({ run, act, busy, card }: Part & { card: NonNullable<BookingRun["
         <Fact name="Cancelling">{card.cancellation || <span className="bk-none">Not shown</span>}</Fact>
         {card.for_whom && <Fact name="For">{card.for_whom}</Fact>}
         {card.address && <Fact name="Where">{card.address}</Fact>}
+        {!!card.agrees?.length && (
+          <Fact name="You agree to">
+            {card.agrees.map((a) => (
+              <span key={a} className="bk-agree">
+                {a}
+              </span>
+            ))}
+          </Fact>
+        )}
         <Fact name="Booked as">
           {card.name}
           <small>{card.email}</small>

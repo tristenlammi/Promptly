@@ -51,6 +51,8 @@ export interface BookingOffer extends BookingTime {
   with_whom: string;
   for_whom: string;
   extra: string;
+  /** What the site wants them to agree to; "Book it" ticks it. */
+  agrees?: string[];
   near: string;
   /** What the page itself didn't say: "time", "day", "price". */
   unsure: string[];

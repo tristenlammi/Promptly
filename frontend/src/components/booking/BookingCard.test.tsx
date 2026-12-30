@@ -109,6 +109,11 @@ describe("a booking's card", () => {
     expect(buttons()).toContain("Hide the page");
   });
 
+  test("what the site wants them to agree to is on the card", async () => {
+    await show({ state: "ready", card: { ...CARD, agrees: ["I agree to the cancellation terms"] } });
+    expect(host.textContent).toContain("You agree toI agree to the cancellation terms");
+  });
+
   test("the chosen login goes to its own question", async () => {
     api.answer.mockResolvedValue({ ...RUN, version: 5 });
     await show({ state: "asking", question: { id: "q2", kind: "login", text: "Which account?", logins: [{ id: "l1", title: "Home", name: "a@x.example" }, { id: "l2", title: "", name: "b@x.example" }] } });
