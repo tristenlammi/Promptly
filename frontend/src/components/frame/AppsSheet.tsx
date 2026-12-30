@@ -21,7 +21,7 @@ export function AppsSheet() {
   const set = useFrame((s) => s.open);
   const close = () => set(null);
   return (
-    <Rise open={open} onClose={close} label="All apps" dim className="p-[18px] max-md:px-2.5 max-md:py-3.5">
+    <Rise open={open} onClose={close} label="All apps" at="[data-all-apps]" dim className="p-[18px] max-md:px-2.5 max-md:py-3.5">
       {open && <Inside close={close} />}
     </Rise>
   );

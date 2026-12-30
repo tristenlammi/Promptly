@@ -300,6 +300,7 @@ export function Dock() {
           title={named ? undefined : "All apps"}
           aria-haspopup="dialog"
           aria-expanded={panel === "apps"}
+          data-all-apps
           className="dk"
         >
           <PlainFace n={news}>

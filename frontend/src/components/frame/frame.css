@@ -191,9 +191,14 @@ html.dark .rise { box-shadow: 0 0 0 1px var(--border), 0 24px 60px -12px rgba(0,
 .rise[data-from="pill"] { animation: rise-pill var(--motion-slow) var(--ease-out); }
 .rise[data-from="pill"] > * { animation: motion-fade-in var(--motion-slow) var(--ease-out); }
 .rise[data-from="dock"] { animation: rise-dock var(--motion-slow) var(--ease-out); }
+/* Above the button it came from, out of it and back into it. */
+.rise[data-from="button"] { left: auto; right: var(--right); bottom: var(--bottom); margin-left: 0; max-height: min(640px, calc(100dvh - var(--bottom) - 12px)); transform-origin: var(--x) calc(100% + 40px); animation: rise-button var(--motion-slow) var(--ease-out); }
 .rise[data-closing] { animation: rise-out var(--motion-fast) var(--ease-in) forwards; pointer-events: none; }
+.rise[data-from="button"][data-closing] { animation-name: rise-in-button; }
 @keyframes rise-pill { from { opacity: 0.2; transform: scale(0.62, 0.16); } }
 @keyframes rise-dock { from { opacity: 0; transform: translateY(40px) scale(0.96); } }
+@keyframes rise-button { from { opacity: 0; transform: scale(0.4); } }
+@keyframes rise-in-button { to { opacity: 0; transform: scale(0.6); } }
 @keyframes rise-out { to { opacity: 0; transform: translateY(14px) scale(0.98); } }
 
 .apps-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
