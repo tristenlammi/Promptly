@@ -21,6 +21,8 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-30
+
 ### Added
 - Promptly for Windows: hold Ctrl and scroll to make things larger or smaller, in Promptly, in Projects and in the browser. Each of the three keeps a size of its own until you change it, also after a restart. The size shows for a moment in the top bar; press it to go back to 100%. Ctrl with plus, minus and 0 does the same.
 - Rooms: a small picture of who has read your message, left of "Seen". It glides down to the newest message they've read. In a group the faces of everyone who has read it are there; press them to see who.
