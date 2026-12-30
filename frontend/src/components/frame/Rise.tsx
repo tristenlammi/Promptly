@@ -89,13 +89,15 @@ export function Rise({
       return;
     }
     const place = () => {
-      const b = document.querySelector(at)?.getBoundingClientRect();
+      const button = document.querySelector(at);
+      const b = button?.getBoundingClientRect();
+      const top = button?.parentElement?.getBoundingClientRect().top;
       const wide = document.documentElement.clientWidth;
       if (!b?.width || b.top >= window.innerHeight) return setSpot(null);
       // Never over the left edge of a narrow window.
       const own = Math.min(640, wide - 24);
       const right = Math.max(12, Math.min(wide - b.right, wide - 12 - own));
-      setSpot({ right, bottom: window.innerHeight - b.top + 12, x: own - (wide - right - (b.left + b.width / 2)) });
+      setSpot({ right, bottom: window.innerHeight - Math.min(b.top, top ?? b.top) + 10, x: own - (wide - right - (b.left + b.width / 2)) });
     };
     place();
     // The dock gets wider as apps come in.

@@ -73,6 +73,25 @@ test.describe("the frame", () => {
     expect(Math.round((await dock(page).boundingBox())!.width), "/passwords").toBe(first.wide);
   });
 
+  test("all apps opens right above its button", async ({ alice: page }) => {
+    for (const size of [{ width: 1600, height: 900 }, { width: 820, height: 640 }]) {
+      await page.setViewportSize(size);
+      await page.goto("/files");
+      await ready(page);
+      const sheet = await allApps(page);
+      const button = (await dock(page).getByRole("button", { name: /^All apps/ }).boundingBox())!;
+      const top = (await dock(page).boundingBox())!.y;
+      await expect
+        .poll(async () => {
+          const b = (await sheet.boundingBox())!;
+          return Math.abs(b.x + b.width - button.x - button.width) < 2 && b.y > 0 && b.x > 0 && b.y + b.height < top && b.y + b.height > top - 20;
+        })
+        .toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(sheet).toHaveCount(0);
+    }
+  });
+
   test("the box finds, opens, does, and asks", async ({ alice: page }) => {
     await page.goto("/today");
     await ready(page);
