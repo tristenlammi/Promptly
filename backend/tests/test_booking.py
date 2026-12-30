@@ -83,6 +83,8 @@ async def at(live, *states):
         await _until(lambda: live.state in states and (live.ended_at is not None or live.state == "working" or live.open_question))
     except AssertionError:
         raise AssertionError(f"{live.state} and not {states}: {live.steps} {live.question} {live.result}") from None
+    async with live._saving:  # seen in memory, and now in the database as well
+        pass
 
 
 async def row_of(db, live):
