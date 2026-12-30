@@ -258,6 +258,8 @@ export interface TodayHub {
     more_pinned: boolean;
     transcribing: { id: string; title: string; url: string }[];
   };
+  /** Who wrote last, by email or in a chat: never what. */
+  waiting?: { people: WaitingPerson[]; total: number };
   mail?: {
     url: string;
     unread: number;
@@ -446,6 +448,30 @@ export interface Briefing {
   greeting: string;
   sections: { key: "weather" | "events" | "tasks" | "bills" | "birthdays" | "mail" | "gaps"; text: string }[];
 }
+
+export interface WaitingPerson {
+  key: string;
+  name: string;
+  avatar_url: string | null;
+  color: string | null;
+  /** "mail", "rooms" or another app's name. */
+  app: string;
+  app_name: string;
+  /** The group they asked it in. */
+  where: string | null;
+  since: string;
+  url: string;
+}
+
+export const waitingApi = {
+  /** What it changed in the mailbox comes back, for ``undo``. */
+  async noReply(key: string): Promise<unknown[]> {
+    return (await apiClient.post<{ was: unknown[] }>("/today/waiting/no-reply", { key })).data.was;
+  },
+  async undo(key: string, was: unknown[]): Promise<void> {
+    await apiClient.post("/today/waiting/undo", { key, was });
+  },
+};
 
 export interface SuggestionSettings {
   /** The model that reads your email for them. None: they're off. */

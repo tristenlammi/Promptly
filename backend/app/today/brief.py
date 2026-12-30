@@ -733,7 +733,11 @@ def _people_facts(d: Day) -> list[Fact]:
 def _waiting_facts(d: Day) -> list[Fact]:
     """Who is waiting for an answer. Names only: never what they wrote."""
     rows = [{**w, "name": clean(w.get("name"), 40)} for w in d.raw.get("waiting") or []]
-    rows = [w for w in rows if w["name"]]
+    # Somebody in a chat (``rooms/waiting.py``) only after a day, and only the
+    # one who waits longest: the board's own tile has them all.
+    rows = [w for w in rows if w["name"] and not (w.get("chat") and (d.today - w["since"].date()).days < 1)]
+    chats = sorted((w for w in rows if w.get("chat")), key=lambda w: w["since"])
+    rows = [w for w in rows if not w.get("chat")] + chats[:1]
     if not rows:
         return []
     rows.sort(key=lambda w: (not w.get("known"), w["since"]))
@@ -759,7 +763,9 @@ def _waiting_facts(d: Day) -> list[Fact]:
         parts = _s(*_and(names), " are waiting for a reply.")
         groups = [Group((first["name"], *((second["name"],) if n == 2 else (num(n - 1),)), "reply"), first["name"], first["url"],
                         more=((second["name"], second["url"]),) if n == 2 else ())]
-    return [Fact("waiting", "waiting", weight, parts, groups, section="mail", day="past", covers=["mail"], action=act)]
+    return [Fact("waiting", "waiting", weight, parts, groups, section="mail", day="past", covers=["mail"] if len(rows) > len(chats[:1]) else [], action=act,
+                 # Who writes to them in a chat is nothing a model hears of.
+                 local=bool(chats))]
 
 
 def _weather_facts(d: Day) -> list[Fact]:

@@ -59,6 +59,13 @@
 .tl:is(a, button):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .tl-lines[data-two] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
 .tl-head { margin: 8px 0 2px; color: var(--text-muted); font-size: 13px; font-weight: 600; }
+/* Somebody, with the app they wrote in on their picture. */
+.tl-who { display: flex; align-items: center; min-height: 50px; }
+.tl-who > .tl { min-width: 0; flex: 1; min-height: 46px; margin-right: 0; }
+.tl-who > .ui-ib { margin-right: -8px; color: var(--text-muted); }
+@media (hover: hover) { .tl-who > .ui-ib { opacity: 0; transition: opacity var(--motion-fast); } .tl-who:hover > .ui-ib, .tl-who > .ui-ib:focus-visible { opacity: 1; } }
+.tl-face { position: relative; display: flex; flex: none; }
+.tl-face .app-mark { position: absolute; right: -5px; bottom: -4px; box-sizing: content-box; border: 2px solid var(--card); background-clip: padding-box; }
 .tl-more { padding-top: 6px; color: var(--text-muted); font-size: 12.5px; }
 /* Something to tick. */
 .tl-tick { display: flex; align-items: center; min-height: 42px; margin-left: -9px; }

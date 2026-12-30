@@ -91,6 +91,8 @@ class RoomMember(Base):
     # You see the messages after this one (0640): somebody added to a group
     # reads along from then on, not what was said before.
     from_seq: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
+    # "No reply needed", up to this message (0661, ``waiting.py``).
+    no_reply_seq: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
     # At the top of your list (on a conversation or a group's main chat).
     pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

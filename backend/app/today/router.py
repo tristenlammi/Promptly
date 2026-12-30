@@ -52,6 +52,14 @@ async def today(db: AsyncSession = Depends(get_db), user: User = Depends(get_cur
         except Exception:  # noqa: BLE001 — the board still stands without it
             out["brief"] = None
             await core.trouble(db, user, out, "brief")
+    try:
+        # Beside Mail's, the people in your chats: for this page and nobody else.
+        who = await day.who_waits(db, user, out, out.pop("raw", None))
+        if who:
+            out["sections"]["waiting"] = who
+    except Exception:  # noqa: BLE001
+        await core.trouble(db, user, out, "waiting")
+    out.pop("chats", None)
     out["weather"] = None
     if "weather" not in ((user.settings or {}).get("today_hidden") or []):
         try:
@@ -120,6 +128,38 @@ async def set_morning(body: MorningIn, db: AsyncSession = Depends(get_db), user:
     from . import push
 
     return await push.set_prefs(db, user, body.on, body.time, full=body.full)
+
+
+# ------------------------------------------------------- waiting for you
+
+
+class Was(BaseModel):
+    id: uuid.UUID
+    needs_reply: bool | None = None
+    waiting: bool = False
+    owed: bool = False
+
+
+class NoReplyIn(BaseModel):
+    key: str = Field(min_length=1, max_length=400)
+
+
+class ReplyAfterAllIn(NoReplyIn):
+    was: list[Was] = Field(default_factory=list, max_length=500)
+
+
+@router.post("/waiting/no-reply")
+async def no_reply(body: NoReplyIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    from . import day
+
+    return {"was": await day.no_reply(db, user, body.key)}
+
+
+@router.post("/waiting/undo", status_code=204)
+async def reply_after_all(body: ReplyAfterAllIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> None:
+    from . import day
+
+    await day.reply_after_all(db, user, body.key, [w.model_dump() for w in body.was])
 
 
 # --------------------------------------------------------------- the brief

@@ -48,6 +48,8 @@ RENEWS = frozenset({"clash", "tight", "double", "trip"})
 # After "Not now" there's no other button for a while.
 QUIET = timedelta(hours=3)
 KEPT_DAYS = 90
+# How many people "Waiting for you" names; the tile shows three.
+MOST_WAITING = 50
 
 ONLINE = re.compile(r"https?:|\b(zoom|teams|meet|webex|skype|discord|online|virtual|remote|phone|call|video)\b", re.IGNORECASE)
 _PRESENT = re.compile(r"\b(gift|present|something for|buy|order|birthday|card|flowers|voucher|cake)\b", re.IGNORECASE)
@@ -490,6 +492,101 @@ def start(user_id: uuid.UUID, picked: dict[str, Any], lines: list[brief.Fact], t
 # --------------------------------------------------------------- on the page
 
 
+async def in_chats(db: AsyncSession, user: User, out: dict[str, Any]) -> list[dict]:
+    """The people waiting in Rooms and in chats of other apps, in the shape of
+    ``_waiting``. Kept apart from it, since "Read me my day" doesn't get them:
+    what that says is kept in a conversation a model reads."""
+    if "chats" not in out:
+        from app.rooms import waiting
+
+        tz = zone_of(user)
+        try:
+            out["chats"] = [{**w, "since": w["since"].astimezone(tz), "known": True, "chat": True} for w in await waiting.people(db, user, datetime.fromisoformat(out["now"]))]
+        except Exception:  # noqa: BLE001
+            out["chats"] = []
+            await trouble(db, user, out, "waiting")
+    return out["chats"]
+
+
+async def who_waits(db: AsyncSession, user: User, out: dict[str, Any], raw: dict[str, Any] | None) -> dict[str, Any] | None:
+    """"Waiting for you" on the board: Mail's and the chats' in one list, the
+    longest first, one line for each person. Who, where and since when; never
+    what they wrote. ``raw``: what the brief gathered, if it was asked for."""
+    if raw is None:
+        tz, now, known = zone_of(user), datetime.fromisoformat(out["now"]), {}
+        try:
+            _dates, known = await _people(db, user, out, now.astimezone(tz).date())
+            mail = await _waiting(db, user, out["sections"], known, now, tz)
+        except Exception:  # noqa: BLE001
+            mail = []
+            await trouble(db, user, out, "mail")
+    else:
+        mail = [w for w in raw.get("waiting") or [] if not w.get("chat")]
+    rows = [{**w, "key": f"mail:{w['url'].partition('open=')[2]}", "app": "mail", "app_name": "Mail"} for w in mail] + await in_chats(db, user, out)
+    rows.sort(key=lambda w: w["since"])
+    seen: set[str] = set()
+    people = []
+    for w in rows:
+        # The same person by email and in a chat, by the name you have for them.
+        name = " ".join(str(w["name"]).split())[:60]
+        if not name or (w.get("known") and name.casefold() in seen):
+            continue
+        if w.get("known"):
+            seen.add(name.casefold())
+        people.append({**{k: w.get(k) for k in ("key", "app", "app_name", "url", "avatar_url", "color", "where")}, "name": name, "since": w["since"].isoformat()})
+    return {"people": people[:MOST_WAITING], "total": len(people)} if people else None
+
+
+async def no_reply(db: AsyncSession, user: User, key: str) -> list[dict[str, Any]]:
+    """"No reply needed", for one line of "Waiting for you". What it changed in
+    the mailbox comes back, for Undo."""
+    what, _, which = key.partition(":")
+    if what == "room":
+        from app.rooms import waiting
+
+        await waiting.no_reply(db, user, _uuid(which))
+        await db.commit()
+        return []
+    account_id, thread = await _thread(db, user, what, which)
+    from app.mail.router import _act_on
+
+    was = (await db.execute(text("SELECT id, needs_reply, waiting, owed FROM mail_messages WHERE account_id = :a AND thread_key = :k"), {"a": account_id, "k": thread})).all()
+    await _act_on(db, account_id, [thread], "no_reply")
+    await db.commit()
+    return [{"id": str(r.id), "needs_reply": r.needs_reply, "waiting": r.waiting, "owed": r.owed} for r in was]
+
+
+async def reply_after_all(db: AsyncSession, user: User, key: str, was: list[dict[str, Any]]) -> None:
+    what, _, which = key.partition(":")
+    if what == "room":
+        from app.rooms import waiting
+
+        await waiting.no_reply(db, user, _uuid(which), needed=True)
+    else:
+        account_id, thread = await _thread(db, user, what, which)
+        for r in was:
+            await db.execute(text("UPDATE mail_messages SET needs_reply = :n, waiting = :w, owed = :o WHERE id = :i AND account_id = :a AND thread_key = :k"),
+                             {"n": r["needs_reply"], "w": r["waiting"], "o": r["owed"], "i": r["id"], "a": account_id, "k": thread})
+    await db.commit()
+
+
+def _uuid(value: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="That isn't here any more") from None
+
+
+async def _thread(db: AsyncSession, user: User, what: str, which: str) -> tuple[uuid.UUID, str]:
+    from app.mail.router import _my_account_ids
+
+    account, _, thread = which.partition("/")
+    account_id = _uuid(account) if what == "mail" else None
+    if account_id is None or not thread or account_id not in await _my_account_ids(db, user):
+        raise HTTPException(status_code=404, detail="That isn't here any more")
+    return account_id, thread
+
+
 async def for_today(
     db: AsyncSession, user: User, out: dict[str, Any], *, may_ask: bool = True, button: bool = True, asked: bool = False,
     leave_out: frozenset[str] | set[str] = frozenset(),
@@ -498,7 +595,9 @@ async def for_today(
     new account). ``may_ask``: a model may be asked for next time, if they have
     one. ``button``: it's for a page that can show one. ``asked``: read out because
     they asked. ``leave_out``: parts of "Read me my day" not wanted."""
-    raw = await gather(db, user, out)
+    raw = out["raw"] = await gather(db, user, out)
+    if not asked:
+        raw["waiting"] = (raw.get("waiting") or []) + await in_chats(db, user, out)
     now: datetime = raw["now"]
     today = now.date()
     found = [f for f in brief.facts(raw, asked=asked) if f.section not in leave_out]

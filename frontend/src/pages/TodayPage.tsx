@@ -14,6 +14,7 @@ import { inOrder, write, type Grid, type Limits, type Saved, type Screen } from 
 import { merged, ordered } from "@/components/board/layout";
 import { useReadMyDay } from "@/components/today/ReadMyDay";
 import { suggestionsTile } from "@/components/today/Suggestions";
+import { namedIn, waitingTile } from "@/components/today/Waiting";
 import { AppMark } from "@/components/today/parts";
 import { tilesOf } from "@/components/today/tiles";
 import { Button } from "@/components/shared/Button";
@@ -125,6 +126,7 @@ const SECTIONS: { key: string; label: string }[] = [
   { key: "events", label: "Calendar" },
   { key: "tasks", label: "Tasks" },
   { key: "voice", label: "Talking now" },
+  { key: "waiting", label: "Waiting for you" },
   { key: "rooms", label: "Rooms" },
   { key: "mail", label: "Mail" },
   { key: "meds", label: "Medication" },
@@ -169,6 +171,7 @@ const LIMITS: Record<string, Partial<Limits>> = {
   journal: SMALL,
   passwords: SMALL,
   tasks: LIST,
+  waiting: LIST,
   mail: LIST,
   notes: LIST,
   rooms: LIST,
@@ -195,6 +198,7 @@ const QUIET: Record<string, { app: string; words: string; to: string }> = {
   suggestions: { app: "suggestions", words: "Nothing new. What I notice comes here.", to: "" },
   events: { app: "calendar", words: "A clear day.", to: "/calendar" },
   tasks: { app: "tasks", words: "Nothing due today.", to: "/apps/tasks" },
+  waiting: { app: "", words: "Nobody is waiting.", to: "" },
   rooms: { app: "rooms", words: "Nothing new.", to: "/rooms/" },
   mail: { app: "mail", words: "Nothing new.", to: "/mail" },
   meds: { app: "health", words: "Nothing to take now.", to: "/apps/health" },
@@ -258,9 +262,12 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
   const [max, setMax] = useState(1158);
 
   const bell = useBell().data;
-  const said = tilesOf(data, hidden, start, needsYou(bell?.lines ?? [], hidden.has("brief") ? [] : data.brief?.covers));
+  // Who the board says is waiting isn't said again as something new.
+  const named = hidden.has("waiting") ? new Set<string>() : namedIn(data);
+  const said = tilesOf(data, hidden, start, needsYou(bell?.lines ?? [], hidden.has("brief") ? [] : data.brief?.covers).filter((l) => !l.keys.some((k) => named.has(k)) && !(l.about === "mail" && [...named].some((k) => k.startsWith("mail:")))));
   const defs: Record<string, Omit<BoardTile, "key" | "label"> | undefined> = {
     ...said,
+    waiting: waitingTile(data),
     suggestions: suggestionsTile(data),
     recent: useRecentTile(!hidden.has("recent")),
   };
