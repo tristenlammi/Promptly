@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fits, rows } from "@/components/today/layout";
+import { fits, rows } from "@/components/board/layout";
 
 import { fitPage, fitTile, phoneHeight, tileHeight } from "./fit";
 

@@ -1,4 +1,4 @@
-/* The board (components/today/Board.tsx) and what lies in its tiles. */
+/* The board (components/board/Board.tsx) and what lies in its tiles: Today and Home. */
 
 .board { position: relative; display: grid; width: 100%; margin-inline: auto; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: minmax(70px, auto); gap: 14px; }
 .board[data-phone]:not([data-set]) { grid-auto-rows: auto; gap: 12px; }

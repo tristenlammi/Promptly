@@ -15,8 +15,8 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
-import { rows } from "./layout";
-import type { BoardTile, Room } from "./Board";
+import { rows } from "@/components/board/layout";
+import type { BoardTile, Room } from "@/components/board/Board";
 import { dayName, hhmm } from "./parts";
 
 /** "Friday, 7:00 pm, from Kate's email": when it is, and how Promptly knows. */
