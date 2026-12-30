@@ -15,12 +15,15 @@
 //!   else, or asks for anything, is stopped ([`answer`]).
 //! * **Only the agents the person ticked** ([`Choice`]).
 //! * **Projects from away** is a thing of its own, off until it is turned on here ([`away`]).
+//! * **Booking an appointment** is one too: single steps in a browser that has nothing of the
+//!   person's, off until it is turned on here ([`hands`]).
 //! * **The server decides who**: it passes on nothing but the owner's own chat messages. The
 //!   key it gave this computer ([`saved`]) opens this line and nothing else.
 
 mod answer;
 pub mod away;
 mod borrow;
+pub mod hands;
 mod line;
 mod offer;
 mod pair;
@@ -69,6 +72,8 @@ pub struct Status {
     pub agents: Vec<Choice>,
     /// Opening this computer's projects from the person's other devices.
     pub projects: away::Away,
+    /// Booking appointments from this computer.
+    pub booking: hands::Shown,
 }
 
 /// Cheap to clone; clones are the same feed.
@@ -88,6 +93,7 @@ pub(crate) struct Inner {
     /// The one task there is: asking for a yes, or holding the line.
     work: Mutex<Option<Work>>,
     live: Mutex<away::Live>,
+    desk: hands::Desk,
     /// This computer, to the person's others.
     pub(crate) me: Arc<trust::Me>,
 }
@@ -130,6 +136,7 @@ impl Feed {
                 status: watch::Sender::new(Status::default()),
                 work: Mutex::new(None),
                 live: Mutex::default(),
+                desk: Default::default(),
                 me: trust::Me::load(dir),
             }),
         }
@@ -228,6 +235,48 @@ impl Feed {
         self.changed();
     }
 
+    /// What books appointments here, once the app can.
+    pub fn hands_are(&self, hands: Arc<dyn hands::Hands>) {
+        self.inner.hands_are(hands);
+        self.tell(Tell::Offers);
+    }
+
+    /// Lets the person's Promptly book appointments from this computer, or not. Turned off, a
+    /// booking that is under way ends here.
+    pub async fn book_here(&self, on: bool) {
+        lock(&self.inner.saved).hands = on;
+        if !on {
+            self.inner.over().await;
+        }
+        self.changed();
+    }
+
+    pub fn books_here(&self) -> bool {
+        lock(&self.inner.saved).hands
+    }
+
+    /// Whether a booking may sign in with what the person's Passwords hold.
+    pub fn use_logins(&self, on: bool) {
+        lock(&self.inner.saved).no_logins = !on;
+        self.changed();
+    }
+
+    pub fn uses_logins(&self) -> bool {
+        !lock(&self.inner.saved).no_logins
+    }
+
+    /// The person has done what the booking waited for.
+    pub fn hand_done(&self) {
+        self.inner.hand_done();
+        self.tell(Tell::Offers);
+    }
+
+    /// Ends the booking under way, if there is one.
+    pub async fn end_booking(&self) {
+        self.inner.over().await;
+        self.inner.set(|_| {});
+    }
+
     /// The person's answer to the device in [`away::Away::asking`].
     pub fn answer_device(&self, id: &str, yes: bool) {
         self.inner.away_answer(id, yes);
@@ -288,6 +337,7 @@ impl Feed {
         {
             work.task.abort();
         }
+        self.inner.over().await;
         self.inner.stage(Stage::Off);
     }
 
@@ -326,6 +376,11 @@ impl Inner {
         let mut s = self.status.borrow().clone();
         s.agents = offer::choices(&self.registry.cached(), &lock(&self.saved).agents);
         s.projects = self.away_shown();
+        let (on, logins) = {
+            let saved = lock(&self.saved);
+            (saved.hands, !saved.no_logins)
+        };
+        s.booking = self.desk.shown(on, logins);
         s
     }
 
@@ -343,12 +398,14 @@ impl Inner {
         self.set(|s| s.stage = stage);
     }
 
-    /// The next account is somebody else's until it is known: no device is taken along.
+    /// The next account is somebody else's until it is known: no device is taken along, and
+    /// nothing is booked for them.
     fn forget_link(&self) {
         {
             let mut saved = lock(&self.saved);
             saved.link = None;
             saved.away = away::SavedAway::default();
+            (saved.hands, saved.no_logins) = (false, false);
         }
         self.keep();
     }

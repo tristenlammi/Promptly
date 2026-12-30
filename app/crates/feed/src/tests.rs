@@ -100,7 +100,7 @@ async fn feed(dir: &std::path::Path, server: &Server, on: bool) -> Feed {
             username: "sam".into(),
         }),
         agents: [("fake".to_owned(), on)].into(),
-        away: Default::default(),
+        ..Default::default()
     };
     write_saved(dir, &saved);
     Feed::new(dir, "STUDY-PC".into(), registry)
@@ -1070,4 +1070,211 @@ async fn a_real_agent_uses_promptlys_tools() {
 fn write_saved(dir: &std::path::Path, saved: &Saved) {
     let what = serde_json::to_vec(saved).unwrap();
     saved::write(dir, "models.json", &what).unwrap();
+}
+
+/// Writes down what it was asked; a step called `wait` takes until the booking ends.
+#[derive(Default)]
+struct Booker {
+    did: std::sync::Mutex<Vec<String>>,
+}
+
+impl Booker {
+    fn note(&self, what: String) {
+        self.did.lock().unwrap().push(what);
+    }
+    fn did(&self) -> Vec<String> {
+        self.did.lock().unwrap().clone()
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::hands::Hands for Booker {
+    async fn hand(&self, step: crate::hands::Step) -> Result<crate::hands::Handed, String> {
+        let allowed = step.allowed.as_deref().unwrap_or("-");
+        self.note(format!("{} {allowed}", step.tool));
+        let said = crate::hands::Handed::default();
+        match step.tool.as_str() {
+            "wait" => std::future::pending().await,
+            "look" => Ok(crate::hands::Handed {
+                image: Some("x".repeat(crate::hands::IMAGE_MAX + 1)),
+                ..said
+            }),
+            "read" => Ok(crate::hands::Handed {
+                text: Some("\u{1}".repeat(200_000)),
+                ..said
+            }),
+            _ => Ok(crate::hands::Handed {
+                text: Some("did it".into()),
+                ask: (step.tool == "click").then(|| json!({ "why": "confirm" })),
+                ..said
+            }),
+        }
+    }
+    fn show(&self, why: Option<String>) {
+        self.note(format!("show {}", why.unwrap_or_default()));
+    }
+    async fn end(&self) {
+        self.note("end".into());
+    }
+}
+
+fn hand(id: &str, run: &str, tool: &str) -> Value {
+    json!({ "t": "hand", "id": id, "run": run, "tool": tool, "args": {} })
+}
+
+async fn booking(on: bool) -> (tempfile::TempDir, Server, Feed, Arc<Booker>, Ws) {
+    let (dir, server) = (tempfile::tempdir().unwrap(), Server::new().await);
+    let feed = feed(dir.path(), &server, true).await;
+    let booker = Arc::new(Booker::default());
+    feed.hands_are(booker.clone());
+    if on {
+        feed.book_here(true).await;
+    }
+    feed.server_is(Some(&server.origin)).await;
+    let mut ws = server.welcome().await;
+    let said = heard(&mut ws, "hands").await;
+    assert_eq!((&said["on"], &said["v"]), (&json!(on), &json!(1)));
+    (dir, server, feed, booker, ws)
+}
+
+#[tokio::test]
+async fn nothing_is_booked_from_here_until_it_is_turned_on() {
+    let (_dir, _server, feed, booker, mut ws) = booking(false).await;
+    say(&mut ws, hand("1", "r", "open")).await;
+    let no = heard(&mut ws, "handed").await;
+    assert_eq!((&no["id"], &no["ok"]), (&json!("1"), &json!(false)));
+    assert!(no["error"].as_str().unwrap().contains("not turned on"));
+    assert!(booker.did().is_empty() && !feed.status().booking.working);
+    feed.book_here(true).await;
+    assert_eq!(heard(&mut ws, "hands").await["on"], true);
+    say(&mut ws, hand("2", "r", "open")).await;
+    assert_eq!(heard(&mut ws, "handed").await["text"], "did it");
+    // Turned off in the middle of one: its step stops, its pages close.
+    say(&mut ws, hand("3", "r", "wait")).await;
+    while booker.did().len() < 2 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    feed.book_here(false).await;
+    let over = heard(&mut ws, "handed").await;
+    assert_eq!((&over["id"], &over["ok"]), (&json!("3"), &json!(false)));
+    assert_eq!(heard(&mut ws, "hands").await["on"], false);
+    assert_eq!(booker.did(), ["open -", "wait -", "end"]);
+    feed.disconnect().await;
+    assert!(!feed.books_here());
+}
+
+#[tokio::test]
+async fn only_the_tools_of_a_booking_and_one_booking_at_a_time() {
+    let (_dir, _server, feed, booker, mut ws) = booking(true).await;
+    for no in [
+        "apps",
+        "save",
+        "share",
+        "fill_details",
+        "save_recipe",
+        "",
+        "Open",
+    ] {
+        say(&mut ws, hand("x", "r", no)).await;
+        assert_eq!(heard(&mut ws, "handed").await["ok"], false, "{no}");
+    }
+    say(&mut ws, hand("bad id", "r", "open")).await;
+    say(&mut ws, hand("y", "bad run", "open")).await;
+    assert_eq!(heard(&mut ws, "handed").await["id"], "y");
+    assert!(booker.did().is_empty());
+    let mut press = hand("1", "r", "click");
+    press["allowed"] = "Confirm".into();
+    say(&mut ws, press).await;
+    let done = heard(&mut ws, "handed").await;
+    assert!(done["ok"] == true && done["ask"]["why"] == "confirm");
+    assert!(feed.status().booking.working);
+    say(&mut ws, hand("2", "other", "open")).await;
+    let busy = heard(&mut ws, "handed").await;
+    assert!(busy["error"].as_str().unwrap().contains("another booking"));
+    // Another one's words change nothing.
+    say(&mut ws, json!({ "t": "hand_end", "run": "other" })).await;
+    say(&mut ws, json!({ "t": "hand_show", "run": "other" })).await;
+    say(
+        &mut ws,
+        json!({ "t": "hand_show", "run": "r", "why": "Sign in" }),
+    )
+    .await;
+    say(&mut ws, hand("3", "r", "look")).await;
+    assert_eq!(heard(&mut ws, "handed").await["ok"], false);
+    say(&mut ws, hand("4", "r", "read")).await;
+    let long = heard(&mut ws, "handed").await;
+    assert!(long["ok"] == true && long.to_string().len() <= 500 * 1024);
+    feed.hand_done();
+    assert_eq!(heard(&mut ws, "hand_done").await["run"], "r");
+    say(&mut ws, json!({ "t": "hand_end", "run": "r" })).await;
+    say(&mut ws, hand("5", "other", "open")).await;
+    assert_eq!(heard(&mut ws, "handed").await["ok"], true);
+    let did = booker.did();
+    let shown = did.iter().position(|d| d == "show Sign in").unwrap();
+    assert!(shown < did.iter().position(|d| d == "end").unwrap());
+    let steps: Vec<&String> = did.iter().filter(|d| !d.starts_with("show")).collect();
+    assert_eq!(
+        steps,
+        ["click Confirm", "look -", "read -", "end", "open -"]
+    );
+    feed.stop().await;
+    assert_eq!(booker.did().last().unwrap(), "end");
+    assert!(feed.books_here());
+}
+
+#[tokio::test]
+async fn a_lost_line_keeps_the_booking_and_no_step_is_done_twice() {
+    let (_dir, server, feed, booker, mut ws) = booking(true).await;
+    say(&mut ws, hand("1", "r", "click")).await;
+    assert_eq!(heard(&mut ws, "handed").await["ok"], true);
+    drop(ws);
+    until(&feed, Stage::Away).await;
+    assert!(feed.status().booking.working);
+    feed.hand_done();
+    let mut ws = server.welcome().await;
+    assert_eq!(heard(&mut ws, "hand_done").await["run"], "r");
+    // The very same step, asked again: its answer, and nothing is pressed.
+    say(&mut ws, hand("1", "r", "click")).await;
+    assert_eq!(heard(&mut ws, "handed").await["ask"]["why"], "confirm");
+    say(&mut ws, hand("2", "r", "open")).await;
+    heard(&mut ws, "handed").await;
+    assert_eq!(booker.did(), ["click -", "open -"]);
+    drop(ws);
+    until(&feed, Stage::Away).await;
+    // The server was started again and knows nothing of that booking: the next one has its place.
+    let mut ws = server.welcome().await;
+    say(&mut ws, hand("1", "new", "open")).await;
+    assert_eq!(heard(&mut ws, "handed").await["ok"], true);
+    assert_eq!(booker.did(), ["click -", "open -", "end", "open -"]);
+    feed.stop().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn half_an_hour_without_a_line_and_the_booking_is_let_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let feed = Feed::new(dir.path(), "PC".into(), Registry::new(vec![]));
+    let booker = Arc::new(Booker::default());
+    feed.hands_are(booker.clone());
+    feed.book_here(true).await;
+    let (out, mut said) = tokio::sync::mpsc::unbounded_channel();
+    feed.inner.desk.line_is(out.clone());
+    feed.inner.handed_over(&hand("1", "r", "open"));
+    assert_eq!(said.recv().await.unwrap()["ok"], true);
+    let minutes = |n: u64| tokio::time::sleep(Duration::from_secs(n * 60));
+    feed.inner.line_lost();
+    minutes(20).await;
+    feed.inner.desk.line_is(out.clone());
+    // The server is back, and speaks of it: the clock stops.
+    feed.inner.handed_over(&hand("2", "r", "open"));
+    assert_eq!(said.recv().await.unwrap()["ok"], true);
+    minutes(60).await;
+    assert_eq!(booker.did(), ["open -", "open -"]);
+    // It is back, but says nothing of it.
+    feed.inner.line_lost();
+    feed.inner.desk.line_is(out);
+    minutes(29).await;
+    assert!(feed.status().booking.working);
+    minutes(2).await;
+    assert_eq!(booker.did().last().unwrap(), "end");
+    assert!(!feed.status().booking.working);
 }
