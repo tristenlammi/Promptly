@@ -21,9 +21,11 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+## [0.78.0] - 2026-12-30
+
 ### Added
 
-- Rooms: your chats from Messenger, in the same list as your own (a trial, off until an admin turns it on in Settings, This Promptly, Rooms). A row of app marks at the top shows or hides an app with one press, each app and each chat can be Show, Quiet or Hide. Nothing goes in Quiet unless you put it there, and a chat you muted in Messenger is in the list without alerts. Only real chats come over: message requests and Marketplace stay in Messenger. Only you see them, and Promptly's AI never reads them.
+- Rooms: your chats from Messenger, in the same list as your own (a trial, off until an admin turns it on in Settings, This Promptly, Rooms). A row of app marks at the top shows or hides an app with one press, each app and each chat can be Show, Quiet or Hide. Nothing goes in Quiet unless you put it there, and a chat you muted in Messenger is in the list without alerts. Only real chats come over: message requests and Marketplace stay in Messenger. Only you see them, and Promptly's AI never reads them. The server needs one more part for it: put `bridges` in `COMPOSE_PROFILES` in `.env` and run the update.
 - Rooms: something from Messenger that can't be shown here leaves a quiet line saying so, instead of nothing, and a photo that is sent again takes its place. A chat with nothing in it yet stays out of the list, and search still finds it.
 - Rooms: one person in two apps can be one chat. Promptly proposes it, you decide, and it can be split again. You choose beside the box which app your answer goes to.
 - Rooms: "Save as contact" on a chat from another app, with the name, picture and profile link it knows. A photo you picked yourself is never replaced.
