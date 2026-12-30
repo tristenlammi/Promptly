@@ -82,6 +82,18 @@ from app.rooms.models import (  # noqa: F401
     RoomSpace,
     RoomSpaceMember,
 )
+from app.bridges.models import (  # noqa: F401
+    BridgeAccount,
+    BridgeChat,
+    BridgeEvent,
+    BridgeJoin,
+    BridgeMedia,
+    BridgeMember,
+    BridgeOutbox,
+    BridgePerson,
+    BridgePrefs,
+    BridgeReaction,
+)
 from app.mail.models import (  # noqa: F401
     MailAccount,
     MailDraft,

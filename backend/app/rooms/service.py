@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.files.storage import absolute_path
 
-from . import core
+from . import bridges, core
 from .models import Room, RoomAttachment, RoomMember, RoomMessage, RoomPollVote, RoomReaction, RoomSpace
 
 logger = logging.getLogger("promptly.rooms.service")
@@ -181,6 +181,10 @@ async def post_message(
         )
         if len(atts) != len(attachment_ids):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="An attachment is missing or already sent")
+    outside = room.kind == core.OUTSIDE
+    if outside:
+        # Another app's chat: what it doesn't take is refused before it's here.
+        await bridges.check(db, room, body, atts, meta, reply=reply_to_id is not None)
     members = await core.member_ids(db, room)
     seq = next_seq(room)
     msg = RoomMessage(
@@ -190,12 +194,13 @@ async def post_message(
         kind="user",
         body=body,
         reply_to_id=reply_to_id,
-        mentions=await core.parse_mentions(db, body, members),
+        # Nobody of ours is called from there, and never @promptly.
+        mentions=[] if outside else await core.parse_mentions(db, body, members),
         meta=meta,
     )
     db.add(msg)
     await db.flush()
-    if body:
+    if body and not outside:
         from app.links.service import sync_text
 
         await sync_text(db, "room_msg", msg.id, body, user_id=user.id)
@@ -203,6 +208,11 @@ async def post_message(
         a.message_id = msg.id
     me = await core.my_state(db, room.id, user.id)
     me.last_read_seq = seq
+    if outside:
+        # In line for the bridge, in the same commit as the message.
+        await db.flush()
+        await bridges.queue(db, room, msg, sorted(atts, key=lambda a: attachment_ids.index(a.id)))
+        return msg
     # A new message (in a topic too) brings back a chat somebody put away.
     space = await db.get(RoomSpace, room.space_id) if room.space_id else None
     chat = space.main_room_id if space is not None and space.main_room_id else room.id
@@ -372,6 +382,9 @@ async def purge_deleted(db: AsyncSession, *, older_than: timedelta = PURGE_AFTER
                 .where(
                     RoomMessage.deleted_at.is_not(None),
                     RoomMessage.deleted_at < cutoff,
+                    # Being taken back at another app: until it says yes, it
+                    # may have to come back.
+                    ~bridges.open_unsend(),
                     or_(
                         RoomMessage.body != "",
                         RoomMessage.pinned_at.is_not(None),
@@ -462,7 +475,8 @@ async def remind_me(db: AsyncSession, user: User, room: Room, msg: RoomMessage, 
     from app.items.registry import get_spec
     from app.items.spec import ActionError
 
-    words = re.sub(r"\s+", " ", re.sub(r"[*_`>#~]+", "", msg.body or "")).strip()
+    # AI reads Tasks, and never what somebody wrote at another app.
+    words = "" if room.kind == core.OUTSIDE else re.sub(r"\s+", " ", re.sub(r"[*_`>#~]+", "", msg.body or "")).strip()
     who = author or "Promptly"
     title = (f"{who}: {words}" if words else f"Reply to {who}")[:200]
     link = f"/rooms/r/{room.id}?m={msg.seq}"

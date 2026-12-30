@@ -138,7 +138,7 @@ async def plan_big(db: AsyncSession, user: User, room_id: str, filename: str, si
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Bad room.") from None
     if size > max_bytes():
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=too_big_detail())
-    await core.load_room(db, rid, user)  # 404 if it isn't theirs to post in
+    await core.load_room(db, rid, user, outside=True)  # 404 if it isn't theirs to post in
     await ensure_not_waiting(db, user)
     await ensure_storage(db, user, size)
     return rid
@@ -177,7 +177,7 @@ async def plan_big_at_finish(db: AsyncSession, user: User, room_id: str, size: i
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That file is empty")
     if size > max_bytes():
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=too_big_detail())
-    await core.load_room(db, rid, user)
+    await core.load_room(db, rid, user, outside=True)
     await ensure_not_waiting(db, user)
     await ensure_storage(db, user, size, upload_id=upload_id, lock=True)
     return rid

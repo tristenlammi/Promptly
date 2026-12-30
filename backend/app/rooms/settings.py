@@ -96,6 +96,10 @@ SETTINGS: dict[str, Bool | Int | Choice] = {
     # recording. off: never. No language model is involved either way.
     "voice_transcripts": Choice("local", ("local", "cloud", "off")),
     "polls": Bool(True),
+    # ---- Other chat apps (``app/bridges``) ----
+    # People may bring their chats from other apps here. Only does anything
+    # when this server runs a bridge (the compose profile ``bridges``).
+    "other_apps": Bool(False),
     # ---- Add new settings below this line. See the three steps at the top
     #      of this file. ----
 }

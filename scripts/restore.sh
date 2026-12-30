@@ -94,6 +94,16 @@ if ! $DB_ONLY; then
   tar -C "$WORK/files" -xf "$WORK/files.tar"
   mv "$WORK/files/uploads" "$UPLOADS_DIR"
   mv "$WORK/files/whiteboard" data/whiteboard
+  # Other chat apps in Rooms. Left out of the archive when they weren't used.
+  if [[ -f "$WORK/bridges.tar" ]]; then
+    tar -C "$WORK/files" -xf "$WORK/bridges.tar"
+    for store in "$WORK"/files/bridges/*.db; do
+      app="$(basename "$store" .db)"
+      [[ -e "data/bridge-$app" ]] && mv "data/bridge-$app" "data/bridge-$app.before-restore-$TS"
+      mkdir -p "data/bridge-$app"
+      mv "$store" "data/bridge-$app/bridge.db"
+    done
+  fi
   if $WITH_ENV && [[ -f "$WORK/env" ]]; then
     [[ -f .env ]] && cp .env ".env.before-restore-$TS"
     cp "$WORK/env" .env && chmod 600 .env

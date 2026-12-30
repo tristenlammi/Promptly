@@ -97,6 +97,16 @@ try {
         if ($LASTEXITCODE -ne 0) { Fail "Couldn't unpack the files." }
         Move-Item (Join-Path $unpacked "uploads") $uploads
         Move-Item (Join-Path $unpacked "whiteboard") "data\whiteboard"
+        # Other chat apps in Rooms. Left out of the archive when they weren't used.
+        if (Test-Path (Join-Path $work "bridges.tar")) {
+            tar -C $unpacked -xf (Join-Path $work "bridges.tar")
+            foreach ($store in Get-ChildItem (Join-Path $unpacked "bridges") -Filter *.db) {
+                $dir = "data\bridge-$($store.BaseName)"
+                if (Test-Path $dir) { Move-Item $dir "$dir.before-restore-$ts" }
+                New-Item -ItemType Directory -Force $dir | Out-Null
+                Move-Item $store.FullName (Join-Path $dir "bridge.db")
+            }
+        }
         if ($WithEnv -and (Test-Path (Join-Path $work "env"))) {
             if (Test-Path .env) { Copy-Item .env ".env.before-restore-$ts" }
             Copy-Item (Join-Path $work "env") .env -Force

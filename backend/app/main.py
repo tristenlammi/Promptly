@@ -91,6 +91,10 @@ async def lifespan(_: FastAPI):
     from app.bridges.setup import write_config as write_bridge_config
 
     write_bridge_config()
+    # What people write to other chat apps, in order (app/bridges/outbound.py).
+    from app.bridges.outbound import start as start_bridge_lines
+
+    bridge_lines = start_bridge_lines()
     # The Home Assistant each home is connected to (app/home/connection.py).
     from app.home import connection as home_connection
 
@@ -208,6 +212,7 @@ async def lifespan(_: FastAPI):
             stale_run_reaper_task,
             loop_lag_task,
             porch_loops_task,
+            *bridge_lines,
         ):
             bg.cancel()
             try:

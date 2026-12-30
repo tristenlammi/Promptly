@@ -364,6 +364,8 @@ services:
       - ./data/maps:/maps:ro
       - ./data/whiteboard:/app/whiteboard
       - ./data/backups:/app/backups
+      # The store of the Messenger bridge, copied for the nightly backups.
+      - ./data/bridge-messenger:/app/bridges/messenger
       - ${OFFSITE_BACKUP_DIR:-./data/offsite}:/app/offsite
     depends_on:
       postgres:

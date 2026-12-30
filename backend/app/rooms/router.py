@@ -20,7 +20,7 @@ from app.background import spawn
 from app.database import get_db
 from app.files.storage import absolute_path
 
-from . import camera, core, features, groups, library, live, media, names, polls, receipts, service, uploads
+from . import bridges, camera, core, features, groups, library, live, media, names, polls, receipts, service, uploads
 from . import settings as rooms_settings
 from . import voice as voices
 from .media_router import GifIn, gif_for_message
@@ -69,21 +69,30 @@ async def bootstrap(db: AsyncSession = Depends(get_db), user: User = Depends(get
             if sid not in led and (heir := await groups.heal(db, sid)):
                 await db.commit()
                 roles_by_space[sid] = {u: "admin" if r == "owner" else r for u, r in roles_by_space[sid].items()} | {str(heir): "owner"}
+    # Chats from other apps, when there are any: the hidden ones too, because
+    # an app you've hidden is brought back with one tap.
+    from app.bridges.router import overview
+
+    other_apps = await overview(db, user)
+    seen = RoomMember.hidden.is_(False) & (Room.kind != core.OUTSIDE)
     dms = list(
         (
             await db.execute(
                 select(Room)
                 .join(RoomMember, RoomMember.room_id == Room.id)
-                .where(Room.space_id.is_(None), RoomMember.user_id == user.id, RoomMember.hidden.is_(False))
+                .where(Room.space_id.is_(None), Room.archived_at.is_(None), RoomMember.user_id == user.id, seen if other_apps is None else seen | (Room.kind == core.OUTSIDE))
                 .order_by(Room.last_message_at.desc().nulls_last(), Room.created_at.desc())
             )
         ).scalars()
     )
     room_json = await core.rooms_out(db, rooms + dms, user)
     by_id = {r["id"]: r for r in room_json}
+    outside: dict[str, dict] = {}
     for r in room_json:
+        outside.update(r.get("people") or {})
         for uid in r.get("members", []):
-            people.add(uuid.UUID(uid))
+            if uid not in outside:
+                people.add(uuid.UUID(uid))
     emojis = await media.emojis_for(db, space_ids)
     out_spaces = []
     for m in sorted(mine, key=lambda x: x.joined_at):
@@ -125,7 +134,7 @@ async def bootstrap(db: AsyncSession = Depends(get_db), user: User = Depends(get
     # This list carries every conversation's latest message, so they have all
     # reached this device: "Delivered" for the people who sent them.
     me_out = core.user_out(user)
-    users_out = await core.users_map(db, people, user)
+    users_out = {**await core.users_map(db, people, user), **outside}
     missed = await calls_dm.missed_count(db, user.id) if voice_on else 0
     await receipts.delivered_all(db, user.id)
     return {
@@ -158,6 +167,9 @@ async def bootstrap(db: AsyncSession = Depends(get_db), user: User = Depends(get
         # What the admin has on for everyone: voice messages (and how long
         # one may be) and polls.
         "features": (await features.load(db)).out(),
+        # Other chat apps in this list. None: the admin has it off, and the
+        # page is exactly as it was without them.
+        "apps": other_apps,
     }
 
 
@@ -202,7 +214,7 @@ async def where_is(room_id: uuid.UUID, db: AsyncSession = Depends(get_db), user:
         space, _me = await core.load_space(db, room.space_id, user)
         room_id = (await groups.main_room(db, space)).id
         await db.commit()
-    await core.load_room(db, room_id, user)
+    await core.load_room(db, room_id, user, outside=True)
     return {"room_id": str(room_id)}
 
 
@@ -241,11 +253,14 @@ class MeIn(BaseModel):
 
 @router.patch("/rooms/{room_id}/me")
 async def room_me(room_id: uuid.UUID, body: MeIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    room, _sm = await core.load_room(db, room_id, user)
+    room, _sm = await core.load_room(db, room_id, user, outside=True)
     space = await db.get(RoomSpace, room.space_id) if room.space_id else None
     a_chat = space is None or space.main_room_id == room.id  # not a topic
     st = await core.my_state(db, room.id, user.id)
     data = body.model_dump(exclude_unset=True)
+    if room.kind == core.OUTSIDE and data.keys() & {"notify", "hidden"}:
+        # Another app's chat has one setting for this: show, quiet or hide.
+        await bridges.mode_from(db, user.id, room.id, data.pop("notify", None), data.pop("hidden", None))
     if space is not None and a_chat:
         # The group's chat has one bell: the group's.
         bell = {k: data.pop(k) for k in ("notify", "muted_until") if k in data}
@@ -268,7 +283,7 @@ async def room_me(room_id: uuid.UUID, body: MeIn, db: AsyncSession = Depends(get
     if data.get("pinned") is not None:
         if data["pinned"] and st.pinned_at is None:
             have = await db.scalar(
-                select(func.count()).select_from(RoomMember).where(RoomMember.user_id == user.id, RoomMember.pinned_at.is_not(None), RoomMember.room_id.in_(await core.visible_room_ids(db, user.id)))
+                select(func.count()).select_from(RoomMember).where(RoomMember.user_id == user.id, RoomMember.pinned_at.is_not(None), RoomMember.room_id.in_(await core.visible_room_ids(db, user.id, outside=True)))
             )
             if (have or 0) >= MAX_PINNED:
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"You can keep {MAX_PINNED} chats at the top. Take one down first.")
@@ -295,7 +310,7 @@ async def list_messages(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict:
-    room, _sm = await core.load_room(db, room_id, user)
+    room, _sm = await core.load_room(db, room_id, user, outside=True)
     base = select(RoomMessage).where(RoomMessage.room_id == room.id, core.readable(user.id))
     if around is not None:
         half = max(1, limit // 2)
@@ -359,7 +374,7 @@ class MessageIn(BaseModel):
 
 @router.post("/rooms/{room_id}/messages", status_code=201)
 async def send(room_id: uuid.UUID, body: MessageIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    room, _sm = await core.load_room(db, room_id, user, lock=True)
+    room, _sm = await core.load_room(db, room_id, user, lock=True, outside=True)
     # The same send again (its answer was lost on a bad connection and the
     # page retried): it's already here, so hand it back rather than post twice.
     if body.client_id:
@@ -379,6 +394,8 @@ async def send(room_id: uuid.UUID, body: MessageIn, db: AsyncSession = Depends(g
         if already is not None:
             return await core.message_out(db, already, user.id)
     poll = voice = gif = None
+    if room.kind == core.OUTSIDE:
+        await bridges.before_send(db, room, poll=body.poll is not None, gif=body.gif is not None, place=body.place is not None)
     if body.poll is not None:
         if not (await features.load(db)).polls:
             raise core.forbidden("Polls are turned off on this server")
@@ -420,6 +437,12 @@ async def _sent(db: AsyncSession, room: Room, user: User, msg: RoomMessage) -> d
     elif reopened := getattr(msg, "reopened", None):
         # A group they had put away comes back (the page fetches its list).
         await core.publish(reopened, {"type": "space", "space_id": str(room.space_id)})
+    if room.kind == core.OUTSIDE:
+        # On its way to the other app. Nobody here is told, nothing looks at
+        # its links, and @promptly is a word like any other.
+        bridges.kick()
+        await receipts.after_read(db, room, me, msg.seq)
+        return out
     if voices.of(msg) is not None:
         # Its playback copy and its words; the push waits a moment for them.
         spawn(voices.after_send(msg.id), name=f"rooms-voice-{msg.id}")
@@ -440,7 +463,7 @@ async def _sent(db: AsyncSession, room: Room, user: User, msg: RoomMessage) -> d
 async def reply_from_notification(db: AsyncSession, user: User, room_id: uuid.UUID, text: str) -> str:
     """"Reply" typed into a message's notification: sent as a normal message
     (which also marks the room read). Returns the room's name for the worker."""
-    room, _sm = await core.load_room(db, room_id, user, lock=True)
+    room, _sm = await core.load_room(db, room_id, user, lock=True, outside=True)
     name = (await names.label(db, user, room)).name
     msg = await service.post_message(db, room, user, text)
     await _sent(db, room, user, msg)
@@ -451,7 +474,7 @@ async def read_from_notification(db: AsyncSession, user: User, room_id: uuid.UUI
     """"Mark as read" on a message's notification: read up to that message,
     on every device (their open pages hear it)."""
     me = user.id
-    room, _sm = await core.load_room(db, room_id, user)
+    room, _sm = await core.load_room(db, room_id, user, outside=True)
     rid = room.id
     st = await core.my_state(db, rid, me)
     upto = min(max(seq, 0), room.last_seq)
@@ -469,7 +492,7 @@ class MessagePatch(BaseModel):
 
 @router.patch("/messages/{message_id}")
 async def edit_message(message_id: uuid.UUID, body: MessagePatch, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    msg, room, _sm = await core.load_message(db, message_id, user)
+    msg, room, _sm = await core.load_message(db, message_id, user, outside=True)
     if msg.deleted_at is not None:
         raise core.not_found("Message")
     data = body.model_dump(exclude_unset=True)
@@ -480,7 +503,10 @@ async def edit_message(message_id: uuid.UUID, body: MessagePatch, db: AsyncSessi
         if voices.of(msg) is not None or polls.of(msg) is not None:
             raise core.forbidden("A voice message or a poll can't be edited")
         text = data["body"].strip()
-        if text != msg.body:
+        if room.kind == core.OUTSIDE:
+            if text and text != msg.body:
+                await bridges.edit(db, room, msg, text)
+        elif text != msg.body:
             msg.body = text
             if isinstance((msg.meta or {}).get("place"), dict):
                 # A place card whose words you've now written yourself.
@@ -501,6 +527,8 @@ async def edit_message(message_id: uuid.UUID, body: MessagePatch, db: AsyncSessi
     await db.commit()
     out = await core.message_out(db, msg)
     await core.tell(db, room, {"type": "message_edit", "message": out}, msg.seq)
+    if room.kind == core.OUTSIDE:
+        bridges.kick()
     if relink:
         # The link may have changed: the preview follows it (or goes).
         spawn(media.build_preview(msg.id), name=f"rooms-preview-{msg.id}")
@@ -509,7 +537,7 @@ async def edit_message(message_id: uuid.UUID, body: MessagePatch, db: AsyncSessi
 
 @router.delete("/messages/{message_id}", status_code=204)
 async def delete_message(message_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> None:
-    msg, room, sm = await core.load_message(db, message_id, user)
+    msg, room, sm = await core.load_message(db, message_id, user, outside=True)
     if msg.deleted_at is not None:
         return
     mine = msg.author_id == user.id
@@ -518,6 +546,13 @@ async def delete_message(message_id: uuid.UUID, db: AsyncSession = Depends(get_d
     asked = msg.kind == "promptly" and (msg.meta or {}).get("asked_by") == str(user.id)
     if not (mine or asked or core.is_admin(sm)):
         raise core.forbidden("You can only delete your own messages")
+    if room.kind == core.OUTSIDE:
+        # Taken back over there as well, at once: there is no Undo for that.
+        await bridges.unsend(db, room, msg)
+        await db.commit()
+        bridges.kick()
+        await core.tell(db, room, {"type": "message_delete", "room_id": str(room.id), "id": str(msg.id)}, msg.seq)
+        return
     # Gone for everyone now. What it said, its files and its reactions are
     # wiped a little later (``service.purge_deleted``), so Undo can put it
     # back exactly; nothing serves them in the meantime.
@@ -530,7 +565,9 @@ async def delete_message(message_id: uuid.UUID, db: AsyncSession = Depends(get_d
 async def restore_message(message_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     """Undo a delete: the message comes back as it was, for everyone. Only
     for a moment after deleting it, and only by someone who could delete it."""
-    msg, room, sm = await core.load_message(db, message_id, user)
+    msg, room, sm = await core.load_message(db, message_id, user, outside=True)
+    if msg.deleted_at is not None and room.kind == core.OUTSIDE:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="It has been taken back over there too, so it can't come back")
     if msg.deleted_at is not None:
         mine = msg.author_id == user.id
         asked = msg.kind == "promptly" and (msg.meta or {}).get("asked_by") == str(user.id)
@@ -559,10 +596,10 @@ class RemindIn(BaseModel):
 async def remind_me(message_id: uuid.UUID, body: RemindIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     """"Remind me" on a message: a task in your own Tasks that links back to
     the message. Only you see it; nobody in the room is told."""
-    msg, room, _sm = await core.load_message(db, message_id, user)
+    msg, room, _sm = await core.load_message(db, message_id, user, outside=True)
     if msg.deleted_at is not None:
         raise core.not_found("Message")
-    author = (await names.one(db, user, msg.author_id)).full if msg.author_id else None
+    author = (await names.one(db, user, msg.author_id)).full if msg.author_id else await bridges.name_of(db, msg)
     return await service.remind_me(db, user, room, msg, author, body.when)
 
 
@@ -582,7 +619,7 @@ async def ask_again(message_id: uuid.UUID, db: AsyncSession = Depends(get_db), u
 
 @router.put("/messages/{message_id}/reactions")
 async def react(message_id: uuid.UUID, body: ReactionIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    msg, room, _sm = await core.load_message(db, message_id, user)
+    msg, room, _sm = await core.load_message(db, message_id, user, outside=True)
     if msg.deleted_at is not None:
         raise core.not_found("Message")
     emoji = body.emoji.strip()
@@ -592,16 +629,24 @@ async def react(message_id: uuid.UUID, body: ReactionIn, db: AsyncSession = Depe
         known = (await db.execute(select(RoomReaction).where(RoomReaction.message_id == msg.id, RoomReaction.emoji == emoji).limit(1))).first()
         if kinds >= 20 and known is None:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That's enough different reactions")
+        if room.kind == core.OUTSIDE:
+            await bridges.react(db, room, msg, emoji)
         db.add(RoomReaction(message_id=msg.id, user_id=user.id, emoji=emoji))
         await db.commit()
+        if room.kind == core.OUTSIDE:
+            bridges.kick()
     return await _reaction_event(db, msg, room)
 
 
 @router.delete("/messages/{message_id}/reactions")
 async def unreact(message_id: uuid.UUID, emoji: str = Query(..., max_length=32), db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    msg, room, _sm = await core.load_message(db, message_id, user)
+    msg, room, _sm = await core.load_message(db, message_id, user, outside=True)
+    if room.kind == core.OUTSIDE and await db.get(RoomReaction, (msg.id, user.id, emoji.strip())) is not None:
+        await bridges.unreact(db, room, msg, emoji.strip())
     await db.execute(delete(RoomReaction).where(RoomReaction.message_id == msg.id, RoomReaction.user_id == user.id, RoomReaction.emoji == emoji.strip()))
     await db.commit()
+    if room.kind == core.OUTSIDE:
+        bridges.kick()
     return await _reaction_event(db, msg, room)
 
 
@@ -614,7 +659,7 @@ async def _reaction_event(db: AsyncSession, msg: RoomMessage, room: Room) -> dic
 @router.get("/rooms/{room_id}/pins")
 async def pins(room_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> list[dict]:
     """What's kept for everyone in a chat, its topics' among them."""
-    room, _sm = await core.load_room(db, room_id, user)
+    room, _sm = await core.load_room(db, room_id, user, outside=True)
     rows = (
         await db.execute(
             select(RoomMessage)
@@ -694,11 +739,14 @@ async def poll_planned(message_id: uuid.UUID, body: PlannedIn, db: AsyncSession 
 
 class ReadIn(BaseModel):
     seq: int = Field(ge=0)
+    # The chat is open in front of the person. Only then does another app hear
+    # that they've read it; "Mark as read" stays between them and us.
+    opened: bool = False
 
 
 @router.post("/rooms/{room_id}/read")
 async def mark_read(room_id: uuid.UUID, body: ReadIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    room, _sm = await core.load_room(db, room_id, user)
+    room, _sm = await core.load_room(db, room_id, user, outside=True)
     st = await core.my_state(db, room.id, user.id)
     seq = min(body.seq, room.last_seq)
     if seq > st.last_read_seq:
@@ -706,6 +754,8 @@ async def mark_read(room_id: uuid.UUID, body: ReadIn, db: AsyncSession = Depends
         await db.commit()
         await core.publish([user.id], {"type": "read", "room_id": str(room.id), "seq": seq})
         await receipts.after_read(db, room, user.id, seq)
+    if body.opened and room.kind == core.OUTSIDE:
+        spawn(bridges.opened(room.id, seq), name=f"bridge-read-{room.id}")
     return {"last_read_seq": st.last_read_seq}
 
 
@@ -713,13 +763,16 @@ async def mark_read(room_id: uuid.UUID, body: ReadIn, db: AsyncSession = Depends
 async def mark_delivered(room_id: uuid.UUID, body: ReadIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> None:
     """One of your open pages has the conversation's messages up to ``seq``
     (they arrived on its live feed): "Delivered" for whoever sent them."""
-    room, _sm = await core.load_room(db, room_id, user)
+    room, _sm = await core.load_room(db, room_id, user, outside=True)
     await receipts.delivered(db, room, user.id, body.seq)
 
 
 @router.post("/rooms/{room_id}/typing", status_code=204)
 async def typing(room_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> None:
-    room, _sm = await core.load_room(db, room_id, user)
+    room, _sm = await core.load_room(db, room_id, user, outside=True)
+    if room.kind == core.OUTSIDE:
+        await bridges.writing(db, room)
+        return
     others = [u for u in await core.member_ids(db, room) if u != user.id]
     await core.publish(others, {"type": "typing", "room_id": str(room.id), "user_id": str(user.id)})
 
@@ -734,7 +787,7 @@ class PresenceIn(BaseModel):
 @router.post("/presence", status_code=204)
 async def presence(body: PresenceIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> None:
     if body.room_id is not None:
-        await core.load_room(db, body.room_id, user)
+        await core.load_room(db, body.room_id, user, outside=True)
     await core.set_presence(user.id, body.room_id, body.device)
 
 
@@ -743,7 +796,7 @@ async def presence(body: PresenceIn, db: AsyncSession = Depends(get_db), user: U
 
 @router.post("/rooms/{room_id}/attachments", status_code=201)
 async def upload(room_id: uuid.UUID, file: UploadFile = File(...), db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    room, _sm = await core.load_room(db, room_id, user)
+    room, _sm = await core.load_room(db, room_id, user, outside=True)
     att = await service.store_attachment(db, room, user, file)
     await db.commit()
     return core.attachment_out(att)
@@ -760,7 +813,7 @@ class CameraTicketIn(BaseModel):
 async def camera_ticket(room_id: uuid.UUID, body: CameraTicketIn | None = None, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
     """A ticket the phone's Promptly app can send photos and videos to this
     conversation with, and nothing else."""
-    room, _sm = await core.load_room(db, room_id, user)
+    room, _sm = await core.load_room(db, room_id, user, outside=True)
     if room.kind == "voice":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Photos go in a text room")
     reply = body.reply_to_id if body else None
@@ -810,7 +863,7 @@ async def camera_send(
     user = await db.get(User, uuid.UUID(claims["sub"]))
     if user is None or user.disabled:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Open the camera from the conversation again.")
-    room, _sm = await core.load_room(db, uuid.UUID(claims["room"]), user, lock=True)
+    room, _sm = await core.load_room(db, uuid.UUID(claims["room"]), user, lock=True, outside=True)
     already = (
         await db.execute(
             select(RoomMessage)
@@ -1000,3 +1053,7 @@ router.include_router(media_router)
 router.include_router(groups.router)
 router.include_router(library.router)
 router.include_router(live.router)
+# Other chat apps in this list (``app/bridges``).
+from app.bridges.router import router as bridges_router  # noqa: E402
+
+router.include_router(bridges_router)

@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from app.database import SessionLocal
 
-from . import core, names, polls, receipts
+from . import bridges, core, names, polls, receipts
 from . import voice as voices
 from .models import Room, RoomAttachment, RoomMember, RoomMessage, RoomSpaceMember
 
@@ -87,6 +87,9 @@ async def fan_out(message_id: uuid.UUID) -> int:
         room = await db.get(Room, msg.room_id)
         if room is None:
             return 0
+        outside = await bridges.sender(db, room, msg) if room.kind == core.OUTSIDE else None
+        if room.kind == core.OUTSIDE and outside is None:
+            return 0
         members = await core.readers(db, room, msg.seq)
         recipients = [u for u in members if u != msg.author_id]
         if not recipients:
@@ -113,6 +116,8 @@ async def fan_out(message_id: uuid.UUID) -> int:
         # (``line`` each), shows the sender's picture, and sets the app
         # icon's badge to ``app_badge``.
         icon = (author.avatar_url if author is not None else None) or "/item-icons/rooms-192.png"
+        if outside is not None:
+            icon = outside.picture or icon
         people = {u.id: u for u in (await db.execute(select(User).where(User.id.in_(recipients)))).scalars()}
         dm = receipts.shows_receipts(room)
         sent = 0
@@ -124,10 +129,12 @@ async def fan_out(message_id: uuid.UUID) -> int:
             level = receipts.level(overrides.get(uid), space_levels.get(uid))
             if not wants(level, str(uid), msg, reply_author):
                 continue
+            if outside is None and await core._own_mode(db, uid) != "show":
+                continue  # Rooms' own chats, put to Quiet among other apps
             # The chat and the sender by the names this person knows them by.
             called = await names.label(db, uid, room)
-            who = "Promptly" if msg.kind == "promptly" else (await names.one(db, uid, msg.author_id)).full
-            if room.space_id is None:
+            who = outside.name if outside is not None else "Promptly" if msg.kind == "promptly" else (await names.one(db, uid, msg.author_id)).full
+            if room.space_id is None and not (outside is not None and outside.group):
                 title, body = called.name, text[:1].upper() + text[1:] if ours else text
             else:
                 title, body = called.name, f"{who} {text}" if ours else f"{who}: {text}"
@@ -157,7 +164,7 @@ async def fan_out(message_id: uuid.UUID) -> int:
                     "seq": msg.seq,
                 },
                 # A push service took it for one of their devices: "Delivered".
-                done=_delivered(room.id, uid, msg.seq) if dm else None,
+                done=_delivered(room.id, uid, msg.seq) if dm and outside is None else None,
             )
             sent += 1
         return sent

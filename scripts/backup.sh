@@ -12,6 +12,8 @@
 #   files.tar    data/uploads + data/whiteboard (your files)
 #   env          a copy of .env — SECRET_KEY in it decrypts every stored
 #                API key and secret; without it a restore can't use them
+#   bridges.tar  the stores of other chat apps in Rooms (people's sign-ins
+#                there and the keys of encrypted chats), if you use them
 #   config.tar   nginx/ssl, nginx/local and docker-compose.override.yml, if
 #                you have them: your certificates and local settings
 #   MANIFEST     version, git commit and schema revision
@@ -82,6 +84,14 @@ for path in nginx/ssl nginx/local docker-compose.override.yml; do
   [[ -e "$path" ]] && CONFIG+=("$path")
 done
 PARTS=(MANIFEST db.dump files.tar env)
+# Copied by the backend with SQLite's own tool: the files are in use.
+if docker compose ps --status running --services | grep -qx backend; then
+  docker compose exec -T backend python -m app.bridges.backup > "$WORK/bridges.txt" || fail "Couldn't copy the chat bridges' stores - nothing was written."
+  if [[ -s "$WORK/bridges.txt" ]]; then
+    docker compose exec -T backend tar -C /app/backups -cf - bridges > "$WORK/bridges.tar"
+    PARTS+=(bridges.tar)
+  fi
+fi
 if ((${#CONFIG[@]})); then
   tar -cf "$WORK/config.tar" "${CONFIG[@]}"
   PARTS+=(config.tar)

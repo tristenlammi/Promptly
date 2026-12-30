@@ -128,7 +128,7 @@ async def prepare(db: AsyncSession, room: Room, user_id: uuid.UUID, att_id: uuid
         "duration_ms": min(ms, limit),
         "peaks": _shrink(real_peaks if real_peaks else peaks),
         "play": False,
-        "state": "pending" if await features.transcripts_on(db, f) else "off",
+        "state": "pending" if room.kind != core.OUTSIDE and await features.transcripts_on(db, f) else "off",
     }
 
 
@@ -222,7 +222,9 @@ async def process(message_id: uuid.UUID) -> str:
             return "gone"
         src = absolute_path(_att_path(att))
         out = absolute_path(play_path(att))
-        wants_words = await features.transcripts_on(db)
+        room = await db.get(Room, msg.room_id)
+        # Nothing listens to what comes from another app, or goes there.
+        wants_words = room is not None and room.kind != core.OUTSIDE and await features.transcripts_on(db)
     if not src.is_file():
         return "gone"
     if await make_playback_copy(src, out):

@@ -81,6 +81,18 @@ try {
     $archive = Join-Path $OutDir "promptly-backup-$ts.tar"
     $config = @("nginx/ssl", "nginx/local", "docker-compose.override.yml") | Where-Object { Test-Path $_ }
     $parts = @("MANIFEST", "db.dump", "files.tar", "env")
+    # Other chat apps in Rooms: their stores, copied by the backend with
+    # SQLite's own tool, because the files are in use.
+    if ($running -contains "backend") {
+        $stores = docker compose exec -T backend python -m app.bridges.backup
+        if ($LASTEXITCODE -ne 0) { Fail "Couldn't copy the chat bridges' stores - nothing was written." }
+        if ($stores) {
+            docker compose exec -T backend tar -C /app/backups -cf /tmp/promptly-bridges.tar bridges
+            docker compose cp backend:/tmp/promptly-bridges.tar (Join-Path $work "bridges.tar") | Out-Null
+            docker compose exec -T backend rm -f /tmp/promptly-bridges.tar | Out-Null
+            $parts += "bridges.tar"
+        }
+    }
     if ($config) {
         tar -cf (Join-Path $work "config.tar") @config
         $parts += "config.tar"

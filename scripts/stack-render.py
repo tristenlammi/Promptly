@@ -21,6 +21,7 @@ Prints `PORT=<port>` on success.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -50,6 +51,9 @@ EXTRAS = {
     # Other chat apps in Rooms: the real Messenger bridge, cut off from the
     # internet (its network is made internal below), so it can never sign in.
     "bridges": ["bridge-messenger"],
+    # A pretend one in its place (backend/tests/pretend_bridge.py): made-up
+    # people who answer, to try the screens without anybody's account.
+    "pretend-bridge": ["bridge-messenger"],
     # Promptly Home: the bundled Home Assistant and its connector, bridged
     # (the image is about 3.5 GB; pulled once).
 }
@@ -286,7 +290,7 @@ def transform(cfg: dict, opts, env: dict[str, str]) -> dict:
                 "STT_BACKEND": "local",
                 "WYOMING_ENABLED": "false",
                 "SINGLE_USER_MODE": "false",
-                "PROMPTLY_PROFILES": "bridges" if "bridges" in extras else "",
+                "PROMPTLY_PROFILES": "bridges" if extras & {"bridges", "pretend-bridge"} else "",
                 # A real house may be connected here to try things on: nothing
                 # in it can be switched but what `stack.sh up` was told
                 # (docs/guide-home-testing.md).
@@ -317,6 +321,12 @@ def transform(cfg: dict, opts, env: dict[str, str]) -> dict:
         if svc == "nginx":
             spec["ports"] = [{"mode": "ingress", "host_ip": "127.0.0.1", "target": 80,
                               "published": str(opts.port), "protocol": "tcp"}]
+
+        if svc == "bridge-messenger" and "pretend-bridge" in extras:
+            # The program goes in as an argument: nothing to mount or build.
+            code = (worktree / "backend" / "tests" / "pretend_bridge.py").read_bytes()
+            packed = base64.b64encode(code).decode()
+            spec |= {"image": backend_image, "pull_policy": "never", "entrypoint": ["python", "-c"], "command": [f"import base64; exec(compile(base64.b64decode('{packed}'), 'pretend_bridge.py', 'exec'))"]}
 
         labels = spec.get("labels") or {}
         if isinstance(labels, list):
@@ -445,7 +455,7 @@ def main() -> None:
         die("a stack name is lowercase letters and digits (dashes between), up to 24 characters")
     want = [w.strip() for w in opts.with_.split(",") if w.strip()]
     if "all" in want:
-        want = [k for k in EXTRAS if k != "maps-full"]
+        want = [k for k in EXTRAS if k not in ("maps-full", "pretend-bridge")]
     if opts.e2e:
         want += E2E_EXTRAS
     for w in want:

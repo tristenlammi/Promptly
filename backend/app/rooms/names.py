@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
 
+from . import core
 from .models import Room, RoomMember, RoomSpace, RoomSpaceMember
 
 
@@ -105,7 +106,10 @@ async def labels(db: AsyncSession, viewer: User | uuid.UUID, rooms: list[Room]) 
         q = select(RoomSpaceMember.space_id, RoomSpaceMember.user_id).where(RoomSpaceMember.space_id.in_(space_ids), RoomSpaceMember.user_id != me).order_by(RoomSpaceMember.joined_at, RoomSpaceMember.user_id)
         for sid, uid in (await db.execute(q)).all():
             members.setdefault(sid, []).append(uid)
-    dms = [r.id for r in rooms if r.space_id is None]
+    from .bridges import titles
+
+    other_apps = await titles(db, me, [r for r in rooms if r.kind == core.OUTSIDE])
+    dms = [r.id for r in rooms if r.space_id is None and r.kind != core.OUTSIDE]
     if dms:
         q = select(RoomMember.room_id, RoomMember.user_id).where(RoomMember.room_id.in_(dms), RoomMember.user_id != me).order_by(RoomMember.joined_at, RoomMember.user_id)
         for rid, uid in (await db.execute(q)).all():
@@ -114,6 +118,9 @@ async def labels(db: AsyncSession, viewer: User | uuid.UUID, rooms: list[Room]) 
     who = await of(db, viewer, nameless)
     out: dict[uuid.UUID, Label] = {}
     for r in rooms:
+        if r.kind == core.OUTSIDE:
+            out[r.id] = Label(name=other_apps.get(r.id) or "Somebody at another app")
+            continue
         others = members.get(r.space_id or r.id, [])
         named = [who[i] for i in others if i in who]
         if r.space_id is None:

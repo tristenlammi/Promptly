@@ -58,7 +58,7 @@ class Room(UUIDPKMixin, CreatedAtMixin, Base):
     __tablename__ = "rooms"
 
     space_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("room_spaces.id", ondelete="CASCADE"), nullable=True, index=True)
-    kind: Mapped[str] = mapped_column(String(8), nullable=False, default="text", server_default="text")  # text/dm
+    kind: Mapped[str] = mapped_column(String(8), nullable=False, default="text", server_default="text")  # text/dm/bridge (another app's: ``app/bridges``)
     name: Mapped[str] = mapped_column(String(80), nullable=False, default="", server_default="")
     topic: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
@@ -102,6 +102,8 @@ class RoomMessage(UUIDPKMixin, CreatedAtMixin, Base):
     room_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False)
     seq: Mapped[int] = mapped_column(BigInteger, nullable=False)
     author_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # Said by somebody at another app (``author_id`` is empty then).
+    outside_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("bridge_people.id", ondelete="SET NULL"), nullable=True)
     kind: Mapped[str] = mapped_column(String(10), nullable=False, default="user", server_default="user")  # user/promptly/system
     body: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     reply_to_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("room_messages.id", ondelete="SET NULL"), nullable=True)

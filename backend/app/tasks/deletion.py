@@ -239,6 +239,11 @@ async def purge_user(
         is_dir=True,
     )
 
+    # Their chats from other apps, and their sign-ins there.
+    from app.bridges.provision import leave_all
+
+    await leave_all(db, uid)
+
     # Homes they own: passed to someone in them, or deleted (before the
     # account's own cascade would take a home somebody else is in).
     from app.home import manage as home_manage

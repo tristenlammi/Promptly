@@ -23,6 +23,7 @@
 #                           search     SearXNG
 #                           calls      LiveKit (voice channels), bridged; media ports not published
 #                           bridges    the Messenger bridge of Rooms, without internet
+#                           pretend-bridge  made-up people in its place, to try the screens
 #                           all        everything above except maps-full
 #         --e2e           add what the e2e suite exercises (media, photos-ml, maps, convert, voice)
 #         --build-extras  build whisper/tts/photos-ml/maps from this worktree

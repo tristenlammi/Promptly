@@ -34,6 +34,22 @@ MAX_BODY = 8000
 ATTACHMENT_TTL = 12 * 3600
 ROLES = ("owner", "admin", "member")
 NOTIFY = ("all", "mentions", "none")
+# A chat from another app (``app/bridges``).
+OUTSIDE = "bridge"
+
+
+async def _outside_on(db: AsyncSession) -> bool:
+    from app.bridges.setup import on
+
+    return await on(db)
+
+
+async def _own_mode(db: AsyncSession, user_id: uuid.UUID) -> str:
+    """Rooms' own chats among other apps: show, quiet or hide. Only means
+    anything while the person has another app connected."""
+    from app.bridges.modes import rooms_mode
+
+    return await rooms_mode(db, user_id)
 
 
 def not_found(what: str = "Room") -> HTTPException:
@@ -63,13 +79,19 @@ def is_admin(m: RoomSpaceMember | None) -> bool:
     return m is not None and m.role in ("owner", "admin")
 
 
-async def load_room(db: AsyncSession, room_id: uuid.UUID, user: User, *, lock: bool = False) -> tuple[Room, RoomSpaceMember | None]:
-    """The room and, for a space room, your membership of its space."""
+async def load_room(db: AsyncSession, room_id: uuid.UUID, user: User, *, lock: bool = False, outside: bool = False) -> tuple[Room, RoomSpaceMember | None]:
+    """The room and, for a space room, your membership of its space.
+
+    A chat from another app isn't there unless the caller says ``outside``:
+    only Rooms' own pages do. Everything else that uses rooms (Calendar,
+    calls, the AI's tools) can't reach one, without having to know of them."""
     q = select(Room).where(Room.id == room_id)
     if lock:
         q = q.with_for_update()
     room = (await db.execute(q)).scalar_one_or_none()
     if room is None or room.archived_at is not None:
+        raise not_found()
+    if room.kind == OUTSIDE and not (outside and await _outside_on(db)):
         raise not_found()
     if room.space_id is not None:
         sm = await space_member(db, room.space_id, user.id)
@@ -107,12 +129,12 @@ async def from_seq(db: AsyncSession, room_id: uuid.UUID, user_id: uuid.UUID) -> 
     return int(await db.scalar(q) or 0)
 
 
-async def load_message(db: AsyncSession, message_id: uuid.UUID, user: User) -> tuple[RoomMessage, Room, RoomSpaceMember | None]:
+async def load_message(db: AsyncSession, message_id: uuid.UUID, user: User, *, outside: bool = False) -> tuple[RoomMessage, Room, RoomSpaceMember | None]:
     """A message this person can see, its chat, and their place in the group."""
     msg = await db.get(RoomMessage, message_id)
     if msg is None:
         raise not_found("Message")
-    room, sm = await load_room(db, msg.room_id, user)
+    room, sm = await load_room(db, msg.room_id, user, outside=outside)
     if msg.seq <= await from_seq(db, room.id, user.id):
         raise not_found("Message")
     return msg, room, sm
@@ -178,10 +200,13 @@ async def my_state(db: AsyncSession, room_id: uuid.UUID, user_id: uuid.UUID) -> 
     return row
 
 
-async def visible_room_ids(db: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
+async def visible_room_ids(db: AsyncSession, user_id: uuid.UUID, *, outside: bool = False) -> list[uuid.UUID]:
+    """Your chats. Those from other apps only for a caller that says so."""
     spaces = select(RoomSpaceMember.space_id).where(RoomSpaceMember.user_id == user_id)
     a = select(Room.id).where(Room.space_id.in_(spaces), Room.archived_at.is_(None))
-    b = select(Room.id).join(RoomMember, RoomMember.room_id == Room.id).where(Room.space_id.is_(None), RoomMember.user_id == user_id)
+    b = select(Room.id).join(RoomMember, RoomMember.room_id == Room.id).where(Room.space_id.is_(None), Room.archived_at.is_(None), RoomMember.user_id == user_id)
+    if not (outside and await _outside_on(db)):
+        b = b.where(Room.kind != OUTSIDE)
     return list((await db.execute(a.union(b))).scalars().all())
 
 
@@ -304,6 +329,12 @@ def _meta_out(m: RoomMessage, viewer_id: uuid.UUID | None = None) -> dict:
     return meta
 
 
+def author_of(m: RoomMessage) -> str | None:
+    """Who said it, as pages know them: one of us, or somebody at another app."""
+    who = m.author_id or m.outside_id
+    return str(who) if who else None
+
+
 def _snippet(m: RoomMessage) -> str:
     return "" if m.deleted_at else (m.body or "")[:200]
 
@@ -353,6 +384,11 @@ async def messages_out(db: AsyncSession, msgs: list[RoomMessage], viewer_id: uui
 
     poll_states = await polls.states(db, msgs, viewer_id)
     reacts: dict[uuid.UUID, dict[str, list[str]]] = {}
+    if any(m.outside_id or "app" in (m.meta or {}) for m in msgs):
+        from app.bridges.models import BridgeReaction
+
+        for b in (await db.execute(select(BridgeReaction).where(BridgeReaction.message_id.in_(ids)).order_by(BridgeReaction.created_at))).scalars():
+            reacts.setdefault(b.message_id, {}).setdefault(b.emoji, []).append(str(b.person_id))
     for r in (await db.execute(select(RoomReaction).where(RoomReaction.message_id.in_(ids)).order_by(RoomReaction.created_at))).scalars():
         reacts.setdefault(r.message_id, {}).setdefault(r.emoji, []).append(str(r.user_id))
     atts: dict[uuid.UUID, list[dict]] = {}
@@ -385,11 +421,11 @@ async def messages_out(db: AsyncSession, msgs: list[RoomMessage], viewer_id: uui
                 "id": str(m.id),
                 "room_id": str(m.room_id),
                 "seq": m.seq,
-                "author_id": str(m.author_id) if m.author_id else None,
+                "author_id": author_of(m),
                 "kind": m.kind,
                 "body": "" if deleted else m.body,
                 "reply_to": (
-                    {"id": str(rt.id), "seq": rt.seq, "author_id": str(rt.author_id) if rt.author_id else None, "kind": rt.kind, "body": _snippet(rt), "deleted": rt.deleted_at is not None, "what": quoted_what.get(rt.id)}
+                    {"id": str(rt.id), "seq": rt.seq, "author_id": author_of(rt), "kind": rt.kind, "body": _snippet(rt), "deleted": rt.deleted_at is not None, "what": quoted_what.get(rt.id)}
                     if rt
                     else None
                 ),
@@ -414,7 +450,11 @@ async def message_out(db: AsyncSession, m: RoomMessage, viewer_id: uuid.UUID | N
 
 
 async def reactions_of(db: AsyncSession, message_id: uuid.UUID) -> list[dict]:
+    from app.bridges.models import BridgeReaction
+
     out: dict[str, list[str]] = {}
+    for b in (await db.execute(select(BridgeReaction).where(BridgeReaction.message_id == message_id).order_by(BridgeReaction.created_at))).scalars():
+        out.setdefault(b.emoji, []).append(str(b.person_id))
     for r in (await db.execute(select(RoomReaction).where(RoomReaction.message_id == message_id).order_by(RoomReaction.created_at))).scalars():
         out.setdefault(r.emoji, []).append(str(r.user_id))
     return [{"emoji": e, "user_ids": u} for e, u in out.items()]
@@ -486,6 +526,11 @@ async def rooms_out(db: AsyncSession, rooms: list[Room], user: User) -> list[dic
         from app.calls.voice import settings_map
 
         voice_settings = await settings_map(db, voice_ids)
+    other_apps: dict[uuid.UUID, dict] = {}
+    if any(r.kind == OUTSIDE for r in rooms):
+        from app.bridges.out import chats_out
+
+        other_apps = await chats_out(db, [r.id for r in rooms if r.kind == OUTSIDE], user)
     out = []
     for r in rooms:
         st = mine.get(r.id)
@@ -524,11 +569,14 @@ async def rooms_out(db: AsyncSession, rooms: list[Room], user: User) -> list[dic
             others = {m.user_id for m in members} - {user.id}
             d["blocked"] = bool(others & i_blocked)
             d["can_send"] = not (others & (i_blocked | blocked_me))
+        if r.id in other_apps:
+            # Its app, the people over there, what can go across.
+            d.update(other_apps[r.id])
         p = previews.get(r.id)
         if p is not None:
             d["preview"] = {
                 "seq": p.seq,
-                "author_id": str(p.author_id) if p.author_id else None,
+                "author_id": author_of(p),
                 "kind": p.kind,
                 "body": "" if p.deleted_at else (p.body or "")[:140],
                 "deleted": p.deleted_at is not None,
@@ -630,10 +678,12 @@ async def viewing(user_ids: list[uuid.UUID]) -> dict[str, set[str]]:
     return out
 
 
-async def unread_rooms(db: AsyncSession, user_id: uuid.UUID) -> list[tuple[Room, str, int]]:
+async def unread_rooms(db: AsyncSession, user_id: uuid.UUID, *, outside: bool = False) -> list[tuple[Room, str, int]]:
     """The chats with something new that this person wants to hear about:
     ``(room, their level for it, how many)``. Muted, hidden and put-away ones
-    are left out. The one rule behind the badge and Today."""
+    are left out. The one rule behind the badge and Today. Chats from other
+    apps only for who asks for them (``outside``): what an AI may be told
+    about never does."""
     from . import receipts
 
     levels = {
@@ -642,6 +692,11 @@ async def unread_rooms(db: AsyncSession, user_id: uuid.UUID) -> list[tuple[Room,
     }
     states = {m.room_id: m for m in (await db.execute(select(RoomMember).where(RoomMember.user_id == user_id))).scalars()}
     q = select(Room).where(Room.space_id.in_(list(levels)) | (Room.space_id.is_(None) & Room.id.in_(list(states))), Room.archived_at.is_(None))
+    if not (outside and await _outside_on(db)):
+        q = q.where(Room.kind != OUTSIDE)
+    elif await _own_mode(db, user_id) != "show":
+        # Rooms' own chats, put to Quiet or away among the other apps.
+        q = q.where(Room.kind == OUTSIDE)
     out = []
     for r in (await db.execute(q)).scalars():
         st = states.get(r.id)
@@ -662,7 +717,7 @@ async def unread_total(db: AsyncSession, user_id: uuid.UUID) -> int:
     ones count nothing. Keep the two in step."""
     total = 0
     mentions_only: list[uuid.UUID] = []
-    for r, level, unread in await unread_rooms(db, user_id):
+    for r, level, unread in await unread_rooms(db, user_id, outside=True):
         if r.space_id is not None and level == "mentions":
             mentions_only.append(r.id)
             continue

@@ -18,6 +18,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.bridges.kinds import KINDS, Kind
 from app.config import get_settings
 
@@ -45,6 +47,16 @@ def installed() -> bool:
     return "bridges" in {p.strip().lower() for p in raw.split(",")}
 
 
+async def on(db: AsyncSession) -> bool:
+    """Other chat apps are there and the admin has them on. Off: nobody sees
+    any of it, and nothing about it is asked or sent."""
+    if not installed():
+        return False
+    from app.rooms import settings
+
+    return bool((await settings.load(db))["other_apps"])
+
+
 def token(kind: Kind, purpose: str) -> str:
     """``as``: the bridge to us. ``hs``: us to the bridge. ``provision``: us,
     signing people in and out."""
@@ -65,6 +77,8 @@ def config(kind: Kind) -> dict[str, Any]:
             # Everybody their own rooms, also in a group two of us are in.
             "split_portals": True,
             "personal_filtering_spaces": False,
+            # Words that begin like a command are words: nobody types this one.
+            "command_prefix": f"!{token(kind, 'words')[:32]}",
             "private_chat_portal_meta": True,
             "bridge_status_notices": "none",
             # A message we hand over twice after a cut is sent once.
@@ -79,6 +93,14 @@ def config(kind: Kind) -> dict[str, Any]:
             "bridge_matrix_leave": False,
             "bridge_mute": False,
             "only_bridge_tags": ["com.promptly.none"],
+            # Signing out takes the bridge's own records of the chats too. (What
+            # is here stays, unless the person says otherwise.) A sign-in that
+            # stopped working takes nothing.
+            "cleanup_on_logout": {
+                "enabled": True,
+                "manual": {"private": "unbridge", "relayed": "unbridge", "shared_no_users": "unbridge", "shared_has_users": "nothing"},
+                "bad_credentials": {"private": "nothing", "relayed": "nothing", "shared_no_users": "nothing", "shared_has_users": "nothing"},
+            },
             "permissions": {DOMAIN: "user"},
         },
         "database": {"type": "sqlite3-fk-wal", "uri": "file:/data/bridge.db?_txlock=immediate"},
@@ -114,6 +136,8 @@ def config(kind: Kind) -> dict[str, Any]:
             "enabled": True,
             "max_initial_messages": FIRST_MESSAGES,
             "max_catchup_messages": CATCH_UP,
+            # A chat you left unread for days doesn't come in as news.
+            "unread_hours_threshold": 72,
             "threads": {"max_initial_messages": 0},
             # ``manual``: older messages only when we ask, for one chat, and
             # never by itself.
@@ -142,6 +166,9 @@ def write_config() -> None:
                 os.chmod(fresh, 0o600)
                 os.chown(fresh, BRIDGE_UID, BRIDGE_UID)
                 fresh.replace(path)
+            # A restored store is root's until here.
+            for f in folder.glob("bridge.db*"):
+                os.chown(f, BRIDGE_UID, BRIDGE_UID)
             os.chown(folder, BRIDGE_UID, BRIDGE_UID)
             os.chmod(folder, 0o700)
         except OSError as e:

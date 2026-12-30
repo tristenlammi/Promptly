@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from app.database import SessionLocal
 
-from . import groups, live, service
+from . import bridges, groups, live, service
 
 
 async def run() -> int:
@@ -14,4 +14,5 @@ async def run() -> int:
         n = await live.finish(db)
         n += await service.purge_deleted(db)
         n += await service.purge_unsent(db)
+        n += await bridges.tidy(db)
         return n + await groups.purge_gone(db)

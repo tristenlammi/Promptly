@@ -24,7 +24,7 @@ from app.auth.models import User
 from app.database import get_db
 from app.files.storage import absolute_path
 
-from . import core, names, polls, service, uploads
+from . import bridges, core, names, polls, service, uploads
 from . import voice as voices
 from .models import Room, RoomAttachment, RoomMember, RoomMessage
 
@@ -47,7 +47,7 @@ def _item(a: RoomAttachment, m: RoomMessage) -> dict:
         "message_id": str(m.id),
         "room_id": str(m.room_id),
         "seq": m.seq,
-        "author_id": str(m.author_id) if m.author_id else None,
+        "author_id": core.author_of(m),
         "body": (m.body or "")[:300],
         "created_at": m.created_at.isoformat() if m.created_at else None,
     }
@@ -64,7 +64,7 @@ async def media_of(
 ) -> dict:
     """A chat's photos and videos (or its other files), newest first, those of
     its topics among them. ``before``: the ``next`` of the last answer."""
-    room, _sm = await core.load_room(db, room_id, user)
+    room, _sm = await core.load_room(db, room_id, user, outside=True)
     rooms = await core.group_room_ids(db, room)
     q = (
         select(RoomAttachment, RoomMessage)
@@ -141,10 +141,10 @@ async def find(q: str = Query(..., min_length=1, max_length=200), room_id: uuid.
     files by name. Plain matching of words; nothing is indexed and nothing
     leaves the database. (People and chats the page finds in the list it has.)"""
     if room_id is not None:
-        room, _sm = await core.load_room(db, room_id, user)
+        room, _sm = await core.load_room(db, room_id, user, outside=True)
         rooms = await core.group_room_ids(db, room)
     else:
-        rooms = await core.visible_room_ids(db, user.id)
+        rooms = await core.visible_room_ids(db, user.id, outside=True)
     words = [w for w in q.split() if w][:8]
     if not rooms or not words:
         return {"messages": [], "photos": [], "files": []}
@@ -165,11 +165,13 @@ async def find(q: str = Query(..., min_length=1, max_length=200), room_id: uuid.
     asked = {w.lower() for w in words} - {"photo", "photos", "picture", "pictures", "video", "videos", "from", "of", "by"}
     if asked:
         ids: set[uuid.UUID] = set()
-        for r in (await db.execute(select(Room).where(Room.id.in_(rooms)))).scalars():
+        for r in (await db.execute(select(Room).where(Room.id.in_(rooms), Room.kind != core.OUTSIDE))).scalars():
             ids |= set(await core.member_ids(db, r))
         who = await names.of(db, user, ids)
         people = {uid for uid, n in who.items() if all(any(part.startswith(w) for part in f"{n.full} {n.short}".lower().split()) for w in asked)}
-    photos = (await db.execute(named.where(_media(), RoomMessage.author_id.in_(people)).limit(12))).all() if people else []
+    elsewhere = await bridges.people_called(db, rooms, asked) if asked else set()
+    by = or_(RoomMessage.author_id.in_(people), RoomMessage.outside_id.in_(elsewhere))
+    photos = (await db.execute(named.where(_media(), by).limit(12))).all() if people or elsewhere else []
     return {
         "messages": [{"message": m, "room_id": m["room_id"]} for m in await core.messages_out(db, list(found), user.id)],
         "photos": [_item(a, m) for a, m in photos],
@@ -184,7 +186,7 @@ async def _file(db: AsyncSession, att_id: uuid.UUID, user: User) -> tuple[RoomAt
     att = await db.get(RoomAttachment, att_id)
     if att is None or att.message_id is None or att.removed_at is not None:
         raise core.not_found("File")
-    msg, _room, _sm = await core.load_message(db, att.message_id, user)
+    msg, _room, _sm = await core.load_message(db, att.message_id, user, outside=True)
     if msg.deleted_at is not None or not absolute_path(service.att_path(att)).exists():
         raise core.not_found("File")
     return att, msg
@@ -222,7 +224,7 @@ async def attach_photo(room_id: uuid.UUID, file_id: uuid.UUID, db: AsyncSession 
     from app.photos import edits
     from app.photos.library import hidden_folders, photos_folders
 
-    room, _sm = await core.load_room(db, room_id, user)
+    room, _sm = await core.load_room(db, room_id, user, outside=True)
     tree, hidden = photos_folders(user.id), hidden_folders(user.id)
     f = await db.scalar(
         select(UserFile).where(
@@ -273,12 +275,12 @@ async def forward(message_id: uuid.UUID, body: ForwardIn, db: AsyncSession = Dep
     another app keeps its own rules about who may open it."""
     from .router import _sent
 
-    msg, _room, _sm = await core.load_message(db, message_id, user)
+    msg, _room, _sm = await core.load_message(db, message_id, user, outside=True)
     if msg.deleted_at is not None or msg.kind == "system" or (msg.meta or {}).get("live"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That can't be sent on")
     targets = list(dict.fromkeys(body.room_ids))
     for rid in targets:
-        await core.load_room(db, rid, user)  # all or none: a 404 sends nothing
+        await core.load_room(db, rid, user, outside=True)  # all or none: a 404 sends nothing
     files = list((await db.execute(select(RoomAttachment).where(RoomAttachment.message_id == msg.id, RoomAttachment.removed_at.is_(None)).order_by(RoomAttachment.created_at))).scalars())
     meta, words, voice = dict(msg.meta or {}), msg.body, voices.of(msg)
     keep = {k: meta[k] for k in ("place", "gif", "share") if meta.get(k)}
@@ -290,9 +292,11 @@ async def forward(message_id: uuid.UUID, body: ForwardIn, db: AsyncSession = Dep
     # Mentions were for the other chat: here they'd call people.
     # And sending somebody's words on never asks Promptly.
     words = core.unmentioned(words)
+    for rid in targets:
+        await bridges.can_forward(db, rid, meta, words, files, voice=voice is not None)
     sent = []
     for rid in targets:
-        room, _ = await core.load_room(db, rid, user, lock=True)
+        room, _ = await core.load_room(db, rid, user, lock=True, outside=True)
         copies: list[RoomAttachment] = []
         try:
             for a in files:
@@ -308,7 +312,7 @@ async def forward(message_id: uuid.UUID, body: ForwardIn, db: AsyncSession = Dep
                 poll=polls.make(poll["question"], [str(o["text"]) for o in poll["options"]], multiple=bool(poll.get("multiple")), anonymous=bool(poll.get("anonymous")), closes_at=None) if poll else None,
                 voice={**voice, "att": str(copies[0].id)} if voice and copies else None,
             )
-            new.meta = {**(new.meta or {}), **keep, "forwarded": True}
+            new.meta = {**(new.meta or {}), **{k: v for k, v in keep.items() if room.kind != core.OUTSIDE}, "forwarded": True}
             sent.append(await _sent(db, room, user, new))
         except BaseException:
             for c in copies:

@@ -289,6 +289,10 @@ async def run_offsite() -> None:
             fresh = dumps and datetime.now(timezone.utc).timestamp() - dumps[0].stat().st_mtime < 26 * 3600
             if not fresh:
                 await dump_database("nightly", server_version=await server_major(db))
+            # Other chat apps in Rooms: their stores, beside the dumps.
+            from app.bridges.backup import snapshot as copy_bridges
+
+            await asyncio.to_thread(copy_bridges)
             await ensure_repository(cfg)
             _config_snapshot(workdir)
             paths = [p for p in BACKUP_PATHS if Path(p).exists()] + [str(workdir)]
