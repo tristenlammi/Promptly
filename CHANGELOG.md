@@ -21,6 +21,8 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-30
+
 ### Added
 - Booking: ask Promptly in a chat for an appointment ("book me a haircut at Harbour Hair next week after 3") and it looks at your calendar, opens the place's website on your own computer, offers you a few times and fills in the form. Then you get a card with the place, the day, the price, the cancellation terms and anything the site wants you to agree to. Nothing is booked before you press Book it, and afterwards it's in your calendar. It works from any phone or computer; the computer with Promptly for Windows has to be on, with booking turned on there. Paying and showing that you're a person stay yours.
 - Promptly for Windows can book appointments: turn on "Book appointments from this computer" in Settings, General. It works out of sight in a browser of its own, stops at every button that books or pays, and can sign in with your saved logins.
@@ -48,6 +50,7 @@ The in-app version tag (in the You menu) reads the injected
 
 ### Fixed
 - Sheets: restoring an older version now always holds. If the sheet was being saved in the same moment, that save could put the newer content back.
+- Get apps: an app you get is in All apps, the dock and your apps at once, and one you remove is gone at once. Before, it could take a minute or a reload.
 - Home: a TV or speaker that is switched off is just off. It is no longer reported as not answering. A lamp switched off at the wall is only mentioned small.
 
 ## [0.75.0] - 2026-12-30
