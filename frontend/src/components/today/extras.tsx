@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Download, X } from "lucide-react";
 
@@ -11,6 +11,7 @@ import { IconButton } from "@/components/shared/IconButton";
 import { ProgressBar } from "@/components/shared/Progress";
 import { Tile } from "@/components/shared/Tile";
 import { whatIsLeft } from "@/join/plan";
+import { desktopInfo } from "@/lib/desktop";
 import { useInstallPrompt } from "@/lib/installPrompt";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
@@ -154,7 +155,14 @@ function nudgedBefore(): boolean {
 export function useInstallTile(on: boolean): Def | undefined {
   const { standalone, installed, ios } = useInstallPrompt();
   const [hidden, setHidden] = useState(nudgedBefore);
-  if (!on || standalone || installed || hidden) return undefined;
+  // Inside Promptly for Windows it already is an app. Nothing until that's known.
+  const [inTab, setInTab] = useState(false);
+  useEffect(() => {
+    let here = true;
+    void desktopInfo().then((app) => here && setInTab(!app));
+    return () => void (here = false);
+  }, []);
+  if (!on || !inTab || standalone || installed || hidden) return undefined;
   const dismiss = () => {
     setHidden(true);
     try {

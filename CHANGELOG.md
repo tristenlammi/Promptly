@@ -27,6 +27,10 @@ The in-app version tag (in the You menu) reads the injected
 ### Changed
 - P Browser on Android: the menu button is three dots again.
 
+### Fixed
+- The board no longer suggests putting Promptly on this device when you're in Promptly for Windows.
+- Windows app, Projects: on the start page the bars for your subscriptions keep their full length in a smaller window. This comes with the next version of the app.
+
 ## [0.74.1] - 2026-12-30
 
 ### Changed
