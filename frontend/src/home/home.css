@@ -287,7 +287,7 @@ button.hm-li:hover { background: var(--hover); }
 .hm-key:disabled { opacity: 0.4; }
 
 /* ---- making it yours ---- */
-.hm-room .hm-tx .ask { opacity: 1; font-weight: 600; margin-top: 3px; }
+.hm-room .hm-tx .hm-choose { opacity: 1; font-weight: 600; margin-top: 3px; }
 .hm-galtop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .hm-galtop .hm-tabs { margin: 0 -12px; padding: 0 2px; min-width: 0; }
 .hm-galtop .hm-tabs .hm-chip { height: 40px; }

@@ -94,7 +94,7 @@ function Card({ home, id, name, list, px, h }: Props) {
           <b>{name}</b>
           {(says.words || held !== null) && <span>{slides && marks}{held !== null ? `${held}%` : says.words}</span>}
           {says.missing && <span>{says.missing}</span>}
-          {choose && <span className="ask">Choose a sensor</span>}
+          {choose && <span className="hm-choose">Choose a sensor</span>}
         </div>
         {slides && (
           <div className="hm-up">
