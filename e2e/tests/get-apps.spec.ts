@@ -25,9 +25,9 @@ test("an app you get is in your apps right away, and gone right after you remove
 
     await page.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: "Edit" }).click();
-    await page.getByRole("button", { name: "Remove Recipes" }).click();
+    await page.getByRole("button", { name: "Remove Recipes", exact: true }).click();
     await page.getByRole("dialog", { name: "Remove Recipes?" }).getByRole("button", { name: "Remove" }).click();
-    await expect(page.getByRole("button", { name: "Remove Recipes" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Remove Recipes", exact: true })).toHaveCount(0);
     const sheet = await allApps(page);
     await expect(sheet.getByRole("link", { name: "Notes" })).toBeVisible();
     await expect(sheet.getByRole("link", { name: "Recipes" })).toHaveCount(0);
