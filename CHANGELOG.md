@@ -34,6 +34,8 @@ The in-app version tag (in the You menu) reads the injected
 - Home: new cards for doors and locks and for batteries.
 
 ### Changed
+- Promptly for Android 1.24.0: with the Suggestions widget. The app offers the update by itself.
+- Promptly for Windows 0.12.0: with booking. The app offers the update by itself.
 - All apps lists your apps in alphabetical order.
 - The dock is the same size on every page, so its icons stay where they are. Before, it was shorter in Chats and lessons, and longer while an app was open that you don't keep in it.
 - Today is a grid you lay out yourself. In Customise, drag a tile to where you want it and it stays there, gaps too; pull any corner to make it larger or smaller; only what is in the way moves. Undo and Escape take it back, and the arrow keys work as well. Phones and computers each keep their own layout. Until you change something, the board arranges itself as before.
