@@ -117,7 +117,8 @@ html.dark .dock { box-shadow: 0 0 0 1px var(--border), 0 12px 34px -8px rgba(0, 
   text-decoration: none;
   transition: background-color var(--motion-fast), color var(--motion-fast);
 }
-.dock-asks { position: relative; display: flex; flex: 0 1 240px; min-width: 0; }
+/* A width, not only a flex basis: else the dock is as long as the words in it need. */
+.dock-asks { position: relative; display: flex; flex: 0 1 auto; width: 240px; min-width: 0; }
 .dock-asks > .dock-ask { flex: 1; }
 .dock-asks > .dock-ask:not(:last-child) { padding-right: 46px; }
 .dock-beside { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 13px; color: var(--text-muted); outline: none; transition: background-color var(--motion-fast), color var(--motion-fast); }
@@ -127,7 +128,10 @@ html.dark .dock { box-shadow: 0 0 0 1px var(--border), 0 12px 34px -8px rgba(0, 
 .dock-ask > svg { flex: none; }
 .dock-ask > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dock-ask:hover { background: var(--active); color: var(--text); }
-.dock[data-names] .dock-asks { width: 240px; margin: 0 4px 20px; }
+.dock[data-names] .dock-asks { margin: 0 4px 20px; }
+/* Less by one icon: an app that is open and not kept in the dock stands there. */
+.dock-asks[data-small] { width: 188px; }
+.dock[data-names] .dock-asks[data-small] { width: 172px; }
 
 /* What is happening now: a call, an upload, what's next. */
 .dock-live { display: flex; flex: none; align-items: center; height: 44px; max-width: 220px; border-radius: 16px; background: var(--well); }
@@ -216,6 +220,7 @@ html.dark .rise { box-shadow: 0 0 0 1px var(--border), 0 24px 60px -12px rgba(0,
   .dock[data-off] { transform: translateY(140px); }
   .dk { width: 48px; }
   .dk-face, .dk-face > .ui-mark { width: 48px; height: 48px; border-radius: 15px; }
+  .dock-asks { flex: 1; }
   .dock-ask { flex: 1; height: 48px; border-radius: 21px; font-size: 15px; }
   .rise { bottom: calc(12px + env(safe-area-inset-bottom, 0px) + var(--keys, 0px)); max-height: calc(88dvh - var(--keys, 0px)); border-radius: 28px; }
   .apps-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }

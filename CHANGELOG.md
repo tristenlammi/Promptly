@@ -25,6 +25,7 @@ The in-app version tag (in the You menu) reads the injected
 - A Suggestions widget, in Promptly for Android: what Promptly noticed (a dinner, a bill, a birthday), each with "Add" or "Remind me" and "No thanks". Small it shows one, tall up to five. Answer one and the next comes up, with a moment to undo, also with no signal.
 
 ### Changed
+- The dock is the same size on every page, so its icons stay where they are. Before, it was shorter in Chats and lessons, and longer while an app was open that you don't keep in it.
 - Today is a grid you lay out yourself. In Customise, drag a tile to where you want it and it stays there, gaps too; pull any corner to make it larger or smaller; only what is in the way moves. Undo and Escape take it back, and the arrow keys work as well. Phones and computers each keep their own layout. Until you change something, the board arranges itself as before.
 - Tiles on Today show as much as their size has room for, and one you put somewhere stays there when it has nothing new.
 - Suggestions on Today shows one to five at once, by how large you make its tile. Add one or say No thanks, and the next comes up.

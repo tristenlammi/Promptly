@@ -1,7 +1,7 @@
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { ChatList } from "@/components/chats/ChatList";
-import { useOwnAsk, useOwnBar } from "@/components/frame/dockState";
+import { useOwnBar } from "@/components/frame/dockState";
 import { ListDetail } from "@/components/shared/ListDetail";
 import { useIsMobile } from "@/hooks/useIsMobile";
 
@@ -12,8 +12,7 @@ import { ChatPage } from "./ChatPage";
  * phone ``/chat`` is the list, and a new chat has something behind it
  * (``?new=1``, ``?folder=…``, ``?temporary=…``, ``?talk=1``).
  *
- * The chat has its own box to write in: on a phone that takes the bar's place,
- * on a computer the dock leaves its own box out.
+ * The chat has its own box to write in: on a phone that takes the bar's place.
  */
 export function ChatsPage() {
   const { id } = useParams<{ id?: string }>();
@@ -22,7 +21,6 @@ export function ChatsPage() {
   const phone = useIsMobile();
   const open = !phone || !!id || search.length > 1;
   useOwnBar(phone && open);
-  useOwnAsk(open);
   return (
     <ListDetail
       label="Chats"

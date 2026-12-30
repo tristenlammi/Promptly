@@ -214,6 +214,8 @@ export function PromptlyFrame({ auth, children }: { auth: Auth; children: ReactN
   const pinned = dock.apps.slice(0, fits);
   // This is the open one: in the dock too while you're here.
   const apps = phone || pinned.some((a) => a.id === here.id) ? pinned : [...pinned.slice(0, fits - 1), here];
+  // As in Promptly: its room comes from the box, so nothing else moves.
+  const small = !phone && apps.length > pinned.length;
   const size = phone ? 48 : 44;
 
   return (
@@ -244,10 +246,12 @@ export function PromptlyFrame({ auth, children }: { auth: Auth; children: ReactN
           {!phone && <span className="dock-line" aria-hidden />}
           {/* The box is Promptly's: it opens there. (Ctrl+K on this page finds
               in the vault, and the box never does.) */}
-          <a href="/today?search=1" className="dock-ask">
-            <Sparkles className="h-[17px] w-[17px]" aria-hidden />
-            <span>{phone ? "Ask or find" : "Ask or find anything"}</span>
-          </a>
+          <span className="dock-asks" data-small={small || undefined}>
+            <a href="/today?search=1" className="dock-ask" aria-label={small ? "Ask or find anything" : undefined}>
+              <Sparkles className="h-[17px] w-[17px]" aria-hidden />
+              <span>{phone || small ? "Ask or find" : "Ask or find anything"}</span>
+            </a>
+          </span>
           <a href="/today?sidebar=apps" className="dk" aria-label={dock.unread ? `All apps, ${dock.unread} new` : "All apps"} title={named ? undefined : "All apps"}>
             <PlainFace n={dock.unread}>
               <LayoutGrid className="h-[21px] w-[21px]" aria-hidden />

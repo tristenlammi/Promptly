@@ -27,7 +27,6 @@ export type FrameDialog = "inbox" | "invites" | "feedback" | "newfolder" | null;
 interface FrameState {
   asides: number;
   owns: number;
-  asks: number;
   /** Aside, but called back with the handle. */
   peek: boolean;
   panel: DockPanel;
@@ -42,7 +41,6 @@ interface FrameState {
 export const useFrame = create<FrameState>((set) => ({
   asides: 0,
   owns: 0,
-  asks: 0,
   peek: false,
   panel: null,
   dialog: null,
@@ -60,7 +58,7 @@ export const useInFrame = () => useContext(InFrame);
  *  where a page is drawn beside or inside another one. */
 export const BoardLead = createContext(true);
 
-function useCount(key: "asides" | "owns" | "asks", active: boolean) {
+function useCount(key: "asides" | "owns", active: boolean) {
   const here = useInFrame();
   useLayoutEffect(() => {
     if (!active || !here) return;
@@ -83,11 +81,6 @@ export function useDockAside(active = true): void {
  *  room): it takes the bar's place. */
 export function useOwnBar(active = true): void {
   useCount("owns", active);
-}
-
-/** This page has its own place to ask, so the dock doesn't offer it twice. */
-export function useOwnAsk(active = true): void {
-  useCount("asks", active);
 }
 
 /** An app kept in a file is itself at any address: ``/files/item/…`` (search,

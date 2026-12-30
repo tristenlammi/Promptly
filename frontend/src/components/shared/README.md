@@ -77,8 +77,8 @@ below it. What an app has to know:
   `calc(12px + var(--dock-room, env(safe-area-inset-bottom, 0px)))`.
 - A page that needs all of the screen (a document, a whiteboard, a map, a
   lesson) calls `useDockAside()`. On a phone, one with a box to write in at the
-  bottom calls `useOwnBar()`. One with its own place to ask calls
-  `useOwnAsk()`, and the dock leaves its box out.
+  bottom calls `useOwnBar()`. The dock itself is the same on every page: on a
+  computer nothing in it may change its width or move its icons.
 - Ask is one panel beside every page. Don't build your own: say what is open
   with `useAskPage` (`components/ask/context.ts`), and open it with `ask()`
   (`components/ask/state.ts`). `useIsMobile(1023)` counts the room it takes.

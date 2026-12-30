@@ -5,7 +5,7 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import { studyError } from "@/api/study";
 import { sheetsApi, type HomeworkSheet, type SheetQuestion } from "@/api/studySheets";
-import { useDockAside, useOwnAsk } from "@/components/frame/dockState";
+import { useDockAside } from "@/components/frame/dockState";
 import { Button } from "@/components/shared/Button";
 import { IconButton } from "@/components/shared/IconButton";
 
@@ -33,7 +33,6 @@ const blank = (): NumberDraft => {
 
 export function QuestionPage() {
   useDockAside();
-  useOwnAsk();
   const { sheetId = "", questionId = "" } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();

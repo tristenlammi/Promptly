@@ -52,6 +52,25 @@ test.describe("the frame", () => {
     await expect(dock(page)).toBeInViewport();
   });
 
+  test("the dock is as wide on every page, and its icons stay where they are", async ({ alice: page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const places = async (path: string) => {
+      await page.goto(path);
+      await ready(page);
+      const at = async (role: "link" | "button", name: RegExp) => Math.round((await dock(page).getByRole(role, { name }).boundingBox())!.x);
+      // Tasks is kept in a file, and comes a moment after the rest.
+      await expect(dock(page).getByRole("link", { name: /^Tasks/ })).toBeVisible({ timeout: 20_000 });
+      return { wide: Math.round((await dock(page).boundingBox())!.width), board: await at("link", /^Board/), calendar: await at("link", /^Calendar/), all: await at("button", /^All apps/) };
+    };
+    const first = await places("/today");
+    // A page with a box of its own, and an app that isn't kept in the dock.
+    for (const path of ["/chat", "/porch", "/clock", "/calendar"]) expect(await places(path), path).toEqual(first);
+    // The vault draws its dock itself.
+    await page.goto("/passwords");
+    await expect(dock(page).getByRole("link", { name: /^Tasks/ })).toBeVisible({ timeout: 20_000 });
+    expect(Math.round((await dock(page).boundingBox())!.width), "/passwords").toBe(first.wide);
+  });
+
   test("the box finds, opens, does, and asks", async ({ alice: page }) => {
     await page.goto("/today");
     await ready(page);

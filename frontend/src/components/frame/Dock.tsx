@@ -90,7 +90,8 @@ function useWindow(): { width: number; low: boolean; tight: boolean } {
  * you. A phone has the same as a bar: your first two apps, the box, all apps.
  *
  * WHEN IT IS THERE. Always, and the page ends above it, so it never covers
- * anything. A page that needs the whole screen says so (``useDockAside``): the
+ * anything. On a computer it is as wide on every page, so an icon is always
+ * where it was. A page that needs the whole screen says so (``useDockAside``): the
  * dock slides away, and the small grey line at the bottom brings it back for
  * as long as the pointer or the keyboard is in it. On a phone those pages have
  * the arrow back to the board at the top, and where there is a box to write in
@@ -103,7 +104,6 @@ export function Dock() {
   const setPeek = useFrame((s) => s.setPeek);
   const panel = useFrame((s) => s.panel);
   const setPanel = useFrame((s) => s.open);
-  const ownAsk = useFrame((s) => s.asks > 0);
   const openBox = useUIStore((s) => s.openBox);
   const beside = useAsk((s) => s.open);
   const closeAsk = useAsk((s) => s.setOpen);
@@ -141,14 +141,15 @@ export function Dock() {
   }, [pathname, same, setPeek, setPanel]);
 
   // How many apps there is room for; the others are under All apps.
-  const ask = !ownAsk;
   const live = cards.length > 0;
   const slot = named ? 68 : 52;
-  const rest = 28 + 20 + slot * 3 + 26 + (ask ? 256 : 0) + (live ? 200 : 0);
+  const rest = 28 + 20 + slot * 3 + 26 + 256 + (live ? 200 : 0);
   const fits = phone ? (live ? 1 : 2) : Math.max(2, Math.floor((width - rest) / slot));
   const pinned = apps.slice(0, fits);
   // The app that is open but not in the dock stands at the end, while it's open.
   const extra = phone ? undefined : current && !pinned.some((p) => p.id === current.id) ? current : undefined;
+  // It gets its room from the box, so nothing else moves.
+  const small = !!extra && pinned.length < fits;
   const shown = extra ? [...pinned.slice(0, Math.max(1, Math.min(pinned.length, fits - 1))), extra] : pinned;
 
   const order = useDragOrder(pinned.map((a) => a.id), named ? 68 : 52, (next) => void reorder([...next, ...apps.slice(fits).map((a) => a.id)]), !phone);
@@ -281,19 +282,17 @@ export function Dock() {
         {phone && live && <LivePill cards={cards} small />}
         {!phone && <span className="dock-line" aria-hidden />}
         {!phone && live && <LivePill cards={cards} />}
-        {ask && (
-          <span className="dock-asks">
-            <button type="button" onClick={() => openBox()} aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog" className="dock-ask">
-              <Sparkles className="h-[17px] w-[17px]" aria-hidden />
-              <span>{phone ? "Ask or find" : "Ask or find anything"}</span>
+        <span className="dock-asks" data-small={small || undefined}>
+          <button type="button" onClick={() => openBox()} aria-label={small ? "Ask or find anything" : undefined} aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog" className="dock-ask">
+            <Sparkles className="h-[17px] w-[17px]" aria-hidden />
+            <span>{phone || small ? "Ask or find" : "Ask or find anything"}</span>
+          </button>
+          {!phone && (
+            <button type="button" onClick={() => (beside ? closeAsk(false) : askBeside())} aria-label="Ask beside this page" aria-pressed={beside} aria-keyshortcuts="Control+J Meta+J" title="Ask beside this page (Ctrl+J)" className="dock-beside">
+              <PanelRight className="h-[17px] w-[17px]" aria-hidden />
             </button>
-            {!phone && (
-              <button type="button" onClick={() => (beside ? closeAsk(false) : askBeside())} aria-label="Ask beside this page" aria-pressed={beside} aria-keyshortcuts="Control+J Meta+J" title="Ask beside this page (Ctrl+J)" className="dock-beside">
-                <PanelRight className="h-[17px] w-[17px]" aria-hidden />
-              </button>
-            )}
-          </span>
-        )}
+          )}
+        </span>
         <button
           type="button"
           onClick={() => setPanel(panel === "apps" ? null : "apps")}

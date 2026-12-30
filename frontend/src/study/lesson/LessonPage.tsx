@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useNavigate, useParams } from "react-router-dom";
 
 import { studyApi, studyError, type AnswerReply, type Ask, type Session, type Steer, type Step } from "@/api/study";
-import { useDockAside, useOwnAsk } from "@/components/frame/dockState";
+import { useDockAside } from "@/components/frame/dockState";
 import { Button } from "@/components/shared/Button";
 import { Chip } from "@/components/shared/Chip";
 import { IconButton } from "@/components/shared/IconButton";
@@ -56,7 +56,6 @@ const rest = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export function LessonPage() {
   useDockAside();
-  useOwnAsk();
   const params = useParams();
   const sessionId = params.sessionId ?? "";
   const navigate = useNavigate();
