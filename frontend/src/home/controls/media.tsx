@@ -106,8 +106,8 @@ export function MediaControls({ home, e, dead, go }: { home: Home; e: HomeEntity
               const inGroup = members.includes(o.id);
               return (
                 <li key={o.id}>
-                  <Row lead={<Round e={o} />} name={o.name} note={inGroup ? "In step with this one" : isDead(o) ? "Not answering" : o.state === "playing" ? "Playing something else" : roomOf(o)}>
-                    <Toggle on={inGroup} label={`Play together with ${o.name}`} disabled={dead || isDead(o)} onFlip={() => (inGroup ? go("unjoin", undefined, o) : go("join", [o.id]))} />
+                  <Row lead={<Round e={o} />} name={o.name} note={inGroup ? "In step with this one" : isDead(o) || o.asleep ? "Off" : o.state === "playing" ? "Playing something else" : roomOf(o)}>
+                    <Toggle on={inGroup} label={`Play together with ${o.name}`} disabled={dead || isDead(o) || o.asleep} onFlip={() => (inGroup ? go("unjoin", undefined, o) : go("join", [o.id]))} />
                   </Row>
                 </li>
               );

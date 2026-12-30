@@ -1,5 +1,5 @@
 import { queryOptions, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 import { homeApi, type Home, type HomeEntity } from "@/api/home";
 
@@ -127,31 +127,45 @@ export async function look(qc: QueryClient, homeId: string, after = -1): Promise
   }
 }
 
+/** Who looks at which home right now: a page, or several of its cards on Today. Together they ask once. */
+const watched = new Map<string, { n: number; stop: () => void }>();
+
+function watch(qc: QueryClient, id: string): () => void {
+  let stopped = false;
+  let timer = 0;
+  const rev = () => qc.getQueryData<Home[]>(HOMES_KEY)?.find((h) => h.id === id)?.rev ?? -1;
+  const tick = async () => {
+    if (document.visibilityState === "visible") await look(qc, id, rev());
+    if (!stopped) timer = window.setTimeout(tick, POLL_MS);
+  };
+  timer = window.setTimeout(tick, POLL_MS);
+  const front = () => {
+    if (document.visibilityState !== "visible") return;
+    window.clearTimeout(timer);
+    void tick();
+  };
+  document.addEventListener("visibilitychange", front);
+  return () => {
+    stopped = true;
+    window.clearTimeout(timer);
+    document.removeEventListener("visibilitychange", front);
+  };
+}
+
 /** Keep the open home fresh while the page is in front. */
 export function useLive(home: Home | null) {
   const qc = useQueryClient();
-  const rev = useRef(-1);
   const id = home?.id;
-  rev.current = home?.rev ?? -1;
   useEffect(() => {
     if (!id) return;
-    let stopped = false;
-    let timer = 0;
-    const tick = async () => {
-      if (document.visibilityState === "visible") await look(qc, id, rev.current);
-      if (!stopped) timer = window.setTimeout(tick, POLL_MS);
-    };
-    timer = window.setTimeout(tick, POLL_MS);
-    const front = () => {
-      if (document.visibilityState !== "visible") return;
-      window.clearTimeout(timer);
-      void tick();
-    };
-    document.addEventListener("visibilitychange", front);
+    const it = watched.get(id) ?? { n: 0, stop: watch(qc, id) };
+    watched.set(id, it);
+    it.n += 1;
     return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", front);
+      it.n -= 1;
+      if (it.n > 0) return;
+      it.stop();
+      watched.delete(id);
     };
   }, [id, qc]);
 }

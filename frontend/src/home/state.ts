@@ -1,8 +1,8 @@
 import type { Home, HomeEntity } from "@/api/home";
 
-import { byKind, isDead, isEntrance, isLightOn, isScene, isTile, isZone, keyOf, shut, unitOf } from "./kinds";
+import { byKind, isDead, isEntrance, isLightOn, isScene, isTile, isZone, keyOf, matters, shut, unitOf } from "./kinds";
 import { counts, DANGER, markOf, roomShows, shownIn, showsOf } from "./shows";
-import { isReading, sinceWords, stateWords } from "./words";
+import { sinceWords, stateWords } from "./words";
 
 /** How the home is, worked out from its devices: the headline, the facts under it, what needs a look, a room in a line. Plain functions. */
 
@@ -31,7 +31,7 @@ export interface Issue {
   danger?: boolean;
 }
 
-const LOW = 15;
+export const LOW = 15;
 /** Something silent for longer than this (a bulb that was thrown out) stops being news. */
 const OLD_S = 24 * 3600;
 
@@ -44,7 +44,6 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function issuesOf(home: Home): Issue[] {
   const { now } = home;
   const out: Issue[] = [];
-  const silent: HomeEntity[] = [];
   // Only ever what somebody took out on purpose: a new door or alarm warns by itself.
   const quieted = new Set(showsOf(home).quiet);
   for (const e of home.entities) {
@@ -59,24 +58,20 @@ export function issuesOf(home: Home): Issue[] {
       out.push({ key, entity: e, title: `${e.name} is unlocked`, say: `Unlocked ${since || "right now"}`, fix: { words: "Lock it", action: "lock" }, loud: true });
     } else if (isEntrance(e) && shut(e) === false) {
       out.push({ key, entity: e, title: `${e.name} is open`, say: `Open ${since || "right now"}`, fix: e.state === "open" ? { words: "Close it", action: "close" } : undefined, loud: true });
-    } else if (e.state === "unavailable" && !e.aux && isTile(e, home.entities) && !e.grp) {
-      if (e.at && now && now - e.at < OLD_S) silent.push(e);
+    } else if (isDead(e) && matters(e)) {
+      if (e.at && now && now - e.at < OLD_S) out.push({ key, entity: e, title: `${e.name} isn't answering`, say: `${quiet(e.at, now)}. Check its battery or its power.`, loud: false });
     } else if ((e.cls === "battery" && e.domain === "sensor" && Number(e.state) < LOW) || (e.cls === "battery" && e.domain === "binary_sensor" && e.state === "on")) {
       const whose = e.name.replace(/\s*battery( level)?$/i, "") || e.name;
       out.push({ key, entity: e, title: `${whose}: battery is low`, say: e.domain === "sensor" ? `${Math.round(Number(e.state))}% left` : "It says it needs a new one soon", loud: false });
     }
   }
-  if (silent.length > 0) {
-    const one = silent[0];
-    out.push(
-      silent.length === 1
-        ? { key: keyOf(one), entity: one, title: `${one.name} isn't answering`, say: `${quiet(one.at, now)}. Check it has power at the switch.`, loud: false }
-        : { key: "silent", title: `${silent.length} devices aren't answering`, say: `${silent.slice(0, 3).map((e) => e.name).join(", ")}${silent.length > 3 ? ` and ${silent.length - 3} more` : ""}. Check they have power at the switch.`, loud: false },
-    );
-  }
   const rank = (i: Issue) => (i.danger ? 2 : i.loud ? 1 : 0);
   return out.sort((a, b) => rank(b) - rank(a));
 }
+
+/** What has gone quiet since yesterday and matters less: most often it's switched off at the wall. Said small, never up top. */
+export const quietOnes = (home: Home): HomeEntity[] =>
+  home.entities.filter((e) => e.online && isDead(e) && !matters(e) && !e.aux && !e.grp && !!e.at && !!home.now && home.now - e.at < OLD_S && isTile(e, home.entities) && !showsOf(home).quiet.includes(e.id)).sort(byKind);
 
 export function headline(issues: Issue[]): string {
   if (issues.length === 0) return "All is well";
@@ -151,7 +146,7 @@ export function roomSays(home: Pick<Home, "entities" | "shows">, area: string, l
     music: markOf(home, area, "speaker")?.state === "playing",
     air: blowing ? airKind(blowing.state) : null,
     open: list.some((e) => (e.domain === "lock" || isEntrance(e)) && shut(e) === false && !quieted.has(e.id)),
-    silent: list.some((e) => e.online && !e.aux && e.state === "unavailable" && !isReading(e)),
+    silent: list.some((e) => e.online && !e.aux && isDead(e) && matters(e)),
   };
 }
 

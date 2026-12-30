@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Home, HomeBox, HomeEntity, RoomShows } from "@/api/home";
 
-import { doorsOf, headline, issuesOf, levelOf, lightsOn, lockedUp, reachOf, roomSays } from "./state";
+import { doorsOf, headline, issuesOf, levelOf, lightsOn, lockedUp, reachOf, roomSays, quietOnes } from "./state";
 
 const NOW = 1_800_000_000;
 const e = (over: Partial<HomeEntity>): HomeEntity => ({ id: "light.a", box_id: "b1", domain: "light", name: "Lamp", state: "off", online: true, can_switch: true, careful: false, ...over });
@@ -36,11 +36,19 @@ describe("the headline", () => {
   });
 
   it("only mentions a silent device when it went quiet lately, and never invents since when", () => {
-    const quiet = e({ state: "unavailable", at: NOW - 3 * 3600 });
-    expect(issuesOf(home([quiet]))[0].title).toBe("Lamp isn't answering");
+    const quiet = { ...LOCK, state: "unavailable", at: NOW - 3 * 3600 };
+    expect(issuesOf(home([quiet]))[0].title).toBe(`${LOCK.name} isn't answering`);
     expect(issuesOf(home([{ ...quiet, at: NOW - 3 * 86400 }]))).toEqual([]);
     expect(issuesOf(home([{ ...quiet, at: undefined }]))).toEqual([]);
     expect(issuesOf(home([{ ...LOCK, state: "unlocked" }]))[0].say).toBe("Unlocked right now");
+  });
+
+  it("never makes a headline of a TV that is off or a lamp switched off at the wall", () => {
+    const tv = e({ id: "media_player.tv", domain: "media_player", cls: "tv", name: "TV", state: "off", asleep: true, at: NOW - 3600 });
+    const lamp = e({ state: "unavailable", at: NOW - 3600 });
+    expect(issuesOf(home([tv, lamp]))).toEqual([]);
+    expect(headline(issuesOf(home([tv, lamp])))).toBe("All is well");
+    expect(quietOnes(home([tv, lamp])).map((x) => x.name)).toEqual([lamp.name]); // said small
   });
 
   it("says nothing about a blind that is up", () => {

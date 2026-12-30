@@ -2,20 +2,24 @@ import { CircleAlert, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { Home, HomeEntity } from "@/api/home";
-import { Sheet } from "@/components/shared/Sheet";
+import { Dialog } from "@/components/shared/Dialog";
 
 import { reachable, useDo } from "./act";
-import { scenesIn } from "./board/layout";
-import { SceneButton } from "./board/widgets";
+import { AutomationsPanel } from "./automations/AutomationsPanel";
+import { BatteryLine, SceneButton } from "./board/cards";
+import { batteriesIn, scenesIn, type WidgetType } from "./board/layout";
 import { DeviceRows } from "./DeviceRow";
 import { Round } from "./icons";
 import { byKind, isScene, isTile, keyOf } from "./kinds";
-import { countedLights, doorsOf, headline, issuesOf, lightsOn, lockedUp, playing } from "./state";
+import { countedLights, doorsOf, headline, issuesOf, lightsOn, lockedUp, playing, quietOnes } from "./state";
+import { ShowOnToday } from "./today/ShowOnToday";
 import { isReading } from "./words";
 
 /** The short sheets behind the page's headline, its facts and its search. */
 
-export type SheetName = "find" | "lights" | "doors" | "playing" | "issues" | "scenes";
+export type SheetName = "find" | "lights" | "doors" | "playing" | "issues" | "scenes" | "batteries" | "automations";
+/** The card each of them belongs to, which can be on Today. */
+const CARD: Partial<Record<SheetName, WidgetType>> = { lights: "lights", doors: "doors", playing: "music", scenes: "scenes", batteries: "batteries", automations: "automations" };
 
 export function HomeSheets({ home, open, onClose }: { home: Home; open: SheetName | null; onClose: () => void }) {
   // Which one it was stays while it closes.
@@ -30,6 +34,8 @@ export function HomeSheets({ home, open, onClose }: { home: Home; open: SheetNam
   }, [open]);
 
   const on = lightsOn(home).length;
+  const [one, setOne] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => setOne(null), [open]);
   const issues = open === "issues" ? issuesOf(home) : [];
   const doors = doorsOf(home);
   const views: Record<SheetName, [string, () => ReactNode]> = {
@@ -37,14 +43,19 @@ export function HomeSheets({ home, open, onClose }: { home: Home; open: SheetNam
     lights: [on ? `${on} light${on === 1 ? "" : "s"} on` : "Every light is off", () => <Lights home={home} kept={kept} />],
     doors: [lockedUp(doors)?.open ? "Not locked up" : "Locked up", () => <DeviceRows home={home} list={doors} label="Locks and doors" />],
     playing: [playing(home).length ? "Playing now" : "Nothing playing", () => <DeviceRows home={home} list={home.entities.filter((e) => e.domain === "media_player" && !e.grp).sort((a, b) => Number(b.state === "playing") - Number(a.state === "playing") || a.name.localeCompare(b.name))} label="Speakers and TVs" />],
-    issues: [issues.length ? "Worth a look" : headline([]), () => <Issues home={home} />],
+    issues: [issues.length ? "Worth a look" : quietOnes(home).length ? "Not answering" : headline([]), () => <Issues home={home} />],
     scenes: ["Scenes", () => <Scenes home={home} />],
+    batteries: ["Batteries", () => <div className="hm-list px-3 py-1.5">{batteriesIn(home).map((b) => <BatteryLine key={keyOf(b.e)} {...b} />)}</div>],
+    automations: [one?.name ?? "Automations", () => <AutomationsPanel home={home} one={one?.id ?? null} onOne={setOne} />],
   };
   const [title, body] = views[which];
   return (
-    <Sheet open={open !== null} onClose={onClose} title={title} size={which === "find" ? "md" : "sm"}>
-      <div className="hm hm-stack pb-2">{open && body()}</div>
-    </Sheet>
+    <Dialog open={open !== null} onClose={onClose} title={title} size={which === "find" || which === "automations" ? "md" : "sm"}>
+      <div className="hm hm-stack pb-2">
+        {open && body()}
+        {open && CARD[open] && !one && <ShowOnToday w={{ type: CARD[open]!, size: "s" }} />}
+      </div>
+    </Dialog>
   );
 }
 
@@ -88,8 +99,17 @@ function Lights({ home, kept }: { home: Home; kept: string[] }) {
 function Issues({ home }: { home: Home }) {
   const { send, open } = useDo();
   const list = issuesOf(home);
-  if (list.length === 0) return <p className="hm-muted">Nothing needs a look.</p>;
+  const quiet = quietOnes(home);
+  const silent = quiet.length > 0 && (
+    <section aria-label="Not answering">
+      {list.length > 0 && <h3>Not answering</h3>}
+      <DeviceRows home={home} list={quiet} label="Not answering" />
+      <p className="hm-muted mt-2.5 text-[13px]">Most often it's switched off at the wall. It comes back here by itself.</p>
+    </section>
+  );
+  if (list.length === 0) return silent || <p className="hm-muted">Nothing needs a look.</p>;
   return (
+    <>
     <ul className="hm-list" aria-label="Worth a look">
       {list.map((i) => (
         <li key={i.key}>
@@ -108,6 +128,8 @@ function Issues({ home }: { home: Home }) {
         </li>
       ))}
     </ul>
+    {silent}
+    </>
   );
 }
 

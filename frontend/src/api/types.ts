@@ -1,5 +1,6 @@
 // Shared API types mirroring the backend Pydantic schemas.
 
+import type { TodayHome } from "@/api/home";
 import type { Colours } from "@/theme/palette";
 
 export type UserRole = "admin" | "user";
@@ -80,6 +81,8 @@ export interface UserSettings {
   today_wide?: string[];
   /** The board as it was laid out, for each kind of screen: column, row, width and height in cells. */
   today_grid?: Partial<Record<"wide" | "narrow" | "phone", Record<string, [number, number, number, number]>>>;
+  /** A home's cards on Today, each a tile of its own (``home-…`` in the layout). */
+  today_home?: TodayHome[];
   /** One-shot marker: the org admin has finished (or skipped) the
    *  post-signup onboarding wizard. Absent/false = still to onboard. */
   onboarding_completed?: boolean;
@@ -180,6 +183,8 @@ export interface UserPreferencesUpdate {
   today_wide?: string[];
   /** Null forgets that one, and the board arranges itself again. */
   today_grid?: Partial<Record<"wide" | "narrow" | "phone", Record<string, [number, number, number, number]> | null>>;
+  /** A home's cards on Today, each a tile of its own (``home-…`` in the layout). */
+  today_home?: TodayHome[];
   /** Mark the post-signup onboarding wizard as finished/skipped. */
   onboarding_completed?: boolean;
   /** Mark the first-sign-in "pick your apps" prompt as answered. */

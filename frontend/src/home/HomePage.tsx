@@ -1,42 +1,38 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { House, Plus, Search, Settings, SlidersHorizontal } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { Check, House, Plus, Search, Settings, SlidersHorizontal, Undo2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { homeApi, type Home } from "@/api/home";
+import { Button } from "@/components/shared/Button";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { IconButton } from "@/components/shared/IconButton";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Skeleton } from "@/components/shared/Skeleton";
-import { prefersReducedMotion } from "@/components/shared/usePresence";
 
-import { DoProvider } from "./act";
-import { Board } from "./board/Board";
+import { useDo } from "./act";
+import { HomeBoard } from "./board/HomeBoard";
+import { useLayout } from "./board/useLayout";
 import { ConnectForm } from "./ConnectForm";
-import { DeviceSheet } from "./DeviceSheet";
 import { FirstRun } from "./FirstRun";
 import { Headline } from "./Headline";
 import { HomeSettingsSheet, type SettingsView } from "./HomeSettingsSheet";
-import { HomeSheets, type SheetName } from "./HomeSheets";
 import "./home.css";
 import { AddSheet, OpenHomeAssistant } from "./homeAssistant";
-import { keyOf } from "./kinds";
 import { homesQuery, HOMES_KEY, useLive } from "./live";
-import { RoomPage } from "./RoomPage";
-import { reachOf } from "./state";
+import { Windows } from "./Windows";
 
 /**
  * Home: how your home is, and everything in it a tap away.
  *
- * At the top, in words, whether anything needs a look, with what puts it
- * right. Then the page (``board/Board``): scenes, the devices used most, and
- * a card for each room lit by its own lamps; each person arranges their own.
- * A tap turns a thing on or off; dragging along a light dims it; holding it,
- * or its "…", opens the rest. A room's card opens the room (``RoomPage``,
- * ``?room=``). Unlocking or opening takes a held button, and the home's PIN
- * if it has one (``Careful``). People, the order of the rooms, automations,
- * the PIN and the connection are under Home settings.
+ * At the top, in a line, whether anything needs a look, with what puts it
+ * right. Then the page (``board/HomeBoard``): cards on the same grid as
+ * Today's, each person their own. A card's switch or slider works right
+ * there; pressing the card opens it in a window (``Windows``): a device, a
+ * sensor's graph, a room (``?room=``), a list. Unlocking or opening takes a
+ * held button, and the home's PIN if it has one (``Careful``). People, the
+ * order of the rooms, automations, the PIN and the connection are under
+ * Home settings.
  *
  * What's in the home comes from the family's own Home Assistant, connected
  * here with an address and a token (``ConnectForm``). Devices, rooms and
@@ -66,7 +62,7 @@ export function HomePage() {
       <div className="hm min-h-0 flex-1 overflow-y-auto">
         <div className="hm-page">
           {checking || (on && isLoading) ? (
-            <div className="hm-tiles" aria-hidden>{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-[118px] !rounded-[20px]" />)}</div>
+            <div className="grid grid-cols-2 gap-3.5 md:grid-cols-4" aria-hidden>{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-[154px] !rounded-[24px]" />)}</div>
           ) : on === false ? (
             <EmptyState icon={<House className="h-5 w-5" />} title="Promptly Home isn't turned on" description="Whoever looks after this Promptly can turn it on in Settings, This Promptly, Home." />
           ) : isError ? (
@@ -83,55 +79,54 @@ export function HomePage() {
   );
 }
 
-function OneHome({ home, homes, onPick, onConnected, stale, onRetry }: { home: Home; homes: Home[]; onPick: (id: string | null) => void; onConnected: (homeId: string) => Promise<void>; /** The last look at the homes failed. */ stale: boolean; onRetry: () => void }) {
+interface OneProps {
+  home: Home;
+  homes: Home[];
+  onPick: (id: string | null) => void;
+  onConnected: (homeId: string) => Promise<void>;
+  /** The last look at the homes failed. */
+  stale: boolean;
+  onRetry: () => void;
+}
+
+/** The windows go around the whole page, and which room is open is in its address. */
+function OneHome(props: OneProps) {
+  const { home } = props;
   const [params, setParams] = useSearchParams();
   const asked = params.get("room");
-  const room = asked && home.areas.some((a) => a.id === asked) ? asked : null;
-  const [openKey, setOpenKey] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<SheetName | null>(null);
-  const [settings, setSettings] = useState<SettingsView | null>(() => ({ automations: "automations", settings: "menu" }[params.get("open") ?? ""] as SettingsView | undefined) ?? null);
-  const [adding, setAdding] = useState(false);
-  const [customise, setCustomise] = useState(0);
-  const [editing, setEditing] = useState(false);
-  const scroller = useRef<HTMLDivElement>(null);
-  const homeAt = useRef(0);
-  const opened = openKey ? home.entities.find((e) => keyOf(e) === openKey) ?? null : null;
-
-  // ``?open=automations`` (back from the editor) opens the list once.
-  useEffect(() => {
-    if (params.has("open")) setParams((p) => { p.delete("open"); return p; }, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  /** To a room, or (null) back to the page: the room's card and its page become one another. */
-  const go = useCallback(
+  const room = asked !== null && (asked === "" || home.areas.some((a) => a.id === asked)) ? asked : null;
+  const toRoom = useCallback(
     (to: string | null) => {
       const now = new URLSearchParams(window.location.search).get("room");
-      if (to === now) return;
-      const change = () => setParams((p) => { if (to) p.set("room", to); else p.delete("room"); return p; }, { replace: now !== null && to !== null });
-      if (now === null) homeAt.current = scroller.current?.scrollTop ?? 0;
-      const card = (id: string | null) => (id ? scroller.current?.querySelector<HTMLElement>(`[data-room="${CSS.escape(id)}"]`) : null);
-      const name = (el: HTMLElement | null | undefined, v: string) => el?.style.setProperty("view-transition-name", v);
-      const from = card(to);
-      const start = (document as Document & { startViewTransition?: (f: () => void) => { finished: Promise<void> } }).startViewTransition;
-      if (!start || prefersReducedMotion() || (now !== null && to !== null)) return change();
-      name(from, "hm-room");
-      let back: HTMLElement | null | undefined;
-      void start
-        .call(document, () => {
-          flushSync(change);
-          back = card(now);
-          name(back, "hm-room");
-        })
-        .finished.catch(() => undefined)
-        .finally(() => name(back, "none"));
+      // (Closing it is not a step to go Back to.)
+      if (to !== now) setParams((p) => { if (to !== null) p.set("room", to); else p.delete("room"); return p; }, { replace: now !== null });
     },
     [setParams],
   );
-  // A room opens at its top; the page is where it was left.
-  useLayoutEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = room ? 0 : homeAt.current;
-  }, [room]);
+  return (
+    <Windows home={home} room={room} onRoom={toRoom}>
+      <Page {...props} opens={params.get("open")} />
+    </Windows>
+  );
+}
+
+function Page({ home, homes, onPick, onConnected, stale, onRetry, opens }: OneProps & { opens: string | null }) {
+  const [, setParams] = useSearchParams();
+  const { sheet } = useDo();
+  const [settings, setSettings] = useState<SettingsView | null>(() => ({ automations: "automations", settings: "menu" }[opens ?? ""] as SettingsView | undefined) ?? null);
+  const [adding, setAdding] = useState(false);
+  const [custom, setCustom] = useState(false);
+  const [max, setMax] = useState(1158);
+  const box = home.boxes[0];
+  const any = home.entities.length > 0;
+  const editing = custom && any;
+  const layout = useLayout(home, editing);
+
+  // ``?open=automations`` (back from the editor) opens the list once.
+  useEffect(() => {
+    if (opens !== null) setParams((p) => { p.delete("open"); return p; }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // "/" finds a device, as in other places with a search.
   useEffect(() => {
@@ -139,55 +134,45 @@ function OneHome({ home, homes, onPick, onConnected, stale, onRetry }: { home: H
       const t = e.target as HTMLElement;
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || editing || t.closest("input, textarea, select, [contenteditable], [role=dialog]") || document.querySelector("[role=dialog]")) return;
       e.preventDefault();
-      setSheet("find");
+      sheet("find");
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [editing]);
+  }, [editing, sheet]);
 
-  const open = useCallback((key: string) => {
-    // A device opened from a list: the list makes way for it.
-    setSheet(null);
-    setOpenKey(key);
-  }, []);
   const manage = home.can_manage;
-  const box = home.boxes[0];
-  const any = home.entities.length > 0;
   const few = homes.length > 1 && homes.length < 5;
   return (
-    <DoProvider home={home} open={open} room={go}>
+    <>
       <PageHeader
         title={home.name}
-        onBack={room ? () => go(null) : undefined}
-        backLabel="Back to Home"
-        sections={few && !room && !editing ? homes.map((h) => ({ value: h.id, label: h.name })) : undefined}
+        sections={few && !editing ? homes.map((h) => ({ value: h.id, label: h.name })) : undefined}
         section={home.id}
         onSection={onPick}
-        end={any && !editing ? <IconButton icon={Search} label="Find a device" onClick={() => setSheet("find")} /> : undefined}
-        more={
-          editing
-            ? undefined
-            : [
-                any && !room && { label: "Customise this page", icon: SlidersHorizontal, onSelect: () => setCustomise((n) => n + 1) },
-                manage && any && !room && { label: "Add a device", icon: Plus, onSelect: () => setAdding(true) },
-                { label: "Home settings", icon: Settings, onSelect: () => setSettings("menu") },
-              ]
+        end={
+          editing ? (
+            <>
+              <IconButton icon={Undo2} label="Undo" disabled={!layout.canUndo} onClick={layout.undo} />
+              <Button size="sm" variant="primary" leftIcon={<Check className="h-4 w-4" />} onClick={() => setCustom(false)}>Done</Button>
+            </>
+          ) : any ? (
+            <>
+              <IconButton icon={Search} label="Find a device" onClick={() => sheet("find")} />
+              <IconButton icon={SlidersHorizontal} label="Customise" onClick={() => setCustom(true)} />
+            </>
+          ) : undefined
         }
+        more={editing ? undefined : [manage && any && { label: "Add a device", icon: Plus, onSelect: () => setAdding(true) }, { label: "Home settings", icon: Settings, onSelect: () => setSettings("menu") }]}
       />
-      <div ref={scroller} className="hm min-h-0 flex-1 overflow-y-auto">
-        <div className="hm-page">
+      <div className="hm promptly-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <div className={any ? "hm-page wide" : "hm-page"}>
           {stale && <p role="alert" className="hm-muted mb-4">Promptly can't be reached right now. <button type="button" className="hm-link" onClick={onRetry}>Try again</button></p>}
-          {homes.length > 4 && !room && !editing && (
+          {homes.length > 4 && !editing && (
             <div role="tablist" aria-label="Your homes" className="hm-tabs">
               {homes.map((h) => <button key={h.id} type="button" role="tab" aria-selected={h.id === home.id} onClick={() => onPick(h.id)} className="hm-chip">{h.name}</button>)}
             </div>
           )}
-          {room ? (
-            <>
-              {reachOf(home) !== "well" && <Headline home={home} onSheet={setSheet} onSettings={setSettings} />}
-              <RoomPage home={home} id={room} />
-            </>
-          ) : !box ? (
+          {!box ? (
             <FirstRun lit={1} title="Connect your home" say={manage ? "Connect your Home Assistant and its devices show here, room by room. Everyone in this home, its PIN, your page and your automations are still here." : "It isn't connected to a Home Assistant right now. Its owner or a co-owner can connect it."}>
               {manage && <ConnectForm verb="Connect" onSend={(body) => homeApi.connect({ ...body, home_id: home.id }).then((r) => onConnected(r.home_id))} />}
             </FirstRun>
@@ -196,19 +181,13 @@ function OneHome({ home, homes, onPick, onConnected, stale, onRetry }: { home: H
               {manage && <OpenHomeAssistant home={home}>Add one in Home Assistant</OpenHomeAssistant>}
             </FirstRun>
           ) : (
-            <Board
-              home={home}
-              head={<Headline home={home} onSheet={setSheet} onSettings={setSettings} />}
-              customise={customise}
-              onSheet={setSheet}
-              onSettings={setSettings}
-              onEditing={setEditing}
-            />
+            <>
+              {!editing && <div className="mx-auto w-full" style={{ maxWidth: max }}><Headline home={home} onSettings={setSettings} /></div>}
+              {any && <HomeBoard home={home} layout={layout} editing={editing} onMax={setMax} />}
+            </>
           )}
         </div>
       </div>
-      <DeviceSheet home={home} entity={opened} onClose={() => setOpenKey(null)} onOpen={(other) => setOpenKey(keyOf(other))} />
-      <HomeSheets home={home} open={sheet} onClose={() => setSheet(null)} />
       {box && <AddSheet open={adding} home={home} onClose={() => setAdding(false)} />}
       <HomeSettingsSheet
         view={settings}
@@ -217,6 +196,6 @@ function OneHome({ home, homes, onPick, onConnected, stale, onRetry }: { home: H
         onAddDevice={() => { setSettings(null); setAdding(true); }}
         onLeft={() => { setSettings(null); onPick(null); }}
       />
-    </DoProvider>
+    </>
   );
 }

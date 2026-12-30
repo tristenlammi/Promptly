@@ -4,7 +4,7 @@ import type { Home, HomeEntity } from "@/api/home";
 
 import { reachable, useDo } from "./act";
 import { still } from "./alike";
-import { says } from "./board/Tile";
+import { says } from "./board/DeviceCard";
 import { Toggle } from "./controls/parts";
 import { Round } from "./icons";
 import { isDead, isZone, keyOf, lit, tapSwitches, unitOf } from "./kinds";

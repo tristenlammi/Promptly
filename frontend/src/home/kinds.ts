@@ -64,8 +64,10 @@ export function byKind(a: HomeEntity, b: HomeEntity): number {
   return rank(a) - rank(b) || a.name.localeCompare(b.name);
 }
 
-/** Home Assistant hasn't heard from it. */
+/** Home Assistant hasn't heard from it. (Never a TV or a speaker: those are off then, see ``asleep``.) */
 export const isDead = (e: HomeEntity) => e.state === "unavailable";
+/** It going quiet is worth knowing: a lock, a door, what notices smoke or water. A lamp is only switched off at the wall. */
+export const matters = (e: HomeEntity) => e.domain === "lock" || isEntrance(e) || (e.domain === "binary_sensor" && ["smoke", "gas", "carbon_monoxide", "moisture"].includes(e.cls ?? ""));
 
 export const isLightOn = (e: HomeEntity) => e.domain === "light" && e.state === "on";
 
@@ -100,7 +102,7 @@ export function lit(e: HomeEntity): boolean {
 
 /** A tap on the tile switches it (anything else opens its controls). A zone is a switch; a whole air con isn't. */
 export function tapSwitches(e: HomeEntity): boolean {
-  if (isEntrance(e)) return false;
+  if (isEntrance(e) || e.asleep) return false;
   return e.can_switch || isZone(e) || (isTv(e) && Array.isArray(e.x?.can) && can(e, "on") && can(e, "off"));
 }
 export const isTv = (e: HomeEntity) => e.domain === "media_player" && (e.cls === "tv" || e.cls === "receiver");

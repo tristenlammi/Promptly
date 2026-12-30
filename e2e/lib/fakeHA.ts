@@ -16,7 +16,7 @@ export const TOKEN = `eyJhbGciOiJIUzI1NiJ9.${"e2e".repeat(30)}.good`;
 
 type Row = Record<string, unknown>;
 export type State = { entity_id: string; state: string; attributes: Row; last_changed: string; last_reported: string; last_updated: string; context: Row };
-type Msg = { id: number; type: string; event_type?: string; domain?: string; service?: string; service_data?: Row; target?: { entity_id?: string | string[] }; access_token?: string };
+type Msg = { id: number; type: string; event_type?: string; domain?: string; service?: string; service_data?: Row; target?: { entity_id?: string | string[] }; access_token?: string; start_time?: string; end_time?: string; entity_ids?: string[]; statistic_ids?: string[]; period?: string };
 
 const ctx = { id: "01J", parent_id: null, user_id: null };
 const iso = (ago = 0) => new Date(Date.now() - ago * 1000).toISOString().replace("Z", "+00:00");
@@ -46,6 +46,8 @@ export const speaker = (id: string, name: string, value: string, more: Row = {})
 
 /** Only an administrator may ask these: Promptly shouldn't, and isn't. */
 const ADMIN_ONLY = /^(config\/(area|device|entity)_registry\/(create|update|delete|remove)|config_entries\/(flow|subscribe)|config\/auth|supervisor|system_log)/;
+/** The two questions about what one device said before now: asked when somebody looks at its graph. */
+export const PAST = ["history/history_during_period", "recorder/statistics_during_period"];
 /** All that connecting, staying connected and leaving may send. */
 export const READS = ["get_states", "config/area_registry/list", "config/device_registry/list", "config/entity_registry/list", "subscribe_events", "ping"];
 
@@ -123,6 +125,8 @@ export class FakeHA {
   /** What music_assistant.search finds, by words; what was played last. */
   finds: Record<string, Row> = {};
   recent: Row[] = [];
+  /** For how many days it has been keeping history. */
+  days = 400;
   private lines = new Set<Line>();
   private server: http.Server | null = null;
   port = 0;
@@ -254,9 +258,83 @@ export class FakeHA {
       case "config/device_registry/list": return ok(this.devices);
       case "config/entity_registry/list": return ok(this.registry);
       case "subscribe_events": line.subs.push({ id, kind: String(msg.event_type) }); return ok();
+      case "history/history_during_period": return ok(this.history(msg));
+      case "recorder/statistics_during_period": return ok(this.statistics(msg));
       case "call_service": return this.service(msg, ok, no);
       default: return no("unknown_command", "Unknown command.");
     }
+  }
+
+  // ---- what it remembers
+
+  /** How a number was at some time: warmer in the afternoon, a little different every day, and what it says now at the end. */
+  private was(s: State, t: number): number {
+    const now = Number(s.attributes.current_temperature ?? s.state);
+    const [seed, size] = [[...s.entity_id].reduce((n, c) => n + c.charCodeAt(0), 0), s.attributes.device_class === "temperature" || s.entity_id.startsWith("climate.") ? 3.2 : Math.max(Math.abs(now) * 0.22, 0.4)];
+    const f = (at: number) => {
+      const [h, d] = [(at / 3600_000 - new Date(at).getTimezoneOffset() / 60) % 24, at / 86_400_000];
+      return size * (Math.sin(((h - 9) / 24) * 2 * Math.PI) * 0.8 + Math.sin(d * 1.7 + seed) * 0.5 + Math.sin(d * 0.6 + seed * 2) * 0.35 + Math.sin(at / 2_300_000 + seed) * 0.06);
+    };
+    return now + f(t) - f(Date.now());
+  }
+  /** A meter: more in the evening. */
+  private counted(s: State, t: number): number {
+    const back = (Date.now() - t) / 3600_000;
+    let v = Number(s.state);
+    for (let i = 0; i < Math.ceil(back); i++) {
+      const h = new Date(Date.now() - i * 3600_000).getHours();
+      v -= (0.12 + (h >= 17 && h <= 21 ? 0.9 : h >= 7 && h <= 9 ? 0.5 : 0) + ((h * 7) % 5) * 0.05) * Math.min(1, back - i);
+    }
+    return v;
+  }
+  /** On in the evening and a little in the morning; a door for minutes at a time. */
+  private wasOn(s: State, t: number): boolean {
+    const [n, h] = [Math.floor(t / 900_000), new Date(t).getHours() + new Date(t).getMinutes() / 60];
+    const short = /^(lock|cover|binary_sensor)\./.test(s.entity_id);
+    const odd = ((n * 7919 + s.entity_id.length * 104729) % 97) / 97;
+    return short ? h > 7 && h < 22 && odd < 0.09 : (h > 17.5 && h < 22.6 - (Math.floor(t / 86_400_000) % 3) * 0.4) || (h > 6.7 && h < 7.6);
+  }
+  private history({ entity_ids = [], start_time, end_time }: Msg) {
+    const [end, kept] = [Math.min(Date.parse(end_time ?? iso()), Date.now()), Date.now() - Math.min(this.days, 10) * 86_400_000];
+    const start = Math.max(Date.parse(start_time ?? iso(86_400)), kept);
+    const out: Record<string, Row[]> = {};
+    for (const id of entity_ids) {
+      const s = this.states.get(id);
+      if (!s || start >= end) continue;
+      const rows: Row[] = [];
+      const air = id.startsWith("climate.");
+      const words: [string, string] = id.startsWith("lock.") ? ["unlocked", "locked"] : id.startsWith("cover.") ? ["open", "closed"] : id.startsWith("media_player.") ? ["playing", "off"] : ["on", "off"];
+      const numbers = air || id.startsWith("sensor.");
+      for (let t = start; t < end; t += numbers ? 420_000 : 900_000) {
+        const total = /^total/.test(String(s.attributes.state_class));
+        const said = !numbers ? words[this.wasOn(s, t) ? 0 : 1] : String(Math.round((total ? this.counted(s, t) : this.was(s, t)) * 10) / 10);
+        const last = rows[rows.length - 1];
+        if (!last || (air ? (last.a as Row).current_temperature !== Number(said) : last.s !== said)) rows.push({ s: air ? s.state : said, ...(air ? { a: { ...s.attributes, current_temperature: Number(said) } } : {}), lu: t / 1000 });
+      }
+      if (!numbers && end > Date.now() - 60_000 && rows[rows.length - 1]?.s !== s.state) rows.push({ s: s.state, lu: Math.max(start, Date.parse(s.last_changed)) / 1000 });
+      out[id] = rows.sort((a, b) => Number(a.lu) - Number(b.lu));
+    }
+    return out;
+  }
+  private statistics({ statistic_ids = [], start_time, period }: Msg) {
+    const step = period === "day" ? 86_400_000 : 3600_000;
+    const out: Record<string, Row[]> = {};
+    for (const id of statistic_ids) {
+      const s = this.states.get(id);
+      if (!s?.attributes.state_class) continue;
+      const rows: Row[] = [];
+      const from = Math.max(Date.parse(start_time ?? iso(86_400)), Date.now() - this.days * 86_400_000);
+      const first = period === "day" ? new Date(from).setHours(0, 0, 0, 0) : Math.floor(from / step) * step;
+      for (let t = first; t + step <= Date.now(); t += step) {
+        if (/^total/.test(String(s.attributes.state_class))) rows.push({ start: t, end: t + step, change: this.counted(s, t + step) - this.counted(s, t) });
+        else {
+          const all = Array.from({ length: 13 }, (_, i) => this.was(s, t + (i * step) / 12));
+          rows.push({ start: t, end: t + step, mean: all.reduce((a, b) => a + b, 0) / 13, min: Math.min(...all), max: Math.max(...all) });
+        }
+      }
+      out[id] = rows;
+    }
+    return out;
   }
 
   private service(msg: Msg, ok: (r?: unknown) => void, no: (code: string, m: string) => void) {
@@ -334,5 +412,74 @@ export function aHouse(): FakeHA {
       thermometer("sensor.study_a", "Desk sensor", "20.1"), thermometer("sensor.study_b", "Window sensor", "23.9"),
       state("person.sam", "home", "Sam"), state("sun.sun", "above_horizon", "Sun"),
     ],
+  });
+}
+
+const TV: Row = { device_class: "tv", supported_features: 1 | 4 | 8 | 128 | 256 | 16384 };
+
+/** A home with few devices: a lamp, a warm garage, and two TVs that are switched off. */
+export function aTinyHouse(): FakeHA {
+  return new FakeHA({
+    areas: [area("living", "Living Room"), area("garage", "Garage"), area("bedroom", "Bedroom")],
+    devices: [device("d_lamp", "bedroom"), device("d_garage", "garage"), device("d_tv1", "living"), device("d_tv2", "living")],
+    registry: [entry("light.lamp_1", "d_lamp", "hue"), entry("sensor.garage_temperature", "d_garage", "aqara"), entry("media_player.tv_1", "d_tv1", "samsungtv"), entry("media_player.tv_2", "d_tv2", "samsungtv")],
+    states: [
+      lamp("light.lamp_1", "Lamp 1", true, 50),
+      thermometer("sensor.garage_temperature", "Garage", "27.3"),
+      state("media_player.tv_1", "unavailable", "Living Room TV", TV, 9 * 3600),
+      state("media_player.tv_2", "unavailable", "Living Room TV 2", TV, 26 * 3600),
+    ],
+  });
+}
+
+/** A big one: seven rooms, something of everything. */
+export function aBigHouse(): FakeHA {
+  const rooms: [string, string][] = [["living", "Living Room"], ["kitchen", "Kitchen"], ["bedroom", "Bedroom"], ["nursery", "Nursery"], ["office", "Office"], ["bathroom", "Bathroom"], ["hall", "Hall"], ["garage", "Garage"], ["garden", "Garden"]];
+  const things: [string, string, State][] = [];
+  const put = (room: string, s: State, platform = "demo") => void things.push([room, platform, s]);
+  const measure = (cls: string, unit: string, cl = "measurement"): Row => ({ device_class: cls, unit_of_measurement: unit, state_class: cl });
+  put("living", lamp("light.living_floor", "Floor lamp", true, 60), "hue");
+  put("living", lamp("light.living_table", "Table lamp", true, 35), "hue");
+  put("living", lamp("light.living_ceiling", "Ceiling", false), "hue");
+  put("living", state("climate.living", "cool", "Air con", { hvac_modes: ["off", "cool", "heat", "dry", "fan_only"], current_temperature: 24.5, temperature: 22, min_temp: 16, max_temp: 30, target_temp_step: 0.5, supported_features: 1 | 8 | 128 | 256, fan_modes: ["auto", "low", "medium", "high"], fan_mode: "auto" }));
+  put("living", state("media_player.living_tv", "unavailable", "Living Room TV", TV, 30 * 3600), "samsungtv");
+  put("living", speaker("media_player.living", "Living Room speaker", "playing", { media_title: "Golden Hour", media_artist: "The Paper Kites", volume_level: 0.35 }), "sonos");
+  put("living", state("cover.living_blind", "open", "Blind", { device_class: "blind", current_position: 70, supported_features: 15 }));
+  put("living", thermometer("sensor.living_temperature", "Living Room temperature", "23.4"), "aqara");
+  put("living", state("sensor.living_humidity", "48", "Living Room humidity", measure("humidity", "%")), "aqara");
+  put("kitchen", lamp("light.kitchen_bench", "Bench lights", true, 90), "hue");
+  put("kitchen", lamp("light.kitchen_pendant", "Pendant", false), "hue");
+  put("kitchen", state("switch.kettle", "off", "Kettle", { device_class: "outlet" }));
+  put("kitchen", state("binary_sensor.kitchen_smoke", "off", "Kitchen smoke alarm", { device_class: "smoke" }));
+  put("kitchen", thermometer("sensor.kitchen_temperature", "Kitchen temperature", "22.8"), "aqara");
+  put("kitchen", state("sensor.oven_power", "1240", "Oven power", measure("power", "W")));
+  put("bedroom", lamp("light.bedroom_left", "Left bedside", false), "hue");
+  put("bedroom", lamp("light.bedroom_right", "Right bedside", false), "hue");
+  put("bedroom", state("fan.bedroom", "on", "Ceiling fan", { percentage: 40, percentage_step: 20, supported_features: 49 }));
+  put("bedroom", thermometer("sensor.bedroom_temperature", "Bedroom temperature", "21.2"), "aqara");
+  put("nursery", lamp("light.nursery", "Night light", true, 12), "hue");
+  put("nursery", thermometer("sensor.nursery_temperature", "Nursery temperature", "21.9"), "aqara");
+  put("nursery", state("sensor.nursery_humidity", "52", "Nursery humidity", measure("humidity", "%")), "aqara");
+  put("office", lamp("light.office_desk", "Desk lamp", true, 80), "hue");
+  put("office", state("switch.printer", "off", "Printer", { device_class: "outlet" }));
+  put("office", state("sensor.office_co2", "684", "Office CO2", measure("carbon_dioxide", "ppm")), "aqara");
+  put("office", speaker("media_player.office", "Office speaker", "idle"), "sonos");
+  put("bathroom", lamp("light.bathroom", "Mirror light", false), "hue");
+  put("bathroom", state("binary_sensor.bathroom_leak", "off", "Bathroom leak", { device_class: "moisture" }));
+  put("hall", lamp("light.hall", "Hall light", false), "hue");
+  put("hall", state("lock.front", "locked", "Front door"), "yale");
+  put("hall", state("sensor.front_battery", "12", "Front door Battery", measure("battery", "%")), "yale");
+  put("hall", state("binary_sensor.hall_motion", "off", "Hall motion", { device_class: "motion" }));
+  put("garage", state("cover.garage", "closed", "Garage door", { device_class: "garage", supported_features: 11 }));
+  put("garage", thermometer("sensor.garage_temperature", "Garage temperature", "27.3"), "aqara");
+  put("garage", state("sensor.energy_today", "14.2", "Energy", measure("energy", "kWh", "total_increasing")));
+  put("garden", state("switch.sprinkler", "off", "Sprinkler"));
+  put("garden", lamp("light.garden", "Garden lights", false), "hue");
+  const scenes = ["Movie time", "Good morning", "Good night", "Dinner", "Everything off"].map((n) => state(`scene.${n.toLowerCase().replace(/ /g, "_")}`, "unknown", n));
+  return new FakeHA({
+    areas: rooms.map(([id, name]) => area(id, name)),
+    devices: things.map(([room, , s]) => device(`d_${s.entity_id}`, room)),
+    registry: [...things.map(([, platform, s]) => entry(s.entity_id, `d_${s.entity_id}`, platform)), ...scenes.map((s) => entry(s.entity_id, null, "homeassistant"))],
+    states: [...things.map(([, , s]) => s), ...scenes],
   });
 }

@@ -102,7 +102,7 @@ export function Slider({
       aria-valuenow={at}
       aria-valuetext={`${at}${unit}`}
       aria-disabled={disabled || undefined}
-      className={cn("hm-slide", tall && "tall", look === "blind" && "blind", lit && "lit", part <= 0 && "zero", drag.current?.went && "live")}
+      className={cn("hm-slide", tall && "tall", look === "blind" && "blind", lit && "lit", part <= 0 ? "zero" : part > 74 && part < 98 ? "near" : part < 24 && "low", drag.current?.went && "live")}
       style={{ "--v": `${part}%`, ...(colour ? { "--c": colour } : {}) } as CSSProperties}
       onKeyDown={key}
       onPointerDown={(e) => {

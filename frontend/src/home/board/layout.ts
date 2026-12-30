@@ -1,86 +1,41 @@
-import type { Home, HomeEntity } from "@/api/home";
+import type { Home, HomeEntity, HomeWidget, WidgetSize, WidgetType } from "@/api/home";
+import { inOrder, type Grid, type Saved, type Screen } from "@/components/board/grid";
 
-import { byKind, isEntrance, isScene, isTile, isZone, keyOf } from "../kinds";
-import { follows } from "../state";
+import { byKind, isDead, isEntrance, isScene, isTile, isTv, isZone, keyOf } from "../kinds";
+import { insideTemp } from "../shows";
+import { countedLights, follows } from "../state";
 import { isReading } from "../words";
-import { wideKind } from "./wide";
 
 /**
- * A person's own layout of a home's page: a list of widgets, in order, each
- * with a size. Plain functions, no drawing.
+ * A person's own page of a home: a list of cards, each with where it was put
+ * on each kind of screen (``at``). Plain functions, no drawing.
  *
- * - ``device``: one device (``key``). Small is its tile; bigger has its main
- *   control on it (a light's brightness, an air con's temperature).
- * - ``room``: a room (``area``). Small and medium are its lit card; large
- *   has its devices underneath.
+ * - ``device``: one device (``key``): a lamp, a temperature with its graph.
+ * - ``room``: a room (``area``), and what is in it.
  * - ``scenes``: scene buttons (``items``; none: the home's own).
  * - ``group``: devices picked by hand, with one switch for them all (``items``,
  *   ``title``). "Favourites" is a group.
  * - ``music``: what's playing, or one speaker (``key``) if it was picked.
- * - ``lights``: how many are on, and all of them off.
+ * - ``lights``: which are on, and all of them off.
+ * - ``doors``: the locks and doors. ``batteries``: how full they are.
  * - ``automations``: the home's automations, a tap away.
- * - ``rest``: a card for every room that has no widget of its own, so a room
- *   made later still shows up.
+ * - ``rest``: a card for every room that has none of its own, so a room made
+ *   later still shows up. ``items`` are the ones that were taken off.
  *
- * Nobody has a saved layout until they customise: until then the page is
- * ``startingLayout``, worked out from what the home has. A layout saved by an
- * older version is drawn as it is; a size its widget no longer has becomes
- * the nearest one it does (``sizeOf``).
+ * Nobody has a saved page until they change it: until then it is
+ * ``startingLayout``, worked out from what the home has. One saved before
+ * there was a grid has no ``at``: its cards lie in the order they were in, at
+ * about the size they had, until somebody moves one.
  */
 
-export type WidgetType = "device" | "room" | "scenes" | "group" | "music" | "lights" | "automations" | "rest";
-export type WidgetSize = "s" | "m" | "l";
-
-export interface Widget {
-  id: string;
-  type: WidgetType;
-  size: WidgetSize;
-  title?: string;
-  key?: string;
-  area?: string;
-  items?: string[];
-}
+export type { WidgetSize, WidgetType };
+export type Widget = HomeWidget;
 
 export const MAX_WIDGETS = 60;
 export const MAX_ITEMS = 40;
 
-const TYPES: WidgetType[] = ["device", "room", "scenes", "group", "music", "lights", "automations", "rest"];
-
-/** The sizes that may be saved for a kind of widget, smallest first. */
-export function sizesOf(w: Pick<Widget, "type" | "items">): WidgetSize[] {
-  if (w.type === "device" || w.type === "room") return ["s", "m", "l"];
-  if (w.type === "scenes") return (w.items?.length ?? 0) === 1 ? ["s", "m", "l"] : ["m", "l"];
-  if (w.type === "rest" || w.type === "automations") return ["l"];
-  if (w.type === "lights") return ["m"];
-  return ["m", "l"];
-}
-
-/** The sizes this one can really be: a plug has nothing more to show at twice the width. */
-export function sizesIn(home: Pick<Home, "entities">, w: Widget): WidgetSize[] {
-  if (w.type === "device") {
-    const e = find(home, w.key);
-    const kind = e ? wideKind(e) : null;
-    return kind === null ? ["s"] : kind === "air" || kind === "sound" ? ["s", "m", "l"] : ["s", "m"];
-  }
-  if (w.type === "room") return (w.area ?? "") === "" ? ["l"] : ["s", "m", "l"];
-  if (w.type === "scenes") return w.items?.length === 1 ? ["s", "l"] : ["l"];
-  if (w.type === "music") return ["m", "l"];
-  if (w.type === "lights") return ["m"];
-  return ["l"];
-}
-
-/** The size it is drawn at: its own, or the nearest it can be. */
-export function sizeOf(home: Pick<Home, "entities">, w: Widget): WidgetSize {
-  const can = sizesIn(home, w);
-  return can.includes(w.size) ? w.size : can[can.length - 1];
-}
-
-/** Across the whole page: rows of scenes, groups, rooms. */
-export function isFull(home: Pick<Home, "entities">, w: Widget): boolean {
-  return ["rest", "group", "automations"].includes(w.type) || ((w.type === "room" || w.type === "scenes") && sizeOf(home, w) === "l");
-}
-
-export const SIZE_WORDS: Record<WidgetSize, string> = { s: "small", m: "wide", l: "large" };
+const TYPES: WidgetType[] = ["device", "room", "scenes", "group", "music", "lights", "doors", "batteries", "automations", "rest"];
+const SCREENS: Screen[] = ["wide", "narrow", "phone"];
 
 let seq = 0;
 /** A short id, different from every one in ``taken``. */
@@ -109,72 +64,124 @@ export function roomsOf(home: Pick<Home, "areas" | "entities">): { id: string; n
 
 export const NO_ROOM = "Not in a room yet";
 
+/** What a room or a page has to show: devices and readings, not scenes or what is only for warnings. */
+export const thingsIn = (home: Pick<Home, "entities">, list: HomeEntity[]) => list.filter((e) => !e.aux && !isScene(e) && (isReading(e) || isTile(e, home.entities)));
+export const isTemperature = (e: HomeEntity) => e.domain === "sensor" && e.cls === "temperature";
+
 /**
- * The page before anyone has customised it, and what customising starts
- * from: the home's scenes; its air con if it has just one, its doors (or, with none, its
- * lights) and what's playing in one row; every room; its automations.
+ * The page before anyone has changed it: the temperature with its graph, the
+ * home's scenes, its air con if it has just one, its doors, how many lights
+ * are on, what plays, every room and its automations. Only what there is
+ * something to say about, and no lamp twice.
  */
-export function startingLayout(home: Pick<Home, "areas" | "entities">): Widget[] {
+export function startingLayout(home: Pick<Home, "areas" | "entities" | "shows">): Widget[] {
   const out: Widget[] = [];
   const put = (id: string, w: Omit<Widget, "id">) => out.push({ id, ...w });
   const all = (f: (e: HomeEntity) => boolean) => home.entities.filter(f).sort(byKind);
+  // The one that stands for the home. With a few and none of them picked, each of them: nothing is guessed.
+  const temps = all((e) => isTemperature(e) && !e.aux);
+  const inside = insideTemp(home)?.e;
+  const warm = inside ? (isTemperature(inside) ? [inside] : []) : temps.length <= 2 ? temps : [];
+  warm.forEach((e, i) => put(`temp${i}`, { type: "device", size: "m", key: keyOf(e), title: e.name }));
   if (scenesIn(home).length > 0) put("scenes", { type: "scenes", size: "l" });
-  const airs = all((e) => e.domain === "climate" && !isZone(e));
-  const air = airs[0];
   // (With several, none stands for the home: each is in its room.)
-  if (airs.length === 1) put("air", { type: "device", size: "m", key: keyOf(air), title: air.name });
-  // The front door first; then a garage door or a gate, if there is one, or another lock.
-  const locks = all((e) => e.domain === "lock").sort((a, b) => Number(/front/i.test(b.name)) - Number(/front/i.test(a.name)));
-  const gates = all((e) => e.domain !== "lock" && isEntrance(e));
-  const doors = [...locks.slice(0, 1), ...gates, ...locks.slice(1)].slice(0, 2);
-  doors.forEach((e, i) => put(`door${i}`, { type: "device", size: "s", key: keyOf(e), title: e.name }));
-  if (doors.length === 0 && all((e) => e.domain === "light").length > 1) put("lights", { type: "lights", size: "m" });
-  if (speakersOf(home).length > 0) put("music", { type: "music", size: "m" });
+  const airs = all((e) => e.domain === "climate" && !isZone(e));
+  if (airs.length === 1) put("air", { type: "device", size: "s", key: keyOf(airs[0]), title: airs[0].name });
+  const doors = all((e) => e.domain === "lock" || isEntrance(e));
+  if (doors.length === 1) put("door0", { type: "device", size: "s", key: keyOf(doors[0]), title: doors[0].name });
+  else if (doors.length > 1) put("doors", { type: "doors", size: "s" });
+  if (countedLights(home).length > 3) put("lights", { type: "lights", size: "s" });
+  if (speakersOf(home).some((e) => !e.asleep)) put("music", { type: "music", size: "s" });
   put("rest", { type: "rest", size: "l" });
-  put("automations", { type: "automations", size: "l" });
+  put("automations", { type: "automations", size: "s" });
   return out;
 }
 
-/** The rooms "everything else" shows: those with no room widget of their own. What's in no room is left out if it's on the page already. */
-export function restRooms(home: Pick<Home, "areas" | "entities">, widgets: Widget[]) {
+// ---- the page, card by card
+
+export interface Card {
+  w: Widget;
+  /** It is here because of ``rest``: what it stands for, for when it is taken off. */
+  ref?: string;
+}
+
+/** The same id every time for the same room or device, so nothing is drawn anew once it has a place. */
+const idFor = (ref: string) => {
+  let [a, b] = [0xdeadbeef, 0x41c6ce57];
+  for (let i = 0; i < ref.length; i++) {
+    a = Math.imul(a ^ ref.charCodeAt(i), 2654435761);
+    b = Math.imul(b ^ ref.charCodeAt(i), 1597334677);
+  }
+  return `r${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+};
+const roomRef = (area: string) => `room:${area}`;
+/** What isn't in a room gets a card each, as long as there are few. */
+const LOOSE = 6;
+
+/** What ``rest`` stands for: every room (or, with one thing in it, that thing) that isn't on the page yet. */
+export function restOf(home: Pick<Home, "areas" | "entities">, widgets: Widget[]): Card[] {
+  const rest = widgets.find((w) => w.type === "rest");
+  if (!rest) return [];
+  const off = new Set((rest.items ?? []).map((r) => (r.startsWith("room:") ? r : idOf(r))));
   const placed = new Set(widgets.filter((w) => w.type === "room").map((w) => w.area ?? ""));
-  const own = new Set(widgets.filter((w) => w.type === "device" && w.key).map((w) => idOf(w.key!)));
-  return roomsOf(home)
-    .filter((r) => !placed.has(r.id))
-    .map((r) => (r.id ? r : { ...r, list: r.list.filter((e) => !own.has(e.id)) }))
-    .filter((r) => r.list.length > 0);
+  const own = new Set([...off, ...widgets.filter((w) => w.type === "device" && w.key).map((w) => idOf(w.key!))]);
+  if (widgets.some((w) => w.type === "doors")) home.entities.forEach((e) => (e.domain === "lock" || isEntrance(e)) && own.add(e.id));
+  const rooms = roomsOf(home).filter((r) => !placed.has(r.id) && !off.has(roomRef(r.id)));
+  const many = rooms.length > 5;
+  const device = (e: HomeEntity, ref: string): Card => ({ w: { id: idFor(ref), type: "device", size: isTemperature(e) && !many ? "m" : "s", key: keyOf(e), title: e.name }, ref });
+  return rooms.flatMap((r): Card[] => {
+    const things = thingsIn(home, r.list);
+    const left = things.filter((e) => !own.has(e.id));
+    if (left.length === 0) return [];
+    if (!r.id) return left.length <= LOOSE ? left.sort(byKind).map((e) => device(e, keyOf(e))) : [{ w: { id: idFor(roomRef("")), type: "room", size: "l", area: "", title: NO_ROOM }, ref: roomRef("") }];
+    if (things.length === 1) return [device(things[0], roomRef(r.id))];
+    return [{ w: { id: idFor(roomRef(r.id)), type: "room", size: "s", area: r.id, title: r.name }, ref: roomRef(r.id) }];
+  });
+}
+
+/** Every card on the page, in order. */
+export function cardsOf(home: Pick<Home, "areas" | "entities">, widgets: Widget[]): Card[] {
+  return widgets.flatMap((w) => (w.type === "rest" ? restOf(home, widgets) : [{ w }]));
+}
+
+/** Where the cards were put, as the board wants it; a screen nobody arranged isn't in it. */
+export function savedOf(widgets: Widget[]): Saved | undefined {
+  const out: Saved = {};
+  for (const s of SCREENS) {
+    const has = widgets.filter((w) => w.at?.[s]);
+    if (has.length > 0) out[s] = Object.fromEntries(has.map((w) => [w.id, w.at![s]!]));
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** The page once its cards lie like this on this kind of screen. What came with ``rest`` becomes a card of its own, so it stays where it was put. */
+export function arranged(home: Pick<Home, "areas" | "entities">, widgets: Widget[], screen: Screen, grid: Grid): Widget[] {
+  const cards = cardsOf(home, widgets);
+  let room = MAX_WIDGETS - widgets.length;
+  const kept = cards.filter((c) => !c.ref || (grid[c.w.id] && room-- > 0)).map(({ w }): Widget => {
+    const c = grid[w.id];
+    return c ? { ...w, at: { ...w.at, [screen]: [c.x, c.y, c.w, c.h] } } : w;
+  });
+  // In the order one reads them, which is the order for the screens nobody arranged.
+  const order = inOrder(grid);
+  const rank = (w: Widget) => (order.includes(w.id) ? order.indexOf(w.id) : order.length);
+  return [...kept.sort((a, b) => rank(a) - rank(b)), ...widgets.filter((w) => w.type === "rest")];
+}
+
+/** Without this card; and it doesn't come back by way of ``rest``. */
+export function takenOff(home: Pick<Home, "areas" | "entities">, widgets: Widget[], id: string): Widget[] {
+  const card = cardsOf(home, widgets).find((c) => c.w.id === id);
+  if (!card) return widgets;
+  const { w } = card;
+  const ref = card.ref ?? (w.type === "room" ? roomRef(w.area ?? "") : w.type === "device" ? w.key : undefined);
+  return widgets
+    .filter((x) => x.id !== id)
+    .map((x) => (x.type === "rest" && ref && !(x.items ?? []).includes(ref) ? { ...x, items: [...(x.items ?? []), ref].slice(-MAX_ITEMS) } : x));
 }
 
 /**
- * How many columns each widget takes on a page this wide, so a row isn't
- * left half empty: a wide one next to a hole grows into it. Only between two
- * widgets that go right across; and never where something two rows tall
- * makes the packing anyone's guess.
- */
-export function spansOf(cells: ("full" | WidgetSize)[], columns: number): number[] {
-  const out = cells.map((c) => (c === "full" ? columns : c === "s" ? 1 : 2));
-  let run: number[] = [];
-  const settle = () => {
-    if (!run.some((i) => cells[i] === "l")) {
-      const rows: { free: number; wide: number }[] = [];
-      for (const i of run) {
-        let row = rows.find((r) => r.free >= out[i]);
-        if (!row) rows.push((row = { free: columns, wide: -1 }));
-        row.free -= out[i];
-        if (out[i] === 2) row.wide = i;
-      }
-      for (const r of rows) if (r.wide >= 0 && r.free > 0 && 2 + r.free <= 4) out[r.wide] += r.free;
-    }
-    run = [];
-  };
-  cells.forEach((c, i) => (c === "full" ? settle() : run.push(i)));
-  settle();
-  return out;
-}
-
-/**
- * What came from the server, made safe to draw: unknown kinds dropped, sizes
- * put right, ids made unique. ``null`` (never customised) stays ``null``.
+ * What came from the server, made safe to draw: unknown kinds dropped, ids
+ * made unique. ``null`` (never changed) stays ``null``.
  */
 export function tidy(raw: unknown): Widget[] | null {
   if (!Array.isArray(raw)) return null;
@@ -184,13 +191,13 @@ export function tidy(raw: unknown): Widget[] | null {
     if (!r || typeof r !== "object") continue;
     const w = r as Record<string, unknown>;
     if (typeof w.id !== "string" || !TYPES.includes(w.type as WidgetType) || seen.has(w.id)) continue;
-    const one: Widget = { id: w.id, type: w.type as WidgetType, size: "l" };
+    const one: Widget = { id: w.id, type: w.type as WidgetType, size: ["s", "m", "l"].includes(w.size as string) ? (w.size as WidgetSize) : "s" };
     if (typeof w.title === "string") one.title = w.title.slice(0, 60);
     if (typeof w.key === "string") one.key = w.key;
     if (typeof w.area === "string") one.area = w.area;
     if (Array.isArray(w.items)) one.items = w.items.filter((i): i is string => typeof i === "string").slice(0, MAX_ITEMS);
-    const sizes = sizesOf(one);
-    one.size = sizes.includes(w.size as WidgetSize) ? (w.size as WidgetSize) : sizes[0];
+    const at = Object.entries((w.at ?? {}) as Record<string, unknown>).filter(([s, c]) => SCREENS.includes(s as Screen) && Array.isArray(c) && c.length === 4 && c.every((n) => Number.isInteger(n) && n >= 0));
+    if (at.length > 0) one.at = Object.fromEntries(at) as Widget["at"];
     seen.add(one.id);
     out.push(one);
     if (out.length >= MAX_WIDGETS) break;
@@ -198,55 +205,18 @@ export function tidy(raw: unknown): Widget[] | null {
   return out;
 }
 
-/** ``id`` moved to where ``over`` is. */
-export function move(widgets: Widget[], id: string, over: string): Widget[] {
-  const from = widgets.findIndex((w) => w.id === id);
-  const to = widgets.findIndex((w) => w.id === over);
-  if (from < 0 || to < 0 || from === to) return widgets;
-  const out = widgets.slice();
-  const [w] = out.splice(from, 1);
-  out.splice(to, 0, w);
-  return out;
-}
-
-/** One place earlier (-1) or later (1). */
-export function nudge(widgets: Widget[], id: string, dir: 1 | -1): Widget[] {
-  const from = widgets.findIndex((w) => w.id === id);
-  const to = from + dir;
-  if (from < 0 || to < 0 || to >= widgets.length) return widgets;
-  return move(widgets, id, widgets[to].id);
-}
-
-export const without = (widgets: Widget[], id: string) => widgets.filter((w) => w.id !== id);
-
-/** One size up or down (or, from its corner, round and round). */
-export function resized(home: Pick<Home, "entities">, widgets: Widget[], id: string, dir: 1 | -1 | "next" = "next"): Widget[] {
-  return widgets.map((w) => {
-    if (w.id !== id) return w;
-    const all = sizesIn(home, w);
-    const at = all.indexOf(sizeOf(home, w));
-    return { ...w, size: dir === "next" ? all[(at + 1) % all.length] : all[Math.min(all.length - 1, Math.max(0, at + dir))] };
-  });
-}
-
-/** A widget put last (before "everything else", so it isn't lost under every room). */
+/** With one more: where there is room for it, or last (before "everything else", so it isn't lost under every room). */
 export function added(widgets: Widget[], w: Omit<Widget, "id">): Widget[] {
   if (widgets.length >= MAX_WIDGETS) return widgets;
   const one = { ...w, id: newId(widgets.map((x) => x.id)) };
-  const rest = widgets.findIndex((x) => x.type === "rest");
-  if (w.type === "rest" || rest < 0) return [...widgets, one];
-  return [...widgets.slice(0, rest), one, ...widgets.slice(rest)];
+  const ref = w.type === "room" ? roomRef(w.area ?? "") : w.key;
+  const now = widgets.map((x) => (x.type === "rest" && ref && x.items?.includes(ref) ? { ...x, items: x.items.filter((i) => i !== ref) } : x));
+  const rest = now.findIndex((x) => x.type === "rest");
+  if (w.type === "rest" || rest < 0) return [...now, one];
+  return [...now.slice(0, rest), one, ...now.slice(rest)];
 }
 
-export const changed = (widgets: Widget[], id: string, to: Partial<Widget>) =>
-  widgets.map((w) => {
-    if (w.id !== id) return w;
-    const one = { ...w, ...to };
-    const sizes = sizesOf(one);
-    return sizes.includes(one.size) ? one : { ...one, size: sizes[0] };
-  });
-
-export const same = (a: Widget[], b: Widget[]) => JSON.stringify(a) === JSON.stringify(b);
+export const changed = (widgets: Widget[], id: string, to: Partial<Widget>) => widgets.map((w) => (w.id === id ? { ...w, ...to } : w));
 
 // ---- what a widget points at
 
@@ -290,7 +260,7 @@ export function stillTheirs(home: Pick<Home, "areas" | "boxes" | "entities">, sa
 
 /** The speakers music can show: not TVs or receivers. */
 export const speakersOf = (home: Pick<Home, "entities">) =>
-  home.entities.filter((e) => e.domain === "media_player" && e.cls !== "tv" && e.cls !== "receiver").sort((a, b) => a.name.localeCompare(b.name));
+  home.entities.filter((e) => e.domain === "media_player" && !isTv(e)).sort((a, b) => a.name.localeCompare(b.name));
 
 /** The speaker a music widget shows: the one picked; else whatever is playing; else the only one there is. */
 export function speakerFor(home: Pick<Home, "entities">, w: Pick<Widget, "key">): HomeEntity | null {
@@ -298,6 +268,14 @@ export function speakerFor(home: Pick<Home, "entities">, w: Pick<Widget, "key">)
   const all = speakersOf(home);
   return all.find((e) => e.state === "playing" && !e.grp && !follows(home, e)) ?? all.find((e) => e.state === "playing") ?? (all.length === 1 ? all[0] : null);
 }
+
+/** What says how full its battery is, emptiest first; one that only says "low" counts as empty. */
+export const batteriesIn = (home: Pick<Home, "entities">): { e: HomeEntity; left: number | null }[] =>
+  home.entities
+    .filter((e) => e.cls === "battery" && (e.domain === "sensor" || e.domain === "binary_sensor") && !isDead(e))
+    .map((e) => ({ e, left: e.domain === "sensor" ? (e.state !== "" && Number.isFinite(Number(e.state)) ? Math.round(Number(e.state)) : null) : e.state === "on" ? 5 : null }))
+    .filter((b) => b.left !== null || b.e.domain === "binary_sensor")
+    .sort((a, b) => (a.left ?? 101) - (b.left ?? 101) || a.e.name.localeCompare(b.e.name));
 
 /** What "add a device" offers: tiles and readings, never a scene or a zone's vent. */
 export const pickable = (home: Pick<Home, "entities">) => home.entities.filter((e) => isTile(e, home.entities) || isReading(e));
@@ -311,7 +289,22 @@ export function nameOf(home: Pick<Home, "areas" | "entities">, w: Widget): strin
   if (w.type === "scenes") return w.title || "Scenes";
   if (w.type === "group") return w.title || "Group";
   if (w.type === "music") return "Music";
-  if (w.type === "lights") return "Lights on";
+  if (w.type === "lights") return "Lights";
+  if (w.type === "doors") return "Doors and locks";
+  if (w.type === "batteries") return "Batteries";
   if (w.type === "automations") return "Automations";
   return "Rooms";
 }
+
+// ---- what was taken off
+
+/** The rooms and devices that were taken off and don't come back by themselves, by name. */
+export function takenOut(home: Pick<Home, "areas" | "entities">, widgets: Widget[]): { ref: string; name: string }[] {
+  const rest = widgets.find((w) => w.type === "rest");
+  const rooms = new Map(roomsOf(home).map((r) => [roomRef(r.id), r.name]));
+  return (rest?.items ?? []).flatMap((ref) => {
+    const name = ref.startsWith("room:") ? rooms.get(ref) : find(home, ref)?.name;
+    return name ? [{ ref, name }] : [];
+  });
+}
+export const putBack = (widgets: Widget[], ref: string): Widget[] => widgets.map((w) => (w.type === "rest" ? { ...w, items: (w.items ?? []).filter((r) => r !== ref) } : w));

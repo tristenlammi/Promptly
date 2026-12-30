@@ -10,17 +10,30 @@ import { PowerRow, Toggle, Row, type Go } from "./parts";
 
 /** A light: how bright, how warm, which colour. And a fan, which is a light that blows. */
 
+/** The warmest and the coolest it can do; two that come to nearly the same are one. */
+function warmthsOf(e: HomeEntity) {
+  const x = e.x ?? {};
+  if (!(x.modes ?? []).includes("color_temp") || typeof x.kmin !== "number" || typeof x.kmax !== "number") return [];
+  return WARMTHS.map(([n, k]) => [n, Math.min(x.kmax!, Math.max(x.kmin!, k))] as const).filter(([, k], i, all) => i === 0 || k - all[i - 1][1] > 150);
+}
+const hasColours = (e: HomeEntity) => (e.x?.modes ?? []).some((m) => ["hs", "rgb", "xy", "rgbw", "rgbww"].includes(m));
+
+/** How warm it is, a tap each. */
+export function WarmthDots({ e, dead, go }: { e: HomeEntity; dead: boolean; go: Go }) {
+  const warmths = warmthsOf(e);
+  const k0 = e.x?.k;
+  const near = typeof k0 === "number" && warmths.length ? warmths.reduce((a, b) => (Math.abs(b[1] - k0) < Math.abs(a[1] - k0) ? b : a))[1] : null;
+  return (
+    <div className="hm-dots" role="radiogroup" aria-label="Warmth">
+      {warmths.map(([n, k]) => <Dot key={n} name={n} colour={kelvin(k)} on={e.state === "on" && k === near} dead={dead} onPick={() => go("set", { k })} />)}
+    </div>
+  );
+}
+WarmthDots.has = (e: HomeEntity) => warmthsOf(e).length > 1;
+
 export function LightControls({ e, dead, go }: { e: HomeEntity; dead: boolean; go: Go }) {
   const x = e.x ?? {};
   const on = e.state === "on";
-  const modes = x.modes ?? [];
-  const warm = modes.includes("color_temp") && typeof x.kmin === "number" && typeof x.kmax === "number";
-  const colours = modes.some((m) => ["hs", "rgb", "xy", "rgbw", "rgbww"].includes(m));
-  // The warmest and the coolest it can do; two that come to nearly the same are one.
-  const warmths = warm
-    ? WARMTHS.map(([n, k]) => [n, Math.min(x.kmax!, Math.max(x.kmin!, k))] as const).filter(([, k], i, all) => i === 0 || k - all[i - 1][1] > 150)
-    : [];
-  const nearest = typeof x.k === "number" && warmths.length ? warmths.reduce((a, b) => (Math.abs(b[1] - x.k!) < Math.abs(a[1] - x.k!) ? b : a))[1] : null;
   if (!canDim(e)) return <PowerRow e={e} on={on} dead={dead} label="Light" go={go} />;
   const c = colourOf(e);
   return (
@@ -29,14 +42,10 @@ export function LightControls({ e, dead, go }: { e: HomeEntity; dead: boolean; g
       <div className="text-center">
         <button type="button" className="hm-btn min-w-[124px]" disabled={dead} onClick={() => go(on ? "turn_off" : "turn_on")}><Power className="h-[18px] w-[18px]" aria-hidden />Turn {on ? "off" : "on"}</button>
       </div>
-      {(warmths.length > 1 || colours) && (
+      {(WarmthDots.has(e) || hasColours(e)) && (
         <div>
-          {warmths.length > 1 && (
-            <div className="hm-dots" role="radiogroup" aria-label="Warmth">
-              {warmths.map(([n, k]) => <Dot key={n} name={n} colour={kelvin(k)} on={on && k === nearest} dead={dead} onPick={() => go("set", { k })} />)}
-            </div>
-          )}
-          {colours && (
+          {WarmthDots.has(e) && <WarmthDots e={e} dead={dead} go={go} />}
+          {hasColours(e) && (
             <div className="hm-dots mt-1.5" role="radiogroup" aria-label="Colour">
               {COLOURS.map(([n, rgb]) => <Dot key={n} name={n} colour={swatch(rgb)} on={on && typeof x.k !== "number" && !!x.rgb && rgb.every((v, i) => Math.abs(v - x.rgb![i]) < 24)} dead={dead} onPick={() => go("set", { rgb })} />)}
             </div>
