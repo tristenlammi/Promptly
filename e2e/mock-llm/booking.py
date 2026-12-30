@@ -70,7 +70,7 @@ def _next(messages: list, text_of) -> tuple[str, dict]:
     if m := re.search(r"Reference\W+(HL-[A-Z0-9]+)", last):
         return "booked", {"reference": m[1]}
     if "take bookings online" in page:
-        return "cannot", {"why": "They only take bookings by phone.", "phone": re.search(r"0\d[\d ]{8,}", page)[0].strip()}
+        return "cannot", {"why": "They only take bookings by phone.", "phone": re.search(r"\(?0\d\)?[\d ]{8,}", page)[0].strip()}
     if "rather not sign in" in last:
         return "cannot", {"why": "They only book with an account."}
     if before == "offer_times" and (m := re.search(r"They chose (.+?)\. Go on", last)):

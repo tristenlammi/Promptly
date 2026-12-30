@@ -651,7 +651,9 @@ class Booking:
             await service.end(self.live, "failed", {"why": f"The site says that it's booked already, though its button was only called “{self.safe(ask['label'])[:60]}”. Look for a message from them, and call them if you don't want it.", "url": ask["url"]})
             raise Over
         if said.ask is not None and said.ask["why"] == "confirm":
-            self.pending = Pending(tool, args, said.ask["label"], said.ask["host"], "confirm")
+            # A page that asks whether they're sure does more than show a summary.
+            self.reviews = MOST_REVIEWS
+            self.pending = Pending(tool, args, ask["label"], ask["host"], "confirm")
             return Result(f"The page asked \"{self.safe(said.ask['label'])[:200]}\", and that was answered with no. If the form is filled in, call ready with what the pages say.", stop=True)
         return await self.after_step(said, tool, args)
 

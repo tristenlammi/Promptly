@@ -54,6 +54,12 @@ test.afterEach(async ({ alice, dana }) => {
   const headers = { Authorization: auth };
   const run = await runOf(alice).catch(() => null);
   if (run?.id) await alice.request.post(`/api/booking/runs/${run.id}/stop`, { headers });
+  // What was booked went into the calendar.
+  const span = [-1, 30].map((d) => encodeURIComponent(new Date(Date.now() + d * 86_400_000).toISOString()));
+  const list = await (await alice.request.get(`/api/calendar/events?start=${span[0]}&end=${span[1]}`, { headers })).json();
+  for (const e of (Array.isArray(list) ? list : (list.events ?? [])) as { title: string; event_id: string }[]) {
+    if (e.title.includes("Harbour Lane Physio")) await alice.request.delete(`/api/calendar/events/${e.event_id}`, { headers });
+  }
   await pc.close();
   await alice.request.delete(`/api/computer-models/${pc.id}`, { headers });
   await admin(dana, null);
@@ -218,6 +224,30 @@ test("which saved login is a question, and only the choice goes on", async ({ al
   expect(JSON.stringify(steps)).not.toMatch(/work|marlow|secret/i);
   expect(pc.sent.join("\n")).not.toMatch(/secret/);
   expect(await made()).toEqual([]);
+});
+
+test("the same card is in Ask, beside another page", async ({ alice: page }) => {
+  const headers = { Authorization: auth };
+  const model = (id: string) => page.request.patch("/api/auth/me/preferences", { headers, data: { default_provider_id: readRun().provider_id, default_model_id: id } });
+  expect((await model("e2e-mock-tools")).ok()).toBe(true);
+  try {
+    await page.goto("/calendar");
+    await ready(page);
+    await page.getByRole("button", { name: "Ask beside this page" }).click();
+    const panel = page.getByRole("complementary", { name: "Ask" });
+    const wish = JSON.stringify({ what: "Physio appointment", place: "Harbour Lane Physio", when: "next week after 3", url: `${site.url}/` });
+    await panel.getByRole("textbox", { name: "Ask" }).fill(`Book me a physio appointment [tool:book_appointment ${wish}]`);
+    await panel.getByRole("button", { name: "Send" }).click();
+    const card = panel.getByRole("region", { name: /^Booking, Harbour Lane/ }).last();
+    await choose(card);
+    await isReady(card);
+    if (shots) await page.screenshot({ path: `${shots}/real-ask.png` });
+    await bookIt(card).click();
+    await expect(card.locator(".bk-tick")).toBeVisible({ timeout: 45_000 });
+    expect(await made()).toHaveLength(1);
+  } finally {
+    await model("e2e-mock-chat");
+  }
 });
 
 test("a place that only takes calls: its number, on a phone", async ({ alice: page }) => {

@@ -1,5 +1,5 @@
 /* The card of a booking (BookingCard.tsx). One card that changes in place. */
-.bk { width: 100%; max-width: 420px; margin-top: 10px; padding: 18px 20px 14px; overflow: hidden; border-radius: var(--r-card); background: var(--card); box-shadow: 0 0 0 1px var(--border), var(--shadow-sm); color: var(--text); font-size: var(--t-body); text-align: left; animation: motion-rise-in var(--motion-base) var(--ease-out); }
+.bk { container-type: inline-size; width: 100%; max-width: 420px; margin-top: 10px; padding: 18px 20px 14px; overflow: hidden; border-radius: var(--r-card); background: var(--card); box-shadow: 0 0 0 1px var(--border), var(--shadow-sm); color: var(--text); font-size: var(--t-body); text-align: left; animation: motion-rise-in var(--motion-base) var(--ease-out); }
 .bk-wait { height: 96px; background: transparent; box-shadow: none; }
 .bk-part { animation: bk-in var(--motion-slow) var(--ease-out); }
 .bk p, .bk h3 { margin: 0; }
@@ -69,7 +69,9 @@
 .bk-picture img { display: block; width: 100%; animation: motion-fade-in var(--motion-slow) var(--ease-out); }
 .bk[data-state="ready"] .bk-acts { margin-top: 16px; }
 .bk-book { min-width: 150px; }
-@media (max-width: 480px) { .bk[data-state="ready"] .bk-acts > .ui-btn { flex: 1 0 100%; margin-left: 0; } }
+/* A phone, and Ask beside a page: by the card's own width. */
+@container (max-width: 340px) { .bk-acts:has(> .bk-book) > .ui-btn { flex: 1 0 100%; margin-left: 0; } }
+@container (max-width: 290px) { .bk .bk-when { font-size: 22px; } }
 
 .bk-done { display: flex; align-items: center; gap: 13px; }
 .bk-tick { flex: none; width: 40px; height: 40px; fill: none; stroke-linecap: round; stroke-linejoin: round; }

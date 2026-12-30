@@ -332,6 +332,20 @@ async def test_the_page_asks_in_a_window_of_its_own(client, db, me, monkeypatch)
     assert [s.get("allowed") for s in site.steps if s["args"].get("target") == 7] == [None, "Confirm booking", "Book this appointment?"]
 
 
+async def test_a_summary_button_that_asks_whether_they_are_sure_needs_the_card(client, db, me, monkeypatch):
+    site = Site()
+    await pc_of(client, me, site)
+    steps = reviewed(site)
+    site.pages["details"][3][6] = ("Review booking", ("ask", "confirm", "done", "Are you sure?"))
+    model(monkeypatch, [*steps[:7], script(site)[6], t("booked", reference="HL-4F2A9C")])
+    live = await begin(db, me)
+    await at(live, "ready")
+    assert site.booked == 0
+    await client.post(f"/api/booking/runs/{live.id}/book", headers=_auth(me), json={"version": live.card["version"]})
+    await at(live, "booked")
+    assert site.booked == 1
+
+
 @pytest.mark.parametrize("words", ["That time has gone. Book 4:15 PM for $120?", "Cancel your booking?"])
 async def test_a_window_that_asks_something_else(client, db, me, monkeypatch, words):
     site = Site()
