@@ -14,7 +14,7 @@ import { inOrder, write, type Grid, type Limits, type Saved, type Screen } from 
 import { merged, ordered } from "@/components/board/layout";
 import { useReadMyDay } from "@/components/today/ReadMyDay";
 import { suggestionsTile } from "@/components/today/Suggestions";
-import { namedIn, waitingTile } from "@/components/today/Waiting";
+import { namedIn, WAITING_MARK, waitingTile, withoutNamed } from "@/components/today/Waiting";
 import { AppMark } from "@/components/today/parts";
 import { tilesOf } from "@/components/today/tiles";
 import { Button } from "@/components/shared/Button";
@@ -264,7 +264,7 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
   const bell = useBell().data;
   // Who the board says is waiting isn't said again as something new.
   const named = hidden.has("waiting") ? new Set<string>() : namedIn(data);
-  const said = tilesOf(data, hidden, start, needsYou(bell?.lines ?? [], hidden.has("brief") ? [] : data.brief?.covers).filter((l) => !l.keys.some((k) => named.has(k)) && !(l.about === "mail" && [...named].some((k) => k.startsWith("mail:")))));
+  const said = tilesOf(withoutNamed(data, named), hidden, start, needsYou(bell?.lines ?? [], hidden.has("brief") ? [] : data.brief?.covers).filter((l) => !l.keys.some((k) => named.has(k)) && !(l.about === "mail" && [...named].some((k) => k.startsWith("mail:")))));
   const defs: Record<string, Omit<BoardTile, "key" | "label"> | undefined> = {
     ...said,
     waiting: waitingTile(data),
@@ -385,7 +385,7 @@ function quietTile(key: string): Omit<BoardTile, "key" | "label"> {
     w: 1,
     h: 2,
     body: () => (
-      <Tile mark={q?.app && q.app !== "suggestions" ? <AppMark app={q.app} /> : undefined} title={labelOf(key)} to={q?.to || undefined}>
+      <Tile mark={key === "waiting" ? WAITING_MARK : q?.app && q.app !== "suggestions" ? <AppMark app={q.app} /> : undefined} title={labelOf(key)} to={q?.to || undefined}>
         <p className="tl-second">{q?.words ?? "Shows when there is something to say."}</p>
       </Tile>
     ),

@@ -26,6 +26,7 @@ import { hhmm } from "./parts";
 const MOST = 3;
 const ROW = 50;
 const MORE = 26;
+export const WAITING_MARK = <Mark icon={Reply} colour="#5B6472" size={22} />;
 
 /** "since yesterday", "since Monday", "since 15:56". */
 export function since(iso: string, now = new Date()): string {
@@ -52,8 +53,17 @@ export function waitingTile(data: TodayData): Omit<BoardTile, "key" | "label"> |
   return { w: 1, h: listRows(Math.min(MOST, n), ROW, n > MOST ? MORE : 0), full: true, body: (room) => <WaitingTile people={w.people} room={room} /> };
 }
 
-/** What the tile names needn't be said again under "Needs you". */
+/** What the tile names needn't be said again under "Needs you"… */
 export const namedIn = (data: TodayData): Set<string> => new Set((data.sections.waiting?.people ?? []).map((p) => p.key));
+
+/** …nor counted again under Rooms, which keeps the groups and what just came. */
+export function withoutNamed(data: TodayData, named: Set<string>): TodayData {
+  const r = data.sections.rooms;
+  const left = r?.rooms.filter((x) => !named.has(`room:${x.id}`)) ?? [];
+  if (!r || left.length === r.rooms.length) return data;
+  const total = r.total - r.rooms.filter((x) => !left.includes(x)).reduce((n, x) => n + x.unread, 0);
+  return { ...data, sections: { ...data.sections, rooms: left.length ? { ...r, rooms: left, total } : undefined } };
+}
 
 function WaitingTile({ people, room }: { people: WaitingPerson[]; room: Room }) {
   const qc = useQueryClient();
@@ -89,7 +99,7 @@ function WaitingTile({ people, room }: { people: WaitingPerson[]; room: Room }) 
   const shown = left.slice(0, waitingIn(room, left.length));
   const more = left.length - shown.length;
   return (
-    <Tile mark={<Mark icon={Reply} colour="#5B6472" size={22} />} title="Waiting for you">
+    <Tile mark={WAITING_MARK} title="Waiting for you">
       {!shown.length && <p className="tl-second">Nobody is waiting.</p>}
       <div role="list">
         {shown.map((p) => (

@@ -21,6 +21,17 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+### Added
+
+- Rooms: your chats from Messenger, in the same list as your own (a trial, off until an admin turns it on in Settings, This Promptly, Rooms). A row of app marks at the top shows or hides an app with one press, each app and each chat can be Show, Quiet or Hide, and groups from another app start in Quiet. Only you see them, and Promptly's AI never reads them.
+- Rooms: one person in two apps can be one chat. Promptly proposes it, you decide, and it can be split again. You choose beside the box which app your answer goes to.
+- Rooms: "Save as contact" on a chat from another app, with the name, picture and profile link it knows. A photo you picked yourself is never replaced.
+- Board: "Waiting for you", the people who wrote last and haven't had an answer, by email, in Rooms and in chats of other apps. At most three, the longest first. "No reply needed" takes somebody off.
+
+### Changed
+
+- Board: somebody under "Waiting for you" isn't said again under "Needs you" or counted under Rooms.
+
 ## [0.77.1] - 2026-12-30
 
 ### Fixed

@@ -1,0 +1,173 @@
+// Chats from another app in Rooms, the whole way in the real pages: signing
+// in, one list with a row of apps, writing across, one that doesn't arrive, a
+// chat put in Quiet, one person in two apps, "Waiting for you" on the board,
+// and signing out again. The other app is a pretend one with made-up people.
+import { type Page } from "@playwright/test";
+
+import { expect, run, stamp, test } from "../fixtures";
+import { overThere, pretendBridge } from "../lib/bridge";
+
+test.describe.configure({ mode: "serial" });
+test.skip(!pretendBridge(), "needs a stack started with --with pretend-bridge");
+
+const me = () => run.users.alice.id;
+const list = (page: Page) => page.getByRole("list", { name: "Chats" });
+const apps = (page: Page) => page.getByRole("dialog", { name: "Your chat apps" });
+const box = (page: Page) => page.getByRole("textbox", { name: /^Message/ }).first();
+/** A person of ours: no other run has written with them. */
+const who = 5_000_000 + Math.floor(Math.random() * 1_000_000);
+const name = `Robin Vale ${who % 1000}`;
+
+async function bearer(page: Page): Promise<string> {
+  const seen = page.waitForRequest((r) => !!r.headers()["authorization"] && r.url().includes("/api/"));
+  await page.goto("/rooms/");
+  return (await seen).headers()["authorization"];
+}
+
+async function signOut(page: Page) {
+  const headers = { Authorization: await bearer(page) };
+  await page.request.post("/api/rooms/apps/messenger/disconnect", { headers, data: { forget: true } });
+}
+
+test("signing in: a wrong password is said plainly, then the chats come", async ({ alice }) => {
+  await signOut(alice);
+  await alice.goto("/rooms/?apps=1");
+  await apps(alice).getByRole("button", { name: "Connect Messenger" }).click();
+  const sheet = alice.getByRole("dialog", { name: "Connect Messenger" });
+  await expect(sheet.getByText("Meta may ask you to prove it's you, or limit your account.")).toBeVisible();
+  await sheet.getByRole("button", { name: "Go on" }).click();
+  await sheet.getByLabel("Email or phone number").fill("robin@example.com");
+  await sheet.getByLabel("Password").fill("wrong");
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await expect(sheet.getByText("That password isn't right.")).toBeVisible();
+
+  await sheet.getByRole("button", { name: "Start again" }).click();
+  await expect(sheet.getByLabel("Password")).toHaveValue("");
+  await sheet.getByLabel("Email or phone number").fill("robin@example.com");
+  await sheet.getByLabel("Password").fill("anything-made-up");
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await expect(sheet.getByText("Messenger is connected")).toBeVisible();
+  await sheet.getByRole("button", { name: "See your chats" }).click();
+  await expect(list(alice).getByText("Priya Raman")).toBeVisible();
+  // Groups of another app start in Quiet.
+  await expect(list(alice).getByText("Sunday soccer")).toHaveCount(0);
+  await expect(alice.getByRole("button", { name: /^Quiet/ }).last()).toBeVisible();
+});
+
+test("a message comes in, an answer goes across, and one that doesn't arrive says so", async ({ alice }) => {
+  await alice.goto("/rooms/");
+  await expect(list(alice)).toBeVisible();
+  const hello = `Is the market on ${stamp}`;
+  overThere(me(), "person", { who, name });
+  overThere(me(), "chat", { chat: `t${who}`, people: [who] });
+  overThere(me(), "says", { chat: `t${who}`, who, text: hello });
+  await list(alice).getByText(name).click();
+  await expect(alice.getByRole("log").getByText(hello)).toBeVisible();
+
+  const answer = `It is, from nine ${stamp}`;
+  await box(alice).fill(answer);
+  await box(alice).press("Enter");
+  await expect(alice.getByRole("log").getByText(answer)).toBeVisible();
+  await expect.poll(() => overThere(me(), "seen").events!.filter((e) => e.content.body === answer).length).toBe(1);
+
+  await box(alice).fill("fail");
+  await box(alice).press("Enter");
+  await expect(alice.getByRole("log").getByRole("button", { name: "Try again" })).toBeVisible();
+  // After a reload everything is there once, and the failed one still says so.
+  await alice.reload();
+  await expect(alice.getByRole("log").getByText(answer)).toHaveCount(1);
+  await expect(alice.getByRole("log").getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+test("an app is hidden and shown with one press, and a chat goes to Quiet", async ({ alice }) => {
+  // (The chat that is open stays in the list.)
+  const other = "Priya Raman";
+  await alice.goto("/rooms/");
+  const row = alice.getByRole("group", { name: "Apps in the list" });
+  await expect(list(alice).getByText(other)).toBeVisible();
+  await row.getByRole("button", { name: /^Messenger/ }).click();
+  await expect(list(alice).getByText(other)).toHaveCount(0);
+  await row.getByRole("button", { name: /^Messenger/ }).click();
+  await expect(list(alice).getByText(other)).toBeVisible();
+
+  await list(alice).getByText(other).click({ button: "right" });
+  await alice.getByRole("menuitem", { name: "Move to Quiet" }).click();
+  await expect(list(alice).getByText(other)).toHaveCount(0);
+  await alice.locator(".ui-toast", { hasText: `${other} is in Quiet` }).getByRole("button", { name: "Undo" }).click();
+  await expect(list(alice).getByText(other)).toBeVisible();
+});
+
+test("saved as a contact, only when asked", async ({ alice }) => {
+  await alice.goto("/rooms/");
+  await list(alice).getByText(name).click({ button: "right" });
+  await alice.getByRole("menuitem", { name: "Save as contact" }).click();
+  const card = alice.getByRole("dialog", { name: "Save as contact" });
+  await expect(card.getByLabel("Name", { exact: true })).toHaveValue(name);
+  await card.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(alice.getByText(`${name} is in your contacts`)).toBeVisible();
+});
+
+test("one person in two apps becomes one chat, and can be split again", async ({ alice }) => {
+  const headers = { Authorization: await bearer(alice) };
+  const dm = await alice.request.post("/api/rooms/dms", { headers, data: { user_ids: [run.users.bob.id] } });
+  const { id } = await dm.json();
+  await alice.request.post(`/api/rooms/rooms/${id}/messages`, { headers, data: { body: `Here ${stamp}` } });
+  await alice.goto("/rooms/");
+  await list(alice).getByText(name).click({ button: "right" });
+  await alice.getByRole("menuitem", { name: "Same person as…" }).click();
+  await alice.getByRole("list", { name: "People in your other apps" }).getByText(/bob/i).first().click();
+  // The question which app to answer on is beside the box.
+  await list(alice).getByText(/bob|Robin Vale/i).first().click();
+  await expect(alice.getByRole("button", { name: /^Sending on/ })).toBeVisible();
+  const joined = (await (await alice.request.get("/api/rooms/bootstrap", { headers })).json()).apps.joins;
+  expect(Object.keys(joined)).toContain(id);
+  await alice.request.delete(`/api/rooms/apps/joins/${id}`, { headers });
+  await alice.reload();
+  await expect(list(alice).getByText(name)).toBeVisible();
+});
+
+test("the board says who is waiting, a press opens the chat ready to write, and No reply needed takes them off", async ({ alice }) => {
+  // Said nearly a week ago: longer than anybody the pretend app comes with.
+  const quiet = who + 1_000_000;
+  const other = `Kit Arlo ${who % 1000}`;
+  overThere(me(), "person", { who: quiet, name: other });
+  overThere(me(), "chat", { chat: `t${quiet}`, people: [quiet] });
+  overThere(me(), "says", { chat: `t${quiet}`, who: quiet, text: "Shall I bring the chairs?", ago_s: 6.95 * 86400 });
+
+  await alice.goto("/today");
+  const tile = alice.getByRole("region", { name: "Waiting for you" });
+  await expect(tile.getByRole("listitem").first()).toContainText(other);
+  await expect(tile).not.toContainText("chairs");
+  await expect(tile.getByRole("listitem")).toHaveCount(3);
+  await tile.getByRole("link", { name: new RegExp(other) }).click();
+  await expect(box(alice)).toBeFocused();
+  await expect(alice).not.toHaveURL(/write=1/);
+
+  await alice.goto("/today");
+  await tile.getByRole("listitem").first().hover();
+  await tile.getByRole("button", { name: `No reply needed: ${other}` }).click();
+  await expect(tile.getByText(other)).toHaveCount(0);
+  await alice.locator(".ui-toast", { hasText: `No reply needed for ${other}` }).getByRole("button", { name: "Undo" }).click();
+  await expect(tile.getByText(other)).toBeVisible();
+});
+
+test("nobody else has any of it", async ({ alice, bob }) => {
+  const mine = { Authorization: await bearer(alice) };
+  const theirs = { Authorization: await bearer(bob) };
+  const chats = (await (await alice.request.get("/api/rooms/bootstrap", { headers: mine })).json()).dms.filter((d: { kind: string }) => d.kind === "bridge");
+  expect(chats.length).toBeGreaterThan(5);
+  expect((await bob.request.get(`/api/rooms/rooms/${chats[0].id}/messages`, { headers: theirs })).status()).toBe(404);
+  await expect(bob.getByRole("group", { name: "Apps in the list" })).toHaveCount(0);
+  await expect(bob.getByText("Priya Raman")).toHaveCount(0);
+});
+
+test("disconnecting signs out and takes the chats along", async ({ alice }) => {
+  await alice.goto("/rooms/?apps=1");
+  await apps(alice).getByRole("button", { name: "Messenger: account and settings" }).click();
+  await alice.getByRole("button", { name: "Disconnect Messenger" }).click();
+  await alice.getByRole("button", { name: "Disconnect and remove them here" }).click();
+  await expect(alice.getByRole("button", { name: "Connect Messenger" })).toBeVisible();
+  await alice.goto("/rooms/");
+  await expect(alice.getByText("Priya Raman")).toHaveCount(0);
+  await expect(alice.getByRole("group", { name: "Apps in the list" })).toHaveCount(0);
+});

@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { roomAppsApi, type AppsOverview, type ChatMode } from "@/api/roomApps";
 import { roomsApi, type Bootstrap, type Room } from "@/api/rooms";
-import { toast } from "@/store/toastStore";
+import { toast, useToastStore } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
 import { BOOTSTRAP_KEY, patchRoom, updateBootstrap, upsertRoom } from "../cache";
@@ -65,10 +65,15 @@ function remember(now: Record<string, ChatMode>) {
 }
 const back = (app: string): ChatMode => (before()[app] === "quiet" ? "quiet" : "show");
 
+/** One at a time: the last change is the one to undo. */
+let said = "";
 function change(qc: QueryClient, b: Bootstrap, to: Record<string, ChatMode>, words: string) {
   const was = modesNow(b);
   remember(was);
-  void setModes(qc, to).then((ok) => ok && toast.success(words, { action: { label: "Undo", onClick: () => void setModes(qc, was) } }));
+  useToastStore.getState().dismiss(said);
+  void setModes(qc, to).then((ok) => {
+    if (ok) said = toast.success(words, { action: { label: "Undo", onClick: () => void setModes(qc, was) } });
+  });
 }
 
 /** A tap on an app's mark. */

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -342,7 +343,9 @@ async def heard(db: AsyncSession, app: str, content: dict[str, Any]) -> None:
         await _show(db, await _settle(db, row, "done"))
         return
     sure = said == "FAIL_PERMANENT" or content.get("reason") in _SURELY_NOT
-    logger.info("%s: %s didn't go across (%s, %s)", app, row.kind, said, content.get("reason"))
+    # A code like "m.event_not_handled"; anything else might be somebody's words.
+    code = str(content.get("reason") or "")
+    logger.info("%s: %s didn't go across (sure %s, %s)", app, row.kind, sure, code if re.fullmatch(r"[a-z_.]{1,60}", code) else "no code")
     await _show(db, await _settle(db, row, "failed" if sure else "unsure", _plain(app, content)))
 
 

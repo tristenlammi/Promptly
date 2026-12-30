@@ -241,3 +241,11 @@ async def test_the_brief_names_one_after_a_day_and_no_model_hears_it(client, peo
     # Read aloud, it would be kept in a conversation.
     spoken = await briefing.build(db, ann)
     assert carol.username not in spoken["script"] and bob.username not in spoken["script"]
+
+
+async def test_the_tile_keeps_the_place_somebody_gave_it(client, people, db):  # noqa: F811
+    a = await mk_user(db, f"grid{uuid.uuid4().hex[:6]}")
+    r = await client.patch("/api/auth/me/preferences", headers=H(a), json={"today_grid": {"wide": {"waiting": [0, 2, 3, 3]}}, "today_hidden": ["waiting"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["settings"]["today_grid"]["wide"]["waiting"] == [0, 2, 3, 3]
+    assert r.json()["settings"]["today_hidden"] == ["waiting"]

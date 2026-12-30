@@ -737,6 +737,37 @@ async def test_one_person_joined_and_split(client, bridge, chat, people, db):  #
     assert all(set(s["rooms"]) != {dm, rid} for s in (await client.get("/api/rooms/apps/suggestions", headers=H(ann))).json())
 
 
+async def test_one_person_s_chats_are_read_side_by_side(client, bridge, chat, people, db):  # noqa: F811
+    """The messages around a moment, in each of the two; and a chat somebody hid
+    in Rooms still belongs to the person."""
+    from app.rooms.models import RoomMessage
+
+    ann, bob, *_ = people
+    room, rid, sam = chat
+    for i in range(6):
+        await bridge.says(room, sam, f"line {i}")
+    rows = {m["body"]: m for m in await seen(client, ann, rid)}
+    t0 = datetime(2026, 5, 1, 9, 0, tzinfo=UTC)
+    for i in range(6):
+        await db.execute(update(RoomMessage).where(RoomMessage.id == uuid.UUID(rows[f"line {i}"]["id"])).values(created_at=t0 + timedelta(hours=i)))
+    await db.commit()
+
+    async def near(at: datetime) -> list[str]:
+        r = await client.get(f"/api/rooms/rooms/{rid}/messages", headers=H(ann), params={"near": at.isoformat(), "limit": 4})
+        assert r.status_code == 200, r.text
+        return [m["body"] for m in r.json()["messages"]]
+
+    assert await near(t0 + timedelta(hours=2, minutes=30)) == ["line 1", "line 2", "line 3", "line 4"]
+    assert await near(t0 + timedelta(days=2)) == ["line 4", "line 5"]
+    assert (await client.get(f"/api/rooms/rooms/{rid}/messages", headers=H(bob), params={"near": t0.isoformat()})).status_code == 404
+
+    dm = (await client.post("/api/rooms/dms", headers=H(ann), json={"user_ids": [str(bob.id)]})).json()["id"]
+    assert (await client.patch(f"/api/rooms/rooms/{dm}/me", headers=H(ann), json={"hidden": True})).status_code == 200
+    assert dm not in {d["id"] for d in (await boot(client, ann))["dms"]}
+    await client.post("/api/rooms/apps/joins", headers=H(ann), json={"room_ids": [dm, rid]})
+    assert dm in {d["id"] for d in (await boot(client, ann))["dms"]}
+
+
 async def test_the_same_number_is_a_better_hint_than_a_name(client, bridge, chat, people, db):  # noqa: F811
     from app.mail.apps import _run_app_action
 

@@ -309,10 +309,10 @@ async def list_messages(
     before: int | None = None,
     after: int | None = None,
     around: int | None = None,
-    near: datetime | None = None,
     limit: int = Query(default=50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    near: datetime | None = None,
 ) -> dict:
     room, _sm = await core.load_room(db, room_id, user, outside=True)
     base = select(RoomMessage).where(RoomMessage.room_id == room.id, core.readable(user.id))
