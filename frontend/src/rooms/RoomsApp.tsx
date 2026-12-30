@@ -329,6 +329,13 @@ export function RoomsApp({ embedded = false }: { embedded?: boolean } = {}) {
                     </Button>
                   </p>
                 ))}
+                {b && !inQuiet && connected(b).filter((a) => a.account?.partly).map((a) => (
+                  <p key={a.id} className="rm-again" role="status">
+                    <span>
+                      {a.name}: {a.account!.partly}
+                    </span>
+                  </p>
+                ))}
               </div>
               {rows}
             </>

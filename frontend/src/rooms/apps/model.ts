@@ -29,11 +29,14 @@ export function appMode(b: Bootstrap | undefined, app: string): ChatMode {
   return app === OWN ? b!.apps!.rooms_mode : (b!.apps!.apps.find((a) => a.id === app)?.account?.mode ?? "show");
 }
 
-/** How loud a chat would be if its app were shown. */
+/** How loud a chat would be if its app were shown. Nothing is in Quiet unless
+ *  you put it there. */
 export function ownMode(room: Room): ChatMode {
-  if (!isOutside(room)) return "show";
-  return room.own_mode ?? (room.group || room.asks ? "quiet" : "show");
+  return (isOutside(room) && room.own_mode) || "show";
 }
+
+/** Has anything been said in it? Many of another app's chats start empty. */
+export const begun = (room: Room): boolean => (isOutside(room) ? !!room.last_message_at : room.last_seq > 0);
 
 /** Show, quiet or hide, as it works out: a hidden app hides all of it, else a
  *  chat's own choice beats its app's. (The server says the same:
@@ -41,13 +44,13 @@ export function ownMode(room: Room): ChatMode {
 export function modeOf(b: Bootstrap | undefined, room: Room): ChatMode {
   const app = appMode(b, appOf(room));
   if (app === "hide" || !isOutside(room)) return app;
-  return room.own_mode ?? (app === "quiet" || room.group || room.asks ? "quiet" : "show");
+  return room.own_mode ?? app;
 }
 
 /** Something new waits in a hidden app that you'd have heard of: a grey dot. */
 export function waitsIn(b: Bootstrap, app: string): boolean {
   if (appMode(b, app) !== "hide") return false;
-  if (app !== OWN) return b.dms.some((r) => appOf(r) === app && r.unread > 0 && ownMode(r) === "show");
+  if (app !== OWN) return b.dms.some((r) => appOf(r) === app && r.unread > 0 && ownMode(r) === "show" && !r.muted);
   return b.dms.some((r) => !isOutside(r) && r.unread > 0 && r.notify !== "none") || b.spaces.some((s) => s.notify !== "none" && s.rooms.some((r) => r.unread > 0 && r.notify !== "none"));
 }
 

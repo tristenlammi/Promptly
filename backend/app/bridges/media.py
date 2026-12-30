@@ -168,6 +168,13 @@ def drop_face(name: str | None) -> None:
         absolute_path(f"{PICTURES}/{name}").unlink(missing_ok=True)
 
 
+async def drop(db: AsyncSession, app: str, url: str) -> None:
+    """A waiting file of something that isn't taken in."""
+    if (row := await find(db, app, url)) is not None:
+        _path(row.id).unlink(missing_ok=True)
+        await db.delete(row)
+
+
 async def sweep(db: AsyncSession) -> int:
     """Files whose message never came."""
     old = datetime.now(UTC) - timedelta(days=1)

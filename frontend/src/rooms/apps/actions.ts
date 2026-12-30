@@ -111,7 +111,7 @@ export async function setLevel(qc: QueryClient, chat: Chat, mode: ChatMode, opts
   const all = b ? togetherWith(b, chat.room) : chat.rooms;
   const was = all.map(loud);
   const mine: Loud["mine"] = { notify: mode === "show" ? "all" : "none", muted_until: null, hidden: mode === "hide" };
-  for (const r of all) patchRoom(qc, r.id, (x) => ({ ...x, ...(isOutside(x) ? { own_mode: mode, mode, hidden: mode === "hide" } : mine), pinned_at: mode === "hide" ? null : x.pinned_at }));
+  for (const r of all) patchRoom(qc, r.id, (x) => ({ ...x, ...(isOutside(x) ? { own_mode: mode, mode, muted: false, hidden: mode === "hide" } : mine), pinned_at: mode === "hide" ? null : x.pinned_at }));
   try {
     for (const w of was) await putLevel(qc, { ...w, mode, mine });
   } catch (err) {

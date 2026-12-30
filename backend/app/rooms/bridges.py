@@ -204,6 +204,6 @@ async def for_the_bell(db: AsyncSession, msgs: list[RoomMessage]) -> tuple[dict[
 
 
 async def tidy(db: AsyncSession) -> int:
-    from app.bridges import media, outbound
+    from app.bridges import inbound, media, outbound
 
-    return await media.sweep(db) + await outbound.sweep(db)
+    return await media.sweep(db) + await inbound.tidy(db) + await outbound.sweep(db)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -15,6 +16,9 @@ from app.rooms import core
 from . import modes
 from .kinds import KINDS
 from .models import BridgeAccount, BridgeChat, BridgeMember, BridgePerson
+
+#: A part that is away this long is said; most come back within seconds.
+PARTLY = timedelta(minutes=3)
 
 #: Pictures of people and groups over there: ``rooms/outside/<name>``.
 PICTURES = "rooms/outside"
@@ -91,9 +95,10 @@ async def chats_out(db: AsyncSession, room_ids: list[uuid.UUID], user: User) -> 
         out[c.room_id] = {
             "app": c.app,
             "group": c.is_group,
-            "asks": c.asks,
-            "mode": modes.effective(acc.mode if acc else "show", c.mode, c.calm),
+            "mode": modes.effective(acc.mode if acc else "show", c.mode),
             "own_mode": c.mode,
+            # Muted over there: shown, without notifications.
+            "muted": c.hushed,
             "avatar_url": picture_url(face),
             "person_id": str(c.person_id) if c.person_id else None,
             "members": [str(user.id), *(str(p.id) for _m, p in here)],
@@ -112,9 +117,13 @@ def app_out(kind_id: str, acc: BridgeAccount | None) -> dict[str, Any]:
     return {
         "id": k.id,
         "name": k.name,
+        # What of it doesn't come here, in a sentence.
+        "leaves": k.leaves,
         "account": {
             "name": acc.remote_name,
             "state": acc.state,
+            # Connected, but not all of it: what is missing.
+            "partly": k.partly if acc.state == "on" and acc.partly_at and datetime.now(UTC) - acc.partly_at >= PARTLY else None,
             "mode": acc.mode,
             "read_marks": acc.read_marks,
             "connected_at": acc.connected_at.isoformat() if acc.connected_at else None,

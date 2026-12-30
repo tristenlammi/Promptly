@@ -118,7 +118,7 @@ export function groupTitle(b: Bootstrap | undefined, group: Space): string {
 export function effectiveNotify(room: Room, space: Space | null): NotifyLevel {
   // Muted for a while (the room, or its whole space) is "none" until then.
   if (isMuted(room.muted_until) || isMuted(space?.muted_until)) return "none";
-  if (isOutside(room)) return ownMode(room) === "show" ? "all" : "none";
+  if (isOutside(room)) return ownMode(room) === "show" && !room.muted ? "all" : "none";
   return room.notify ?? space?.notify ?? "all";
 }
 

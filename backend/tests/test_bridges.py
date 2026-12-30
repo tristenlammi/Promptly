@@ -220,6 +220,44 @@ async def test_older_messages_go_before_the_ones_here(client, bridge, chat, peop
     assert not bridge.events and not bridge.ephemeral
 
 
+async def test_asking_for_older_ends_only_when_there_is_nothing_more(client, bridge, chat, people):  # noqa: F811
+    ann = people[0]
+    room, rid, _sam = chat
+
+    async def ask():
+        r = await client.post(f"/api/rooms/rooms/{rid}/older", headers=H(ann))
+        return r.status_code, r.json()
+
+    # A page without anything in it, and trouble: it can be asked again.
+    bridge.backfill_says = (200, "")
+    assert await ask() == (200, {"came": False, "no_older": False})
+    for code in (404, 500, 504):
+        bridge.backfill_says = (code, "M_UNKNOWN")
+        status, said = await ask()
+        assert status == 503 and "Try again" in said["detail"] and "inner" not in str(said)
+    bridge.backfill_says = None
+    assert await ask() == (200, {"came": False, "no_older": True})
+    # Signing in again may open what was closed.
+    await signed_in(client, bridge, ann)
+    assert next(d for d in (await boot(client, ann))["dms"] if d["id"] == rid)["no_older"] is False
+    await bridge.status(me(ann), "BAD_CREDENTIALS", error="x")
+    status, said = await ask()
+    assert status == 409 and "isn't connected" in said["detail"]
+
+
+async def test_an_empty_chat_is_filled_from_the_past(client, bridge, chat, people):  # noqa: F811
+    ann = people[0]
+    room, rid, sam = chat
+    t = now_ms() - 10_000_000
+    assert (await boot(client, ann))["dms"][0]["last_message_at"] is None
+    bridge.rooms[room]["older"] = [bridge.old(room, i, sam, bridge.text(f"line {i}"), t + i * 1000) for i in range(3)]
+    assert (await client.post(f"/api/rooms/rooms/{rid}/older", headers=H(ann))).json()["came"]
+    d = (await boot(client, ann))["dms"][0]
+    assert d["preview"]["body"] == "line 2" and d["last_message_at"] and d["unread"] == 0
+    await bridge.says(room, sam, "and now")
+    assert [m["body"] for m in await seen(client, ann, rid)] == ["line 0", "line 1", "line 2", "and now"]
+
+
 async def test_typing_and_seen_come_in(client, bridge, chat, people, monkeypatch):  # noqa: F811
     from app.rooms import core
 
@@ -572,12 +610,14 @@ async def test_notifications_and_show_quiet_hide(client, bridge, chat, people, l
     assert await news(room, sam, "hi") == [("Sam Whitlock", "hi")]
     assert pushed[0]["user_id"] == ann.id and "/pictures/" in pushed[0]["extra"]["icon"]
     assert await news(room, sam, "from last week", ts=now_ms() - 7 * 86_400_000) == []
-    # A group starts in Quiet, and says who when it's put to Show.
+    # A group is in the list like anybody, and says who. In Quiet, nothing.
     group = await bridge.chat(me(ann), "g1", [sam], name="Soccer", group=True)
     gid = str(uuid.UUID(group[1:33]))
-    assert await news(group, sam, "kick-off") == []
+    assert await news(group, sam, "kick-off") == [("Soccer", "Sam Whitlock: kick-off")]
     d = {d["id"]: d for d in (await boot(client, ann))["dms"]}
-    assert (d[gid]["mode"], d[gid]["own_mode"]) == ("quiet", None)
+    assert (d[gid]["mode"], d[gid]["own_mode"]) == ("show", None)
+    await client.put(f"/api/rooms/rooms/{gid}/mode", headers=H(ann), json={"mode": "quiet"})
+    assert await news(group, sam, "who's in?") == []
     r = await client.put(f"/api/rooms/rooms/{gid}/mode", headers=H(ann), json={"mode": "show"})
     assert r.json()["mode"] == "show"
     assert await news(group, sam, "ten sharp") == [("Soccer", "Sam Whitlock: ten sharp")]
@@ -585,7 +625,7 @@ async def test_notifications_and_show_quiet_hide(client, bridge, chat, people, l
     r = await client.put("/api/rooms/apps/modes", headers=H(ann), json={"modes": {APP: "quiet"}})
     assert r.json()["apps"][0]["account"]["mode"] == "quiet"
     assert await news(room, sam, "psst") == [] and len(await news(group, sam, "psst")) == 1
-    assert (await core.unread_total(db, ann.id)) == 3
+    assert (await core.unread_total(db, ann.id)) == 4
     # Hidden: nothing of it counts or tells, and it all comes back.
     await client.put("/api/rooms/apps/modes", headers=H(ann), json={"modes": {APP: "hide"}})
     assert await news(group, sam, "hello?") == []
@@ -659,6 +699,244 @@ async def test_signing_in_keeps_nothing_of_what_was_typed(client, bridge, people
 async def _try(client, u, password: str, name: str = "ann@example.com"):  # noqa: F811
     await client.post(f"/api/rooms/apps/{APP}/login", headers=H(u), json={"way": "messenger-lite-android"})
     return await client.post(f"/api/rooms/apps/{APP}/login/step", headers=H(u), json={"username": name, "password": password})
+
+
+async def test_muted_over_there_is_shown_without_notifications(client, bridge, chat, people, later, pushed):  # noqa: F811
+    ann = people[0]
+    room, rid, sam = chat
+
+    async def news(words):
+        pushed.clear()
+        await bridge.says(room, sam, words)
+        for n in [n for n in later if n.startswith("rooms-push")]:
+            await later.pop(n)
+        return len(pushed)
+
+    async def now():
+        return next((d["mode"], d["own_mode"], d["muted"]) for d in (await boot(client, ann))["dms"] if d["id"] == rid)
+
+    await bridge.mutes(room)
+    assert await now() == ("show", None, True) and await news("one") == 0
+    await bridge.mutes(room, False)
+    assert await now() == ("show", None, False) and await news("two") == 1
+    # What they say here wins over what they said there.
+    await bridge.mutes(room)
+    await client.put(f"/api/rooms/rooms/{rid}/mode", headers=H(ann), json={"mode": "show"})
+    assert await now() == ("show", "show", False) and await news("three") == 1
+
+
+# ------------------------------------------------------------------ only real chats
+
+
+async def _nowhere(client, u, *words):  # noqa: F811
+    """Nothing of it, in any place that shows chats."""
+    b = await boot(client, u)
+    assert not any(w in str(b) for w in words), b["dms"]
+    for w in words:
+        r = await client.get("/api/rooms/find", headers=H(u), params={"q": w})
+        assert r.json() == {"messages": [], "photos": [], "files": []}, r.text
+    same = (await client.get("/api/rooms/apps/suggestions", headers=H(u))).text
+    assert not any(w in same for w in words)
+
+
+@pytest.mark.parametrize("what", ["asks", "market"])
+async def test_requests_and_marketplace_never_come_in(client, bridge, people, db, later, pushed, what):  # noqa: F811
+    from app.bridges.models import BridgeChat
+    from app.rooms import core
+
+    ann = people[0]
+    await signed_in(client, bridge, ann)
+    girl = await bridge.person(9900, "Chatgirl")
+    assert await bridge.chat(me(ann), "s1", [girl], **{what: True}) == ""
+    assert not await db.scalar(select(func.count()).select_from(BridgeChat))
+    assert not [n for n in later if n.startswith("rooms-push")]
+    await _nowhere(client, ann, "Chatgirl")
+    assert await core.unread_total(db, ann.id) == 0
+    # Accepted over there: with the next thing said it is a chat like any other.
+    room = await bridge.chat(me(ann), "s1", [girl])
+    await bridge.says(room, girl, "thanks for answering")
+    (d,) = (await boot(client, ann))["dms"]
+    assert d["unread"] == 1 and d["mode"] == "show" and d["preview"]["body"] == "thanks for answering"
+    assert not bridge.events and not bridge.ephemeral  # nothing said, read or declined over there
+
+
+@pytest.mark.parametrize("what", ["asks", "market"])
+async def test_one_that_is_here_already_leaves_and_can_come_back(client, bridge, chat, people, db, later, what):  # noqa: F811
+    from app.bridges.models import BridgeMedia
+    from app.rooms.models import RoomAttachment, RoomMessage
+    from app.rooms.tidy import run
+
+    ann = people[0]
+    await bridge.says(chat[0], chat[2], "this one stays")
+    girl = await bridge.person(9900, "Chatgirl")
+    room = await bridge.chat(me(ann), "s1", [girl])
+    rid = uuid.UUID(room[1:33])
+    await bridge.says(room, girl, "zebra crossing")
+    await bridge.event(room, girl, await bridge.file(picture(3, 640, 480), "z.jpg", "image/jpeg", w=640, h=480))
+    await bridge.turns(room, **{what: True})
+    await _nowhere(client, ann, "Chatgirl", "zebra")
+    assert (await client.get(f"/api/rooms/rooms/{rid}/messages", headers=H(ann))).status_code == 404
+    # What still comes for it isn't taken in, and leaves nothing behind.
+    late = await bridge.file(picture(4, 640, 480), "late.jpg", "image/jpeg", w=640, h=480)
+    r = await bridge.call("PUT", f"/_matrix/client/v3/rooms/{room}/send/m.room.message/{bridge.txn()}", late, as_=girl)
+    assert r.status_code == 403
+    assert not await db.scalar(select(func.count()).select_from(BridgeMedia))
+    await run()
+    for t in (RoomMessage, RoomAttachment):
+        assert not await db.scalar(select(func.count()).select_from(t).where(t.room_id == rid))
+    assert len(await seen(client, ann, chat[1])) == 1
+    # It becomes a real one: back, from here on.
+    await bridge.turns(room)
+    await bridge.says(room, girl, "hello properly")
+    assert [m["body"] for m in await seen(client, ann, str(rid))] == ["hello properly"]
+    assert "Chatgirl" in str(await boot(client, ann)) and not bridge.events
+
+
+async def test_where_i_wrote_myself_is_hidden_but_not_emptied(client, bridge, chat, people, db):  # noqa: F811
+    from app.rooms.models import RoomMessage
+    from app.rooms.tidy import run
+
+    room, rid, sam = chat
+    await bridge.says(room, sam, "hi")
+    await bridge.says(room, me(people[0]), "hi yourself")
+    await bridge.turns(room, asks=True)
+    await run()
+    assert (await boot(client, people[0]))["dms"] == []
+    assert await db.scalar(select(func.count()).select_from(RoomMessage).where(RoomMessage.room_id == uuid.UUID(rid))) == 2
+
+
+async def test_the_update_takes_requests_out_and_groups_out_of_quiet(client, bridge, chat, people, db):  # noqa: F811
+    from tests.test_home_upgrade import _alembic
+
+    ann = people[0]
+    room, rid, sam = chat
+    await bridge.says(room, sam, "hi")
+    made = {}
+    for key in ("bydefault", "chosen", "stranger"):
+        made[key] = str(uuid.UUID((await bridge.chat(me(ann), key, [sam], name=key, group=key != "stranger"))[1:33]))
+    await client.put(f"/api/rooms/rooms/{made['chosen']}/mode", headers=H(ann), json={"mode": "quiet"})
+    await db.commit()
+    db.expunge_all()
+    await _alembic("downgrade", "0661_no_reply")
+    try:
+        # As it was: groups quiet without anybody having said so.
+        await db.execute(text("UPDATE room_members SET notify = 'none' WHERE room_id = ANY(CAST(:r AS uuid[]))"), {"r": [made["bydefault"], made["stranger"]]})
+        await db.execute(text("UPDATE bridge_chats SET asks = true WHERE room_id = CAST(:r AS uuid)"), {"r": made["stranger"]})
+        await db.commit()
+    finally:
+        await _alembic("upgrade", "head")
+    q = text("SELECT m.notify FROM room_members m WHERE m.room_id = CAST(:r AS uuid)")
+    assert (await db.execute(q, {"r": made["bydefault"]})).scalar_one() is None
+    assert (await db.execute(q, {"r": made["chosen"]})).scalar_one() == "none"
+    here = {d["id"]: d["mode"] for d in (await boot(client, ann))["dms"]}
+    assert here == {rid: "show", made["bydefault"]: "show", made["chosen"]: "quiet"}
+
+
+async def test_folders_and_power_levels_are_answered(client, bridge, chat, people):  # noqa: F811
+    r = await bridge.call("POST", "/_matrix/client/v3/createRoom", {"creation_content": {"type": "m.space"}, "invite": [me(people[0])], "name": "Marketplace"})
+    assert r.status_code == 403
+    assert "Marketplace" not in str((await boot(client, people[0]))["dms"])
+    r = await bridge.call("GET", f"/_matrix/client/v3/rooms/{chat[0]}/state/m.room.power_levels/")
+    assert r.status_code == 200 and r.json()["users"] == {bridge.bot: 9001}
+
+
+# ------------------------------------------------------------------ what couldn't come
+
+
+CANT = "Sent something Promptly can't show. Open it in Messenger."
+
+
+async def test_what_cannot_be_shown_leaves_a_quiet_line(client, bridge, chat, people):  # noqa: F811
+    ann = people[0]
+    room, rid, sam = chat
+    await bridge.cannot(room, sam)
+    await bridge.cannot(room, sam, "This photo can only be viewed once in the app")
+    await bridge.cannot(room, sam, "whatever it says", **{"fi.mau.unsupported": True})
+    lost = await bridge.cannot(room, sam, "Decrypting message failed, waiting for sender to re-send...", **{"fi.mau.meta.undecryptable": True})
+    await bridge.event(room, sam, {"msgtype": "m.image", "body": "x.jpg", "url": "mxc://promptly/never-was", "info": {"mimetype": "image/jpeg"}})
+    await bridge.cannot(room, sam, "Failed to transfer attachment", **{"fi.mau.unsupported": True, "external_url": "https://example.com/p/1", "com.beeper.meta.full_post_title": "A house by the sea"})
+    await bridge.cannot(room, sam, "Sam named the group Soccer")
+    got = await seen(client, ann, rid)
+    assert [m["body"] for m in got] == [CANT] * 5 + ["A house by the sea\nhttps://example.com/p/1", "Sam named the group Soccer"]
+    assert [bool(m["meta"].get("lost")) for m in got] == [True] * 5 + [False] * 2
+    # Our words, not theirs: a search doesn't find them.
+    assert (await client.get("/api/rooms/find", headers=H(ann), params={"q": "something"})).json()["messages"] == []
+    assert len((await client.get("/api/rooms/find", headers=H(ann), params={"q": "house"})).json()["messages"]) == 1
+    # The sender's phone sends it again, and it takes the place of its line.
+    photo = await bridge.file(picture(2, 640, 480), "beach.jpg", "image/jpeg", w=640, h=480)
+    await bridge.event(room, sam, {**photo, "body": "* beach.jpg", "m.new_content": photo, "m.relates_to": {"rel_type": "m.replace", "event_id": lost}})
+    m = (await seen(client, ann, rid))[3]
+    assert m["body"] == "" and len(m["attachments"]) == 1 and not m["meta"].get("lost") and not m["edited_at"]
+
+
+async def test_half_connected_is_said_once_it_lasts(client, bridge, chat, people, later, db):  # noqa: F811
+    from app.bridges.models import BridgeAccount
+
+    ann = people[0]
+
+    async def said():
+        return (await boot(client, ann))["apps"]["apps"][0]["account"]["partly"]
+
+    await bridge.status(me(ann), "CONNECTED", error="meta-e2ee-connect-error", message="inner words")
+    assert await said() is None and any(n.startswith("bridge-partly") for n in later)
+    await db.execute(update(BridgeAccount).values(partly_at=datetime.now(UTC) - timedelta(minutes=4)))
+    await db.commit()
+    assert "Encrypted chats" in await said()
+    await bridge.status(me(ann), "CONNECTED")
+    assert await said() is None
+
+
+def _runs(tmp_path, program: str) -> tuple[int, str]:
+    import subprocess
+
+    from app.bridges import setup
+    from app.bridges.kinds import KINDS
+
+    (tmp_path / "config.yaml").write_text(__import__("json").dumps(setup.config(KINDS[APP]), indent=1))
+    (tmp_path / "start.sh").write_text(setup.START, newline="\n")
+    (tmp_path / "t").mkdir()
+    fake = tmp_path / "fake"
+    fake.write_text(program)
+    fake.chmod(0o755)
+    r = subprocess.run(["/bin/sh", str(tmp_path / "start.sh")], env={"PATH": "/usr/bin:/bin", "DATA": str(tmp_path), "TMP_DIR": str(tmp_path / "t"), "BRIDGE": str(fake)}, capture_output=True, text=True, timeout=20)
+    return r.returncode, r.stdout + r.stderr
+
+
+def test_of_a_warning_only_what_kind_it_is_is_written_down(tmp_path):
+    lines = [
+        '{"level":"warn","component":"whatsmeow","message":"Error decrypting message 3EB0 from 61491570156:3@msgr: failed to decrypt: no session for zebra"}',
+        '{"level":"warn","message":"No transactions found","response":"zebra said hi"}',
+        '{"level":"info","message":"zebra"}',
+        '{"level":"debug","message":"zebra"}',
+        '{"time":"now","message":"zebra"}',
+        '{"level":"warn","message":"Handler for *events.FBMessage zebra took too long"}',
+        '{"level":"error","message":"Failed to connect"}',
+        "panic: something",
+    ]
+    code, out = _runs(tmp_path, "#!/bin/sh\ngrep -c '\"min_level\": \"warn\"' \"$3\"\ncat <<'X'\n" + "\n".join(lines) + "\nX\nexit 7\n")
+    assert code == 7
+    assert out.splitlines() == [
+        "1",
+        '{"level":"warn","logger":"encrypted","code":"no-session"}',
+        '{"level":"warn","logger":"encrypted","code":"not-stored"}',
+        '{"level":"error","message":"Failed to connect"}',
+        "panic: something",
+    ]
+
+
+def test_stopping_the_container_stops_the_bridge_properly(tmp_path):
+    # The signal goes to the script; the bridge puts its things away and is waited for.
+    code, out = _runs(tmp_path, "#!/bin/sh\ntrap 'sleep 1; echo put away; exit 0' TERM\nkill -TERM $PPID\nwhile :; do sleep 0.1; done\n")
+    assert code == 0 and out.splitlines() == ["put away"]
+
+
+async def test_the_bridge_waits_until_it_is_stored_here():
+    from app.bridges import setup
+    from app.bridges.kinds import KINDS
+
+    c = setup.config(KINDS[APP])
+    assert c["bridge"]["portal_event_buffer"] == 0 and c["network"]["marketplace_space"] is True
+    assert c["bridge"]["bridge_mute"] is True and c["bridge"]["mute_only_on_create"] is False
 
 
 async def test_the_bridge_writes_down_only_errors():

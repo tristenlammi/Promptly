@@ -505,7 +505,7 @@ button.rm-share:focus-visible { outline: 2px solid var(--ring); }
 .rm-pick { display: flex; height: 46px; flex: none; align-items: center; gap: 2px; margin-left: -8px; margin-right: 9px; border-radius: 20px; color: var(--text-muted); }
 .rm-pick svg:not(.rm-mark svg) { height: 15px; width: 15px; }
 .rm-pick:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
-.rm-asks { margin: 0 16px 4px; }
+.rm-lost .rm-bub { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--text-muted); }
 .rm-set { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 .rm-set:first-child, .rm-set-h + .rm-set { border-top: 0; }
 .rm-set-name { min-width: 0; flex: 1 1 130px; text-align: left; border-radius: 10px; }

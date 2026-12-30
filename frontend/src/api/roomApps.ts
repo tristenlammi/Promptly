@@ -15,6 +15,8 @@ export interface AppAccount {
   /** ``waiting``: it comes back by itself. ``asks``: sign in again.
    *  ``off``: you disconnected it and kept the chats. */
   state: "on" | "waiting" | "asks" | "off";
+  /** Connected, but this part of it isn't coming in. */
+  partly?: string | null;
   mode: ChatMode;
   /** People there hear when you've opened their message. */
   read_marks: boolean;
@@ -24,6 +26,8 @@ export interface AppAccount {
 export interface ChatApp {
   id: string;
   name: string;
+  /** What of it doesn't come here, in a sentence. */
+  leaves?: string;
   /** Null: not connected. */
   account: AppAccount | null;
 }
@@ -67,11 +71,11 @@ export interface OutsideCan {
 export interface OutsideFields {
   app?: string;
   group?: boolean;
-  /** A stranger's first words. */
-  asks?: boolean;
   /** As it works out now, and your own choice for this chat (null: as its app). */
   mode?: ChatMode;
   own_mode?: ChatMode | null;
+  /** Muted in that app, and nothing else said here: in the list, no alerts. */
+  muted?: boolean;
   avatar_url?: string | null;
   person_id?: string | null;
   people?: Record<string, RoomUser>;

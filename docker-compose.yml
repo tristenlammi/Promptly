@@ -714,7 +714,9 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - "umask 077; until [ -r /data/config.yaml ]; do sleep 2; done; exec /usr/bin/mautrix-meta -n -c /data/config.yaml"
+      # The script keeps the bridge's log free of messages and names, and is
+      # written by the backend too (app/bridges/setup.py).
+      - "until [ -r /data/config.yaml ] && [ -r /data/start.sh ]; do sleep 2; done; exec /bin/sh /data/start.sh"
     volumes:
       - ./data/bridge-messenger:/data
     mem_limit: ${BRIDGE_MEM_LIMIT:-512m}

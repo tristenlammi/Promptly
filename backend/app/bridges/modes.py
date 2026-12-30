@@ -1,9 +1,11 @@
 """How much you hear of a chat: show, quiet or hide.
 
 An app has one, and so may a chat; the chat's own wins, except that a hidden
-app hides all of it. A group from another app, and a stranger's first words, start in Quiet. What comes out is
-written to the settings every room already has (``RoomMember.notify`` and
-``hidden``), so the badge, the pushes and the list need no rule of their own."""
+app hides all of it. Everything starts in Show: only the person puts something
+in Quiet. A chat they muted in the other app is shown like any other, without
+notifications, until they say here how loud it is. What comes out is written to
+the settings every room already has (``RoomMember.notify`` and ``hidden``), so
+the badge, the pushes and the list need no rule of their own."""
 from __future__ import annotations
 
 import uuid
@@ -18,14 +20,13 @@ from .models import BridgeAccount, BridgeChat, BridgePrefs
 MODES = ("show", "quiet", "hide")
 
 
-def effective(app: str, own: str | None, calm: bool) -> str:
-    if app == "hide":
-        return "hide"
-    return own or ("quiet" if app == "quiet" or calm else "show")
+def effective(app: str, own: str | None) -> str:
+    return "hide" if app == "hide" else own or app
 
 
-def put(st: RoomMember, mode: str) -> None:
-    st.notify = None if mode == "show" else "none"
+def put(st: RoomMember, chat: BridgeChat, app: str) -> None:
+    mode = effective(app, chat.mode)
+    st.notify = None if mode == "show" and not chat.hushed else "none"
     st.hidden = mode == "hide"
     if st.hidden:
         st.pinned_at = None
@@ -38,7 +39,7 @@ async def apply(db: AsyncSession, user_id: uuid.UUID, app: str, room_id: uuid.UU
     if room_id is not None:
         q = q.where(BridgeChat.room_id == room_id)
     for chat, st in (await db.execute(q)).all():
-        put(st, effective(acc.mode if acc else "show", chat.mode, chat.calm))
+        put(st, chat, acc.mode if acc else "show")
 
 
 async def account(db: AsyncSession, user_id: uuid.UUID, app: str) -> BridgeAccount | None:

@@ -140,6 +140,8 @@ class Pretend:
         self.mode = ""
         #: What to say of a message: SUCCESS, or something else, or "" (nothing).
         self.say_of: dict[str, Any] = {"status": "SUCCESS"}
+        #: What it answers when asked for older messages, instead of looking.
+        self.backfill_says: tuple[int, str] | None = None
         self.reactions: dict[tuple[str, str], str] = {}
         self._n = 0
         self._store = store
@@ -223,10 +225,11 @@ class Pretend:
         await self.must("PATCH", f"/_matrix/client/v3/profile/{who}", {"com.beeper.bridge.remote_id": str(n), "com.beeper.bridge.identifiers": idents, "com.beeper.bridge.service": self.id, "com.beeper.bridge.network": self.id, "com.beeper.bridge.is_bridge_bot": False}, as_=who)
         return who
 
-    async def chat(self, user: str, key: str, people: list[str], *, name: str = "", group: bool = False, asks: bool = False, can: dict[str, Any] | None = None, picture_: bytes | None = None) -> str:
-        """Open one (again): what the real one does when a chat first shows up."""
+    async def chat(self, user: str, key: str, people: list[str], *, name: str = "", group: bool = False, asks: bool = False, market: bool = False, can: dict[str, Any] | None = None, picture_: bytes | None = None) -> str:
+        """Open one (again): what the real one does when a chat first shows up.
+        "": it wasn't taken, and the real one tries again when more happens in it."""
         login = self.logins.get(user, {"id": "0"})
-        bridge = {"bridgebot": self.bot, "creator": self.bot, "protocol": {"id": self.id, "displayname": "Pretend"}, "network": {"id": self.id}, "channel": {"id": key, "displayname": name, "fi.mau.receiver": login["id"], "com.beeper.message_request": asks}, "com.beeper.room_type": "group" if group else "dm"}
+        bridge = self.about(user, key, name=name, group=group, asks=asks, market=market)
         state = [
             {"type": "m.bridge", "state_key": f"{self.id}/{key}", "content": bridge},
             {"type": "com.beeper.room_features", "state_key": "", "content": can or CAN},
@@ -234,15 +237,41 @@ class Pretend:
         ]
         if picture_:
             state.append({"type": "m.room.avatar", "state_key": "", "content": {"url": await self.upload(picture_, "group.jpg", "image/jpeg")}})
-        got = await self.must("POST", "/_matrix/client/v3/createRoom", {
+        r = await self.call("POST", "/_matrix/client/v3/createRoom", {
             "visibility": "private", "name": name, "topic": "", "preset": "private_chat", "is_direct": not group, "creation_content": {"m.federate": False}, "initial_state": state,
             "invite": [user, *people], "com.beeper.initial_members": [self.bot, user, *people], "com.beeper.auto_join_invites": True, "com.beeper.local_room_id": f"!{self.id}.{key}.{login['id']}:beeper.local",
             "power_level_content_override": {"users": {self.bot: 9001}},
         })
-        room = got["room_id"]
+        if r.status_code == 403:
+            return ""
+        assert r.status_code == 200, r.text
+        room = r.json()["room_id"]
         self.rooms[room] = {"user": user, "key": key, "name": name, "people": people, "group": group, "older": []}
         self._save()
         return room
+
+    def about(self, user: str, key: str, *, name: str = "", group: bool = False, asks: bool = False, market: bool = False) -> dict[str, Any]:
+        """What it says of a chat (``m.bridge``)."""
+        login = self.logins.get(user, {"id": "0"})
+        info = {"bridgebot": self.bot, "creator": self.bot, "protocol": {"id": self.id, "displayname": "Pretend"}, "channel": {"id": key, "displayname": name, "fi.mau.receiver": login["id"]}, "com.beeper.room_type": "group" if group else "dm"}
+        if asks:
+            info["channel"]["com.beeper.message_request"] = True
+        if market:
+            info["network"] = {"id": "-12", "displayname": "Marketplace"}
+        return info
+
+    async def turns(self, room: str, *, asks: bool = False, market: bool = False) -> None:
+        """A chat becomes a request or a Marketplace chat, or no longer is one."""
+        r = self.rooms[room]
+        await self.must("PUT", f"/_matrix/client/v3/rooms/{room}/state/m.bridge/{self.id}/{r['key']}", self.about(r["user"], r["key"], name=r["name"], group=r["group"], asks=asks, market=market))
+
+    async def mutes(self, room: str, on: bool = True) -> None:
+        """The person mutes it in the other app."""
+        await self.must("PUT" if on else "DELETE", f"/_matrix/client/v3/pushrules/global/room/{room}", {"actions": []}, as_=self.rooms[room]["user"])
+
+    async def cannot(self, room: str, sender: str, words: str = "Failed to transfer attachment", **more: Any) -> str:
+        """Its own remark in the place of something it couldn't bring over."""
+        return await self.event(room, sender, {"msgtype": "m.notice", "body": words, "m.mentions": {}, **more})
 
     async def event(self, room: str, sender: str, content: dict[str, Any], *, kind: str = "m.room.message", ts: int | None = None, txn: str | None = None) -> str:
         """Something happens over there. ``sender`` is a user of ours: they
@@ -376,8 +405,11 @@ class Pretend:
             room = await self.chat(user, f"g{g}", people, name=name, group=True, picture_=picture(300 + g, 320, 320) if g != 2 else None)
             await self._past(room, 40 + g, [user, *people], now_ms() - int((0.4 + g * 3) * hour), ["Who's in for ten o'clock?", "Deposit is paid!", "Does anybody have the spelling list?"][g], from_=people[0], unread=6 - g)
         stranger = await self.person(1000099, "Luca Ferri")
-        room = await self.chat(user, "s0", [stranger], asks=True)
-        await self.history(room, [self.old(room, 0, stranger, self.text("Hi! Is the bookshelf still for sale?"), now_ms() - 7 * hour)])
+        for key, more in (("s0", {"asks": True}), ("m0", {"market": True})):
+            if room := await self.chat(user, key, [stranger], **more):
+                await self.history(room, [self.old(room, 0, stranger, self.text("Hi! Is the bookshelf still for sale?"), now_ms() - 7 * hour)])
+        # An encrypted chat whose history stays over there: nothing in it.
+        await self.chat(user, "e0", [await self.person(1000098, "Mina Okafor")])
 
     async def _past(self, room: str, seed: int, who: list[str], end: int, last: str, *, from_: str, unread: int) -> None:
         r = random.Random(seed)
@@ -578,6 +610,9 @@ class Pretend:
                 return no(404, "M_NOT_FOUND", "Room not found")
             if self.lively:
                 await asyncio.sleep(0.8)
+            if self.backfill_says:
+                status, code = self.backfill_says
+                return JSONResponse({}) if status == 200 else no(status, code, "inner words")
             if not r["older"]:
                 return Response(status_code=204)
             n = self.c["backfill"]["queue"]["batch_size"]
@@ -595,6 +630,8 @@ class Pretend:
             if what == "set":
                 self.mode = b.get("mode", self.mode)
                 self.lively = b.get("lively", self.lively)
+                if "backfill" in b:
+                    self.backfill_says = tuple(b["backfill"]) if b["backfill"] else None
                 return {}
             room = next((r for r, v in self.rooms.items() if v["user"] == user and v["key"] == b.get("chat")), "")
             who = {"me": user}.get(str(b.get("who")), self.ghost(b.get("who") or 0))
@@ -603,11 +640,19 @@ class Pretend:
             elif what == "person":
                 return {"id": await self.person(b["who"], b["name"], phone=b.get("phone"), face=picture(int(b["who"]), 320, 320, face=True) if b.get("face", True) else None)}
             elif what == "chat":
-                return {"id": await self.chat(user, b["chat"], [self.ghost(p) for p in b["people"]], name=b.get("name", ""), group=b.get("group", False), asks=b.get("asks", False))}
+                return {"id": await self.chat(user, b["chat"], [self.ghost(p) for p in b["people"]], name=b.get("name", ""), group=b.get("group", False), asks=b.get("asks", False), market=b.get("market", False))}
             elif what == "says":
                 return {"id": await self.says(room, who, b["text"], reply=b.get("reply"), you=b.get("you", False), ts=now_ms() - int(b.get("ago_s", 0) * 1000))}
             elif what == "photo":
                 return {"id": await self.event(room, who, await self.file(picture(b.get("seed", 1), 1200, 800), "IMG_1.jpg", "image/jpeg", w=1200, h=800), ts=now_ms() - int(b.get("ago_s", 0) * 1000))}
+            elif what == "cannot":
+                return {"id": await self.cannot(room, who)}
+            elif what == "past":
+                self.rooms[room]["older"] = [self.old(room, i, who, self.text(t), now_ms() - 86_400_000 + i * 60_000) for i, t in enumerate(b["lines"])]
+            elif what == "turns":
+                await self.turns(room, asks=b.get("asks", False), market=b.get("market", False))
+            elif what == "mutes":
+                await self.mutes(room, b.get("on", True))
             elif what == "writes":
                 await self.writes(room, who)
             elif what == "reads":

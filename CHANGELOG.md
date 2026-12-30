@@ -23,13 +23,15 @@ The in-app version tag (in the You menu) reads the injected
 
 ### Added
 
-- Rooms: your chats from Messenger, in the same list as your own (a trial, off until an admin turns it on in Settings, This Promptly, Rooms). A row of app marks at the top shows or hides an app with one press, each app and each chat can be Show, Quiet or Hide, and groups from another app start in Quiet. Only you see them, and Promptly's AI never reads them.
+- Rooms: your chats from Messenger, in the same list as your own (a trial, off until an admin turns it on in Settings, This Promptly, Rooms). A row of app marks at the top shows or hides an app with one press, each app and each chat can be Show, Quiet or Hide. Nothing goes in Quiet unless you put it there, and a chat you muted in Messenger is in the list without alerts. Only real chats come over: message requests and Marketplace stay in Messenger. Only you see them, and Promptly's AI never reads them.
+- Rooms: something from Messenger that can't be shown here leaves a quiet line saying so, instead of nothing, and a photo that is sent again takes its place. A chat with nothing in it yet stays out of the list, and search still finds it.
 - Rooms: one person in two apps can be one chat. Promptly proposes it, you decide, and it can be split again. You choose beside the box which app your answer goes to.
 - Rooms: "Save as contact" on a chat from another app, with the name, picture and profile link it knows. A photo you picked yourself is never replaced.
 - Board: "Waiting for you", the people who wrote last and haven't had an answer, by email, in Rooms and in chats of other apps. At most three, the longest first. "No reply needed" takes somebody off.
 
 ### Changed
 
+- Rooms: search puts whoever is called what you typed first. A group that is there because of somebody in it comes after, and says who ("John Smith is in it").
 - Board: somebody under "Waiting for you" isn't said again under "Needs you" or counted under Rooms.
 
 ### Fixed

@@ -21,6 +21,8 @@ export function LevelButton({ chat, onHidden, className, words }: { chat: Chat; 
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const Icon = LEVELS.find((l) => l.mode === chat.level)!.icon;
+  // Muted in the other app: here it says nothing either, until you want it to.
+  const hushed = chat.level === "show" && chat.rooms.some((r) => r.muted);
   const items: MenuItem[] = LEVELS.map((l) => ({
     id: l.mode,
     text: l.name,
@@ -28,12 +30,12 @@ export function LevelButton({ chat, onHidden, className, words }: { chat: Chat; 
     label: (
       <span className="block py-1 leading-tight">
         {l.name}
-        <small className="block whitespace-normal text-[13px] text-[var(--text-muted)]">{l.words}</small>
+        <small className="block whitespace-normal text-[13px] text-[var(--text-muted)]">{hushed && l.mode === "show" ? "No alerts, because you muted it there. Press to hear it here" : l.words}</small>
       </span>
     ),
     checked: chat.level === l.mode,
     onSelect: () => {
-      if (l.mode === chat.level) return;
+      if (l.mode === chat.level && !hushed) return;
       if (l.mode === "hide") onHidden();
       void setLevel(qc, chat, l.mode);
     },
@@ -49,7 +51,7 @@ export function LevelButton({ chat, onHidden, className, words }: { chat: Chat; 
   return (
     <MenuButton label="How loud this chat is" items={items} className={className} placement="bottom-start" menuClassName="w-[272px]">
       <Icon aria-hidden />
-      <span>{chat.level === "show" ? "Alerts" : chat.level === "quiet" ? "Quiet" : "Hidden"}</span>
+      <span>{chat.level === "show" ? (hushed ? "No alerts" : "Alerts") : chat.level === "quiet" ? "Quiet" : "Hidden"}</span>
     </MenuButton>
   );
 }

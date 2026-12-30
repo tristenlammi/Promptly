@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
@@ -168,6 +168,9 @@ async def _took(db: AsyncSession, kind: Kind, user: User, was: dict[str, Any] | 
 
             acc.connected_at = datetime.now(UTC)
         await modes.prefs(db, user.id)
+        # What there was no more of may be there now: they may have given the
+        # number that opens their older encrypted messages.
+        await db.execute(update(BridgeChat).where(BridgeChat.user_id == user.id, BridgeChat.app == kind.id, BridgeChat.no_older.is_(True)).values(no_older=False))
         await db.commit()
         await inbound.tell(db, [user.id], {"type": "apps"})
         return out
@@ -363,21 +366,25 @@ async def forget_chats(db: AsyncSession, user_id: uuid.UUID, app: str) -> None:
 
 async def older(db: AsyncSession, chat: BridgeChat, kind: Kind) -> bool:
     """Ask for one more piece of this chat's past, because the person scrolled
-    up to the end of what is here. True: something came."""
+    up to the end of what is here. True: something came. Only the bridge's own
+    "there is no more" ends the asking; anything else can be asked again, and
+    what went wrong is said."""
     first = chat.first_seq
     acc = await modes.account(db, chat.user_id, chat.app)
-    if chat.no_older or acc is None or acc.state != "on":
+    if chat.no_older:
         return False
+    if acc is None or acc.state != "on":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"{kind.name} isn't connected just now, so older messages can't be fetched.")
     owner, room_id = chat.user_id, chat.room_id
     await db.commit()  # the answer comes in by another door (``batch_send``)
     try:
         code, _got = await _ask(kind, owner, "POST", f"backfill/{ids.room_handle(room_id)}", body={}, timeout=30)
     except Refusal as e:
         logger.info("%s: no older messages (%s)", kind.id, e.code)
-        return False
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"{kind.name} didn't give the older messages just now. Try again in a while.") from None
     chat = await db.get(BridgeChat, room_id, populate_existing=True)  # type: ignore[assignment]
     came = chat is not None and chat.first_seq < first
-    if chat is not None and (code == 204 or not came):
+    if chat is not None and code == 204:
         chat.no_older = True
         await db.commit()
     return came

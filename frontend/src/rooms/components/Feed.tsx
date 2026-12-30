@@ -15,6 +15,7 @@ import { Button } from "@/components/shared/Button";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { toast } from "@/store/toastStore";
+import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
 import { discardPending, sendMessage, toggleReaction } from "../actions";
@@ -211,20 +212,29 @@ export function Feed({ room, rooms, title, ctx, lineWords, onSeen }: { room: Roo
   const hand = () => void (byHand.current = Date.now());
   const [asking, setAsking] = useState(false);
   const askable = rooms.filter((r) => isOutside(r) && !r.no_older);
-  const furtherBack = async () => {
-    const r = askable[0];
+  // Nothing came, or it went wrong: from then on only the button asks again.
+  const inVain = useRef(new Set<string>());
+  const furtherBack = async (pressed = false) => {
+    const r = askable.find((x) => !inVain.current.has(x.id)) ?? (pressed ? askable[0] : undefined);
     if (!r || asking) return;
     setAsking(true);
     try {
       const got = await roomAppsApi.older(r.id);
       const cur = useRoomsStore.getState().windows[r.id];
       if (got.came && cur) {
-        useRoomsStore.getState().setWindow(r.id, { ...cur, hasMoreBefore: true });
-        await older([r.id]);
+        if (cur.messages.length) {
+          useRoomsStore.getState().setWindow(r.id, { ...cur, hasMoreBefore: true });
+          await older([r.id]);
+        } else await toTail([r.id]);
       }
-      if (!got.came || got.no_older) patchRoom(qc, r.id, (x) => ({ ...x, no_older: true }));
-    } catch {
-      toast.error("Older messages couldn't be fetched just now.");
+      if (got.no_older) patchRoom(qc, r.id, (x) => ({ ...x, no_older: true }));
+      if (!got.came) {
+        inVain.current.add(r.id);
+        if (pressed) toast.info(got.no_older ? `${ctx.appName(appOf(r))} has nothing older to give.` : "Nothing older came this time. You can try again later.");
+      }
+    } catch (err) {
+      inVain.current.add(r.id);
+      toast.error(apiErrorMessage(err, "Older messages couldn't be fetched just now. Try again in a while."));
     } finally {
       setAsking(false);
     }
@@ -497,7 +507,7 @@ export function Feed({ room, rooms, title, ctx, lineWords, onSeen }: { room: Roo
                     (asking ? (
                       <span className="ui-spin" role="status" aria-label="Looking for older messages" />
                     ) : (
-                      <Button variant="ghost" size="sm" onClick={() => void furtherBack()}>
+                      <Button variant="ghost" size="sm" onClick={() => void furtherBack(true)}>
                         Look for older messages
                       </Button>
                     ))}
@@ -634,6 +644,7 @@ function Beginning({ room, title, app, empty, solo, children }: { room: Room; ti
     return (
       <div className={cn("rm-begin", empty && "rm-begin-empty")}>
         {empty && <h2>{`Say something to ${title}`}</h2>}
+        {empty && isOutside(room) && <p className="mb-2">Nothing of this chat has come over. What was said before is still in {app}.</p>}
         <p>This chat is on {app}. What you write goes there, from your own account. Promptly's AI never reads it.</p>
         {children && <div className="mt-2 flex min-h-9 items-center justify-center">{children}</div>}
       </div>

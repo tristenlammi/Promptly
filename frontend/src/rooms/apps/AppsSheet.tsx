@@ -22,7 +22,7 @@ import { BOOTSTRAP_KEY, updateBootstrap } from "../cache";
 import { dmChat } from "../chats";
 import { putOverview, setLevel, setModes } from "./actions";
 import { AppMark } from "./marks";
-import { appMode, appOf, connected, isOutside, OWN } from "./model";
+import { appMode, appOf, begun, connected, isOutside, OWN } from "./model";
 import { SignIn } from "./SignIn";
 
 const MODES: { value: ChatMode; label: string }[] = [
@@ -91,7 +91,7 @@ function All({ b, onPage }: { b: Bootstrap; onPage: (p: Page) => void }) {
   const qc = useQueryClient();
   const on = connected(b);
   const rest = b.apps?.apps.filter((a) => !a.account) ?? [];
-  const count = (app: string) => (app === OWN ? b.spaces.length : 0) + b.dms.filter((r) => appOf(r) === app && r.last_seq > 0).length;
+  const count = (app: string) => (app === OWN ? b.spaces.length : 0) + b.dms.filter((r) => appOf(r) === app && begun(r)).length;
   const hidden = b.dms.filter((r) => isOutside(r) && r.own_mode === "hide");
   const mode = (app: string, name: string) => <Segmented label={`${name}: how much you hear`} value={appMode(b, app)} onChange={(m) => void setModes(qc, { [app]: m })} options={MODES} className="rm-set-seg" />;
   const grouped = !!b.apps?.grouped;
@@ -120,7 +120,7 @@ function All({ b, onPage }: { b: Bootstrap; onPage: (p: Page) => void }) {
               <b>
                 {a.name} <ChevronRight aria-hidden />
               </b>
-              <small>{STATE[a.account!.state] ?? chatsWord(count(a.id))}</small>
+              <small>{STATE[a.account!.state] ?? a.account!.partly ?? chatsWord(count(a.id))}</small>
             </button>
           }
           second=""
@@ -206,7 +206,7 @@ function One({ app, onAgain, onGone }: { app: ChatApp; onAgain: () => void; onGo
         <AppMark app={app.id} name={app.name} size={48} />
         <span className="min-w-0 flex-1">
           <b className="block truncate font-semibold">{acc.name || app.name}</b>
-          <span className="ui-small">{STATE[acc.state] ?? "Connected"}</span>
+          <span className="ui-small">{STATE[acc.state] ?? acc.partly ?? "Connected"}</span>
         </span>
         {(off || acc.state === "asks") && (
           <Button variant="primary" onClick={onAgain}>
@@ -215,6 +215,7 @@ function One({ app, onAgain, onGone }: { app: ChatApp; onAgain: () => void; onGo
         )}
       </div>
       {!off && <ToggleRow title="Tell people when I've read their messages" detail="Only for a chat you've opened. Off: nobody there sees that you did." checked={acc.read_marks} onChange={(v) => void marks(v)} className="-mx-3" />}
+      {app.leaves && !off && <p className="ui-small">{app.leaves}</p>}
       <div>
         <Button onClick={() => setAsking(true)}>
           {off ? "Remove its chats from here" : `Disconnect ${app.name}`}

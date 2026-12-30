@@ -155,7 +155,10 @@ async def find(q: str = Query(..., min_length=1, max_length=200), room_id: uuid.
             for w in words
         ]
     )
-    found = (await db.execute(select(RoomMessage).where(said, in_words, RoomMessage.kind != "system").order_by(RoomMessage.created_at.desc()).limit(40))).scalars().all()
+    # The line in place of something another app sent that can't be shown:
+    # those words are ours, nobody said them.
+    unsaid = and_(RoomMessage.meta.has_key("lost"), RoomMessage.body.startswith("Sent something Promptly can't show"))  # noqa: W601
+    found = (await db.execute(select(RoomMessage).where(said, in_words, RoomMessage.kind != "system", ~unsaid).order_by(RoomMessage.created_at.desc()).limit(40))).scalars().all()
     named = select(RoomAttachment, RoomMessage).join(RoomMessage, RoomMessage.id == RoomAttachment.message_id).where(said, RoomAttachment.removed_at.is_(None)).order_by(RoomAttachment.created_at.desc())
     files = (
         await db.execute(named.where(~_media(), ~RoomMessage.meta.has_key("voice"), *[RoomAttachment.filename.ilike(_like(w), escape="\\") for w in words]).limit(12))  # noqa: W601

@@ -1,9 +1,12 @@
 """What is particular to Messenger: the only file that knows it is Messenger.
 
-The bridge is mautrix-meta (AGPL-3.0), run unchanged from its own image; see
-docker-compose.yml. Nothing of it is copied here.
+The bridge is mautrix-meta (AGPL-3.0), a program of its own; see
+``bridges/messenger`` and docker-compose.yml. Nothing of it is copied here.
 """
 from __future__ import annotations
+
+import re
+from typing import Any
 
 from app.bridges.kinds import Kind
 
@@ -24,6 +27,31 @@ def _check(typed: dict[str, str]) -> str | None:
     return _NOT_A_NUMBER if who and "@" not in who and not any(c.isalpha() for c in who) else None
 
 
+def _kept_out(info: dict[str, Any]) -> str:
+    """Message requests are marked by the bridge. Marketplace it only tells by
+    putting the chat in a folder (``marketplace_space`` below), and in v26.12
+    those are the only chats it puts in one."""
+    if (info.get("channel") or {}).get("com.beeper.message_request"):
+        return "request"
+    return "folder" if (info.get("network") or {}).get("id") else ""
+
+
+#: How the bridge's own remarks begin, in v26.12, for what it couldn't bring.
+_CANT = re.compile(r"Unsupported |Failed to (transfer|decode|convert) |Unrecognized .{0,40}attachment type|Too large attachment|This .{0,40} can only be .{0,20} once|Decrypting message failed")
+
+
+def _instead(content: dict[str, Any]) -> str | None:
+    if content.get("msgtype") != "m.notice":
+        return None
+    if not (content.get("fi.mau.unsupported") or content.get("fi.mau.meta.undecryptable") or content.get("fi.mau.meta.temporary_unsupported_type") or _CANT.match(str(content.get("body") or ""))):
+        return None
+    # A post somebody shared, without its picture: what it is and where.
+    link = str(content.get("external_url") or "")
+    if link.startswith("https://"):
+        return "\n".join((str(content.get("com.beeper.meta.full_post_title") or "").strip()[:500] or "Shared a post", link))
+    return ""
+
+
 MESSENGER = Kind(
     id="messenger",
     name="Messenger",
@@ -35,7 +63,9 @@ MESSENGER = Kind(
         # The history of encrypted chats is kept behind a PIN at Meta: with
         # this on, signing in asks for it (and can be told "skip").
         "e2ee_backfill": True,
-        "marketplace_space": False,
+        # So that it says which chats are Marketplace. (The folder itself
+        # isn't made here, and those chats stay in Messenger.)
+        "marketplace_space": True,
         "log_redacted_login_responses": False,
         # A real account is treated gently: one page of chats to begin with,
         # and slowly. Nothing asks for the rest by itself.
@@ -82,6 +112,10 @@ MESSENGER = Kind(
         "Meta may ask you to prove it's you, or limit your account.",
         "Two-factor sign-in on your Facebook account makes that less likely.",
     ),
+    partly="Encrypted chats aren't coming in just now. It tries again by itself.",
+    kept_out=_kept_out,
+    leaves="Message requests and Marketplace stay in Messenger.",
+    instead=_instead,
     profile_link=_profile,
     program="mautrix-meta",
     licence="AGPL-3.0",

@@ -4,7 +4,7 @@ import type { AppsOverview, ChatMode, OutsideCan } from "@/api/roomApps";
 import type { Bootstrap, Message, Room } from "@/api/rooms";
 
 import { totals } from "../cache";
-import { chatList, chatOf } from "../chats";
+import { chatList, chatOf, findChats } from "../chats";
 import type { RoomWindow } from "../store";
 import { lay } from "../together";
 import { canEditIn, canUnsendIn, fileProblem, modeOf, rightsIn, waitsIn } from "./model";
@@ -37,32 +37,45 @@ describe("how loud a chat is", () => {
     expect(modeOf(boot([loud], { messenger: "quiet" }), loud)).toBe("show");
     expect(modeOf(boot([loud], { messenger: "hide" }), loud)).toBe("hide");
   });
-  it("groups and strangers start in Quiet, people don't", () => {
-    const b = boot([]);
-    expect(modeOf(b, theirs("a"))).toBe("show");
-    expect(modeOf(b, theirs("a", { group: true }))).toBe("quiet");
-    expect(modeOf(b, theirs("a", { asks: true }))).toBe("quiet");
+  it("puts nothing in Quiet by itself, a group neither", () => {
+    expect(modeOf(boot([]), theirs("a"))).toBe("show");
+    expect(modeOf(boot([]), theirs("a", { group: true }))).toBe("show");
+    expect(modeOf(boot([], { messenger: "quiet" }), theirs("a", { group: true }))).toBe("quiet");
+  });
+  it("keeps one that's muted over there in the list, without alerts", () => {
+    const b = boot([theirs("club", { group: true, muted: true, unread: 4 }), theirs("sam", { unread: 1 })]);
+    const l = chatList(b);
+    expect(ids(l.rest)).toEqual(["sam", "club"]);
+    expect(l.quiet).toEqual([]);
+    expect(l.rest[1]).toMatchObject({ unread: 0, quiet: 4, muted: true, level: "show" });
+    expect(totals(b).total).toBe(1);
+  });
+  it("leaves out a chat nothing was said in, and finds it by its name", () => {
+    const b = boot([theirs("sam"), theirs("new", { last_message_at: null, last_seq: 1_000_000 })]);
+    expect(ids(chatList(b).rest)).toEqual(["sam"]);
+    expect(ids(chatList(b, "new").rest)).toContain("new");
+    expect(findChats(b, ["new"]).map((f) => f.chat.id)).toEqual(["new"]);
   });
   it("puts quiet chats apart and leaves hidden ones out", () => {
-    const b = boot([room("own"), theirs("sam"), theirs("club", { group: true }), theirs("gone", { own_mode: "hide" })]);
+    const b = boot([room("own"), theirs("sam"), theirs("club", { group: true, own_mode: "quiet" }), theirs("gone", { own_mode: "hide" })]);
     const l = chatList(b);
     expect(ids(l.rest)).toEqual(["sam", "own"]);
     expect(ids(l.quiet)).toEqual(["club"]);
   });
   it("keeps a quiet chat that's at the top there", () => {
-    const l = chatList(boot([theirs("club", { group: true, pinned_at: "2026-12-30T00:00:00Z" })]));
+    const l = chatList(boot([theirs("club", { group: true, own_mode: "quiet", pinned_at: "2026-12-30T00:00:00Z" })]));
     expect(ids(l.pinned)).toEqual(["club"]);
     expect(l.quiet).toEqual([]);
   });
   it("counts nothing of what's quiet or hidden in the orange number", () => {
-    const dms = [room("own", { unread: 1 }), theirs("sam", { unread: 2 }), theirs("club", { group: true, unread: 40 })];
+    const dms = [room("own", { unread: 1 }), theirs("sam", { unread: 2 }), theirs("club", { group: true, own_mode: "quiet", unread: 40 })];
     expect(totals(boot(dms)).total).toBe(3);
     expect(totals(boot(dms, { messenger: "hide" })).total).toBe(1);
     expect(totals(boot(dms, { rooms: "quiet" })).total).toBe(2);
   });
   it("shows the grey dot only for what you'd have heard of", () => {
     expect(waitsIn(boot([theirs("sam", { unread: 1 })], { messenger: "hide" }), "messenger")).toBe(true);
-    expect(waitsIn(boot([theirs("club", { group: true, unread: 9 })], { messenger: "hide" }), "messenger")).toBe(false);
+    expect(waitsIn(boot([theirs("club", { group: true, own_mode: "quiet", unread: 9 })], { messenger: "hide" }), "messenger")).toBe(false);
     expect(waitsIn(boot([theirs("sam", { unread: 1 })]), "messenger")).toBe(false);
   });
   it("changes nothing while no other app is connected", () => {
@@ -72,6 +85,27 @@ describe("how loud a chat is", () => {
     const l = chatList(b);
     expect(ids(l.rest)).toEqual(["own"]);
     expect(l.quiet).toEqual([]);
+  });
+});
+
+describe("what a search finds first", () => {
+  const b = boot([
+    theirs("club", { group: true, name: "Sunday soccer", members: [ME, "p-john", "p-ann"] }),
+    theirs("john"),
+    theirs("johnsons", { group: true, name: "Johnson family", members: [ME, "p-ann"] }),
+    theirs("bare", { group: true, members: [ME, "p-john", "p-zed"] }),
+    theirs("littlejohn"),
+  ]);
+  for (const [id, name] of Object.entries({ "p-john": "John Reed", "p-ann": "Ann Lee", "p-zed": "Zed", "p-littlejohn": "Will Littlejohn" })) b.users[id] = { ...b.users[ME], id, username: name, name, short: name.split(" ")[0] };
+  it("the person, then a group of that name, then the middle of a name, then who is in one", () => {
+    const got = findChats(b, ["john"]);
+    expect(got.map((f) => f.chat.id)).toEqual(["john", "johnsons", "littlejohn", "bare", "club"]);
+    expect(got[4]).toMatchObject({ by: "person", words: "John Reed is in it" });
+    expect(got[3].by).toBe("person");
+  });
+  it("takes a group's name and somebody in it together", () => {
+    expect(findChats(b, ["soccer", "ann"]).map((f) => [f.chat.id, f.words])).toEqual([["club", "Ann Lee is in it"]]);
+    expect(findChats(b, ["nobody"])).toEqual([]);
   });
 });
 

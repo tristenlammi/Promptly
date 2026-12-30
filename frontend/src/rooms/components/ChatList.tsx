@@ -117,7 +117,7 @@ function outsideItems(qc: ReturnType<typeof useQueryClient>, b: Bootstrap, c: Ch
   ];
 }
 
-/** The busy ones, all in one row: how many, and how much is new. */
+/** What you put in Quiet, all in one row: how many, and how much is new. */
 function QuietRow({ b, chats, onOpen }: { b: Bootstrap; chats: Chat[]; onOpen: () => void }) {
   const n = chats.reduce((a, c) => a + c.unread + c.quiet, 0);
   return (

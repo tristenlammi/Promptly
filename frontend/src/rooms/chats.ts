@@ -8,8 +8,8 @@ import type { ChatMode } from "@/api/roomApps";
 import { groupLineOf, type Bootstrap, type Message, type MessageWhat, type Room, type RoomPreview, type RoomUser, type Space } from "@/api/rooms";
 import { callLineWords } from "@/rtc/call/words";
 
-import { appOf, isOutside, modeOf, OWN, several, togetherWith } from "./apps/model";
-import { dmTitle, effectiveNotify, groupTitle, shortName } from "./cache";
+import { appOf, begun, isOutside, modeOf, OWN, several, togetherWith } from "./apps/model";
+import { dmTitle, effectiveNotify, groupTitle, shortName, userName } from "./cache";
 import { plainSnippet } from "./format";
 
 export interface Chat {
@@ -78,10 +78,11 @@ export function groupChat(b: Bootstrap | undefined, group: Space): Chat | null {
   return { id: room.id, room, group, topics, title: groupTitle(b, group), unread, quiet, muted, pinned: !!room.pinned_at, at: last.last_message_at, last, key: room.id, rooms: [room], apps: [OWN], level: levelOf(b, room, muted) };
 }
 
-/** A muted chat of Rooms is quiet too, once there is a Quiet to put it in. */
+/** A muted chat of Rooms is quiet too, once there is a Quiet to put it in. (One
+ *  that's muted in its own app isn't: only you put things in Quiet.) */
 function levelOf(b: Bootstrap | undefined, room: Room, muted: boolean): ChatMode {
   const mode = modeOf(b, room);
-  return mode === "show" && muted && several(b) ? "quiet" : mode;
+  return mode === "show" && muted && !isOutside(room) && several(b) ? "quiet" : mode;
 }
 
 /** A chat with one person (or an old one with a few), here or at another app.
@@ -128,7 +129,7 @@ export function allChats(b: Bootstrap | undefined): Chat[] {
  *  has said anything in, unless it's the one that's open. With other apps
  *  here the quiet ones stand apart. */
 export function chatList(b: Bootstrap | undefined, openId?: string | null): { pinned: Chat[]; rest: Chat[]; quiet: Chat[] } {
-  const shown = allChats(b).filter((c) => isOpen(c, openId) || (c.level !== "hide" && !c.room.hidden && (c.group || c.rooms.some((r) => r.last_seq > 0))));
+  const shown = allChats(b).filter((c) => isOpen(c, openId) || (c.level !== "hide" && !c.room.hidden && (c.group || c.rooms.some(begun))));
   const all = shown.filter((c) => c.pinned || c.level !== "quiet");
   return {
     quiet: shown.filter((c) => !all.includes(c)),
@@ -279,6 +280,49 @@ export function peopleWords(b: Bootstrap | undefined, chat: Chat): string {
   const others = othersIn(b, chat).map((id) => shortName(b?.users, id));
   if (!others.length) return "Just you";
   return others.join(", ");
+}
+
+export interface FoundChat {
+  chat: Chat;
+  /** Its own name matches, or only a topic, or only somebody in it. */
+  by: "name" | "topic" | "person";
+  /** Under the name: who is in it, or why it is here. */
+  words?: string;
+}
+
+const starts = (hay: string, w: string) => hay.split(/[\s,.'’()/-]+/).some((part) => part.startsWith(w)) || hay.startsWith(w);
+
+/** The chats a search finds, by what of them matches: their own name first
+ *  (the start of a word before the middle of one, people before groups), then
+ *  a topic, then groups with somebody in them who's called that. */
+export function findChats(b: Bootstrap, words: string[]): FoundChat[] {
+  const out: (FoundChat & { rank: number })[] = [];
+  if (!words.length) return out;
+  for (const chat of allChats(b)) {
+    if (chat.level === "hide" || !(chat.group || chat.rooms.some((r) => r.last_seq > 0))) continue;
+    const many = !!chat.group || chat.rooms.some((r) => r.group) || othersIn(b, chat).length > 1;
+    const called = (id: string) => `${userName(b.users, id)} ${b.users[id]?.username ?? ""}`.toLowerCase();
+    const others = [...new Set(chat.rooms.flatMap((r) => (chat.group ? othersIn(b, chat) : r.members ?? [])))].filter((id) => id !== b.me.id);
+    // A group without a name goes by its people: that is not its own name.
+    const own = (many ? (chat.group?.name ?? chat.room.name) : `${chat.title} ${others.map(called).join(" ")}`).toLowerCase();
+    if (words.every((w) => own.includes(w))) {
+      out.push({ chat, by: "name", rank: (words.every((w) => starts(own, w)) ? 0 : 2) + (many ? 1 : 0), words: many && chat.group ? peopleWords(b, chat) : undefined });
+      continue;
+    }
+    if (!many) continue;
+    const topics = chat.topics.filter((t) => words.some((w) => t.name.toLowerCase().includes(w)));
+    const hay = `${own} ${topics.map((t) => t.name.toLowerCase()).join(" ")}`;
+    const left = words.filter((w) => !hay.includes(w));
+    if (!left.length) {
+      out.push({ chat, by: "topic", rank: 4, words: nameList(topics.map((t) => t.name)) });
+      continue;
+    }
+    const them = others.filter((id) => left.every((w) => called(id).includes(w)));
+    if (!them.length) continue;
+    const names = them.slice(0, 3).map((id) => userName(b.users, id));
+    out.push({ chat, by: "person", rank: them.some((id) => left.every((w) => starts(called(id), w))) ? 5 : 6, words: `${nameList(names)} ${names.length === 1 ? "is" : "are"} in it` });
+  }
+  return out.sort((x, y) => x.rank - y.rank);
 }
 
 /** Does what somebody typed find this person, by any name they have for you? */

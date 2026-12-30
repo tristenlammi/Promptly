@@ -41,6 +41,17 @@ class Kind:
     only_on_the_web: str = ""
     #: Said before signing in, on top of what is true of every app.
     warnings: tuple[str, ...] = ()
+    #: Said when the bridge is connected and a part of it isn't.
+    partly: str = "Some of its chats aren't coming in just now. It tries again by itself."
+    #: Is this a chat of the person's own, by what the bridge says of it
+    #: (``m.bridge``)? What isn't stays over there: a word for why, or nothing.
+    kept_out: Callable[[dict[str, Any]], str] = lambda info: "request" if (info.get("channel") or {}).get("com.beeper.message_request") else ""
+    #: That, in a sentence for the person.
+    leaves: str = ""
+    #: Something the bridge couldn't bring over comes as a remark of its own.
+    #: Our words instead; nothing ("") for "it can't be shown", None for an
+    #: ordinary message.
+    instead: Callable[[dict[str, Any]], str | None] = lambda _content: None
     #: The page of a person on that app, from what the bridge calls them.
     profile_link: Callable[[str], str | None] = lambda _id: None
     #: Named wherever Promptly lists what it uses.

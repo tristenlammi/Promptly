@@ -7,7 +7,7 @@ import { ListRow } from "@/components/shared/ListRow";
 import { SkeletonAvatarRows } from "@/components/shared/Skeleton";
 
 import { shortName } from "../cache";
-import { allChats, chatOf, peopleWords, personMatches, saidWords, whatOf } from "../chats";
+import { chatOf, findChats, personMatches, saidWords, whatOf, type FoundChat } from "../chats";
 import { fileSize, plainSnippet, shortWhen } from "../format";
 import { useRoomPeople } from "./PickChats";
 import { ChatFace, UserAvatar } from "./ui";
@@ -43,12 +43,16 @@ export function SearchResults({ b, q, roomId = null, onPerson, onChat, onMessage
   const found = useQuery({ queryKey: ["rooms", "find", roomId, asked], queryFn: () => roomsApi.find(asked, roomId), enabled: asked.length > 0, staleTime: 15_000, placeholderData: (was) => was });
   const known = useRoomPeople(roomId ? "" : asked);
 
-  const chats = roomId ? [] : allChats(b).filter((c) => c.level !== "hide" && (c.group || c.rooms.some((r) => r.last_seq > 0)) && words.every((w) => `${c.title} ${c.topics.map((t) => t.name).join(" ")} ${c.group ? peopleWords(b, c) : usernameOf(b, c.room.members)}`.toLowerCase().includes(w)));
-  const withThem = new Set(chats.filter((c) => !c.group).flatMap((c) => c.rooms.flatMap((r) => r.members ?? [])));
+  const chats = useMemo(() => (roomId ? [] : findChats(b, words)), [b, words, roomId]);
+  const withThem = new Set(chats.filter((f) => !f.chat.group && f.chat.rooms.every((r) => !r.group && (r.members?.length ?? 0) < 3)).flatMap((f) => f.chat.rooms.flatMap((r) => r.members ?? [])));
   const people = roomId ? [] : (known.data ?? []).filter((u) => u.id !== b.me.id && !withThem.has(u.id) && personMatches(u, words));
   // What you've put out of sight isn't dug up by a search in all of them.
   const shown = <T extends { room_id: string }>(x: T[]) => (roomId ? x : x.filter((y) => chatOf(b, y.room_id)?.level !== "hide"));
   const r = found.data && { ...found.data, messages: shown(found.data.messages), photos: shown(found.data.photos), files: shown(found.data.files) };
+  // Whoever is called that comes before the groups they're in.
+  const called = chats.filter((f) => f.by !== "person").slice(0, 8);
+  const inIt = chats.filter((f) => f.by === "person").slice(0, 6);
+  const chatRow = ({ chat: c, words: under }: FoundChat) => <ListRow key={c.id} leading={<ChatFace b={b} chat={c} size={40} />} title={c.title} subtitle={under} onClick={() => onChat(c.id)} />;
   const nothing = r && !found.isPlaceholderData && asked === q.trim() && !chats.length && !people.length && !r.messages.length && !r.photos.length && !r.files.length;
 
   return (
@@ -58,12 +62,11 @@ export function SearchResults({ b, q, roomId = null, onPerson, onChat, onMessage
       </p>
       {(chats.length > 0 || people.length > 0) && (
         <Part title="Chats">
-          {chats.slice(0, 8).map((c) => (
-            <ListRow key={c.id} leading={<ChatFace b={b} chat={c} size={40} />} title={c.title} subtitle={c.group ? peopleWords(b, c) : undefined} onClick={() => onChat(c.id)} />
-          ))}
+          {called.map(chatRow)}
           {people.slice(0, 6).map((u) => (
             <ListRow key={u.id} leading={<UserAvatar user={u} size={40} />} title={u.name || u.username} subtitle="Start a chat" onClick={() => onPerson(u.id)} />
           ))}
+          {inIt.map(chatRow)}
         </Part>
       )}
       {!r && asked && <SkeletonAvatarRows count={4} />}
@@ -116,10 +119,6 @@ export function SearchResults({ b, q, roomId = null, onPerson, onChat, onMessage
       {found.isError && <p className="ui-small px-6 py-10 text-center">The search didn't work just now. Try again.</p>}
     </div>
   );
-}
-
-function usernameOf(b: Bootstrap, ids: string[] | undefined): string {
-  return (ids ?? []).filter((id) => id !== b.me.id).map((id) => b.users[id]?.username ?? "").join(" ");
 }
 
 function Part({ title, children }: { title: string; children: ReactNode }) {

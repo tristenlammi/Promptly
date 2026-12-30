@@ -9,13 +9,14 @@ Three things hold for all of it:
 * it only writes down. Nothing here sends anything back over there."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, exists, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,8 +27,9 @@ from app.rooms import voice as voices
 from app.rooms.models import Room, RoomAttachment, RoomMember, RoomMessage, RoomReaction
 
 from . import ids, media, modes, outbound
-from .models import BridgeAccount, BridgeChat, BridgeEvent, BridgeMember, BridgePerson, BridgeReaction
-from .out import person_out
+from .kinds import KINDS
+from .models import BridgeAccount, BridgeChat, BridgeEvent, BridgeMedia, BridgeMember, BridgePerson, BridgeReaction
+from .out import PARTLY, person_out
 
 logger = logging.getLogger("promptly.bridges.inbound")
 
@@ -44,7 +46,8 @@ NEWS = timedelta(hours=12)
 
 
 class Refused(Exception):
-    """Not something this bridge may do."""
+    """Not something this bridge may do. It takes that as final, and tells the
+    same again only when something more happens in the chat."""
 
 
 def at(ts: Any) -> datetime:
@@ -130,7 +133,9 @@ async def create_chat(db: AsyncSession, app: str, body: dict[str, Any]) -> str:
     invited = [str(u) for u in [*(body.get("com.beeper.initial_members") or []), *(body.get("invite") or [])]]
     owner_id = next((u for h in invited if (u := ids.user_of(h))), None)
     owner = await db.get(User, owner_id) if owner_id else None
-    if owner is None or owner.disabled or (body.get("creation_content") or {}).get("type") == "m.space":
+    if (body.get("creation_content") or {}).get("type") == "m.space":
+        raise Refused("Folders of chats aren't kept here")
+    if owner is None or owner.disabled:
         raise Refused("A chat needs somebody of ours in it")
     state: dict[str, dict[str, Any]] = {}
     for e in body.get("initial_state") or []:
@@ -138,8 +143,17 @@ async def create_chat(db: AsyncSession, app: str, body: dict[str, Any]) -> str:
     info = next(iter((state.get("m.bridge") or {}).values()), {})
     channel = info.get("channel") or {}
     key = str(body.get("com.beeper.local_room_id") or channel.get("id") or uuid.uuid4())[:255]
-    acc = await account_for(db, owner.id, app, remote_id=str(channel.get("fi.mau.receiver") or ""))
     chat = (await db.execute(select(BridgeChat).where(BridgeChat.user_id == owner.id, BridgeChat.app == app, BridgeChat.key == key))).scalar_one_or_none()
+    if KINDS[app].kept_out(info):
+        # A stranger's request, Marketplace: before anything of it is here. The
+        # bridge asks again when more happens in it, so one they accept over
+        # there becomes a chat like any other by itself.
+        if chat is not None and (room := await db.get(Room, chat.room_id)) is not None:
+            await _put_state(db, app, chat, room, "m.bridge", next(iter(state["m.bridge"])), info)
+            await db.commit()
+            await tell_chat(db, room)
+        raise Refused("That one stays over there")
+    acc = await account_for(db, owner.id, app, remote_id=str(channel.get("fi.mau.receiver") or ""))
     if chat is None:
         room = Room(space_id=None, kind=core.OUTSIDE, name="", created_by=owner.id, last_seq=START)
         db.add(room)
@@ -152,7 +166,7 @@ async def create_chat(db: AsyncSession, app: str, body: dict[str, Any]) -> str:
         # The bridge started over: the same chat, with everything in it.
         room = await db.get(Room, chat.room_id)
         assert room is not None
-        room.archived_at = None
+        room.archived_at, chat.kept_out = None, ""
         chat.state = {**(chat.state or {}), "_again": {"on": True}}
         chat.is_group = not body.get("is_direct")
         chat.no_older = False
@@ -166,8 +180,12 @@ async def create_chat(db: AsyncSession, app: str, body: dict[str, Any]) -> str:
     for kind, by_key in state.items():
         for k, content in by_key.items():
             await _put_state(db, app, chat, room, kind, k, content)
+    if not chat.is_group and chat.person_id and room.name and not (p := await db.get_one(BridgePerson, chat.person_id)).name:
+        # Known from a request that was accepted later: their name was told
+        # once, long before, and is gone from here since.
+        p.name = room.name
     st = await core.my_state(db, room.id, owner.id)
-    modes.put(st, modes.effective(acc.mode, chat.mode, chat.calm))
+    modes.put(st, chat, acc.mode)
     await db.commit()
     await tell_chat(db, room)
     return ids.room_handle(room.id)
@@ -184,8 +202,12 @@ async def tell_chat(db: AsyncSession, room: Room) -> None:
     """The chat as its owner sees it, to their open pages."""
     chat = await db.get(BridgeChat, room.id)
     owner = await db.get(User, chat.user_id) if chat else None
-    if owner is not None:
-        await db.refresh(room)
+    if owner is None:
+        return
+    await db.refresh(room)
+    if room.archived_at is not None:
+        await tell(db, [owner.id], {"type": "outside_gone", "room_ids": [str(room.id)]})
+    else:
         await tell(db, [owner.id], {"type": "room", "room": await core.room_out(db, room, owner)})
 
 
@@ -224,11 +246,14 @@ async def _put_state(db: AsyncSession, app: str, chat: BridgeChat, room: Room, k
         chat.can = content
         return True
     if kind == "m.bridge":
-        asks = bool((content.get("channel") or {}).get("com.beeper.message_request"))
-        if asks != chat.asks:
-            chat.asks = asks
-            await db.flush()
-            await modes.apply(db, chat.user_id, app, chat.room_id)
+        why = KINDS[app].kept_out(content)[:8]
+        if why and not chat.kept_out:
+            # Out of the list and everything else, here only. What was said in
+            # it goes too, unless they wrote in it (``tidy``).
+            room.archived_at = datetime.now(UTC)
+        elif chat.kept_out and not why:
+            room.archived_at = None
+        chat.kept_out = why
         return True
     return False
 
@@ -239,9 +264,59 @@ async def close_chat(db: AsyncSession, app: str, handle: str) -> None:
     acc = await modes.account(db, chat.user_id, app)
     if acc is None or acc.state == "off":
         return  # signing out: what is here is the person's to keep or not
-    room.archived_at = datetime.now(UTC)
+    room.archived_at, chat.kept_out = datetime.now(UTC), ""
     await db.commit()
     await tell(db, [chat.user_id], {"type": "outside_gone", "room_ids": [str(room.id)]})
+
+
+async def muted(db: AsyncSession, app: str, handle: str, who: str, on: bool) -> None:
+    """They muted a chat over there: it stays where it is in the list, and
+    says nothing, until they choose something else for it here."""
+    chat, room = await chat_of(db, app, handle, lock=True)
+    if not _who(app, chat, who) or chat.muted == on:
+        return
+    chat.muted = on
+    await db.flush()
+    await modes.apply(db, chat.user_id, app, chat.room_id)
+    await db.commit()
+    await tell_chat(db, room)
+
+
+async def _stays_out(db: AsyncSession, chat: BridgeChat, contents: list[dict[str, Any]]) -> None:
+    """Something said in a chat that isn't theirs: not taken in. Refused, so
+    the bridge knows it didn't arrive and can bring it once it is one."""
+    if not chat.kept_out:
+        return
+    for c in contents:
+        await media.drop(db, chat.app, str(c.get("url") or ""))
+    await db.commit()
+    raise Refused("That one stays over there")
+
+
+async def tidy(db: AsyncSession) -> int:
+    """Chats that turned out not to be theirs: what was said in them, and its
+    files, go from here. Not where they wrote themselves: that is only hidden."""
+    from app.rooms.service import remove_room_files
+
+    q = select(BridgeChat, Room).join(Room, Room.id == BridgeChat.room_id).where(
+        BridgeChat.kept_out != "",
+        exists().where(RoomMessage.room_id == BridgeChat.room_id),
+        ~exists().where(RoomMessage.room_id == BridgeChat.room_id, RoomMessage.author_id.is_not(None)),
+    ).limit(100)
+    gone = []
+    for chat, room in (await db.execute(q)).all():
+        await db.execute(delete(BridgeEvent).where(BridgeEvent.room_id == chat.room_id))
+        await db.execute(delete(RoomMessage).where(RoomMessage.room_id == chat.room_id))
+        chat.first_seq, chat.no_older = START + 1, False
+        room.last_seq, room.last_message_at = START, None
+        st = await core.my_state(db, room.id, chat.user_id)
+        st.last_read_seq = st.delivered_seq = START
+        gone.append(room.id)
+    if gone:
+        await db.commit()
+    for rid in gone:
+        remove_room_files(rid)
+    return len(gone)
 
 
 # ------------------------------------------------------------------ messages
@@ -277,6 +352,7 @@ async def known(db: AsyncSession, event_id: str) -> BridgeEvent | None:
 async def send(db: AsyncSession, app: str, handle: str, sender: str, kind: str, event_id: str, ts: Any, content: dict[str, Any]) -> str:
     """One event in a chat, as it happens. Returns the id it goes by here."""
     chat, room = await chat_of(db, app, handle, lock=True)
+    await _stays_out(db, chat, [content])
     if (have := await known(db, event_id)) is not None:
         return have.event_id
     said = Said()
@@ -317,17 +393,58 @@ def _has_file(kind: str, content: dict[str, Any]) -> bool:
 _GEO = re.compile(r"^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)")
 
 
+def _cant(app: str) -> str:
+    """In the place of something that couldn't be brought over."""
+    return f"Sent something Promptly can't show. Open it in {KINDS[app].name}."
+
+
+async def _parts(db: AsyncSession, chat: BridgeChat, kind: str, content: dict[str, Any]) -> tuple[bool, str, str, BridgeMedia | None]:
+    """Is there a file with it, the words, the file's name and the file."""
+    if not _has_file(kind, content):
+        return False, _text(content), "", None
+    body, name = _text(content), str(content.get("filename") or "")
+    # A file's "body" is its name, unless there's a name beside it.
+    return True, (body if name and name != body else ""), name or str(content.get("body") or ""), await media.find(db, chat.app, str(content.get("url") or ""))
+
+
+async def _fill(db: AsyncSession, chat: BridgeChat, kind: str, content: dict[str, Any], body: str, name: str, row: BridgeMedia | None) -> tuple[str, RoomAttachment | None, dict[str, Any]]:
+    """What a message is made of here."""
+    filed = _has_file(kind, content)
+    att: RoomAttachment | None = None
+    meta: dict[str, Any] = {"app": chat.app}
+    if row is not None:
+        info = content.get("info") or {}
+        att = await media.attach(db, row, chat.room_id, filename=name, mime=str(info.get("mimetype") or ""))
+        att.width = att.width or _int(info.get("w"))
+        att.height = att.height or _int(info.get("h"))
+        if kind == "m.sticker":
+            meta["sticker"] = True
+        elif "org.matrix.msc3245.voice" in content or (content.get("msgtype") == "m.audio" and "org.matrix.msc1767.audio" in content):
+            sound = content.get("org.matrix.msc1767.audio") or {}
+            wave = [min(1.0, max(0.0, float(x) / 1024)) for x in (sound.get("waveform") or []) if isinstance(x, (int, float))]
+            ms = _int(info.get("duration")) or _int(sound.get("duration")) or 0
+            meta["voice"] = {"att": str(att.id), "duration_ms": ms, "peaks": voices._shrink(wave), "play": False, "state": "off"}
+            body = voices.body_for(ms)
+    elif filed:
+        body = "\n".join(x for x in (body, _cant(chat.app)) if x)
+        meta["lost"] = True
+    elif (words := KINDS[chat.app].instead(content)) is not None:
+        body = words or _cant(chat.app)
+        if not words:
+            meta["lost"] = True
+    elif content.get("msgtype") == "m.location" and (g := _GEO.match(str(content.get("geo_uri") or ""))):
+        meta["place"] = {"name": body[:120] or "A place", "address": None, "lat": round(float(g[1]), 6), "lon": round(float(g[2]), 6), "has_note": False}
+    if not body and att is None:
+        body = _cant(chat.app)
+        meta["lost"] = True
+    return body, att, meta
+
+
 async def _message(db: AsyncSession, chat: BridgeChat, room: Room, sender: str, mine: bool, kind: str, event_id: str, when: datetime, content: dict[str, Any], said: Said, seq: int | None) -> str | None:
     bot = not mine and not sender.startswith(f"@{chat.app}_")
     p = None if mine or bot else await person(db, chat.app, sender)
-    filed = _has_file(kind, content)
+    filed, body, name, row = await _parts(db, chat, kind, content)
     info = content.get("info") or {}
-    row = await media.find(db, chat.app, str(content.get("url") or "")) if filed else None
-    body = _text(content)
-    name = str(content.get("filename") or "")
-    if filed:
-        # A file's "body" is its name, unless there's a name beside it.
-        body, name = (body if name and name != body else ""), name or str(content.get("body") or "")
     # Who said what when: the same again under another id.
     print_ = ids.digest(sender, int(when.timestamp() * 1000), kind, content.get("msgtype"), body, row.sha if row else "")
     twin = (await db.execute(select(BridgeEvent).where(BridgeEvent.room_id == chat.room_id, BridgeEvent.print == print_).limit(1))).scalar_one_or_none()
@@ -342,26 +459,7 @@ async def _message(db: AsyncSession, chat: BridgeChat, room: Room, sender: str, 
         db.add(BridgeEvent(event_id=event_id, room_id=chat.room_id, kind="message", message_id=sent.id, print=print_))
         return None
 
-    att: RoomAttachment | None = None
-    meta: dict[str, Any] = {"app": chat.app}
-    if filed and row is not None:
-        att = await media.attach(db, row, chat.room_id, filename=name, mime=str(info.get("mimetype") or ""))
-        att.width = att.width or _int(info.get("w"))
-        att.height = att.height or _int(info.get("h"))
-        if kind == "m.sticker":
-            meta["sticker"] = True
-        elif "org.matrix.msc3245.voice" in content or (content.get("msgtype") == "m.audio" and "org.matrix.msc1767.audio" in content):
-            sound = content.get("org.matrix.msc1767.audio") or {}
-            wave = [min(1.0, max(0.0, float(x) / 1024)) for x in (sound.get("waveform") or []) if isinstance(x, (int, float))]
-            ms = _int(info.get("duration")) or _int(sound.get("duration")) or 0
-            meta["voice"] = {"att": str(att.id), "duration_ms": ms, "peaks": voices._shrink(wave), "play": False, "state": "off"}
-            body = voices.body_for(ms)
-    elif filed:
-        body = "\n".join(x for x in (body, "A file that couldn't be fetched") if x)
-    elif content.get("msgtype") == "m.location" and (g := _GEO.match(str(content.get("geo_uri") or ""))):
-        meta["place"] = {"name": body[:120] or "A place", "address": None, "lat": round(float(g[1]), 6), "lon": round(float(g[2]), 6), "has_note": False}
-    if not body and att is None:
-        body = "A message this can't show"
+    body, att, meta = await _fill(db, chat, kind, content, body, name, row)
 
     # Several photos sent as one arrive one by one, with the same time: they
     # are one message here.
@@ -451,6 +549,19 @@ async def _edit(db: AsyncSession, chat: BridgeChat, mine: bool, sender: str, eve
     if msg is None or msg.deleted_at is not None or (msg.author_id is not None) != mine:
         return
     fresh = content.get("m.new_content") or content
+    if "lost" in (msg.meta or {}):
+        # The place of something that couldn't be read or fetched, and here it
+        # is after all: it takes the place over, as if it had come in time.
+        filed, body, name, row = await _parts(db, chat, "m.room.message", fresh)
+        msg.body, att, msg.meta = await _fill(db, chat, "m.room.message", fresh, body, name, row)
+        if att is not None:
+            att.message_id = ev.message_id
+            ev.attachment_id = att.id
+        await db.flush()
+        said.changed[msg.id] = msg
+        if "voice" in msg.meta:
+            said.voices.append(msg)
+        return
     text = _text(fresh)
     if fresh.get("filename") and fresh.get("filename") == fresh.get("body"):
         text = ""
@@ -532,6 +643,7 @@ async def batch(db: AsyncSession, app: str, handle: str, body: dict[str, Any]) -
     ones of a chat, or older ones somebody scrolled up for."""
     chat, room = await chat_of(db, app, handle, lock=True)
     events = [e for e in body.get("events") or [] if isinstance(e, dict)]
+    await _stays_out(db, chat, [e.get("content") or {} for e in events])
     empty = not await db.scalar(select(RoomMessage.id).where(RoomMessage.room_id == room.id).limit(1))
     older = not (body.get("forward") or (body.get("forward_if_no_messages") and empty))
     said = Said()
@@ -557,6 +669,9 @@ async def batch(db: AsyncSession, app: str, handle: str, body: dict[str, Any]) -
         await db.flush()
     if older and said.new:
         chat.first_seq = first
+        if room.last_message_at is None:
+            # The first there is of this chat: now it is one, in the list too.
+            room.last_message_at = max(m.created_at for m in said.new)
     st = await core.my_state(db, room.id, chat.user_id)
     if not older:
         chat.state = {k: v for k, v in (chat.state or {}).items() if k != "_again"}
@@ -571,6 +686,8 @@ async def batch(db: AsyncSession, app: str, handle: str, body: dict[str, Any]) -
     if older:
         for m in said.voices:
             spawn(voices.process(m.id), name=f"bridge-voice-{m.id}")
+        if empty and said.new:
+            await tell_chat(db, room)
         return out
     await after(db, chat, room, said, news=bool(body.get("send_notification")), many=True)
     return out
@@ -683,6 +800,13 @@ async def status(db: AsyncSession, app: str, body: dict[str, Any]) -> None:
     acc.remote_id = str(body.get("remote_id") or acc.remote_id)[:200]
     profile_ = body.get("remote_profile") or {}
     acc.remote_name = str(profile_.get("name") or body.get("remote_name") or acc.remote_name)[:200]
+    # Connected and an error with it: a part of it isn't (``Kind.partly``).
+    partly = state == "on" and bool(body.get("error"))
+    if not partly:
+        acc.partly_at = None
+    elif acc.partly_at is None:
+        acc.partly_at = datetime.now(UTC)
+        spawn(_still_partly(uid), name=f"bridge-partly-{app}-{uid}")
     changed = acc.state != state
     if changed:
         acc.state, acc.state_at = state, datetime.now(UTC)
@@ -698,6 +822,16 @@ async def status(db: AsyncSession, app: str, body: dict[str, Any]) -> None:
         outbound.kick()
     if tell_them and await core._outside_on(db):
         spawn(_needs_you(uid, app), name=f"bridge-asks-{app}-{uid}")
+
+
+async def _still_partly(user_id: uuid.UUID) -> None:
+    """Most of these mend themselves: the page asks again when it is time to
+    say so."""
+    from app.database import SessionLocal
+
+    await asyncio.sleep(PARTLY.total_seconds() + 1)
+    async with SessionLocal() as db:
+        await tell(db, [user_id], {"type": "apps"})
 
 
 async def _needs_you(user_id: uuid.UUID, app: str) -> None:

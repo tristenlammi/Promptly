@@ -37,6 +37,8 @@ class BridgeAccount(UUIDPKMixin, CreatedAtMixin, Base):
     state_at: Mapped[datetime] = mapped_column(T, nullable=False, server_default=func.now())
     # They were told that it needs them: once, not once per message.
     told_at: Mapped[datetime | None] = mapped_column(T, nullable=True)
+    # Connected, but a part of it isn't (the encrypted chats): since when.
+    partly_at: Mapped[datetime | None] = mapped_column(T, nullable=True)
     connected_at: Mapped[datetime] = mapped_column(T, nullable=False, server_default=func.now())
     mode: Mapped[str] = mapped_column(String(6), nullable=False, default="show", server_default="show")  # show/quiet/hide
     # Tell the others over there that you've read something, when you open it.
@@ -73,8 +75,12 @@ class BridgeChat(Base):
     # Which chat over there: the same again after the bridge forgot us.
     key: Mapped[str] = mapped_column(String(255), nullable=False)
     is_group: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
-    # A stranger who asks to write to you, as the app over there puts it.
-    asks: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # Not a chat of theirs, as the app over there says it: ``request`` (a
+    # stranger who asks to write) or ``folder`` (Marketplace). Its room is
+    # archived and nothing of it is taken in, until the app says otherwise.
+    kept_out: Mapped[str] = mapped_column(String(8), nullable=False, default="", server_default="")
+    # They muted it over there.
+    muted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     # Two people: the other one.
     person_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("bridge_people.id", ondelete="SET NULL"), nullable=True)
     mode: Mapped[str | None] = mapped_column(String(6), nullable=True)  # this chat's own; None: its app's
@@ -90,9 +96,9 @@ class BridgeChat(Base):
     no_older: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
 
     @property
-    def calm(self) -> bool:
-        """Starts in Quiet: many people talking, or somebody you don't know."""
-        return self.is_group or self.asks
+    def hushed(self) -> bool:
+        """In the list like any other, without notifications."""
+        return self.muted and self.mode is None
 
 
 class BridgeMember(Base):

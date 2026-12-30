@@ -126,7 +126,7 @@ export function SignIn({ app, onDone, onBack }: { app: ChatApp; onDone: () => vo
       <div className="flex flex-col items-center gap-3 px-2 pb-4 pt-6 text-center" role="status">
         <CheckCircle2 aria-hidden className="h-10 w-10 text-[var(--success)]" />
         <h3 className="ui-heading">{app.name} is connected</h3>
-        <p className="ui-small max-w-[40ch]">Your latest chats come in now. People are in your list, groups start in Quiet. Older messages come when you scroll up in a chat.</p>
+        <p className="ui-small max-w-[40ch]">Your latest chats come in now, all in your list. What goes in Quiet is up to you. Older messages come when you scroll up in a chat.</p>
         <Button variant="primary" onClick={onDone} className="mt-2">
           See your chats
         </Button>

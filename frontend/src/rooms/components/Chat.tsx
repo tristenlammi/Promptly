@@ -234,11 +234,6 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
           <CallInProgressBar b={b} room={chat.room} title={chat.title} />
           {live && <LiveBar messageId={live.message_id} to={live.to} until={live.until} />}
 
-          {room.asks && (
-            <p className="rm-note rm-asks" role="status">
-              {title} isn't somebody you've written with. Answering lets them write to you.
-            </p>
-          )}
           <Feed key={chat.key + (topic?.id ?? "")} room={room} rooms={together} title={title} ctx={ctx} lineWords={lineWords} onSeen={setSeen} />
 
           {readOnly ? (

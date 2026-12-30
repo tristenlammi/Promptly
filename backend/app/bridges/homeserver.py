@@ -280,6 +280,9 @@ async def get_state(v: str, room: str, kind: str, by: By, db: Db, key: str = "")
     content = (chat.state.get(kind) or {}).get(key) if not kind.startswith("_") else None
     if content is None and kind == "m.room.member" and key in await _here(db, by, room):
         content = {"membership": "join"}
+    if content is None and kind == "m.room.power_levels":
+        # It asks before it changes who is in a chat. Nothing here goes by it.
+        content = {"users": {by.bot: 9001}, "users_default": 0, "events_default": 0, "state_default": 50, "events": {}}
     if content is None:
         raise MatrixError(404, "M_NOT_FOUND", "Not set")
     return content
@@ -357,6 +360,14 @@ async def download(v: str, server: str, name: str, by: By, db: Db) -> Response:
 
 
 # ------------------------------------------------------------------ odds and ends
+
+
+@router.put(C + "/pushrules/global/room/{room}")
+@router.delete(C + "/pushrules/global/room/{room}")
+async def mute(v: str, room: str, by: By, request: Request, db: Db) -> dict[str, Any]:
+    """One of our people muted a chat over there, or no longer."""
+    await inbound.muted(db, by.kind.id, room, by.user, request.method == "PUT")
+    return {}
 
 
 @router.put(C + "/user/{who}/{rest:path}")

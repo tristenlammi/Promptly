@@ -558,14 +558,17 @@ async def sweep(db: AsyncSession) -> int:
 
     old = datetime.now(UTC) - timedelta(days=14)
     n = (await db.execute(delete(BridgeOutbox).where(BridgeOutbox.state.in_(("done", "replaced")), BridgeOutbox.created_at < old))).rowcount or 0
-    day = datetime.now(UTC) - timedelta(days=1)
-    q = select(BridgePerson).where(BridgePerson.created_at < day, ~exists().where(BridgeMember.person_id == BridgePerson.id), ~exists().where(RoomMessage.outside_id == BridgePerson.id)).limit(200)
+    # An hour, so that strangers whose request stays over there don't linger.
+    hour = datetime.now(UTC) - timedelta(hours=1)
+    q = select(BridgePerson).where(BridgePerson.created_at < hour, ~exists().where(BridgeMember.person_id == BridgePerson.id), ~exists().where(RoomMessage.outside_id == BridgePerson.id)).limit(200)
     faces = []
     for p in (await db.execute(q)).scalars().all():
         faces.append(p.avatar)
         await db.delete(p)
-    # Chats that are gone over there: 30 days here, then they go too.
-    gone = select(Room.id).where(Room.kind == core.OUTSIDE, (Room.archived_at < datetime.now(UTC) - timedelta(days=30)) | ~exists().where(BridgeChat.room_id == Room.id)).limit(200)
+    # Chats that are gone over there: 30 days here, then they go too. One that
+    # isn't theirs (yet) keeps its place, so it can come back as a chat.
+    out = exists().where(BridgeChat.room_id == Room.id, BridgeChat.kept_out != "")
+    gone = select(Room.id).where(Room.kind == core.OUTSIDE, ((Room.archived_at < datetime.now(UTC) - timedelta(days=30)) & ~out) | ~exists().where(BridgeChat.room_id == Room.id)).limit(200)
     rooms = list((await db.execute(gone)).scalars())
     if rooms:
         faces += list((await db.execute(select(BridgeChat.avatar).where(BridgeChat.room_id.in_(rooms)))).scalars())

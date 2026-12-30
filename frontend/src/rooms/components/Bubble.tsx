@@ -98,7 +98,7 @@ function Content({ m, ctx }: { m: Message; ctx: MessageCtx }) {
       {share && <ShareCard messageId={m.id} kind={share.kind as ShareKind} label={share.label} />}
       {place && <PlaceCard place={place} />}
       {gif && <LibraryGifView gif={gif} />}
-      {note && <Words body={note} ctx={ctx} />}
+      {note && (m.meta?.lost ? <div className="rm-lost"><Words body={note} ctx={ctx} /></div> : <Words body={note} ctx={ctx} />)}
       {preview && <LinkPreviewCard preview={preview} />}
     </>
   );

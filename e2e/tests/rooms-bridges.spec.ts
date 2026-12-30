@@ -73,9 +73,78 @@ test("signing in: what goes wrong is said plainly, a yes on the phone counts, th
   await expect(sheet.getByText("Messenger is connected")).toBeVisible({ timeout: 20_000 });
   await sheet.getByRole("button", { name: "See your chats" }).click();
   await expect(list(alice).getByText("Priya Raman")).toBeVisible();
-  // Groups of another app start in Quiet.
-  await expect(list(alice).getByText("Sunday soccer")).toHaveCount(0);
-  await expect(alice.getByRole("button", { name: /^Quiet/ }).last()).toBeVisible();
+  // Groups are in the list too: nothing goes in Quiet by itself.
+  await expect(list(alice).getByText("Sunday soccer")).toBeVisible();
+  await expect(alice.getByRole("button", { name: /^Quiet/ })).toHaveCount(0);
+  // The stranger's request, the Marketplace chat and the chat nothing was said
+  // in aren't. (The last one can be found.)
+  await expect(list(alice).getByText("Luca Ferri")).toHaveCount(0);
+  await expect(list(alice).getByText("Mina Okafor")).toHaveCount(0);
+});
+
+const find = (page: Page) => page.getByRole("searchbox", { name: "Search people, messages and photos" });
+
+test("a request stays over there until it's accepted, and says nothing here", async ({ alice }) => {
+  await alice.goto("/rooms/");
+  await expect(list(alice).getByText("Priya Raman")).toBeVisible();
+  await find(alice).fill("Luca");
+  await expect(alice.getByText("Nothing with “Luca”.")).toBeVisible();
+  await find(alice).fill("bookshelf");
+  await expect(alice.getByText("Nothing with “bookshelf”.")).toBeVisible();
+  await find(alice).fill("");
+  await alice.goto("/rooms/?apps=1");
+  await apps(alice).getByRole("button", { name: "Messenger: account and settings" }).click();
+  await expect(alice.getByText("Message requests and Marketplace stay in Messenger.")).toBeVisible();
+
+  // Accepted over there: with the next thing said it is a chat like any other.
+  await alice.goto("/rooms/");
+  overThere(me(), "chat", { chat: "s0", people: [1_000_099] });
+  overThere(me(), "says", { chat: "s0", who: 1_000_099, text: `Thanks for answering ${stamp}` });
+  await expect(list(alice).getByText("Luca Ferri")).toBeVisible();
+  // And one that turns out to be Marketplace leaves the open page.
+  overThere(me(), "turns", { chat: "s0", market: true });
+  await expect(list(alice).getByText("Luca Ferri")).toHaveCount(0);
+});
+
+test("a chat nothing was said in says so, and what can't be shown leaves a quiet line", async ({ alice }) => {
+  await alice.goto("/rooms/");
+  await find(alice).fill("Mina");
+  await alice.getByRole("button", { name: /Mina Okafor/ }).click();
+  await expect(alice.getByText("Nothing of this chat has come over. What was said before is still in Messenger.")).toBeVisible();
+  // Something goes wrong: it says so, and can be asked again.
+  overThere(me(), "set", { backfill: [500, "M_UNKNOWN"] });
+  const older = alice.getByRole("button", { name: "Look for older messages" });
+  await older.click();
+  await expect(alice.getByText("Messenger didn't give the older messages just now. Try again in a while.")).toBeVisible();
+  overThere(me(), "set", { backfill: null });
+  overThere(me(), "past", { chat: "e0", who: 1_000_098, lines: ["See you at the pool", "Bring the goggles"] });
+  await older.click();
+  await expect(alice.getByRole("log").getByText("Bring the goggles")).toBeVisible();
+  await find(alice).fill("");
+  await expect(list(alice).getByText("Bring the goggles")).toBeVisible();
+  await older.click();
+  await expect(alice.getByText("Messenger has nothing older to give.")).toBeVisible();
+  await expect(older).toHaveCount(0);
+
+  overThere(me(), "cannot", { chat: "e0", who: 1_000_098 });
+  await expect(alice.getByRole("log").getByText("Sent something Promptly can't show. Open it in Messenger.")).toBeVisible();
+});
+
+test("search has the person before the groups they are in", async ({ alice }) => {
+  const them = who + 2_000_000;
+  const called = `Quillon Marsh ${who % 1000}`;
+  overThere(me(), "person", { who: them, name: called });
+  overThere(me(), "chat", { chat: `t${them}`, people: [them] });
+  overThere(me(), "says", { chat: `t${them}`, who: them, text: "Hello", ago_s: 3 * 86400 });
+  overThere(me(), "chat", { chat: `g${them}`, people: [them, 1_000_000], name: "Harbour walk", group: true });
+  overThere(me(), "says", { chat: `g${them}`, who: them, text: "Newer than that" });
+  await alice.goto("/rooms/");
+  await find(alice).fill("quillon");
+  const rows = alice.locator(".rm-found").getByRole("button").filter({ hasText: "Quillon" });
+  await expect(rows.first()).toContainText(called);
+  await expect(rows.first()).not.toContainText("Harbour walk");
+  await expect(rows.nth(1)).toContainText("Harbour walk");
+  await expect(rows.nth(1)).toContainText(`${called} is in it`);
 });
 
 test("a message comes in, an answer goes across, and one that doesn't arrive says so", async ({ alice }) => {
