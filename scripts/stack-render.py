@@ -332,6 +332,7 @@ def transform(cfg: dict, opts, env: dict[str, str]) -> dict:
             # The program goes in as an argument: nothing to mount or build.
             code = (worktree / "backend" / "tests" / "pretend_bridge.py").read_bytes()
             packed = base64.b64encode(code).decode()
+            spec.pop("build", None)
             spec |= {"image": backend_image, "pull_policy": "never", "entrypoint": ["python", "-c"], "command": [f"import base64; exec(compile(base64.b64decode('{packed}'), 'pretend_bridge.py', 'exec'))"]}
 
         labels = spec.get("labels") or {}

@@ -17,3 +17,6 @@ install.sh     text eol=lf
 # Signed files: the signature covers the exact bytes, so git must never touch line endings.
 passwords/extension/rules/pack.json -text
 passwords/extension/rules/pack.sig -text
+
+# Patches must apply byte for byte.
+*.patch        text eol=lf
