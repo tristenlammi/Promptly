@@ -19,7 +19,8 @@ from app.mail.models import MailAccount
 from .models import Suggestion
 from .scan import choice
 
-SHOWN = 3
+# What Today is sent: it shows up to five, and the next is there as soon as one is answered.
+SHOWN = 10
 BIRTHDAY_FROM, BIRTHDAY_TO = 3, 14  # days ahead: time enough to still get something
 SETTING, NOT_NOW = "suggestions", "suggestions_offer_closed"
 

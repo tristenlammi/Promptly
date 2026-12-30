@@ -109,6 +109,21 @@ async def test_today_layout_saves_and_drops_unknown_cards(db, user, client):
     assert st["today_wide"] == ["tasks", "-events"]
 
 
+async def test_each_screen_keeps_its_own_layout(db, user, client):
+    async def put(grid):
+        r = await client.patch("/api/auth/me/preferences", headers=_auth(user), json={"today_grid": grid})
+        return r.status_code, (r.json().get("settings") or {}).get("today_grid")
+
+    wide = {"tasks": [0, 2, 3, 4], "bogus": [0, 0, 3, 2], "mail": [0, -1, 3, 2], "brief": [3, 0, 6, 2]}
+    assert await put({"wide": wide}) == (200, {"wide": {"tasks": [0, 2, 3, 4], "brief": [3, 0, 6, 2]}})
+    status, kept = await put({"phone": {"tasks": [0, 0, 4, 3]}})
+    assert status == 200 and set(kept) == {"wide", "phone"}
+    # Put back as it came: that one only.
+    assert await put({"wide": None}) == (200, {"phone": {"tasks": [0, 0, 4, 3]}})
+    assert (await put({"tv": {}}))[0] == 422
+    assert (await put({"wide": {"tasks": [0, 0, 3]}}))[0] == 422
+
+
 async def test_the_dock_is_kept_as_it_was_put(db, user, client):
     apps = ["today", "mail", "chat", *[f"app{i}" for i in range(50)]]
     r = await client.patch("/api/auth/me/preferences", headers=_auth(user), json={"nav_apps": [*apps, "Mail", "no such/app"], "dock_names": False})

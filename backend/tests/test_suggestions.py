@@ -4,6 +4,7 @@ yours only. All mail here is made up, and so is the model."""
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -244,7 +245,7 @@ async def test_a_model_that_is_down_is_asked_again_but_not_for_ever(client, db, 
     assert len(model["asked"]) == scan.TRIES
 
 
-async def test_a_birthday_coming_up_and_three_at_most(client, db, model):  # noqa: F811
+async def test_a_birthday_coming_up_and_ten_at_most(client, db, model):  # noqa: F811
     from app.items import service
 
     u = await mk_user(db, "owner")
@@ -252,15 +253,57 @@ async def test_a_birthday_coming_up_and_three_at_most(client, db, model):  # noq
     await client.put("/api/suggestions/settings", headers=H(u), json=MODEL)
     row, _ = await service.open_app(db, u, "contacts")
     await db.commit()
-    people = [{"full_name": f"Sam {n}", "birthday": f"1990-{_soon(d):%m-%d}"} for n, d in (("One", 1), ("Five", 5), ("Six", 6), ("Seven", 7), ("Eight", 8), ("Forty", 40))]
+    people = [{"full_name": f"Sam {n}", "birthday": f"1990-{_soon(d):%m-%d}"} for n, d in (("One", 1), ("Five", 5), ("Six", 6), ("Seven", 7), ("Eight", 8), ("Forty", 40), *((f"T{i}", 9) for i in range(8)))]
     r = await client.post(f"/api/items/{row.id}/actions/add_contacts", headers=H(u), json={"args": {"contacts": people}})
     assert r.status_code == 200, r.text
     got = (await _today(client, u))["suggestions"]
-    assert [s["title"] for s in got["items"]] == ["Get something for Sam Five", "Get something for Sam Six", "Get something for Sam Seven"]
-    assert got["more"] == 1 and got["items"][0]["about"] == "birthday"
+    assert [s["title"] for s in got["items"]][:3] == ["Get something for Sam Five", "Get something for Sam Six", "Get something for Sam Seven"]
+    assert len(got["items"]) == 10 and got["more"] == 2 and got["items"][0]["about"] == "birthday"
     # Looking again makes no second ones.
     await _today(client, u)
-    assert len((await db.execute(select(Suggestion).where(Suggestion.user_id == u.id))).all()) == 4
+    assert len((await db.execute(select(Suggestion).where(Suggestion.user_id == u.id))).all()) == 12
+
+
+async def test_the_phones_widget_shows_them_and_answers(client, db, model):  # noqa: F811
+    from app.items import service
+    from app.widgets import glance
+
+    from .test_widgets_glance import _device
+
+    u, other = await mk_user(db, "owner"), await mk_user(db, "other")
+    assert (await glance.build(db, u, ["suggestions"]))["suggestions"] == {"state": "off"}
+    await mk_account(db, u)
+    await client.put("/api/suggestions/settings", headers=H(u), json=MODEL)
+    row, _ = await service.open_app(db, u, "contacts")
+    await db.commit()
+    people = [{"full_name": n, "birthday": f"1990-{_soon(d):%m-%d}"} for n, d in (("Ann", 5), ("Ben", 6))]
+    await client.post(f"/api/items/{row.id}/actions/add_contacts", headers=H(u), json={"args": {"contacts": people}})
+    phone = await _device(db, u, ["widgets"])
+
+    async def shown() -> list[dict]:
+        r = await client.get("/api/widgets/glance?want=suggestions", auth=phone)
+        assert r.status_code == 200, r.text
+        assert r.json()["suggestions"]["state"] == "ok"
+        return r.json()["suggestions"]["items"]
+
+    async def press(sid: str, do: str, who=phone, cid: str | None = None):
+        return await client.post(f"/api/widgets/suggestions/{sid}", json={"client_id": cid or str(uuid.uuid4()), "do": do}, auth=who)
+
+    ann, ben = await shown()
+    assert ann["title"] == "Get something for Ann"
+    same = str(uuid.uuid4())
+    assert (await press(ann["id"], "accept", cid=same)).json()["undo"] is True
+    assert (await press(ann["id"], "accept", cid=same)).json()["replayed"] is True
+    # Pressed on two phones: added once, and no error on the second.
+    assert (await press(ann["id"], "accept")).json() == {"ok": True, "result": "already"}
+    assert [i["id"] for i in await shown()] == [ben["id"]]
+    assert (await press(ben["id"], "dismiss")).status_code == 200
+    assert await shown() == []
+    assert (await press(ben["id"], "undo")).status_code == 200
+    assert [i["id"] for i in await shown()] == [ben["id"]]
+    # Nobody else's, and not with a password for something else.
+    assert (await press(ben["id"], "accept", who=await _device(db, other, ["widgets"]))).status_code == 404
+    assert (await press(ben["id"], "accept", who=await _device(db, u, ["upload"]))).status_code == 403
 
 
 async def test_not_now_is_remembered(client, db):  # noqa: F811

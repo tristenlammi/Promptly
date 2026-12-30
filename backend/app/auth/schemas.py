@@ -339,6 +339,10 @@ class UserPreferencesUpdate(BaseModel):
     today_order: list[str] | None = None
     # The tiles made two columns wide, and with a "-" those made one ("-events").
     today_wide: list[str] | None = None
+    # The board as the person laid it out: per kind of screen, each tile's
+    # column, row, width and height in cells. A layout that is None is
+    # forgotten, and that board arranges itself again.
+    today_grid: dict[Literal["wide", "narrow", "phone"], dict[str, tuple[int, int, int, int]] | None] | None = None
     # One-shot flag: the org admin has finished (or skipped) the post-signup
     # onboarding wizard. Gates the wizard so it shows once and never nags again,
     # even if they later remove every provider. Purely a client-driven marker.
@@ -545,6 +549,19 @@ class UserPreferencesUpdate(BaseModel):
             return None
         keys = [str(item).strip().lower() for item in v]
         return list(dict.fromkeys(k for k in keys if k.removeprefix("-") in TODAY_SECTIONS))
+
+    @field_validator("today_grid")
+    @classmethod
+    def _clean_today_grid(cls, v: dict | None) -> dict | None:
+        if v is None:
+            return None
+        def fits(at: tuple[int, int, int, int]) -> bool:
+            x, y, w, h = at
+            return 0 <= x < 60 and 0 <= y < 1000 and 1 <= w <= 60 and 1 <= h <= 40
+        return {
+            screen: None if tiles is None else {k: list(at) for k, at in tiles.items() if k in TODAY_SECTIONS and fits(at)}
+            for screen, tiles in v.items()
+        }
 
     @field_validator("today_hidden", "today_order")
     @classmethod

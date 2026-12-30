@@ -3,7 +3,7 @@
 One call for every widget that isn't Agenda, Tasks, Notes or Photo: the app
 panel's counts, Today, Macros, Rooms and Porch, P Maps, who's on
 their way, Health, Mail, Study, the weather at Home, today's habits, the
-month, the week's meals and the budget. Built from what the Today page and the sidebar's
+month, the week's meals, the budget and the suggestions. Built from what the Today page and the sidebar's
 count badges already work out, so the numbers match what Promptly shows.
 
 Only the caller's own things, as everywhere: no other person's data beyond
@@ -25,7 +25,7 @@ from app.auth.models import User
 
 logger = logging.getLogger("promptly.widgets")
 
-SECTIONS = ("counts", "today", "macros", "social", "maps", "trips", "health", "mail", "study", "weather", "habits", "month", "meals", "budget")
+SECTIONS = ("counts", "today", "macros", "social", "maps", "trips", "health", "mail", "study", "weather", "habits", "month", "meals", "budget", "suggestions")
 #: Sections that come from the Today page's own sections.
 _FROM_TODAY = {"counts", "today", "macros", "social", "maps", "health", "mail"}
 HOME_WORK_CACHE_S = 600
@@ -468,6 +468,17 @@ async def budget(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
     return {"state": "ok", **{k: v for k, v in sec.items() if k != "file_id"}}
 
 
+async def suggestions(db: AsyncSession, user: User, now: datetime, tz: Any) -> dict[str, Any]:
+    """What Promptly noticed, as on Today. ``off``: not turned on yet, which is done there."""
+    from app.suggestions import service
+
+    got = await service.section(db, user, now.date(), tz)
+    if not got or not got["on"]:
+        return {"state": "off"}
+    keep = ("id", "kind", "title", "day", "end", "time", "note", "from", "about", "url")
+    return {"state": "ok", "day": now.date().isoformat(), "items": [{k: i[k] for k in keep} for i in got["items"]], "more": got["more"]}
+
+
 async def build(db: AsyncSession, user: User, want: list[str], now: datetime | None = None) -> dict[str, Any]:
     from app.today import core
     from app.today import weather as forecasts
@@ -519,6 +530,13 @@ async def build(db: AsyncSession, user: User, want: list[str], now: datetime | N
     await part("month", lambda: month(db, user, now))
     await part("meals", lambda: meals(db, user, now))
     await part("budget", lambda: budget(db, user, now))
+    # Last, and by itself: looking at them writes new birthdays down.
+    if "suggestions" in want:
+        try:
+            out["suggestions"] = await suggestions(db, user, now, tz)
+        except Exception:  # noqa: BLE001
+            logger.exception("widgets glance: suggestions failed")
+            await db.rollback()
     return out
 
 

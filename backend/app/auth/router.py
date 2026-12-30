@@ -1566,6 +1566,9 @@ async def update_preferences(
         elif key == "voice" and isinstance(value, dict):
             # Voice & video settings: merged key by key (Calls).
             merged[key] = {**(merged.get(key) or {}), **{k: v for k, v in value.items() if v is not None}}
+        elif key == "today_grid" and isinstance(value, dict):
+            # One screen's layout leaves the others' as they are.
+            merged[key] = {k: v for k, v in {**(merged.get(key) or {}), **value}.items() if v is not None}
         else:
             merged[key] = value
     before_tz = (held or {}).get("timezone")

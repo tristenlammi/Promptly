@@ -19,6 +19,7 @@ without ``widgets`` gets 403; a file or task that isn't yours is 404.
     GET  /widgets/photos/albums/{id}?n=&have=…  a few of its photos at random, with signed links
     GET  /widgets/glance?want=counts,today,…   the other widgets' numbers in one call (glance.py)
     POST /widgets/macros/log  {client_id, file_id, key, at?} or {…, undo} — the usual meal, from the Macros widget
+    POST /widgets/suggestions/{id}  {client_id, do: accept|dismiss|undo} — the Suggestions widget's buttons
     GET  /widgets/people?q=                     people for the Favourite people widget
     GET  /widgets/briefing                      "Read me my day" for the Today widget
 
@@ -293,6 +294,39 @@ async def log_meal(body: MacrosBody, db: AsyncSession = Depends(get_db), user: U
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
         await db.commit()
         answer = {"ok": True, "result": out.summary, "group": (out.result or {}).get("group") if body.key else None}
+    except BaseException:
+        await _forget(user, body.client_id)
+        raise
+    await _remember(user, body.client_id, answer)
+    return answer
+
+
+class SuggestionBody(BaseModel):
+    client_id: uuid.UUID
+    do: Literal["accept", "dismiss", "undo"]
+
+
+@router.post("/suggestions/{sid}")
+async def answer_suggestion(sid: uuid.UUID, body: SuggestionBody, db: AsyncSession = Depends(get_db), user: User = Depends(widget_user)) -> dict[str, Any]:
+    """The Suggestions widget's buttons: the same ones as on Today. Safe to send twice."""
+    from app.suggestions import service
+
+    if (prior := await _replayed(user, body.client_id)) is not None:
+        return prior
+    try:
+        answer: dict[str, Any] = {"ok": True}
+        if body.do == "accept":
+            try:
+                answer |= await service.accept(db, user, sid)
+            except HTTPException as exc:
+                # Added already, on Today or another phone: that is what they wanted.
+                if exc.status_code != status.HTTP_409_CONFLICT:
+                    raise
+                answer["result"] = "already"
+        elif body.do == "dismiss":
+            await service.dismiss(db, user, sid)
+        else:
+            await service.undo(db, user, sid)
     except BaseException:
         await _forget(user, body.client_id)
         raise
