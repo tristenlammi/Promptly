@@ -23,6 +23,7 @@ import { nativeHello, nativeHelloStatus } from "./native";
 import { packKin, takeKin } from "../../../frontend/src/passwords/core/kin";
 import { askKin, type FillChoice, type Given, kinSay, marksIn, type News, offered, readScope, saveTo, type Scope, scoped, setScope } from "./kin";
 import { FROM_APP, type FromApp, toApp } from "./toapp";
+import { answerAppLogin, type AppLoginRequest } from "./applogin";
 import { PIN_KEEP_AFTER_LOCK_MS, type PinRecord, UnlockPin } from "../../../frontend/src/passwords/core/unlockpin";
 import { canCheckClipboard, CLIP_ALARM, clearClipboardIfOurs, clipboardTest, watchClipboard, writeClipboard } from "./clipboard";
 import { BrowserBookmarks, VaultBookmarks } from "./bookmarks";
@@ -2059,6 +2060,21 @@ async function handleApp(m: FromApp): Promise<unknown> {
   return { ok: true };
 }
 
+/** A login for a site the app is booking at (applogin.ts). */
+async function handleAppLogin(m: AppLoginRequest): Promise<unknown> {
+  await boot();
+  await reloading;
+  const c = client;
+  if (c?.unlocked) await touchLockTimer();
+  return answerAppLogin(m, {
+    unlocked: !!c?.unlocked,
+    matches: (url) => matchItems(loginItems(), url, recents),
+    canReveal,
+    code: async (item) => (item.body.totp?.secret ? totpCode(item.body.totp) : null),
+    unconfirmed: UNCONFIRMED_TAG,
+  });
+}
+
 // ---- The other profiles' copies of this (kin.ts) ------------------------------------------
 
 async function fillChoice(): Promise<FillChoice> {
@@ -2792,6 +2808,10 @@ ext.runtime.onMessage.addListener((msg: { t: string }, sender, reply) => {
   if (APP_BUILD && FROM_APP.includes(t) && t !== "pkClosed") {
     if (!isOurPage(sender, "/bridge.html")) return false;
     p = handleApp(msg as FromApp);
+  } else if (t === "appLogins" || t === "appLogin") {
+    // Only the app itself, through the page that is there for it: not one of our other pages.
+    if (!APP_BUILD || !isOurPage(sender, "/bridge.html")) return false;
+    p = handleAppLogin(msg as AppLoginRequest);
   } else if (t.startsWith("pk")) {
     p = boot().then(() => handlePasskey(msg as never, sender, () => client, isThePerson, (tabId, url) => void updateBadge(tabId, url), { store, lockOut: lock, unlock: (password) => unlockWithPassword(client!, password), ...(APP_BUILD ? { hello: helloGuard } : {}) }));
   } else if (t === "menuList" || t === "menuPick" || t === "menuCard" || t === "menuPasskey" || t === "menuMailCode" || t === "menuMailLink" || t === "menuGenerate" || t === "menuClose" || t === "menuOpenPopup" || t === "menuHandoff" || t === "menuSize") {

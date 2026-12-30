@@ -13,8 +13,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: false,
-    // One test reads the script the desktop app puts in its browser window.
-    fs: { allow: [".", "../shell/src-tauri/src/browser_driver.js", "../../frontend/src/theme/palette.ts"] },
+    // Tests read the scripts the desktop app puts in pages of its browsers.
+    fs: { allow: [".", "../shell/src-tauri/src/browser_driver.js", "../shell/src-tauri/src/web", "../../frontend/src/theme/palette.ts"] },
   },
   // The page for other devices is served from under a path that is not known here.
   base: "./",
@@ -22,7 +22,7 @@ export default defineConfig({
     target: "es2022",
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
-      input: Object.fromEntries(["index", "away", "private"].map((page) => [page, fileURLToPath(new URL(`./${page}.html`, import.meta.url))])),
+      input: Object.fromEntries(["index", "away", "private", "booking"].map((page) => [page, fileURLToPath(new URL(`./${page}.html`, import.meta.url))])),
     },
   },
   test: {

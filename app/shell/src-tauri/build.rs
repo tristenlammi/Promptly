@@ -26,6 +26,7 @@ const COMMANDS: &[&str] = &[
     "shell_capture",
     "shell_report",
     "shell_web",
+    "shell_booking",
     "shell_update_state",
     "shell_update_look",
     "shell_update_install",

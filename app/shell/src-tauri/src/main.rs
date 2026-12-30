@@ -129,6 +129,7 @@ fn main() {
             commands::shell_capture,
             commands::shell_report,
             commands::shell_web,
+            commands::shell_booking,
             commands::shell_update_state,
             commands::shell_update_look,
             commands::shell_update_install,

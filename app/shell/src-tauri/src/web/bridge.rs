@@ -280,6 +280,9 @@ async fn answer(app: &Space, m: &Value) -> Result<Value, String> {
                 }
             });
             tell(app);
+            if !on {
+                super::booking::unlocked(app);
+            }
         }
         "app:hello" => return hello(app, m).await,
         "app:kin" => return Ok(super::kin::ask(app, m["from"].as_u64()).await),
