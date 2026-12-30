@@ -109,7 +109,7 @@ async def ways(kind: Kind, user_id: uuid.UUID) -> list[dict[str, str]]:
     except Refusal as e:
         raise _away(kind) from e
     order = {f: i for i, f in enumerate(kind.flows)}
-    flows = sorted((f for f in got.get("flows") or [] if f.get("id")), key=lambda f: order.get(f["id"], len(order)))
+    flows = sorted((f for f in got.get("flows") or [] if f.get("id") and f["id"] not in kind.not_offered), key=lambda f: order.get(f["id"], len(order)))
     return [{"id": str(f["id"]), "name": kind.flow_names.get(f["id"]) or str(f.get("name") or f["id"])} for f in flows]
 
 

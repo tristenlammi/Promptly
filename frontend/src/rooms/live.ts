@@ -10,6 +10,7 @@ import { useEffect, useRef } from "react";
 
 import { groupLineOf, roomsApi, type Bootstrap, type Message, type RoomEvent } from "@/api/rooms";
 
+import { togetherWith } from "./apps/model";
 import { BOOTSTRAP_KEY, findRoom, patchRoom, refreshTail, removeRoom, updateBootstrap, upsertRoom, withRoom } from "./cache";
 import { previewOf, sendWaiting } from "./actions";
 import { COMING_KEY } from "./chatActions";
@@ -17,9 +18,12 @@ import { useRoomsStore } from "./store";
 import { subscribeRoomsStream } from "./stream";
 import { MY_LIVE_KEY } from "./whereabouts";
 
-/** Which room the person is reading right now (visible + focused + at the
- *  bottom) — those messages don't count as unread. Set by the message list. */
-export const readingNow = { roomId: null as string | null };
+/** Who may be the same person (``apps/Same.tsx``). */
+export const SAME_KEY = ["rooms", "same"] as const;
+
+/** What the person is reading right now (visible + focused + at the bottom):
+ *  those messages don't count as unread. Set by the message list. */
+export const readingNow = { rooms: [] as string[] };
 
 export function useRoomsEvents(openRoomId: string | null) {
   const qc = useQueryClient();
@@ -30,7 +34,11 @@ export function useRoomsEvents(openRoomId: string | null) {
     const resync = () => {
       void qc.invalidateQueries({ queryKey: BOOTSTRAP_KEY });
       const open = openRef.current;
-      if (open) void refreshTail(open).catch(() => undefined);
+      if (!open) return;
+      const b = qc.getQueryData<Bootstrap>(BOOTSTRAP_KEY);
+      const room = findRoom(b, open)?.room;
+      // One person's chats of several apps are open together.
+      for (const id of b && room ? togetherWith(b, room).map((r) => r.id) : [open]) void refreshTail(id).catch(() => undefined);
     };
 
     // Back on the network: what didn't send goes again by itself (the server
@@ -110,9 +118,9 @@ export function applyRoomEvent(qc: QueryClient, ev: RoomEvent) {
       }
       if (m.author_id && b && !b.users[m.author_id]) refetchBootstrapSoon(qc);
       const mine = !!b && m.author_id === b.me.id && m.kind === "user";
-      const reading = readingNow.roomId === m.room_id;
+      const reading = readingNow.rooms.includes(m.room_id);
       // It has reached this device: "Delivered" for whoever sent it.
-      if (found.room.receipts && !mine && m.kind === "user") deliveredSoon(m.room_id, m.seq);
+      if (found.room.receipts && found.room.kind !== "bridge" && !mine && m.kind === "user") deliveredSoon(m.room_id, m.seq);
       patchRoom(qc, m.room_id, (r) => {
         const fresh = m.seq > r.last_seq;
         const next = {
@@ -226,6 +234,16 @@ export function applyRoomEvent(qc: QueryClient, ev: RoomEvent) {
     case "space":
       refetchBootstrapSoon(qc);
       return;
+    case "apps":
+      void qc.invalidateQueries({ queryKey: SAME_KEY });
+      refetchBootstrapSoon(qc);
+      return;
+    case "outside_person":
+      updateBootstrap(qc, (cur) => ({ ...cur, users: { ...cur.users, [ev.person.id]: ev.person } }));
+      return;
+    case "outside_gone":
+      for (const id of ev.room_ids) removeRoom(qc, id);
+      return;
     case "space_delete":
       updateBootstrap(qc, (cur) => ({ ...cur, spaces: cur.spaces.filter((s) => s.id !== ev.space_id) }));
       return;
@@ -253,7 +271,7 @@ function deliveredSoon(roomId: string, seq: number) {
 /** You've read up to here. The others see "Seen" by it, so on a line that drops
  *  it's said again: this page itself already counts it as read. */
 export function tellRead(roomId: string, seq: number, tries = 0): void {
-  void roomsApi.markRead(roomId, seq).catch(() => {
+  void roomsApi.markRead(roomId, seq, true).catch(() => {
     if (tries < 5) setTimeout(() => tellRead(roomId, seq, tries + 1), 2000 * 2 ** tries);
   });
 }

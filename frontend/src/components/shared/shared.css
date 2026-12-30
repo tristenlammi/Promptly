@@ -481,6 +481,8 @@
   .ui-float:active { transform: scale(0.94); }
 
   /* ---- List and detail ----------------------------------------------------- */
+  /* The round mark of a chat app (``rooms/apps/marks.tsx``). */
+  .app-mark { display: inline-grid; flex: none; place-items: center; border-radius: 50%; background: var(--mark); color: #fff; line-height: 1; }
   .ui-ld { height: 100%; min-height: 0; min-width: 0; }
   .ui-ld:where([data-both]) { display: grid; grid-template-columns: var(--ld-list, minmax(240px, 320px)) minmax(0, 1fr); }
   .ui-ld-list,

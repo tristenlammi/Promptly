@@ -26,9 +26,10 @@ function deviceName(): string {
  * on a desk, or a phone that locked, must not hold them back. Said every 10
  * seconds; the server forgets it after 25.
  */
-export function usePresence(roomId: string | null) {
+export function usePresence(roomId: string | null, nth = 0) {
   useEffect(() => {
-    const device = deviceName();
+    // The second chat of somebody you talk with in two apps speaks apart.
+    const device = nth ? `${deviceName()}-${nth}` : deviceName();
     let lastActive = Date.now();
     let said: string | null = null;
     const looking = () => document.visibilityState === "visible" && document.hasFocus() && Date.now() - lastActive < IDLE_MS;
@@ -61,5 +62,5 @@ export function usePresence(roomId: string | null) {
       document.removeEventListener("visibilitychange", send);
       if (said !== null) roomsApi.presenceGone(device, useAuthStore.getState().accessToken);
     };
-  }, [roomId]);
+  }, [roomId, nth]);
 }

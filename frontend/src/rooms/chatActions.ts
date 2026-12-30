@@ -5,6 +5,8 @@ import { roomsApi, type Room } from "@/api/rooms";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
+import { setLevel } from "./apps/actions";
+import { isOutside } from "./apps/model";
 import { BOOTSTRAP_KEY, patchRoom, updateBootstrap } from "./cache";
 import type { Chat } from "./chats";
 
@@ -31,6 +33,7 @@ async function mine(qc: QueryClient, chat: Chat, body: Mine, now: (r: Room) => R
 
 /** Quiet: for good (``true``), until then, or not any more (``false``). */
 export async function setMuted(qc: QueryClient, chat: Chat, quiet: boolean | string, opts: { say?: boolean } = {}) {
+  if (chat.rooms.some(isOutside)) return setLevel(qc, chat, quiet ? "quiet" : "show", opts);
   const until = typeof quiet === "string" ? quiet : null;
   const notify = quiet === true ? ("none" as const) : ("all" as const);
   const body: Mine = until ? { muted_until: until } : { notify, muted_until: null };
@@ -39,6 +42,12 @@ export async function setMuted(qc: QueryClient, chat: Chat, quiet: boolean | str
 }
 
 export async function setPinned(qc: QueryClient, chat: Chat, pinned: boolean) {
+  // One of somebody's chats at the top is enough; none, once taken down.
+  const others = pinned ? [] : chat.rooms.filter((r) => r.id !== chat.id && r.pinned_at);
+  for (const r of others) {
+    patchRoom(qc, r.id, (x) => ({ ...x, pinned_at: null }));
+    void roomsApi.updateMyRoom(r.id, { pinned: false }).catch(() => qc.invalidateQueries({ queryKey: BOOTSTRAP_KEY }));
+  }
   if (await mine(qc, chat, { pinned }, (r) => ({ ...r, pinned_at: pinned ? new Date().toISOString() : null }))) void qc.invalidateQueries({ queryKey: COMING_KEY });
 }
 
@@ -51,7 +60,7 @@ export async function hideChat(qc: QueryClient, chat: Chat) {
 }
 
 export function markChatRead(qc: QueryClient, chat: Chat) {
-  for (const r of [chat.room, ...chat.topics]) {
+  for (const r of [...chat.rooms, ...chat.topics]) {
     if (!r.unread) continue;
     patchRoom(qc, r.id, (x) => ({ ...x, last_read_seq: x.last_seq, unread: 0, mentions: 0 }));
     void roomsApi.markRead(r.id, r.last_seq).catch(() => qc.invalidateQueries({ queryKey: BOOTSTRAP_KEY }));

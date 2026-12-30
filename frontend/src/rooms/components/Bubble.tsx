@@ -8,6 +8,7 @@ import { AlertCircle, Pin, RotateCw, SmilePlus, Sparkles } from "lucide-react";
 import { memo, useRef, useState, type ReactNode } from "react";
 
 import type { ShareKind } from "@/api/crossapp";
+import { outOf } from "@/api/roomApps";
 import { gifOf, liveOf, placeOf, pollOf, previewOf, roomsApi, voiceOf, type Message, type RoomUser } from "@/api/rooms";
 import { callMetaOf, CallLine } from "@/rtc/call/ui/CallLine";
 import { toast } from "@/store/toastStore";
@@ -15,6 +16,8 @@ import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
 import { toggleReaction } from "../actions";
+import { Outgoing } from "../apps/Outgoing";
+import { rightsIn } from "../apps/model";
 import { shortName } from "../cache";
 import { nameList, saidWords } from "../chats";
 import { EmojiGlyph } from "../customEmoji";
@@ -107,7 +110,7 @@ function Quote({ m, ctx }: { m: Message; ctx: MessageCtx }) {
   const who = r.kind === "promptly" || (!r.author_id && r.kind !== "system") ? "Promptly" : mine ? "You" : shortName(ctx.users, r.author_id);
   const thumb = !r.deleted ? r.what?.thumb_url : null;
   return (
-    <button type="button" className="rm-quote" onClick={() => ctx.onJump(r.seq ?? -1, r.id)} aria-label={`Answer to ${who}: ${saidWords(r, mine)}. Go there`}>
+    <button type="button" className="rm-quote" onClick={() => ctx.onJump(r.seq ?? -1, r.id, m.room_id)} aria-label={`Answer to ${who}: ${saidWords(r, mine)}. Go there`}>
       {thumb && <img src={thumb} alt="" loading="lazy" draggable={false} />}
       <span>
         <b>{who}</b> {saidWords(r, mine, 100)}
@@ -128,7 +131,7 @@ export const Bubble = memo(function Bubble({ m, first, last, flash, ctx }: { m: 
   const forwarded = !!m.meta?.forwarded && !m.deleted;
 
   return (
-    <div data-seq={m.seq} data-id={m.id} data-first={first || undefined} data-last={last || undefined} data-reacted={(!m.deleted && m.reactions.length > 0) || undefined} data-flash={flash || undefined} className={cn("rm-m", own && "rm-own", ai && "rm-ai", fresh && "rm-in")}>
+    <div data-seq={m.seq} data-id={m.id} data-first={first || undefined} data-last={last || undefined} data-reacted={(!m.deleted && m.reactions.length > 0) || undefined} data-flash={flash || undefined} data-sticker={!!m.meta?.sticker || undefined} className={cn("rm-m", own && "rm-own", ai && "rm-ai", fresh && "rm-in")}>
       {!own && (ctx.group || ai) && <span className="rm-m-face">{last && (ai ? <Sparkles className="rm-spark" aria-hidden /> : <UserAvatar user={m.author_id ? ctx.users[m.author_id] : null} size={30} />)}</span>}
       <div className="rm-m-col">
         {first && !own && (ctx.group || ai) ? (
@@ -166,6 +169,7 @@ export const Bubble = memo(function Bubble({ m, first, last, flash, ctx }: { m: 
           </span>
         )}
         {own && !m.deleted && !!m.meta?.unanswered && <Unanswered m={m} />}
+        {own && !m.deleted && outOf(m) && <Outgoing m={m} app={ctx.appName(String(m.meta?.app ?? ""))} />}
       </div>
     </div>
   );
@@ -227,7 +231,7 @@ function Reactions({ m, ctx }: { m: Message; ctx: MessageCtx }) {
             className="ui-reach"
             onClick={() => {
               if (held.current) held.current = false;
-              else if (!ctx.readOnly) toggleReaction(m, r.emoji, ctx.meId);
+              else if (!ctx.readOnly && rightsIn(ctx.roomOf(m)).react) toggleReaction(m, r.emoji, ctx.meId);
             }}
             onContextMenu={(e) => {
               e.preventDefault();

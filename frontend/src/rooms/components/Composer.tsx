@@ -4,21 +4,24 @@
  * send, Send as soon as there is.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, BarChart3, CalendarPlus, Camera, Check, Clapperboard, FileText, Images, MapPin, Paperclip, Pencil, Plus, Smile, Sparkles, Users, X } from "lucide-react";
+import { ArrowUp, BarChart3, CalendarPlus, Camera, Check, ChevronDown, Clapperboard, FileText, Images, MapPin, Paperclip, Pencil, Plus, Smile, Sparkles, Users, X } from "lucide-react";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { crossApi, type ShareKind } from "@/api/crossapp";
 import type { PhotoItem } from "@/api/photos";
-import { roomsApi, type Attachment, type GifSearchConfig, type LibraryGif, type Message, type RoomUser, type SavedGif, type SharedPlace } from "@/api/rooms";
+import { roomsApi, type Attachment, type GifSearchConfig, type LibraryGif, type Message, type Room, type RoomUser, type SavedGif, type SharedPlace } from "@/api/rooms";
 import { useThingMentions } from "@/components/links/useThingMentions";
 import { Dialog } from "@/components/shared/Dialog";
 import { IconButton } from "@/components/shared/IconButton";
+import { Menu } from "@/components/shared/Menu";
 import { Popover } from "@/components/shared/Popover";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
 import { editMessage, sendMessage } from "../actions";
+import { AppMark } from "../apps/marks";
+import { canEditIn, fileProblem, type Rights } from "../apps/model";
 import { shortName } from "../cache";
 import { personMatches, saidWords, whatOf } from "../chats";
 import { clearDraft, getDraft, setDraft } from "../drafts";
@@ -54,6 +57,15 @@ export interface ComposerHandle {
   ask: () => void;
 }
 
+/** One of the apps this chat can be written in. */
+export interface Via {
+  roomId: string;
+  app: string;
+  name: string;
+}
+
+const HERE: Via[] = [];
+
 interface Candidate {
   key: string;
   insert: string;
@@ -66,6 +78,14 @@ export const Composer = forwardRef<
   ComposerHandle,
   {
     roomId: string;
+    room: Room;
+    /** What this chat takes: everything, or what the other app does. */
+    rights: Rights;
+    /** Where it can go, this one among them; empty without other apps. */
+    via?: Via[];
+    onVia?: (roomId: string) => void;
+    /** What you're writing is kept under this: one for a whole person. */
+    draftKey: string;
     title: string;
     people: RoomUser[];
     tags: Tag[];
@@ -82,7 +102,7 @@ export const Composer = forwardRef<
     onClearAttachment?: () => void;
     gifSearch?: GifSearchConfig | null;
   }
->(function Composer({ roomId, title, people, tags, meId, phone, users, replyTo, onCancelReply, editing, onEdit, onPlan, attachment, onClearAttachment, gifSearch }, ref) {
+>(function Composer({ roomId, room, rights, via = HERE, onVia, draftKey, title, people, tags, meId, phone, users, replyTo, onCancelReply, editing, onEdit, onPlan, attachment, onClearAttachment, gifSearch }, ref) {
   const qc = useQueryClient();
   const ta = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -90,12 +110,16 @@ export const Composer = forwardRef<
   const photoInput = useRef<HTMLInputElement>(null);
   const emojiBtn = useRef<HTMLButtonElement>(null);
   const plusBtn = useRef<HTMLButtonElement>(null);
+  const viaBtn = useRef<HTMLButtonElement>(null);
+  const [choosing, setChoosing] = useState(false);
+  const own = rights.own;
+  const here = via.find((v) => v.roomId === roomId);
   const features = useRoomFeatures();
   const [micCapable] = useState(canRecord);
   const camera = useCamera(roomId, meId, replyTo?.id ?? null, onCancelReply);
   const { uploads, add, remove, handOver } = useUploads(roomId);
 
-  const [text, setText] = useState(() => getDraft(meId, roomId));
+  const [text, setText] = useState(() => getDraft(meId, draftKey));
   const [caret, setCaret] = useState(0);
   const [place, setPlace] = useState<SharedPlace | null>(null);
   const [chosen, setChosen] = useState<PhotoItem[]>([]);
@@ -103,13 +127,13 @@ export const Composer = forwardRef<
   const [sheet, setSheet] = useState<"poll" | "gif" | "emoji" | "where" | null>(null);
   const [voiceActive, setVoiceActive] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const thing = useThingMentions({ ref: ta, value: text, onChange: setText });
+  const thing = useThingMentions({ ref: ta, value: own ? text : "", onChange: setText });
   const lastTyping = useRef(0);
   const savedDraft = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!editing) setDraft(meId, roomId, text);
-  }, [text, roomId, editing, meId]);
+    if (!editing) setDraft(meId, draftKey, text);
+  }, [text, draftKey, editing, meId]);
 
   const focusEnd = () =>
     requestAnimationFrame(() => {
@@ -152,10 +176,15 @@ export const Composer = forwardRef<
   const addFiles = useCallback(
     (files: File[]) => {
       if (editing) return;
-      add(files);
+      const good = files.filter((f) => {
+        const no = fileProblem(here?.name ?? "That app", rights, f);
+        if (no) toast.error(no);
+        return !no;
+      });
+      if (good.length) add(good);
       setTray(false);
     },
-    [editing, add],
+    [editing, add, rights, here?.name],
   );
   const ask = useCallback(() => {
     setText((t) => (asksPromptly(toSent(t, tags)) ? t : `@promptly ${t}`));
@@ -178,10 +207,11 @@ export const Composer = forwardRef<
 
   // ---- @ ----
   const mention = useMemo(() => {
+    if (!own) return null;
     const before = text.slice(0, caret);
     const m = /(^|\s)@([\p{L}\p{N}._-]{0,32})$/u.exec(before);
     return m ? { q: m[2].toLowerCase(), start: before.length - m[2].length - 1 } : null;
-  }, [text, caret]);
+  }, [text, caret, own]);
   const [at, setAt] = useState(0);
   const [dismissed, setDismissed] = useState<number | null>(null);
   const candidates = useMemo<Candidate[]>(() => {
@@ -218,25 +248,25 @@ export const Composer = forwardRef<
   const withPlace = !editing && !attached ? place : null;
   const good = uploads.filter((u) => !u.error);
   const canSend = !sharing && (text.trim().length > 0 || (!editing && (good.length > 0 || chosen.length > 0)) || !!attached || !!withPlace);
-  const showMic = features.voice_messages && micCapable && !editing && (voiceActive || !canSend);
-  const asks = asksPromptly(toSent(text, tags));
+  const showMic = (own ? features.voice_messages : rights.voice) && micCapable && !editing && (voiceActive || !canSend);
+  const asks = own && asksPromptly(toSent(text, tags));
 
   /** What was chosen, for the message: shown from here, sent when it's up. */
   const takeFiles = (): { files: LocalFile[]; ready: () => Promise<Attachment[]> } | undefined => {
     const mine = handOver();
-    const own = chosen;
+    const picked = chosen;
     setChosen([]);
-    if (!mine.length && !own.length) return undefined;
+    if (!mine.length && !picked.length) return undefined;
     const got = new Map<string, Promise<Attachment>>();
     return {
       files: [
         ...mine.map(({ name, mime, size, url, ratio }) => ({ name, mime, size, url, ratio })),
-        ...own.map((p) => ({ name: p.filename, mime: "image/jpeg", size: 0, url: p.thumb, ratio: p.width && p.height ? p.width / p.height : undefined })),
+        ...picked.map((p) => ({ name: p.filename, mime: "image/jpeg", size: 0, url: p.thumb, ratio: p.width && p.height ? p.width / p.height : undefined })),
       ],
       ready: () =>
         Promise.all([
           ...mine.map((u) => u.get()),
-          ...own.map((p) => {
+          ...picked.map((p) => {
             const had = got.get(p.id);
             if (had) return had;
             const now = roomsApi.attachPhoto(roomId, p.id);
@@ -250,7 +280,11 @@ export const Composer = forwardRef<
 
   const submit = async () => {
     if (!canSend) return;
-    const body = toSent(text.trim(), tags);
+    const body = own ? toSent(text.trim(), tags) : text.trim();
+    if (rights.textMax && body.length > rights.textMax) {
+      toast.error(`That's too long for ${here?.name ?? "that app"}: ${body.length} of ${rights.textMax} characters.`);
+      return;
+    }
     if (editing) {
       if (body && body !== editing.body && !(await editMessage(editing, body))) return;
       onEdit(null);
@@ -271,7 +305,7 @@ export const Composer = forwardRef<
       onClearAttachment?.();
     }
     setText("");
-    clearDraft(meId, roomId);
+    clearDraft(meId, draftKey);
     lastTyping.current = 0;
     setTray(false);
     const uploading = takeFiles();
@@ -351,7 +385,7 @@ export const Composer = forwardRef<
       return;
     }
     if (e.key === "ArrowUp" && !phone && !editing && text === "" && !e.altKey) {
-      const mine = useRoomsStore.getState().windows[roomId]?.messages.slice().reverse().find((m) => canChange(m, meId));
+      const mine = useRoomsStore.getState().windows[roomId]?.messages.slice().reverse().find((m) => canChange(m, meId) && canEditIn(room, m));
       if (mine) {
         e.preventDefault();
         onEdit(mine);
@@ -367,19 +401,24 @@ export const Composer = forwardRef<
     setText(list ? list.value : el.value);
     setCaret(list ? list.caret : pos);
     if (list) requestAnimationFrame(() => ta.current?.setSelectionRange(list.caret, list.caret));
-    if (!editing && el.value.trim() && Date.now() - lastTyping.current > 3000) {
+    if (rights.typing && !editing && el.value.trim() && Date.now() - lastTyping.current > 3000) {
       lastTyping.current = Date.now();
       void roomsApi.typing(roomId).catch(() => undefined);
     }
   };
 
   const actions: TrayAction[] = [
-    { label: "Photos", icon: Images, run: () => photoInput.current?.click() },
-    { label: "File", icon: FileText, run: () => fileInput.current?.click() },
-    { label: "GIF", icon: Clapperboard, run: () => setSheet("gif") },
-    ...(features.polls ? [{ label: "Poll", icon: BarChart3, run: () => setSheet("poll") }] : []),
-    { label: "Plan", icon: CalendarPlus, run: onPlan },
-    { label: "Location", icon: MapPin, run: () => setSheet("where") },
+    ...(rights.photo ? [{ label: "Photos", icon: Images, run: () => photoInput.current?.click() }] : []),
+    ...(rights.file ? [{ label: "File", icon: FileText, run: () => fileInput.current?.click() }] : []),
+    // What another app can't take isn't offered.
+    ...(own
+      ? [
+          { label: "GIF", icon: Clapperboard, run: () => setSheet("gif") },
+          ...(features.polls ? [{ label: "Poll", icon: BarChart3, run: () => setSheet("poll") }] : []),
+          { label: "Plan", icon: CalendarPlus, run: onPlan },
+          { label: "Location", icon: MapPin, run: () => setSheet("where") },
+        ]
+      : []),
   ];
   const openTray = () => {
     if (!tray) ta.current?.blur(); // The tray takes the keyboard's place.
@@ -463,12 +502,22 @@ export const Composer = forwardRef<
         )}
 
         <div className="rm-write">
-          {!editing && (
-            <button ref={plusBtn} type="button" className="rm-plus" aria-label="Add a photo, poll, plan or place" aria-expanded={tray} onClick={openTray}>
+          {!editing && actions.length > 0 && (
+            <button ref={plusBtn} type="button" className="rm-plus" aria-label={own ? "Add a photo, poll, plan or place" : "Add a photo or file"} aria-expanded={tray} onClick={openTray}>
               <Plus aria-hidden />
             </button>
           )}
           <div className="rm-box">
+            {here && !editing && (via.length > 1 ? (
+              <button ref={viaBtn} type="button" className="rm-pick" aria-haspopup="menu" aria-expanded={choosing} aria-label={`Sending on ${here.name}. Change`} onClick={() => setChoosing((v) => !v)}>
+                <AppMark app={here.app} name={here.name} size={26} />
+                <ChevronDown aria-hidden />
+              </button>
+            ) : (
+              <span className="rm-pick">
+                <AppMark app={here.app} name={here.name} size={26} />
+              </span>
+            ))}
             <textarea
               ref={ta}
               rows={1}
@@ -486,8 +535,8 @@ export const Composer = forwardRef<
                 e.preventDefault();
                 addFiles(files);
               }}
-              placeholder={editing ? "Your message" : attached || withPlace || uploads.length || chosen.length ? "Say something with it" : "Message"}
-              aria-label={editing ? "Change your message" : `Message ${title}`}
+              placeholder={editing ? "Your message" : attached || withPlace || uploads.length || chosen.length ? "Say something with it" : here && !phone ? `Message on ${here.name}` : "Message"}
+              aria-label={editing ? "Change your message" : here ? `Message ${title} on ${here.name}` : `Message ${title}`}
               enterKeyHint={phone ? "enter" : "send"}
             />
             {thing.popup}
@@ -498,7 +547,7 @@ export const Composer = forwardRef<
             )}
             {/* The camera and this phone's photos, one tap away. They step
                 aside once you write: the words keep the room. */}
-            {phone && !editing && !folded && (
+            {phone && !editing && !folded && rights.photo && (
               <>
                 <button type="button" className={inBox} aria-label="Photos and videos of this phone" data-testid="composer-photos" onClick={() => photoInput.current?.click()}>
                   <Images aria-hidden />
@@ -530,8 +579,32 @@ export const Composer = forwardRef<
             </button>
           )}
         </div>
-        <Tray open={tray && !editing} actions={actions} chosen={chosen} onChosen={setChosen} />
+        <Tray open={tray && !editing} actions={actions} chosen={chosen} onChosen={setChosen} strip={!!rights.photo} />
       </div>
+
+      {via.length > 1 && (
+        <Menu
+          open={choosing}
+          onClose={() => setChoosing(false)}
+          anchor={viaBtn.current}
+          placement="top-start"
+          label="Send on"
+          items={via.map((v) => ({
+            id: v.roomId,
+            text: v.name,
+            label: (
+              <span className="flex items-center gap-3">
+                <AppMark app={v.app} name={v.name} size={24} /> Send on {v.name}
+              </span>
+            ),
+            checked: v.roomId === roomId,
+            onSelect: () => {
+              onVia?.(v.roomId);
+              requestAnimationFrame(() => ta.current?.focus({ preventScroll: true }));
+            },
+          }))}
+        />
+      )}
 
       <input
         ref={fileInput}

@@ -60,7 +60,7 @@ export function ShareToRoomSheet({ ev, open, onClose, sharedIds }: { ev: CalEven
       }
     >
       {rb ? (
-        <PickChats b={rb} picked={picked ? [picked] : []} onPick={(p) => setPicked((was) => (was?.id === p.id && was.kind === p.kind ? null : p))} />
+        <PickChats own b={rb} picked={picked ? [picked] : []} onPick={(p) => setPicked((was) => (was?.id === p.id && was.kind === p.kind ? null : p))} />
       ) : isError ? (
         <p className="ui-small py-4">Couldn't load your chats.</p>
       ) : (

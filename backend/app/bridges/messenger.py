@@ -31,12 +31,11 @@ MESSENGER = Kind(
         # At most one full reconnect an hour.
         "min_full_reconnect_interval_seconds": 3600,
     },
-    flows=("messenger-lite", "messenger-lite-android", "messenger", "facebook"),
+    flows=("messenger-lite", "messenger-lite-android"),
+    not_offered=("messenger", "facebook"),
     flow_names={
         "messenger-lite": "Email or phone number, and password",
         "messenger-lite-android": "The same, as an Android phone",
-        "messenger": "Cookies from messenger.com",
-        "facebook": "Cookies from facebook.com",
     },
     warnings=(
         "Meta may ask you to prove it's you, or limit your account.",

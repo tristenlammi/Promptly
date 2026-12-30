@@ -1,10 +1,12 @@
 import { Search } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { Bootstrap, RoomUser, Space } from "@/api/rooms";
-import { UserAvatar as SharedAvatar } from "@/components/shared/UserAvatar";
+import { defaultColorForUserId, UserAvatar as SharedAvatar } from "@/components/shared/UserAvatar";
 import { cn } from "@/utils/cn";
 
+import { AppMark } from "../apps/marks";
+import { appName, appOf, isOutside, OWN, several } from "../apps/model";
 import { groupTitle } from "../cache";
 import type { Chat } from "../chats";
 import { EmojiGlyph, customName, useCustomEmoji } from "../customEmoji";
@@ -16,8 +18,27 @@ export function UserAvatar({ user, size = 36, className }: { user: RoomUser | un
   return <SharedAvatar name={user?.name || user?.username || "?"} userId={user?.id} avatarUrl={user?.avatar_url} color={user?.color} size={size} title="" className={className} />;
 }
 
-/** The face of a chat: the other person, or the group's picture. */
-export function ChatFace({ b, chat, size = 52, className }: { b: Bootstrap; chat: Pick<Chat, "group" | "room">; size?: number; className?: string }) {
+/** The face of a chat: the other person, or the group's picture. With other
+ *  apps connected it wears the mark of the one it's from. */
+export function ChatFace({ b, chat, size = 52, className }: { b: Bootstrap; chat: Pick<Chat, "group" | "room"> & Partial<Pick<Chat, "apps">>; size?: number; className?: string }) {
+  const face = <BareFace b={b} chat={chat} size={size} className={className} />;
+  if (!several(b)) return face;
+  const mark = Math.round(Math.max(16, Math.min(30, size * 0.4)));
+  return (
+    <span className="rm-face" style={{ width: size, height: size }}>
+      {face}
+      <span className="rm-face-marks" data-many={(chat.apps?.length ?? 1) > 1 || undefined}>
+        {(chat.apps ?? [chat.group ? OWN : appOf(chat.room)]).map((a) => (
+          <AppMark key={a} app={a} name={appName(b, a)} size={mark} />
+        ))}
+      </span>
+    </span>
+  );
+}
+
+function BareFace({ b, chat, size = 52, className }: { b: Bootstrap; chat: Pick<Chat, "group" | "room">; size?: number; className?: string }): ReactNode {
+  const { room } = chat;
+  if (isOutside(room) && room.group) return <GroupFace group={{ id: room.id, name: room.name, emoji: null, color: defaultColorForUserId(room.id), picture_url: room.avatar_url }} size={size} className={className} />;
   if (chat.group) return <GroupFace group={chat.group} title={groupTitle(b, chat.group)} size={size} className={className} />;
   const other = (chat.room.members ?? []).find((id) => id !== b.me.id);
   return <UserAvatar user={b.users[other ?? b.me.id]} size={size} className={className} />;

@@ -24,6 +24,8 @@ class Kind:
     #: What the bridge gives as the id of each way in, the plainest one first.
     #: One it doesn't name comes after these, in the bridge's own order.
     flows: tuple[str, ...] = ()
+    #: Ways in that need a browser's cookies copied by hand: not offered.
+    not_offered: tuple[str, ...] = ()
     #: Our words for a way in, where the bridge's own are for insiders.
     flow_names: dict[str, str] = field(default_factory=dict)
     #: Said before signing in, on top of what is true of every app.

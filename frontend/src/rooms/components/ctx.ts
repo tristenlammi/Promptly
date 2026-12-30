@@ -1,4 +1,4 @@
-import type { Message, RoomUser } from "@/api/rooms";
+import type { Message, Room, RoomUser } from "@/api/rooms";
 
 import type { Tag } from "../mentions";
 
@@ -23,13 +23,18 @@ export interface MessageCtx {
   canModerate: boolean;
   phone: boolean;
   canCall: boolean;
+  /** The rooms read here: one, or somebody's chats of several apps. What can be
+   *  done with a message depends on where it is (``apps/model.ts``). */
+  roomOf: (m: Pick<Message, "room_id">) => Room;
+  /** What another app is called ("Messenger"). */
+  appName: (app: string) => string;
   /** Nothing can be sent here (a block). */
   readOnly: boolean;
   onReply: (m: Message) => void;
   onEdit: (m: Message) => void;
   onAsk: (m: Message) => void;
   onForward: (m: Message) => void;
-  onJump: (seq: number, id?: string) => void;
+  onJump: (seq: number, id?: string, roomId?: string) => void;
   onPhoto: (id: string, m: Message) => void;
   onPlan?: (from: PlanFrom) => void;
   /** Hold, right-click or Enter: the message comes up with all you can do. */

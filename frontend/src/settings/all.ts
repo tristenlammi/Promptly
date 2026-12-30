@@ -215,6 +215,7 @@ export const SECTIONS: SectionDef[] = [
         ["rooms-voice-max-seconds", "Longest voice message"],
         ["rooms-voice-transcripts", "Write out voice messages"],
         ["rooms-polls", "Polls"],
+        ["rooms-other-apps", "Chats from Messenger in Rooms", "whatsapp facebook other chat apps bridge"],
         ["rooms-gif-search", "Search a GIF library", "gifs"],
         ["rooms-gif-library", "GIF library", "giphy klipy tenor"],
         ["rooms-gif-rating", "For whom the GIFs are", "rating"],

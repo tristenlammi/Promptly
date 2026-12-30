@@ -75,12 +75,15 @@ async def bootstrap(db: AsyncSession = Depends(get_db), user: User = Depends(get
 
     other_apps = await overview(db, user)
     seen = RoomMember.hidden.is_(False) & (Room.kind != core.OUTSIDE)
+    if other_apps is not None:
+        # Somebody's Rooms chat put away with their others comes back with them.
+        seen = seen | (Room.kind == core.OUTSIDE) | Room.id.in_([uuid.UUID(i) for i in other_apps["joins"]])
     dms = list(
         (
             await db.execute(
                 select(Room)
                 .join(RoomMember, RoomMember.room_id == Room.id)
-                .where(Room.space_id.is_(None), Room.archived_at.is_(None), RoomMember.user_id == user.id, seen if other_apps is None else seen | (Room.kind == core.OUTSIDE))
+                .where(Room.space_id.is_(None), Room.archived_at.is_(None), RoomMember.user_id == user.id, seen)
                 .order_by(Room.last_message_at.desc().nulls_last(), Room.created_at.desc())
             )
         ).scalars()
@@ -306,12 +309,16 @@ async def list_messages(
     before: int | None = None,
     after: int | None = None,
     around: int | None = None,
+    near: datetime | None = None,
     limit: int = Query(default=50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict:
     room, _sm = await core.load_room(db, room_id, user, outside=True)
     base = select(RoomMessage).where(RoomMessage.room_id == room.id, core.readable(user.id))
+    if near is not None:
+        # Around a moment: one person's chats of two apps are read side by side.
+        around = await db.scalar(select(func.min(RoomMessage.seq)).where(RoomMessage.room_id == room.id, core.readable(user.id), RoomMessage.created_at >= near)) or room.last_seq + 1
     if around is not None:
         half = max(1, limit // 2)
         older = list((await db.execute(base.where(RoomMessage.seq < around).order_by(RoomMessage.seq.desc()).limit(half))).scalars())

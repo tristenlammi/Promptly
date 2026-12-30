@@ -43,10 +43,12 @@ export function SearchResults({ b, q, roomId = null, onPerson, onChat, onMessage
   const found = useQuery({ queryKey: ["rooms", "find", roomId, asked], queryFn: () => roomsApi.find(asked, roomId), enabled: asked.length > 0, staleTime: 15_000, placeholderData: (was) => was });
   const known = useRoomPeople(roomId ? "" : asked);
 
-  const chats = roomId ? [] : allChats(b).filter((c) => (c.group || c.room.last_seq > 0) && words.every((w) => `${c.title} ${c.topics.map((t) => t.name).join(" ")} ${c.group ? peopleWords(b, c) : usernameOf(b, c.room.members)}`.toLowerCase().includes(w)));
-  const withThem = new Set(chats.filter((c) => !c.group).flatMap((c) => c.room.members ?? []));
+  const chats = roomId ? [] : allChats(b).filter((c) => c.level !== "hide" && (c.group || c.rooms.some((r) => r.last_seq > 0)) && words.every((w) => `${c.title} ${c.topics.map((t) => t.name).join(" ")} ${c.group ? peopleWords(b, c) : usernameOf(b, c.room.members)}`.toLowerCase().includes(w)));
+  const withThem = new Set(chats.filter((c) => !c.group).flatMap((c) => c.rooms.flatMap((r) => r.members ?? [])));
   const people = roomId ? [] : (known.data ?? []).filter((u) => u.id !== b.me.id && !withThem.has(u.id) && personMatches(u, words));
-  const r = found.data;
+  // What you've put out of sight isn't dug up by a search in all of them.
+  const shown = <T extends { room_id: string }>(x: T[]) => (roomId ? x : x.filter((y) => chatOf(b, y.room_id)?.level !== "hide"));
+  const r = found.data && { ...found.data, messages: shown(found.data.messages), photos: shown(found.data.photos), files: shown(found.data.files) };
   const nothing = r && !found.isPlaceholderData && asked === q.trim() && !chats.length && !people.length && !r.messages.length && !r.photos.length && !r.files.length;
 
   return (

@@ -6,8 +6,10 @@
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown } from "lucide-react";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 
+import { outOf, roomAppsApi } from "@/api/roomApps";
 import type { Message, Room } from "@/api/rooms";
 import { Button } from "@/components/shared/Button";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -16,7 +18,9 @@ import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
 import { discardPending, sendMessage, toggleReaction } from "../actions";
-import { loadAround, loadNewer, loadOlder, loadTail, patchRoom, refreshLinks, refreshTail, shortName } from "../cache";
+import { AppMark } from "../apps/marks";
+import { appOf, isOutside, rightsIn } from "../apps/model";
+import { patchRoom, refreshLinks, shortName } from "../cache";
 import { nameList } from "../chats";
 import { dayLabel, sameDay, timeOf } from "../format";
 import { heartAt, watchGestures } from "../gestures";
@@ -24,6 +28,7 @@ import { clearRoomNotifications, readingNow, tellRead } from "../live";
 import { calm, EASE } from "../motion";
 import { FACES, RECEIPT_WORD, receiptMarks, seenWords, type ReceiptMark } from "../receipts";
 import { useRoomsStore, type PendingMessage } from "../store";
+import { around, laid, lay, newer, older, openTail, toTail } from "../together";
 import { Bubble, Dots, Line, PendingBubble } from "./Bubble";
 import type { MessageCtx } from "./ctx";
 import { UserAvatar } from "./ui";
@@ -42,20 +47,33 @@ const stamp = (iso: string) => new Date(iso).getTime();
 /** Said by the same person, right after: no name, no face, tight together. */
 export function goesWith(prev: Message | undefined, m: Message): boolean {
   if (!prev || m.kind === "system" || prev.kind === "system") return false;
-  if (prev.kind !== m.kind || prev.author_id !== m.author_id || !sameDay(prev.created_at, m.created_at)) return false;
+  if (prev.room_id !== m.room_id || prev.kind !== m.kind || prev.author_id !== m.author_id || !sameDay(prev.created_at, m.created_at)) return false;
   return stamp(m.created_at) - stamp(prev.created_at) < GROUP_MS;
 }
 
-export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; title: string; ctx: MessageCtx; lineWords: (m: Message) => string; onSeen: (ids: string[]) => void }) {
+export function Feed({ room, rooms, title, ctx, lineWords, onSeen }: { room: Room; rooms: Room[]; title: string; ctx: MessageCtx; lineWords: (m: Message) => string; onSeen: (ids: string[]) => void }) {
   const roomId = room.id;
   const qc = useQueryClient();
-  const w = useRoomsStore((s) => s.windows[roomId]);
-  const pending = useRoomsStore((s) => s.pending[roomId]) ?? EMPTY_PENDING;
-  const typing = useRoomsStore((s) => s.typing[roomId]) ?? NO_TYPING;
+  // Usually one; somebody's chats of several apps are read together.
+  const key = rooms.map((r) => r.id).join();
+  const ids = useMemo(() => key.split(","), [key]);
+  const windows = useRoomsStore(useShallow((s) => ids.map((id) => s.windows[id])));
+  const w = useMemo(() => lay(windows), [windows]);
+  const goingOut = useRoomsStore(useShallow((s) => ids.flatMap((id) => s.pending[id] ?? EMPTY_PENDING)));
+  const pending = useMemo(() => (ids.length > 1 ? [...goingOut].sort((x, y) => x.created_at.localeCompare(y.created_at)) : goingOut), [goingOut, ids]);
+  const writers = useRoomsStore(useShallow((s) => ids.map((id) => s.typing[id] ?? NO_TYPING)));
   const thinking = useRoomsStore((s) => !!s.thinking[roomId]);
   const jump = useRoomsStore((s) => s.jump);
   // Who has seen what, only at the live end: scrolled back it says nothing.
-  const marks = useMemo(() => (w && !w.hasMoreAfter ? receiptMarks(w.messages, room.receipts, ctx.meId) : null), [w, room.receipts, ctx.meId]);
+  const marks = useMemo(() => {
+    if (!w || w.hasMoreAfter) return null;
+    // Of the app you last wrote in, where there are several.
+    const mine = ids.length > 1 ? [...w.messages].reverse().find((m) => m.author_id === ctx.meId && m.kind === "user" && !m.deleted)?.room_id : ids[0];
+    const got = receiptMarks(ids.length > 1 ? w.messages.filter((m) => m.room_id === mine) : w.messages, rooms.find((r) => r.id === mine)?.receipts, ctx.meId);
+    // On its way to another app, or it never got there: it says so itself.
+    for (const m of w.messages) if (got[m.id]?.state && (outOf(m)?.state ?? "sent") !== "sent") delete got[m.id];
+    return got;
+  }, [w, rooms, ids, ctx.meId]);
 
   const scroller = useRef<HTMLDivElement>(null);
   useFacesMove(scroller, marks);
@@ -64,13 +82,15 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
   const initialScroll = useRef(true);
   const roomRef = useRef(room);
   roomRef.current = room;
+  const roomsRef = useRef(rooms);
+  roomsRef.current = rooms;
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [farFromBottom, setFarFromBottom] = useState(false);
   const [unseen, setUnseen] = useState(0);
   const [flashId, setFlashId] = useState<string | null>(null);
   const [error, setError] = useState(false);
   // Where you'd read to when you opened it: the "New" line stays there.
-  const [newAfter] = useState<number | null>(() => (room.unread > 0 ? room.last_read_seq : null));
+  const [newAfter] = useState<Record<string, number>>(() => Object.fromEntries(rooms.filter((r) => r.unread > 0).map((r) => [r.id, r.last_read_seq])));
   const jumpTried = useRef<number | null>(null);
 
   // ---- open ----
@@ -79,47 +99,57 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
     const r = roomRef.current;
     const st = useRoomsStore.getState();
     const j = st.jump;
-    const p =
-      j && j.roomId === roomId
+    const p: Promise<unknown> =
+      j && ids.includes(j.roomId)
         ? Promise.resolve() // the jump below loads around its target
-        : st.windows[roomId]
-          ? refreshTail(roomId)
-          : r.unread > 45
-            ? loadAround(roomId, r.last_read_seq + 1)
-            : loadTail(roomId);
+        : !st.windows[r.id] && r.unread > 45
+          ? around(ids, r.id, r.last_read_seq + 1)
+          : openTail(ids);
     p.catch(() => setError(true));
     return () => {
-      if (readingNow.roomId === roomId) readingNow.roomId = null;
+      if (readingNow.rooms === ids) readingNow.rooms = [];
     };
-  }, [roomId]);
+  }, [ids]);
 
   const messages = w?.messages;
-  const lastSeq = messages?.[messages.length - 1]?.seq ?? 0;
+  const latest = messages?.[messages.length - 1];
+  // Where the end is: a number that only grows. Over several rooms that's the time.
+  const lastSeq = !latest ? 0 : ids.length > 1 ? stamp(latest.created_at) : latest.seq;
+  // The first one you hadn't read; your own is no news.
+  const firstNew = useMemo(() => {
+    const at = messages?.findIndex((m) => newAfter[m.room_id] !== undefined && m.seq > newAfter[m.room_id]) ?? -1;
+    return at >= 0 && messages![at].kind === "user" && messages![at].author_id === ctx.meId ? -1 : at;
+  }, [messages, newAfter, ctx.meId]);
 
   // ---- read ----
   const markTimer = useRef<number | null>(null);
   const maybeMarkRead = useCallback(() => {
-    const win = useRoomsStore.getState().windows[roomId];
+    const win = laid(ids);
     const visible = document.visibilityState === "visible" && document.hasFocus();
     const reading = visible && atBottom.current && !!win && !win.hasMoreAfter;
-    readingNow.roomId = reading ? roomId : readingNow.roomId === roomId ? null : readingNow.roomId;
-    if (!reading || !win) return;
-    const seq = win.messages[win.messages.length - 1]?.seq ?? 0;
-    const r = roomRef.current;
-    if (!seq || (seq <= r.last_read_seq && r.unread === 0)) return;
+    if (reading) readingNow.rooms = ids;
+    else if (readingNow.rooms === ids) readingNow.rooms = [];
+    if (!reading) return;
+    const all = useRoomsStore.getState().windows;
+    const read = roomsRef.current
+      .map((r) => ({ r, seq: all[r.id]?.messages[all[r.id].messages.length - 1]?.seq ?? 0 }))
+      .filter(({ r, seq }) => seq && (seq > r.last_read_seq || r.unread > 0));
+    if (!read.length) return;
     if (markTimer.current) window.clearTimeout(markTimer.current);
     markTimer.current = window.setTimeout(() => {
-      patchRoom(qc, roomId, (cur) => ({ ...cur, last_read_seq: Math.max(cur.last_read_seq, seq), unread: 0, mentions: 0 }));
-      tellRead(roomId, seq);
-      clearRoomNotifications(roomId);
+      for (const { r, seq } of read) {
+        patchRoom(qc, r.id, (cur) => ({ ...cur, last_read_seq: Math.max(cur.last_read_seq, seq), unread: 0, mentions: 0 }));
+        tellRead(r.id, seq);
+        clearRoomNotifications(r.id);
+      }
     }, 400);
-  }, [qc, roomId]);
+  }, [qc, ids]);
 
   // Links to pictures run out half a day after they were loaded: a page left
   // open gets fresh ones (now, when you come back, and every ten minutes).
   useEffect(() => {
     const check = () => {
-      if (document.visibilityState === "visible") void refreshLinks(roomId).catch(() => undefined);
+      if (document.visibilityState === "visible") for (const id of ids) void refreshLinks(id).catch(() => undefined);
     };
     check();
     const timer = window.setInterval(check, 10 * 60_000);
@@ -130,10 +160,10 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
       window.removeEventListener("focus", check);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [roomId, w?.version]);
+  }, [ids, w?.version]);
 
   // Opening a chat clears its notification.
-  useEffect(() => clearRoomNotifications(roomId), [roomId]);
+  useEffect(() => ids.forEach(clearRoomNotifications), [ids]);
 
   useEffect(() => {
     const on = () => maybeMarkRead();
@@ -175,11 +205,38 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
     anchor.current = row ? { id: row.dataset.id!, offset: row.getBoundingClientRect().top - top } : null;
   }, []);
 
+  // The end of what is here of another app: a hand scrolling up asks that app
+  // for one more piece. Nothing else ever does.
+  const byHand = useRef(0);
+  const hand = () => void (byHand.current = Date.now());
+  const [asking, setAsking] = useState(false);
+  const askable = rooms.filter((r) => isOutside(r) && !r.no_older);
+  const furtherBack = async () => {
+    const r = askable[0];
+    if (!r || asking) return;
+    setAsking(true);
+    try {
+      const got = await roomAppsApi.older(r.id);
+      const cur = useRoomsStore.getState().windows[r.id];
+      if (got.came && cur) {
+        useRoomsStore.getState().setWindow(r.id, { ...cur, hasMoreBefore: true });
+        await older([r.id]);
+      }
+      if (!got.came || got.no_older) patchRoom(qc, r.id, (x) => ({ ...x, no_older: true }));
+    } catch {
+      toast.error("Older messages couldn't be fetched just now.");
+    } finally {
+      setAsking(false);
+    }
+  };
+  const furtherRef = useRef(furtherBack);
+  furtherRef.current = furtherBack;
+
   const onScroll = useCallback(() => {
     const el = scroller.current;
     if (!el) return;
     const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const win = useRoomsStore.getState().windows[roomId];
+    const win = laid(ids);
     atBottom.current = dist < 48 && !win?.hasMoreAfter;
     setFarFromBottom(dist > el.clientHeight * 0.75 || !!win?.hasMoreAfter);
     if (atBottom.current) setUnseen(0);
@@ -187,13 +244,13 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
     if (!win || initialScroll.current) return;
     if (el.scrollTop < EDGE_PX && win.hasMoreBefore) {
       setLoadingOlder(true);
-      void loadOlder(roomId)
+      void older(ids)
         .catch(() => toast.error("Older messages couldn't be loaded."))
         .finally(() => setLoadingOlder(false));
-    }
-    if (dist < EDGE_PX && win.hasMoreAfter) void loadNewer(roomId).catch(() => undefined);
+    } else if (el.scrollTop < 60 && !win.hasMoreBefore && Date.now() - byHand.current < 1500) void furtherRef.current();
+    if (dist < EDGE_PX && win.hasMoreAfter) void newer(ids).catch(() => undefined);
     maybeMarkRead();
-  }, [roomId, recordAnchor, maybeMarkRead]);
+  }, [ids, recordAnchor, maybeMarkRead]);
 
   // After every change to what's shown: keep the view where it was.
   const prevLast = useRef(0);
@@ -201,7 +258,7 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
     const el = scroller.current;
     if (!el || !w) return;
     if (initialScroll.current) {
-      if (useRoomsStore.getState().jump?.roomId === roomId) return; // the jump places it
+      if (ids.includes(useRoomsStore.getState().jump?.roomId ?? "")) return; // the jump places it
       initialScroll.current = false;
       const line = el.querySelector<HTMLElement>("[data-new-line]");
       const lineTop = line ? line.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop : 0;
@@ -225,14 +282,15 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
         const delta = row.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.current.offset;
         if (Math.abs(delta) > 0.5) el.scrollTop += delta;
       }
-      if (lastSeq > prevLast.current && prevLast.current) setUnseen((n) => n + (lastSeq - prevLast.current));
+      const was = prevLast.current;
+      if (lastSeq > was && was) setUnseen((n) => n + (ids.length > 1 ? w.messages.filter((m) => stamp(m.created_at) > was).length : lastSeq - was));
     }
     prevLast.current = lastSeq;
     recordAnchor();
     maybeMarkRead();
     // A first page that doesn't fill the view: fetch more.
-    if (el.scrollHeight <= el.clientHeight + 20 && w.hasMoreBefore) void loadOlder(roomId).catch(() => undefined);
-  }, [w, pending.length, roomId, lastSeq, scrollToBottom, recordAnchor, maybeMarkRead]);
+    if (el.scrollHeight <= el.clientHeight + 20 && w.hasMoreBefore) void older(ids).catch(() => undefined);
+  }, [w, pending.length, ids, lastSeq, scrollToBottom, recordAnchor, maybeMarkRead]);
 
   // Stay at the bottom while pictures settle, and when the view itself gets
   // shorter or taller: the phone's keyboard, its suggestion strip, a box
@@ -262,16 +320,16 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
   const prevPending = useRef(pending.length);
   useEffect(() => {
     if (pending.length > prevPending.current) {
-      if (useRoomsStore.getState().windows[roomId]?.hasMoreAfter) void loadTail(roomId);
+      if (laid(ids)?.hasMoreAfter) void toTail(ids);
       atBottom.current = true;
       requestAnimationFrame(scrollToBottom);
     }
     prevPending.current = pending.length;
-  }, [pending.length, roomId, scrollToBottom]);
+  }, [pending.length, ids, scrollToBottom]);
 
   // ---- go to a message (search, kept, a quote) ----
   useEffect(() => {
-    if (!jump || jump.roomId !== roomId) return;
+    if (!jump || !ids.includes(jump.roomId)) return;
     const fail = () => {
       toast.error("That message couldn't be loaded.");
       useRoomsStore.getState().clearJump();
@@ -280,11 +338,11 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
       if (jumpTried.current === jump.nonce) return;
       jumpTried.current = jump.nonce;
       atBottom.current = false;
-      loadAround(roomId, jump.seq).catch(fail);
+      around(ids, jump.roomId, jump.seq).catch(fail);
       return;
     }
     const el = scroller.current;
-    const target = w.messages.find((m) => m.seq === jump.seq);
+    const target = w.messages.find((m) => m.room_id === jump.roomId && m.seq === jump.seq);
     const row = target && el?.querySelector<HTMLElement>(`[data-id="${CSS.escape(target.id)}"]`);
     if (row && el) {
       initialScroll.current = false;
@@ -305,12 +363,12 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
     }
     jumpTried.current = jump.nonce;
     atBottom.current = false;
-    loadAround(roomId, jump.seq).catch(fail);
-  }, [jump, w, roomId, recordAnchor, onScroll]);
+    around(ids, jump.roomId, jump.seq).catch(fail);
+  }, [jump, w, ids, recordAnchor, onScroll]);
 
   const toLatest = () => {
     if (w?.hasMoreAfter) {
-      void loadTail(roomId).then(() => {
+      void toTail(ids).then(() => {
         atBottom.current = true;
         requestAnimationFrame(scrollToBottom);
       });
@@ -322,11 +380,11 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
   };
 
   const onJump = useCallback(
-    (seq: number, id?: string) => {
-      const win = useRoomsStore.getState().windows[roomId];
+    (seq: number, id?: string, from = roomId) => {
+      const win = useRoomsStore.getState().windows[from];
       const hit = win?.messages.find((m) => (id ? m.id === id : m.seq === seq));
-      if (hit) useRoomsStore.getState().requestJump(roomId, hit.seq);
-      else if (seq > 0) useRoomsStore.getState().requestJump(roomId, seq);
+      if (hit) useRoomsStore.getState().requestJump(from, hit.seq);
+      else if (seq > 0) useRoomsStore.getState().requestJump(from, seq);
       else toast.info("That message is further back than what's here.");
     },
     [roomId],
@@ -336,7 +394,13 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
   // ---- gestures and keys ----
   const ctxRef = useRef(listCtx);
   ctxRef.current = listCtx;
-  const messageOf = useCallback((id: string) => useRoomsStore.getState().windows[roomId]?.messages.find((m) => m.id === id && !m.deleted), [roomId]);
+  const messageOf = useCallback(
+    (id: string) => {
+      const all = useRoomsStore.getState().windows;
+      return ids.flatMap((r) => all[r]?.messages ?? []).find((m) => m.id === id && !m.deleted);
+    },
+    [ids],
+  );
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -344,11 +408,11 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
       canReply: () => !ctxRef.current.readOnly,
       onReply: (id) => {
         const m = messageOf(id);
-        if (m) ctxRef.current.onReply(m);
+        if (m && rightsIn(ctxRef.current.roomOf(m)).reply) ctxRef.current.onReply(m);
       },
       onHeart: (id, at) => {
         const m = messageOf(id);
-        if (!m || ctxRef.current.readOnly) return;
+        if (!m || ctxRef.current.readOnly || !rightsIn(ctxRef.current.roomOf(m)).react) return;
         const had = m.reactions.some((r) => r.emoji === "❤️" && r.user_ids.includes(ctxRef.current.meId));
         if (!had) heartAt(at);
         toggleReaction(m, "❤️", ctxRef.current.meId);
@@ -366,6 +430,7 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
   }, [messageOf]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    hand();
     const t = e.target as HTMLElement;
     const here = t.closest<HTMLElement>("[data-w]");
     if (t !== scroller.current && t !== here) return;
@@ -403,7 +468,7 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
           <Button
             onClick={() => {
               setError(false);
-              loadTail(roomId).catch(() => setError(true));
+              toTail(ids).catch(() => setError(true));
             }}
           >
             Try again
@@ -414,32 +479,48 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
   }
 
   const showPending = !!w && !w.hasMoreAfter;
-  const lastShown = messages?.[messages.length - 1];
-  const lastMine = lastShown?.kind === "user" && lastShown.author_id === ctx.meId;
-  const typers = Object.keys(typing).filter((id) => id !== ctx.meId);
+  const lastMine = latest?.kind === "user" && latest.author_id === ctx.meId;
+  const typers = writers.flatMap((x) => Object.keys(x)).filter((id) => id !== ctx.meId);
   const typingWords = typers.length ? `${typers.length > 2 ? "Several people are" : typers.length === 2 ? `${nameList(typers.map((id) => shortName(ctx.users, id)))} are` : `${shortName(ctx.users, typers[0])} is`} writing` : "";
 
   return (
     <div className="rm-feed-box">
-      <div ref={scroller} onScroll={onScroll} onKeyDown={onKeyDown} className="rm-feed promptly-scroll" role="log" aria-label={`Messages in ${title}`} aria-live="off" tabIndex={0}>
+      <div ref={scroller} onScroll={onScroll} onWheel={hand} onTouchMove={hand} onKeyDown={onKeyDown} className="rm-feed promptly-scroll" role="log" aria-label={`Messages in ${title}`} aria-live="off" tabIndex={0}>
         <div className="rm-feed-in">
           {!w ? (
             <FeedSkeleton />
           ) : (
             <>
-              {w.hasMoreBefore ? <div className="flex h-11 items-center justify-center">{loadingOlder && <span className="ui-spin" role="status" aria-label="Loading older messages" />}</div> : <Beginning room={room} title={title} empty={!w.messages.length && !pending.length} solo={!ctx.group} />}
+              {w.hasMoreBefore ? <div className="flex h-11 items-center justify-center">{loadingOlder && <span className="ui-spin" role="status" aria-label="Loading older messages" />}</div> : (
+                <Beginning room={room} title={title} app={isOutside(room) ? ctx.appName(appOf(room)) : null} empty={!w.messages.length && !pending.length} solo={!ctx.group}>
+                  {askable.length > 0 &&
+                    (asking ? (
+                      <span className="ui-spin" role="status" aria-label="Looking for older messages" />
+                    ) : (
+                      <Button variant="ghost" size="sm" onClick={() => void furtherBack()}>
+                        Look for older messages
+                      </Button>
+                    ))}
+                </Beginning>
+              )}
               {w.messages.map((m, i) => {
                 const prev = w.messages[i - 1];
                 const next = w.messages[i + 1];
                 const newDay = !prev || !sameDay(prev.created_at, m.created_at);
                 const later = !newDay && stamp(m.created_at) - stamp(prev.created_at) > GAP_MS;
-                const isNew = (x: Message, before?: Message) => newAfter !== null && x.seq > newAfter && (!before || before.seq <= newAfter) && !(x.kind === "user" && x.author_id === ctx.meId);
-                const newLine = isNew(m, prev);
+                const newLine = i === firstNew;
+                const app = ids.length > 1 && prev?.room_id !== m.room_id ? appOf(ctx.roomOf(m)) : null;
                 return (
                   <Fragment key={m.id}>
                     {(newDay || later) && (
                       <div className="rm-sep" role={newDay ? "separator" : undefined}>
                         {newDay ? dayLabel(m.created_at) : timeOf(m.created_at)}
+                      </div>
+                    )}
+                    {app && (
+                      <div className="rm-via">
+                        <AppMark app={app} name={ctx.appName(app)} size={18} />
+                        On {ctx.appName(app)}
                       </div>
                     )}
                     {newLine && (
@@ -450,7 +531,7 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
                     {m.kind === "system" ? (
                       <Line m={m} ctx={listCtx} words={lineWords(m)} />
                     ) : (
-                      <Bubble m={m} first={newLine || !goesWith(prev, m)} last={!next || !goesWith(m, next) || isNew(next, m)} flash={flashId === m.id} ctx={listCtx} />
+                      <Bubble m={m} first={newLine || !goesWith(prev, m)} last={!next || !goesWith(m, next) || i + 1 === firstNew} flash={flashId === m.id} ctx={listCtx} />
                     )}
                     {marks?.[m.id] && <Seen mark={marks[m.id]} ctx={ctx} onSeen={onSeen} />}
                   </Fragment>
@@ -465,7 +546,7 @@ export function Feed({ room, title, ctx, lineWords, onSeen }: { room: Room; titl
                     first={i === 0 && !lastMine}
                     last={i === pending.length - 1}
                     late={Date.now() - Date.parse(p.created_at) > LATE_MS}
-                    onRetry={() => void sendMessage(qc, roomId, p, p)}
+                    onRetry={() => void sendMessage(qc, p.room_id, p, p)}
                     onDiscard={() => discardPending(p)}
                   />
                 ))}
@@ -547,8 +628,17 @@ function useFacesMove(scroller: React.RefObject<HTMLDivElement>, marks: Record<s
 }
 
 /** The top of a chat, when there is nothing older. */
-function Beginning({ room, title, empty, solo }: { room: Room; title: string; empty: boolean; solo: boolean }) {
+function Beginning({ room, title, app, empty, solo, children }: { room: Room; title: string; app: string | null; empty: boolean; solo: boolean; children?: ReactNode }) {
   const later = (room.from_seq ?? 0) > 0;
+  if (app) {
+    return (
+      <div className={cn("rm-begin", empty && "rm-begin-empty")}>
+        {empty && <h2>{`Say something to ${title}`}</h2>}
+        <p>This chat is on {app}. What you write goes there, from your own account. Promptly's AI never reads it.</p>
+        {children && <div className="mt-2 flex min-h-9 items-center justify-center">{children}</div>}
+      </div>
+    );
+  }
   return (
     <div className={cn("rm-begin", empty && "rm-begin-empty")}>
       {empty && <h2>{later ? "Nothing yet since you came" : `Say something to ${title}`}</h2>}

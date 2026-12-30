@@ -4,9 +4,11 @@
  * apart); pure, so the unit tests run it without a browser.
  */
 import type { CallLineMeta } from "@/api/dmCalls";
+import type { ChatMode } from "@/api/roomApps";
 import { groupLineOf, type Bootstrap, type Message, type MessageWhat, type Room, type RoomPreview, type RoomUser, type Space } from "@/api/rooms";
 import { callLineWords } from "@/rtc/call/words";
 
+import { appOf, isOutside, modeOf, OWN, several, togetherWith } from "./apps/model";
 import { dmTitle, effectiveNotify, groupTitle, shortName } from "./cache";
 import { plainSnippet } from "./format";
 
@@ -27,6 +29,14 @@ export interface Chat {
   at: string | null;
   /** Where the latest thing was said (a topic, maybe). */
   last: Room | null;
+  /** The same for one person's chats of several apps, whichever is open. */
+  key: string;
+  /** All that is read together here: more than one when somebody's chats of
+   *  several apps are one. */
+  rooms: Room[];
+  /** Which apps it is of, as you have them showing. */
+  apps: string[];
+  level: ChatMode;
 }
 
 export function mainRoom(group: Space): Room | undefined {
@@ -38,7 +48,8 @@ export function topicsOf(group: Space): Room[] {
   return group.rooms.filter((r) => r.id !== main?.id && r.kind !== "voice");
 }
 
-function countOf(room: Room, group: Space | null): { loud: number; quiet: number } {
+function countOf(b: Bootstrap | undefined, room: Room, group: Space | null): { loud: number; quiet: number } {
+  if (modeOf(b, room) !== "show") return { loud: 0, quiet: room.unread };
   const level = effectiveNotify(room, group);
   if (level === "all") return { loud: room.unread, quiet: 0 };
   if (level === "mentions") return { loud: group ? room.mentions : room.unread, quiet: Math.max(0, group ? room.unread - room.mentions : 0) };
@@ -56,34 +67,71 @@ export function groupChat(b: Bootstrap | undefined, group: Space): Chat | null {
   const topics = topicsOf(group);
   let unread = 0;
   let quiet = 0;
+  const muted = effectiveNotify(room, group) === "none";
   let last: Room = room;
   for (const r of [room, ...topics]) {
-    const n = countOf(r, group);
+    const n = countOf(b, r, group);
     unread += n.loud;
     quiet += n.quiet;
     last = later(last, r);
   }
-  return { id: room.id, room, group, topics, title: groupTitle(b, group), unread, quiet, muted: effectiveNotify(room, group) === "none", pinned: !!room.pinned_at, at: last.last_message_at, last };
+  return { id: room.id, room, group, topics, title: groupTitle(b, group), unread, quiet, muted, pinned: !!room.pinned_at, at: last.last_message_at, last, key: room.id, rooms: [room], apps: [OWN], level: levelOf(b, room, muted) };
 }
 
-export function dmChat(b: Bootstrap, room: Room): Chat {
-  const n = countOf(room, null);
-  return { id: room.id, room, group: null, topics: [], title: dmTitle(b, room), unread: n.loud, quiet: n.quiet, muted: effectiveNotify(room, null) === "none", pinned: !!room.pinned_at, at: room.last_message_at, last: room };
+/** A muted chat of Rooms is quiet too, once there is a Quiet to put it in. */
+function levelOf(b: Bootstrap | undefined, room: Room, muted: boolean): ChatMode {
+  const mode = modeOf(b, room);
+  return mode === "show" && muted && several(b) ? "quiet" : mode;
+}
+
+/** A chat with one person (or an old one with a few), here or at another app.
+ *  Their chats of several apps are one, without those of a hidden app; ``room``
+ *  is the one you'd write in. */
+export function dmChat(b: Bootstrap, room: Room, open = false): Chat {
+  const muted = (r: Room) => effectiveNotify(r, null) === "none";
+  const whole = togetherWith(b, room);
+  const seen = whole.length < 2 ? whole : whole.filter((r) => modeOf(b, r) !== "hide" || (open && r.id === room.id));
+  const rooms = seen.length ? seen : [room];
+  const last = rooms.reduce((a, r) => (later(a, r) === r ? r : a));
+  // Put away together with their other chats: Rooms' own has no mode to say so.
+  const levels = rooms.map((r) => (whole.length > 1 && !isOutside(r) && r.hidden ? "hide" : levelOf(b, r, muted(r))));
+  let unread = 0;
+  let quiet = 0;
+  for (const r of rooms) {
+    const n = countOf(b, r, null);
+    unread += n.loud;
+    quiet += n.quiet;
+  }
+  const here = open || rooms.length < 2 ? room : last;
+  // The name you have for them comes first.
+  const named = rooms.find((r) => !isOutside(r)) ?? here;
+  return {
+    id: here.id, room: here, group: null, topics: [], title: dmTitle(b, named), unread, quiet, muted: rooms.every(muted), pinned: rooms.some((r) => !!r.pinned_at), at: last.last_message_at, last,
+    key: b.apps?.joins[room.id] && whole.length > 1 ? b.apps.joins[room.id] : room.id, rooms, apps: rooms.map(appOf), level: levels.includes("show") ? "show" : levels.includes("quiet") ? "quiet" : "hide",
+  };
+}
+
+function people(b: Bootstrap): Chat[] {
+  const had = new Set<string>();
+  return b.dms.map((r) => dmChat(b, r)).filter((c) => !had.has(c.key) && !!had.add(c.key));
 }
 
 /** Every chat of yours, newest first. */
 export function allChats(b: Bootstrap | undefined): Chat[] {
   if (!b) return [];
-  const out = [...b.spaces.map((s) => groupChat(b, s)).filter((c): c is Chat => !!c), ...b.dms.map((r) => dmChat(b, r))];
+  const out = [...b.spaces.map((s) => groupChat(b, s)).filter((c): c is Chat => !!c), ...people(b)];
   return out.sort((x, y) => (y.at ?? "").localeCompare(x.at ?? "") || x.title.localeCompare(y.title));
 }
 
 /** What stands in the list: the ones kept at the top (in the order they were
  *  put there), then the rest. Left out: hidden ones, and conversations nobody
- *  has said anything in, unless it's the one that's open. */
-export function chatList(b: Bootstrap | undefined, openId?: string | null): { pinned: Chat[]; rest: Chat[] } {
-  const all = allChats(b).filter((c) => c.id === openId || c.topics.some((t) => t.id === openId) || (!c.room.hidden && (c.group || c.room.last_seq > 0)));
+ *  has said anything in, unless it's the one that's open. With other apps
+ *  here the quiet ones stand apart. */
+export function chatList(b: Bootstrap | undefined, openId?: string | null): { pinned: Chat[]; rest: Chat[]; quiet: Chat[] } {
+  const shown = allChats(b).filter((c) => isOpen(c, openId) || (c.level !== "hide" && !c.room.hidden && (c.group || c.rooms.some((r) => r.last_seq > 0))));
+  const all = shown.filter((c) => c.pinned || c.level !== "quiet");
   return {
+    quiet: shown.filter((c) => !all.includes(c)),
     pinned: all.filter((c) => c.pinned).sort((x, y) => (x.room.pinned_at ?? "").localeCompare(y.room.pinned_at ?? "")),
     rest: all.filter((c) => !c.pinned),
   };
@@ -94,7 +142,12 @@ export function chatOf(b: Bootstrap | undefined, roomId: string | null | undefin
   const group = b.spaces.find((s) => s.rooms.some((r) => r.id === roomId));
   if (group) return groupChat(b, group);
   const dm = b.dms.find((r) => r.id === roomId);
-  return dm ? dmChat(b, dm) : null;
+  return dm ? dmChat(b, dm, true) : null;
+}
+
+/** Is it this one that's open: itself, a topic of it, the person at another app? */
+export function isOpen(c: Chat, openId: string | null | undefined): boolean {
+  return !!openId && (c.id === openId || c.topics.some((t) => t.id === openId) || c.rooms.some((r) => r.id === openId));
 }
 
 /** The people in a chat besides you, in the order they joined. */
@@ -216,7 +269,7 @@ export function previewWords(b: Bootstrap | undefined, chat: Chat): PreviewWords
   }
   const mine = !!p.author_id && p.author_id === b?.me.id && p.kind === "user";
   const text = saidWords(p, mine);
-  const others = chat.group ? 2 : (chat.room.members?.length ?? 2) - 1;
+  const others = chat.group || chat.last?.group ? 2 : (chat.last?.members?.length ?? 2) - 1;
   const who = p.kind === "promptly" ? "Promptly" : mine ? "You" : others > 1 ? shortName(b?.users, p.author_id) : null;
   return { topic, who: p.what?.type === "live" ? (mine ? null : who) : who, text };
 }

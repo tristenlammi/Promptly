@@ -630,7 +630,7 @@ async def test_when_it_needs_you_you_hear_it_once(client, bridge, chat, people, 
 async def test_signing_in_keeps_nothing_of_what_was_typed(client, bridge, people, db, caplog):  # noqa: F811
     ann = people[0]
     r = await client.get(f"/api/rooms/apps/{APP}/ways", headers=H(ann))
-    assert r.json()["ways"][0]["id"] == "messenger-lite" and r.json()["program"]["licence"] == "AGPL-3.0"
+    assert [w["id"] for w in r.json()["ways"]] == ["messenger-lite"] and r.json()["program"]["licence"] == "AGPL-3.0"
     s = await client.post(f"/api/rooms/apps/{APP}/login", headers=H(ann), json={"way": "messenger-lite"})
     assert [f["kind"] for f in s.json()["fields"]] == ["username", "password"]
     r = await client.post(f"/api/rooms/apps/{APP}/login/step", headers=H(ann), json={"username": "zebra-name", "password": "code"})

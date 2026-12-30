@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Bell, BellOff, CalendarDays, CheckCheck, EyeOff, Phone, Pin, PinOff } from "lucide-react";
+import { BarChart3, Bell, BellOff, CalendarDays, CheckCheck, ChevronDown, ChevronRight, EyeOff, Moon, Phone, Pin, PinOff, Split, UserPlus, Users } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
@@ -8,9 +8,14 @@ import { Count } from "@/components/shared/Count";
 import { Menu, useContextMenu, type MenuItem } from "@/components/shared/Menu";
 import { useCallStore } from "@/rtc/call/store";
 
+import { setLevel, splitChat } from "../apps/actions";
+import { AppMark } from "../apps/marks";
+import { appName, connected, isOutside, OWN, several } from "../apps/model";
+import { SameSheet } from "../apps/Same";
+import { SaveContact, type WhoToSave } from "../apps/SaveContact";
 import { shortName } from "../cache";
 import { COMING_KEY, hideChat, markChatRead, setMuted, setPinned } from "../chatActions";
-import { previewWords, type Chat } from "../chats";
+import { isOpen, previewWords, type Chat } from "../chats";
 import { shortWhen } from "../format";
 import { calm, EASE } from "../motion";
 import { useRoomsStore } from "../store";
@@ -19,20 +24,58 @@ import { ChatFace } from "./ui";
 
 /** Everybody and every group you talk with: those kept at the top, larger and
  *  with what's coming up, then the rest, whoever wrote last first. */
-export function ChatList({ b, pinned, rest, openId }: { b: Bootstrap; pinned: Chat[]; rest: Chat[]; openId: string | null }) {
+export function ChatList({ b, pinned, rest, quiet, openId, search = "", onQuiet }: { b: Bootstrap; pinned: Chat[]; rest: Chat[]; quiet?: Chat[]; openId: string | null; /** Kept in every address: which list this is. */ search?: string; onQuiet?: () => void }) {
   const qc = useQueryClient();
+  const [saving, setSaving] = useState<WhoToSave | null>(null);
+  const [same, setSame] = useState<Chat | null>(null);
+  const [shut, setShut] = useState(readShut);
   const menu = useContextMenu<Chat>();
   const { data: next } = useQuery({ queryKey: COMING_KEY, queryFn: roomsApi.comingUp, enabled: pinned.length > 0, staleTime: 60_000 });
   const box = useRef<HTMLDivElement>(null);
-  useGlide(box, [...pinned, ...rest].map((c) => c.id).join());
+  useGlide(box, [...pinned, ...rest].map((c) => c.key).join());
 
-  const row = (c: Chat) => <ChatRow key={c.id} b={b} chat={c} open={c.id === openId || c.topics.some((t) => t.id === openId)} next={next?.[c.id]} onMenu={(e) => menu.open(e, c)} />;
+  const row = (c: Chat) => <ChatRow key={c.key} b={b} chat={c} open={isOpen(c, openId)} next={next?.[c.id]} search={search} onMenu={(e) => menu.open(e, c)} />;
+  // By app: each chat once, at the app its latest came from.
+  const sections = b.apps?.grouped && several(b) && onQuiet ? [OWN, ...connected(b).map((a) => a.id)].map((app) => ({ app, chats: rest.filter((c) => (c.apps.includes(OWN) && c.apps.length === 1 ? OWN : c.last?.app ?? OWN) === app) })).filter((s) => s.chats.length) : null;
+  const flip = (app: string) =>
+    setShut((was) => {
+      const now = was.includes(app) ? was.filter((x) => x !== app) : [...was, app];
+      try {
+        localStorage.setItem(SHUT, JSON.stringify(now));
+      } catch {
+        /* open again next time */
+      }
+      return now;
+    });
   return (
     <div ref={box} className="rm-rows">
       {pinned.length > 0 && <ul aria-label="Kept at the top">{pinned.map(row)}</ul>}
       {pinned.length > 0 && rest.length > 0 && <div className="rm-rule" />}
-      {rest.length > 0 && <ul aria-label="Chats">{rest.map(row)}</ul>}
-      <Menu {...menu.menuProps} label={menu.target ? `${menu.target.title}: what to do` : undefined} items={menu.target ? chatItems(qc, menu.target) : []} />
+      {sections
+        ? sections.map(({ app, chats }) => {
+            const closed = shut.includes(app);
+            const n = chats.reduce((a, c) => a + c.unread, 0);
+            return (
+              <section key={app}>
+                <button type="button" className="rm-sec" aria-expanded={!closed} onClick={() => flip(app)}>
+                  <AppMark app={app} name={appName(b, app)} size={22} />
+                  <span>{appName(b, app)}</span>
+                  {closed && <Count n={n} />}
+                  <ChevronDown aria-hidden />
+                </button>
+                {!closed && <ul aria-label={appName(b, app)}>{chats.map(row)}</ul>}
+              </section>
+            );
+          })
+        : rest.length > 0 && <ul aria-label="Chats">{rest.map(row)}</ul>}
+      {!!quiet?.length && onQuiet && <QuietRow b={b} chats={quiet} onOpen={onQuiet} />}
+      <Menu
+        {...menu.menuProps}
+        label={menu.target ? `${menu.target.title}: what to do` : undefined}
+        items={menu.target ? (menu.target.rooms.some(isOutside) ? outsideItems(qc, b, menu.target, setSaving, setSame) : [...chatItems(qc, menu.target), ...(several(b) && !menu.target.group ? [{ label: "Same person as…", icon: Users, onSelect: () => setSame(menu.target) }] : [])]) : []}
+      />
+      <SaveContact b={b} who={saving} onClose={() => setSaving(null)} />
+      <SameSheet b={b} chat={same} onClose={() => setSame(null)} />
     </div>
   );
 }
@@ -47,10 +90,65 @@ function chatItems(qc: ReturnType<typeof useQueryClient>, c: Chat): MenuItem[] {
   ];
 }
 
+const SHUT = "promptly:rooms:shut-apps";
+function readShut(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(SHUT) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The same for a chat of another app (or a person who has one there). */
+function outsideItems(qc: ReturnType<typeof useQueryClient>, b: Bootstrap, c: Chat, save: (w: WhoToSave) => void, same: (c: Chat) => void): MenuItem[] {
+  const theirs = c.rooms.find(isOutside)!;
+  const joined = c.rooms.length > 1;
+  return [
+    c.pinned ? { label: "Take down from the top", icon: PinOff, onSelect: () => void setPinned(qc, c, false) } : { label: "Keep at the top", icon: Pin, onSelect: () => void setPinned(qc, c, true) },
+    c.level === "quiet" ? { label: "Take out of Quiet", icon: Bell, onSelect: () => void setLevel(qc, c, "show") } : { label: "Move to Quiet", icon: Moon, onSelect: () => void setLevel(qc, c, "quiet") },
+    (c.unread > 0 || c.quiet > 0) && { label: "Mark as read", icon: CheckCheck, onSelect: () => markChatRead(qc, c) },
+    { type: "divider" },
+    !theirs.group && { label: "Save as contact", icon: UserPlus, onSelect: () => save({ roomId: theirs.id, personId: theirs.person_id, name: c.title }) },
+    !theirs.group && { label: "Same person as…", icon: Users, onSelect: () => same(c) },
+    joined && { label: `Take ${appName(b, theirs.app ?? "")} apart again`, icon: Split, onSelect: () => void splitChat(qc, theirs.id, "They're two chats again") },
+    { type: "divider" },
+    { label: "Hide this chat", icon: EyeOff, onSelect: () => void setLevel(qc, c, "hide") },
+  ];
+}
+
+/** The busy ones, all in one row: how many, and how much is new. */
+function QuietRow({ b, chats, onOpen }: { b: Bootstrap; chats: Chat[]; onOpen: () => void }) {
+  const n = chats.reduce((a, c) => a + c.unread + c.quiet, 0);
+  return (
+    <div className="rm-quiet">
+      <button type="button" className="rm-row" onClick={onOpen}>
+        <span className="rm-stack" aria-hidden>
+          {chats.slice(0, 3).map((c) => (
+            <ChatFace key={c.key} b={{ ...b, apps: null }} chat={c} size={26} />
+          ))}
+        </span>
+        <span className="rm-row-text">
+          <span className="rm-row-top">
+            <b>Quiet</b>
+          </span>
+          <span className="rm-row-mid">
+            <span className="rm-row-said">
+              {chats.length} {chats.length === 1 ? "chat" : "chats"}
+              {n ? `, ${n} new` : ", all read"}
+            </span>
+          </span>
+        </span>
+        <ChevronRight aria-hidden className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />
+      </button>
+    </div>
+  );
+}
+
 /** How far a row slides aside for its two buttons. */
 const ASIDE = 148;
 
-function ChatRow({ b, chat, open, next, onMenu }: { b: Bootstrap; chat: Chat; open: boolean; next?: ComingUp; onMenu: (e: MouseEvent) => void }) {
+function ChatRow({ b, chat, open, next, search, onMenu }: { b: Bootstrap; chat: Chat; open: boolean; next?: ComingUp; search: string; onMenu: (e: MouseEvent) => void }) {
   const qc = useQueryClient();
   const [x, setX] = useState(0);
   const drag = useRef<{ id: number; x: number; y: number; from: number; on: boolean } | null>(null);
@@ -89,7 +187,7 @@ function ChatRow({ b, chat, open, next, onMenu }: { b: Bootstrap; chat: Chat; op
   };
 
   return (
-    <li data-glide={chat.id} className="rm-row-box">
+    <li data-glide={chat.key} className="rm-row-box">
       {x !== 0 && (
         <span className="rm-aside">
           <button type="button" onClick={then(() => void setMuted(qc, chat, !chat.muted))}>
@@ -103,7 +201,7 @@ function ChatRow({ b, chat, open, next, onMenu }: { b: Bootstrap; chat: Chat; op
         </span>
       )}
       <Link
-        to={`/rooms/r/${chat.id}`}
+        to={`/rooms/r/${chat.id}${search}`}
         aria-current={open ? "page" : undefined}
         data-big={chat.pinned || undefined}
         data-chat={chat.title}
@@ -144,7 +242,7 @@ function ChatRow({ b, chat, open, next, onMenu }: { b: Bootstrap; chat: Chat; op
               )}
             </span>
             {onCall && <Phone role="img" aria-label="A call is on" className="rm-on-call" />}
-            {chat.muted && <BellOff role="img" aria-label="Muted" className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />}
+            {chat.muted && !(chat.level === "quiet" && !chat.pinned) && <BellOff role="img" aria-label="Muted" className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />}
             {count > 0 && (
               <>
                 <Count n={count} quiet={!fresh} />
@@ -181,7 +279,7 @@ function Next({ next }: { next?: ComingUp }): ReactNode {
 
 /** "Dad is writing", or nothing. */
 export function useWriting(b: Bootstrap, chat: Chat): string | null {
-  const ids = [chat.room, ...chat.topics].map((r) => r.id);
+  const ids = [...chat.rooms, ...chat.topics].map((r) => r.id);
   return useRoomsStore((s) => {
     for (const id of ids) {
       if (s.thinking[id]) return "Promptly is thinking";

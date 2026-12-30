@@ -19,6 +19,7 @@ const MAX_FILE = 50 * 1024 * 1024;
 
 export interface Upload extends LocalFile {
   key: string;
+  file: File;
   progress: number;
   att: Attachment | null;
   /** The server said no to this one. */
@@ -59,6 +60,22 @@ export function useUploads(roomId: string) {
     },
     [roomId, policy, change],
   );
+
+  // They go up for one room: another one chosen (the same person at another
+  // app) means again from the start.
+  const upFor = useRef(roomId);
+  useEffect(() => {
+    if (upFor.current === roomId) return;
+    upFor.current = roomId;
+    const was = live.current;
+    if (!was.length) return;
+    for (const u of was) {
+      u.abort.abort();
+      if (u.url) URL.revokeObjectURL(u.url);
+    }
+    setUploads([]);
+    add(was.filter((u) => !u.error).map((u) => u.file));
+  }, [roomId, add]);
 
   const remove = useCallback((key: string) => {
     setUploads((u) => {
@@ -119,5 +136,5 @@ function start(roomId: string, file: File, policy: RoomUploadPolicy | undefined,
     img.onload = () => img.naturalHeight && change(key, { ratio: img.naturalWidth / img.naturalHeight });
     img.src = url;
   }
-  return { key, name: file.name, mime: file.type, size: file.size, url, progress: 0, att: null, error: null, abort, get };
+  return { key, file, name: file.name, mime: file.type, size: file.size, url, progress: 0, att: null, error: null, abort, get };
 }

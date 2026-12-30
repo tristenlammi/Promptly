@@ -1,5 +1,6 @@
 import { API_BASE_URL, apiClient } from "@/api/client";
 import type { CallServerEvent, DmCall } from "@/api/dmCalls";
+import type { AppsOverview, OutsideFields } from "@/api/roomApps";
 import type { VoiceChannelSettings, VoiceMember, VoiceServerEvent, VoiceWhere } from "@/api/voiceChannels";
 
 /**
@@ -10,7 +11,8 @@ import type { VoiceChannelSettings, VoiceMember, VoiceServerEvent, VoiceWhere } 
 
 export type NotifyLevel = "all" | "mentions" | "none";
 export type SpaceRole = "owner" | "admin" | "member";
-export type RoomKind = "text" | "dm" | "group" | "voice";
+/** ``bridge``: a chat of another app, yours alone (``api/roomApps.ts``). */
+export type RoomKind = "text" | "dm" | "group" | "voice" | "bridge";
 export type MessageKind = "user" | "promptly" | "system";
 
 export interface RoomUser {
@@ -23,6 +25,8 @@ export interface RoomUser {
   short?: string;
   avatar_url: string | null;
   color: string | null;
+  /** Somebody at another app (which one), not a person of this server. */
+  outside?: string;
 }
 
 /** What a message is besides its words. */
@@ -43,7 +47,7 @@ export interface RoomPreview {
   created_at?: string | null;
 }
 
-export interface Room {
+export interface Room extends OutsideFields {
   id: string;
   space_id: string | null;
   kind: RoomKind;
@@ -218,6 +222,8 @@ export interface Bootstrap {
   media?: { gif_search: GifSearchConfig | null; link_previews: boolean };
   /** What the admin has on for everyone (absent on an older server: all on). */
   features?: RoomFeatures;
+  /** Your other chat apps. Null or absent: there is no such thing here. */
+  apps?: AppsOverview | null;
 }
 
 export interface RoomFeatures {
@@ -520,6 +526,10 @@ export type RoomEvent =
   | { type: "space_delete"; space_id: string }
   /** Something came to the bell, was read elsewhere or dealt with. */
   | { type: "bell" }
+  /** Something about your other chat apps: connected, hidden, joined… */
+  | { type: "apps" }
+  | { type: "outside_person"; person: RoomUser }
+  | { type: "outside_gone"; room_ids: string[] }
   // Calls: voice channels' live state (handled by rtc/voice).
   | VoiceServerEvent
   // Calls: DM calls ringing, live and ended (handled by rtc/call).
@@ -651,7 +661,7 @@ export const roomsApi = {
   // ---- messages ----
   async messages(
     roomId: string,
-    params: { before?: number; after?: number; around?: number; limit?: number } = {},
+    params: { before?: number; after?: number; around?: number; near?: string; limit?: number } = {},
   ): Promise<MessagePage> {
     const { data } = await apiClient.get<MessagePage>(`/rooms/rooms/${roomId}/messages`, {
       params: { limit: 50, ...params },
@@ -749,8 +759,10 @@ export const roomsApi = {
   },
 
   // ---- read state / typing / presence ----
-  async markRead(roomId: string, seq: number): Promise<void> {
-    await apiClient.post(`/rooms/rooms/${roomId}/read`, { seq });
+  /** ``opened``: it is open in front of you. Only then is somebody at
+   *  another app told that you've read it. */
+  async markRead(roomId: string, seq: number, opened = false): Promise<void> {
+    await apiClient.post(`/rooms/rooms/${roomId}/read`, { seq, opened });
   },
   /** This device has the conversation's messages up to `seq` ("Delivered"). */
   async markDelivered(roomId: string, seq: number): Promise<void> {

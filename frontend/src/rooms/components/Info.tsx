@@ -29,6 +29,8 @@ import { calls } from "@/rtc/call/actions";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
+import { About } from "../apps/About";
+import { isOutside } from "../apps/model";
 import { BOOTSTRAP_KEY, patchRoom, shortName, updateBootstrap, upsertRoom, userName } from "../cache";
 import { hideChat, setMuted, setPinned } from "../chatActions";
 import { isManager, saidWords, whatOf, type Chat } from "../chats";
@@ -89,10 +91,11 @@ export function Info({
 }) {
   if (view === "search") return <SearchView b={b} room={room} onBack={() => onView("all")} onJump={onJump} onPhoto={onPhoto} />;
   if (view === "photos") return <MediaView b={b} room={room} onBack={() => onView("all")} onPhoto={onPhoto} onJump={onJump} />;
+  if (chat.rooms.some(isOutside)) return <About {...{ b, chat, room, onView, onClose, onPhoto, onJump }} />;
   return <Main {...{ b, chat, room, onView, onClose, onPhoto, onJump, onPlan, onTopic, canCall }} />;
 }
 
-function Head({ title, onBack, onClose }: { title?: string; onBack?: () => void; onClose?: () => void }) {
+export function Head({ title, onBack, onClose }: { title?: string; onBack?: () => void; onClose?: () => void }) {
   return (
     <div className="rm-info-head">
       {onBack && <IconButton label="Back" icon={ArrowLeft} onClick={onBack} />}
@@ -102,7 +105,7 @@ function Head({ title, onBack, onClose }: { title?: string; onBack?: () => void;
   );
 }
 
-function Part({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+export function Part({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section>
       <div className="rm-info-part">
@@ -307,7 +310,7 @@ function Main({ b, chat, room, onView, onClose, onPhoto, onJump, onPlan, onTopic
   );
 }
 
-function Quick({ icon: Icon, label, onClick }: { icon: typeof Phone; label: string; onClick: () => void }) {
+export function Quick({ icon: Icon, label, onClick }: { icon: typeof Phone; label: string; onClick: () => void }) {
   return (
     <button type="button" className="rm-quick-b" onClick={onClick}>
       <Icon aria-hidden />
@@ -442,7 +445,7 @@ function GroupPicture({ chat, b, canChange, onDone }: { chat: Chat; b: Bootstrap
   );
 }
 
-function PhotoGrid({ b, items, more, onPhoto }: { b: Bootstrap; items: MediaItem[]; more?: () => void; onPhoto: (id: string) => void }) {
+export function PhotoGrid({ b, items, more, onPhoto }: { b: Bootstrap; items: MediaItem[]; more?: () => void; onPhoto: (id: string) => void }) {
   return (
     <div className="rm-grid">
       {items.map((p, i) => {

@@ -67,6 +67,11 @@ const CARDS: { id: string; title: string; intro?: string }[] = [
   // Rows with ``card: "messages"`` appear here: voice messages, polls, read
   // receipts and the like. The card is hidden while it has no rows.
   { id: "messages", title: "Messages" },
+  {
+    id: "apps",
+    title: "Other chat apps",
+    intro: "Each person connects their own account, and only they see its chats. Messenger works through mautrix-meta, a separate program with its own licence (AGPL-3.0, github.com/mautrix/meta). Its container has to be running too: start this server with the profile \"bridges\".",
+  },
 ];
 
 const ROWS: RowDef[] = [
@@ -100,6 +105,7 @@ const ROWS: RowDef[] = [
     help: "The words stand under the recording. With a cloud service, every voice message is sent to that company.",
   },
   { key: "polls", card: "messages", label: "Polls", help: "Off, nobody can ask a new one." },
+  { key: "other_apps", card: "apps", label: "Chats from Messenger in Rooms", help: "Unofficial: Meta may limit an account that uses it. Off, chats already here are kept but not shown." },
   // ── Add new rows here (see the note at the top of this file). ──
 ];
 

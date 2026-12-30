@@ -68,6 +68,8 @@
 .rm-chat { position: relative; display: flex; height: 100%; min-height: 0; overflow: hidden; background: var(--bg); }
 .rm-talk { display: flex; min-width: 0; min-height: 0; flex: 1; flex-direction: column; }
 .rm-head .ui-head-title { flex: 1; }
+/* Room for the app marks at the foot of a face; the words inside cut themselves off. */
+.rm-head .ui-head-title:has(.rm-title) { overflow: visible; }
 .rm-title { display: flex; min-width: 0; max-width: 100%; align-items: center; gap: 11px; min-height: 48px; margin-left: -4px; padding: 0 12px 0 4px; border-radius: 15px; text-align: left; letter-spacing: 0; }
 .rm-title > span:last-child { min-width: 0; }
 .rm-title b, .rm-title small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -468,3 +470,59 @@ button.rm-share:focus-visible { outline: 2px solid var(--ring); }
 @keyframes rm-beside-out { to { width: 0; } }
 @keyframes rm-over { from { transform: translateX(100%); } }
 @keyframes rm-over-out { to { transform: translateX(100%); } }
+
+/* ---- other chat apps ---- */
+.rm-mark { transition: background-color 0.2s, color 0.2s, transform 0.2s var(--rm-ease), opacity 0.2s; }
+.rm-apps { display: flex; overflow-x: auto; padding: 0 9px 6px; scrollbar-width: none; }
+.rm-apps::-webkit-scrollbar { display: none; }
+.rm-app { position: relative; display: grid; height: 48px; width: 46px; flex: none; place-items: center; border-radius: 12px; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.rm-app:active .rm-mark { transform: scale(0.88); }
+.rm-app[data-mode="quiet"] .rm-mark { opacity: 0.55; }
+.rm-app[data-mode="hide"] .rm-mark { background: transparent; color: var(--text-muted); box-shadow: inset 0 0 0 1.5px var(--border-strong, var(--border)); opacity: 0.75; }
+.rm-app > i { position: absolute; right: 4px; top: 5px; box-sizing: content-box; height: 9px; width: 9px; border: 2px solid var(--bg); border-radius: 50%; background: var(--text-muted); animation: rm-pop 0.3s var(--rm-pop); }
+.rm-app:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@media (hover: hover) { .rm-app:hover { background: var(--hover); } }
+.rm-face { position: relative; display: inline-block; flex: none; }
+.rm-face-marks { position: absolute; right: -3px; bottom: -4px; display: flex; }
+.rm-face-marks[data-many] { right: -8px; bottom: -5px; }
+.rm-face-marks .rm-mark { box-sizing: content-box; border: 2px solid var(--bg); background-clip: padding-box; }
+.rm-face-marks .rm-mark + .rm-mark { margin-left: -8px; }
+/* The end of the list, and always in sight: however many chats there are. */
+.rm-quiet { position: sticky; bottom: 0; z-index: 2; margin: 4px -8px -8px; padding: 0 8px 6px; background: var(--bg); }
+.rm-quiet::before { content: ""; position: absolute; inset: -18px 0 100%; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
+.rm-quiet .rm-row { width: 100%; min-height: 60px; text-align: left; }
+.rm-stack { display: flex; width: 52px; flex: none; justify-content: center; }
+.rm-stack > * { box-sizing: content-box; border: 2px solid var(--bg); }
+.rm-stack > * + * { margin-left: -11px; }
+.rm-sec { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 10px; padding: 10px 12px 4px; font-size: 14.5px; font-weight: 600; text-align: left; border-radius: 12px; }
+.rm-sec > span:nth-child(2) { flex: 1; }
+.rm-sec > svg { height: 18px; width: 18px; color: var(--text-muted); transition: transform 0.25s var(--rm-ease); }
+.rm-sec[aria-expanded="false"] > svg { transform: rotate(-90deg); }
+.rm-sec:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.rm-again { display: flex; align-items: center; gap: 10px; margin: 0 16px 8px; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--well); font-size: 14.5px; }
+.rm-again > span { flex: 1; min-width: 0; }
+.rm-via { display: flex; align-self: center; align-items: center; gap: 7px; margin: 14px 0 8px; font-size: 13px; color: var(--text-muted); }
+.rm-pick { display: flex; height: 46px; flex: none; align-items: center; gap: 2px; margin-left: -8px; margin-right: 9px; border-radius: 20px; color: var(--text-muted); }
+.rm-pick svg:not(.rm-mark svg) { height: 15px; width: 15px; }
+.rm-pick:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
+.rm-asks { margin: 0 16px 4px; }
+.rm-set { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.rm-set:first-child, .rm-set-h + .rm-set { border-top: 0; }
+.rm-set-name { min-width: 0; flex: 1 1 130px; text-align: left; border-radius: 10px; }
+.rm-set-name b { display: flex; align-items: center; gap: 3px; font-weight: 600; }
+.rm-set-name b svg { height: 16px; width: 16px; color: var(--text-muted); }
+.rm-set-name small { display: block; font-size: 13.5px; line-height: 1.3; color: var(--text-muted); }
+.rm-set-open:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.rm-set-seg { flex: 0 1 236px; }
+.rm-set-h { margin: 22px 0 8px; font-size: 15px; font-weight: 600; }
+.rm-same { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 2px 14px 8px; padding: 12px 14px; border-radius: 16px; background: var(--well); animation: rm-same-in 0.35s var(--rm-ease); }
+@keyframes rm-same-in { from { opacity: 0; transform: translateY(6px); } }
+.rm-same-faces { display: flex; padding-right: 4px; }
+.rm-same-faces > * + * { margin-left: -8px; }
+.rm-same .rm-face-marks .rm-mark { border-color: var(--well); }
+.rm-same p { flex: 1 1 150px; min-width: 0; font-size: 14.5px; line-height: 1.35; }
+.rm-same b { display: block; font-weight: 600; }
+.rm-same small { font-size: 13px; color: var(--text-muted); }
+.rm-same-do { display: flex; gap: 4px; }
+@media (max-width: 640px) { .rm-set-seg { flex: 1 1 100%; } }
+@media (prefers-reduced-motion: reduce) { .rm-same, .rm-app > i { animation: none; } }

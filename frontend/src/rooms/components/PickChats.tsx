@@ -6,6 +6,7 @@ import { Tick } from "@/components/shared/CheckRow";
 import { SearchField } from "@/components/shared/Field";
 import { ListRow } from "@/components/shared/ListRow";
 
+import { isOutside } from "../apps/model";
 import { chatList, peopleWords, personMatches, type Chat } from "../chats";
 import { ChatFace, UserAvatar } from "./ui";
 
@@ -18,16 +19,17 @@ export function useRoomPeople(term: string) {
   return useQuery({ queryKey: ["rooms", "people", asked], queryFn: () => roomsApi.people(asked), staleTime: 30_000, placeholderData: (was) => was });
 }
 
-/** Where to? Your chats, newest first, then people you have none with. */
-export function PickChats({ b, picked, onPick, without, lead }: { b: Bootstrap; picked: Pick[]; onPick: (p: Pick) => void; without?: string; lead?: ReactNode }) {
+/** Where to? Your chats, newest first, then people you have none with.
+ *  ``own``: only those of Rooms (what goes there can't go to another app). */
+export function PickChats({ b, picked, onPick, without, lead, own }: { b: Bootstrap; picked: Pick[]; onPick: (p: Pick) => void; without?: string; lead?: ReactNode; own?: boolean }) {
   const [q, setQ] = useState("");
   const term = q.trim().toLowerCase();
   const words = term.split(/\s+/).filter(Boolean);
   const people = useRoomPeople(q);
   const chats = useMemo(() => {
-    const { pinned, rest } = chatList(b);
-    return [...pinned, ...rest].filter((c) => c.id !== without && c.room.can_send !== false);
-  }, [b, without]);
+    const { pinned, rest, quiet } = chatList(own ? { ...b, dms: b.dms.filter((r) => !isOutside(r)), apps: null } : b);
+    return [...pinned, ...rest, ...quiet].filter((c) => c.id !== without && c.room.can_send !== false);
+  }, [b, without, own]);
   const shown = chats.filter((c) => words.every((w) => `${c.title} ${c.group ? peopleWords(b, c) : ""}`.toLowerCase().includes(w)));
   // A topic, when it's looked for by its name.
   const topics = words.length ? chats.flatMap((c) => c.topics.filter((t) => words.every((w) => t.name.toLowerCase().includes(w))).map((t) => ({ c, t }))) : [];

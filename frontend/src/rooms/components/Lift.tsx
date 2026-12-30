@@ -13,6 +13,7 @@ import { isTopLayer, lockScroll, pushLayer, removeLayer, trapTab } from "@/compo
 import { Popover } from "@/components/shared/Popover";
 
 import { copyText, deleteMessage, remindMe, togglePin, toggleReaction } from "../actions";
+import { canEditIn, canUnsendIn, isOutside, rightsIn } from "../apps/model";
 import { saidWords, whatOf } from "../chats";
 import { EmojiGlyph } from "../customEmoji";
 import { QUICK_REACTIONS } from "../emoji";
@@ -59,6 +60,8 @@ export function Lift({ m, el, ctx, onClose }: { m: Message; el: HTMLElement; ctx
   const leaving = useRef(false);
   const back = useRef("none");
   const own = m.kind === "user" && m.author_id === ctx.meId;
+  const room = ctx.roomOf(m);
+  const rights = rightsIn(room);
 
   const close = useCallback(
     (then?: () => void) => {
@@ -191,24 +194,24 @@ export function Lift({ m, el, ctx, onClose }: { m: Message; el: HTMLElement; ctx
     const photos = m.attachments.filter((a) => (isImage(a) && !isAnimated(a)) || isVideo(a));
     const moving = m.attachments.find((a) => isAnimated(a));
     const gif = gifOf(m);
-    const plan = words && ctx.onPlan ? planWords(m.body) : null;
+    const plan = words && ctx.onPlan && rights.own ? planWords(m.body) : null;
     const said = !!words || !!pollOf(m) || !!eventOf(m);
-    add(!ctx.readOnly, "Reply", CornerUpLeft, () => ctx.onReply(m));
+    add(!ctx.readOnly && rights.reply, "Reply", CornerUpLeft, () => ctx.onReply(m));
     add(!pollOf(m) && !liveOf(m) && !eventOf(m), "Forward", CornerUpRight, () => ctx.onForward(m));
     add(plan, plan ? `Plan it for ${day(plan.day)}` : "", CalendarPlus, () => ctx.onPlan?.({ words: m.body }));
     add(said, "Make it a task", ListChecks, () => setPage("task"), { stays: true });
     add(photos.length, photos.length > 1 ? "Save them to my Photos" : "Save to my Photos", ImageDown, () => void savePhotos(photos.map((a) => a.id), () => navigate("/photos/")));
     add(gif || moving, "Save to my GIFs", Bookmark, () => void saveGif(gif ? { gif } : { attachment_id: moving!.id }));
-    add(canChange(m, ctx.meId) && !ctx.readOnly, "Change", Pencil, () => ctx.onEdit(m));
-    add(!ctx.readOnly && !liveOf(m), m.pinned ? "Don't keep any more" : "Keep for everyone", m.pinned ? PinOff : Pin, () => void togglePin(m));
+    add(canChange(m, ctx.meId) && !ctx.readOnly && canEditIn(room, m), "Change", Pencil, () => ctx.onEdit(m));
+    add(!ctx.readOnly && !liveOf(m), m.pinned ? "Don't keep any more" : rights.own ? "Keep for everyone" : "Keep", m.pinned ? PinOff : Pin, () => void togglePin(m));
     add(words, "Copy", Copy, () => void copyText({ ...m, body: words }));
     // It never sees a picture, so there has to be something to read.
-    add(!ctx.readOnly && (words || pollOf(m)) && !liveOf(m), "Ask Promptly", Sparkles, () => ctx.onAsk(m));
+    add(rights.own && !ctx.readOnly && (words || pollOf(m)) && !liveOf(m), "Ask Promptly", Sparkles, () => ctx.onAsk(m));
     add(m.reactions.length, "Who reacted", Smile, () => ctx.onReacted(m, m.reactions[0].emoji));
     add(own && previewOf(m), "Take the link's card off", Link2Off, () => void removePreview(m.id));
-    add((own || ctx.canModerate) && !m.deleted, own ? "Take it back" : "Remove for everyone", Undo2, () => deleteMessage(m), { danger: true });
+    add((own || ctx.canModerate) && !m.deleted && canUnsendIn(room, m), own ? "Take it back" : "Remove for everyone", Undo2, () => deleteMessage(m, isOutside(room)), { danger: true });
     return out;
-  }, [page, m, ctx, own, navigate]);
+  }, [page, m, ctx, own, navigate, room, rights]);
 
   const react = (emoji: string) => close(() => toggleReaction(m, emoji, ctx.meId));
   const mine = (e: string) => m.reactions.some((r) => r.emoji === e && r.user_ids.includes(ctx.meId));
@@ -237,7 +240,7 @@ export function Lift({ m, el, ctx, onClose }: { m: Message; el: HTMLElement; ctx
       onContextMenu={(e) => e.preventDefault()}
     >
       <div ref={clone} aria-hidden {...({ inert: "" } as object)} />
-      <div ref={bar} className="rm-lift-bar" role="group" aria-label="React" hidden={ctx.readOnly}>
+      <div ref={bar} className="rm-lift-bar" role="group" aria-label="React" hidden={ctx.readOnly || !rights.react}>
         {["❤️", ...QUICK_REACTIONS.filter((e) => e !== "❤️")].map((e) => (
           <button key={e} type="button" aria-label={`React with ${e}`} aria-pressed={mine(e)} onClick={() => react(e)}>
             <EmojiGlyph e={e} />

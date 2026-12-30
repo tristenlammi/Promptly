@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { roomsApi, type Bootstrap, type Message, type NotifyLevel, type Room, type RoomUser, type Space } from "@/api/rooms";
 
+import { isOutside, modeOf, ownMode } from "./apps/model";
 import { isMuted } from "./receipts";
 import { useRoomsStore } from "./store";
 
@@ -88,7 +89,7 @@ export function shortName(users: Record<string, RoomUser> | undefined, id: strin
 
 /** "Sam", "Sam, Alex and Jo" — a DM's name from its other members. */
 export function dmTitle(b: Bootstrap | undefined, room: Room): string {
-  if (room.name && room.kind === "group") return room.name;
+  if (room.name && (room.kind === "group" || isOutside(room))) return room.name;
   const others = (room.members ?? []).filter((id) => id !== b?.me.id);
   if (others.length === 0) return "Just you";
   if (others.length === 1) return userName(b?.users, others[0]);
@@ -117,6 +118,7 @@ export function groupTitle(b: Bootstrap | undefined, group: Space): string {
 export function effectiveNotify(room: Room, space: Space | null): NotifyLevel {
   // Muted for a while (the room, or its whole space) is "none" until then.
   if (isMuted(room.muted_until) || isMuted(space?.muted_until)) return "none";
+  if (isOutside(room)) return ownMode(room) === "show" ? "all" : "none";
   return room.notify ?? space?.notify ?? "all";
 }
 
@@ -129,7 +131,7 @@ export function totals(b: Bootstrap | undefined) {
     let unread = false;
     let mentions = 0;
     for (const r of s.rooms) {
-      if (r.hidden) continue;
+      if (r.hidden || modeOf(b, r) !== "show") continue;
       const n = effectiveNotify(r, s);
       if (r.unread > 0 && n === "all") unread = true;
       mentions += r.mentions;
@@ -139,7 +141,7 @@ export function totals(b: Bootstrap | undefined) {
     spaces[s.id] = { unread, mentions };
   }
   for (const r of b.dms) {
-    if (r.hidden || effectiveNotify(r, null) === "none") continue;
+    if (r.hidden || modeOf(b, r) !== "show" || effectiveNotify(r, null) === "none") continue;
     dmUnread += r.unread;
   }
   total += dmUnread;

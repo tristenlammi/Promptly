@@ -34,7 +34,7 @@ export async function togglePin(m: Message) {
   try {
     const updated = await roomsApi.editMessage(m.id, { pinned: !m.pinned });
     if (updated) store.upsertMessage(updated);
-    toast.success(m.pinned ? "No longer kept" : "Kept for everyone here");
+    toast.success(m.pinned ? "No longer kept" : m.meta?.app ? "Kept" : "Kept for everyone here");
   } catch (err) {
     store.patchMessage(m.room_id, m.id, (cur) => ({ ...cur, pinned: m.pinned }));
     toast.error(apiErrorMessage(err, "Couldn't keep that message."));
@@ -45,13 +45,15 @@ export async function togglePin(m: Message) {
 const UNDO_MS = 10_000;
 
 /** Take it back now, for everyone, with a few seconds to change your mind: Undo
- *  asks the server to put the message back exactly as it was. */
-export function deleteMessage(m: Message) {
+ *  asks the server to put the message back exactly as it was. ``final``: at
+ *  another app it can't come back. */
+export function deleteMessage(m: Message, final = false) {
   if (m.deleted) return;
   const store = useRoomsStore.getState();
   store.patchMessage(m.room_id, m.id, (cur) => ({ ...cur, deleted: true, body: "", attachments: [], reactions: [] }));
   roomsApi.deleteMessage(m.id).then(
     () => {
+      if (final) return void toast.success("Taken back");
       toast.success("Taken back", {
         duration: UNDO_MS,
         action: {

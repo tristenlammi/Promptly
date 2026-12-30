@@ -5,10 +5,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Upload } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 import { SHARE_KINDS, type ShareKind } from "@/api/crossapp";
-import type { Bootstrap, MediaItem, Message, RoomUser } from "@/api/rooms";
+import type { Bootstrap, MediaItem, Message, Room, RoomUser } from "@/api/rooms";
 import { unblockPerson } from "@/components/people/blockActions";
 import { Button } from "@/components/shared/Button";
 import { Dialog } from "@/components/shared/Dialog";
@@ -16,13 +16,16 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { usePresence } from "@/components/shared/usePresence";
 import { CallHeaderButtons, CallInProgressBar, canCallIn } from "@/rtc/call/ui/RoomCall";
 
+import { LevelButton } from "../apps/Level";
+import { appName, appOf, isOutside, rightsIn, several } from "../apps/model";
 import { BOOTSTRAP_KEY, upsertRoom, userName } from "../cache";
 import { groupLineWords, isManager, peopleWords, type Chat as ChatOf } from "../chats";
 import { CustomEmojiProvider, EmojiGlyph } from "../customEmoji";
 import { tagsFor } from "../mentions";
+import { useOver } from "../over";
 import { useRoomsStore } from "../store";
 import { useMyLive } from "../whereabouts";
-import { Composer, type ComposerAttachment, type ComposerHandle } from "./Composer";
+import { Composer, type ComposerAttachment, type ComposerHandle, type Via } from "./Composer";
 import type { MessageCtx, PlanFrom } from "./ctx";
 import { Feed } from "./Feed";
 import { ForwardSheet } from "./Forward";
@@ -34,28 +37,6 @@ import { ChatFace, UserAvatar } from "./ui";
 import { Viewer } from "./Viewer";
 import { LiveBar } from "./Where";
 
-/** Something laid over the chat has an address of its own: the phone's Back
- *  closes it, and only it. */
-function useOver() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [params] = useSearchParams();
-  const mine = (location.state as { over?: number } | null)?.over ?? 0;
-  const to = useCallback(
-    (change: (p: URLSearchParams) => void) => {
-      const next = new URLSearchParams(window.location.search);
-      change(next);
-      const s = next.toString();
-      return `${window.location.pathname}${s ? `?${s}` : ""}`;
-    },
-    [],
-  );
-  const open = useCallback((key: string, value: string) => navigate(to((p) => p.set(key, value)), { state: { over: mine + 1 } }), [navigate, to, mine]);
-  const change = useCallback((key: string, value: string) => navigate(to((p) => p.set(key, value)), { replace: true, state: { over: mine } }), [navigate, to, mine]);
-  const close = useCallback((key: string) => (mine > 0 ? navigate(-1) : navigate(to((p) => p.delete(key)), { replace: true })), [navigate, to, mine]);
-  return { params, open, change, close };
-}
-
 export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; roomId: string; phone: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -63,6 +44,13 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
   const group = chat.group;
   const topic = chat.topics.find((t) => t.id === roomId) ?? null;
   const room = topic ?? chat.room;
+  const outside = isOutside(room);
+  // Somebody's chats of several apps are read as one.
+  const together = useMemo(() => (chat.rooms.length > 1 ? chat.rooms : [room]), [chat.rooms, room]);
+  const rights = useMemo(() => rightsIn(room), [room]);
+  const via = useMemo<Via[]>(() => (several(b) ? together.map((r) => ({ roomId: r.id, app: appOf(r), name: appName(b, appOf(r)) })) : []), [b, together]);
+  const roomRef = useRef({ room, together });
+  roomRef.current = { room, together };
   const meId = b.me.id;
   const title = topic ? topic.name : chat.title;
 
@@ -79,15 +67,26 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
   const ids = group ? group.member_ids : room.members;
   const people = useMemo(() => (ids ?? []).map((id) => b.users[id]).filter((u): u is RoomUser => !!u), [ids, b.users]);
   const tags = useMemo(() => tagsFor(people), [people]);
-  const isGroup = !!group || people.length > 2;
+  const isGroup = !!group || !!room.group || people.length > 2;
   const readOnly = room.can_send === false;
   const canCall = canCallIn(b, chat.room) && !room.blocked && !readOnly;
   const canModerate = isManager(chat);
 
-  const onReply = useCallback((m: Message) => {
-    setEditing(null);
-    setReplyTo(m);
-  }, []);
+  // Another app of the same person: only where the next message goes changes.
+  const goVia = useCallback((id: string) => navigate(`/rooms/r/${id}${window.location.search}`, { replace: true, state: window.history.state?.usr }), [navigate]);
+  const onReply = useCallback(
+    (m: Message) => {
+      setEditing(null);
+      setReplyTo(m);
+      // An answer goes where the message is.
+      if (m.room_id !== roomRef.current.room.id && roomRef.current.together.some((r) => r.id === m.room_id)) goVia(m.room_id);
+    },
+    [goVia],
+  );
+  const roomOf = useCallback((m: Pick<Message, "room_id">) => roomRef.current.together.find((r) => r.id === m.room_id) ?? roomRef.current.room, []);
+  const bRef = useRef(b);
+  bRef.current = b;
+  const nameOf = useCallback((app: string) => appName(bRef.current, app), []);
   const onEdit = useCallback((m: Message | null) => {
     setReplyTo(null);
     setEditing(m);
@@ -128,8 +127,10 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
       onPlan: readOnly ? undefined : onPlan,
       onLift,
       onReacted,
+      roomOf,
+      appName: nameOf,
     }),
-    [meId, b.me.username, b.users, people, tags, isGroup, canModerate, phone, canCall, readOnly, onReply, onEdit, onAsk, onPhoto, onPlan, onLift, onReacted],
+    [meId, b.me.username, b.users, people, tags, isGroup, canModerate, phone, canCall, readOnly, onReply, onEdit, onAsk, onPhoto, onPlan, onLift, onReacted, roomOf, nameOf],
   );
   const lineWords = useCallback((m: Message) => groupLineWords({ me: b.me, users: b.users } as Bootstrap, m), [b.me, b.users]);
 
@@ -142,6 +143,16 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
     next.delete("m");
     navigate(`${window.location.pathname}${next.size ? `?${next}` : ""}`, { replace: true });
   }, [linked, room.id, navigate]);
+
+  // ``?write=1``: they came to answer, so the box is ready.
+  const writes = params.has("write");
+  useEffect(() => {
+    if (!writes) return;
+    composer.current?.focus();
+    const next = new URLSearchParams(window.location.search);
+    next.delete("write");
+    navigate(`${window.location.pathname}${next.size ? `?${next}` : ""}`, { replace: true, state: window.history.state?.usr });
+  }, [writes, navigate]);
 
   // ``?share=<kind>:<id>``: something that goes as a card with your next
   // message (Porch's "Reply privately"). It stays until it's sent or removed.
@@ -165,13 +176,14 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
   const onInfoView = (v: InfoView) => (v === "all" ? close("info") : open("info", v));
   const jumpTo = (rid: string, seq: number) => {
     useRoomsStore.getState().requestJump(rid, seq);
-    if (rid !== roomId || phone) navigate(`/rooms/r/${rid}`, { replace: rid === roomId });
+    if (rid !== roomId || phone) navigate(`/rooms/r/${rid}`, { replace: rid === roomId || together.some((r) => r.id === rid) });
   };
 
   const photoAt = params.get("photo");
   const live = useMyLive().find((l) => l.room_id === room.id);
   const other = !group && people.length === 2 ? people.find((u) => u.id !== meId) : undefined;
-  const sub = topic ? chat.title : isGroup ? peopleWords(b, chat) : "";
+  const apps = chat.apps.map((a) => appName(b, a)).join(" and ");
+  const sub = topic ? chat.title : outside || chat.rooms.length > 1 ? (room.group && people.length > 1 ? `${apps}, ${people.length} people` : apps) : isGroup ? peopleWords(b, chat) : "";
   const makeTopic = async () => {
     if (!group) return;
     const r = await newTopic(group);
@@ -211,13 +223,23 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
                 </span>
               </button>
             }
-            end={<CallHeaderButtons b={b} room={chat.room} title={chat.title} />}
+            end={
+              <>
+                {!outside && <CallHeaderButtons b={b} room={chat.room} title={chat.title} />}
+                {chat.rooms.some(isOutside) && <LevelButton chat={chat} onHidden={() => navigate("/rooms/")} />}
+              </>
+            }
           />
           {chat.topics.length > 0 && <Topics chat={chat} roomId={roomId} onNew={canModerate ? () => void makeTopic() : undefined} />}
           <CallInProgressBar b={b} room={chat.room} title={chat.title} />
           {live && <LiveBar messageId={live.message_id} to={live.to} until={live.until} />}
 
-          <Feed room={room} title={title} ctx={ctx} lineWords={lineWords} onSeen={setSeen} />
+          {room.asks && (
+            <p className="rm-note rm-asks" role="status">
+              {title} isn't somebody you've written with. Answering lets them write to you.
+            </p>
+          )}
+          <Feed key={chat.key + (topic?.id ?? "")} room={room} rooms={together} title={title} ctx={ctx} lineWords={lineWords} onSeen={setSeen} />
 
           {readOnly ? (
             // Closed by a block. Whoever was blocked only ever sees the plain
@@ -230,6 +252,13 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
                     Unblock
                   </Button>
                 </>
+              ) : outside ? (
+                <>
+                  <span>{apps} isn't connected. You can still read here.</span>
+                  <Button size="sm" onClick={() => navigate(`/rooms/?apps=${encodeURIComponent(appOf(room))}`)}>
+                    Sign in
+                  </Button>
+                </>
               ) : (
                 "Messages can't be sent in this chat."
               )}
@@ -238,6 +267,11 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
             <Composer
               ref={composer}
               roomId={room.id}
+              room={room}
+              rights={rights}
+              via={via}
+              onVia={goVia}
+              draftKey={chat.rooms.length > 1 ? chat.key : room.id}
               title={title}
               people={people}
               tags={tags}
@@ -265,7 +299,7 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
         {photoAt && (
           <Photos
             b={b}
-            roomId={room.id}
+            roomId={photoRoom(together, room, photoAt)}
             at={photoAt}
             onAt={(id) => change("photo", id)}
             onClose={() => close("photo")}
@@ -273,7 +307,7 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
               readOnly
                 ? undefined
                 : (p) => {
-                    const m = useRoomsStore.getState().windows[room.id]?.messages.find((x) => x.id === p.message_id);
+                    const m = useRoomsStore.getState().windows[p.room_id]?.messages.find((x) => x.id === p.message_id);
                     close("photo");
                     if (m) onReply(m);
                     else useRoomsStore.getState().requestJump(p.room_id, p.seq);
@@ -297,6 +331,13 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
       </div>
     </CustomEmojiProvider>
   );
+}
+
+/** Which of the rooms read together a photo is in. */
+function photoRoom(rooms: Room[], room: Room, id: string): string {
+  if (rooms.length < 2) return room.id;
+  const { windows } = useRoomsStore.getState();
+  return rooms.find((r) => windows[r.id]?.messages.some((m) => m.attachments.some((a) => a.id === id)))?.id ?? room.id;
 }
 
 /** The chat itself, then its topics; an orange dot where something is new. */

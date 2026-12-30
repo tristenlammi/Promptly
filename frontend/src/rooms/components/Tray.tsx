@@ -18,10 +18,10 @@ export interface TrayAction {
 const MOST = 10;
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long" });
 
-export function Tray({ open, actions, chosen, onChosen }: { open: boolean; actions: TrayAction[]; chosen: PhotoItem[]; onChosen: (p: PhotoItem[]) => void }) {
-  const q = useQuery({ queryKey: ["rooms", "own-photos"], queryFn: () => photosApi.timeline({ view: "all", limit: 30 }), enabled: open, staleTime: 60_000 });
+export function Tray({ open, actions, chosen, onChosen, strip: photosToo = true }: { open: boolean; actions: TrayAction[]; chosen: PhotoItem[]; onChosen: (p: PhotoItem[]) => void; strip?: boolean }) {
+  const q = useQuery({ queryKey: ["rooms", "own-photos"], queryFn: () => photosApi.timeline({ view: "all", limit: 30 }), enabled: open && photosToo, staleTime: 60_000 });
   const photos = (q.data?.items ?? []).filter((p) => p.thumb && p.mine !== false);
-  const strip = q.isLoading || photos.length > 0;
+  const strip = photosToo && (q.isLoading || photos.length > 0);
   const toggle = (p: PhotoItem) => onChosen(chosen.some((x) => x.id === p.id) ? chosen.filter((x) => x.id !== p.id) : chosen.length < MOST ? [...chosen, p] : chosen);
   return (
     <div className="rm-tray" data-open={open || undefined} data-strip={strip || undefined} role="group" aria-label="Add to your message" {...(open ? {} : ({ inert: "" } as object))}>
