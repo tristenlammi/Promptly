@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { apiClient } from "@/api/client";
 import { Button } from "@/components/shared/Button";
+import { openedByAndroidApp } from "@/lib/appLaunch";
 import { hasAndroidWatch, openHandoff, watchLink } from "@/rtc/voice/androidApp";
 import { toast } from "@/store/toastStore";
 
@@ -9,7 +10,13 @@ import { toast } from "@/store/toastStore";
 export function ConnectWatch({ label = "Connect a watch", hint = true }: { label?: string; hint?: boolean }) {
   const [busy, setBusy] = useState(false);
   if (!hasAndroidWatch())
-    return hint ? <p className="mt-2 text-[15px] text-[var(--text-muted)]">To bring in a watch, open Health in Promptly for Android on the phone your watch is paired with.</p> : null;
+    return hint ? (
+      <p className="mt-2 text-[15px] text-[var(--text-muted)]">
+        {openedByAndroidApp()
+          ? "The Promptly app on this phone can't read a watch yet. Update it, then open Health again."
+          : "To bring in a watch, open Health in Promptly for Android on the phone your watch is paired with."}
+      </p>
+    ) : null;
   const open = async () => {
     setBusy(true);
     try {

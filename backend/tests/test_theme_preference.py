@@ -67,3 +67,18 @@ async def test_changes_at_the_same_moment_are_all_kept(user, client):
     assert [r.status_code for r in replies] == [200] * len(changes)
     me = (await client.get("/api/auth/me", headers=_auth(user))).json()["settings"]
     assert (me["theme_mode"], me["nav_app_icons"], me["dock_names"], me["nav_apps"], me["theme_colours"]["name"]) == ("dark", "line", False, ["today", "rooms"], "ocean")
+
+
+async def test_an_app_gets_a_colour_of_ones_own(user, client):
+    async def mine() -> dict:
+        return (await client.get("/api/auth/me", headers=_auth(user))).json()["settings"].get("app_colours")
+
+    assert await mine() is None
+    assert (await _choose(client, user, app_colours={"mail": "#2f7fe0", "rooms": "#23935a"})).status_code == 200
+    # One app at a time: the others keep theirs. None is the usual one again.
+    assert (await _choose(client, user, app_colours={"mail": "#c2613e"})).status_code == 200
+    assert (await _choose(client, user, app_colours={"rooms": None})).status_code == 200
+    assert await mine() == {"mail": "#c2613e"}
+    for bad in ({"mail": "red"}, {"mail": "#c2613e; x"}, {"No such; app": "#c2613e"}, {f"a{i}": "#c2613e" for i in range(61)}):
+        assert (await _choose(client, user, app_colours=bad)).status_code == 422
+    assert await mine() == {"mail": "#c2613e"}

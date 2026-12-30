@@ -1,14 +1,20 @@
 import { Check, Monitor, Moon, Pipette, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { chooseColour } from "@/components/frame/AppColour";
 import { useDockNames } from "@/components/frame/Dock";
-import { useNavApps } from "@/items/navApps";
+import { shortName } from "@/components/frame/dockParts";
+import { Button } from "@/components/shared/Button";
+import { Mark } from "@/components/shared/Mark";
+import { APP_COLOURS, ownColours } from "@/items/appColours";
+import { useAllApps, useNavApps } from "@/items/navApps";
 import { useThemeStore, type Theme } from "@/store/themeStore";
 import { chooseTheme } from "@/theme/choose";
 import { ownFrom, THEMES, threeOf, type Colours, type Mode, type Own } from "@/theme/palette";
 import { cn } from "@/utils/cn";
 
 import { Choice, Go, Row, Rows, Switch } from "./parts";
+import { usePrefs } from "./save";
 
 /** One look melts into the next. */
 function pick(to: Parameters<typeof chooseTheme>[0]) {
@@ -99,7 +105,42 @@ export function Look() {
           ]}
         />
       </Rows>
+      <AppColours />
     </>
+  );
+}
+
+/** Every app in its colour. Press one to give it another. */
+function AppColours() {
+  const { all } = useAllApps();
+  const { settings, save, busy } = usePrefs();
+  const own = ownColours(settings.app_colours);
+  const mine = Object.keys(own);
+  return (
+    <Rows title="The apps' colours" hint="What belongs together has one colour. Press an app to give it a colour of your own.">
+      <div id="set-app-colours" className="p-3">
+        <ul className="grid grid-cols-4 gap-1 sm:grid-cols-6">
+          {all.map((app) => (
+            <li key={app.id}>
+              <button
+                type="button"
+                onClick={() => chooseColour(app)}
+                aria-label={`${app.name}, change its colour`}
+                className="flex w-full flex-col items-center gap-1.5 rounded-xl px-1 py-2.5 text-xs outline-none transition hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              >
+                <Mark icon={app.glyph} colour={APP_COLOURS[app.id]} size={36} />
+                <span className="max-w-full truncate">{shortName(app)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {mine.length > 0 && (
+          <Button size="sm" variant="ghost" className="mt-1.5" disabled={busy} onClick={() => void save({ app_colours: Object.fromEntries(mine.map((id) => [id, null])) }, { app_colours: {} })}>
+            All back to the usual
+          </Button>
+        )}
+      </div>
+    </Rows>
   );
 }
 

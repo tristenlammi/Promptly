@@ -26,10 +26,17 @@ The in-app version tag (in the You menu) reads the injected
 - Rooms: call somebody from their Messenger chat. If they're in your contacts, the phone at the top (and in their panel) offers their number or a call on Promptly, and says which is which. When only the name matches, it asks once whether it's the same person.
 - Rooms: a right click on somebody you searched for has the same menu as in the list, with "Save as contact".
 - Mail: drag a receipt or a newsletter out of its folded line onto a label.
+- Give any app the colour you like: right-click it in the dock or under All apps (hold it on a phone), then Colour. Pick one of fourteen, any other colour, or go back to the usual. All of them together are in Settings, Look, and it's the same on every device.
+- Android 1.25.0: the app from Google Play can connect a watch too. Until now only the one from your own server could.
+
+### Changed
+
+- The apps' colours say what belongs together: terracotta for Promptly itself, blue to purple for people, blue for your day, teal for what you keep, red and pink for body and food, green for going out, purple and pink to learn and play, amber for the house. Each app has its own shade.
 
 ### Fixed
 
 - Rooms: "Save as contact" knows the people in House, instead of making them twice.
+- Health: in an Android app that can't read a watch yet it says to update the app, instead of to open the app you're already in.
 
 ## [0.78.0] - 2026-12-30
 

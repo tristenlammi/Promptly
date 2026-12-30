@@ -1,14 +1,16 @@
-import { Bell, ChevronRight, Settings, Store } from "lucide-react";
+import { Bell, ChevronRight, ExternalLink, Pin, PinOff, Settings, Store } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { Button } from "@/components/shared/Button";
 import { IconButton } from "@/components/shared/IconButton";
+import { Menu, useContextMenu } from "@/components/shared/Menu";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useBell, useBellActions } from "@/hooks/useBell";
 import { useNavBadges } from "@/hooks/useNavBadges";
-import { useAllApps, useNavApps } from "@/items/navApps";
+import { useAllApps, useNavApps, type NavApp } from "@/items/navApps";
 
+import { colourItem } from "./AppColour";
 import { AppFace, dockLabel, shortName, type DockIcons } from "./dockParts";
 import { useFrame } from "./dockState";
 import { MeMenu, MyFace } from "./MeMenu";
@@ -36,7 +38,9 @@ function Inside({ close }: { close: () => void }) {
   const { all } = useAllApps();
   // By the name that stands under the icon. The dock has their own order.
   const apps = useMemo(() => [...all].sort((a, b) => shortName(a).localeCompare(shortName(b), undefined, { sensitivity: "base" })), [all]);
-  const { iconStyle } = useNavApps();
+  const { iconStyle, pinned, toggle } = useNavApps();
+  const menu = useContextMenu<NavApp>();
+  const held = menu.target;
   const badges = useNavBadges(useMemo(() => all.map((a) => a.id), [all]));
   const lines = bell?.lines ?? [];
   const news = lines.filter((n) => n.unread).slice(0, 3);
@@ -114,12 +118,26 @@ function Inside({ close }: { close: () => void }) {
       </div>
       <div ref={grid} className="apps-grid" onKeyDown={keys}>
         {apps.map((a) => (
-          <Link key={a.id} to={a.to} onClick={close} aria-label={dockLabel(a, badges[a.id])} className="apps-one">
+          <Link key={a.id} to={a.to} onClick={close} onContextMenu={(e) => menu.open(e, a)} aria-label={dockLabel(a, badges[a.id])} className="apps-one">
             <AppFace app={a} icons={iconStyle as DockIcons} size={42} n={badges[a.id]} />
             <span>{shortName(a)}</span>
           </Link>
         ))}
       </div>
+      <Menu
+        {...menu.menuProps}
+        label={held?.name}
+        items={
+          held
+            ? [
+                { label: "Open in a new tab", icon: ExternalLink, onSelect: () => window.open(held.to, "_blank", "noopener") },
+                { type: "divider" },
+                { label: pinned.includes(held.id) ? "Take off the dock" : "Keep in the dock", icon: pinned.includes(held.id) ? PinOff : Pin, onSelect: () => void toggle(held.id) },
+                iconStyle === "color" && colourItem(held),
+              ]
+            : []
+        }
+      />
       {phone && <MeMenu open={me} onClose={() => setMe(false)} anchor={face} onPick={close} />}
     </div>
   );

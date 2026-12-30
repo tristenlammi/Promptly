@@ -67,6 +67,8 @@ export interface UserSettings {
   nav_apps?: string[];
   /** The dock's icons: in the apps' colours, or plain. */
   nav_app_icons?: "line" | "color";
+  /** Apps whose colour the person chose, by id: "#RRGGBB" (``appColours.ts``). */
+  app_colours?: Record<string, string>;
   /** The theme, the same on every device (`theme/choose.ts`). */
   theme_mode?: "light" | "dark" | "system";
   theme_colours?: Colours;
@@ -169,6 +171,8 @@ export interface UserPreferencesUpdate {
   nav_apps?: string[];
   /** The dock's icons: in the apps' colours, or plain. */
   nav_app_icons?: "line" | "color";
+  /** One app at a time is enough; null is the usual colour again. */
+  app_colours?: Record<string, string | null>;
   /** The theme, the same on every device (`theme/choose.ts`). */
   theme_mode?: "light" | "dark" | "system";
   theme_colours?: Colours;

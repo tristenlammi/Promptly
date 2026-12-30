@@ -16,6 +16,7 @@ import { desktopLook } from "@/lib/desktop";
 import { useAuthStore } from "@/store/authStore";
 import { useUIStore } from "@/store/uiStore";
 
+import { colourItem } from "./AppColour";
 import { BOARD, goToBoard } from "./BoardButton";
 import { AppFace, dockLabel, isLow, isTight, PlainFace, shortName, type DockIcons } from "./dockParts";
 import { appAt, DOCK_ROOM, useDockRoom, useFrame, type DockMode } from "./dockState";
@@ -168,6 +169,7 @@ export function Dock() {
         at > 0 && { label: "Move left", icon: ArrowLeft, onSelect: () => move(-1) },
         at >= 0 && at < ids.length - 1 && { label: "Move right", icon: ArrowRight, onSelect: () => move(1) },
         at >= 0 ? { label: "Take off the dock", icon: PinOff, onSelect: () => void toggle(target.id) } : { label: "Keep in the dock", icon: Pin, onSelect: () => void toggle(target.id) },
+        iconStyle === "color" && colourItem(target),
         { type: "divider" },
         !phone && !low && { label: names.names ? "Hide the names" : "Show the names", icon: names.names ? Tag : Tags, onSelect: () => names.choose(!names.names) },
       ]

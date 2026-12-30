@@ -16,6 +16,7 @@ import { ProgressBar, ProgressRing } from "@/components/shared/Progress";
 import { Tile } from "@/components/shared/Tile";
 import { useBellActions } from "@/hooks/useBell";
 import { itemsApi } from "@/items/api";
+import { APP_COLOURS } from "@/items/appColours";
 import { tileHeight } from "@/items/kinds/habits/fit";
 import { Face } from "@/items/kinds/health/Face";
 import { HabitTile, toGo } from "@/items/kinds/habits/Strip";
@@ -88,7 +89,9 @@ function WeatherTile({ w, room }: { w: TodayWeather; room: Room }) {
 
 // --------------------------------------------------------------- calendar
 
-const KIND_COLOUR: Record<string, string> = { med: "#D24F6B", appointment: "#D24F6B", task: "#D34B40", workout: "#DB624A", shift: "#5A6CA3", person: "#3A86C8", meal: "#C27A18", bill: "#2A8A78", trip: "#2B95BD", event: "#3D7DD6" };
+const KIND_COLOUR: Record<string, string> = {
+  med: APP_COLOURS.health, appointment: APP_COLOURS.health, task: APP_COLOURS.tasks, workout: APP_COLOURS.workout, shift: APP_COLOURS.workspaces, person: APP_COLOURS.contacts, meal: APP_COLOURS.meals, bill: APP_COLOURS.budget, trip: APP_COLOURS.trip, event: APP_COLOURS.calendar,
+};
 const colourOf = (i: { kind: string; color?: string | null }) => i.color ?? KIND_COLOUR[i.kind] ?? KIND_COLOUR.event;
 
 /** Doses at the same time and in the same state read as one line. */

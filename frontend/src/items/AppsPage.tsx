@@ -24,6 +24,7 @@ import { useNavigate } from "react-router-dom";
 
 import { extractError } from "@/components/files/helpers";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { Mark } from "@/components/shared/Mark";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Segmented } from "@/components/shared/Segmented";
 import { rememberLaunchedApp } from "@/lib/appLaunch";
@@ -31,7 +32,9 @@ import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
 import { itemsApi, type LauncherApp } from "./api";
+import { APP_COLOURS } from "./appColours";
 import { appsChanged } from "./hooks";
+import { itemIcon } from "./itemIcons";
 import { useBuiltInApps, useNavApps, type NavApp } from "./navApps";
 import "./ui/items.css";
 import { confirm } from "@/components/shared/ConfirmDialog";
@@ -116,7 +119,7 @@ export function AppsPage() {
         <>
         <ul className="grid grid-cols-4 gap-x-2 gap-y-6 sm:grid-cols-5 md:grid-cols-6" aria-label="Built-in apps">
           {builtIn.map((app) => (
-            <BuiltInTile key={app.id} name={app.name} blurb={app.blurb} icon={app.icon} onOpen={() => navigate(`${app.to}/`)} onLongPress={() => setEditing(true)} {...pinProps(app.id)} />
+            <BuiltInTile key={app.id} app={app} onOpen={() => navigate(`${app.to}/`)} onLongPress={() => setEditing(true)} {...pinProps(app.id)} />
           ))}
         </ul>
         <EmptyState
@@ -130,7 +133,7 @@ export function AppsPage() {
           <SortableContext items={order.map((a) => a.kind)} strategy={rectSortingStrategy}>
             <ul className="grid grid-cols-4 gap-x-2 gap-y-6 sm:grid-cols-5 md:grid-cols-6" aria-label="Your apps">
               {builtIn.map((app) => (
-                <BuiltInTile key={app.id} name={app.name} blurb={app.blurb} icon={app.icon} onOpen={() => navigate(`${app.to}/`)} onLongPress={() => setEditing(true)} {...pinProps(app.id)} />
+                <BuiltInTile key={app.id} app={app} onOpen={() => navigate(`${app.to}/`)} onLongPress={() => setEditing(true)} {...pinProps(app.id)} />
               ))}
               {order.map((app) => (
                 <Tile
@@ -255,15 +258,14 @@ function PinButton({ name, pinned, onTogglePin }: { name: string; pinned: boolea
 /** An app that's part of Promptly itself (not a file-backed item): always
  *  there, not arrangeable or removable — but it can be pinned. */
 function BuiltInTile({
-  name,
-  blurb,
-  icon,
+  app,
   onOpen,
   onLongPress,
   editing,
   pinned,
   onTogglePin,
-}: { name: string; blurb?: string; icon: string; onOpen: () => void; onLongPress: () => void } & PinProps) {
+}: { app: NavApp; onOpen: () => void; onLongPress: () => void } & PinProps) {
+  const { name, blurb } = app;
   return (
     <li className="relative flex flex-col items-center gap-2">
       <button
@@ -277,9 +279,9 @@ function BuiltInTile({
           onLongPress();
         }}
         aria-label={`Open ${name}`}
-        className="relative rounded-[22px] shadow-[var(--shadow-sm)] transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2"
+        className="relative rounded-[20px] shadow-[var(--shadow-sm)] transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2"
       >
-        <img src={icon} alt="" className="h-16 w-16 select-none rounded-[22px] md:h-[72px] md:w-[72px]" draggable={false} />
+        <Mark icon={app.glyph} colour={APP_COLOURS[app.id]} size={68} />
       </button>
       <span className="flex w-full flex-col items-center px-1 text-center">
         <span className="w-full truncate text-xs font-medium text-[var(--text)]">{name}</span>
@@ -342,11 +344,11 @@ function Tile({
         }}
         aria-label={`Open ${app.name}`}
         className={cn(
-          "relative rounded-[22px] shadow-[var(--shadow-sm)] transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2",
+          "relative rounded-[20px] shadow-[var(--shadow-sm)] transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2",
           editing && "animate-[appWiggle_0.3s_ease-in-out_infinite_alternate] cursor-grab",
         )}
       >
-        <img src={`/item-icons/${app.kind}-192.png`} alt="" className="h-16 w-16 select-none rounded-[22px] md:h-[72px] md:w-[72px]" draggable={false} />
+        <Mark icon={itemIcon(app.icon)} colour={APP_COLOURS[app.kind]} size={68} />
       </button>
       <span className="flex w-full flex-col items-center px-1 text-center">
         <span className="w-full truncate text-xs font-medium text-[var(--text)]">{app.name}</span>

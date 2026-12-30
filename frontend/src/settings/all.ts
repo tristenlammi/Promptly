@@ -86,7 +86,7 @@ export const SECTIONS: SectionDef[] = [
     icon: Palette,
     words: "appearance theme",
     pages: [{ id: "", name: "Look", settings: [
-      ["light-dark", "Light or dark", "dark mode night"], ["theme", "Colours", "theme color background"], ["own-colours", "Your own colours", "accent custom panels"], ["dock-apps", "Apps in the dock", "pinned order arrange"], ["dock-names", "Names under the icons", "labels"], ["dock-icons", "Icons", "plain colour"],
+      ["light-dark", "Light or dark", "dark mode night"], ["theme", "Colours", "theme color background"], ["own-colours", "Your own colours", "accent custom panels"], ["dock-apps", "Apps in the dock", "pinned order arrange"], ["dock-names", "Names under the icons", "labels"], ["dock-icons", "Icons", "plain colour"], ["app-colours", "The apps' colours", "icon color own change"],
     ] }],
   },
   {

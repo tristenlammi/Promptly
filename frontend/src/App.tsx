@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, type ReactNode } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { AskHost } from "@/components/ask/AskHost";
@@ -22,6 +22,7 @@ import { useDrivePwaManifest } from "@/hooks/useDrivePwaManifest";
 import { useAuthStore } from "@/store/authStore";
 import { useModelStore } from "@/store/modelStore";
 import { applyTheme } from "@/store/themeStore";
+import { wearAppColours } from "@/items/appColours";
 import { takeUp } from "@/theme/choose";
 import { movedTo } from "@/settings/all";
 import { lazyWithRetry } from "@/utils/lazyWithRetry";
@@ -635,6 +636,10 @@ export default function App() {
   useEffect(() => {
     if (known) takeUp({ theme_mode: mode, theme_colours: colours });
   }, [known, mode, colours]);
+
+  // So are the apps' colours.
+  const appColours = mine?.app_colours;
+  useLayoutEffect(() => wearAppColours(appColours), [appColours]);
 
   // Runtime companion to the manifest's ``orientation: portrait``.
   //

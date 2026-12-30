@@ -242,6 +242,7 @@ class VoicePrefs(BaseModel):
 
 
 _Hex = Annotated[str, Field(pattern=r"^#[0-9a-f]{6}$")]
+_AppId = Annotated[str, Field(pattern=r"^[a-z0-9_-]{1,40}$")]
 
 
 class ThemeSurfaces(BaseModel):
@@ -343,6 +344,9 @@ class UserPreferencesUpdate(BaseModel):
     nav_apps: list[str] | None = None
     # The dock's icons: plain grey ones, or in the apps' own colours.
     nav_app_icons: Literal["line", "color"] | None = None
+    # Colours the person gave apps, by the app's id. None is the usual one
+    # again; apps that aren't named keep theirs.
+    app_colours: dict[_AppId, _Hex | None] | None = Field(default=None, max_length=60)
     # The theme, the same on every device: light or dark, and which colours.
     theme_mode: Literal["light", "dark", "system"] | None = None
     theme_colours: ThemeColours | None = None

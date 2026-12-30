@@ -5,6 +5,7 @@ import { ShareInvitesPanel } from "@/components/chat/ShareInvitesPanel";
 import { FeedbackModal } from "@/components/feedback/FeedbackModal";
 import { FolderEditModal } from "@/components/layout/FolderEditModal";
 
+import { AppColourDialog } from "./AppColour";
 import { useFrame, type FrameDialog } from "./dockState";
 import { NewsDialog } from "./News";
 
@@ -36,6 +37,7 @@ export function FrameDialogs() {
       <NewsDialog open={dialog === "inbox"} onClose={close} />
       <ShareInvitesPanel open={dialog === "invites"} onClose={close} />
       <FolderEditModal open={dialog === "newfolder"} folder={null} onClose={close} />
+      <AppColourDialog />
       {dialog === "feedback" && <FeedbackModal onClose={close} />}
     </>
   );

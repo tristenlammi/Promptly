@@ -16,6 +16,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 
 import { AppFace, dockLabel, isLow, PlainFace, shortName } from "../../components/frame/dockParts";
 import { UserAvatar } from "../../components/shared/UserAvatar";
+import { wearAppColours } from "../../items/appColours";
 import { BUILT_IN_APPS, dockIds, type NavApp, visibleBuiltInApps, visibleCoreApps } from "../../items/builtInApps";
 import { useTyping } from "../../hooks/useTyping";
 import { itemIcon } from "../../items/itemIcons";
@@ -38,6 +39,7 @@ type Me = {
     nav_apps?: string[];
     nav_app_icons?: "line" | "color";
     dock_names?: boolean;
+    app_colours?: unknown;
     theme_mode?: Theme;
     theme_colours?: unknown;
   };
@@ -155,6 +157,7 @@ function useDock(auth: Auth) {
       const colours = coloursOf(theme_colours);
       keep(colours);
       wear(colours);
+      wearAppColours(user.settings?.app_colours);
       const ids = dockIds(user.settings?.nav_apps);
       if (ids.some((id) => !BUILT_IN_APPS.some((a) => a.id === id))) quietly(api<{ apps?: Added[] }>("/items/launcher"), (b) => setAdded(b.apps ?? []));
       if (ids.includes("porch")) quietly(api<{ available?: boolean }>("/porch/available"), (b) => setPorch(b.available === true));

@@ -128,6 +128,10 @@
     line-height: 1;
   }
   .ui-mark > svg { width: 57%; height: 57%; }
+  /* A light colour of one's own gets a dark icon. */
+  @supports (color: oklch(from red l c h)) {
+    .ui-mark { color: oklch(from var(--c, var(--text-muted)) clamp(0.2, (0.73 - l) * 1000, 1) 0 0); }
+  }
 
   .ui-chip {
     position: relative;

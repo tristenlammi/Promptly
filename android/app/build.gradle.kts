@@ -11,10 +11,10 @@ val signingProps: Properties? = (findProperty("signing") as String?)?.let { path
     Properties().apply { file(path).inputStream().use { load(it) } }
 }
 
-// Watch and phone reads Health Connect (the watch package). Google wants its Health apps form
-// filled in and approved before a build from Play may ask for that, so the Play build goes
-// without until then: no permission, no screen. Once it is approved, this one line says true.
-val healthOnPlay = false
+// Watch and phone reads Health Connect (the watch package). Google asks for its Health apps form
+// from apps on the closed, open and production tracks; ours is only on internal testing. If Play
+// ever refuses a build for it, this one line takes the permissions and the screen out again.
+val healthOnPlay = true
 
 android {
     testOptions {
@@ -37,8 +37,8 @@ android {
         // 29: the car screen's navigation library needs it.
         minSdk = 29
         targetSdk = 37
-        versionCode = 43
-        versionName = "1.24.0"
+        versionCode = 44
+        versionName = "1.25.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
