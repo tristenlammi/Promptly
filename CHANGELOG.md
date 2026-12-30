@@ -21,6 +21,8 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-30
+
 ### Added
 - Watch and phone, in Promptly for Android: your sleep, steps, heart rate, resting heart rate and exercise fill in Health by themselves, from any watch that shares with Google's Health Connect. Weight, body fat, blood pressure, blood oxygen, glucose and temperature too, if you turn them on. It only reads, and it goes to your own server and nowhere else. The app from Google Play gets this later.
 
