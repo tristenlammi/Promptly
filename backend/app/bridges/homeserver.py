@@ -265,27 +265,34 @@ def _state(room: str, by: Caller, kind: str, key: str, content: dict[str, Any]) 
     return {"type": kind, "state_key": key, "content": content, "room_id": room, "sender": by.bot, "event_id": ids.event_of(room, kind, key), "origin_server_ts": 0}
 
 
+def _created(by: Caller) -> dict[str, Any]:
+    return {"creator": by.bot, "room_version": "10"}
+
+
 @router.get(C + "/rooms/{room}/state")
 async def all_state(v: str, room: str, by: By, db: Db) -> list[dict[str, Any]]:
     chat, _room = await inbound.chat_of(db, by.kind.id, room)
-    out = [_state(room, by, "m.room.create", "", {"creator": by.bot, "room_version": "10"})]
+    out = [_state(room, by, "m.room.create", "", _created(by))]
     out += [_state(room, by, kind, key, content) for kind, by_key in (chat.state or {}).items() if not kind.startswith("_") for key, content in by_key.items()]
     return out + (await members(v, room, by, db))["chunk"]
 
 
 @router.get(C + "/rooms/{room}/state/{kind}/{key:path}")
 @router.get(C + "/rooms/{room}/state/{kind}")
-async def get_state(v: str, room: str, kind: str, by: By, db: Db, key: str = "") -> Any:
+async def get_state(v: str, room: str, kind: str, by: By, db: Db, key: str = "", format: str = "") -> Any:  # noqa: A002
     chat, _room = await inbound.chat_of(db, by.kind.id, room)
     content = (chat.state.get(kind) or {}).get(key) if not kind.startswith("_") else None
     if content is None and kind == "m.room.member" and key in await _here(db, by, room):
         content = {"membership": "join"}
     if content is None and kind == "m.room.power_levels":
-        # It asks before it changes who is in a chat. Nothing here goes by it.
+        # It asks for this and the next before it changes who is in a chat, and
+        # leaves everybody as they were without. Nothing here goes by them.
         content = {"users": {by.bot: 9001}, "users_default": 0, "events_default": 0, "state_default": 50, "events": {}}
+    if content is None and kind == "m.room.create":
+        content = _created(by)
     if content is None:
         raise MatrixError(404, "M_NOT_FOUND", "Not set")
-    return content
+    return _state(room, by, kind, key, content) if format == "event" else content
 
 
 @router.put(C + "/rooms/{room}/state/{kind}/{key:path}")

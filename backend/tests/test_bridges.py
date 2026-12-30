@@ -838,6 +838,13 @@ async def test_folders_and_power_levels_are_answered(client, bridge, chat, peopl
     assert "Marketplace" not in str((await boot(client, people[0]))["dms"])
     r = await bridge.call("GET", f"/_matrix/client/v3/rooms/{chat[0]}/state/m.room.power_levels/")
     assert r.status_code == 200 and r.json()["users"] == {bridge.bot: 9001}
+    # It asks for this one whole, right after, and gives up on who is in the
+    # chat when there is none.
+    r = await bridge.call("GET", f"/_matrix/client/v3/rooms/{chat[0]}/state/m.room.create/?format=event")
+    assert r.status_code == 200 and r.json()["type"] == "m.room.create" and r.json()["state_key"] == ""
+    assert r.json()["sender"] == r.json()["content"]["creator"] == bridge.bot
+    r = await bridge.call("GET", f"/_matrix/client/v3/rooms/{chat[0]}/state/m.room.nothing/?format=event")
+    assert r.status_code == 404
 
 
 # ------------------------------------------------------------------ what couldn't come
