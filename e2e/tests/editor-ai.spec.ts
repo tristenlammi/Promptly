@@ -83,8 +83,12 @@ test.describe("editor AI", () => {
     const ask = page.getByRole("complementary", { name: "Ask" });
     // The one conversation goes along: another test may have left something in it.
     const fresh = ask.getByRole("button", { name: "Start fresh" });
-    if (await fresh.count()) await fresh.click();
-    await ask.getByRole("button", { name: "What does this sheet show?" }).click();
+    const first = ask.getByRole("button", { name: "What does this sheet show?" });
+    await expect(async () => {
+      if (await fresh.isVisible()) await fresh.click({ timeout: 2_000 });
+      await expect(first).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    await first.click();
     await expect(ask.getByText(/Echo #/).first()).toBeVisible({ timeout: 30_000 });
   });
 

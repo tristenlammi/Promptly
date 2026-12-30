@@ -73,7 +73,7 @@ export interface BookingRun {
   doing: string;
   question: BookingQuestion | null;
   card: BookingOffer | null;
-  result: { why?: string; reference?: string; text?: string; phone?: string; address?: string; url?: string; pressed?: boolean } | null;
+  result: { why?: string; reference?: string; text?: string; phone?: string; address?: string; url?: string; pressed?: boolean; no_event?: boolean } | null;
   event: string | null;
   /** Names the picture of the page; none while there is none. */
   picture: number | null;

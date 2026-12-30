@@ -45,6 +45,7 @@ The in-app version tag (in the You menu) reads the injected
 - Suggestions on Today shows one to five at once, by how large you make its tile. Add one or say No thanks, and the next comes up.
 
 ### Fixed
+- Sheets: restoring an older version now always holds. If the sheet was being saved in the same moment, that save could put the newer content back.
 - Home: a TV or speaker that is switched off is just off. It is no longer reported as not answering. A lamp switched off at the wall is only mentioned small.
 
 ## [0.75.0] - 2026-12-30

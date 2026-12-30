@@ -539,7 +539,7 @@ function Booked({ run }: { run: BookingRun }) {
             In your calendar
           </Link>
         ) : (
-          <span className="bk-soft">It couldn't be put in your calendar.</span>
+          result?.no_event && <span className="bk-soft">It couldn't be put in your calendar.</span>
         )}
         {result?.phone && <Call phone={result.phone} />}
       </Acts>

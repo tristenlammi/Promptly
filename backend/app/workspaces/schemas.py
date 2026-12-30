@@ -470,6 +470,9 @@ class SpreadsheetSaveRequest(BaseModel):
     content_text: str | None = None
     title: str | None = Field(default=None, max_length=255)
     data_version: int | None = None
+    # The edit generation the editor opened (the collab token's ``epoch``): a
+    # save from before a version restore is refused, or it would undo it.
+    epoch: int | None = None
 
 
 class RosterResponse(BaseModel):

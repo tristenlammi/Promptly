@@ -20,6 +20,7 @@ import "@fortune-sheet/react/dist/index.css";
 import "@/styles/fortune-sheet.css";
 
 import type { SheetVersion, WorkspaceItemNode } from "@/api/workspaces";
+import { reloadForRestore } from "@/lib/collabReset";
 import { toast } from "@/store/toastStore";
 import { formatRelativeTime } from "@/components/files/helpers";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -223,6 +224,7 @@ export function WorkspaceSheetPane({
   // the sheet schema). Collab is best-effort: if it can't connect, the sheet
   // keeps working single-user off the snapshot save.
   const collab = useSheetCollabProvider(be);
+  const epochRef = collab.epochRef;
   const { onLocalChange, clearAll, peers, peerUsers } = useSheetCollab({
     workbookRef,
     ydoc: collab.ydoc,
@@ -271,6 +273,7 @@ export function WorkspaceSheetPane({
           data: celldataSheets,
           content_text: flattenSheets(celldataSheets),
           data_version: dataVersionRef.current,
+          epoch: epochRef.current ?? undefined,
         })
         .then((saved) => {
           dataVersionRef.current = saved.data_version;
@@ -279,6 +282,12 @@ export function WorkspaceSheetPane({
         .catch((err) => {
           const res = (err as { response?: { status?: number; data?: { detail?: StaleDetail } } })
             ?.response;
+          // An older version was restored since this was opened: that stays,
+          // and this editor loads it.
+          if (res?.status === 409 && res.data?.detail?.code === "restored") {
+            reloadForRestore();
+            return;
+          }
           const stale = res?.status === 409 && res.data?.detail?.code === "stale" ? res.data.detail : null;
           if (!stale) {
             if (aliveRef.current) setSaveState("error");
@@ -299,7 +308,7 @@ export function WorkspaceSheetPane({
           );
         });
     },
-    [be, readSheets]
+    [be, readSheets, epochRef]
   );
 
   // Set when the user's own edit removed cells — then an empty grid is
@@ -928,7 +937,7 @@ function SheetHistory({
 }
 
 interface StaleDetail {
-  code: "stale";
+  code: "stale" | "restored";
   data_version: number;
   data: unknown[] | null;
 }

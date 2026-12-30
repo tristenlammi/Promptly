@@ -19,6 +19,7 @@ export interface SheetBackend {
     content_text?: string;
     title?: string;
     data_version?: number;
+    epoch?: number;
   }): Promise<SpreadsheetData>;
   checkpoint(reason: "restore" | "clear"): Promise<void>;
   importFile(file: File): Promise<{ data: unknown[]; notes: string[] }>;

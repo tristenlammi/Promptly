@@ -1092,6 +1092,8 @@ class Booking:
     async def success(self, result: dict[str, Any]) -> None:
         live = self.live
         live.event_id = await self.to_calendar(result.get("reference") or "")
+        if live.event_id is None:  # said on the card; an event they delete later is not that
+            result = {**result, "no_event": True}
         await service.end(live, "booked", {k: v for k, v in {**result, "phone": (live.card or {}).get("phone"), "url": (live.card or {}).get("url")}.items() if v})
 
     async def unsure(self) -> Result:

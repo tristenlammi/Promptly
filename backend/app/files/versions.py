@@ -322,6 +322,8 @@ async def restore_version(db: AsyncSession, row: UserFile, version: FileVersion,
             entity = await content_for_shell(db, row)
             if entity is None:
                 raise RestoreError("This file's content is missing.")
+            # A save under way finishes first; one that waits here is refused.
+            await db.refresh(entity, with_for_update=True)
             entity.yjs_update = state
             if kind == "sheet":
                 from app.workspaces.sheet_io import flatten_text

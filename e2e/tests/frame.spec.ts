@@ -54,6 +54,8 @@ test.describe("the frame", () => {
 
   test("the dock is as wide on every page, and its icons stay where they are", async ({ alice: page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
+    // A new person has no Tasks yet.
+    expect((await call(page, await bearer(page), "POST", "/items/store/tasks")).ok()).toBe(true);
     const places = async (path: string) => {
       await page.goto(path);
       await ready(page);

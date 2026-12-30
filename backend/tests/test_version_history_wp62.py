@@ -169,6 +169,48 @@ async def test_a_sheet_restore_brings_back_the_workbook_and_shows_changed_cells(
 
 
 @pytest.mark.asyncio
+async def test_a_save_from_before_a_restore_doesnt_undo_it(client, db, user, collab):  # noqa: F811
+    import asyncio
+
+    from app.database import SessionLocal
+    from app.files.models import UserFile
+    from app.files.office import content_for_shell
+
+    def book(n):
+        return [{"name": "Q1", "id": "q1", "celldata": [{"r": 0, "c": 0, "v": {"v": n}}]}]
+
+    r = await client.post("/api/files/office", json={"kind": "sheet", "title": "Budget"}, headers=_auth(user))
+    sid = r.json()["id"]
+    url = f"/api/files/{sid}/sheet"
+    assert (await client.put(url, json={"data": book(900)}, headers=_auth(user))).status_code == 200
+    vid = await _snapshot(db, sid)
+    now = (await client.put(url, json={"data": book(950), "epoch": 0}, headers=_auth(user))).json()["data_version"]
+    assert (await client.post(f"/api/files/{sid}/versions/{vid}/restore", headers=_auth(user))).status_code == 200
+
+    # The editor that was open still holds 950, whatever version it tries.
+    for version in (now, now + 1, None):
+        late = await client.put(url, json={"data": book(950), "data_version": version, "epoch": 0}, headers=_auth(user))
+        assert late.status_code == 409 and late.json()["detail"]["code"] == "restored"
+    got = (await client.get(url, headers=_auth(user))).json()
+    assert got["data"][0]["celldata"][0]["v"]["v"] == 900
+    again = await client.put(url, json={"data": book(901), "data_version": got["data_version"], "epoch": 1}, headers=_auth(user))
+    assert again.status_code == 200
+
+    # One that arrives while somebody else is writing waits, and then sees it.
+    async with SessionLocal() as other:
+        sheet = await content_for_shell(other, await other.get(UserFile, uuid.UUID(sid)))
+        await other.refresh(sheet, with_for_update=True)
+        base = sheet.data_version
+        waiting = asyncio.create_task(client.put(url, json={"data": book(1), "data_version": base, "epoch": 1}, headers=_auth(user)))
+        await asyncio.sleep(0.4)
+        assert not waiting.done()
+        sheet.data, sheet.data_version = book(2), base + 1
+        await other.commit()
+    r = await waiting
+    assert r.status_code == 409 and r.json()["detail"]["data"][0]["celldata"][0]["v"]["v"] == 2
+
+
+@pytest.mark.asyncio
 async def test_a_whiteboard_diff_counts_shapes_and_a_failed_pause_changes_nothing(client, db, user, monkeypatch):  # noqa: F811
     from app import collab_internal
     from app.files.models import UserFile

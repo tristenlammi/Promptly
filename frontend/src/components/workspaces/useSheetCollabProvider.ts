@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { HocuspocusProvider, WebSocketStatus } from "@hocuspocus/provider";
 import * as Y from "yjs";
 
@@ -22,6 +22,8 @@ export interface UseSheetCollabProviderResult {
   status: SheetCollabStatus;
   user: CollabTokenResponse["user"] | null;
   error: string | null;
+  /** The edit generation this editor opened, sent with every save. */
+  epochRef: MutableRefObject<number | null>;
 }
 
 function sheetWebsocketUrl(sheetId: string): string {
@@ -40,11 +42,13 @@ export function useSheetCollabProvider(backend: SheetBackend): UseSheetCollabPro
   const providerRef = useRef<HocuspocusProvider | null>(null);
   const tokenRef = useRef<string | null>(null);
   const refreshTimerRef = useRef<number | null>(null);
+  const epochRef = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     // The edit generation this board / sheet loaded (WP-6.2).
     const epochs = epochWatcher();
+    epochRef.current = null;
 
     const doc = new Y.Doc();
     setYdoc(doc);
@@ -93,6 +97,7 @@ export function useSheetCollabProvider(backend: SheetBackend): UseSheetCollabPro
       try {
         const response = await backend.collabToken();
         epochs.seen(response.epoch);
+        if (!cancelled) epochRef.current = epochs.loaded;
         if (cancelled) return;
         tokenRef.current = response.token;
         setUser(response.user);
@@ -146,5 +151,5 @@ export function useSheetCollabProvider(backend: SheetBackend): UseSheetCollabPro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend.key]);
 
-  return { ydoc, provider, status, user, error };
+  return { ydoc, provider, status, user, error, epochRef };
 }

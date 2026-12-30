@@ -50,6 +50,8 @@ test("the viewer: keys, favourite, info, and a Live Photo", async ({ alice: page
   const auth = await bearer(page);
   // Inside the Photos folder: only what's in it is the photo library.
   const folder = { id: await photosFolder(page, auth, `E2E viewer ${stamp}`) };
+  // One to move on to: this may be the first test with photos.
+  await upload(page, auth, png(`e2e-before-${stamp}.png`), `e2e-before-${stamp}.png`, "image/png", folder.id);
   const still = await upload(page, auth, png(`e2e-live-${stamp}.png`), `e2e-live-${stamp}.png`, "image/png", folder.id);
   const clip = await upload(page, auth, video(`e2e-live-${stamp}.mp4`, { seconds: 2 }), `e2e-live-${stamp}.mp4`, "video/mp4", folder.id);
   // Both read by the media worker (and the clip made playable) first.

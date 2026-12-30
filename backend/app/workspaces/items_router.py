@@ -1320,6 +1320,14 @@ async def apply_sheet_save(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail="This workbook is too large to save — split it into smaller sheets.",
         )
+    # One writer at a time: a save that read the sheet just before a restore
+    # (or another save) committed used to write its old workbook over it.
+    await db.refresh(sheet, with_for_update=True)
+    if payload.epoch is not None and sheet.file_id is not None:
+        from app.files.models import UserFile
+
+        if payload.epoch != (await db.scalar(select(UserFile.collab_epoch).where(UserFile.id == sheet.file_id)) or 0):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={"code": "restored"})
     # Conditional save (WP-3.3): based on an older version means someone
     # else saved in between — don't overwrite their tabs and structure.
     if payload.data_version is not None and payload.data_version != (sheet.data_version or 0):

@@ -145,7 +145,7 @@ async def test_a_booking_from_the_wish_to_the_calendar(client, db, me, monkeypat
     assert [s.get("allowed") for s in site.steps if s["tool"] == "click" and s["args"]["target"] == 6] == [None, "Continue"]
     ev = (await events(db, me))[0]
     assert ev.start_at == site.at.astimezone(timezone.utc) and "Harbour Physio" in ev.title and "HL-4F2A9C" in ev.description
-    assert live.event_id == ev.id
+    assert live.event_id == ev.id and "no_event" not in live.result
     await _until(lambda: pc.ended)
     # Their details went to the page, marked, and nowhere else.
     typed = [s["args"] for s in site.steps if s["tool"] == "type"]

@@ -234,9 +234,11 @@ test.describe("notes: pictures and voice", () => {
     await expect(bd).toBeVisible({ timeout: 20_000 });
     const slider = bd.getByRole("slider", { name: /Position in Rehearsal/ });
     await expect(slider).toHaveAttribute("aria-valuemax", /^1[12]\d\d$/);
+    // A click of the slider itself waits until the note has finished opening.
+    await slider.hover();
     const box = await slider.boundingBox();
     expect(box).not.toBeNull();
-    await bob.mouse.click(box!.x + box!.width * 0.75, box!.y + box!.height / 2);
+    await slider.click({ position: { x: box!.width * 0.75, y: box!.height / 2 } });
     await bd.getByRole("button", { name: /^Play / }).click();
     await expect
       .poll(() => bob.evaluate(() => document.querySelector<HTMLAudioElement>("[data-note-audio] audio")?.currentTime ?? 0), { timeout: 20_000 })

@@ -1085,6 +1085,7 @@ export const workspacesApi = {
       content_text?: string;
       title?: string;
       data_version?: number;
+      epoch?: number;
     }
   ): Promise<SpreadsheetData> {
     const { data } = await apiClient.put<SpreadsheetData>(

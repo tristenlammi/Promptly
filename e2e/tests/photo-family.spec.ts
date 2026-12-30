@@ -1,6 +1,9 @@
+import fs from "node:fs";
+
 import type { Page } from "@playwright/test";
 
-import { expect, ready, test } from "../fixtures";
+import { expect, photosFolder, ready, stamp, test } from "../fixtures";
+import { png } from "../lib/files";
 
 /** The family library (PH-5): one member shares their photos; another sees
  *  them in Photos → Family, and can look but not change them. Torn down
@@ -25,13 +28,24 @@ test("a family member's shared photos show in Family", async ({ alice, dana }) =
   const d = { Authorization: await bearer(dana) };
   await leave(alice, a);
   await leave(dana, d);
+  // Something to share: this may be the first test with photos.
+  const name = `e2e-family-${stamp}.png`;
+  const up = await alice.request.post("/api/files/", {
+    headers: a,
+    multipart: { file: { name, mimeType: "image/png", buffer: fs.readFileSync(png(name)) }, scope: "mine", folder_id: await photosFolder(alice, a.Authorization, `E2E family ${stamp}`) },
+  });
+  expect(up.status()).toBe(201);
   try {
     expect((await alice.request.post("/api/photos/family", { headers: a, data: { name: "E2E family" } })).status()).toBe(201);
     const danaId = (await (await dana.request.get("/api/auth/me", { headers: d })).json()).id;
     expect((await alice.request.post("/api/photos/family/members", { headers: a, data: { user_id: danaId } })).ok()).toBe(true);
-    const shared = await (await alice.request.put("/api/photos/family/share", { headers: a, data: { mode: "all" } })).json();
-    const count = shared.family.members.find((m: { you: boolean }) => m.you).photos;
-    expect(count).toBeGreaterThan(0);
+    // The photo is in the library once the media worker has read it.
+    await expect
+      .poll(async () => {
+        const shared = await (await alice.request.put("/api/photos/family/share", { headers: a, data: { mode: "all" } })).json();
+        return shared.family.members.find((m: { you: boolean }) => m.you).photos as number;
+      }, { timeout: 60_000 })
+      .toBeGreaterThan(0);
 
     await dana.goto("/files/photos?view=family");
     await ready(dana);

@@ -117,7 +117,7 @@ export const officeApi = {
   },
   async saveSheet(
     fileId: string,
-    payload: { data: unknown; content_text?: string; title?: string; data_version?: number }
+    payload: { data: unknown; content_text?: string; title?: string; data_version?: number; epoch?: number }
   ): Promise<SpreadsheetData> {
     const { data } = await apiClient.put<SpreadsheetData>(`/files/${fileId}/sheet`, payload);
     return data;

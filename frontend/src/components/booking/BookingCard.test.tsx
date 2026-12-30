@@ -169,6 +169,18 @@ describe("a booking's card", () => {
     expect(main()).toBe(1);
   });
 
+  test("the calendar is only said to have failed when it did", async () => {
+    const done = { state: "booked" as const, ended_at: "2026-12-30T00:00:00Z", card: CARD };
+    await show({ ...done, result: { no_event: true } });
+    expect(host.textContent).toContain("couldn't be put in your calendar");
+    act(() => root.unmount());
+    host.remove();
+    // The event was there, and they deleted it since.
+    await show({ ...done, result: {} });
+    expect(host.textContent).toContain("Booked");
+    expect(host.textContent).not.toContain("calendar");
+  });
+
   test("after a press that nobody confirmed it isn't simply begun again", async () => {
     await show({ state: "failed", ended_at: "2026-12-30T00:00:00Z", result: { why: "The page didn't confirm it.", pressed: true, phone: "02 5550 0142" } });
     expect(host.textContent).toContain("Ask whether it's booked");
