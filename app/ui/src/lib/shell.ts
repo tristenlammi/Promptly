@@ -70,6 +70,19 @@ export interface PpLend {
   /** Opening this computer's projects from the person's other devices. Missing in a shell
    *  built before it was added. */
   projects?: PpProjectsAway;
+  /** Missing in a shell built before it was added. */
+  booking?: PpBooking;
+}
+
+/** Booking appointments on this computer, for the person's Promptly account. */
+export interface PpBooking {
+  /** This app can do it at all. */
+  can: boolean;
+  on: boolean;
+  /** It may sign in with what is saved in Passwords. */
+  logins: boolean;
+  /** Something is being booked now. */
+  working: boolean;
 }
 
 /** Times are in seconds since 1970. */
@@ -98,6 +111,9 @@ export interface PpPromptly {
   lendEnd?(): Promise<void>;
   /** Lends one agent's models, or stops lending them. */
   lendAgent?(agent: string, on: boolean): Promise<void>;
+  /** Booking appointments. "on" and "logins" (`{ on }`) are its switches, "show" brings its window
+   *  forward, "forget" deletes its cookies. Rejects with a sentence. */
+  booking?(op: "on" | "logins" | "show" | "forget", args?: { on: boolean }): Promise<void>;
   /** Turns Projects on or off. */
   useProjects?(on: boolean): Promise<void>;
   /** Lets this computer's projects be opened from the person's Promptly, or not. */

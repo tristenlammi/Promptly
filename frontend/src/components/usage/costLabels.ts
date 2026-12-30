@@ -98,6 +98,7 @@ const SOURCE_NAMES: Record<string, string> = {
   notes: "Notes",
   mail: "Mail",
   mail_triage: "Sorting mail",
+  booking: "Booking appointments",
   suggestions: "Suggestions on Today",
   brief: "Wording your day on Today",
   maps: "Maps",

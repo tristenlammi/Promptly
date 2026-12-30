@@ -12,6 +12,7 @@
 mod address;
 mod agent;
 mod alive;
+mod booking;
 mod borrow;
 mod bridge;
 mod clean;
@@ -67,6 +68,7 @@ use view::cdp;
 /// The web view of the Passwords extension's own pages. In what the page says of where things
 /// lie it is number 0.
 pub use alive::watch;
+pub use booking::{asked as booking, begin as begin_booking};
 
 const PANEL: &str = "web-panel";
 /// The app has the vault itself.

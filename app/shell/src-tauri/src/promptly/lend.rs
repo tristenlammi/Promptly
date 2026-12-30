@@ -32,6 +32,7 @@ pub fn computer_name() -> String {
 /// for as long as the app runs.
 pub async fn follow(app: &AppHandle) {
     same_server(app).await;
+    crate::web::begin_booking(app);
     let feed = app.state::<Shell>().promptly.feed.clone();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -52,6 +53,9 @@ pub async fn follow(app: &AppHandle) {
                     }
                 }
                 super::tell(&app);
+                if now.booking.working != told.booking.working {
+                    crate::tray::refresh_badge(&app);
+                }
                 told = now;
             }
         }

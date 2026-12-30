@@ -24,6 +24,10 @@ pub struct Saved {
     pub agents: BTreeMap<String, bool>,
     /// Opening projects from away.
     pub away: crate::away::SavedAway,
+    /// Booking appointments from this computer.
+    pub hands: bool,
+    /// It never signs in by itself.
+    pub no_logins: bool,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]

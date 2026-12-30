@@ -3743,6 +3743,7 @@ name = "pp-shell"
 version = "0.11.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "base64 0.22.1",
  "flate2",
  "gtk",

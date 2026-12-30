@@ -57,10 +57,14 @@ pub async fn hold(inner: Arc<Inner>, link: Link, mut tell: mpsc::UnboundedReceiv
             End::Told => return,
             End::Refused => {
                 tracing::info!("the Promptly server no longer knows this computer");
+                inner.over().await;
                 inner.removed();
                 return;
             }
-            End::Lost => inner.stage(Stage::Away),
+            End::Lost => {
+                inner.line_lost();
+                inner.stage(Stage::Away);
+            }
         }
         if began.elapsed() > Duration::from_secs(60) {
             pause = Duration::from_secs(2);
@@ -136,6 +140,8 @@ async fn dial(inner: &Arc<Inner>, link: &Link, tell: &mut mpsc::UnboundedReceive
         turns: Arc::new(Semaphore::new(FILES_AT_ONCE)),
     };
     let mut opened = Value::Null;
+    let mut booking = Value::Null;
+    let for_booking = work.out.clone();
     let mut heard = Instant::now();
     let mut offered = Value::Null;
     let mut welcome = false;
@@ -153,6 +159,7 @@ async fn dial(inner: &Arc<Inner>, link: &Link, tell: &mut mpsc::UnboundedReceive
                             Some("welcome") => {
                                 welcome = true;
                                 offers = true;
+                                inner.desk.line_is(for_booking.clone());
                                 tracing::info!("this computer's models are connected to Promptly");
                                 inner.stage(Stage::On);
                                 Ok(())
@@ -163,6 +170,10 @@ async fn dial(inner: &Arc<Inner>, link: &Link, tell: &mut mpsc::UnboundedReceive
                             Some("data") => { pages.data(msg); Ok(()) }
                             Some("close") => { pages.close(&msg); Ok(()) }
                             Some("file") => { pages.file(&msg); Ok(()) }
+                            Some("hand" | "hand_show" | "hand_end") if welcome => {
+                                inner.handed_over(&msg);
+                                Ok(())
+                            }
                             Some("stop") => { work.stop(&msg); Ok(()) }
                             Some("ping") => send.send(text(&json!({ "t": "pong" }))).await,
                             _ => Ok(()),
@@ -231,9 +242,24 @@ async fn dial(inner: &Arc<Inner>, link: &Link, tell: &mut mpsc::UnboundedReceive
                 }
                 opened = now;
             }
+            let on = lock(&inner.saved).hands;
+            let now = inner.desk.message(on);
+            if now != booking {
+                if send.send(text(&now)).await.is_err() {
+                    break End::Lost;
+                }
+                booking = now;
+            }
+            if let Some(done) = inner.desk.done() {
+                if send.send(text(&done)).await.is_err() {
+                    inner.desk.not_heard(&done);
+                    break End::Lost;
+                }
+            }
         }
     };
     drop(pages);
+    inner.desk.line_ends();
     work.end().await;
     let _ = tokio::time::timeout(Duration::from_secs(1), send.close()).await;
     end

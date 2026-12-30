@@ -12,6 +12,12 @@
   let next = 1;
   /** Fields whose words are none of an agent's business: filled in from Passwords. */
   const kept = new WeakSet();
+  /** Fields with the person's name, email or phone in a booking: not read out, but a picture of the
+   *  page is for them and may show it. */
+  const theirs = new WeakSet();
+  /** While an appointment is booked with nobody looking on, more is the person's to say (below).
+   *  `typed`: something about them was put into this site, or they are signed in there. */
+  let booking = null;
   /** The lines as they were last told, to say what is new after a click. */
   let told = null;
   let changedAt = performance.now();
@@ -137,7 +143,7 @@
       let value = "";
       if (kind === "file") value = "for a file: only the person can choose one";
       else if (kind === "checkbox" || kind === "radio" || kind === "switch") value = (e.checked ?? e.getAttribute("aria-checked") === "true") ? "on" : "off";
-      else if (secret(e) || kept.has(e)) value = (isEl(e, "input", "textarea", "select") ? e.value : clean(e.textContent)) ? "filled in, not shown" : "empty";
+      else if (secret(e) || kept.has(e) || theirs.has(e)) value = (isEl(e, "input", "textarea", "select") ? e.value : clean(e.textContent)) ? (booking ? "(filled in)" : "filled in, not shown") : "empty";
       else if (kind === "list") {
         const all = [...e.options].filter((o) => !o.disabled || o.selected).map((o) => clean(o.label));
         value = `${clean(e.selectedOptions[0]?.label) || "nothing"} (of ${all.length}: ${cut(all.slice(0, 40).join(" / "), 700)})`;
@@ -198,6 +204,10 @@
           // Of another site.
         }
         const r = e.getBoundingClientRect();
+        if (booking && shown && CHECKS.test(e.src)) {
+          if (r.width > 60 && r.height > 40) add("(a check that a person is there: only the person can do it)");
+          return;
+        }
         if (inside?.body && shown) {
           end();
           watch(inside);
@@ -210,7 +220,8 @@
           } catch {
             // Without an address.
           }
-          if (host) add(`(a part of the page that comes from ${host} and cannot be read or used here${labelOf(e) ? `: ${cut(labelOf(e), 80)}` : ""})`);
+          const open = booking && /^https?:/.test(e.src) && e.src.length < 1500 ? ` Open it by itself to use it: ${e.src}` : "";
+          if (host) add(`(a part of the page that comes from ${host} and cannot be read or used here${labelOf(e) ? `: ${cut(labelOf(e), 80)}` : ""}${open})`);
         }
         return;
       }
@@ -372,6 +383,10 @@
 
   /** Why the app should ask first, or `null`. */
   function risk(e, enter) {
+    const r = riskOf(e, enter);
+    return booking ? careful(e, enter, r) : r;
+  }
+  function riskOf(e, enter) {
     const names = allNames(e);
     const form = formOf(e);
     const real = isEl(e, "a") && /^https?:/.test(e.href) && !(e.getAttribute("href") || "").startsWith("#") && e.getAttribute("role") !== "button";
@@ -395,6 +410,146 @@
     if (names.length < 80 && TELL.test(names)) return say("confirm");
     if (sends && wrote(form)) return say("confirm");
     return null;
+  }
+
+  // ---- while an appointment is booked ----------------------------------------------------------------
+  // Nobody is looking on, and the server says what to press. So every button that could be the last
+  // one comes back as a question, and only what plainly goes on to the next page is called a step.
+
+  const CHECKS = /\/recaptcha\/|hcaptcha\.com|challenges\.cloudflare\.com|\/cdn-cgi\/challenge-platform|arkoselabs|funcaptcha|captcha-delivery\.com|geo\.captcha|geetest/i;
+  const HUMAN = /\b(not a robot|i'?m human|i am (a )?human|verify (that )?(you are|you're|i am|i'm) (a )?(human|person|not a robot))\b/i;
+  const WALL = /^(just a moment|attention required|checking (your|if the) |one more step|security check|verify(ing)? (that )?you are|verification required|are you (a )?(human|robot|person)|access (to this page has been )?denied|pardon our interruption|please verify)/i;
+  const HUMAN_SAYS = "It wants to know that you are a person";
+
+  const inCheck = (e) => {
+    for (let w = e.ownerDocument.defaultView; w && w !== w.parent; w = w.parent) {
+      try {
+        if (CHECKS.test(w.location.href) || CHECKS.test(w.frameElement?.src || "")) return true;
+      } catch {
+        return false;
+      }
+    }
+    return !!e.closest?.(".g-recaptcha,.h-captcha,.cf-turnstile,#px-captcha,.geetest_holder");
+  };
+  /** In sight, and not put away to where nobody looks. */
+  const inSight = (e, w, h) => {
+    const r = e.getBoundingClientRect();
+    return visible(e) && r.width >= w && r.height >= h && r.right > 0 && r.top + scrollY > -50 && getComputedStyle(e).opacity !== "0";
+  };
+  const answered = (name) => [...document.querySelectorAll(`[name="${name}"]`)].some((x) => x.value);
+  /** A box to tick that is still to be ticked. Many pages have one that lets nearly everybody by unseen: not that. */
+  function box() {
+    const of = (name) => (e) => !answered(name) && inSight(e, 200, 40);
+    const frames = [...document.querySelectorAll("iframe[src]")];
+    return (
+      frames.filter((f) => /\/recaptcha\/(api2|enterprise)\/anchor/.test(f.src) && !/[?&]size=invisible/.test(f.src)).some(of("g-recaptcha-response")) ||
+      frames.filter((f) => /hcaptcha\.com/.test(f.src) && /frame=checkbox/.test(f.src) && !/size=invisible/.test(f.src)).some(of("h-captcha-response")) ||
+      [...document.querySelectorAll(".cf-turnstile"), ...frames.filter((f) => /challenges\.cloudflare\.com|\/cdn-cgi\/challenge-platform/.test(f.src))].some(of("cf-turnstile-response"))
+    );
+  }
+  /** Something that wants to know whether a person is there, and has to be done before anything else.
+   *  `soon`: it may let the page through by itself in a moment. */
+  function human() {
+    const say = (soon) => ({ why: "human", label: HUMAN_SAYS, soon });
+    const words = clean(document.body?.innerText);
+    if (words.length < 1500 && (WALL.test(clean(document.title)) || WALL.test(words) || (HUMAN.test(words) && words.length < 600))) return say(true);
+    const frames = [...document.querySelectorAll("iframe[src]")];
+    const puzzle = frames.some((f) => (/\/recaptcha\/(api2|enterprise)\/bframe/.test(f.src) || (/hcaptcha\.com/.test(f.src) && /frame=challenge/.test(f.src)) || /arkoselabs|funcaptcha|captcha-delivery\.com|geo\.captcha/i.test(f.src)) && inSight(f, 200, 150));
+    if (puzzle || [...document.querySelectorAll("#px-captcha,.geetest_panel,.geetest_box")].some((e) => inSight(e, 150, 40))) return say(false);
+    // A box beside a form that is not filled in yet is for later: pressing the form's button tells.
+    const left = fieldsOf().some((e) => (textual(e) || isEl(e, "select")) && visible(e) && !e.disabled && !e.value && !inSearch(e) && !/captcha|turnstile/.test(e.name));
+    return box() && !left ? say(true) : null;
+  }
+
+  const GO = /^((next|continue|proceed|go on)\b|(choose|select|pick|search)\b|check (for )?availability|(see|show|view|find|check) ((the|all|our|available|free|open|next|other|a|an) )*(times?|dates?|days?|availability|appointments?|slots?|services?|prices|staff|locations?|calendar|options)\b)/i;
+  const GO_ONLY = /^(next( step)?|continue|proceed|go on)\W*$/i;
+  const COMMITS = /\b(book|booking|reserve|reservation|confirm|finish|complete|finali[sz]e|done|schedule|make|submit|place|lock|secure|hold|claim|yes|ok(ay)?|agree|accept|request|order|check ?out|join|register|enrol|enroll|wait ?list|payment|save|send|buchen|reservieren|best[äa]tigen|r[ée]server|confirmer|valider|reservar|confirmar|prenota|conferma|boeken|bevestigen)\b/i;
+  const LATE = /confirm|review|summary|check-?out|payment|\bpay\b|finali[sz]e|complete|overview|(last|final)[- ]step|check your|your (booking|appointment|reservation|details|visit|order)|almost (done|there)/i;
+  const NEAR = /\b(book(s|ed|ing|ings)?|reserv(e|es|ed|ation|ing)|confirm\w*|complet(e|es|ing)|finali[sz]\w*|finish\w*|review|summary|(last|final) step|almost (done|there)|by (continuing|clicking|pressing|proceeding|tapping|selecting|choosing|submitting|using|going)|agree\w*|accept\w*|consent\w*|terms|conditions|polic(y|ies)|cancell?ation\w*|no[- ]shows?|fees?|pay(s|ing|ment|ments|able)?|charge[sd]?|deposit|credit card|debit card|card|check ?out|total|amount due|your (appointment|visit|details|order)|instant(ly)?|one[- ]click|immediately)\b/i;
+  /** What a page is called says nothing of what its button does. */
+  const TITLE = /^(book|schedule|make|find|request|online)( (an?|your|my|online|in))* ?(appointments?|bookings?|visits?|times?|tables?|online|consultations?|sessions?)?( (online|now|today|here|with us))?[.!:]*$/i;
+  const PLAIN = /^(back|go back|previous|prev|edit|change|close|cancel|clear|reset|(show|view|see|load|read) (more|less|all)( times| dates| days)?|more|less|expand|collapse|(open )?menu|help|info|zoom (in|out)|(next|previous|prev|earlier|later) (day|week|month|year|page|slide|dates|times)s?|(add|remove) (a )?note|[\W_]{1,3}|x)$/i;
+  const WHEN = /\b((mon|tues?|wed(nes)?|thu(rs)?|fri|sat(ur)?|sun)(day)?|(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)|\d{1,4}(st|nd|rd|th)?([:.h]\d\d)?( ?[ap]\.?m\b\.?)?|today|tomorrow|morning|afternoon|evening|noon|at|of|from|to|the|and|available|free|open|spots?|slots?|times?|left|with|any)\b/gi;
+  /** A day or a time, and nothing else. */
+  const aTime = (names) => names.length < 90 && /\d|day\b/i.test(names) && !/[a-z]/i.test(names.replace(/\b[ap]\.?m\b\.?/gi, "").replace(WHEN, ""));
+
+  const PERSON = /\b(name|e-?mail|phone|mobile|tel|telephone|address|street|birth|dob|contact)\b/i;
+  const saysOf = (e) => `${labelOf(e)} ${e.getAttribute("placeholder") || ""} ${(e.name || "").replace(/[_-]+/g, " ")} ${e.getAttribute("autocomplete") || ""}`;
+  /** A field for what is looked for, and not for who it is for. */
+  const neutral = (e) => inSearch(e) || ["date", "time", "datetime-local", "month", "week", "number"].includes(e.type) || (!PERSON.test(saysOf(e)) && /\b(date|time|when|post ?code|zip|suburb|city|location|where|guests?|people|party|quantity|service|treatment|find|filter)\b/i.test(saysOf(e)));
+  /** The page knows who the person is: from what was typed, or from a time before. */
+  function knows() {
+    if (booking.typed) return true;
+    if (fieldsOf().some((e) => textual(e) && e.value && visible(e) && !neutral(e))) return true;
+    return [...document.querySelectorAll("a,button,[role=button],[role=menuitem]")].some((e) => /^(log ?out|sign ?out|my (account|profile|bookings|appointments|details))$/i.test(clean(e.textContent)) && visible(e));
+  }
+
+  /** What is said around a button: its form, its section, and the lines before and after it. */
+  function around(e) {
+    const text = [];
+    const from = (x) => {
+      if (!x || x === document.body) return;
+      const titles = [...x.querySelectorAll("h1,h2,h3,h4,legend,[role=heading]")].map((h) => clean(h.innerText)).filter((t) => TITLE.test(t));
+      // Line by line, so that a title is taken away only where it stands by itself.
+      text.push(...(x.innerText || "").split("\n").map(clean).filter((l) => l && !titles.includes(l)));
+      // And piece by piece: words of two things beside each other run into one.
+      const w = document.createTreeWalker(x, 4);
+      const said = [];
+      for (let n = w.nextNode(); n && said.length < 2000; n = w.nextNode()) if (/\S/.test(n.data) && n.parentElement && !SKIP.has(n.parentElement.localName) && visible(n.parentElement) && !titles.includes(clean(n.data))) said.push(clean(n.data));
+      text.push(said.join(" "));
+    };
+    from(formOf(e));
+    from(e.closest("section,fieldset,article,dialog,[role=dialog],[role=region],li,tr"));
+    from(e.parentElement);
+    const all = lines();
+    const at = all.findIndex((l) => l.includes(`[${numberOf(e)} `));
+    if (at >= 0) text.push(...all.slice(Math.max(0, at - 4), at + 5).filter((l) => !(l.startsWith("#") && TITLE.test(l.replace(/^#+ /, "")))));
+    else text.push("review");
+    return text.join("\n");
+  }
+
+  /** Does this button plainly do no more than go on? In doubt it does not. */
+  function goesOn(e, names) {
+    if (knows() || COMMITS.test(names) || TELL.test(names)) return false;
+    const title = [document.title, ...[...document.querySelectorAll("h1,h2,[aria-current=step]")].map((h) => h.innerText)].map(clean).join("\n");
+    if (LATE.test(`${location.pathname}\n${title}`)) return false;
+    if (paysHere(null) || hasPassword(document) || wrote(document.body)) return false;
+    return !NEAR.test(around(e));
+  }
+
+  function careful(e, enter, r) {
+    const form = formOf(e);
+    const button = enter ? form?.querySelector("[type=submit],button:not([type])") || null : e;
+    const names = button ? allNames(button) : "";
+    // What a box is worth to the site is no word of its own.
+    const ticks = button && isEl(button, "input") && /^(checkbox|radio)$/.test(button.type);
+    const label = (ticks ? cut(nameOf(button), 90) : r?.label) || cut(names || (enter ? "Enter" : "(a button without a name)"), 90);
+    const say = (why, step) => (why === "confirm" ? { why, label, step: !!step } : { why, label: why === "human" ? HUMAN_SAYS : label });
+    if (inCheck(e) || HUMAN.test(names)) return say("human");
+    if (r && r.why !== "confirm") return r;
+    const kind = kindOf(e, getComputedStyle(e));
+    // Of a notice about cookies only what closes it, and only when it is about them.
+    if (/^(accept|reject|decline|deny|allow|ok(ay)?|got it|only |necessary|essential|close|dismiss|manage|settings|save|agree|i agree|continue without|no,? thanks?|[×x✕])/i.test(names) && names.length < 50 && aboutCookies(e) && !fieldsOf(form || e.parentElement).some((x) => textual(x))) {
+      for (let x = e.parentElement, i = 0; x && x !== document.body && i < 9; x = x.parentElement, i++) if (/cookie/i.test(x.innerText || "")) return null;
+    }
+    if (["checkbox", "radio", "switch"].includes(kind) && !enter) return r ? say("confirm") : null;
+    const tells = names.length < 300 && (TELL.test(names) || COMMITS.test(names));
+    if (!enter && isEl(e, "a") && /^https?:/.test(e.href) && !(e.getAttribute("href") || "").startsWith("#") && e.getAttribute("role") !== "button") {
+      if (r) return say("confirm");
+      if (!knows() || names.length > 120) return null;
+      if (PAY.test(names)) return say("pay");
+      return tells || GO_ONLY.test(names) ? say("confirm") : null;
+    }
+    const sends = enter || (isEl(e, "button", "input") && (e.type === "submit" || e.type === "image") && !!form);
+    if (!enter && !tells && (PLAIN.test(names) || ["tab", "option", "treeitem", "combobox"].includes(kind))) return null;
+    if (aTime(names) && !enter && !(sends && knows())) return knows() && /\b(instant(ly)?|one[- ]click|immediately|book(s|ed)? (at once|right away))\b/i.test(around(e)) ? say("confirm") : null;
+    const goes = GO.test(names) && !tells;
+    if ((tells || goes || sends) && box()) return say("human");
+    if (inSearch(e) && !tells && !r) return null;
+    if (r || tells) return say("confirm");
+    if (goes) return say("confirm", goesOn(button, names));
+    // A form that is sent, or anything at all once the page knows whose booking it is.
+    return sends || knows() ? say("confirm") : null;
   }
 
   const get = (n) => {
@@ -429,7 +584,7 @@
     if (!e) return GONE;
     if (e.disabled || e.getAttribute("aria-disabled") === "true") return { error: "That cannot be used now. Something else on the page may have to be filled in first." };
     const r = risk(e, false);
-    if (r && (r.why !== "confirm" && r.why !== "download" ? true : allowed !== r.label)) return { ask: r };
+    if (r && ((r.why !== "confirm" && (booking || r.why !== "download")) || allowed !== r.label)) return { ask: r };
     told ??= lines();
     changedAt = performance.now();
     // Its name now: pressed, it may be gone.
@@ -438,12 +593,17 @@
     return { done: true, did };
   }
 
-  function type({ target, text, submit, allowed }) {
+  function type({ target, text, submit, allowed, private: own }) {
     const e = get(target);
     if (!e) return GONE;
     const kind = kindOf(e, getComputedStyle(e));
     if (e.disabled || e.readOnly) return { error: "That field cannot be changed now." };
     if (kind === "file") return { error: "Only the person can choose a file. Ask them to do it on the page." };
+    if (booking && secret(e)) {
+      const says = `${e.getAttribute("autocomplete") || ""} ${labelOf(e)} ${e.name || ""}`;
+      const why = /cc-|card|cv[cv]|expir|iban|account ?n/i.test(says) && !/medicare|health|member/i.test(says) ? "pay" : e.type === "password" || /password|pass(code|phrase)|one-time|code|\bpin\b|otp|2fa/i.test(says) ? "sign_in" : "other";
+      return { ask: { why, label: cut(called(e), 90) } };
+    }
     if (secret(e)) return { error: "That is a password, a code or a number that only the person fills in. Get the rest ready and use ask_person." };
     told ??= lines();
     changedAt = performance.now();
@@ -475,6 +635,7 @@
       box.scrollIntoView({ block: "center", behavior: "instant" });
       box.focus({ preventScroll: true });
       kept.delete(box);
+      theirs.delete(box);
       if (textual(box)) {
         const last = [...text].pop() || "";
         fire(box, "keydown", KeyboardEvent, { key: last });
@@ -490,7 +651,11 @@
       }
     }
     const did = called(box);
-    if (!submit) return { done: true, did };
+    if (booking && own) theirs.add(box);
+    // Whatever is said of them from here on goes with what is pressed next.
+    const about = booking && !!text && (own || !neutral(box)) ? { about: true } : {};
+    if (about.about) booking.typed = true;
+    if (!submit) return { done: true, did, ...about };
 
     const form = formOf(box);
     const button = form?.querySelector("[type=submit],button:not([type])");
@@ -499,13 +664,13 @@
     // Enter in a box for messages sends one.
     const message = /message|comment|reply|chat|post|status|say something|write/i.test(`${labelOf(box)} ${box.getAttribute("placeholder") || ""} ${box.getAttribute("data-placeholder") || ""}`);
     if (!r && !inSearch(box) && (manyLines || message)) r = { why: "confirm", label: cut(`Send "${clean(text)}"`, 90) };
-    if (r && (r.why !== "confirm" || allowed !== r.label)) return { ask: r };
+    if (r && (r.why !== "confirm" || allowed !== r.label)) return { ask: r, ...about };
     const key = { key: "Enter", code: "Enter", keyCode: 13, which: 13 };
     const go = fire(box, "keydown", KeyboardEvent, key) && fire(box, "keypress", KeyboardEvent, key);
     if (go && textual(box)) fire(box, "change", Event);
     if (go && form && !manyLines) form.requestSubmit(button && !button.disabled ? button : undefined);
     fire(box, "keyup", KeyboardEvent, key);
-    return { done: true, did };
+    return { done: true, did, ...about };
   }
 
   function scroll({ what, target }) {
@@ -575,6 +740,14 @@
   }
 
   globalThis.pp = {
+    /** Before each thing that is asked while an appointment is booked. */
+    booking: (how) => void (booking = how),
+    human,
+    /** A field the app filled in itself (`booking/signin.js`), and how it knows one. */
+    keep: (e) => void kept.add(e),
+    fields: () => fieldsOf().filter((e) => (textual(e) || isEl(e, "select")) && visible(e) && !e.disabled),
+    labelOf,
+    nameOf,
     source,
     read,
     news,

@@ -473,6 +473,10 @@ export interface AppSettings {
   study_mark_provider_id: string | null;
   study_mark_model_id: string | null;
   study_mark_configured: boolean;
+  /** Books appointments. Both NULL = the newest Sonnet, or the default chat model. */
+  booking_provider_id: string | null;
+  booking_model_id: string | null;
+  booking_configured: boolean;
   /**
    * Admin-selected model the `generate_image` chat tool renders with.
    * Image-output models are never user-selectable — the tool fires when

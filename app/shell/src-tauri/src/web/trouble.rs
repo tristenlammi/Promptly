@@ -89,6 +89,18 @@ fn kind_of(status: i32, http: i32) -> Option<(&'static str, Option<&'static str>
     })
 }
 
+/// The same for a page that is not in a tab of the person's.
+pub fn of(status: i32, http: i32, url: &str) -> Option<Trouble> {
+    let (kind, why) = kind_of(status, http)?;
+    let status = (kind == "http").then_some(http);
+    Some(Trouble {
+        kind,
+        why,
+        status,
+        ..Trouble::crashed(url)
+    })
+}
+
 /// How a load that brought no page is taken.
 #[derive(Debug, PartialEq)]
 enum Ends {

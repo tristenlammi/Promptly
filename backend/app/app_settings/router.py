@@ -156,6 +156,9 @@ def _to_response(row: AppSettings) -> AppSettingsResponse:
         study_mark_provider_id=row.study_mark_provider_id,
         study_mark_model_id=row.study_mark_model_id,
         study_mark_configured=row.study_mark_configured,
+        booking_provider_id=row.booking_provider_id,
+        booking_model_id=row.booking_model_id,
+        booking_configured=row.booking_configured,
         photos_vision_provider_id=row.photos_vision_provider_id,
         photos_vision_model_id=row.photos_vision_model_id,
         photos_vision_configured=row.photos_vision_configured,
@@ -558,14 +561,14 @@ async def update_app_settings(
         row.voice_provider_id = new_pid
         row.voice_model_id = new_mid
 
-    # ----- Study models: writing lessons, and marking -----
-    for pid_field, mid_field in (("study_provider_id", "study_model_id"), ("study_mark_provider_id", "study_mark_model_id")):
+    # ----- Study models (writing lessons, and marking), and the one that books -----
+    for pid_field, mid_field in (("study_provider_id", "study_model_id"), ("study_mark_provider_id", "study_mark_model_id"), ("booking_provider_id", "booking_model_id")):
         if (pid_field in fields) != (mid_field in fields):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
                     f"{pid_field} and {mid_field} must be sent together "
-                    "— pass both to set the Study model, or both as null to clear."
+                    "— pass both to set the model, or both as null to clear."
                 ),
             )
         if pid_field not in fields:

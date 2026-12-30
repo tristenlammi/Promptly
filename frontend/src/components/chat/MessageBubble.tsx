@@ -92,6 +92,7 @@ import {
 } from "./ToolActivityCard";
 import { MapChips } from "@/maps/MapChips";
 import { PhotoResultsCards } from "./PhotoResultsCard";
+import { BookingCards } from "@/components/booking/BookingCard";
 import { FormDraftChips } from "./FormDraftChips";
 import { LiveApprovalCards, ToolApprovalCards } from "./ToolApprovalCard";
 import { VisionRelayChip } from "./VisionRelayChip";
@@ -889,6 +890,8 @@ function MessageBubbleImpl({
     return stepsFromPersisted(toolCalls);
   }, [toolInvocations, toolCalls]);
   const hasToolInvocations = activitySteps.length > 0;
+  // A booking tells its own story, on its card.
+  const toldSteps = activitySteps.filter((s) => !s.meta?.booking);
   // Preprocess the markdown once per content change rather than on
   // every render. During streaming ``content`` changes ~60×/sec (post
   // batching), so keeping these string passes out of the hot render
@@ -1218,12 +1221,13 @@ function MessageBubbleImpl({
             ))}
           </div>
         )}
-        {hasToolInvocations && (
-          <ToolActivityCard steps={activitySteps} streaming={!!streaming} />
+        {toldSteps.length > 0 && (
+          <ToolActivityCard steps={toldSteps} streaming={!!streaming} />
         )}
         {hasToolInvocations && <PhotoResultsCards steps={activitySteps} />}
         {hasToolInvocations && <MapChips steps={activitySteps} />}
         {hasToolInvocations && <FormDraftChips steps={activitySteps} />}
+        {hasToolInvocations && <BookingCards steps={activitySteps} />}
         {!streaming && messageId && toolCalls && toolCalls.length > 0 && (
           <ToolApprovalCards messageId={messageId} toolCalls={toolCalls} />
         )}

@@ -30,6 +30,7 @@ import {
   Navigation,
   StickyNote,
   House,
+  CalendarCheck,
   CalendarDays,
   CircleCheckBig,
   ListTodo,
@@ -215,6 +216,13 @@ const TOOL_INFO: Record<
     once: true,
     noun: (n) => (n === 1 ? "photo change" : "photo changes"),
     icon: Images,
+  },
+  // The card of a booking says the rest (components/booking).
+  book_appointment: {
+    verb: "Starting a booking",
+    past: "started",
+    noun: (n) => (n === 1 ? "booking" : "bookings"),
+    icon: CalendarCheck,
   },
   // Promptly Home (app/home).
   home_devices: {

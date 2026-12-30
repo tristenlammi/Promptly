@@ -97,7 +97,7 @@ fn is_ours(name: &str) -> bool {
 }
 
 /// Deletes one of those folders. Whether it is gone.
-fn clear(at: &Path) -> bool {
+pub fn clear(at: &Path) -> bool {
     match std::fs::symlink_metadata(at) {
         Err(e) => e.kind() == std::io::ErrorKind::NotFound,
         // Only a folder that this app made: never what a link leads to.

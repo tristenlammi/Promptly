@@ -241,7 +241,7 @@ AREAS = {
     "agents": "deep research", "workspace": "workspace", "workspace_write": "workspace", "memory": "memory",
     "photos": "photos", "items": "app files", "open_app": "app files", "mail": "email", "phone": "email", "calendar": "calendar",
     "apps": "everyday", "rooms": "messages", "notes": "notes and lists", "home": "home", "device": "phone",
-    "trip": "driving", "talk": "phone",
+    "trip": "driving", "talk": "phone", "booking": "book appointments",
 }
 
 

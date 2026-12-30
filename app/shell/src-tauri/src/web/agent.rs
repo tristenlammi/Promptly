@@ -20,7 +20,7 @@ use super::{
 };
 use view::cdp;
 
-const DRIVER: &str = include_str!("agent.js");
+pub(super) const DRIVER: &str = include_str!("agent.js");
 
 /// The parts of the person's Promptly an agent may be shown, by the first word of the address.
 const OF_PROMPTLY: &[&str] = &[
@@ -89,7 +89,7 @@ fn home(app: &Space) -> Option<Url> {
     crate::promptly::at_home(app).map(|(u, _)| u)
 }
 
-fn short(url: &str) -> String {
+pub(super) fn short(url: &str) -> String {
     crate::checks::clamp_text(url, 300)
 }
 
@@ -473,6 +473,22 @@ pub fn tidy(app: &Space) {
 // ---- in the page -----------------------------------------------------------------------------------
 
 pub(super) async fn evaluate(v: &Webview, script: &str) -> Result<Value, String> {
+    match evaluate_quietly(v, script).await? {
+        Ok(value) => Ok(value),
+        Err(why) => {
+            tracing::warn!("in a page: {}", crate::checks::clamp_text(&why, 300));
+            Err(FAILED.into())
+        }
+    }
+}
+
+const FAILED: &str = "That did not work on this page.";
+
+/// The same, and what goes wrong in the script is only given back: nothing of it is in a log.
+pub(super) async fn evaluate_quietly(
+    v: &Webview,
+    script: &str,
+) -> Result<Result<Value, String>, String> {
     let frames = cdp(v, "Page.getFrameTree", json!({})).await;
     let frame = frames
         .as_ref()
@@ -496,16 +512,12 @@ pub(super) async fn evaluate(v: &Webview, script: &str) -> Result<Value, String>
     .await
     .ok_or(SLOW)?;
     if let Some(why) = r.pointer("/exceptionDetails/exception/description") {
-        tracing::warn!(
-            "in a page: {}",
-            crate::checks::clamp_text(&why.to_string(), 300)
-        );
-        return Err("That did not work on this page.".into());
+        return Ok(Err(why.to_string()));
     }
-    Ok(r.pointer("/result/value").cloned().unwrap_or_default())
+    Ok(Ok(r.pointer("/result/value").cloned().unwrap_or_default()))
 }
 
-const SLOW: &str =
+pub(super) const SLOW: &str =
     "The page does not answer. It may be busy, or it shows a message that waits for the person.";
 
 async fn driver(v: &Webview, what: &str, args: &Value) -> Result<Value, String> {
@@ -526,10 +538,18 @@ fn trouble(app: &Space, id: u32) -> Option<String> {
 
 /// Waits until the page is there and nothing on it has changed for a moment.
 async fn settled(app: &Space, id: u32, v: &Webview) {
+    rest(v, || {
+        with(app, |i| i.book.get(id).is_some_and(|t| t.loading))
+    })
+    .await;
+}
+
+/// The same for any web view. `loading`: whether the engine says that it is.
+pub(super) async fn rest(v: &Webview, loading: impl Fn() -> bool) {
     let until = Instant::now() + SETTLES;
     let mut early = 0;
     while Instant::now() < until {
-        let loading = with(app, |i| i.book.get(id).is_some_and(|t| t.loading));
+        let loading = loading();
         let q = driver(v, "quiet", &Value::Null).await.unwrap_or_default();
         let still = q["still"].as_f64().unwrap_or(0.0);
         // Some pages never stop loading, and some never stop moving.
@@ -544,7 +564,7 @@ async fn settled(app: &Space, id: u32, v: &Webview) {
     }
 }
 
-fn page(id: u32, r: &Value, find: Option<&str>) -> String {
+pub(super) fn page(id: u32, r: &Value, find: Option<&str>) -> String {
     let s = |k: &str| r[k].as_str().unwrap_or("");
     let mut out = format!("Tab {id}: {}\n{}\n", s("title"), short(s("url")));
     if !s("place").is_empty() {
@@ -608,26 +628,32 @@ async fn after(
         return Ok(say(format!("{out} It led to {}. {why}", short(&url))));
     }
     let news = driver(v, "news", &Value::Null).await?;
-    let text = if news.is_null() {
-        // Another page than before.
-        let r = driver(v, "read", &json!({ "most": 7000 })).await?;
-        let more = match r["more"] == json!(true) {
+    let read = match news.is_null() {
+        true => driver(v, "read", &json!({ "most": 7000 })).await?,
+        false => Value::Null,
+    };
+    let text = what_is_new(id, &url, &out, &news, &read);
+    remember(app, chat, id, home);
+    Ok(say(text))
+}
+
+/// The words for that. `read`: the page as it is, when `news` says that it is another.
+pub(super) fn what_is_new(id: u32, url: &str, done: &str, news: &Value, read: &Value) -> String {
+    if news.is_null() {
+        let more = match read["more"] == json!(true) {
             true => "\n… (there is more: use read)",
             false => "",
         };
-        format!("{out}\n{}{more}", page(id, &r, None))
-    } else {
-        let fresh = news["fresh"].as_str().unwrap_or("");
-        let place = news["place"].as_str().unwrap_or("");
-        let changed = match (fresh, news["gone"].as_u64().unwrap_or(0)) {
-            ("", 0) => "Nothing on the page changed.".to_owned(),
-            ("", n) => format!("{n} lines are gone from the page, and nothing is new."),
-            (f, _) => format!("New or changed on the page:\n{f}"),
-        };
-        format!("{out} Still {}. {place}\n{changed}", short(&url))
+        return format!("{done}\n{}{more}", page(id, read, None));
+    }
+    let fresh = news["fresh"].as_str().unwrap_or("");
+    let place = news["place"].as_str().unwrap_or("");
+    let changed = match (fresh, news["gone"].as_u64().unwrap_or(0)) {
+        ("", 0) => "Nothing on the page changed.".to_owned(),
+        ("", n) => format!("{n} lines are gone from the page, and nothing is new."),
+        (f, _) => format!("New or changed on the page:\n{f}"),
     };
-    remember(app, chat, id, home);
-    Ok(say(text))
+    format!("{done} Still {}. {place}\n{changed}", short(url))
 }
 
 /// Something of the person's own was read in this chat: see `carries`.
@@ -643,6 +669,11 @@ fn remember(app: &Space, chat: &str, id: u32, home: Option<&Url>) {
 }
 
 async fn picture(v: &Webview) -> Result<String, String> {
+    picture_at(v, 70, 1200.0).await
+}
+
+/// `most`: how wide it may be.
+pub(super) async fn picture_at(v: &Webview, quality: u32, most: f64) -> Result<String, String> {
     let size = driver(v, "cover", &json!(true)).await;
     let wide = evaluate(
         v,
@@ -662,9 +693,9 @@ async fn picture(v: &Webview) -> Result<String, String> {
                 v,
                 "Page.captureScreenshot",
                 json!({
-                    "format": "jpeg", "quality": 70, "optimizeForSpeed": true,
+                    "format": "jpeg", "quality": quality, "optimizeForSpeed": true,
                     "clip": { "x": n(3), "y": n(4), "width": w, "height": h,
-                              "scale": (1200.0 / (w * dpr)).min(1.0) },
+                              "scale": (most / (w * dpr)).min(1.0) },
                 }),
             )
             .await

@@ -35,6 +35,12 @@ pub const HAS_VAULT: bool = false;
 /// The engine of a web view ending by itself is WebView2's way.
 pub fn watch(_: &tauri::Webview) {}
 
+/// Appointments are booked in that browser.
+pub async fn booking(_: &tauri::Webview, _: &str, _: &Value) -> Result<Value, String> {
+    Err("Booking is only in the app for Windows so far.".into())
+}
+pub fn begin_booking(_: &AppHandle) {}
+
 pub async fn signed_out(_: &AppHandle) {}
 
 pub async fn whose_vault(_: &AppHandle) {}

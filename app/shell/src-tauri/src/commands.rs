@@ -322,6 +322,17 @@ pub async fn shell_web(
     crate::web::asked(&webview, &op, args.unwrap_or_default()).await
 }
 
+/// Booking appointments: its switches in the settings, and the strip over a page that is booked
+/// at (see `web::booking`).
+#[tauri::command]
+pub async fn shell_booking(
+    webview: tauri::Webview,
+    op: String,
+    args: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    crate::web::booking(&webview, &op, &args.unwrap_or_default()).await
+}
+
 /// Where new versions of the app stand.
 #[tauri::command]
 pub fn shell_update_state(app: AppHandle) -> update::State {

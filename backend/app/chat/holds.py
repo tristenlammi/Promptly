@@ -45,6 +45,7 @@ HOLDABLE: dict[str, str] = {
     "remind_about_note": "Remind you about a note",
     "share_note": "Share a note",
     "draft_form": "Make a draft form",
+    "book_appointment": "Book an appointment",
     "home_control": "Change something at home",
     "home_music": "Play music at home",
     "home_automation": "Run a home automation",
@@ -192,6 +193,9 @@ def question(name: str, args: dict[str, Any]) -> str:
     if name == "draft_form":
         qs = args.get("questions") if isinstance(args.get("questions"), list) else []
         return f"Make a draft form “{_t(args.get('title'), 80)}” with {len(qs)} question{'' if len(qs) == 1 else 's'}?"
+    if name == "book_appointment":
+        where = _t(args.get("place"), 80) or _t(args.get("url"), 120)
+        return f"Start booking {_t(args.get('what'), 100) or 'an appointment'}{f' at {where}' if where else ''}, {_t(args.get('when'), 80)}?"
     if name == "home_control":
         doing = str(args.get("action") or "").replace("_", " ")
         extra = "".join(

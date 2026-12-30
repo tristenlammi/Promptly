@@ -20,6 +20,7 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 import { cn } from "@/utils/cn";
 
+import { BookWith } from "./BookWith";
 import { CURRENCIES, detectedZone, zones } from "./lists";
 import { Choice, Go, More, Pick, Row, Rows, Words } from "./parts";
 import { usePrefs } from "./save";
@@ -141,6 +142,7 @@ export function About() {
           ))}
         </Pick>
       </Rows>
+      <BookWith />
       {known.length > 0 && <p className="ui-small px-1">What Promptly knows now: {known.join(", ")}.</p>}
     </>
   );

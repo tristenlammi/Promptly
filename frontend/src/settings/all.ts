@@ -67,7 +67,7 @@ export const SECTIONS: SectionDef[] = [
     words: "account profile",
     pages: [
       { id: "", name: "You", settings: [["picture", "Picture", "photo avatar face profile"], ["colour", "Your colour", "color initials cursor"]] },
-      { id: "about", name: "About you", second: "Where you live, and your money", settings: [["location", "Where you live", "location address town city personal context"], ["currency", "Money", "currency dollars euro"]] },
+      { id: "about", name: "About you", second: "Where you live, your money, and what you book with", settings: [["location", "Where you live", "location address town city personal context"], ["currency", "Money", "currency dollars euro"], ["booking", "What you book with", "booking appointment name email phone number"]] },
       { id: "memory", name: "What Promptly remembers", second: "And what it forgets", words: "memory facts", settings: [
         ["memory-mode", "Remember things about you", "memory off forget"], ["memory-ask", "Ask before health and money", "sensitive private"], ["memory-add", "Tell it something", "add fact pin"], ["memory-facts", "What it knows", "facts list edit delete pin select filter"],
         ["memory-tidy", "Tidy up", "duplicates clean"], ["memory-instruct", "Change it in your own words", "instruct"], ["memory-import", "Bring in from another assistant", "import paste chatgpt claude"], ["memory-export", "Take along", "export download"], ["memory-clear", "Forget everything", "clear delete all"],
@@ -182,7 +182,7 @@ export const SECTIONS: SectionDef[] = [
         ["model-vision-relay", "Model for looking at pictures", "vision relay"],
         ["model-research", "Model for Deep Research"],
         ["model-study", "Model for teaching in Study"],
-        ["model-study-mark", "Model for marking in Study", "homework answers"],
+        ["model-study-mark", "Model for marking in Study", "homework answers"], ["model-booking", "Booking appointments", "model book appointment"],
         ["model-memory", "Model for remembering", "memory"],
         ["model-photos-vision", "Model for describing photos", "vision captions"],
         ["model-embedding", "Model for finding by meaning", "embedding search files"],

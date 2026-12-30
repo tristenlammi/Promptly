@@ -1,0 +1,32 @@
+/* The strip over a page that is booked at: 52 px, as `BAR_HIGH` in `web/booking/window.rs`. */
+.booking-strip {
+  position: relative; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 12px 0 10px;
+  background: var(--sidebar); color: var(--fg); user-select: none; cursor: default; overflow: hidden;
+  border-bottom: 1px solid var(--border-subtle);
+
+  & .about { flex: 1; min-width: 0; }
+  & .says { font-size: 13.5px; line-height: 19px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: booking-in .28s cubic-bezier(.2, .8, .2, 1); }
+  & .where { display: flex; align-items: center; gap: 5px; font-size: 12.5px; line-height: 17px; color: var(--fg-muted); }
+  & .where svg { width: 11px; height: 11px; flex: none; }
+  & .where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  & .pages { display: flex; gap: 2px; max-width: 45%; padding: 2px; border-radius: 10px; background: var(--subtle); overflow: hidden; }
+  & .pages button {
+    flex: 0 1 150px; min-width: 40px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; color: var(--fg-muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background .16s, color .16s;
+  }
+  & .pages button:hover { color: var(--fg); }
+  & .pages button.on { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+
+  & .does { display: flex; align-items: center; gap: 6px; flex: none; }
+
+  /* A page is coming in: a thin quiet line along the bottom. */
+  & .load { position: absolute; inset: auto 0 0 0; height: 2px; opacity: 0; transition: opacity .3s; overflow: hidden; }
+  & .load.on { opacity: 1; transition-delay: .25s; }
+  & .load::before { content: ""; position: absolute; inset: 0; width: 30%; border-radius: 2px; background: var(--highlight); animation: booking-load 1.4s ease-in-out infinite; }
+}
+@keyframes booking-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes booking-load { from { left: -30%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .booking-strip .says, .booking-strip .load::before { animation: none; }
+}

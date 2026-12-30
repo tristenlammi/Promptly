@@ -243,6 +243,15 @@ pub fn stops(app: &Space, id: u32, url: &Url) -> bool {
     true
 }
 
+/// For a web view outside of the person's tabs (`booking`): the same ad blocker, as it is at first.
+pub async fn load_beside(view: &Webview) -> Result<(), String> {
+    let root = view.state::<Shell>().shell_dir.join("shield");
+    let folder = tauri::async_runtime::spawn_blocking(move || pack::folder(&root))
+        .await
+        .map_err(|e| e.to_string())??;
+    engine::load(view, &folder, true).await.map(|_| ())
+}
+
 // ---- loading it, and giving it what was chosen -----------------------------------------------------
 
 /// Has the engine as the person chose, and loads the pages again that were there before it.

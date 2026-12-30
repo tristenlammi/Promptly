@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-booking"
+description = "Enables the shell_booking command without any pre-configured scope."
+commands.allow = ["shell_booking"]
+
+[[permission]]
+identifier = "deny-shell-booking"
+description = "Denies the shell_booking command without any pre-configured scope."
+commands.deny = ["shell_booking"]

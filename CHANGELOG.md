@@ -22,6 +22,11 @@ The in-app version tag (in the You menu) reads the injected
 ## [Unreleased]
 
 ### Added
+- Booking: ask Promptly in a chat for an appointment ("book me a haircut at Harbour Hair next week after 3") and it looks at your calendar, opens the place's website on your own computer, offers you a few times and fills in the form. Then you get a card with the place, the day, the price, the cancellation terms and anything the site wants you to agree to. Nothing is booked before you press Book it, and afterwards it's in your calendar. It works from any phone or computer; the computer with Promptly for Windows has to be on, with booking turned on there. Paying and showing that you're a person stay yours.
+- Promptly for Windows can book appointments: turn on "Book appointments from this computer" in Settings, General. It works out of sight in a browser of its own, stops at every button that books or pays, and can sign in with your saved logins.
+- Settings, About you: the name, email and phone Promptly books with. The AI never gets to see them.
+- Settings, Models (admins): which model books appointments. A person's own Claude goes first.
+- Notifications: Your bookings, for when a booking needs you or is done.
 - A Suggestions widget, in Promptly for Android: what Promptly noticed (a dinner, a bill, a birthday), each with "Add" or "Remind me" and "No thanks". Small it shows one, tall up to five. Answer one and the next comes up, with a moment to undo, also with no signal.
 
 ### Changed

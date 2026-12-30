@@ -54,6 +54,7 @@ export interface NotificationPreferences {
   projects?: boolean;
   /** A tab you sent to your phone from another device. */
   sent_tab?: boolean;
+  booking?: boolean;
   /** Quiet hours, "HH:MM" in your own time zone (one setting for all of Promptly). */
   quiet_enabled: boolean;
   quiet_start: string;

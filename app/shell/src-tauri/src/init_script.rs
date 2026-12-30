@@ -49,6 +49,36 @@ const PRIVATE: &str = r#"(function () {
 })();
 "#;
 
+/// For the strip over a page that is booked at (`web/booking/window.rs`): it can ask for what its
+/// own buttons do, and for nothing else.
+#[cfg(all(windows, feature = "browser"))]
+pub fn booking(own_origins: &[String]) -> String {
+    let own = serde_json::to_string(own_origins).unwrap_or_else(|_| "[]".into());
+    BOOKING.replace("__OWN__", &own)
+}
+
+#[cfg(all(windows, feature = "browser"))]
+const BOOKING: &str = r#"(function () {
+  "use strict";
+  var own = __OWN__;
+  if (own.indexOf(window.location.origin) < 0) return;
+  var strip = Object.freeze({
+    ask: function (op, args) {
+      var tauri = window.__TAURI_INTERNALS__;
+      if (!tauri || typeof tauri.invoke !== "function") return Promise.reject(new Error("The desktop app is not available."));
+      return tauri.invoke("shell_booking", { op: String(op), args: args || null });
+    }
+  });
+  Object.defineProperty(window, "__PP_BOOKING__", { value: strip, enumerable: true });
+})();
+"#;
+
+/// Script that hands the strip what it shows (already JSON).
+#[cfg(all(windows, feature = "browser"))]
+pub fn booking_is(state: &str) -> String {
+    format!("window.dispatchEvent(new CustomEvent(\"pp-shell:booking\", {{ detail: {state} }}));")
+}
+
 /// The name of the DOM event that tells the page where the Promptly side stands.
 pub const PROMPTLY_EVENT: &str = "pp-shell:promptly";
 
@@ -187,6 +217,7 @@ const TEMPLATE: &str = r#"(function () {
       lend: function () { return call("shell_promptly_lend"); },
       lendEnd: function () { return call("shell_promptly_lend_end"); },
       lendAgent: function (agent, on) { return call("shell_promptly_lend_agent", { agent: String(agent), on: !!on }); },
+      booking: function (op, args) { return call("shell_booking", { op: String(op), args: args || null }); },
       useProjects: function (on) { return call("shell_promptly_use_projects", { on: !!on }); },
       projects: function (on) { return call("shell_promptly_projects", { on: !!on }); },
       answerDevice: function (id, yes) { return call("shell_promptly_device", { id: String(id), yes: yes === true }); },

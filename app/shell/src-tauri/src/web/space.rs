@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use tauri::{AppHandle, Manager, Webview, WebviewWindow};
 
-use super::{kin, profiles, search, shield, Inner};
+use super::{booking, kin, profiles, search, shield, Inner};
 use crate::apart::{self, Side};
 use crate::state::{lock, Shell};
 
@@ -60,6 +60,8 @@ pub struct Web {
     pub(super) search: Mutex<Option<search::Choice>>,
     /// What one profile's vault asked another's.
     pub(super) asked: kin::Asked,
+    /// The browser in which Promptly books an appointment.
+    pub(super) booking: booking::Booking,
     /// Who was signed in to Promptly when the vault was last shown over its page.
     pub(super) person: Mutex<Option<String>>,
 }

@@ -75,8 +75,9 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
 }
 
 /// The text the tray shows for an unread count.
-pub fn tooltip(count: u32) -> String {
+pub fn tooltip(count: u32, booking: bool) -> String {
     match count {
+        _ if booking => format!("{NAME}: booking something for you"),
         0 => NAME.to_owned(),
         1 => format!("{NAME}: 1 unread"),
         n => format!("{NAME}: {n} unread"),
@@ -90,7 +91,10 @@ pub fn refresh_badge(app: &AppHandle) {
     let promptly = lock(&shell.promptly.live).unread;
     let count = promptly.saturating_add(*lock(&shell.projects_unread));
     if let Some(tray) = app.tray_by_id(TRAY) {
-        let _ = tray.set_tooltip(Some(tooltip(count)));
+        let _ = tray.set_tooltip(Some(tooltip(
+            count,
+            shell.promptly.feed.status().booking.working,
+        )));
     }
     for window in apart::windows(app) {
         #[cfg(windows)]
@@ -122,8 +126,9 @@ mod tests {
 
     #[test]
     fn tooltip_says_the_count() {
-        assert_eq!(tooltip(0), "Promptly");
-        assert_eq!(tooltip(1), "Promptly: 1 unread");
-        assert_eq!(tooltip(42), "Promptly: 42 unread");
+        assert_eq!(tooltip(0, false), "Promptly");
+        assert_eq!(tooltip(1, false), "Promptly: 1 unread");
+        assert_eq!(tooltip(42, false), "Promptly: 42 unread");
+        assert_eq!(tooltip(3, true), "Promptly: booking something for you");
     }
 }

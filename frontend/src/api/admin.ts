@@ -299,6 +299,9 @@ export interface AppSettingsPatch {
   study_model_id?: string | null;
   study_mark_provider_id?: string | null;
   study_mark_model_id?: string | null;
+  /** Books appointments. Both halves together; null+null to clear. */
+  booking_provider_id?: string | null;
+  booking_model_id?: string | null;
   /**
    * Admin-selected default image-generation model. Paired: send both
    * together to set, null+null to clear, omit to leave unchanged.

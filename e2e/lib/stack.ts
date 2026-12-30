@@ -41,12 +41,10 @@ export function startMockModel(): void {
   } catch {
     /* wasn't running */
   }
-  docker([
-    "run", "-d", "--name", MOCK, "--network", NETWORK,
-    "--entrypoint", "python",
-    "-v", `${path.join(E2E_ROOT, "mock-llm")}:/mock:ro`,
-    IMAGE, "/mock/server.py",
-  ]);
+  // Copied in, not mounted: nothing in the container can reach this folder.
+  docker(["create", "--name", MOCK, "--network", NETWORK, "--entrypoint", "python", IMAGE, "/mock/server.py"]);
+  docker(["cp", path.join(E2E_ROOT, "mock-llm"), `${MOCK}:/mock`]);
+  docker(["start", MOCK]);
   // Ready = the backend can reach it by name, which is the path chat takes.
   const probe = `import urllib.request; urllib.request.urlopen("http://${MOCK}:8000/v1/models", timeout=2)`;
   for (let i = 0; i < 30; i++) {

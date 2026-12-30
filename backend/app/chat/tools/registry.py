@@ -17,6 +17,7 @@ from typing import Any
 from app.chat.tools.base import Tool
 from app.chat.tools.maps import MapsChargersTool, MapsDirectionsTool, MapsSearchTool, TimelineDayTool, TimelineVisitsTool
 from app.chat.tools.calendar import CalendarAddEventTool, CalendarChangeEventTool, CalendarEventsTool, CalendarFreeTimesTool
+from app.chat.tools.booking import BookAppointmentTool
 from app.chat.tools.crossapp import FindPersonTool, MyDayTool, PostToRoomTool, SearchAppsTool
 from app.chat.tools.deep_research import DeepResearchTool
 from app.chat.tools.echo import EchoTool
@@ -131,6 +132,8 @@ REGISTRY: list[Tool] = [
     CalendarAddEventTool(),
     CalendarChangeEventTool(),
     CalendarFreeTimesTool(),
+    # Booking an appointment on a place's own website (category "booking").
+    BookAppointmentTool(),
     # Across the apps (category "apps", with the Tools toggle for everyone):
     # the day/week overview, people, and a search over the everyday apps.
     MyDayTool(),

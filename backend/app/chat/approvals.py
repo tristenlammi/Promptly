@@ -207,7 +207,7 @@ async def decide(
             meta["result"] = (content or "")[:RESULT_PREVIEW_CHARS]
         # What a card shows once it's done, as if it had run at once: where it
         # went, and how to take it back (``undo.py``).
-        for key in ("url", "summary", "item", "note", "event"):
+        for key in ("url", "summary", "item", "note", "event", "booking"):
             if isinstance(result_meta.get(key), str):
                 meta[key] = result_meta[key]
         if isinstance(result_meta.get("undo"), dict):
