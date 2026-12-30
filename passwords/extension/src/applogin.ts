@@ -21,6 +21,8 @@ export interface AppLoginRow {
 }
 
 export interface AppLoginDeps {
+  /** There is a vault here at all. Without one there is nothing to unlock either. */
+  connected: boolean;
   unlocked: boolean;
   /** The vault's own matching. */
   matches(url: string): Candidate[];
@@ -43,6 +45,7 @@ export function mayFillAt(url: string, local = false): boolean {
 const guarded = (item: Item, d: AppLoginDeps) => !!item.body.reprompt || !d.canReveal(item) || !!item.body.tags?.includes(d.unconfirmed);
 
 export async function answerAppLogin(m: AppLoginRequest, d: AppLoginDeps): Promise<unknown> {
+  if (!d.connected) return { locked: false, logins: [], login: null };
   if (!d.unlocked) return { locked: true, logins: [] };
   // Only those saved for this very site. "Other logins for…" are for a person to choose.
   const fits = mayFillAt(m.url, m.local === true) ? d.matches(m.url).filter((c) => isPrimary(c.kind) && !c.downgrade && !!c.item.body.password) : [];

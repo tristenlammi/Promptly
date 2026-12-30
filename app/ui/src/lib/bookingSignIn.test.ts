@@ -108,6 +108,8 @@ describe("signing in with a saved login", () => {
     expect(signIn().look().no).toBe(true);
     page(`<h1>We don't recognise this device</h1><p>Check your email to go on.</p>`);
     expect(signIn().look().device).toBe(true);
+    page(`<h1>Your account</h1><p>Check your email for our newsletter.</p><p>${"Haircuts and more. ".repeat(100)}</p>`);
+    expect(signIn().look().device).toBe(false);
     page(`<form><input name="postcode" placeholder="Post code"><button>Go</button></form>`);
     expect(signIn().look().code).toBe(false);
   });

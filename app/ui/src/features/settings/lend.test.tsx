@@ -6,7 +6,7 @@ import { useThere } from "@/features/there";
 import type { PpLend } from "@/lib/shell";
 import { LendModels } from "./LendModels";
 
-const calls = { lend: vi.fn(), lendEnd: vi.fn(), lendAgent: vi.fn(), projects: vi.fn(), removeDevice: vi.fn() };
+const calls = { lend: vi.fn(), lendEnd: vi.fn(), lendAgent: vi.fn(), projects: vi.fn(), removeDevice: vi.fn(), booking: vi.fn() };
 const lend: PpLend = {
   state: "off",
   username: null,
@@ -91,4 +91,34 @@ it("offers to let in the computers that let this one in", async () => {
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Let it in" })));
   expect(there).toHaveBeenCalledWith("let_back", { computer: "7" });
   act(() => useThere.setState({ computers: [] }));
+});
+
+it("books from this computer once that is turned on, and leads to what is missing", async () => {
+  const booking = { can: true, on: false, logins: true, working: false };
+  stand({ booking });
+  show();
+  const main = () => screen.getByRole("switch", { name: "Book appointments from this computer" });
+  expect(main()).not.toBeChecked();
+  expect(screen.queryByRole("switch", { name: "Use my saved logins" })).toBeNull();
+  await act(async () => void fireEvent.click(main()));
+  expect(calls.booking).toHaveBeenCalledWith("on", { on: true });
+  // It is turned on, and the server can't reach this computer yet.
+  stand({ booking: { ...booking, on: true } });
+  expect(screen.getByText("One more step")).toBeInTheDocument();
+  const connect = screen.getAllByRole("button", { name: "Connect" });
+  await act(async () => void fireEvent.click(connect[connect.length - 1]!));
+  expect(calls.lend).toHaveBeenCalledOnce();
+  stand({ state: "on", booking: { ...booking, on: true } });
+  expect(screen.queryByText("One more step")).toBeNull();
+  await act(async () => void fireEvent.click(screen.getByRole("switch", { name: "Use my saved logins" })));
+  expect(calls.booking).toHaveBeenCalledWith("logins", { on: false });
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Clear" })));
+  expect(calls.booking).toHaveBeenCalledWith("forget");
+  stand({ state: "on", booking: { ...booking, on: true, working: true } });
+  expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Show" })));
+  expect(calls.booking).toHaveBeenCalledWith("show");
+  // An app that can't book says nothing of it.
+  stand({ state: "on", booking: { ...booking, can: false } });
+  expect(screen.queryByText("Book appointments from this computer")).toBeNull();
 });

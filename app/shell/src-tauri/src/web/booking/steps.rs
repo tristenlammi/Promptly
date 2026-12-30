@@ -14,6 +14,8 @@ use super::{login, may_open, window, with, Question, Shell, MOST_TABS};
 
 /// A page that only checks the browser lets it through by itself within this time, or never.
 const PASSES: Duration = Duration::from_secs(9);
+/// How long a site may take to answer at all.
+const ANSWERS: Duration = Duration::from_secs(25);
 
 pub(super) fn say(text: impl Into<String>) -> Handed {
     Handed {
@@ -56,6 +58,11 @@ pub(super) async fn driver(
 }
 
 pub(super) async fn settled(app: &AppHandle, id: u32, v: &Webview) {
+    // While a slow site has not answered, the page that is left is still there, and still.
+    let until = Instant::now() + ANSWERS;
+    while with(app, |n| n.tab(id).is_some_and(|t| t.going)) && Instant::now() < until {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     rest(v, || with(app, |n| n.tab(id).is_some_and(|t| t.loading))).await;
 }
 

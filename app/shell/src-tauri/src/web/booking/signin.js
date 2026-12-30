@@ -89,12 +89,13 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   globalThis.ppSignIn = {
-    /** What there is to fill in here. */
+    /** What there is to fill in here. A page that asks about the device says little else; the page of
+     *  somebody who is in can say "check your email" somewhere too. */
     look() {
       const { user, pass } = form();
       const text = clean(document.body?.innerText).slice(0, 6000);
       const code = codes().length > 0 || digits().length > 0;
-      return { top: window === top, origin: location.origin, user: !!user, pass: !!pass, code, no: NO.test(text), device: DEVICE.test(text) };
+      return { top: window === top, origin: location.origin, user: !!user, pass: !!pass, code, no: NO.test(text), device: text.length < 1500 && DEVICE.test(text) };
     },
     /** `at`: the address the login was asked for. The page may be another by now. */
     async fill({ at, username, password, code }) {

@@ -58,7 +58,7 @@ fn args(port: u16) -> String {
          --disable-background-timer-throttling \
          --proxy-server=socks5://127.0.0.1:{port} --proxy-bypass-list=<-loopback> \
          --host-resolver-rules=\"MAP * ~NOTFOUND , EXCLUDE 127.0.0.1\" \
-         --force-webrtc-ip-handling-policy=disable_non_proxied_udp"
+         --webrtc-ip-handling-policy=disable_non_proxied_udp"
     );
     #[cfg(debug_assertions)]
     if let Some(port) = std::env::var("PP_BOOKING_DEBUG_PORT")
@@ -202,7 +202,7 @@ pub async fn show(app: &AppHandle, why: Option<String>) {
 }
 
 /// Out of sight again, and the booking goes on.
-fn hide(app: &AppHandle) {
+pub fn hide(app: &AppHandle) {
     let web = &app.state::<Shell>().web;
     if !web.booking.seen.send_replace(false) {
         return;
@@ -416,7 +416,13 @@ fn add(
         .additional_browser_args(&args(port))
         // It would open a window of Windows' own, which nobody sees.
         .initialization_script("window.print = () => {};")
-        .on_navigation(move |to| goes(&nav, to))
+        .on_navigation(move |to| {
+            let goes = goes(&nav, to);
+            if goes && to.scheme() != "about" {
+                change(&nav, id, |t| t.going = true);
+            }
+            goes
+        })
         .on_new_window(move |url, features| wants_window(&new, id, url, features))
         .on_document_title_changed(move |_, title| {
             change(&titled, id, |t| {
@@ -427,6 +433,7 @@ fn add(
             let started = matches!(p.event(), PageLoadEvent::Started);
             change(&loads, id, |t| {
                 t.loading = started;
+                t.going = false;
                 if started {
                     t.trouble = None;
                 }
@@ -582,6 +589,10 @@ fn follow(app: &AppHandle, view: &Webview, id: u32) {
                         }
                         // A server can say no with a page of its own, which is there to be read.
                         let stopped = matches!(status.0, 9 | 14);
+                        // One that was given up for the next says so when that has begun.
+                        if status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
+                            change(&at, id, |t| t.going = false);
+                        }
                         if !good.as_bool() && !stopped && http == 0 {
                             change(&at, id, |t| {
                                 t.loading = false;

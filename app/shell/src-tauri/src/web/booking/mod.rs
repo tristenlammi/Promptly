@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pp_feed::hands::{Handed, Hands, Step};
-use serde_json::{json, Value};
+use serde_json::Value;
 use tauri::{AppHandle, Manager, Webview};
 use tokio::sync::{watch, OnceCell};
 use url::Url;
@@ -50,6 +50,8 @@ struct Tab {
     url: String,
     title: String,
     loading: bool,
+    /// Another page was asked for, and nothing of it is there yet: what is there is the old one.
+    going: bool,
     back: bool,
     trouble: Option<Trouble>,
 }
@@ -207,9 +209,10 @@ async fn end(app: &AppHandle) {
     });
 }
 
-/// Passwords was unlocked. A booking that waited for it goes on by itself.
+/// Passwords was unlocked. A booking that waited for it goes on by itself, out of sight again.
 pub fn unlocked(app: &AppHandle) {
     if with(app, |n| std::mem::take(&mut n.waits_for_vault)) {
+        window::hide(app);
         feed(app).hand_done();
     }
 }
@@ -256,6 +259,8 @@ async fn forget(app: &AppHandle) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]

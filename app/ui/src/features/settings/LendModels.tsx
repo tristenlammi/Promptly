@@ -3,6 +3,7 @@ import { Button, Switch, toast } from "@/components/ui";
 import { promptly, usePromptlyStore, useProjectsOn } from "@/features/promptly";
 import { errorMessage } from "@/lib/engine/types";
 import type { PpLend } from "@/lib/shell";
+import { Booking } from "./Booking";
 import { ProjectsAway } from "./ProjectsAway";
 import { Row } from "./ui";
 
@@ -58,6 +59,7 @@ export function LendModels() {
         </Row>
       ))}
       {lend.projects && !off && on ? <ProjectsAway projects={lend.projects} run={run} /> : null}
+      {lend.booking?.can ? <Booking booking={lend.booking} link={lend.state} run={run} busy={busy} /> : null}
     </>
   );
 }

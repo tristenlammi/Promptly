@@ -521,7 +521,9 @@
     const form = formOf(e);
     const button = enter ? form?.querySelector("[type=submit],button:not([type])") || null : e;
     const names = button ? allNames(button) : "";
-    const label = r?.label || cut(names || (enter ? "Enter" : "(a button without a name)"), 90);
+    // What a box is worth to the site is no word of its own.
+    const ticks = button && isEl(button, "input") && /^(checkbox|radio)$/.test(button.type);
+    const label = (ticks ? cut(nameOf(button), 90) : r?.label) || cut(names || (enter ? "Enter" : "(a button without a name)"), 90);
     const say = (why, step) => (why === "confirm" ? { why, label, step: !!step } : { why, label: why === "human" ? HUMAN_SAYS : label });
     if (inCheck(e) || HUMAN.test(names)) return say("human");
     if (r && r.why !== "confirm") return r;

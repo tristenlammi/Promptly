@@ -28,13 +28,14 @@ const items = [
   login("empty", "https://empty.example", { password: "" }),
 ];
 const deps = (unlocked = true) => ({
+  connected: true,
   unlocked,
   matches: (url: string) => matchItems(unlocked ? items : [], url),
   canReveal: (i: Item) => i.id !== "shared",
   code: async () => "123456",
   unconfirmed: "unconfirmed",
 });
-const list = async (url: string, more: object = {}) => (await answerAppLogin({ t: "appLogins", url, ...more }, deps())).logins!;
+const list = async (url: string, more: object = {}) => (await answerAppLogin({ t: "appLogins", url, ...more }, deps())).logins ?? [];
 const take = (url: string, itemId: string, more: object = {}) => answerAppLogin({ t: "appLogin", url, itemId, what: "login", ...more }, deps());
 
 describe("a login for a booking", () => {
@@ -78,5 +79,8 @@ describe("a login for a booking", () => {
   it("gives nothing while the vault is locked", async () => {
     const locked = await answerAppLogin({ t: "appLogin", url: "https://salon.example/", itemId: "salon", what: "login" }, deps(false));
     expect(locked).toEqual({ locked: true, logins: [] });
+    // Where there is no vault, there is nothing to unlock.
+    const none = await answerAppLogin({ t: "appLogins", url: "https://salon.example/" }, { ...deps(false), connected: false });
+    expect(none).toMatchObject({ locked: false, logins: [] });
   });
 });

@@ -91,11 +91,6 @@ impl Hidden {
         self.phones.truncate(MOST);
     }
 
-    /// What was sent for this site is over with the booking.
-    pub fn forget(&mut self) {
-        *self = Self::default();
-    }
-
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
     }
@@ -268,13 +263,5 @@ mod tests {
             assert_eq!(h.mask(text), text);
         }
         assert_eq!(Hidden::default().mask("Robin Example"), "Robin Example");
-    }
-
-    #[test]
-    fn it_is_forgotten() {
-        let mut h = hidden();
-        h.forget();
-        assert_eq!(h.mask("Robin Example"), "Robin Example");
-        assert!(h.is_empty());
     }
 }

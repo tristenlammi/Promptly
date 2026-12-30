@@ -2067,6 +2067,7 @@ async function handleAppLogin(m: AppLoginRequest): Promise<unknown> {
   const c = client;
   if (c?.unlocked) await touchLockTimer();
   return answerAppLogin(m, {
+    connected: !!token,
     unlocked: !!c?.unlocked,
     matches: (url) => matchItems(loginItems(), url, recents),
     canReveal,
