@@ -61,8 +61,9 @@ import "./ui/items.css";
  * (``components/ask``), which this page tells what is open. The kind module
  * supplies only its tab views.
  */
-export function ItemPage({ standalone = false }: { standalone?: boolean } = {}) {
-  const { fileId = "" } = useParams<{ fileId: string }>();
+export function ItemPage({ standalone = false, fileId: own }: { standalone?: boolean; fileId?: string } = {}) {
+  const params = useParams<{ fileId: string }>();
+  const fileId = own ?? params.fileId ?? "";
   const { data: doc, error, isLoading } = useQuery({
     queryKey: ["item", fileId],
     queryFn: () => loadItemDoc(fileId),

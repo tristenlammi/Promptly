@@ -21,6 +21,12 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+## [0.77.1] - 2026-12-30
+
+### Fixed
+
+- Workout, Health, Budget, Habits, Tasks and the other added apps open again from their own icon (Android and installed apps). They said "This couldn't be opened. Can't reach Promptly".
+
 ## [0.77.0] - 2026-12-30
 
 ### Added

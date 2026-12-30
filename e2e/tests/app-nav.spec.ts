@@ -222,6 +222,36 @@ test.describe("app navigation", () => {
     });
   }
 
+  // The added apps' icons on Android open a fixed address, which becomes the
+  // person's own file; an installed one starts at that file.
+  for (const kinds of [
+    ["workout", "health", "meals", "mealplan"],
+    ["budget", "habits", "tasks", "journal"],
+    ["contacts", "flashcards", "boardgames", "trip"],
+  ]) {
+    test(`phone: ${kinds.join(", ")} open from their own icon, with nothing around them`, async ({ browser }) => {
+      for (const kind of kinds) {
+        const own = await aliceWindow(browser, { phone: true });
+        const file = own.page.waitForResponse((r) => /\/api\/items\/[0-9a-f-]{36}\?/.test(r.url()) && r.request().method() === "GET", { timeout: 30_000 });
+        await own.page.goto(`/app/open/${kind}?source=android`);
+        expect((await file).status(), kind).toBe(200);
+        await expect(own.page, kind).toHaveURL(/\/app\/[0-9a-f-]{36}\//);
+        await expect(own.page.getByRole("heading", { level: 1 }).first(), kind).toBeVisible({ timeout: 30_000 });
+        await expect(own.page.getByText("This couldn't be opened"), kind).toHaveCount(0);
+        await expect(dock(own.page), kind).toHaveCount(0);
+        const path = new URL(own.page.url()).pathname;
+        await own.ctx.close();
+        if (kind !== kinds[0]) continue;
+
+        const installed = await aliceWindow(browser, { phone: true, installed: true });
+        await installed.page.goto(`${path}?source=pwa`);
+        await expect(installed.page.getByRole("heading", { level: 1 }).first(), kind).toBeVisible({ timeout: 30_000 });
+        await expectNoDock(installed.page);
+        await installed.ctx.close();
+      }
+    });
+  }
+
   test("phone: Rooms and Maps have the bar with all apps, Mail its own with the way back; their installed apps don't", async ({ browser }) => {
     const phone = await aliceWindow(browser, { phone: true, installed: true });
     for (const path of ["/rooms", "/maps"]) {

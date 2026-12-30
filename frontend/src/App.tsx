@@ -373,7 +373,8 @@ function ownAppRoute() {
       <Suspense fallback={<FullScreenLoading />}>{element}</Suspense>
     </div>
   );
-  if (key.startsWith("app:")) return <Route path={`/app/${key.slice(4)}/*`} element={alone(<ItemAppPage />)} />;
+  // The address is this one file's, so the page is told which: there is no ``:fileId`` to read.
+  if (key.startsWith("app:")) return <Route path={`/app/${key.slice(4)}/*`} element={alone(<ItemAppPage fileId={key.slice(4)} />)} />;
   switch (key) {
     case "rooms":
       return <Route path="/rooms/*" element={alone(<RoomsApp />)} />;

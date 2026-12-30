@@ -21,10 +21,12 @@ import { ItemPage } from "./ItemPage";
  *
  * ``inPromptly``: opened from inside Promptly rather than as the installed
  * app (App.tsx's ItemAppGate) — Promptly's layout is around it, so it fills
- * that and keeps its Back button.
+ * that and keeps its Back button. ``fileId``: the file, where the address
+ * doesn't name it as ``:fileId``.
  */
-export function ItemAppPage({ inPromptly = false }: { inPromptly?: boolean } = {}) {
-  const { fileId = "" } = useParams<{ fileId: string }>();
+export function ItemAppPage({ inPromptly = false, fileId: own }: { inPromptly?: boolean; fileId?: string } = {}) {
+  const params = useParams<{ fileId: string }>();
+  const fileId = own ?? params.fileId ?? "";
   const { data: doc } = useQuery({
     queryKey: ["item", fileId],
     queryFn: () => loadItemDoc(fileId),
@@ -60,7 +62,7 @@ export function ItemAppPage({ inPromptly = false }: { inPromptly?: boolean } = {
         />
       )}
       <div className="min-h-0 flex-1">
-        <ItemPage standalone={!inPromptly} />
+        <ItemPage standalone={!inPromptly} fileId={fileId} />
       </div>
     </div>
   );
