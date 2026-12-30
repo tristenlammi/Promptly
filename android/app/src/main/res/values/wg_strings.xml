@@ -19,6 +19,8 @@
     <string name="wg_quick_add_description">A new note, task, photo or voice note, one tap each.</string>
     <string name="wg_today_name">Today</string>
     <string name="wg_today_description">Weather, what\'s next and when to leave, tasks due and birthdays. Read me my day.</string>
+    <string name="wg_suggestions_name">Suggestions</string>
+    <string name="wg_suggestions_description">What Promptly noticed: a dinner, a bill, a birthday. Add it or put it away in one tap. Make it taller to see up to five.</string>
     <string name="wg_macros_name">Macros</string>
     <string name="wg_macros_description">What\'s left today, and your usual meal in one tap.</string>
     <string name="wg_social_name">Rooms and Porch</string>

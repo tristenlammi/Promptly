@@ -33,6 +33,9 @@ data class Op(val id: String, val type: String, val body: JSONObject, val create
 
         // The usual meal on the Macros widget: logged ("key"), or taken back ("undo").
         const val MEAL = "meal"
+
+        // A button on the Suggestions widget: "accept", "dismiss" or "undo", with the suggestion itself.
+        const val SUGGEST = "suggest"
         val NOTES = setOf(NEW_NOTE, NOTE_ADD, NOTE_TICK, NOTE_ITEM)
 
         fun from(j: JSONObject) = Op(j.getString("id"), j.getString("type"), j.optJSONObject("body") ?: JSONObject(), j.optLong("created"), j.optString("label"), j.optInt("tries"))
@@ -65,6 +68,10 @@ data class WidgetState(
     val ops: List<Op> = emptyList(),
     val ticks: List<Tick> = emptyList(),
     val notices: List<Notice> = emptyList(),
+    /** Suggestions answered here a moment ago. Only while the app runs: what was pressed is in [ops]. */
+    val said: List<Said> = emptyList(),
+    /** Changes taken back here that may be on their way already: once done, they're undone. */
+    val undone: Set<String> = emptySet(),
     val version: Int = 0,
     val loaded: Boolean = false,
 )
@@ -220,10 +227,12 @@ object WidgetStore {
     suspend fun done(ctx: Context, op: Op, answer: JSONObject) {
         if (op.type == Op.HABIT) answer.optJSONObject("habit")?.let { HubStore.habit(ctx, it) }
         if (op.type == Op.MEAL) HubStore.meal(ctx, op, answer.text("group"))
+        if (op.type == Op.SUGGEST && op.id !in state.value.undone) HubStore.suggestion(ctx, op)
         change(ctx) { s -> finished(ctx, s, op, answer) }
     }
 
     private fun finished(ctx: Context, s: WidgetState, op: Op, answer: JSONObject): Pair<WidgetState, Unit> {
+        if (op.type == Op.SUGGEST) return SuggestLogic.sent(s, op, answer) to Unit
         if (op.type == Op.HABIT || op.type == Op.MEAL) return s.copy(ops = s.ops.filter { it.id != op.id }) to Unit
         if (op.type in Op.NOTES) {
             // The server's copy of the note, in at once: no flicker back before the next snapshot.
@@ -263,6 +272,8 @@ object WidgetStore {
     /** The server said no for good (the task was deleted, say): drop it, undo what
      *  it showed, and say so once. */
     suspend fun refused(ctx: Context, op: Op, now: Long, reason: String? = null) = change(ctx) { s ->
+        // Taken back here while it was on its way: it isn't there, as asked.
+        if (op.id in s.undone) return@change s.copy(ops = s.ops.filter { it.id != op.id }, undone = s.undone - op.id) to Unit
         val label = op.label.take(40)
         val why = reason?.trim()?.trimEnd('.')?.takeIf { it.isNotBlank() }?.let { " — $it." } ?: "."
         val text = when (op.type) {
@@ -273,15 +284,18 @@ object WidgetStore {
             Op.HABIT -> "Couldn't tick “$label” — the habit isn't there any more."
             Op.MEAL -> if (op.body.has("undo")) "Couldn't take “$label” back out. It's easy in P Macros." else "Couldn't log “$label”. It's easy in P Macros."
             Op.NOTE_ITEM -> "Couldn't add “$label” — the list isn't there any more."
+            Op.SUGGEST -> SuggestWords.refused(op.body.optString("do"), label, reason)
             else -> "Couldn't add “$label” to Tasks."
         }
         val ticks = if (op.type == Op.COMPLETE) s.ticks.filter { it.key != op.key() } else s.ticks
         Capture.delete(op)
-        val area = if (op.type in Op.NOTES) "notes" else if (op.type == Op.HABIT) "habits" else if (op.type == Op.MEAL) "macros" else "tasks"
+        val area = if (op.type in Op.NOTES) "notes" else if (op.type == Op.HABIT) "habits" else if (op.type == Op.MEAL) "macros" else if (op.type == Op.SUGGEST) SuggestLogic.AREA else "tasks"
+        val id = if (op.type == Op.SUGGEST) SuggestLogic.noticeId(op.body.optString("id")) else op.id
         s.copy(
             ops = s.ops.filter { it.id != op.id },
             ticks = ticks,
-            notices = (s.notices + Notice(op.id, text, now, area)).filter { now - it.at < NOTICE_MS }.takeLast(3),
+            said = if (op.type == Op.SUGGEST) s.said.filter { it.id != op.body.optString("id") } else s.said,
+            notices = (s.notices.filter { it.id != id } + Notice(id, text, now, area)).filter { now - it.at < NOTICE_MS }.takeLast(3),
         ) to Unit
     }
 
@@ -315,6 +329,17 @@ object WidgetStore {
         }
         s.copy(ops = ops) to Unit
     }
+
+    // ------------------------------------------------------------ suggestions
+
+    /** A button on the Suggestions widget: "accept" or "dismiss". The next one comes up at once. */
+    suspend fun answerSuggestion(ctx: Context, id: String, what: String, now: Long) {
+        val section = HubStore.load(ctx).section("suggestions")
+        change(ctx) { s -> SuggestLogic.press(s, section, id, what, now) to Unit }
+    }
+
+    /** Undo: a change that hasn't gone yet is dropped, else the server is asked to take it back. */
+    suspend fun undoSuggestion(ctx: Context, id: String, now: Long) = change(ctx) { s -> SuggestLogic.undo(s, id, now) to Unit }
 
     // ------------------------------------------------------------ notes (W1.3)
 

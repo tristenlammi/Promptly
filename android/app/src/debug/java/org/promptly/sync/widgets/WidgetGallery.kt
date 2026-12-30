@@ -34,7 +34,7 @@ import org.promptly.sync.clock.Clock as PhoneClock
  *
  * adb shell am start -n org.promptly.app/org.promptly.sync.widgets.WidgetGallery --es show "clock 160x160 clock_face=orbit; timers 320x160 state=empty"
  *
- * `state=`: sample (default), empty, loading, unlinked, busy, ringing, paused. Anything else `key=value` is
+ * `state=`: sample (default), empty, loading, unlinked, busy, ringing, paused; suggestions: off, said, wrong, gone (`n=1`: only so many). Anything else `key=value` is
  * one of the widget's own settings (`wg_background=glass`). `+` in a value is a space; `br` starts a new line.
  */
 @OptIn(ExperimentalGlanceRemoteViewsApi::class)
@@ -95,7 +95,7 @@ class WidgetGallery : Activity() {
         val now = System.currentTimeMillis()
         val prefs = prefs(o)
         if (state == "unlinked") return LinkMessage(this, Link.NOT_LINKED)
-        if (state == "off") return LinkMessage(this, Link.OFF)
+        if (state == "off" && kind != "suggestions") return LinkMessage(this, Link.OFF)
         val size = DpSize(w.dp, h.dp)
         val sample = Samples.clock(now)
         val clocks = when (state) {
@@ -138,6 +138,19 @@ class WidgetGallery : Activity() {
                     0,
                 )
             }
+            "suggestions" -> {
+                val sec = hub.section("suggestions")
+                val items = sec?.optJSONArray("items").objects()
+                if (state == "off") hub.json.put("suggestions", JSONObject().put("state", "off"))
+                o["n"]?.toInt()?.let { sec!!.put("items", org.json.JSONArray(items.take(it))) }
+                val mine = when (state) {
+                    "said" -> SuggestLogic.press(WidgetState(), sec, "s1", "accept", now)
+                    "wrong" -> WidgetState(notices = listOf(Notice(SuggestLogic.noticeId("s1"), SuggestWords.refused("accept", "Dinner at Kate's", "Your calendar can't be changed right now."), now, SuggestLogic.AREA)))
+                    "gone" -> WidgetState(notices = listOf(Notice(SuggestLogic.noticeId("x"), SuggestWords.refused("accept", "Lunch with Ana", "That suggestion isn't there any more."), now, SuggestLogic.AREA)))
+                    else -> WidgetState()
+                }
+                androidx.compose.runtime.CompositionLocalProvider(LocalWidgetState provides mine) { SuggestionsWidget().Body(hub, prefs, now) }
+            }
             else -> Widgets.ALL.map { it.widget() }.filterIsInstance<HubWidget>().first { it::class.java.simpleName.removeSuffix("Widget").equals(kind, true) }.Body(hub, prefs, now)
         }
     }
@@ -167,7 +180,8 @@ class WidgetGallery : Activity() {
 }
 
 /** Debug builds only (adb): fills the widgets on a real home screen with made-up data.
- *  `am broadcast -n org.promptly.app/org.promptly.sync.widgets.WidgetSeed` (`--ez wallpaper true` paints one too). */
+ *  `am broadcast -n org.promptly.app/org.promptly.sync.widgets.WidgetSeed` (`--ez wallpaper true` paints one too;
+ *  `--es server http://10.0.2.2:<port>`: a pretend server of your own, to see what a tap sends). */
 class WidgetSeed : BroadcastReceiver() {
     /** The made-up events, tasks and notes as the server would send them. */
     private fun snapshot(): JSONObject {
@@ -194,7 +208,7 @@ class WidgetSeed : BroadcastReceiver() {
         val pending = goAsync()
         Widgets.scope.launch {
             // A pretend account, so they draw as linked. Its server is the emulator's own test one.
-            org.promptly.sync.Store(ctx).account = org.promptly.sync.Store.Account("http://10.0.2.2:8093", "sample", "none", "sample")
+            org.promptly.sync.Store(ctx).account = org.promptly.sync.Store.Account(intent.getStringExtra("server") ?: "http://10.0.2.2:8093", "sample", "none", "sample")
             HubStore.save(ctx, Samples.hub().json, now, null)
             WidgetStore.merge(ctx, snapshot(), now)
             PhoneClock.load(ctx)

@@ -21,6 +21,9 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+### Added
+- A Suggestions widget, in Promptly for Android: what Promptly noticed (a dinner, a bill, a birthday), each with "Add" or "Remind me" and "No thanks". Small it shows one, tall up to five. Answer one and the next comes up, with a moment to undo, also with no signal.
+
 ## [0.75.0] - 2026-12-30
 
 ### Added

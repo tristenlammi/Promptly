@@ -865,6 +865,15 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_today_info" />
         </receiver>
         <receiver
+            android:name=".widgets.SuggestionsWidgetReceiver"
+            android:label="@string/wg_suggestions_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_suggestions_info" />
+        </receiver>
+        <receiver
             android:name=".widgets.MacrosWidgetReceiver"
             android:label="@string/wg_macros_name"
             android:exported="true">

@@ -136,6 +136,8 @@ object SyncLogic {
         try {
             // The outbox first, oldest first: an add then a tick of it arrive in order.
             for (queued in WidgetStore.load(ctx).ops) {
+                // Taken back while the ones before it went: nothing to send.
+                if (WidgetStore.state.value.ops.none { it.id == queued.id }) continue
                 var op = queued
                 try {
                     // A note's pictures and recordings go up first (resumable), then the note.
@@ -145,7 +147,7 @@ object SyncLogic {
                     when {
                         e.status == 403 -> return off(ctx)
                         e.status == 429 -> return Outcome.RETRY
-                        else -> WidgetStore.refused(ctx, op, now, e.message.takeIf { e.status == 413 || e.status == 507 || e.status == 400 })
+                        else -> WidgetStore.refused(ctx, op, now, e.message.takeIf { e.status == 413 || e.status == 507 || e.status == 400 || op.type == Op.SUGGEST })
                     }
                 } catch (e: IOException) {
                     if (e is Unlinked) throw e

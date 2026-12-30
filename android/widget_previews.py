@@ -25,7 +25,7 @@ KINDS = {
     "clock": (2, 2), "weather": (4, 2), "timers": (4, 2), "alarms": (3, 2), "habits": (4, 2), "month": (4, 3), "dinner": (3, 2), "budget": (3, 2),
     "agenda": (4, 2), "tasks": (3, 2), "notes": (3, 3), "one_note": (2, 3), "photo": (2, 2), "apps": (4, 2), "talk": (1, 1), "quick_add": (4, 1),
     "today": (4, 2), "macros": (3, 2), "social": (4, 2), "people": (4, 2), "maps": (3, 2), "on_the_way": (3, 2), "countdown": (2, 2), "health": (3, 2),
-    "mail": (3, 2), "study": (3, 2),
+    "mail": (3, 2), "study": (3, 2), "suggestions": (4, 3),
 }
 if sys.argv[3:]:  # only these
     KINDS = {k: KINDS[k] for k in sys.argv[3:]}

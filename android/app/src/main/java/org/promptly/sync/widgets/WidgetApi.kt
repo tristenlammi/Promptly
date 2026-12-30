@@ -118,6 +118,10 @@ class WidgetApi(private val account: Store.Account) : WidgetBackend {
                 JSONObject().put("client_id", op.id).put("file_id", b.optString("file_id"))
                     .apply { if (b.has("undo")) put("undo", b.optString("undo")) else put("key", b.optString("key")).put("at", b.optString("at")) },
             )
+            Op.SUGGEST -> Triple(
+                "POST", "/api/widgets/suggestions/${seg(b.optString("id"))}",
+                JSONObject().put("client_id", op.id).put("do", b.optString("do")),
+            )
             Op.ADD_TASK -> Triple("POST", "/api/widgets/tasks", JSONObject(b.toString()).put("client_id", op.id))
             Op.NEW_NOTE -> Triple(
                 "POST", "/api/widgets/notes",
