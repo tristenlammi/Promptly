@@ -26,6 +26,7 @@ The in-app version tag (in the You menu) reads the injected
 - Rooms: a small picture of who has read your message, left of "Seen". It glides down to the newest message they've read. In a group the faces of everyone who has read it are there; press them to see who.
 
 ### Changed
+- Promptly for Windows 0.13.0: with a size for each side. The app offers the update by itself.
 - The browser in Promptly for Windows has one size for all sites, instead of one for each site. The sizes you had set for single sites are not carried over.
 
 ### Fixed
