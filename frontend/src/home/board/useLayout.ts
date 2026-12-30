@@ -19,11 +19,15 @@ type Page = Widget[] | null;
 export function useLayout(home: Home, editing: boolean) {
   const qc = useQueryClient();
   const key = useMemo(() => layoutKey(home.id), [home.id]);
-  const { data: stored = null, isPending } = useQuery({ queryKey: key, queryFn: () => homeApi.layout(home.id).then(tidy), staleTime: 60_000 });
+  const { data: stored = null, isPending } = useQuery({ queryKey: key, queryFn: () => homeApi.layout(home.id).then(tidy), staleTime: 60_000, refetchOnWindowFocus: "always" });
   const saved = useMemo(() => stillTheirs(home, stored), [home, stored]);
   const widgets = useMemo(() => saved ?? startingLayout(home), [saved, home]);
   const [steps, setSteps] = useState<Page[]>([]);
-  useEffect(() => void (!editing && setSteps([])), [editing]);
+  useEffect(() => {
+    // The whole page is saved at once: begin from what is there now, or a change here would undo one made on the phone.
+    if (editing) void qc.invalidateQueries({ queryKey: key });
+    else setSteps([]);
+  }, [editing, qc, key]);
 
   // The last one asked for wins; the ones between needn't be sent at all.
   const next = useRef<{ page: Page } | null>(null);

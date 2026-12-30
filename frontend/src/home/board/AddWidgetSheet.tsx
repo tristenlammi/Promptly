@@ -14,7 +14,7 @@ import { sameCard } from "../today/onToday";
 import { HomeCard } from "./cards";
 import { says, Where } from "./DeviceCard";
 import { Customising } from "./RoomCard";
-import { batteriesIn, isTemperature, itemsOf, MAX_ITEMS, nameOf, NO_ROOM, pickable, roomsOf, scenesIn, speakersOf, startingLayout, type Widget } from "./layout";
+import { batteriesIn, isTemperature, itemsOf, MAX_ITEMS, nameOf, NO_ROOM, pickable, roomsOf, scenesIn, speakersOf, startingLayout, thingsIn, type Widget } from "./layout";
 
 /**
  * "Add": the cards themselves, as they'd look with the home as it is now, a
@@ -126,7 +126,8 @@ function offers(home: Home, tab: Tab): Draft[] {
   switch (tab) {
     case "Suggested": {
       const own = startingLayout(home).filter((w) => w.type !== "rest").map(({ id: _id, ...d }) => d);
-      const busy = rooms.slice().sort((a, b) => b.list.length - a.list.length).slice(0, 2);
+      // (A room with one thing in it would only say the same as that thing.)
+      const busy = rooms.filter((r) => thingsIn(home, r.list).length > 1).sort((a, b) => b.list.length - a.list.length).slice(0, 2);
       const more: Draft[] = [{ type: "lights", size: "s" }, ...busy.map((r): Draft => ({ type: "room", size: "s", area: r.id, title: r.name })), ...kind("light").slice(0, 4).map(dev)];
       return [...own, ...more.filter((d) => !already(own as Widget[], d))].filter((d) => d.type !== "lights" || kind("light").length > 0);
     }

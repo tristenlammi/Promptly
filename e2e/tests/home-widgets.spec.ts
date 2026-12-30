@@ -210,12 +210,20 @@ test("the Home page is a grid of your own: a card goes where it is put, and only
       await ctx.close();
     }
 
+    // ...and the phone's stays when the computer, open all along, changes its own.
+    await customise(alice);
+    await tile(alice, lampId).getByRole("button", { name: /: move with the arrow keys/ }).press("ArrowDown");
+    await settled(alice);
+    await done(alice);
+    await expect.poll(async () => (await layout(t))!.find((w) => w.id === lampId)!.at!.wide[1]).toBe(saved.find((w) => w.id === lampId)!.at!.wide[1] + 1);
+    expect((await layout(t))!.some((w) => w.at?.phone)).toBe(true);
+
     // ---- the lamp leaves the home: its card says so, and can be taken off there and then.
     ha.remove("light.lamp");
     await expect(tile(alice, lampId)).toContainText("This device is no longer in this home", { timeout: 20_000 });
     await tile(alice, lampId).getByRole("button", { name: "Take off" }).click();
     await expect(tile(alice, lampId)).toHaveCount(0);
-    await expect.poll(async () => JSON.stringify(await layout(t))).not.toContain("light.lamp");
+    await expect.poll(async () => (await layout(t))!.some((w) => w.id === lampId)).toBe(false);
 
     // ---- back as it came.
     await customise(alice);
