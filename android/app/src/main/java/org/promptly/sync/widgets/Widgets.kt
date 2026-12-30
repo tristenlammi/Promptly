@@ -44,6 +44,8 @@ object Widgets {
         Kind(TalkWidgetReceiver::class.java, { TalkWidget() }, emptyList()),
         Kind(QuickAddWidgetReceiver::class.java, { QuickAddWidget() }, emptyList()),
         Kind(TodayWidgetReceiver::class.java, { TodayWidget() }, emptyList(), listOf("today", "weather")),
+        // What Promptly noticed, each answered in one tap (SuggestionsWidget.kt).
+        Kind(SuggestionsWidgetReceiver::class.java, { SuggestionsWidget() }, emptyList(), listOf("suggestions")),
         Kind(MacrosWidgetReceiver::class.java, { MacrosWidget() }, emptyList(), listOf("macros")),
         Kind(SocialWidgetReceiver::class.java, { SocialWidget() }, emptyList(), listOf("social")),
         Kind(PeopleWidgetReceiver::class.java, { PeopleWidget() }, emptyList()),

@@ -122,6 +122,14 @@ object Samples {
             if (d != null) meals.put(org.json.JSONObject().put("slot", "dinner").put("title", d))
             org.json.JSONObject().put("day", t.plusDays(i.toLong()).toString()).put("meals", meals)
         }
+        j.put("suggestions", org.json.JSONObject("""{"state": "ok", "day": "$t", "more": 0, "items": [
+            {"id": "s1", "kind": "event", "title": "Dinner at Kate's", "day": "${t.plusDays(1)}", "end": "${t.plusDays(1)}", "time": "19:00", "note": "", "from": "Kate", "about": "mail", "url": "/mail"},
+            {"id": "s2", "kind": "task", "title": "Pay the water bill", "day": "${t.plusDays(3)}", "end": "${t.plusDays(3)}", "time": "", "note": "${'$'}84.20", "from": "City Water", "about": "mail", "url": "/mail"},
+            {"id": "s3", "kind": "task", "title": "Get something for Sam", "day": "${t.plusDays(5)}", "end": "${t.plusDays(5)}", "time": "", "note": "", "from": "Sam", "about": "birthday", "url": "/apps"},
+            {"id": "s4", "kind": "event", "title": "Weekend at the lake house", "day": "${t.plusDays(10)}", "end": "${t.plusDays(12)}", "time": "", "note": "", "from": "Leo", "about": "mail", "url": "/mail"},
+            {"id": "s5", "kind": "event", "title": "Parents' evening", "day": "${t.plusDays(12)}", "end": "${t.plusDays(12)}", "time": "18:30", "note": "", "from": "School office", "about": "mail", "url": "/mail"},
+            {"id": "s6", "kind": "task", "title": "Renew the library card", "day": "${t.plusDays(15)}", "end": "${t.plusDays(15)}", "time": "", "note": "", "from": "Library", "about": "mail", "url": "/mail"},
+            {"id": "s7", "kind": "event", "title": "Car service", "day": "${t.plusDays(16)}", "end": "${t.plusDays(16)}", "time": "09:00", "note": "", "from": "Hill Motors", "about": "mail", "url": "/mail"}]}"""))
         j.put("meals", org.json.JSONObject().put("state", "ok").put("url", "/apps/mealplan/f?tab=plan").put("days", org.json.JSONArray(week)))
         j.put("budget", org.json.JSONObject("""{"state": "ok", "ok": true, "url": "/apps/budget/f", "label": "Free to spend", "free": "${'$'}1,141", "left": "${'$'}1,141", "over": false, "late": false,
             "a_day": "${'$'}127", "payday": "${t.plusDays(9)}", "gone": 5, "length": 14, "days_left": 9, "spent": "${'$'}561.65", "bills": [{"name": "Internet", "date": "${t.plusDays(1)}", "amount": "${'$'}79.00"}, {"name": "Car insurance", "date": "${t.plusDays(4)}", "amount": "${'$'}112.40"}, {"name": "Music", "date": "${t.plusDays(6)}", "amount": "${'$'}12.99"}]}"""))

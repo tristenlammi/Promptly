@@ -122,6 +122,19 @@ object HubStore {
         }
     }
 
+    /** A suggestion was answered here (or that was undone): gone from the saved list, or back in it. */
+    suspend fun suggestion(ctx: Context, op: Op) = withContext(Dispatchers.IO) {
+        load(ctx)
+        lock.withLock {
+            val s = _state.value
+            val json = JSONObject(s.json.toString())
+            val sec = json.optJSONObject("suggestions") ?: return@withLock
+            SuggestLogic.patch(sec, op)
+            write(dir(ctx), json, s.fetchedAt)
+            _state.value = s.copy(json = json, version = s.version + 1)
+        }
+    }
+
     private fun write(d: File, answer: JSONObject, at: Long) {
         val file = File(d, "hub.json")
         val tmp = File(d, "hub.json.tmp")

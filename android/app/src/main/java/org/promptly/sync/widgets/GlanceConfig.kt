@@ -315,6 +315,7 @@ class WidgetsActivity : ComponentActivity() {
         Entry("Talk", "One big microphone: tap to talk to Promptly.", TalkWidgetReceiver::class.java),
         Entry("Quick add", "A note, a task, a photo or a voice note, one tap each.", QuickAddWidgetReceiver::class.java),
         Entry("Today", "Weather, what's next and when to leave, tasks and birthdays. Read me my day.", TodayWidgetReceiver::class.java),
+        Entry("Suggestions", "What Promptly noticed in your email and contacts, one to five of them. Add it or put it away in one tap.", SuggestionsWidgetReceiver::class.java),
         Entry("Habits", "Today's habits as circles that fill. A tap ticks one.", HabitsWidgetReceiver::class.java),
         Entry("Month", "The month with your events' colours, and what's coming up.", MonthWidgetReceiver::class.java),
         Entry("Dinner", "What's planned tonight and the days after, from P Recipes.", DinnerWidgetReceiver::class.java),
