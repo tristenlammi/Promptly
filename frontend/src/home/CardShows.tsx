@@ -3,18 +3,19 @@ import { Battery, Check, ChevronLeft, ChevronRight, CircleSlash, DoorClosed, Dro
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { homeApi, type Home, type HomeEntity, type RoomPick, type Shows } from "@/api/home";
-import { Sheet } from "@/components/shared/Sheet";
+import { Dialog } from "@/components/shared/Dialog";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
 import { find, NO_ROOM, pickable, speakersOf, type Widget } from "./board/layout";
-import { says } from "./board/Tile";
+import { says } from "./board/DeviceCard";
 import { Toggle } from "./controls/parts";
 import { Round } from "./icons";
 import { byKind, isEntrance, isZone, keyOf } from "./kinds";
 import { HOMES_KEY, look } from "./live";
 import { ASK_OWNER } from "./roles";
 import { fits, gauge, markOf, QUIET_WORDS, roomShows, shownIn, showsOf, insideTemp, warnsAbout, type Warning } from "./shows";
+import { ShowOnToday } from "./today/ShowOnToday";
 
 /**
  * "What this card shows", opened by tapping a card while customising: each
@@ -24,7 +25,7 @@ import { fits, gauge, markOf, QUIET_WORDS, roomShows, shownIn, showsOf, insideTe
  * widget shows (one device, one speaker) is theirs, and saved with their page.
  */
 
-export type Card = { room: string } | { rooms: string[] } | { top: true } | { own: Widget };
+export type Card = ({ room: string } | { top: true } | { own: Widget }) & { /** The card that was pressed. */ w?: Widget };
 type View = RoomPick | "lights" | "doors" | "warns" | "own" | null;
 
 const PICKS: { what: RoomPick; name: string; ask: string; icon: LucideIcon }[] = [
@@ -45,27 +46,25 @@ export function chosenIn(shows: Shows, area: string, what: string, value: string
 
 export function CardShows({ home, card, onClose, onOwn }: { home: Home; card: Card | null; onClose: () => void; /** One of the person's own widgets points at another device. */ onOwn: (id: string, key: string | undefined) => void }) {
   const [last, setLast] = useState<Card | null>(card);
-  const [room, setRoom] = useState<string | null>(null);
   const [view, setView] = useState<View>(null);
   useEffect(() => {
     if (!card) return;
     setLast(card);
-    setRoom(null);
     setView(null);
   }, [card]);
   const it = card ?? last;
   if (!it) return null;
   const top = "top" in it;
   const own = "own" in it ? it.own : null;
-  const area = "room" in it ? it.room : top ? "" : room;
+  const area = "room" in it ? it.room : "";
   const name = area ? home.areas.find((a) => a.id === area)?.name : top ? "The top of the page" : "";
-  const back = view && !own ? () => setView(null) : "rooms" in it && room ? () => setRoom(null) : null;
+  const back = view && !own ? () => setView(null) : null;
   let body: ReactNode;
-  if (own) body = <OwnOne home={home} w={own} onPick={(key) => { onOwn(own.id, key); onClose(); }} />;
-  else if ("rooms" in it && !room) body = <Rooms home={home} ids={it.rooms} onPick={setRoom} />;
-  else body = <Values key={area ?? ""} home={home} area={area ?? ""} view={view} onView={setView} />;
+  if (own && !["device", "music"].includes(own.type)) body = null;
+  else if (own) body = <OwnOne home={home} w={own} onPick={(key) => { onOwn(own.id, key); onClose(); }} />;
+  else body = <Values key={area} home={home} area={area} view={view} onView={setView} />;
   return (
-    <Sheet
+    <Dialog
       open={card !== null}
       onClose={onClose}
       size="sm"
@@ -79,16 +78,11 @@ export function CardShows({ home, card, onClose, onOwn }: { home: Home; card: Ca
         </span>
       }
     >
-      <div className="hm hm-stack pb-2">{card && body}</div>
-    </Sheet>
-  );
-}
-
-function Rooms({ home, ids, onPick }: { home: Home; ids: string[]; onPick: (id: string) => void }) {
-  return (
-    <ul className="hm-list" aria-label="Rooms">
-      {home.areas.filter((a) => ids.includes(a.id)).map((a) => <li key={a.id}><button type="button" className="hm-li" onClick={() => onPick(a.id)}><span className="hm-grow nm">{a.name}</span><ChevronRight className="h-[18px] w-[18px] text-[var(--text-muted)]" aria-hidden /></button></li>)}
-    </ul>
+      <div className="hm hm-stack pb-2">
+        {card && body}
+        {card && it.w && !view && <ShowOnToday w={it.w} />}
+      </div>
+    </Dialog>
   );
 }
 

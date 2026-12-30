@@ -22,7 +22,8 @@ What's heard, each a dict with a ``t``::
               "dev"?: its device (several entities can be one device),
               "grp"?: true for several speakers that play as one,
               "aux"?: true for what's worth knowing and isn't a thing in the
-                      room (a battery, a hidden sensor a room is measured by)}
+                      room (a battery, a hidden sensor a room is measured by),
+              "tot"?: true for a meter, which only goes up (kWh, litres)}
     x (what a device's controls need; all optional) holds, among others:
       "can":   what it says it can do ("play","next","vol","src","group",
                "temp","fan","pos","stop","start","dock","preset","music"…).
@@ -36,7 +37,8 @@ What's heard, each a dict with a ``t``::
 
 What can be asked (:func:`request`): ``do`` (switch one device), ``art`` (the
 picture of what a speaker is playing), ``room.lights`` and ``room.dim`` (these
-lights in one go), ``music.search``, ``music.suggest``, ``music.play``.
+lights in one go), ``history`` (what one device said before now, see
+``history.py``), ``music.search``, ``music.suggest``, ``music.play``.
 """
 from __future__ import annotations
 
@@ -149,13 +151,28 @@ def switchable(entity: dict[str, Any]) -> bool:
 
 def can_do(entity: dict[str, Any], action: str) -> bool:
     """Whether this device says it can do this. One that doesn't say what it
-    can do is taken at its word."""
+    can do is taken at its word. A TV that's off and out of reach can do
+    nothing (Home Assistant would say yes, and nothing would happen)."""
+    if ours.asleep(entity):
+        return False
     can = (entity.get("x") or {}).get("can")
     if (entity.get("domain"), action) == ("media_player", "preset"):
         # A numbered favourite saved on the speaker: only one that says it has them (a WiiM).
         return isinstance(can, list) and "preset" in can
     need = NEEDS.get((str(entity.get("domain")), action))
     return need is None or not isinstance(can, list) or need in can
+
+
+def cant(entity: dict[str, Any]) -> str:
+    """Why not (:func:`can_do`), in words."""
+    if ours.asleep(entity):
+        return f"{entity.get('name') or 'It'} is off. Switch it on with its own button or remote, then it can be used from here."
+    return "This device can't do that."
+
+
+def already(entity: dict[str, Any], action: str) -> bool:
+    """It's asked to stop, and it's off: that's done."""
+    return ours.asleep(entity) and action in ("turn_off", "pause", "stop")
 
 
 def clean_value(domain: str, action: str, value: Any, entity: dict[str, Any], others: dict[str, dict[str, Any]] | None = None) -> Any:
@@ -300,7 +317,7 @@ def clean_entity(raw: Any) -> dict[str, Any] | None:
         v = _text(raw.get(key), limit)
         if v:
             out[key] = v
-    for key in ("grp", "aux"):
+    for key in ("grp", "aux", "tot"):
         if raw.get(key) is True:
             out[key] = True
     bri = raw.get("bri")

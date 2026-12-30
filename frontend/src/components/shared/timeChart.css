@@ -1,0 +1,30 @@
+/* A graph over time (TimeChart.tsx). Grey ink; terracotta only for the dot at its end. */
+.tc { position: relative; width: 100%; height: 100%; min-width: 0; min-height: 0; --tc-ink: color-mix(in srgb, var(--text) 74%, transparent); --tc-on: var(--card); transition: opacity var(--motion-base); }
+.tc[data-busy] { opacity: 0.55; }
+.tc svg { position: absolute; inset: 0; display: block; overflow: visible; }
+.tc-in { position: absolute; left: 0; top: 0; border-radius: 10px; cursor: crosshair; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.tc-in:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.tc text { fill: var(--text-muted); font-size: 11.5px; }
+.tc-line { stroke: var(--border); }
+.tc-ink { fill: none; stroke: var(--tc-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: tc-draw 700ms var(--ease-out) backwards; }
+@keyframes tc-draw { from { stroke-dashoffset: 1; } }
+.tc-wash { fill: color-mix(in srgb, var(--text) 6%, transparent); animation: motion-fade-in 600ms 150ms backwards; }
+.tc-wash[data-band] { fill: color-mix(in srgb, var(--text) 10%, transparent); }
+.tc-dot { fill: var(--accent); stroke: var(--tc-on); stroke-width: 2; }
+.tc-cross { stroke: var(--highlight); }
+.tc-end circle { fill: var(--tc-ink); }
+.tc-end text { fill: var(--text-muted); font-weight: 500; paint-order: stroke; stroke: var(--tc-on); stroke-width: 3px; }
+.tc-bar { fill: color-mix(in srgb, var(--text) 26%, transparent); transition: fill var(--motion-fast); animation: motion-fade-in 400ms backwards; }
+.tc-bar[data-last] { fill: var(--accent); }
+.tc-bar[data-at] { fill: var(--tc-ink); }
+.tc-track { fill: var(--well); }
+.tc-on { fill: color-mix(in srgb, var(--text) 42%, transparent); transition: fill var(--motion-fast); }
+.tc-on[data-last] { fill: var(--accent); }
+.tc-on[data-at] { fill: var(--text); }
+.tc-tip { position: absolute; z-index: 2; top: -6px; padding: 4px 10px; border-radius: 12px; background: var(--text); color: color-mix(in srgb, var(--bg) 78%, transparent); font-size: 12.5px; line-height: 1.35; white-space: nowrap; pointer-events: none; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+.tc-tip b { margin-right: 3px; color: var(--bg); font-weight: 600; }
+.tc-list { width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.tc-list :is(th, td) { padding: 7px 0; border-top: 1px solid var(--border); font-weight: 400; text-align: left; }
+.tc-list tr:first-child > * { border-top: 0; }
+.tc-list th { color: var(--text-muted); }
+.tc-list td { text-align: right; }

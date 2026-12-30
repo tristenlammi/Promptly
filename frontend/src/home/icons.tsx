@@ -41,7 +41,7 @@ import type { HomeEntity } from "@/api/home";
 import { cn } from "@/utils/cn";
 
 import { colourOf } from "./colour";
-import { isDead, isEntrance, isZone, lit, shut } from "./kinds";
+import { isDead, isEntrance, isZone, lit, matters, shut } from "./kinds";
 
 /** Each device's icon, and the round it sits in. */
 
@@ -97,7 +97,7 @@ export function Round({ e, heat, size = 18 }: { e: HomeEntity; /** An air con's 
     const kind = heat ?? e.state === "heat" ? "heat" : "cool";
     style = { "--ib": `var(--hm-${kind}-bg)`, "--ink": `var(--hm-${kind})` } as CSSProperties;
   }
-  const warn = dead || (on && (e.domain === "lock" || isEntrance(e) || ["moisture", "smoke", "gas", "carbon_monoxide"].includes(e.cls ?? "")));
+  const warn = (dead && matters(e)) || (on && (e.domain === "lock" || isEntrance(e) || ["moisture", "smoke", "gas", "carbon_monoxide"].includes(e.cls ?? "")));
   return <span className={cn("hm-ic", on && "on", warn && "warn")} style={style}><Icon width={size} height={size} aria-hidden /></span>;
 }
 

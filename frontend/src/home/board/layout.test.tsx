@@ -5,35 +5,30 @@ import { describe, expect, it } from "vitest";
 import type { Home, HomeEntity } from "@/api/home";
 
 import { DoProvider } from "../act";
-import { Board } from "./Board";
+import { HomeCard, groupSwitches, sizeFor } from "./cards";
 import {
   added,
-  changed,
+  arranged,
+  cardsOf,
   gone,
   itemsOf,
   MAX_ITEMS,
   MAX_WIDGETS,
-  move,
   nameOf,
   newId,
-  isFull,
-  nudge,
   pickable,
-  resized,
-  restRooms,
-  roomsOf,
-  sizeOf,
-  sizesIn,
-  sizesOf,
+  putBack,
+  restOf,
+  savedOf,
   speakerFor,
-  spansOf,
   startingLayout,
   stillTheirs,
   tidy,
-  without,
+  takenOff,
+  takenOut,
   type Widget,
 } from "./layout";
-import { groupSwitches } from "./widgets";
+import { limitsOf, startOf } from "./sizes";
 
 const entity = (over: Partial<HomeEntity>): HomeEntity => ({ id: "light.a", box_id: "b1", domain: "light", name: "A", state: "on", online: true, can_switch: true, careful: false, ...over });
 
@@ -61,98 +56,103 @@ const k = (e: HomeEntity) => `${e.box_id}/${e.id}`;
 const w = (over: Partial<Widget> & Pick<Widget, "type">): Widget => ({ id: over.id ?? newId(), size: "m", ...over });
 
 describe("a layout", () => {
-  it("is worked out from the home until someone customises it: scenes, the air, the doors, music, every room", () => {
+  const names = (cards: { w: Widget }[]) => cards.map((c) => nameOf(HOME, c.w));
+
+  it("is worked out from the home until someone changes it: the temperature, scenes, the air, doors, music, every room", () => {
     const start = startingLayout(HOME);
-    expect(start.map((x) => [x.type, x.key ?? "", x.size])).toEqual([["scenes", "", "l"], ["device", k(AC), "m"], ["device", k(DOOR), "s"], ["device", k(GARAGE), "s"], ["music", "", "m"], ["rest", "", "l"], ["automations", "", "l"]]);
+    expect(start.map((x) => [x.type, x.key ?? ""])).toEqual([["device", k(TEMP)], ["scenes", ""], ["device", k(AC)], ["doors", ""], ["music", ""], ["rest", ""], ["automations", ""]]);
     expect(new Set(start.map((x) => x.id)).size).toBe(start.length);
     // The same ids every time: nothing is drawn anew when a device changes.
     expect(startingLayout(HOME)).toEqual(start);
-    // With no doors, the lights take their place; with nothing at all, just the rooms.
-    expect(startingLayout({ ...HOME, entities: [LAMP, STRIP] }).map((x) => x.type)).toEqual(["lights", "rest", "automations"]);
+    expect(cardsOf(HOME, start)).toEqual(cardsOf(HOME, start));
     expect(startingLayout({ ...HOME, entities: [] }).map((x) => x.type)).toEqual(["rest", "automations"]);
-    // Every room in the Rooms order, no room last. A room made later shows up by itself.
-    expect(restRooms(HOME, start).map((r) => r.name)).toEqual(["Kitchen", "Lounge", "Not in a room yet"]);
-    // The doors have no room, and are on the page already: not a second time.
-    expect(restRooms(HOME, start)[2].list.map((e) => e.name)).toEqual(["Study speaker"]);
-    expect(roomsOf(HOME).find((r) => r.id === "")!.list.map((e) => e.name)).toEqual(["Study speaker", "Front door", "Garage"]);
+    // Every room in the Rooms order, and what has no room last. The doors are on the page already: not a second time.
+    expect(names(restOf(HOME, start))).toEqual(["Kitchen", "Lounge", "Study speaker"]);
     const later: Home = { ...HOME, areas: [...HOME.areas, { id: "shed", name: "Shed" }], entities: [...ALL, entity({ id: "light.shed", name: "Shed light", area: "shed" })] };
-    expect(restRooms(later, start).map((r) => r.name)).toEqual(["Kitchen", "Lounge", "Shed", "Not in a room yet"]);
+    // A room made later shows up by itself; with one thing in it, that thing is its card.
+    expect(restOf(later, start).map((c) => nameOf(later, c.w))).toEqual(["Kitchen", "Lounge", "Shed light", "Study speaker"]);
   });
 
-  it("carries over a page saved by an older version as it was: same widgets, same order, each at a size it can be", () => {
+  it("a tiny home has each thing once: its lamp, its thermometer, its living room", () => {
+    const lamp = entity({ id: "light.one", name: "Lamp 1", area: "bed", bri: 50 });
+    const garage = entity({ ...TEMP, id: "sensor.garage", name: "Garage", state: "27.3", area: "garage" });
+    const tvs = [1, 2].map((n) => entity({ ...TV, id: `media_player.tv${n}`, name: `TV ${n}`, asleep: true, area: "living" }));
+    const tiny: Home = { ...HOME, areas: [{ id: "bed", name: "Bedroom" }, { id: "garage", name: "Garage" }, { id: "living", name: "Living Room" }], entities: [lamp, garage, ...tvs] };
+    const cards = cardsOf(tiny, startingLayout(tiny));
+    expect(cards.map((c) => nameOf(tiny, c.w))).toEqual(["Garage", "Lamp 1", "Living Room", "Automations"]);
+    expect(cards.filter((c) => c.w.key === k(lamp))).toHaveLength(1);
+  });
+
+  it("carries over a page saved before there was a grid: every card, in its order, at about its size", () => {
     const old = tidy([
       { id: "a", type: "room", size: "m", area: "lounge", title: "Lounge" },
       { id: "b", type: "device", size: "l", key: k(KETTLE), title: "Kettle" },
-      { id: "c", type: "device", size: "l", key: k(LAMP), title: "Lamp" },
+      { id: "c", type: "device", size: "s", key: k(LAMP), title: "Lamp" },
       { id: "d", type: "scenes", size: "m", items: [k(COSY), k(MOVIE)] },
       { id: "e", type: "group", size: "m", title: "Favourites", items: [k(LAMP), k(KETTLE)] },
       { id: "f", type: "music", size: "l", key: k(STUDY) },
       { id: "g", type: "rest", size: "l" },
     ])!;
     expect(old.map((x) => x.id).join("")).toBe("abcdefg");
-    // What was saved is kept as it was saved; only the drawing picks the nearest size.
-    expect(old.map((x) => x.size).join("")).toBe("mllmmll");
-    expect(old.map((x) => sizeOf(HOME, x)).join("")).toBe("msmllll");
-    expect(old.filter((x) => isFull(HOME, x)).map((x) => x.id).join("")).toBe("deg");
+    expect(old.map((x) => x.size).join("")).toBe("mlsmmll");
+    expect(savedOf(old)).toBeUndefined(); // nobody placed anything: the board flows them
+    expect(cardsOf(HOME, old).slice(0, 6).map((c) => c.w.id).join("")).toBe("abcdef");
+    const by = Object.fromEntries(old.map((x) => [x.id, startOf(x, 2)]));
+    expect([by.a.w, by.b.w, by.c.w, by.f.w]).toEqual([2, 2, 1, 2]);
   });
 
-  it("moves, sizes, adds and removes without touching the layout it was given", () => {
+  it("keeps where each card was put, for this kind of screen alone, and what came with the rooms becomes its own", () => {
+    const start = startingLayout(HOME);
+    const cards = cardsOf(HOME, start);
+    const grid = Object.fromEntries(cards.map((c, i) => [c.w.id, { x: 0, y: (cards.length - i) * 2, w: 6, h: 2 }]));
+    const now = arranged(HOME, start, "wide", grid);
+    expect(now[now.length - 1].type).toBe("rest"); // a room made later still shows up
+    expect(restOf(HOME, now)).toEqual([]);
+    expect(savedOf(now)).toEqual({ wide: Object.fromEntries(Object.entries(grid).map(([id, c]) => [id, [c.x, c.y, c.w, c.h]])) });
+    expect(cardsOf(HOME, now).map((c) => c.w.id)).toEqual(cards.map((c) => c.w.id).reverse());
+    // The phone's own place doesn't touch the computer's.
+    const both = arranged(HOME, now, "phone", { [now[0].id]: { x: 0, y: 0, w: 4, h: 2 } });
+    expect(both[0].at).toEqual({ wide: savedOf(now)!.wide![now[0].id], phone: [0, 0, 4, 2] });
+    expect(tidy(JSON.parse(JSON.stringify(both)))).toEqual(both);
+    expect(start.every((x) => !x.at)).toBe(true);
+  });
+
+  it("takes a card off so that it stays off, and can be put back", () => {
+    const start = startingLayout(HOME);
+    const lounge = cardsOf(HOME, start).find((c) => c.w.area === "lounge")!;
+    const off = takenOff(HOME, start, lounge.w.id);
+    expect(names(restOf(HOME, off))).toEqual(["Kitchen", "Study speaker"]);
+    expect(takenOut(HOME, off)).toEqual([{ ref: "room:lounge", name: "Lounge" }]);
+    expect(names(restOf(HOME, putBack(off, "room:lounge")))).toContain("Lounge");
+    // One of its own too: it doesn't come back by way of the rooms.
+    const own = [w({ id: "r", type: "room", area: "lounge" }), w({ id: "z", type: "rest" })];
+    expect(names(cardsOf(HOME, takenOff(HOME, own, "r")))).not.toContain("Lounge");
+    // Added again, it is only there once.
+    expect(names(cardsOf(HOME, added(off, { type: "room", size: "s", area: "lounge" }))).filter((n) => n === "Lounge")).toHaveLength(1);
+    expect(takenOff(HOME, start, "nope")).toBe(start);
+  });
+
+  it("adds before the rooms, and a full page takes no more", () => {
     const a = w({ id: "a", type: "device", size: "s", key: k(LAMP) });
-    const b = w({ id: "b", type: "room", size: "l", area: "lounge" });
-    const c = w({ id: "c", type: "rest", size: "l" });
-    const list = [a, b, c];
-    expect(move(list, "c", "a").map((x) => x.id)).toEqual(["c", "a", "b"]);
-    expect(move(list, "a", "c").map((x) => x.id)).toEqual(["b", "c", "a"]);
-    expect(move(list, "a", "a")).toBe(list);
-    expect(move(list, "nope", "a")).toBe(list);
-    expect(nudge(list, "b", -1).map((x) => x.id)).toEqual(["b", "a", "c"]);
-    expect(nudge(list, "a", -1)).toBe(list);
-    expect(nudge(list, "c", 1)).toBe(list);
-    expect(without(list, "b").map((x) => x.id)).toEqual(["a", "c"]);
-    expect(resized(HOME, list, "a")[0].size).toBe("m");
-    const wide = resized(HOME, list, "b", -1);
-    expect(wide[1].size).toBe("m");
-    expect(resized(HOME, wide, "b", -1)[1].size).toBe("s");
-    expect(resized(HOME, resized(HOME, wide, "b", -1), "b", -1)[1].size).toBe("s"); // no smaller than small
-    expect(resized(HOME, list, "b")[1].size).toBe("s"); // from its corner: round and round
-    expect(list.map((x) => x.id)).toEqual(["a", "b", "c"]);
-    expect(list[0].size).toBe("s");
-    // A new widget goes before "everything else", so it isn't lost under every room.
-    const more = added(list, { type: "music", size: "m" });
-    expect(more.map((x) => x.type)).toEqual(["device", "room", "music", "rest"]);
-    expect(new Set(more.map((x) => x.id)).size).toBe(4);
-    expect(added([a], { type: "music", size: "m" }).map((x) => x.type)).toEqual(["device", "music"]);
-    // ...and a full page takes no more.
+    const more = added([a, w({ id: "c", type: "rest" })], { type: "music", size: "m" });
+    expect(more.map((x) => x.type)).toEqual(["device", "music", "rest"]);
+    expect(new Set(more.map((x) => x.id)).size).toBe(3);
     const full = Array.from({ length: MAX_WIDGETS }, (_, i) => w({ id: `w${i}`, type: "device" }));
     expect(added(full, { type: "music", size: "m" })).toBe(full);
   });
 
-  it("gives each kind the sizes that make sense for it", () => {
-    expect(sizesOf({ type: "device" })).toEqual(["s", "m", "l"]);
-    expect(sizesOf({ type: "room" })).toEqual(["s", "m", "l"]);
-    expect(sizesOf({ type: "rest" })).toEqual(["l"]);
-    expect(sizesOf({ type: "scenes", items: ["x"] })).toEqual(["s", "m", "l"]);
-    expect(sizesOf({ type: "scenes", items: ["x", "y"] })).toEqual(["m", "l"]);
-    // What a device really has to show decides which of them it can be.
-    expect(sizesIn(HOME, w({ type: "device", key: k(KETTLE) }))).toEqual(["s"]);
-    expect(sizesIn(HOME, w({ type: "device", key: k(LAMP) }))).toEqual(["s", "m"]);
-    expect(sizesIn(HOME, w({ type: "device", key: k(AC) }))).toEqual(["s", "m", "l"]);
-    expect(sizesIn(HOME, w({ type: "device", key: k(SPEAKER) }))).toEqual(["s", "m", "l"]);
-    // One scene as a small button, then a second is ticked: it can't stay small.
-    const one = w({ id: "s", type: "scenes", size: "s", items: [k(COSY)] });
-    expect(changed([one], "s", { items: [k(COSY), k(MOVIE)] })[0].size).toBe("m");
-    expect(changed([one], "s", { title: "Evening" })[0]).toMatchObject({ size: "s", title: "Evening" });
-  });
-
-  it("lets a wide widget grow into a hole in its row, and nothing else", () => {
-    // Four columns: air, two doors; then music alone gets the whole row.
-    expect(spansOf(["full", "m", "s", "s", "m", "full"], 4)).toEqual([4, 2, 1, 1, 4, 4]);
-    expect(spansOf(["full", "m", "s", "s", "m", "full"], 6)).toEqual([6, 2, 1, 1, 2, 6]);
-    expect(spansOf(["m", "s"], 4)).toEqual([3, 1]);
-    expect(spansOf(["m"], 6)).toEqual([2]); // six wide would be silly
-    expect(spansOf(["s", "s"], 4)).toEqual([1, 1]);
-    expect(spansOf(["l", "m"], 6)).toEqual([2, 2]);
-    expect(spansOf(["m", "m", "s"], 2)).toEqual([2, 2, 1]);
+  it("starts every card inside its own limits", () => {
+    const kinds: Widget[] = [...ALL.filter((e) => e.domain !== "scene").map((e) => w({ type: "device", key: k(e) })), ...(["room", "scenes", "group", "music", "lights", "doors", "batteries", "automations"] as const).map((type) => w({ type, ...(type === "room" ? { area: "lounge" } : type === "group" ? { items: [k(LAMP), k(KETTLE)] } : {}) }))];
+    for (const one of kinds)
+      for (const size of ["s", "m", "l"] as const) {
+        const at = sizeFor(HOME, { ...one, size });
+        const least = at.limits.h ?? 2;
+        const wide = at.w * 3;
+        const high = typeof at.h === "number" ? at.h : 0;
+        expect(high, `${one.type} ${one.key} ${size}`).toBeGreaterThanOrEqual(typeof least === "function" ? least(wide) : least);
+        expect(high, `${one.type} ${one.key} ${size}`).toBeLessThanOrEqual(at.limits.mostH ?? 10);
+        expect(wide).toBeLessThanOrEqual(limitsOf(one).mostW ?? 12);
+      }
   });
 
   it("draws nothing it doesn't know from what the server kept", () => {
@@ -164,7 +164,7 @@ describe("a layout", () => {
       { id: "a", type: "device", size: "s", key: "b1/light.lamp", title: "Lamp", html: "<b>" },
       { id: "a", type: "music", size: "m" }, // the same id again
       { id: "b", type: "clock", size: "s" }, // a kind there isn't (a newer or older app)
-      { id: "c", type: "rest", size: "s" }, // a size it can't be
+      { id: "c", type: "rest", size: "l", at: { wide: [0, 1, 6, 2], tv: [0, 0, 1, 1], phone: [0, "1", 2, 2] } },
       { id: "d", type: "room", size: "huge", area: "lounge" },
       { id: "e", type: "group", size: "m", items: ["x", 3, null, "y"], title: 7 },
       { type: "music", size: "m" },
@@ -173,7 +173,7 @@ describe("a layout", () => {
     ]);
     expect(got).toEqual([
       { id: "a", type: "device", size: "s", key: "b1/light.lamp", title: "Lamp" },
-      { id: "c", type: "rest", size: "l" },
+      { id: "c", type: "rest", size: "l", at: { wide: [0, 1, 6, 2] } },
       { id: "d", type: "room", size: "s", area: "lounge" },
       { id: "e", type: "group", size: "m", items: ["x", "y"] },
     ]);
@@ -253,72 +253,43 @@ describe("another Home Assistant", () => {
   });
 });
 
-describe("the page", () => {
+describe("a card", () => {
   const none = () => undefined;
-  const draw = (widgets: Widget[] | null, home: Home = HOME) => {
-    const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-    qc.setQueryData(["home", "layout", home.id], widgets);
-    return renderToStaticMarkup(
-      <QueryClientProvider client={qc}>
+  const draw = (one: Widget, home: Home = HOME, size = { px: 262, h: 2 }) =>
+    renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
         <DoProvider home={home} open={none} room={none}>
-          <Board home={home} head={<h2>All is well</h2>} customise={0} onSheet={none} onSettings={none} onEditing={none} />
+          <HomeCard home={home} w={one} size={size} onRemove={none} />
         </DoProvider>
       </QueryClientProvider>,
     );
-  };
-  const order = (html: string, ...words: string[]) => words.map((x) => html.indexOf(x));
-  const rising = (at: number[]) => at.every((n, i) => n >= 0 && (i === 0 || n > at[i - 1]));
 
-  it("shows someone who never customised their home: scenes, air, doors, music, then every room", () => {
-    const html = draw(null);
-    expect(rising(order(html, "All is well", 'aria-label="Scenes"', ">Air con<", ">Front door<", ">Garage<", "A song", 'data-room="kitchen"', 'data-room="lounge"', 'aria-label="Not in a room yet"'))).toBe(true);
-    expect(html).not.toContain("Make it yours"); // only once the header's button is pressed
-    expect(html).not.toContain("no longer in this home");
-    expect(html).not.toContain('aria-label="Automations"'); // none, and a member can't make one
-  });
-
-  it("draws their own order, and each room only once", () => {
-    const html = draw([
-      w({ id: "m", type: "music" }),
-      w({ id: "l", type: "room", size: "l", area: "lounge" }),
-      w({ id: "d", type: "device", size: "m", key: k(LAMP) }),
-      w({ id: "r", type: "rest", size: "l" }),
-    ]);
-    expect(rising(order(html, "A song", '<section aria-label="Lounge"', 'data-widget="device"', 'data-room="kitchen"', 'aria-label="Not in a room yet"'))).toBe(true);
-    expect(html).not.toContain('data-room="lounge"');
-    expect(html).toContain("Lounge scenes");
-    expect(html).toContain("Lounge readings");
-    expect(html).toMatch(/aria-label="Pause[^"]*"/);
-  });
-
-  it("keeps a lock and a garage door as tiles that open their controls, whatever size they're given", () => {
-    const html = draw([w({ id: "a", type: "device", size: "s", key: k(DOOR) }), w({ id: "b", type: "device", size: "l", key: k(GARAGE) })]);
-    expect(html).toContain("Front door");
-    expect(html).not.toContain('role="switch"');
-    expect(html).not.toContain('role="slider"');
+  it("never opens a door from the page: a lock and a garage door have no switch at any size", () => {
+    for (const e of [DOOR, GARAGE])
+      for (const h of [1, 2, 3, 4]) {
+        const html = draw(w({ type: "device", key: k(e) }), HOME, { px: 400, h });
+        expect(html).toContain(e.name);
+        expect(html).not.toContain('role="switch"');
+      }
     // ...and a group's one switch isn't offered when only one thing in it can be switched.
-    const group = draw([w({ id: "g", type: "group", title: "By the door", items: [k(DOOR), k(GARAGE), k(KETTLE)] })]);
-    expect(group).toContain('aria-label="By the door"');
-    expect(group).not.toContain("Everything in By the door");
+    expect(draw(w({ type: "group", title: "By the door", items: [k(DOOR), k(GARAGE), k(KETTLE)] }))).not.toContain("Everything in By the door");
   });
 
-  it("says when a widget's device is no longer in this home, with a way to take it off", () => {
-    const html = draw([w({ id: "x", type: "device", size: "s", key: "another-box/light.old", title: "Old lamp" }), w({ id: "y", type: "room", size: "l", area: "attic", title: "Attic" }), w({ id: "z", type: "device", size: "s", key: k(LAMP) })]);
-    expect(html).toContain("Old lamp");
-    expect(html).toContain("This device is no longer in this home");
-    expect(html).toContain("This room is no longer in this home");
-    expect(html.split(">Take off<").length - 1).toBe(2);
-    // While it's being read there's nothing to say.
-    expect(draw([w({ id: "x", type: "device", size: "s", key: k(LAMP) })], { ...HOME, areas: [], entities: [] })).not.toContain("no longer");
+  it("says when what it shows is no longer in this home, with a way to take it off", () => {
+    const gone = draw(w({ type: "device", key: "another-box/light.old", title: "Old lamp" }));
+    expect(gone).toContain("Old lamp");
+    expect(gone).toContain("no longer in this home");
+    expect(gone).toContain("Take off");
+    expect(draw(w({ type: "room", area: "attic", title: "Attic" }))).toContain("no longer in this home");
+    expect(draw(w({ type: "device", key: k(LAMP) }), { ...HOME, areas: [], entities: [] })).not.toContain("no longer");
   });
 
-  it("an air con widget reads out the room, and a reading its value", () => {
-    const html = draw([w({ id: "a", type: "device", size: "m", key: k(AC) }), w({ id: "t", type: "device", size: "m", key: k(TEMP) })]);
-    expect(html).toContain("26°");
-    expect(html).toContain("21.5°");
-  });
-
-  it("a page with everything taken off says so instead of showing nothing", () => {
-    expect(draw([])).toContain("Your page has nothing on it");
+  it("reads out the air and a reading, and says a TV that can't be reached is off", () => {
+    expect(draw(w({ type: "device", key: k(AC) }))).toContain("26°");
+    expect(draw(w({ type: "device", key: k(TEMP) }))).toContain("21.5°");
+    const tv = { ...TV, asleep: true }; // what the server makes of one that is unavailable
+    const html = draw(w({ type: "device", key: k(tv) }), { ...HOME, entities: [tv] });
+    expect(html).toContain("Off");
+    expect(html).not.toMatch(/answering|reach/i);
   });
 });

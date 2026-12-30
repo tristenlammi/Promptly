@@ -5,7 +5,9 @@ import { homeApi, type Home, type HomeAction, type HomeEntity } from "@/api/home
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
+import type { Widget } from "./board/layout";
 import { CarefulSheet, type CarefulAsk } from "./Careful";
+import type { SheetName } from "./HomeSheets";
 import { canDim, isBlindDoor, isLightOn, isZone, lit } from "./kinds";
 import { HOMES_KEY, want, type Patch } from "./live";
 import { counts } from "./shows";
@@ -34,6 +36,9 @@ export interface HomeDo {
   scene: (e: HomeEntity) => Promise<boolean>;
   open: (key: string) => void;
   room: (area: string) => void;
+  /** One of the short lists: which lights are on, the doors, the scenes. */
+  sheet: (name: SheetName) => void;
+  group: (w: Widget) => void;
   /** Unlock or open it, once someone is sure (``Careful``). Throws if it's refused: a wrong PIN, say. */
   letIn: (e: HomeEntity, pin?: string) => Promise<void>;
   /** Hold (and a PIN, in a home with one) before something is unlocked or opened. */
@@ -95,7 +100,7 @@ export function soon(e: HomeEntity, action: HomeAction, value: unknown): Patch |
   }
 }
 
-function make(qc: QueryClient, homeId: string, to: { current: { open: (key: string) => void; room: (area: string) => void; careful: (ask: CarefulAsk) => void } }): HomeDo {
+function make(qc: QueryClient, homeId: string, to: { current: Pick<HomeDo, "open" | "room" | "sheet" | "group" | "careful"> }): HomeDo {
   const home = () => qc.getQueryData<Home[]>(HOMES_KEY)?.find((h) => h.id === homeId);
   const buzz = () => void navigator.vibrate?.(8);
 
@@ -177,16 +182,20 @@ function make(qc: QueryClient, homeId: string, to: { current: { open: (key: stri
     },
     open: (key) => to.current.open(key),
     room: (area) => to.current.room(area),
+    sheet: (name) => to.current.sheet(name),
+    group: (w) => to.current.group(w),
     careful: (ask) => to.current.careful(ask),
   };
 }
 
 /** Around anything that shows a home's devices: what they can be asked, and the sheet that makes sure. */
-export function DoProvider({ home, open, room, children }: { home: Home; open: (key: string) => void; room: (area: string) => void; children: ReactNode }) {
+const nothing = () => undefined;
+
+export function DoProvider({ home, open, room, sheet = nothing, group = nothing, children }: { home: Home; children: ReactNode } & Pick<HomeDo, "open" | "room"> & Partial<Pick<HomeDo, "sheet" | "group">>) {
   const qc = useQueryClient();
   const [ask, setAsk] = useState<CarefulAsk | null>(null);
-  const to = useRef({ open, room, careful: setAsk });
-  to.current = { open, room, careful: setAsk };
+  const to = useRef({ open, room, sheet, group, careful: setAsk });
+  to.current = { open, room, sheet, group, careful: setAsk };
   const it = useMemo(() => make(qc, home.id, to), [qc, home.id]);
   return (
     <Ctx.Provider value={it}>

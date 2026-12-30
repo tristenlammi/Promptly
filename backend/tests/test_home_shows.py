@@ -172,3 +172,41 @@ async def test_the_assistant_answers_from_the_same_choice(user, client, db):  # 
     said = (await HomeDevicesTool().run(_ctx(db, user), {})).content
     assert "temperature isn't known: Wall sensor isn't answering" in said and "4.1°C from Fridge" not in said
     await box.hang_up()
+
+
+# ------------------------------------------------------------------ a TV that's off
+
+
+async def test_a_tv_that_cant_be_reached_is_off(user, client, db):
+    """Most TVs drop off the network when they're switched off. That's not a
+    fault: it's off, everywhere, and nothing here can wake it."""
+    from app.chat.tools.home import _doing
+    from app.home import assistant, relay
+
+    await _turn(client, user)
+    tv = {"id": "media_player.tv", "domain": "media_player", "name": "Living Room TV", "state": "unavailable", "area": "lounge", "x": {"can": ["on", "off", "play"]}}
+    lamp = {**BENCH, "id": "light.wall", "name": "Wall lamp", "state": "unavailable"}
+    prepared, home_id, box = await _home(client, user, [tv, lamp])
+    page = (await client.get("/api/home", headers=_hdr(user))).json()["homes"][0]
+    seen = {e["id"]: e for e in page["entities"]}
+    assert seen["media_player.tv"]["state"] == "off" and seen["media_player.tv"]["asleep"] is True
+    assert seen["light.wall"]["state"] == "unavailable" and "asleep" not in seen["light.wall"]
+    # As it was said is kept: an automation isn't told the TV was switched off.
+    link = relay.ready(box.box_id)
+    assert link.raw["media_player.tv"]["state"] == "unavailable"
+
+    def act(action):
+        return client.post(f"/api/home/{home_id}/act", headers=_hdr(user), json={"box_id": str(box.box_id), "entity_id": "media_player.tv", "action": action})
+
+    r = await act("turn_on")
+    assert r.status_code == 400 and "own button or remote" in r.json()["detail"]
+    assert (await act("turn_off")).status_code == 200  # it's off: that's done
+    found = {d["id"]: d for d in await assistant.devices_for(db, user.id)}
+    assert _doing(found["media_player.tv"]) == "off" and _doing(found["light.wall"]) == "not reachable"
+    await assistant.act(found["media_player.tv"], "turn_off")
+    with pytest.raises(assistant.CantDo, match="own button or remote"):
+        await assistant.act(found["media_player.tv"], "play")
+    # Switched on with the remote, it's a TV again.
+    await box.say({"t": "state", "e": {**tv, "state": "on"}})
+    assert relay.can_do(link.entities["media_player.tv"], "turn_off") and "asleep" not in link.entities["media_player.tv"]
+    await box.hang_up()

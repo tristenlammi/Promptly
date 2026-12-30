@@ -21,6 +21,8 @@ export interface Room {
   phone: boolean;
   /** On a phone: the whole width, not half of it. */
   full: boolean;
+  /** How wide it is on this screen, in pixels. */
+  px: number;
 }
 
 export interface BoardTile {
@@ -32,6 +34,8 @@ export interface BoardTile {
   h: number | ((w: number) => number);
   /** The whole width of a phone. */
   full?: boolean;
+  /** On a phone, on a board where every tile has a height of its own (``exact``): in columns (of two) and half rows. */
+  phone?: { w: 1 | 2; h: number };
   /** The page it opens, for the way it grows and shrinks. */
   to?: string;
   /** Comes and goes by itself: not to be moved or taken off. */
@@ -96,6 +100,9 @@ export function Board({
   onGrid,
   onRemove,
   onMax,
+  onPick,
+  exact = false,
+  name = "today",
 }: {
   /** In the person's order. */
   tiles: BoardTile[];
@@ -109,6 +116,12 @@ export function Board({
   onRemove: (key: string) => void;
   /** How wide it is, for what stands over it. */
   onMax?: (px: number) => void;
+  /** Pressed, not dragged, in Customise (or Enter): what this tile shows. */
+  onPick?: (key: string) => void;
+  /** Every tile is as high as it says from the start, not as high as what is in it: nothing jumps when Customise opens. */
+  exact?: boolean;
+  /** Which board it is, for the ids: ``today-tasks``. */
+  name?: string;
 }) {
   const outer = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -126,8 +139,8 @@ export function Board({
   const phone = room.w < 720;
   const { screen, cols: across } = screenOf(room.w);
   const pieces = tiles.map((t): Piece => {
-    const w = wide(t.key) ? 2 : wide(t.key) === false ? 1 : phone && t.full ? 2 : t.w;
-    return { key: t.key, w, h: phone ? 1 : typeof t.h === "number" ? t.h : t.h(w), grows: !t.fixed && wide(t.key) !== false };
+    const w = wide(t.key) ? 2 : wide(t.key) === false ? 1 : phone && t.phone ? t.phone.w : phone && t.full ? 2 : t.w;
+    return { key: t.key, w, h: phone && exact && t.phone ? t.phone.h : phone && !exact ? 1 : typeof t.h === "number" ? t.h : t.h(w), grows: !t.fixed && wide(t.key) !== false };
   });
   const auto = shapeOf(pieces, room.w, room.h - 190);
   const { places } = pack(pieces, auto.cols);
@@ -144,7 +157,7 @@ export function Board({
     const g = own ? read(own) : screen === "narrow" && saved?.wide ? flow(read(saved.wide), across) : null;
     return g && screen === "wide" && !roomFor(g, room.w) ? flow(g, across) : g;
   })();
-  const set = !!kept || editing;
+  const set = !!kept || editing || exact;
 
   const grid = useMemo((): Grid => {
     if (draft) return draft;
@@ -154,7 +167,7 @@ export function Board({
     if (kept) g = Object.fromEntries(Object.entries(kept).filter(([k]) => of.has(k)));
     else {
       // On a phone a tile is as high as what is in it, so that is what it starts from.
-      g = phone ? ofPlaces(pack(pieces.map((p) => ({ ...p, grows: false, h: Math.max(2, seen.current.get(p.key) ?? 0) })), 2).places, 2) : ofPlaces(places, 3, Math.max(0, Math.floor((n - auto.cols * 3) / 2)));
+      g = phone && !exact ? ofPlaces(pack(pieces.map((p) => ({ ...p, grows: false, h: Math.max(2, seen.current.get(p.key) ?? 0) })), 2).places, 2) : phone ? ofPlaces(places, 2) : ofPlaces(places, 3, Math.max(0, Math.floor((n - auto.cols * 3) / 2)));
     }
     const width = Math.max(n, ...Object.values(g).map((c) => c.x + c.w));
     g = tidy(g, limitsOf, width);
@@ -163,7 +176,7 @@ export function Board({
       const l = limitsOf(p.key);
       const w = Math.max(l.w, Math.min(l.mostW, p.w * (phone ? 2 : 3)));
       const t = of.get(p.key)!;
-      const h = Math.max(leastH(l, w), typeof t.h === "number" ? t.h : t.h(1));
+      const h = phone && exact && t.phone ? t.phone.h : Math.max(leastH(l, w), typeof t.h === "number" ? t.h : t.h(1));
       // A gap that was left is the person's: what comes and goes by itself lies under the rest.
       g[p.key] = t.fixed && kept ? { x: 0, y: bottomOf(g), w, h } : firstFree(g, w, h, width);
     }
@@ -240,8 +253,8 @@ export function Board({
   }, [set, hugs]);
 
   // What the pointer's handlers need, as it is now.
-  const now = useRef({ grid, onGrid, limitsOf, screen, cols: view.cols });
-  now.current = { grid, onGrid, limitsOf, screen, cols: view.cols };
+  const now = useRef({ grid, onGrid, onPick, limitsOf, screen, cols: view.cols });
+  now.current = { grid, onGrid, onPick, limitsOf, screen, cols: view.cols };
   /** A finger holds a tile: the page stays where it is. */
   const holding = useRef(false);
   useEffect(() => {
@@ -340,7 +353,12 @@ export function Board({
       if (prefersReducedMotion() || !keep) return;
       el.animate([lay, { transform: "none", width: `${el.offsetWidth}px`, height: `${el.offsetHeight}px` }], { duration: 260, easing: spring });
     };
-    const up = (ev: PointerEvent) => ev.pointerId === e.pointerId && end(true);
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      const pressed = !going && !corner;
+      end(true);
+      if (pressed) now.current.onPick?.(key);
+    };
     const drop = () => end(false);
     const esc = (ev: KeyboardEvent) => {
       if (ev.key !== "Escape") return;
@@ -358,6 +376,10 @@ export function Board({
     if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
       return onRemove(t.key);
+    }
+    if (onPick && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      return onPick(t.key);
     }
     const by = { ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowRight: [1, 0] }[e.key];
     if (!by) return;
@@ -387,7 +409,7 @@ export function Board({
         data-set={set || undefined}
         data-open={editing || undefined}
         data-first={first || undefined}
-        data-testid="today-board"
+        data-testid={`${name}-board`}
         style={{ "--cols": view.cols, "--pitch": `${((phone ? room.w : view.max) + GAP) / view.cols}px`, maxWidth: phone ? undefined : view.max, minHeight: high } as CSSProperties}
       >
         {editing && (
@@ -403,7 +425,7 @@ export function Board({
           return (
             <div
               key={key}
-              id={`today-${key}`}
+              id={`${name}-${key}`}
               ref={refOf(key)}
               data-tile={key}
               data-to={t.to}
@@ -415,13 +437,13 @@ export function Board({
               style={{ ...lies(c), "--i": Math.min(i, 12) } as CSSProperties}
             >
               <div {...(mine ? { inert: "" } : {})} className={cn("board-in", mine && "pointer-events-none")}>
-                {t.body({ w: phone ? 1 : Math.max(1, Math.floor(c.w / 3)), h: c.h, cells: c.w, set, phone: phone && !set, full: !set && (phone ? c.w > 2 : c.w > 3) })}
+                {t.body({ w: phone ? 1 : Math.max(1, Math.floor(c.w / 3)), h: c.h, cells: c.w, set, phone: phone && !set, full: !set && (phone ? c.w > 2 : c.w > 3), px: Math.round((c.w * ((phone ? room.w : view.max) + GAP)) / view.cols - GAP) })}
               </div>
               {mine && (
                 <>
                   <button
                     type="button"
-                    aria-label={`${t.label}: move with the arrow keys, change its size with Shift and the arrow keys, take it off with Delete`}
+                    aria-label={`${t.label}: move with the arrow keys, change its size with Shift and the arrow keys, ${onPick ? "choose what it shows with Enter, " : ""}take it off with Delete`}
                     onPointerDown={(e) => take(e, key)}
                     onKeyDown={(e) => nudge(e, t)}
                     onContextMenu={(e) => e.preventDefault()}

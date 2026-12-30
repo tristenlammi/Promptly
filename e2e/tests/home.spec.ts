@@ -12,7 +12,7 @@
 import { chromium } from "@playwright/test";
 
 import { expect, test } from "../fixtures";
-import { aHouse, device, entry, lamp, READS, TOKEN, type FakeHA } from "../lib/fakeHA";
+import { aHouse, device, entry, lamp, PAST, READS, TOKEN, type FakeHA } from "../lib/fakeHA";
 import { bearer, call, HomeTest, shot } from "../lib/home";
 
 test.describe.configure({ mode: "serial" });
@@ -72,28 +72,28 @@ test("a Home Assistant is connected, used, chosen from and let go of, and only e
 
     // ---- into a room; a tap switches a lamp, and the other side switches one back.
     const into = async (room: string) => {
-      const out = alice.getByRole("button", { name: "Back to Home" });
-      if (await out.count()) await out.click();
-      await board.getByRole("button", { name: new RegExp(`^${room}: .*Open$`) }).click();
+      await board.getByRole("button", { name: new RegExp(`^${room}: .*Open$`) }).click({ position: { x: 24, y: 14 } });
       await expect(alice.getByRole("heading", { name: room, exact: true })).toBeVisible();
     };
     await into("Lounge");
-    const floor = alice.getByRole("switch", { name: /^Floor lamp/ });
+    const room = alice.getByRole("dialog"); // it opens over the page
+    const floor = room.getByRole("switch", { name: /^Floor lamp/ });
     await expect(floor).toHaveAttribute("aria-checked", "true");
     await floor.click();
     await expect.poll(() => ha!.did).toEqual(["light.turn_off light.lamp"]);
     await expect(floor).toHaveAttribute("aria-checked", "false");
     ha.set("light.shelf", "on", { brightness: 255 });
-    await expect(alice.getByRole("switch", { name: /^Shelf/ })).toHaveAttribute("aria-checked", "true", { timeout: 15_000 });
+    await expect(room.getByRole("switch", { name: /^Shelf/ })).toHaveAttribute("aria-checked", "true", { timeout: 15_000 });
     // One speaker, though Home Assistant has it three times.
-    await expect(alice.getByRole("button", { name: /^Lounge speaker/ }).first()).toBeVisible();
-    await expect(alice.getByRole("button", { name: /^Lounge, / })).toHaveCount(0);
+    await expect(room.getByRole("button", { name: /^Lounge speaker/ }).first()).toBeVisible();
+    await expect(room.getByRole("button", { name: /^Lounge, / })).toHaveCount(0);
     await shot(alice, "04-room");
 
     // ---- something is added in Home Assistant: it's there, with nothing restarted or reloaded.
     ha.add({ device: device("d_new", "lounge"), entry: entry("light.reading", "d_new", "hue"), state: lamp("light.reading", "Reading lamp", false) });
-    await expect(alice.getByRole("switch", { name: /^Reading lamp/ })).toBeVisible({ timeout: 20_000 });
-    await alice.getByRole("button", { name: "Back to Home" }).click();
+    await expect(room.getByRole("switch", { name: /^Reading lamp/ })).toBeVisible({ timeout: 20_000 });
+    await alice.keyboard.press("Escape");
+    await expect(alice.getByRole("dialog")).toHaveCount(0);
     await alice.getByRole("button", { name: "More", exact: true }).click();
     await alice.getByRole("menuitem", { name: "Add a device" }).click();
     await expect(alice.getByRole("dialog", { name: "Add a device" }).getByRole("link", { name: "Add it in Home Assistant" })).toHaveAttribute("href", address.replace("host.docker.internal", new URL(alice.url()).hostname));
@@ -101,8 +101,7 @@ test("a Home Assistant is connected, used, chosen from and let go of, and only e
     await alice.keyboard.press("Escape");
 
     // ---- which sensor is the study's: picked, by name, from what each reads now.
-    await alice.getByRole("button", { name: "More", exact: true }).click();
-    await alice.getByRole("menuitem", { name: "Customise this page" }).click();
+    await alice.getByRole("button", { name: "Customise", exact: true }).click();
     await expect(card("Study")).toContainText("Choose a sensor");
     await shot(alice, "06-customising");
     await alice.mouse.click(...(await middle(card("Study"))));
@@ -132,7 +131,7 @@ test("a Home Assistant is connected, used, chosen from and let go of, and only e
     await shot(alice, "09-which-lights");
     await alice.keyboard.press("Escape");
     // The top of the page: the battery isn't warned about any more, and that is said plainly first.
-    await alice.getByRole("button", { name: /^The top of the page/ }).click();
+    await alice.getByRole("button", { name: /^The line at the top/ }).click();
     await panel.getByRole("button", { name: /^Warns about/ }).click();
     await panel.getByRole("switch", { name: "Warn about Front door Battery" }).click();
     await expect(panel.getByRole("alertdialog")).toContainText("Promptly won't say when it's running low");
@@ -171,7 +170,8 @@ test("a Home Assistant is connected, used, chosen from and let go of, and only e
     // The chosen sensor goes quiet: that's said, and the other one doesn't take its place.
     ha.set("sensor.study_b", "unavailable");
     await expect(card("Study")).toContainText("Sensor isn't answering", { timeout: 15_000 });
-    await expect(card("Study")).not.toContainText("20.1");
+    await expect(card("Study")).not.toContainText("23.9");
+    await expect(card("Study").locator(".hm-cap")).not.toContainText("20.1"); // (it has a line of its own, by its name)
     await shot(alice, "12-sensor-silent");
     ha.set("sensor.study_b", "23.9");
 
@@ -221,7 +221,7 @@ test("a Home Assistant is connected, used, chosen from and let go of, and only e
 
     // Every message, from the first to the last: questions, and the three taps.
     const kinds = [...new Set(ha.got.map((m) => m.type))].filter((k) => k !== "call_service");
-    expect(kinds.filter((k) => !READS.includes(k))).toEqual([]);
+    expect(kinds.filter((k) => ![...READS, ...PAST].includes(k))).toEqual([]);
     expect(ha.refused).toEqual([]);
     expect(ha.http.filter((h) => !h.startsWith("GET "))).toEqual([]);
     expect([...new Set(ha.did.map((d) => d.split(".")[0]))]).toEqual(["light"]);
@@ -282,9 +282,8 @@ test("the same over plain http at a name on the home network", async ({ alice, d
     const board = page.getByTestId("home-board");
     await board.getByRole("switch", { name: "All lights in Kitchen" }).click({ timeout: 30_000 });
     await expect.poll(() => ha.did).toEqual(["light.turn_off light.kitchen_downlights"]); // the group is the light
-    await page.getByRole("button", { name: "More", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Customise this page" }).click();
-    await page.getByRole("button", { name: /^The top of the page/ }).click();
+    await page.getByRole("button", { name: "Customise", exact: true }).click();
+    await page.getByRole("button", { name: /^The line at the top/ }).click();
     await page.getByRole("dialog").getByRole("button", { name: /^Temperature/ }).click();
     await page.getByRole("radio", { name: /^Kitchen climate/ }).click();
     await page.keyboard.press("Escape");

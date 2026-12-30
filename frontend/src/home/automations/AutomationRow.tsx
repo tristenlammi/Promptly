@@ -49,3 +49,18 @@ export function AutomationRow({ a, busy, onRun, onOpen, children }: { a: HomeAut
     </div>
   );
 }
+
+/** The same in one line of a card. */
+export function AutomationLine({ a, busy, onRun }: { a: HomeAutomation; busy: boolean; onRun: (el: Element) => void }) {
+  const missing = missingWords(a);
+  const Icon = canSay(a) ? AudioLines : a.trigger.kind === "schedule" ? AlarmClock : a.trigger.kind === "device" ? Zap : Workflow;
+  return (
+    <div className="hm-line">
+      <span className={cn("hm-ic", !a.enabled && "opacity-60")}><Icon width={15} height={15} aria-hidden /></span>
+      <span className="hm-line-words"><b className="hm-cut">{a.name}</b><span className={cn("hm-cut", missing && "!text-[var(--warning-text)]")}>{missing || askWords(a)}</span></span>
+      <button type="button" className="hm-rb ui-reach !h-9 !w-9" aria-label={`Run ${a.name}`} title={a.steps === 0 ? "It has no steps yet" : missing || `Run ${a.name}`} disabled={a.steps === 0 || busy || missing !== ""} onClick={(e) => onRun(e.currentTarget)}>
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
+      </button>
+    </div>
+  );
+}

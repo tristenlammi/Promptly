@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { suggestionsIn } from "./Suggestions";
+import { suggestionsIn } from "@/components/today/Suggestions";
 import { bottomOf, firstFree, flow, hits, inOrder, pulled, put, read, screenOf, snapped, tidy, viewOf, write, type Cell, type Grid, type Limits } from "./grid";
 
 const at = (x: number, y: number, w: number, h: number): Cell => ({ x, y, w, h });

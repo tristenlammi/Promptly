@@ -7,7 +7,7 @@
 import { type Page } from "@playwright/test";
 
 import { expect, stamp, test } from "../fixtures";
-import { area, device, entry, FakeHA, lamp } from "../lib/fakeHA";
+import { area, device, entry, FakeHA, lamp, thermometer } from "../lib/fakeHA";
 import { bearer, call, HomeTest } from "../lib/home";
 import { readRun } from "../lib/stack";
 
@@ -20,7 +20,7 @@ test("a member uses a home, a co-owner sets it up, and the owner passes it on or
   const t = await HomeTest.start(alice, dana);
   const bAuth = await bearer(bob);
   const name = `Manage ${stamp}`;
-  const ha = new FakeHA({ areas: [area("lounge", "Lounge"), area("den", "Den")], devices: [device("d1", "lounge"), device("d2", "den")], registry: [entry("light.lamp", "d1"), entry("light.den", "d2")], states: [lamp("light.lamp", `Lamp ${stamp}`, false), lamp("light.den", "Den lamp", false)] });
+  const ha = new FakeHA({ areas: [area("lounge", "Lounge"), area("den", "Den")], devices: [device("d1", "lounge"), device("d2", "den"), device("d3", "lounge")], registry: [entry("sensor.lounge", "d3"), entry("light.lamp", "d1"), entry("light.den", "d2")], states: [thermometer("sensor.lounge", "Lounge temperature", "21.0"), lamp("light.lamp", `Lamp ${stamp}`, false), lamp("light.den", "Den lamp", false)] });
   let homeId = "";
   try {
     await t.connect(ha, name);

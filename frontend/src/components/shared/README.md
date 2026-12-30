@@ -36,6 +36,8 @@ Colours, measures and times come from `design/tokens.json` (`design/README.md`).
 | `UserAvatar`, `People` | A face; a few faces |
 | `Count` | How many are new, or a dot |
 | `ProgressRing`, `ProgressBar` | How far along |
+| `TimeChart`, `TimeList` | One thing over time: a line, bars, or when it was on. Read along with the pointer, a finger or the arrow keys; `TimeList` is the same as words. It fills the box it is in |
+| `Board` (`@/components/board/Board`) | A page of tiles each person lays out themselves (Today, Home). Hand it tiles with a size and limits; a tile draws what fits in the `room` it gets |
 
 ## Rules
 

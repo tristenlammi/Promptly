@@ -28,8 +28,8 @@ import { toast } from "@/store/toastStore";
 import { useUIStore } from "@/store/uiStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
-import type { BoardTile, Room } from "./Board";
-import { fits, listRows, rows } from "./layout";
+import type { BoardTile, Room } from "@/components/board/Board";
+import { fits, listRows, rows } from "@/components/board/layout";
 import { AppMark, appAt, dayName, DayBars, hhmm, Line, Lines, plural, Sparkline, useRun } from "./parts";
 
 /**

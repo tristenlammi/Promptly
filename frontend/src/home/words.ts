@@ -62,6 +62,7 @@ export function stateWords(e: HomeEntity): string {
   if (e.domain === "scene") return "Scene";
   if (e.domain === "cover" && typeof e.x?.pos === "number" && e.x.pos > 0 && e.x.pos < 100) return `${e.x.pos}% open`;
   if (e.domain === "media_player") {
+    if (e.asleep) return "Off";
     // A speaker is "off" when nothing is playing on it, not when it's unplugged.
     if (s === "playing") return e.x?.title || "Playing";
     if (s === "paused") return "Paused";
@@ -95,6 +96,13 @@ export const clockWords = (iso: string) => {
   const d = new Date(iso);
   return new Date().toDateString() === d.toDateString() ? time(d) : `${time(d)} on ${d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}`;
 };
+
+/** In its own room's card "Living Room TV" is just "TV". */
+export function nameIn(e: Pick<HomeEntity, "name">, room: string | undefined): string {
+  if (!room || !e.name.toLowerCase().startsWith(`${room.toLowerCase()} `)) return e.name;
+  const rest = e.name.slice(room.length + 1).trim();
+  return rest.length > 1 ? rest.charAt(0).toUpperCase() + rest.slice(1) : e.name;
+}
 
 /** Readings (a temperature, a door, a battery) sit in a row under a room's tiles, not as tiles. */
 export function isReading(e: HomeEntity): boolean {

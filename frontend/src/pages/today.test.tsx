@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { merged, ordered, pack, shapeOf, type Piece } from "@/components/today/layout";
+import { merged, ordered, pack, shapeOf, type Piece } from "@/components/board/layout";
 import { lookOf, outside } from "./StartPage";
 
 const one = (key: string, over: Partial<Piece> = {}): Piece => ({ key, w: 1, h: 1, ...over });

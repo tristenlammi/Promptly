@@ -1,4 +1,5 @@
 import { apiClient } from "@/api/client";
+import type { TimeData } from "@/components/shared/overTime";
 
 /**
  * Promptly Home: the devices in your home, through your own Home Assistant
@@ -39,6 +40,10 @@ export interface HomeEntity {
   apart?: boolean;
   /** A battery or another quiet reading: for warnings, the device's own panel and picking by hand. */
   aux?: boolean;
+  /** A TV or speaker that can't be reached: it's off, and only its own button or remote switches it on. */
+  asleep?: boolean;
+  /** A meter that only counts up: its graph is how much there was in each hour or day. */
+  tot?: boolean;
   /** When it last changed (or stopped answering), in seconds by the server's clock (``now``). Missing: nobody knows. */
   at?: number;
   /** Its device: a device can have several parts (a plug and its power reading). */
@@ -159,6 +164,19 @@ export interface HomeDevices {
   now?: number;
 }
 
+/** What a device said before now. */
+export type Span = "day" | "week" | "month";
+export interface Past extends TimeData {
+  range: Span;
+  /** When what Home Assistant has begins; ``null`` when it has nothing. */
+  from: number | null;
+  /** All the bars together. */
+  sum?: number;
+  /** How often it went on or was opened, and for how many seconds in all. */
+  times?: number;
+  for?: number;
+}
+
 /** What to send to put lights back as they were; missing when there's nothing to. */
 export type Undoable = { undo?: string | null };
 
@@ -169,6 +187,28 @@ export interface Home extends HomeDevices {
   /** Owner or co-owner: looks after the home. Members use it. */
   can_manage: boolean;
   members: { id: string; name: string; username: string; role: HomeRole }[];
+}
+
+/** One card of a home: on its page, or on Today (``home/board/layout.ts`` says what each kind is). */
+export type WidgetType = "device" | "room" | "scenes" | "group" | "music" | "lights" | "doors" | "batteries" | "automations" | "rest";
+/** How large it starts; where it is put and how large it is made is in ``at``. */
+export type WidgetSize = "s" | "m" | "l";
+export interface HomeWidget {
+  id: string;
+  type: WidgetType;
+  size: WidgetSize;
+  title?: string;
+  key?: string;
+  area?: string;
+  items?: string[];
+  /** Where it was put, for each kind of screen: column, row, width and height in cells. */
+  at?: Partial<Record<"wide" | "narrow" | "phone", [number, number, number, number]>>;
+}
+/** One of them on Today. */
+export interface TodayHome {
+  id: string;
+  home: string;
+  widget: HomeWidget;
 }
 
 export type HomeState = ({ changed: true } & HomeDevices) | { changed: false; rev: number };
@@ -218,6 +258,8 @@ export const homeApi = {
   layout: (h: string) => apiClient.get<{ widgets: unknown[] | null }>(`/home/${h}/layout`).then((r) => r.data.widgets),
   saveLayout: (h: string, widgets: unknown[]) => apiClient.put<{ widgets: unknown[] }>(`/home/${h}/layout`, { widgets }).then((r) => r.data.widgets),
   resetLayout: (h: string) => apiClient.delete(`/home/${h}/layout`).then(() => undefined),
+  /** What one device said over the last day, week or month, out of Home Assistant's own memory. */
+  past: (h: string, b: string, entity: string, range: Span) => apiClient.get<Past>(`/home/${h}/boxes/${b}/history/${entity}`, { params: { range }, timeout: 40_000 }).then((r) => r.data),
   /** The picture of what a speaker is playing (Home Assistant fetches it). */
   art: (h: string, b: string, entity: string) => apiClient.get<Blob>(`/home/${h}/boxes/${b}/art/${entity}`, { responseType: "blob" }).then((r) => r.data),
 };

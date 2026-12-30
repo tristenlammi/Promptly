@@ -17,8 +17,8 @@ import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
-import type { BoardTile } from "./Board";
-import { fits, listRows } from "./layout";
+import type { BoardTile } from "@/components/board/Board";
+import { fits, listRows } from "@/components/board/layout";
 import { AppMark, Line, Lines } from "./parts";
 import { RECENTS_KEY, RecentMark, recentWords, useRecents } from "./recents";
 

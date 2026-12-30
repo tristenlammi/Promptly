@@ -29,13 +29,23 @@ The in-app version tag (in the You menu) reads the injected
 - Settings, Models (admins): which model books appointments. A person's own Claude goes first.
 - Notifications: Your bookings, for when a booking needs you or is done.
 - A Suggestions widget, in Promptly for Android: what Promptly noticed (a dinner, a bill, a birthday), each with "Add" or "Remind me" and "No thanks". Small it shows one, tall up to five. Answer one and the next comes up, with a moment to undo, also with no signal.
+- Home: graphs. A temperature, humidity, power or other sensor shows its last 24 hours on its card; move along the line to read any moment. Press it for 24 hours, a week or a month. Lights, doors and TVs show when they were on or open.
+- Home on your board: in Customise on Today, "From your home" puts a lamp, a room, a temperature with its graph, scenes, music or doors among your other tiles. They work right there. Every card in Home also has "Show on Today".
+- Home: new cards for doors and locks and for batteries.
 
 ### Changed
 - All apps lists your apps in alphabetical order.
 - The dock is the same size on every page, so its icons stay where they are. Before, it was shorter in Chats and lessons, and longer while an app was open that you don't keep in it.
 - Today is a grid you lay out yourself. In Customise, drag a tile to where you want it and it stays there, gaps too; pull any corner to make it larger or smaller; only what is in the way moves. Undo and Escape take it back, and the arrow keys work as well. Phones and computers each keep their own layout. Until you change something, the board arranges itself as before.
 - Tiles on Today show as much as their size has room for, and one you put somewhere stays there when it has nothing new.
+- Home is a grid you lay out yourself, like Today: drag a card anywhere, pull a corner to change its size, with Undo, and phones and computers each keep their own. The page you had made is carried over.
+- Home: every card shows what its size has room for, from a glance to its controls to its graph or list, and a home with only a few devices looks finished too. The same lamp is no longer there twice.
+- Home: a device, a room or a list opens in a window over the page. Escape, the X or a press beside it closes it.
+- Home: how things are is one line at the top now, not a large headline.
 - Suggestions on Today shows one to five at once, by how large you make its tile. Add one or say No thanks, and the next comes up.
+
+### Fixed
+- Home: a TV or speaker that is switched off is just off. It is no longer reported as not answering. A lamp switched off at the wall is only mentioned small.
 
 ## [0.75.0] - 2026-12-30
 

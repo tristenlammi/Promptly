@@ -1,9 +1,12 @@
 """Promptly Home: each person's own layout of a home's page.
 
-A layout is a list of widgets (a device, a room, some scenes, a group of
-devices, music, the lights that are on, automations, and "everything else":
-the rooms with no widget of their own), in order, each with a size. It
-belongs to one person in one home: two people in a home each arrange their
+A layout is a list of widgets (``widget.py``: a device, a room, some scenes,
+a group of devices, music, the lights that are on, doors, batteries,
+automations, and "everything else": the rooms with no widget of their own),
+in order, each with a size, and with where it was put on each kind of screen
+(``at``). One from before the page was a grid has no places: the page works
+them out from the order and the sizes, and keeps them once something is
+moved. It belongs to one person in one home: two people in a home each arrange their
 own page.
 
 It holds ids and the person's own titles, nothing a device reported, and the
@@ -15,10 +18,10 @@ home" and nothing else. No row means the page as it comes.
 from __future__ import annotations
 
 import uuid
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import get_current_user
@@ -27,26 +30,12 @@ from app.database import get_db
 
 from .models import HomeLayout
 from .router import _membership, _on
+from .widget import Widget
 
 router = APIRouter()
 
 MAX_WIDGETS = 60
-MAX_ITEMS = 40
 MAX_ITEMS_IN_ALL = 400
-
-class Widget(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    id: str = Field(min_length=1, max_length=24, pattern=r"^[A-Za-z0-9_-]+$")
-    type: Literal["device", "room", "scenes", "group", "music", "rest", "lights", "automations"]
-    size: Literal["s", "m", "l"]
-    # The person's own words for it ("Favourites"), or the device's name when it was added.
-    title: str | None = Field(default=None, max_length=60)
-    # "box/entity" for a device or the speaker music starts on.
-    key: str | None = Field(default=None, max_length=200)
-    # A room's id ("" is "not in a room yet").
-    area: str | None = Field(default=None, max_length=120)
-    items: list[str] | None = Field(default=None, max_length=MAX_ITEMS)
 
 
 class LayoutBody(BaseModel):
@@ -61,9 +50,6 @@ def _clean(widgets: list[Widget]) -> list[dict[str, Any]]:
         if w.id in seen:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Two widgets have the same id.")
         seen.add(w.id)
-        for it in w.items or []:
-            if len(it) > 200:
-                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That's too long.")
         items += len(w.items or [])
         out.append(w.model_dump(exclude_none=True))
     if items > MAX_ITEMS_IN_ALL:

@@ -142,3 +142,19 @@ async def test_a_home_that_goes_takes_its_layouts_with_it(user, client, db):
     await db.execute(delete(Home).where(Home.id == Home.id))
     await db.commit()
     assert (await db.execute(select(func.count()).select_from(HomeLayout))).scalar_one() == 0
+
+
+async def test_each_screen_keeps_where_things_were_put(user, client, db):
+    await _turn_on(client, user)
+    _, home_id = await _connect(client, user)
+    url = f"/api/home/{home_id}/layout"
+
+    async def put(**more):
+        return await client.put(url, headers=_hdr(user), json={"widgets": [_w(1, **more), _w(2, type="doors"), _w(3, type="batteries")]})
+
+    at = {"wide": [0, 2, 6, 4], "phone": [0, 0, 4, 3]}
+    assert (await put(at=at)).status_code == 200
+    kept = (await client.get(url, headers=_hdr(user))).json()["widgets"]
+    assert kept[0]["at"] == at and "at" not in kept[1]
+    for wrong in ({"tv": [0, 0, 3, 3]}, {"wide": [0, 0, 3]}, {"wide": [0, 0, 0, 3]}, {"wide": [-1, 0, 3, 3]}, {"wide": [0, 5000, 3, 3]}):
+        assert (await put(at=wrong)).status_code == 422, wrong

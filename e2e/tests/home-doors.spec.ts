@@ -41,34 +41,35 @@ test("unlocking takes a held button and the home's PIN, a switch can be a door, 
     const bobActs = (body: object) => call(bob, bAuth, "POST", `/home/${t.homeId}/act`, { box_id: t.boxId, ...body });
     await alice.goto("/home");
     const board = alice.getByTestId("home-board");
-    const sheet = alice.getByRole("dialog");
+    const sheet = alice.getByRole("dialog").last(); // the top one: a device opens over its room
     await expect(alice.locator('[data-room="lounge"]')).toBeVisible({ timeout: 20_000 });
 
     // ---- a hold unlocks; a short press doesn't; locking is a tap, from the headline.
-    await board.getByRole("button", { name: "Front door, Locked" }).click();
+    await board.getByRole("button", { name: /^Front door, Locked/ }).first().click();
     const unlock = sheet.getByRole("button", { name: "Hold to unlock" });
     await hold(alice, unlock, 500); // (under a quarter of a second is a tap, and a tap asks in words)
     await alice.waitForTimeout(400);
     expect(ha.on("lock.front")).toEqual([]);
     await alice.keyboard.press("Escape");
-    await expect(sheet).toHaveCount(0);
-    await board.getByRole("button", { name: "Front door, Locked" }).click();
+    await expect(alice.getByRole("dialog")).toHaveCount(0);
+    await board.getByRole("button", { name: /^Front door, Locked/ }).first().click();
     await hold(alice, unlock, 1600);
     await expect.poll(() => ha.on("lock.front")).toEqual(["unlock"]);
     await alice.keyboard.press("Escape");
     await expect(alice.getByRole("heading", { name: "Front door is unlocked" })).toBeVisible({ timeout: 15_000 });
     await alice.getByRole("button", { name: "Lock it", exact: true }).click();
     await expect(alice.getByRole("heading", { name: "All is well" })).toBeVisible({ timeout: 15_000 });
-    expect(ha.on("lock.front")).toEqual(["unlock", "lock"]);
+    await expect.poll(() => ha.on("lock.front")).toEqual(["unlock", "lock"]);
     expect((await act({ entity_id: "lock.front", action: "unlock" })).status()).toBe(428); // the server asks too
 
-    // ---- a drag along the room dims the lights that are on, and only those.
+    // ---- a drag along the room's brightness dims the lights that are on, and only those.
     const lounge = alice.locator('[data-room="lounge"]');
-    await lounge.scrollIntoViewIfNeeded();
-    const r = (await lounge.boundingBox())!;
-    await alice.mouse.move(r.x + r.width * 0.7, r.y + r.height * 0.7);
+    const bright = lounge.getByRole("slider");
+    await bright.scrollIntoViewIfNeeded();
+    const r = (await bright.boundingBox())!;
+    await alice.mouse.move(r.x + r.width * 0.7, r.y + r.height / 2);
     await alice.mouse.down();
-    await alice.mouse.move(r.x + r.width * 0.3, r.y + r.height * 0.7, { steps: 10 });
+    await alice.mouse.move(r.x + r.width * 0.3, r.y + r.height / 2, { steps: 10 });
     await expect(lounge).toContainText(/\d+%/);
     await alice.mouse.up();
     await expect.poll(() => ha.on("light.lamp").length).toBe(1);
@@ -79,7 +80,7 @@ test("unlocking takes a held button and the home's PIN, a switch can be a door, 
     expect(dims[0]).toBeLessThan(70);
     expect(ha.on("light.shelf")).toHaveLength(1);
     expect(ha.on("light.ceiling")).toEqual([]);
-    await expect(alice.getByRole("button", { name: "Back to Home" })).toHaveCount(0); // it was a drag, not a tap
+    await expect(alice.getByRole("dialog")).toHaveCount(0); // it was a drag, not a tap
 
     // ---- a scene, and Undo: the lamps go back to how they were.
     await board.getByRole("button", { name: "Film, scene" }).click();
@@ -90,10 +91,10 @@ test("unlocking takes a held button and the home's PIN, a switch can be a door, 
     expect(ha.on("lock.front")).toEqual(["unlock", "lock"]); // never a door
 
     // ---- a door that's wired as a plain switch: a tap away until somebody says what it is.
-    await alice.locator('[data-room="hall"]').getByRole("button", { name: /Open$/ }).click();
-    const shed = alice.getByRole("switch", { name: /^Shed door/ });
+    await alice.locator('[data-room="hall"]').getByRole("button", { name: /^Hall: .*Open$/ }).click({ position: { x: 24, y: 14 } });
+    const shed = alice.getByRole("dialog").getByRole("switch", { name: /^Shed door/ });
     await expect(shed).toBeVisible();
-    await alice.getByRole("button", { name: /Shed door.*(More|settings)|(More|Open).*Shed door/i }).first().click();
+    await alice.getByRole("dialog").getByRole("button", { name: /^Shed door.*Open$/ }).click();
     await sheet.getByRole("switch", { name: "This is a door" }).click();
     await expect(sheet.getByRole("button", { name: "Hold to open or close" })).toBeVisible({ timeout: 15_000 });
     await expect(sheet.getByRole("switch", { name: "This is a door" })).toHaveAttribute("aria-checked", "true");
@@ -103,7 +104,8 @@ test("unlocking takes a held button and the home's PIN, a switch can be a door, 
     expect((await act({ entity_id: "switch.roller", action: "turn_on" })).status()).toBe(428);
     expect((await act({ entity_id: "switch.roller", action: "turn_off" })).status()).toBe(428);
     expect(ha.on("switch.roller")).toEqual([]);
-    await alice.getByRole("button", { name: "Back to Home" }).click();
+    await alice.keyboard.press("Escape");
+    await expect(alice.getByRole("dialog")).toHaveCount(0);
 
     // ---- the owner sets a PIN. A member can't, and can't see one.
     await alice.getByRole("button", { name: "More", exact: true }).click();
@@ -117,12 +119,12 @@ test("unlocking takes a held button and the home's PIN, a switch can be a door, 
     }
     await expect(alice.getByText(/PIN is on|PIN is set/i).first()).toBeVisible({ timeout: 15_000 });
     await alice.keyboard.press("Escape");
-    await expect(sheet).toHaveCount(0);
+    await expect(alice.getByRole("dialog")).toHaveCount(0);
     expect((await call(bob, bAuth, "PUT", `/home/${t.homeId}/pin`, { pin: "0000" })).status()).toBe(403);
     expect(await (await call(bob, bAuth, "GET", "/home")).text()).not.toContain("4826");
 
     // The page asks, a wrong one opens nothing, the right one does.
-    await board.getByRole("button", { name: "Garage door, Closed" }).click();
+    await board.getByRole("button", { name: /^Garage door, Closed/ }).first().click();
     await hold(alice, sheet.getByRole("button", { name: "Hold to open" }), 1600);
     await expect(sheet.getByText("Type the home's PIN to open")).toBeVisible();
     await alice.keyboard.type("1111");
