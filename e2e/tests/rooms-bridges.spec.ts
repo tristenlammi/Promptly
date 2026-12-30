@@ -29,24 +29,48 @@ async function signOut(page: Page) {
   await page.request.post("/api/rooms/apps/messenger/disconnect", { headers, data: { forget: true } });
 }
 
-test("signing in: a wrong password is said plainly, then the chats come", async ({ alice }) => {
+test("signing in: what goes wrong is said plainly, a yes on the phone counts, then the chats come", async ({ alice }) => {
   await signOut(alice);
   await alice.goto("/rooms/?apps=1");
   await apps(alice).getByRole("button", { name: "Connect Messenger" }).click();
   const sheet = alice.getByRole("dialog", { name: "Connect Messenger" });
   await expect(sheet.getByText("Meta may ask you to prove it's you, or limit your account.")).toBeVisible();
   await sheet.getByRole("button", { name: "Go on" }).click();
-  await sheet.getByLabel("Email or phone number").fill("robin@example.com");
+  const who = sheet.getByLabel("Username or email");
+  // A phone number can't work, so it never gets as far as Messenger.
+  await who.fill("0491 570 156");
   await sheet.getByLabel("Password").fill("wrong");
   await sheet.getByRole("button", { name: "Continue" }).click();
-  await expect(sheet.getByText("That password isn't right.")).toBeVisible();
-
-  await sheet.getByRole("button", { name: "Start again" }).click();
-  await expect(sheet.getByLabel("Password")).toHaveValue("");
-  await sheet.getByLabel("Email or phone number").fill("robin@example.com");
-  await sheet.getByLabel("Password").fill("anything-made-up");
+  await expect(sheet.getByText("Use the email address of your Facebook account.")).toBeVisible();
+  await expect(who).toHaveValue("");
+  await who.fill("robin@example.com");
+  await sheet.getByLabel("Password").fill("wrong");
   await sheet.getByRole("button", { name: "Continue" }).click();
-  await expect(sheet.getByText("Messenger is connected")).toBeVisible();
+  await expect(sheet.getByText("Incorrect username or password")).toBeVisible();
+  await expect(sheet.getByLabel("Password")).toHaveValue("");
+
+  // Meta wants to know it's them: that ends it, and nothing tries again by itself.
+  await who.fill("robin@example.com");
+  await sheet.getByLabel("Password").fill("check");
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await expect(sheet.getByText("Meta wants to know it's really you.")).toBeVisible();
+
+  // Two-factor sign-in: a yes on the phone, or another way.
+  await sheet.getByRole("button", { name: "Start again" }).click();
+  await who.fill("robin@example.com");
+  await sheet.getByLabel("Password").fill("phone");
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await expect(sheet.getByText("Waiting for Messenger")).toBeVisible();
+  await sheet.getByRole("button", { name: "Another way" }).click();
+  await expect(sheet.getByLabel("Login method")).toHaveValue("Authentication app");
+  await sheet.getByLabel("Login method").selectOption("Notification on another device");
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await expect(sheet.getByText("Waiting for Messenger")).toBeVisible();
+  // The line drops while they are in the other app, and the yes still counts.
+  await alice.context().setOffline(true);
+  await alice.waitForTimeout(1500);
+  await alice.context().setOffline(false);
+  await expect(sheet.getByText("Messenger is connected")).toBeVisible({ timeout: 20_000 });
   await sheet.getByRole("button", { name: "See your chats" }).click();
   await expect(list(alice).getByText("Priya Raman")).toBeVisible();
   // Groups of another app start in Quiet.
@@ -100,6 +124,9 @@ test("an app is hidden and shown with one press, and a chat goes to Quiet", asyn
 test("saved as a contact, only when asked", async ({ alice }) => {
   await alice.goto("/rooms/");
   await list(alice).getByText(name).click({ button: "right" });
+  // Somebody else writes just then: the list moves, the menu stays.
+  overThere(me(), "says", { chat: "t0", who: 1_000_000, text: `Are you there ${stamp}` });
+  await expect(list(alice).getByText(`Are you there ${stamp}`)).toBeVisible();
   await alice.getByRole("menuitem", { name: "Save as contact" }).click();
   const card = alice.getByRole("dialog", { name: "Save as contact" });
   await expect(card.getByLabel("Name", { exact: true })).toHaveValue(name);

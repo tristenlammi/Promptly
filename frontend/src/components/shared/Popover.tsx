@@ -154,10 +154,15 @@ export function Popover(props: PopoverProps) {
       if (a instanceof HTMLElement && a.contains(t)) return;
       closeRef.current();
     };
+    // A list that moves by itself (a message arrives, rows change places) isn't
+    // the person scrolling away: a right-click menu stays open for that.
+    let hand = -Infinity;
+    const onHand = () => (hand = performance.now());
     const onMove = (e: Event) => {
       // Scrolling inside the panel is fine; anything else moves the anchor.
       if (e.type === "scroll" && panel.current?.contains(e.target as Node | null)) return;
       if (anchorRef.current instanceof HTMLElement) place();
+      else if (e.type === "scroll" && performance.now() - hand > 1000) return;
       // A page that came to rest says "resize" itself, for maps and charts: a
       // menu that was just opened with a right click stays.
       else if (e.type !== "resize" || e.isTrusted) closeRef.current();
@@ -170,6 +175,8 @@ export function Popover(props: PopoverProps) {
     const size = typeof ResizeObserver === "undefined" || !panel.current ? null : new ResizeObserver(() => place());
     if (panel.current) size?.observe(panel.current);
     window.addEventListener("scroll", onMove, true);
+    window.addEventListener("wheel", onHand, { capture: true, passive: true });
+    window.addEventListener("touchmove", onHand, { capture: true, passive: true });
     return () => {
       removeLayer(me);
       document.removeEventListener("keydown", onKey, true);
@@ -177,6 +184,8 @@ export function Popover(props: PopoverProps) {
       window.removeEventListener("resize", onMove);
       size?.disconnect();
       window.removeEventListener("scroll", onMove, true);
+      window.removeEventListener("wheel", onHand, true);
+      window.removeEventListener("touchmove", onHand, true);
       // Hand focus back, unless something else has already taken it (a
       // dialog the chosen action opened, a field the person clicked).
       const active = document.activeElement;

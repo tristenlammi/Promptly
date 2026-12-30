@@ -43,16 +43,19 @@ def _away(kind: Kind) -> HTTPException:
     return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"The part of Promptly that talks to {kind.name} isn't answering. Try again in a minute.")
 
 
-async def _ask(kind: Kind, user_id: uuid.UUID, method: str, path: str, *, body: dict[str, Any] | None = None, query: dict[str, str] | None = None, timeout: float = 45) -> tuple[int, dict[str, Any]]:
+async def _ask(kind: Kind, user_id: uuid.UUID, method: str, path: str, *, body: dict[str, Any] | None = None, query: dict[str, str] | None = None, timeout: float = 45, patient: bool = False) -> tuple[int, dict[str, Any]]:
     """One question, once. It is never repeated by itself: a second try at
-    signing in is the person's to make."""
+    signing in is the person's to make. ``patient``: no answer in time is a
+    ``TimeoutError``, for something that goes on without us."""
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=5), trust_env=False) as http:
             r = await http.request(
                 method, f"{kind.url}/_matrix/provision/v3/{path}", params={"user_id": ids.user_handle(user_id), **(query or {})}, json=body,
                 headers={"Authorization": f"Bearer {token(kind, 'provision')}"},
             )
-    except httpx.HTTPError:
+    except httpx.HTTPError as e:
+        if patient and isinstance(e, httpx.ReadTimeout):
+            raise TimeoutError from None
         # Its text could name the address asked for; what was typed is in none.
         raise _away(kind) from None
     try:
@@ -71,7 +74,7 @@ def _key(user_id: uuid.UUID, app: str) -> str:
     return f"promptly:bridge-login:{app}:{user_id}"
 
 
-_INPUTS = {"password": "password", "2fa_code": "code", "captcha_code": "code", "phone_number": "tel", "email": "email", "username": "username", "select": "select"}
+_INPUTS = {"password": "password", "2fa_code": "code", "captcha_code": "text", "phone_number": "tel", "email": "email", "username": "username", "select": "select"}
 
 
 def _step_out(kind: Kind, got: dict[str, Any]) -> dict[str, Any]:
@@ -85,20 +88,18 @@ def _step_out(kind: Kind, got: dict[str, Any]) -> dict[str, Any]:
                 "id": str(f.get("id")),
                 "kind": _INPUTS.get(str(f.get("type")), "text"),
                 "name": str(f.get("name") or f.get("id")),
-                "hint": str(f.get("description") or ""),
+                "hint": kind.hints.get(str(f.get("id"))) or str(f.get("description") or ""),
                 "optional": bool(f.get("optional")),
-                "options": [o if isinstance(o, dict) else {"value": o, "label": o} for o in f.get("options") or []],
+                "options": [{"value": o, "label": kind.choices.get(o, o)} for o in map(str, f.get("options") or [])],
+                "first": str(f.get("default_value") or ""),
             }
             for f in p.get("fields") or []
         ]
         out["pictures"] = [f"data:{(a.get('info') or {}).get('mimetype') or 'image/png'};base64,{a['content']}" for a in p.get("attachments") or [] if a.get("content") and str((a.get("info") or {}).get("mimetype") or "image/").startswith("image/")]
-    elif what == "cookies":
-        out["site"] = str(p.get("url") or "")
-        out["fields"] = [{"id": str(f.get("id")), "kind": "password", "name": str(f.get("id")), "hint": "", "optional": not f.get("required"), "options": []} for f in p.get("fields") or []]
     elif what == "display_and_wait":
         out["show"] = {"kind": str(p.get("type") or "nothing"), "data": str(p.get("data") or ""), "picture": p.get("image_url") if str(p.get("image_url") or "").startswith("data:image/") else None}
-    elif what != "complete":
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"{kind.name} asks for something this page can't do yet. Try another way in.")
+    # The bridge can go back from here (to another way of proving who it is).
+    out["back"] = bool(p.get("can_cancel"))
     return out
 
 
@@ -128,30 +129,36 @@ async def begin(db: AsyncSession, kind: Kind, user: User, way: str) -> dict[str,
         _s, got = await _ask(kind, user.id, "POST", f"login/start/{way}", body={}, query=query)
     except Refusal as e:
         raise _said(kind, e) from None
-    out = _step_out(kind, got)
-    await redis.set(_key(user.id, kind.id), json.dumps({"login": got.get("login_id"), "step": got.get("step_id"), "type": got.get("type"), "txn": got.get("txn_id")}), ex=STEPS_LAST)
-    return out
+    return await _took(db, kind, user, None, got)
 
 
-async def go_on(db: AsyncSession, kind: Kind, user: User, values: dict[str, str]) -> dict[str, Any]:
-    """The answer to the step they're at. ``values`` lives as long as this
-    call does."""
+async def _at(kind: Kind, user_id: uuid.UUID) -> dict[str, Any] | None:
     from app.redis_client import redis
 
-    raw = await redis.get(_key(user.id, kind.id))
-    if raw is None:
+    raw = await redis.get(_key(user_id, kind.id))
+    return json.loads(raw) if raw else None
+
+
+async def _now_at(kind: Kind, user_id: uuid.UUID) -> dict[str, Any]:
+    at = await _at(kind, user_id)
+    if at is None:
         raise HTTPException(status_code=status.HTTP_410_GONE, detail="That took too long. Start again.")
-    at = json.loads(raw)
-    query = {"txn_id": at["txn"]} if at.get("txn") else {}
-    try:
-        _s, got = await _ask(kind, user.id, "POST", f"login/step/{at['login']}/{at['step']}/{at['type']}", body=values if at["type"] in ("user_input", "cookies") else {}, query=query, timeout=WAIT_S)
-    except Refusal as e:
-        # The bridge gives a sign-in up after a refusal, and so do we. It is
-        # for the person to try again, never for us.
-        await redis.delete(_key(user.id, kind.id))
-        raise _said(kind, e) from None
-    if got.get("type") == "complete":
-        await redis.delete(_key(user.id, kind.id))
+    return at
+
+
+async def _took(db: AsyncSession, kind: Kind, user: User, was: dict[str, Any] | None, got: dict[str, Any]) -> dict[str, Any]:
+    """The bridge's answer: the next step, written down (never what was
+    typed) so that a page that lost its connection can ask for it."""
+    from app.redis_client import redis
+
+    if was is not None and await _at(kind, user.id) != was:
+        # Two were waiting for the same thing, and the other was first.
+        return (await _now_at(kind, user.id))["shown"]
+    what = got.get("type")
+    login = got.get("login_id") or (was or {}).get("login")
+    if what == "complete":
+        out = {"type": "complete", "words": ""}
+        await redis.set(_key(user.id, kind.id), json.dumps({"login": login, "type": "complete", "shown": out}), ex=10 * 60)
         acc = await inbound.account_for(db, user.id, kind.id)
         fresh = acc.state == "off" or not acc.remote_id
         acc.state, acc.told_at = "on", None
@@ -163,15 +170,93 @@ async def go_on(db: AsyncSession, kind: Kind, user: User, values: dict[str, str]
         await modes.prefs(db, user.id)
         await db.commit()
         await inbound.tell(db, [user.id], {"type": "apps"})
-        return {"type": "complete", "words": ""}
+        return out
+    if what not in ("user_input", "display_and_wait"):
+        # A page of theirs, or something newer than this. Nobody can go on
+        # from here, so it doesn't stay half open.
+        await redis.set(_key(user.id, kind.id), json.dumps({"login": login}), ex=60)
+        await stop(kind, user.id)
+        logger.info("%s: signing in stopped at a step this page can't do (%s)", kind.id, what)
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=kind.only_on_the_web or f"{kind.name} asks for something Promptly can't do yet.")
     out = _step_out(kind, got)
-    await redis.set(_key(user.id, kind.id), json.dumps({**at, "step": got.get("step_id"), "type": got.get("type"), "txn": got.get("txn_id")}), ex=STEPS_LAST)
+    await redis.set(_key(user.id, kind.id), json.dumps({"login": login, "step": got.get("step_id"), "type": what, "txn": got.get("txn_id"), "shown": out}), ex=STEPS_LAST)
     return out
+
+
+async def _over(kind: Kind, user_id: uuid.UUID, was: dict[str, Any], e: Refusal) -> HTTPException:
+    """The bridge gives a sign-in up after a refusal, and so do we. It is for
+    the person to try again, never for us."""
+    from app.redis_client import redis
+
+    if await _at(kind, user_id) == was:
+        await redis.delete(_key(user_id, kind.id))
+    return _said(kind, e)
+
+
+def _path(at: dict[str, Any]) -> tuple[str, dict[str, str]]:
+    return f"login/step/{at['login']}/{at['step']}", {"txn_id": at["txn"]} if at.get("txn") else {}
+
+
+async def go_on(db: AsyncSession, kind: Kind, user: User, values: dict[str, str]) -> dict[str, Any]:
+    """The answer to the step they're at. ``values`` lives as long as this
+    call does."""
+    at = await _now_at(kind, user.id)
+    if at["type"] != "user_input":
+        return at["shown"]
+    if wrong := kind.check(values):
+        return {**at["shown"], "wrong": wrong}
+    path, query = _path(at)
+    await db.commit()  # the other side may take a while: hold no connection
+    try:
+        _s, got = await _ask(kind, user.id, "POST", f"{path}/user_input", body=values, query=query, timeout=WAIT_S)
+    except Refusal as e:
+        raise await _over(kind, user.id, at, e) from None
+    return await _took(db, kind, user, at, got)
+
+
+async def wait(db: AsyncSession, kind: Kind, user: User) -> dict[str, Any]:
+    """Something is to be done elsewhere (a yes on their phone): the next step
+    once it is, or the same one, to be asked again. It goes on at the bridge
+    whether or not anybody waits here, so asking again asks nobody twice."""
+    at = await _now_at(kind, user.id)
+    if at["type"] != "display_and_wait":
+        return at["shown"]
+    path, query = _path(at)
+    await db.commit()
+    try:
+        _s, got = await _ask(kind, user.id, "POST", f"{path}/display_and_wait", body={}, query=query, timeout=WAIT_S, patient=True)
+    except TimeoutError:
+        return at["shown"]
+    except Refusal as e:
+        raise await _over(kind, user.id, at, e) from None
+    return await _took(db, kind, user, at, got)
+
+
+async def back(db: AsyncSession, kind: Kind, user: User) -> dict[str, Any]:
+    """Another way of proving who they are, where the bridge has one."""
+    from app.redis_client import redis
+
+    at = await _now_at(kind, user.id)
+    if not at["shown"].get("back"):
+        return at["shown"]
+    path, query = _path(at)
+    # Whoever still waits for this step finds it is no longer theirs to end.
+    at = {**at, "leaving": True}
+    await redis.set(_key(user.id, kind.id), json.dumps(at), ex=STEPS_LAST)
+    try:
+        _s, got = await _ask(kind, user.id, "POST", f"{path}/cancel", body={}, query=query)
+    except Refusal as e:
+        raise await _over(kind, user.id, at, e) from None
+    return await _took(db, kind, user, at, got)
+
+
+#: The bridge's own trouble: its words for these are for whoever wrote it.
+_OURS = {"M_UNKNOWN": "", "M_BAD_JSON": "", "M_BAD_STATE": "Signing in was cut off. Start again.", "M_NOT_FOUND": "Signing in was cut off. Start again."}
 
 
 def _said(kind: Kind, e: Refusal) -> HTTPException:
     logger.info("%s: signing in was refused (%s)", kind.id, e.code)
-    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=e.text or f"{kind.name} didn't accept that.")
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=kind.refusals.get(e.code) or _OURS.get(e.code, e.text) or f"{kind.name} didn't accept that. Leave it for an hour, then start again.")
 
 
 async def stop(kind: Kind, user_id: uuid.UUID) -> None:
@@ -179,7 +264,7 @@ async def stop(kind: Kind, user_id: uuid.UUID) -> None:
     from app.redis_client import redis
 
     raw = await redis.getdel(_key(user_id, kind.id))
-    if raw is None:
+    if raw is None or json.loads(raw).get("type") == "complete":
         return
     try:
         await _ask(kind, user_id, "POST", f"login/cancel/{json.loads(raw)['login']}", timeout=10)

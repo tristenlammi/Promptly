@@ -32,6 +32,11 @@ The in-app version tag (in the You menu) reads the injected
 
 - Board: somebody under "Waiting for you" isn't said again under "Needs you" or counted under Rooms.
 
+### Fixed
+
+- A right-click menu no longer closes by itself when a message arrives or the list moves under it.
+- What you search for no longer ends up in the server's own log.
+
 ## [0.77.1] - 2026-12-30
 
 ### Fixed

@@ -24,10 +24,21 @@ class Kind:
     #: What the bridge gives as the id of each way in, the plainest one first.
     #: One it doesn't name comes after these, in the bridge's own order.
     flows: tuple[str, ...] = ()
-    #: Ways in that need a browser's cookies copied by hand: not offered.
+    #: Ways in that aren't offered: they need a browser's cookies copied by
+    #: hand, or the app turns them away.
     not_offered: tuple[str, ...] = ()
     #: Our words for a way in, where the bridge's own are for insiders.
     flow_names: dict[str, str] = field(default_factory=dict)
+    #: Looks at what was typed before it leaves: what is wrong with it, or
+    #: nothing. A try that can't work is one the other app never hears of.
+    check: Callable[[dict[str, str]], str | None] = lambda _typed: None
+    #: A line under a box (by its id), and our words for a choice in a list.
+    hints: dict[str, str] = field(default_factory=dict)
+    choices: dict[str, str] = field(default_factory=dict)
+    #: Our words for a refusal, by the bridge's code for it.
+    refusals: dict[str, str] = field(default_factory=dict)
+    #: Said when a step can only be done in the other app's own web page.
+    only_on_the_web: str = ""
     #: Said before signing in, on top of what is true of every app.
     warnings: tuple[str, ...] = ()
     #: The page of a person on that app, from what the bridge calls them.

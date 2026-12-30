@@ -101,15 +101,20 @@ export interface LoginField {
   hint: string;
   optional: boolean;
   options: { value: string; label: string }[];
+  /** The choice it starts at. */
+  first: string;
 }
 
 /** One step of signing in, as the bridge asks for it. */
 export interface LoginStep {
-  type: "user_input" | "cookies" | "display_and_wait" | "complete";
+  type: "user_input" | "display_and_wait" | "complete";
   words: string;
+  /** What was typed didn't go anywhere: this is wrong with it. */
+  wrong?: string;
+  /** There is another way of proving who you are. */
+  back?: boolean;
   fields?: LoginField[];
   pictures?: string[];
-  site?: string;
   show?: { kind: string; data: string; picture: string | null };
 }
 
@@ -149,7 +154,10 @@ export const roomAppsApi = {
   ways: async (app: string) => (await apiClient.get<LoginWays>(`${at(app)}/ways`)).data,
   login: async (app: string, way: string) => (await apiClient.post<LoginStep>(`${at(app)}/login`, { way })).data,
   /** The answers go straight on to the app's bridge. Waits as long as that does. */
-  loginStep: async (app: string, answers: Record<string, string>, signal?: AbortSignal) => (await apiClient.post<LoginStep>(`${at(app)}/login/step`, answers, { timeout: 0, signal })).data,
+  loginStep: async (app: string, answers: Record<string, string>) => (await apiClient.post<LoginStep>(`${at(app)}/login/step`, answers, { timeout: 0 })).data,
+  /** Until they have said yes somewhere else. Can be asked again. */
+  loginWait: async (app: string, signal: AbortSignal) => (await apiClient.post<LoginStep>(`${at(app)}/login/wait`, null, { timeout: 0, signal })).data,
+  loginBack: async (app: string) => (await apiClient.post<LoginStep>(`${at(app)}/login/back`)).data,
   loginStop: async (app: string) => void (await apiClient.delete(`${at(app)}/login`)),
   disconnect: async (app: string, forget: boolean) => (await apiClient.post<AppsOverview>(`${at(app)}/disconnect`, { forget }, { timeout: 90_000 })).data,
 

@@ -155,6 +155,16 @@ async def login_step(app: str, request: Request, db: AsyncSession = Depends(get_
     return await provision.go_on(db, kind, user, got)
 
 
+@router.post("/apps/{app}/login/wait")
+async def login_wait(app: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    return await provision.wait(db, _kind(app), user)
+
+
+@router.post("/apps/{app}/login/back")
+async def login_back(app: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    return await provision.back(db, _kind(app), user)
+
+
 @router.delete("/apps/{app}/login", status_code=204)
 async def login_stop(app: str, user: User = Depends(get_current_user)) -> None:
     await provision.stop(_kind(app), user.id)

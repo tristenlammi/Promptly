@@ -16,6 +16,7 @@ import { IconButton } from "@/components/shared/IconButton";
 import { Mark } from "@/components/shared/Mark";
 import { Tile } from "@/components/shared/Tile";
 import { UserAvatar } from "@/components/shared/UserAvatar";
+import { BELL_KEY } from "@/hooks/useBell";
 import { Sheet } from "@/items/ui";
 import { AppMark } from "@/rooms/apps/marks";
 import { toast } from "@/store/toastStore";
@@ -69,7 +70,8 @@ function WaitingTile({ people, room }: { people: WaitingPerson[]; room: Room }) 
   const qc = useQueryClient();
   const [gone, setGone] = useState<string[]>([]);
   const [all, setAll] = useState(false);
-  const again = () => qc.invalidateQueries({ queryKey: ["today"] });
+  // The bell too: "Needs you" doesn't ask again about somebody who needs no reply.
+  const again = () => Promise.all([qc.invalidateQueries({ queryKey: BELL_KEY }), qc.invalidateQueries({ queryKey: ["today"] })]);
   const back = (key: string) => setGone((g) => g.filter((k) => k !== key));
 
   const undo = async (p: WaitingPerson, was: unknown[]) => {

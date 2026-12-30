@@ -58,6 +58,9 @@ async function setUp(alice: Page, bob: Page) {
     dm = (await r.json()).id;
     // Earlier runs may have left it muted.
     await api(bob, bAuth).patch(`/rooms/rooms/${dm}/me`, { notify: "all", muted_until: null });
+    // …and with messages he never read: his page would open at "New", above the latest.
+    const { messages } = await (await api(bob, bAuth).get(`/rooms/rooms/${dm}/messages?limit=1`)).json();
+    if (messages.length) await api(bob, bAuth).post(`/rooms/rooms/${dm}/read`, { seq: messages[messages.length - 1].seq });
   }
 }
 

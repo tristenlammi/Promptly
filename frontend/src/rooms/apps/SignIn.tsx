@@ -85,16 +85,40 @@ export function SignIn({ app, onDone, onBack }: { app: ChatApp; onDone: () => vo
     }
   };
 
-  // Something to scan or approve elsewhere: wait for it.
+  const back = async () => {
+    waiting.current?.abort();
+    setBusy(true);
+    try {
+      took(await roomAppsApi.loginBack(app.id));
+    } catch (err) {
+      refused(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Something to scan or approve elsewhere: wait for it. The person may well
+  // leave this page for that (their phone is where they say yes), and a phone
+  // then cuts the line: so without any answer, ask again.
   useEffect(() => {
     if (step?.type !== "display_and_wait") return;
     const stop = new AbortController();
     waiting.current = stop;
-    roomAppsApi.loginStep(app.id, {}, stop.signal).then(
-      (s) => !stop.signal.aborted && took(s),
-      (err) => !stop.signal.aborted && refused(err),
-    );
-    return () => stop.abort();
+    let again = 0;
+    const ask = () =>
+      void roomAppsApi.loginWait(app.id, stop.signal).then(
+        (s) => !stop.signal.aborted && took(s),
+        (err: { response?: unknown }) => {
+          if (stop.signal.aborted) return;
+          if (err.response) refused(err);
+          else again = window.setTimeout(ask, 2000);
+        },
+      );
+    ask();
+    return () => {
+      stop.abort();
+      window.clearTimeout(again);
+    };
   }, [step, app.id, took, refused]);
 
   if (step?.type === "complete") {
@@ -113,6 +137,7 @@ export function SignIn({ app, onDone, onBack }: { app: ChatApp; onDone: () => vo
   if (step?.type === "user_input" && step.fields?.length) {
     return (
       <form ref={form} onSubmit={(e) => void send(e)} className="flex flex-col gap-4 pb-2" autoComplete="off">
+        {step.wrong && <Callout tone="warning">{step.wrong}</Callout>}
         {step.words && <p className="whitespace-pre-line">{step.words}</p>}
         {step.pictures?.map((src) => <img key={src.slice(-40)} src={src} alt="Shown by the app" className="max-h-56 self-center rounded-xl" />)}
         {step.fields.map((f, i) => (
@@ -120,6 +145,11 @@ export function SignIn({ app, onDone, onBack }: { app: ChatApp; onDone: () => vo
         ))}
         <p className="ui-small">This goes straight to {app.name}. Promptly doesn't keep it.</p>
         <div className="flex justify-end gap-2">
+          {step.back && (
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => void back()} className="mr-auto">
+              Another way
+            </Button>
+          )}
           <Button type="button" variant="ghost" disabled={busy} onClick={onBack}>
             Cancel
           </Button>
@@ -139,19 +169,15 @@ export function SignIn({ app, onDone, onBack }: { app: ChatApp; onDone: () => vo
         <p className="ui-small flex items-center gap-2" role="status">
           <span className="ui-spin" aria-hidden /> Waiting for {app.name}
         </p>
-        <Button variant="ghost" onClick={onBack}>
-          Cancel
-        </Button>
-      </div>
-    );
-  }
-
-  if (step) {
-    return (
-      <div className="flex flex-col gap-4 pb-2">
-        <p>This way of signing in needs something Promptly can't do yet.</p>
-        <div>
-          <Button onClick={() => setStep(null)}>Choose another way</Button>
+        <div className="flex gap-2">
+          {step.back && (
+            <Button variant="ghost" disabled={busy} onClick={() => void back()}>
+              Another way
+            </Button>
+          )}
+          <Button variant="ghost" onClick={onBack}>
+            Cancel
+          </Button>
         </div>
       </div>
     );
@@ -214,7 +240,7 @@ function Answer({ f, first, disabled }: { f: LoginField; first: boolean; disable
   return (
     <Field label={f.name} hint={f.hint || undefined}>
       {f.kind === "select" ? (
-        <Select name={f.id} disabled={disabled} required={!f.optional}>
+        <Select name={f.id} disabled={disabled} required={!f.optional} defaultValue={f.first || undefined}>
           {f.options.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}

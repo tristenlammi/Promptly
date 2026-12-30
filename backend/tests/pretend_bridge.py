@@ -125,6 +125,10 @@ class Pretend:
         #: room handle -> {"user", "key", "name", "people": [...], "group", "older": [...events]}
         self.rooms: dict[str, dict[str, Any]] = {}
         self.attempts: dict[str, dict[str, Any]] = {}
+        #: Finished ones: who asks again hears the end again.
+        self.done: dict[str, dict[str, Any]] = {}
+        #: How often somebody waited for a yes on the phone.
+        self.waits = 0
         # What came from Promptly, for the tests to look at.
         self.transactions: list[dict[str, Any]] = []
         self.events: list[dict[str, Any]] = []
@@ -458,46 +462,98 @@ class Pretend:
 
         @app.get(P + "/login/flows")
         async def flows(user_id: str) -> dict:
-            return {"flows": [{"id": "facebook", "name": "facebook.com", "description": ""}, {"id": "messenger-lite", "name": "Messenger iOS", "description": ""}]}
+            return {"flows": [{"id": i, "name": n, "description": ""} for i, n in (("facebook", "facebook.com"), ("messenger", "messenger.com"), ("messenger-lite", "Messenger iOS"), ("messenger-lite-android", "Messenger Android"))]}
+
+        def ask(lid: str, step: str, words: str, *fields: dict, back: bool = False) -> JSONResponse:
+            at = self.attempts[lid]
+            at["step"], at["txn"] = step, uuid.uuid4().hex
+            return JSONResponse({"login_id": lid, "type": "user_input", "step_id": f"fi.mau.meta.messengerlite.{step}", "txn_id": at["txn"], "instructions": words, "user_input": {"fields": list(fields), "can_cancel": back}})
+
+        def who(lid: str, words: str) -> JSONResponse:
+            return ask(lid, "email_password", words, {"type": "username", "id": "username", "name": "Username or email", "description": ""}, {"type": "password", "id": "password", "name": "Password", "description": ""})
+
+        def how(lid: str) -> JSONResponse:
+            return ask(lid, "mfa_type", "Choose how to finish signing in", {"type": "select", "id": "mfatype", "name": "Login method", "description": "", "options": ["Notification on another device", "Authentication app"], "default_value": "Authentication app"})
+
+        def code(lid: str, words: str = "Enter the code from your authenticator app. (Any six numbers here.)") -> JSONResponse:
+            return ask(lid, "totp", words, {"type": "2fa_code", "id": "totp_code", "name": "Authenticator code", "description": ""}, back=True)
+
+        def phone(lid: str) -> JSONResponse:
+            """A yes on their phone. As at the real one it goes on whether or
+            not somebody waits, and who asks again waits for the same."""
+            at = self.attempts[lid]
+            at["step"], at["txn"], at["yes"] = "afad_wait", uuid.uuid4().hex, asyncio.Event()
+            if self.lively:
+                asyncio.get_running_loop().call_later(6, at["yes"].set)
+            return JSONResponse({"login_id": lid, "type": "display_and_wait", "step_id": "fi.mau.meta.messengerlite.afad_wait", "txn_id": at["txn"], "instructions": "Check your notifications on another device", "display_and_wait": {"type": "nothing", "can_cancel": True}})
 
         @app.post(P + "/login/start/{flow}")
         async def start(flow: str, user_id: str) -> Response:
-            if flow != "messenger-lite":
-                return no(400, "FI.MAU.UNSUPPORTED", "The pretend Messenger only has the first way in")
+            if flow != "messenger-lite-android":
+                return no(400, "FI.MAU.UNSUPPORTED", "The pretend Messenger only has one way in")
             lid = uuid.uuid4().hex
-            self.attempts[lid] = {"user": user_id, "step": "credentials"}
-            return JSONResponse({"login_id": lid, "type": "user_input", "step_id": "fi.mau.meta.messengerlite.credentials", "txn_id": "1", "instructions": "This is a pretend Messenger for trying things out. Don't use your real details: any name and any password will do.", "user_input": {"fields": [
-                {"type": "username", "id": "username", "name": "Email or phone number", "description": ""}, {"type": "password", "id": "password", "name": "Password", "description": ""}]}})
+            self.attempts[lid] = {"user": user_id}
+            return who(lid, "This is a pretend Messenger for trying things out. Don't use your real details: any name and any password will do.")
 
-        @app.post(P + "/login/step/{lid}/{step}/{type_}")
-        async def step(lid: str, step: str, type_: str, user_id: str, request: Request) -> Response:
+        @app.post(P + "/login/step/{lid}/{step}/cancel")
+        async def other_way(lid: str, step: str, user_id: str) -> Response:
             at = self.attempts.get(lid)
             if at is None or at["user"] != user_id:
                 return no(404, "M_NOT_FOUND", "Login not found")
+            if at["step"] not in ("totp", "afad_wait"):
+                return no(400, "M_BAD_STATE", "Step can't be cancelled")
+            return how(lid)
+
+        @app.post(P + "/login/step/{lid}/{step}/{type_}")
+        async def step(lid: str, step: str, type_: str, user_id: str, request: Request) -> Response:
+            if lid in self.done:
+                return JSONResponse(self.done[lid])
+            at = self.attempts.get(lid)
+            if at is None or at["user"] != user_id:
+                return no(404, "M_NOT_FOUND", "Login not found")
+            if not step.endswith("." + at["step"]) or request.query_params.get("txn_id") != at["txn"]:
+                return no(400, "M_BAD_STATE", "Step ID does not match")
             body = await request.json()
-            self.sign_ins += 1
-            self.typed += [str(v) for v in body.values()]
-            if at["step"] == "credentials":
+            if at["step"] == "afad_wait":
+                self.waits += 1
+                await at["yes"].wait()
+                if lid in self.done:
+                    return JSONResponse(self.done[lid])
+                if at.get("said_no"):
+                    self.attempts.pop(lid, None)
+                    return no(400, "FI.MAU.META_AFAD_STOPPED", "Approval request expired or was denied")
+            else:
+                self.sign_ins += 1
+                self.typed += [str(v) for v in body.values()]
+            if at["step"] == "email_password":
                 at["name"] = (body.get("username") or "").strip() or "Me"
-                if body.get("password") == "wrong":
+                kind = body.get("password")
+                if kind == "wrong":
+                    return who(lid, "Enter your Facebook details. Incorrect username or password")
+                if kind == "check":
                     del self.attempts[lid]
-                    return no(400, "FI.MAU.META_WRONG_PASSWORD", "That password isn't right.")
-                if body.get("password") == "check":
+                    return no(400, "FI.MAU.META_CHECKPOINT_ERROR", "Checkpoint required, please check the official website or app and then try again")
+                if kind == "odd":
                     del self.attempts[lid]
-                    return no(403, "FI.MAU.META_CHECKPOINT", "Meta wants to check that it's you. Open Messenger on your phone, answer there, and then try again here.")
-                if body.get("password") == "code":
-                    at["step"] = "code"
-                    return JSONResponse({"login_id": lid, "type": "user_input", "step_id": "fi.mau.meta.messengerlite.2fa", "txn_id": "2", "instructions": "Enter the code from your authenticator app. (Any six numbers here.)", "user_input": {"fields": [{"type": "2fa_code", "id": "code", "name": "Code", "description": ""}]}})
-            elif not str(body.get("code") or "").isdigit():
-                del self.attempts[lid]
-                return no(400, "FI.MAU.META_WRONG_CODE", "That code isn't right.")
+                    return no(500, "M_UNKNOWN", "Internal error logging in: goroutine 7")
+                if kind == "site":
+                    return JSONResponse({"login_id": lid, "type": "cookies", "step_id": "fi.mau.meta.inbox_cookies", "txn_id": "x", "instructions": "", "cookies": {"url": "https://www.messenger.com/", "fields": [{"id": "xs", "required": True}]}})
+                if kind in ("code", "phone"):
+                    return code(lid) if kind == "code" else phone(lid)
+            elif at["step"] == "mfa_type":
+                return code(lid) if body.get("mfatype") == "Authentication app" else phone(lid)
+            elif at["step"] == "totp" and not str(body.get("totp_code") or "").isdigit():
+                return code(lid, "That code was rejected. Enter the code from your authenticator app.")
+            if lid not in self.attempts:
+                return no(404, "M_NOT_FOUND", "Login not found")
             del self.attempts[lid]
             self.logins[user_id] = {"id": str(100000000 + int(user_id[3:9], 16)), "name": at["name"]}
             self._save()
             if self.lively:
                 self._spawn(self.fill(user_id))
                 self._spawn(self._later(user_id))
-            return JSONResponse({"login_id": lid, "type": "complete", "step_id": "fi.mau.meta.complete", "instructions": "", "complete": {"user_login_id": self.logins[user_id]["id"]}})
+            self.done[lid] = {"login_id": lid, "type": "complete", "step_id": "fi.mau.meta.complete", "instructions": "", "complete": {"user_login_id": self.logins[user_id]["id"]}}
+            return JSONResponse(self.done[lid])
 
         @app.post(P + "/login/cancel/{lid}")
         async def cancel(lid: str) -> dict:

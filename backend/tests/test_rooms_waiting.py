@@ -113,6 +113,24 @@ async def test_no_reply_needed_until_they_write_again(client, people, db):  # no
     assert await who(db, ann) == [bob.username]
 
 
+async def test_no_reply_needed_is_not_asked_again_by_the_bell(client, people, db):  # noqa: F811
+    from app.bell import live
+
+    ann, bob, *_ = people
+    rid = await dm(client, ann, bob)
+    await say(client, bob, rid, "FYI the shop is shut")
+
+    async def rank():  # noqa: ANN202
+        return [x["rank"] for x in await live.rooms(db, ann) if x["key"] == f"room:{rid}"]
+
+    assert await rank() == [50]
+    await client.post("/api/today/waiting/no-reply", headers=H(ann), json={"key": f"room:{rid}"})
+    # Still there as something unread, but not under "Needs you".
+    assert await rank() == [None]
+    await say(client, bob, rid, "And the other one too?")
+    assert await rank() == [50]
+
+
 async def test_only_your_own_chats_can_be_put_away(client, people, db):  # noqa: F811
     ann, bob, carol, *_ = people
     rid = await dm(client, ann, bob)

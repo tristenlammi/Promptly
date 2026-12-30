@@ -24,7 +24,10 @@
 #                           calls      LiveKit (voice channels), bridged; media ports not published
 #                           bridges    the Messenger bridge of Rooms, without internet
 #                           pretend-bridge  made-up people in its place, to try the screens
-#                           all        everything above except maps-full
+#                           live-bridge  the Messenger bridge WITH the internet: for a
+#                                      person's own account, never for tests
+#                           all        everything above except maps-full, pretend-bridge
+#                                      and live-bridge
 #         --e2e           add what the e2e suite exercises (media, photos-ml, maps, convert, voice)
 #         --build-extras  build whisper/tts/photos-ml/maps from this worktree
 #                         too (default: reuse the main app's promptly-<svc>:latest
@@ -206,6 +209,7 @@ cmd_e2e() {
   image="$(meta "$STATE/stack.json" backend_image)"
   wt="$(meta "$STATE/stack.json" worktree)"
   url="http://localhost:$port"
+  case ",$(meta "$STATE/stack.json" with)," in *,live-bridge,*) die "stack $name holds somebody's own account (live-bridge); tests never run on it" ;; esac
   curl -fsS --max-time 5 "$url/api/health" >/dev/null 2>&1 || die "stack $name isn't answering at $url"
   # Some specs (unit-editor-sync and friends) import the frontend's own packages.
   if [ ! -d "$wt/frontend/node_modules" ]; then

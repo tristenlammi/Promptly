@@ -121,6 +121,8 @@ async def rooms(db: AsyncSession, user: User) -> list[Line]:
     people = await names.of(db, user, [i for i in by.values() if i])
     # Those at another app, and which of those chats are groups.
     strangers, groups = await bridges.for_the_bell(db, [m for m, *_ in found])
+    # "No reply needed" on the board: still unread here, but it needs nobody.
+    settled = dict((await db.execute(select(RoomMember.room_id, RoomMember.no_reply_seq).where(RoomMember.user_id == user.id, RoomMember.room_id.in_([m.room_id for m, *_ in found])))).all())
     out = []
     for msg, n, mentioned, author in found:
         room = unread[msg.room_id]
@@ -136,7 +138,7 @@ async def rooms(db: AsyncSession, user: User) -> list[Line]:
             body = f"{who} {said}" if ours else f"{who}: {said}"
         out.append({
             "key": f"room:{room.id}", "app": "rooms", "kind": "message", "title": called[room.id].name, "body": body, "url": f"/rooms/r/{room.id}", "at": msg.created_at,
-            "count": int(n), "actor": _actor(author), "do": [["room_read", f"{room.id}|{msg.seq}"]], "rank": 50 if (room.space_id is None and room.id not in groups) or mentioned else None,
+            "count": int(n), "actor": _actor(author), "do": [["room_read", f"{room.id}|{msg.seq}"]], "rank": 50 if ((room.space_id is None and room.id not in groups) or mentioned) and msg.seq > settled.get(room.id, 0) else None,
         })
     return out
 

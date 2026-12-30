@@ -82,9 +82,9 @@ def me(u) -> str:
 
 
 async def signed_in(client, bridge, u, name="Ann"):  # noqa: F811
-    r = await client.post(f"/api/rooms/apps/{APP}/login", headers=H(u), json={"way": "messenger-lite"})
+    r = await client.post(f"/api/rooms/apps/{APP}/login", headers=H(u), json={"way": "messenger-lite-android"})
     assert r.status_code == 200, r.text
-    r = await client.post(f"/api/rooms/apps/{APP}/login/step", headers=H(u), json={"username": name, "password": "any-secret"})
+    r = await client.post(f"/api/rooms/apps/{APP}/login/step", headers=H(u), json={"username": f"{name}@example.com", "password": "any-secret"})
     assert r.json() == {"type": "complete", "words": ""}, r.text
     await bridge.status(me(u), "CONNECTED")
 
@@ -630,18 +630,18 @@ async def test_when_it_needs_you_you_hear_it_once(client, bridge, chat, people, 
 async def test_signing_in_keeps_nothing_of_what_was_typed(client, bridge, people, db, caplog):  # noqa: F811
     ann = people[0]
     r = await client.get(f"/api/rooms/apps/{APP}/ways", headers=H(ann))
-    assert [w["id"] for w in r.json()["ways"]] == ["messenger-lite"] and r.json()["program"]["licence"] == "AGPL-3.0"
-    s = await client.post(f"/api/rooms/apps/{APP}/login", headers=H(ann), json={"way": "messenger-lite"})
+    assert [w["id"] for w in r.json()["ways"]] == ["messenger-lite-android"] and r.json()["program"]["licence"] == "AGPL-3.0"
+    s = await client.post(f"/api/rooms/apps/{APP}/login", headers=H(ann), json={"way": "messenger-lite-android"})
     assert [f["kind"] for f in s.json()["fields"]] == ["username", "password"]
     r = await client.post(f"/api/rooms/apps/{APP}/login/step", headers=H(ann), json={"username": "zebra-name", "password": "code"})
     assert r.json()["fields"][0]["kind"] == "code"
-    r = await client.post(f"/api/rooms/apps/{APP}/login/step", headers=H(ann), json={"code": "424242"})
+    r = await client.post(f"/api/rooms/apps/{APP}/login/step", headers=H(ann), json={"totp_code": "424242"})
     assert r.json()["type"] == "complete"
     # A refusal ends it. It's never tried again by itself.
     n = bridge.sign_ins
-    await client.post(f"/api/rooms/apps/{APP}/login", headers=H(ann), json={"way": "messenger-lite"})
+    await client.post(f"/api/rooms/apps/{APP}/login", headers=H(ann), json={"way": "messenger-lite-android"})
     r = await client.post(f"/api/rooms/apps/{APP}/login/step", headers=H(ann), json={"username": "zebra-name", "password": "check"})
-    assert r.status_code == 422 and "zebra" not in r.text and "check that it's you" in r.json()["detail"]
+    assert r.status_code == 422 and "zebra" not in r.text and "know it's really you" in r.json()["detail"]
     await bridge.go()
     assert bridge.sign_ins == n + 1
     assert (await client.post(f"/api/rooms/apps/{APP}/login/step", headers=H(ann), json={"password": "zebra-pass"})).status_code == 410
@@ -654,6 +654,87 @@ async def test_signing_in_keeps_nothing_of_what_was_typed(client, bridge, people
         assert "zebra" not in str(await redis.get(k))
     for t in ("bridge_accounts", "bridge_prefs"):
         assert "zebra" not in str((await db.execute(text(f"SELECT to_jsonb(x) - 'remote_name' FROM {t} x"))).all())  # noqa: S608
+
+
+async def _try(client, u, password: str, name: str = "ann@example.com"):  # noqa: F811
+    await client.post(f"/api/rooms/apps/{APP}/login", headers=H(u), json={"way": "messenger-lite-android"})
+    return await client.post(f"/api/rooms/apps/{APP}/login/step", headers=H(u), json={"username": name, "password": password})
+
+
+async def test_the_bridge_writes_down_only_errors():
+    from app.bridges import setup
+    from app.bridges.kinds import KINDS
+
+    for kind in KINDS.values():
+        c = setup.config(kind)
+        # A warning of its own can hold a whole answer with messages in it.
+        assert c["logging"]["min_level"] == "error" and not c["network"].get("log_redacted_login_responses")
+
+
+async def test_a_sign_in_that_cant_work_never_reaches_the_other_app(client, bridge, people):  # noqa: F811
+    r = await _try(client, people[0], "any-secret", name="+61 491 570 156")
+    assert r.status_code == 200 and "email address" in r.json()["wrong"] and "491" not in r.text
+    assert [f["id"] for f in r.json()["fields"]] == ["username", "password"] and bridge.sign_ins == 0
+    # It is still the same try: the right thing goes on from here.
+    r = await client.post(f"/api/rooms/apps/{APP}/login/step", headers=H(people[0]), json={"username": "ann@example.com", "password": "any-secret"})
+    assert r.json()["type"] == "complete" and bridge.sign_ins == 1
+
+
+async def test_a_wrong_password_asks_again_and_trouble_is_said_plainly(client, bridge, people):  # noqa: F811
+    r = await _try(client, people[0], "wrong")
+    assert r.json()["type"] == "user_input" and "Incorrect" in r.json()["words"]
+    r = await _try(client, people[0], "odd")
+    assert r.status_code == 422 and "goroutine" not in r.text and "didn't accept" in r.json()["detail"]
+    # Only in a web page of theirs: said, and not left half open.
+    r = await _try(client, people[0], "site")
+    assert r.status_code == 422 and "web page" in r.json()["detail"]
+    await bridge.settled()
+    assert not bridge.attempts
+    assert (await client.post(f"/api/rooms/apps/{APP}/login/wait", headers=H(people[0]))).status_code == 410
+
+
+async def test_a_yes_on_the_phone_outlives_a_lost_connection(client, bridge, people, monkeypatch):  # noqa: F811
+    from app.bridges import provision
+
+    ann = people[0]
+    monkeypatch.setattr(provision, "WAIT_S", 0.3)
+    r = await _try(client, ann, "phone")
+    assert r.json()["type"] == "display_and_wait" and r.json()["back"] is True
+    n = bridge.sign_ins
+    # Nobody has answered yet: the same step again, and nothing was sent twice.
+    for _ in range(2):
+        r = await client.post(f"/api/rooms/apps/{APP}/login/wait", headers=H(ann))
+        assert r.status_code == 200 and r.json()["type"] == "display_and_wait"
+    # What a step like this one could be mistaken for: an empty form.
+    r = await client.post(f"/api/rooms/apps/{APP}/login/step", headers=H(ann), json={})
+    assert r.json()["type"] == "display_and_wait" and bridge.sign_ins == n and bridge.waits == 2
+    monkeypatch.setattr(provision, "WAIT_S", 5)
+    going = asyncio.create_task(client.post(f"/api/rooms/apps/{APP}/login/wait", headers=H(ann)))
+    await asyncio.sleep(0.2)
+    next(iter(bridge.attempts.values()))["yes"].set()
+    assert (await going).json()["type"] == "complete"
+    # The page that lost its line hears the end of it too.
+    r = await client.post(f"/api/rooms/apps/{APP}/login/wait", headers=H(ann))
+    assert r.json() == {"type": "complete", "words": ""}
+
+
+async def test_another_way_of_proving_who_you_are(client, bridge, people):  # noqa: F811
+    ann = people[0]
+    r = await _try(client, ann, "phone")
+    r = await client.post(f"/api/rooms/apps/{APP}/login/back", headers=H(ann))
+    f = r.json()["fields"][0]
+    assert f["kind"] == "select" and f["first"] == "Authentication app" and [o["value"] for o in f["options"]] == ["Notification on another device", "Authentication app"]
+    r = await client.post(f"/api/rooms/apps/{APP}/login/step", headers=H(ann), json={"mfatype": "Authentication app"})
+    assert r.json()["fields"][0]["kind"] == "code"
+    r = await client.post(f"/api/rooms/apps/{APP}/login/step", headers=H(ann), json={"totp_code": "123456"})
+    assert r.json()["type"] == "complete"
+    # A no on the phone ends it, in words that say so.
+    await _try(client, ann, "phone")
+    at = next(iter(bridge.attempts.values()))
+    at["said_no"] = True
+    at["yes"].set()
+    r = await client.post(f"/api/rooms/apps/{APP}/login/wait", headers=H(ann))
+    assert r.status_code == 422 and "answered with no" in r.json()["detail"]
 
 
 async def test_disconnecting_signs_the_bridge_out(client, bridge, chat, people):  # noqa: F811

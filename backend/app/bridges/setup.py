@@ -146,7 +146,9 @@ def config(kind: Kind) -> dict[str, Any]:
         # What a person sends from the app's own phone app arrives as them.
         "double_puppet": {"secrets": {DOMAIN: f"as_token:{as_token}"}, "allow_discovery": False},
         "encryption": {"allow": False},
-        "logging": {"min_level": "info", "writers": [{"type": "stdout", "format": "json"}]},
+        # Only errors. Below that it can write down names, and even as a
+        # warning ("No transactions found") a whole answer with messages.
+        "logging": {"min_level": "error", "writers": [{"type": "stdout", "format": "json"}]},
     }
 
 

@@ -54,6 +54,10 @@ EXTRAS = {
     # A pretend one in its place (backend/tests/pretend_bridge.py): made-up
     # people who answer, to try the screens without anybody's account.
     "pretend-bridge": ["bridge-messenger"],
+    # The real one WITH the internet, for a person's own account and never for
+    # tests: they sign in themselves, and real private chats come in. Never in
+    # "all" or with --e2e, and `stack.sh e2e` refuses a stack that has it.
+    "live-bridge": ["bridge-messenger"],
     # Promptly Home: the bundled Home Assistant and its connector, bridged
     # (the image is about 3.5 GB; pulled once).
 }
@@ -63,6 +67,8 @@ E2E_EXTRAS = ["media", "photos-ml", "maps", "convert", "voice"]
 # Services the stack builds from this worktree, always.
 OWN_BUILDS = {"backend", "frontend", "collab"}
 FIRST_PORT = 8093
+# Three ways to run one service: a stack has at most one of them.
+BRIDGES = {"bridges", "pretend-bridge", "live-bridge"}
 RESERVED_PORTS = {8091, 8092}  # the main app, the Passwords stack
 MAIN_BACKEND_IMAGE = "promptly-backend:local"
 
@@ -290,7 +296,7 @@ def transform(cfg: dict, opts, env: dict[str, str]) -> dict:
                 "STT_BACKEND": "local",
                 "WYOMING_ENABLED": "false",
                 "SINGLE_USER_MODE": "false",
-                "PROMPTLY_PROFILES": "bridges" if extras & {"bridges", "pretend-bridge"} else "",
+                "PROMPTLY_PROFILES": "bridges" if extras & BRIDGES else "",
                 # A real house may be connected here to try things on: nothing
                 # in it can be switched but what `stack.sh up` was told
                 # (docs/guide-home-testing.md).
@@ -350,7 +356,8 @@ def transform(cfg: dict, opts, env: dict[str, str]) -> dict:
     for key, net in cfg.get("networks", {}).items():
         net = {k: v for k, v in net.items() if k != "name"}
         if key == "bridges-net":
-            net["internal"] = True  # a test stack never contacts a chat company
+            # A test stack never contacts a chat company.
+            net["internal"] = "live-bridge" not in extras
         networks[key] = net
 
     volumes = {}
@@ -393,6 +400,8 @@ def _check(out: dict, opts) -> None:
                 if src.startswith(norm(str(Path(opts.worktree) / "data"))):
                     die(f"{svc}: binds the worktree's data folder")
     for key, net in out["networks"].items():
+        if key == "bridges-net" and "live-bridge" not in opts.with_ and net.get("internal") is not True:
+            die("the bridge would reach the internet; only live-bridge may")
         if "name" in net or net.get("external"):
             die(f"network {key} isn't the stack's own")
 
@@ -455,12 +464,16 @@ def main() -> None:
         die("a stack name is lowercase letters and digits (dashes between), up to 24 characters")
     want = [w.strip() for w in opts.with_.split(",") if w.strip()]
     if "all" in want:
-        want = [k for k in EXTRAS if k not in ("maps-full", "pretend-bridge")]
+        want = [k for k in EXTRAS if k not in ("maps-full", "pretend-bridge", "live-bridge")]
     if opts.e2e:
         want += E2E_EXTRAS
     for w in want:
         if w not in EXTRAS:
             die(f"unknown --with {w!r}; choose from: {', '.join(EXTRAS)}, all")
+    if len(BRIDGES & set(want)) > 1:
+        die(f"choose one of: {', '.join(sorted(BRIDGES))}")
+    if "live-bridge" in want and opts.e2e:
+        die("live-bridge is for a person's own account, never for tests")
     if "maps-full" in want and "maps" in want:
         want.remove("maps")
     opts.with_ = sorted(set(want))

@@ -493,11 +493,15 @@ it("the parts take every colour and time from the tokens", () => {
   expect(times).toEqual([]);
 });
 
-it("a right-click menu goes when the page scrolls, not when the page itself says resize", async () => {
+it("a right-click menu goes when somebody scrolls, not when the page moves or says resize by itself", async () => {
   const onClose = vi.fn();
   act(() => root.render(<Menu open onClose={onClose} anchor={{ x: 10, y: 10 }} items={[{ label: "Open", onSelect: () => {} }]} label="More" />));
   await act(async () => { window.dispatchEvent(new Event("resize")); });
   expect(onClose).not.toHaveBeenCalled();
+  // A message arrived and the list moved: nobody scrolled.
+  await act(async () => { document.dispatchEvent(new Event("scroll")); });
+  expect(document.querySelector("[role=menu]")).toBeTruthy();
+  await act(async () => { document.dispatchEvent(new Event("wheel")); });
   await act(async () => { document.dispatchEvent(new Event("scroll")); });
   expect(onClose).toHaveBeenCalled();
 });
