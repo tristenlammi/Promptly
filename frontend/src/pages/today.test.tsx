@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { merged, moved, ordered, pack, shapeOf, type Piece } from "@/components/today/layout";
+import { merged, ordered, pack, shapeOf, type Piece } from "@/components/today/layout";
 import { lookOf, outside } from "./StartPage";
 
 const one = (key: string, over: Partial<Piece> = {}): Piece => ({ key, w: 1, h: 1, ...over });
@@ -52,9 +52,7 @@ describe("where the tiles lie", () => {
     expect(shapeOf(many, 360, 700).cols).toBe(2);
   });
 
-  it("moves one, and the ones that are not showing keep their places", () => {
-    expect(moved(["a", "b", "c"], "a", "c")).toEqual(["b", "c", "a"]);
-    expect(moved(["a", "b", "c"], "c", "a")).toEqual(["c", "a", "b"]);
+  it("keeps the places of the ones that are not showing", () => {
     expect(merged(["a", "x", "b", "y", "c"], ["c", "a", "b"])).toEqual(["c", "x", "a", "y", "b"]);
   });
 

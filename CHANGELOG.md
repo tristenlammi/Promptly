@@ -21,6 +21,11 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+### Changed
+- Today is a grid you lay out yourself. In Customise, drag a tile to where you want it and it stays there, gaps too; pull any corner to make it larger or smaller; only what is in the way moves. Undo and Escape take it back, and the arrow keys work as well. Phones and computers each keep their own layout. Until you change something, the board arranges itself as before.
+- Tiles on Today show as much as their size has room for, and one you put somewhere stays there when it has nothing new.
+- Suggestions on Today shows one to five at once, by how large you make its tile. Add one or say No thanks, and the next comes up.
+
 ## [0.75.0] - 2026-12-30
 
 ### Added

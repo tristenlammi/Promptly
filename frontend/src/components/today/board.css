@@ -1,17 +1,49 @@
 /* The board (components/today/Board.tsx) and what lies in its tiles. */
 
 .board { position: relative; display: grid; width: 100%; margin-inline: auto; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: minmax(70px, auto); gap: 14px; }
-.board[data-phone] { grid-auto-rows: auto; gap: 12px; }
-.board[data-phone] > .board-at:not([data-full]) { min-height: 9.875rem; }
+.board[data-phone]:not([data-set]) { grid-auto-rows: auto; gap: 12px; }
+.board[data-phone]:not([data-set]) > .board-at:not([data-full]) { min-height: 9.875rem; }
 .board-at { position: relative; min-width: 0; scroll-margin: 24px 0 140px; }
 .board-in { display: grid; height: 100%; }
 .board-in > .ui-tile { height: 100%; }
 .board[data-first] > .board-at { animation: motion-rise-in var(--motion-slow) var(--ease-out) backwards; animation-delay: calc(var(--i) * 22ms); }
 /* The greeting is there at once; the tiles come up under it. */
 .board[data-first] > .board-at:first-child { animation: none; }
-.board-at[data-editing] { cursor: grab; border-radius: var(--r-tile); outline: 1.5px solid var(--highlight); outline-offset: 2px; -webkit-user-select: none; user-select: none; }
-.board-at[data-held] { z-index: 20; cursor: grabbing; }
+
+/* ---- As the person laid it out ------------------------------------------- */
+/* A tile is as high as it was made: what is in it shows what fits. */
+.board[data-set] { grid-auto-rows: 70px; gap: 14px; align-content: start; }
+.board[data-set] > .board-at:not([data-full]) { min-height: 0; }
+.board[data-set] .board-in { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.board[data-set] > [data-hugs] > .board-in { height: auto; grid-template-rows: auto; }
+/* The grid, faintly: a dot where four cells meet. */
+.board[data-open]::before { content: ""; position: absolute; z-index: 0; inset: -7px; pointer-events: none; background: radial-gradient(circle, var(--highlight) 1.25px, transparent 1.75px) calc(var(--pitch) / -2) -42px / var(--pitch) 84px; animation: motion-fade-in var(--motion-slow) var(--ease-out); }
+.board-at[data-editing] { border-radius: var(--r-tile); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.board-at[data-hugs][data-editing]::before { content: ""; position: absolute; inset: 0; border: 1px solid var(--border-strong, var(--highlight)); border-radius: var(--r-tile); }
+.board-at[data-held] { z-index: 20; }
+.board-at[data-held="move"] > .board-in { opacity: 0.94; }
 .board-at[data-held] > .board-in > .ui-tile { box-shadow: var(--shadow-lg); }
+.board-ghost { border-radius: var(--r-tile); background: var(--highlight-soft); }
+/* The whole tile is its handle. */
+.board-grab { position: absolute; z-index: 2; inset: 0; border-radius: inherit; cursor: grab; touch-action: pan-y; }
+.board-grab:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.board-at[data-held="move"] .board-grab { cursor: grabbing; }
+/* A curve along each corner, to pull. */
+.board-corner { position: absolute; z-index: 3; width: 34px; height: 34px; touch-action: none; }
+.board-corner::after { content: ""; position: absolute; width: 24px; height: 24px; border: 0 solid var(--text-muted); opacity: 0; transition: opacity var(--motion-fast), border-color var(--motion-fast), transform var(--motion-fast) var(--ease-out); }
+.board-corner[data-corner="nw"] { left: -5px; top: -5px; cursor: nwse-resize; }
+.board-corner[data-corner="ne"] { right: -5px; top: -5px; cursor: nesw-resize; }
+.board-corner[data-corner="sw"] { left: -5px; bottom: -5px; cursor: nesw-resize; }
+.board-corner[data-corner="se"] { right: -5px; bottom: -5px; cursor: nwse-resize; }
+.board-corner[data-corner="nw"]::after { left: 3px; top: 3px; border-width: 3.5px 0 0 3.5px; border-top-left-radius: calc(var(--r-tile) + 2px); }
+.board-corner[data-corner="ne"]::after { right: 3px; top: 3px; border-width: 3.5px 3.5px 0 0; border-top-right-radius: calc(var(--r-tile) + 2px); }
+.board-corner[data-corner="sw"]::after { left: 3px; bottom: 3px; border-width: 0 0 3.5px 3.5px; border-bottom-left-radius: calc(var(--r-tile) + 2px); }
+.board-corner[data-corner="se"]::after { right: 3px; bottom: 3px; border-width: 0 3.5px 3.5px 0; border-bottom-right-radius: calc(var(--r-tile) + 2px); }
+/* One shows where to pull; the others come when you're there. */
+.board-corner[data-corner="se"]::after { opacity: 0.6; }
+.board-at[data-editing]:hover .board-corner::after { opacity: 0.6; }
+.board-at[data-editing] .board-corner:hover::after, .board-at[data-held="size"] .board-corner::after { border-color: var(--text); opacity: 1; }
+@media (pointer: coarse) { .board-corner { width: 44px; height: 44px; } }
 
 /* ---- In a tile ----------------------------------------------------------- */
 /* A line that opens something: what it is, and something short at the end. */

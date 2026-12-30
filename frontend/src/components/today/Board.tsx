@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as Keys, type PointerEvent as Press, type ReactNode } from "react";
-import { GripHorizontal, Minus, RectangleHorizontal, Square } from "lucide-react";
+import { Minus } from "lucide-react";
 
 import { prefersReducedMotion } from "@/components/shared/usePresence";
 import { cn } from "@/utils/cn";
 
-import { moved, pack, shapeOf, type Piece } from "./layout";
+import { bottomOf, firstFree, flow, GAP, inOrder, leastH, ofPlaces, pulled, put, read, roomFor, ROW, screenOf, snapped, tidy, viewOf, type Cell, type Corner, type Grid, type Limits, type Saved, type Screen } from "./grid";
+import { pack, shapeOf, type Piece } from "./layout";
 import "./board.css";
 
 /** What a tile gets to know about the room it has. */
@@ -13,6 +14,10 @@ export interface Room {
    *  column, and is as high as what is in it. */
   w: number;
   h: number;
+  /** How wide it is in cells: three to a column. */
+  cells: number;
+  /** The person made it this high: it doesn't grow with what is in it, so only what fits is shown. */
+  set: boolean;
   phone: boolean;
   /** On a phone: the whole width, not half of it. */
   full: boolean;
@@ -29,8 +34,12 @@ export interface BoardTile {
   full?: boolean;
   /** The page it opens, for the way it grows and shrinks. */
   to?: string;
-  /** Always there, always first: not to be moved or taken off. */
+  /** Comes and goes by itself: not to be moved or taken off. */
   fixed?: boolean;
+  /** As high as the words in it, whatever was chosen; what is below makes room. */
+  hugs?: boolean;
+  /** How small and how large it may be made, in cells. */
+  limits?: Partial<Limits>;
   body: (room: Room) => ReactNode;
 }
 
@@ -66,32 +75,37 @@ function useRoom(box: React.RefObject<HTMLElement>) {
   return room;
 }
 
+/** Three cells wide and two high, unless a tile says otherwise. */
+const ANY: Limits = { w: 3, h: 2, mostW: 12, mostH: 10 };
+/** A finger that stays this long takes the tile; one that moves on scrolls. */
+const HOLD_MS = 170;
+const CORNERS: Corner[] = ["nw", "ne", "sw", "se"];
+
 /**
- * The board of tiles. Each lies in a grid at a place ``layout.ts`` works out;
- * when something changes they slide there. While it is being put in order a
- * tile can be taken anywhere with the mouse (by its grip with a finger, or
- * with the arrow keys) and the others make way; each can be made wide or
- * narrow, or taken off.
+ * The board of tiles. Until the person changes something they lie where
+ * ``layout.ts`` works out. In Customise it is a grid (``grid.ts``): a tile
+ * goes where it is put, each corner makes it larger or smaller, and only what
+ * is in the way moves. From then on that is the board for this kind of screen.
  */
 export function Board({
   tiles,
   wide,
+  saved,
   editing,
   first,
-  onOrder,
-  onWide,
+  onGrid,
   onRemove,
   onMax,
 }: {
   /** In the person's order. */
   tiles: BoardTile[];
-  /** What the person chose: two columns, one, or nothing. */
+  /** What was chosen before there was a grid: two columns, one, or nothing. */
   wide: (key: string) => boolean | undefined;
+  saved?: Saved;
   editing: boolean;
   /** The tiles come in one after the other: only when the board first shows. */
   first?: boolean;
-  onOrder: (keys: string[]) => void;
-  onWide: (key: string, wide: boolean) => void;
+  onGrid: (screen: Screen, grid: Grid) => void;
   onRemove: (key: string) => void;
   /** How wide it is, for what stands over it. */
   onMax?: (px: number) => void;
@@ -100,24 +114,70 @@ export function Board({
   const box = useRef<HTMLDivElement>(null);
   const els = useRef(new Map<string, HTMLElement>());
   const room = useRoom(outer);
-  /** The order while a tile is in hand. */
-  const [draft, setDraft] = useState<string[] | null>(null);
-  const [held, setHeld] = useState<string | null>(null);
+  /** The board while a tile is in hand. */
+  const [draft, setDraft] = useState<Grid | null>(null);
+  const [held, setHeld] = useState<{ key: string; how: "move" | "size" } | null>(null);
   const [said, setSaid] = useState("");
+  /** How high the tiles were that a board nobody arranged made itself. */
+  const seen = useRef(new Map<string, number>());
+  const [needs, setNeeds] = useState<Record<string, number>>({});
 
-  const keys = tiles.map((t) => t.key);
-  const order = draft ? [...draft.filter((k) => keys.includes(k)), ...keys.filter((k) => !draft.includes(k))] : keys;
   const of = new Map(tiles.map((t) => [t.key, t]));
   const phone = room.w < 720;
-  const pieces = order.map((key): Piece => {
-    const t = of.get(key)!;
-    const w = wide(key) ? 2 : wide(key) === false ? 1 : phone && t.full ? 2 : t.w;
-    return { key, w, h: phone ? 1 : typeof t.h === "number" ? t.h : t.h(w), grows: !t.fixed && wide(key) !== false };
+  const { screen, cols: across } = screenOf(room.w);
+  const pieces = tiles.map((t): Piece => {
+    const w = wide(t.key) ? 2 : wide(t.key) === false ? 1 : phone && t.full ? 2 : t.w;
+    return { key: t.key, w, h: phone ? 1 : typeof t.h === "number" ? t.h : t.h(w), grows: !t.fixed && wide(t.key) !== false };
   });
-  const { cols, max } = shapeOf(pieces, room.w, room.h - 190);
-  const { places } = pack(pieces, cols);
-  useLayoutEffect(() => onMax?.(max), [max, onMax]);
-  const drawing = JSON.stringify([cols, places]);
+  const auto = shapeOf(pieces, room.w, room.h - 190);
+  const { places } = pack(pieces, auto.cols);
+
+  const limitsOf = (key: string): Limits => {
+    const t = of.get(key);
+    const l = { ...ANY, ...t?.limits };
+    if (phone) return { ...l, w: 2, mostW: 4, h: t?.hugs ? (needs[key] ?? 2) : l.h };
+    return t?.hugs ? { ...l, h: needs[key] ?? leastH(l, l.w) } : l;
+  };
+  /** The layout this screen has, or takes from a larger one. */
+  const kept = ((): Grid | null => {
+    const own = saved?.[screen];
+    const g = own ? read(own) : screen === "narrow" && saved?.wide ? flow(read(saved.wide), across) : null;
+    return g && screen === "wide" && !roomFor(g, room.w) ? flow(g, across) : g;
+  })();
+  const set = !!kept || editing;
+
+  const grid = useMemo((): Grid => {
+    if (draft) return draft;
+    if (!set) return ofPlaces(places, phone ? 2 : 3);
+    const n = Math.max(across, 1);
+    let g: Grid;
+    if (kept) g = Object.fromEntries(Object.entries(kept).filter(([k]) => of.has(k)));
+    else {
+      // On a phone a tile is as high as what is in it, so that is what it starts from.
+      g = phone ? ofPlaces(pack(pieces.map((p) => ({ ...p, grows: false, h: Math.max(2, seen.current.get(p.key) ?? 0) })), 2).places, 2) : ofPlaces(places, 3, Math.max(0, Math.floor((n - auto.cols * 3) / 2)));
+    }
+    const width = Math.max(n, ...Object.values(g).map((c) => c.x + c.w));
+    g = tidy(g, limitsOf, width);
+    for (const p of pieces) {
+      if (g[p.key]) continue;
+      const l = limitsOf(p.key);
+      const w = Math.max(l.w, Math.min(l.mostW, p.w * (phone ? 2 : 3)));
+      const t = of.get(p.key)!;
+      const h = Math.max(leastH(l, w), typeof t.h === "number" ? t.h : t.h(1));
+      // A gap that was left is the person's: what comes and goes by itself lies under the rest.
+      g[p.key] = t.fixed && kept ? { x: 0, y: bottomOf(g), w, h } : firstFree(g, w, h, width);
+    }
+    return g;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- worked out anew when any of these say something else
+  }, [draft, set, editing, room.w, room.h, JSON.stringify([pieces, kept, needs])]);
+
+  const view = set ? viewOf(grid, room.w, editing) : { from: 0, cols: auto.cols * (phone ? 2 : 3), max: auto.max };
+  const order = useRef<string[]>([]);
+  // The one in hand mustn't change its place in the page.
+  if (!draft) order.current = inOrder(grid);
+  const keys = order.current.filter((k) => of.has(k) && grid[k]);
+  useLayoutEffect(() => onMax?.(view.max), [view.max, onMax]);
+  const drawing = JSON.stringify([view, grid]);
 
   // They slide from where they were seen last to where they are now.
   const was = useRef(new Map<string, { x: number; y: number }>());
@@ -129,47 +189,93 @@ export function Board({
     els.current.forEach((el, key) => {
       const to = spotOf(el);
       now.set(key, to);
+      if (!set) seen.current.set(key, Math.ceil((to.h + GAP) / ROW - 0.07));
       const before = was.current.get(key);
-      if (!before || !area || calm || key === held || (before.x === to.x && before.y === to.y)) return;
+      if (!before || !area || calm || key === held?.key || (before.x === to.x && before.y === to.y)) return;
       const under = slides.current.get(key);
-      const seen = under ? el.getBoundingClientRect() : null;
-      const [mx, my] = seen ? [seen.left - area.left - to.x, seen.top - area.top - to.y] : [0, 0];
+      const seenAt = under ? el.getBoundingClientRect() : null;
+      const [mx, my] = seenAt ? [seenAt.left - area.left - to.x, seenAt.top - area.top - to.y] : [0, 0];
       under?.cancel();
       const run = el.animate([{ transform: `translate(${before.x + mx - to.x}px, ${before.y + my - to.y}px)` }, { transform: "none" }], { duration: 320, easing: spring });
       slides.current.set(key, run);
       run.onfinish = run.oncancel = () => void (slides.current.get(key) === run && slides.current.delete(key));
     });
     was.current = now;
-  }, [drawing, held, room.w]);
+  }, [drawing, held, room.w, set]);
   // A tile that got bigger by itself pushed others: that is where they are now.
   useEffect(() => {
     if (typeof ResizeObserver === "undefined" || !box.current) return;
-    const seen = new ResizeObserver(() => els.current.forEach((el, key) => was.current.set(key, spotOf(el))));
-    seen.observe(box.current);
-    return () => seen.disconnect();
-  }, []);
+    const watch = new ResizeObserver(() =>
+      els.current.forEach((el, key) => {
+        const at = spotOf(el);
+        was.current.set(key, at);
+        if (!set) seen.current.set(key, Math.ceil((at.h + GAP) / ROW - 0.07));
+      }),
+    );
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, [set]);
+
+  // The day in words is as high as it is long.
+  const hugs = tiles.filter((t) => t.hugs).map((t) => t.key).join();
+  useLayoutEffect(() => {
+    if (!set || !hugs) return;
+    const look = () =>
+      setNeeds((n) => {
+        const next = { ...n };
+        for (const key of hugs.split(",")) {
+          const inside = els.current.get(key)?.querySelector<HTMLElement>(".board-in");
+          if (inside) next[key] = Math.max(1, Math.ceil((inside.offsetHeight + GAP - 24) / ROW));
+        }
+        return Object.keys(next).every((k) => next[k] === n[k]) ? n : next;
+      });
+    look();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(look);
+    for (const key of hugs.split(",")) {
+      const inside = els.current.get(key)?.querySelector(".board-in");
+      if (inside) watch.observe(inside);
+    }
+    return () => watch.disconnect();
+  }, [set, hugs]);
 
   // What the pointer's handlers need, as it is now.
-  const now = useRef({ order, onOrder });
-  now.current = { order, onOrder };
+  const now = useRef({ grid, onGrid, limitsOf, screen, cols: view.cols });
+  now.current = { grid, onGrid, limitsOf, screen, cols: view.cols };
+  /** A finger holds a tile: the page stays where it is. */
+  const holding = useRef(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!editing || !el) return;
+    const stay = (e: TouchEvent) => void (holding.current && e.cancelable && e.preventDefault());
+    el.addEventListener("touchmove", stay, { passive: false });
+    return () => el.removeEventListener("touchmove", stay);
+  }, [editing]);
 
-  const take = (e: Press, key: string, grip: boolean) => {
-    // With a finger the board scrolls, except by the grip.
-    if (!editing || e.button !== 0 || (e.pointerType !== "mouse" && !grip) || (e.target as HTMLElement).closest("[data-tool]")) return;
+  /** By a corner to make it larger or smaller, else to move it. */
+  const take = (e: Press, key: string, corner?: Corner) => {
+    if (!editing || e.button !== 0) return;
     const el = els.current.get(key);
     const area = box.current;
     if (!area || !el) return;
-    e.preventDefault();
     e.stopPropagation();
-    const before = now.current.order;
+    const finger = e.pointerType !== "mouse" && !corner;
+    if (!finger) e.preventDefault();
+    const before = now.current.grid;
+    const from = before[key];
+    const limits = now.current.limitsOf(key);
+    const cols = now.current.cols;
     const start = { x: e.clientX, y: e.clientY };
     const r0 = el.getBoundingClientRect();
-    const grab = { x: e.clientX - r0.left, y: e.clientY - r0.top };
+    /** From where the pointer is to the corner it pulls, or to the tile's own. */
+    const grab = { x: e.clientX - (corner?.endsWith("e") ? r0.right : r0.left), y: e.clientY - (corner?.startsWith("s") ? r0.bottom : r0.top) };
+    const pitch = (area.clientWidth + GAP) / cols;
     const pane = scroller(area);
     let at = start;
     let going = false;
-    let over: string | null = key;
+    let last = "";
     let frame = 0;
+    let wait = 0;
 
     const step = () => {
       frame = requestAnimationFrame(step);
@@ -179,47 +285,69 @@ export function Board({
         if (by) pane.scrollTop += Math.max(-14, Math.min(14, by / 4));
       }
       const r = area.getBoundingClientRect();
-      const [x, y] = [at.x - r.left, at.y - r.top];
-      el.style.transform = `translate(${x - grab.x - el.offsetLeft}px, ${y - grab.y - el.offsetTop}px) scale(1.02)`;
-      const on = now.current.order.find((k) => {
-        const s = k !== key && !of.get(k)?.fixed && els.current.get(k);
-        return s && x >= s.offsetLeft && x <= s.offsetLeft + s.offsetWidth && y >= s.offsetTop && y <= s.offsetTop + s.offsetHeight;
-      });
-      // Only when it comes onto another: tiles of different sizes would trade places for ever.
-      if ((on ?? null) === over) return;
-      over = on ?? null;
-      if (on) setDraft(moved(now.current.order, key, on));
+      const [x, y] = [at.x - r.left - grab.x, at.y - r.top - grab.y];
+      let to: Cell;
+      if (corner) {
+        // The far edge of a cell is a gap short of the next one.
+        const free = pulled(from, corner, (x + (corner.endsWith("e") ? GAP : 0)) / pitch, (y + (corner.startsWith("s") ? GAP : 0)) / ROW, limits, cols);
+        to = snapped(free);
+        el.style.width = `${free.w * pitch - GAP}px`;
+        el.style.height = `${free.h * ROW - GAP}px`;
+        el.style.transform = `translate(${free.x * pitch - el.offsetLeft}px, ${free.y * ROW - el.offsetTop}px)`;
+      } else {
+        const [fx, fy] = [Math.max(-24, Math.min(area.clientWidth - el.offsetWidth + 24, x)), Math.max(-24, y)];
+        to = { ...from, x: Math.max(0, Math.min(cols - from.w, Math.round(fx / pitch))), y: Math.max(0, Math.round(fy / ROW)) };
+        el.style.transform = `translate(${fx - el.offsetLeft}px, ${fy - el.offsetTop}px) scale(1.015)`;
+      }
+      const is = [to.x, to.y, to.w, to.h].join();
+      if (is === last) return;
+      last = is;
+      // Always from how it was: what made way goes back when the tile moves on.
+      setDraft(put(before, key, to, cols));
     };
-    const move = (ev: PointerEvent) => {
-      at = { x: ev.clientX, y: ev.clientY };
-      if (going || Math.hypot(at.x - start.x, at.y - start.y) < 5) return;
+    const begin = () => {
       going = true;
-      setHeld(key);
+      holding.current = true;
+      slides.current.get(key)?.cancel();
+      setHeld({ key, how: corner ? "size" : "move" });
       setDraft(before);
       step();
     };
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      at = { x: ev.clientX, y: ev.clientY };
+      const far = Math.hypot(at.x - start.x, at.y - start.y);
+      if (going) return;
+      if (finger) return void (far > 9 && end(false));
+      if (far >= (corner ? 1 : 5)) begin();
+    };
     const end = (keep: boolean) => {
+      window.clearTimeout(wait);
       cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", drop);
       window.removeEventListener("keydown", esc, true);
+      holding.current = false;
       if (!going) return;
-      const lay = el.style.transform;
-      el.style.transform = "";
-      if (!prefersReducedMotion()) el.animate([{ transform: lay }, { transform: "none" }], { duration: 260, easing: spring });
+      going = false;
+      const lay = { transform: el.style.transform, width: `${el.offsetWidth}px`, height: `${el.offsetHeight}px` };
+      const next = now.current.grid;
       setHeld(null);
-      const next = now.current.order;
-      if (keep && next.join() !== before.join()) now.current.onOrder(next);
+      if (keep && JSON.stringify(next) !== JSON.stringify(before)) now.current.onGrid(now.current.screen, next);
       setDraft(null);
+      el.style.transform = el.style.width = el.style.height = "";
+      if (prefersReducedMotion() || !keep) return;
+      el.animate([lay, { transform: "none", width: `${el.offsetWidth}px`, height: `${el.offsetHeight}px` }], { duration: 260, easing: spring });
     };
-    const up = () => end(true);
+    const up = (ev: PointerEvent) => ev.pointerId === e.pointerId && end(true);
     const drop = () => end(false);
     const esc = (ev: KeyboardEvent) => {
       if (ev.key !== "Escape") return;
       ev.stopPropagation();
       drop();
     };
+    if (finger) wait = window.setTimeout(begin, HOLD_MS);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", drop);
@@ -227,32 +355,51 @@ export function Board({
   };
 
   const nudge = (e: Keys, t: BoardTile) => {
-    const by = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      return onRemove(t.key);
+    }
+    const by = { ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowRight: [1, 0] }[e.key];
     if (!by) return;
     e.preventDefault();
-    const to = order[order.indexOf(t.key) + by];
-    if (!to || of.get(to)?.fixed) return;
-    const next = moved(order, t.key, to);
-    onOrder(next);
-    setSaid(`${t.label}: ${next.indexOf(t.key) + 1} of ${next.length}`);
+    const c = grid[t.key];
+    const to = e.shiftKey
+      ? snapped(pulled(c, "se", c.x + c.w + by[0], c.y + c.h + by[1], limitsOf(t.key), view.cols))
+      : { ...c, x: Math.max(0, Math.min(view.cols - c.w, c.x + by[0])), y: Math.max(0, c.y + by[1]) };
+    if (JSON.stringify(to) === JSON.stringify(c)) return;
+    onGrid(screen, put(grid, t.key, to, view.cols));
+    setSaid(e.shiftKey ? `${t.label}: ${to.w} wide, ${to.h} high` : `${t.label}: column ${to.x + 1}, row ${to.y + 1}`);
   };
 
   const hold = useCallback((key: string) => (el: HTMLElement | null) => void (el ? els.current.set(key, el) : els.current.delete(key)), []);
   const refs = useMemo(() => new Map<string, (el: HTMLElement | null) => void>(), []);
   const refOf = (key: string) => refs.get(key) ?? (refs.set(key, hold(key)), refs.get(key)!);
+  const lies = (c: Cell) => ({ gridColumn: `${c.x - view.from + 1} / span ${c.w}`, gridRow: `${c.y + 1} / span ${c.h}` });
+  // Room under the last one, to put something there.
+  const high = set ? (bottomOf(grid) + (editing ? 2 : 0)) * ROW - GAP : undefined;
 
   return (
     <div ref={outer} className="w-full">
-      <div ref={box} className="board" data-phone={phone || undefined} data-first={first || undefined} data-testid="today-board" style={{ "--cols": cols, maxWidth: phone ? undefined : max } as CSSProperties}>
+      <div
+        ref={box}
+        className="board"
+        data-phone={phone || undefined}
+        data-set={set || undefined}
+        data-open={editing || undefined}
+        data-first={first || undefined}
+        data-testid="today-board"
+        style={{ "--cols": view.cols, "--pitch": `${((phone ? room.w : view.max) + GAP) / view.cols}px`, maxWidth: phone ? undefined : view.max, minHeight: high } as CSSProperties}
+      >
         {editing && (
           <p className="sr-only" role="status">
             {said}
           </p>
         )}
-        {order.map((key, i) => {
+        {held && grid[held.key] && <div aria-hidden className="board-ghost" style={lies(grid[held.key])} />}
+        {keys.map((key, i) => {
           const t = of.get(key)!;
-          const p = places[key];
-          const big = pieces[i].w > 1;
+          const c = grid[key];
+          const mine = editing && !t.fixed;
           return (
             <div
               key={key}
@@ -260,42 +407,30 @@ export function Board({
               ref={refOf(key)}
               data-tile={key}
               data-to={t.to}
-              data-full={p.w > 1 || undefined}
-              data-editing={(editing && !t.fixed) || undefined}
-              data-held={held === key || undefined}
-              onPointerDown={t.fixed ? undefined : (e) => take(e, key, false)}
+              data-full={(phone ? c.w > 2 : c.w > 3) || undefined}
+              data-editing={mine || undefined}
+              data-held={held?.key === key ? held.how : undefined}
+              data-hugs={t.hugs || undefined}
               className="board-at"
-              style={{ gridColumn: `${p.col + 1} / span ${p.w}`, gridRow: `${p.row + 1} / span ${p.h}`, "--i": Math.min(i, 12) } as CSSProperties}
+              style={{ ...lies(c), "--i": Math.min(i, 12) } as CSSProperties}
             >
-              <div {...(editing && !t.fixed ? { inert: "" } : {})} className={cn("board-in", editing && !t.fixed && "pointer-events-none")}>
-                {t.body({ w: phone ? 1 : p.w, h: p.h, phone, full: p.w > 1 })}
+              <div {...(mine ? { inert: "" } : {})} className={cn("board-in", mine && "pointer-events-none")}>
+                {t.body({ w: phone ? 1 : Math.max(1, Math.floor(c.w / 3)), h: c.h, cells: c.w, set, phone: phone && !set, full: !set && (phone ? c.w > 2 : c.w > 3) })}
               </div>
-              {editing && !t.fixed && (
+              {mine && (
                 <>
-                  <TakeOff label={t.label} onClick={() => onRemove(key)} className="left-1.5 top-1.5" />
-                  <div className="absolute -top-3 left-1/2 z-10 flex -translate-x-1/2 items-center rounded-[10px] border border-[var(--border)] bg-[var(--over)] text-[var(--text-muted)] shadow-[var(--shadow-md)]">
-                    <button
-                      type="button"
-                      aria-label={`Move ${t.label}`}
-                      title="Drag to move, or use the arrow keys"
-                      onPointerDown={(e) => take(e, key, true)}
-                      onKeyDown={(e) => nudge(e, t)}
-                      className="flex h-7 w-10 cursor-grab touch-none items-center justify-center rounded-[9px] hover:text-[var(--text)] max-md:h-9 max-md:w-12"
-                    >
-                      <GripHorizontal className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      data-tool
-                      aria-pressed={big}
-                      aria-label={big ? `Make ${t.label} one column wide` : `Make ${t.label} two columns wide`}
-                      title={big ? "One column" : "Two columns"}
-                      onClick={() => onWide(key, !big)}
-                      className="flex h-7 w-9 items-center justify-center rounded-[9px] hover:text-[var(--text)] max-md:h-9 max-md:w-11"
-                    >
-                      {big ? <Square className="h-3.5 w-3.5" /> : <RectangleHorizontal className="h-4 w-4" />}
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    aria-label={`${t.label}: move with the arrow keys, change its size with Shift and the arrow keys, take it off with Delete`}
+                    onPointerDown={(e) => take(e, key)}
+                    onKeyDown={(e) => nudge(e, t)}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className="board-grab"
+                  />
+                  {CORNERS.map((corner) => (
+                    <span key={corner} aria-hidden data-corner={corner} onPointerDown={(e) => take(e, key, corner)} className="board-corner" />
+                  ))}
+                  <TakeOff label={t.label} onClick={() => onRemove(key)} className="left-1/2 top-0" />
                 </>
               )}
             </div>
@@ -306,7 +441,7 @@ export function Board({
   );
 }
 
-/** The minus at a tile's corner. */
+/** The minus on a tile's edge. */
 function TakeOff({ label, onClick, className }: { label: string; onClick: () => void; className: string }) {
   return (
     <button

@@ -68,7 +68,7 @@ export function StartPage() {
   return (
     <NavigationContext.Provider value={out}>
       <main aria-label="Today" className="h-[100dvh] overflow-y-auto overflow-x-hidden bg-[var(--bg)] [scrollbar-color:var(--border-strong,var(--border))_transparent] [scrollbar-width:thin] [mask-image:linear-gradient(to_bottom,transparent,black_18px)]">
-        <div className="mx-auto w-full max-w-6xl animate-in fade-in slide-in-from-bottom-2 px-6 pb-12 pt-6 duration-300 motion-reduce:animate-none">
+        <div className="w-full animate-in fade-in slide-in-from-bottom-2 px-7 pb-12 pt-6 duration-300 motion-reduce:animate-none">
           <TodayBody data={data} editing={editing} onEdit={setEditing} start />
         </div>
       </main>

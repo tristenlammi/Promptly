@@ -44,8 +44,8 @@ type Has<K extends keyof Sections> = NonNullable<Sections[K]>;
 type Def = Omit<BoardTile, "key" | "label">;
 
 /** How many lines go in, with room for "and 3 more" when they don't all. */
-function cut<T>(all: T[], room: Room, px = 42): { shown: T[]; more: number } {
-  const lines = room.phone ? (room.full ? 5 : 2) : fits(room.h, px);
+function cut<T>(all: T[], room: Room, px = 42, foot = 0): { shown: T[]; more: number } {
+  const lines = room.phone ? (room.full ? 5 : 2) : room.set ? holds(room, px, foot) : fits(room.h, px);
   const most = lines * (room.w > 1 ? 2 : 1);
   if (all.length <= most) return { shown: all, more: 0 };
   const shown = all.slice(0, Math.max(1, most - (room.w > 1 ? 2 : 1)));
@@ -59,11 +59,16 @@ const More = ({ n, to }: { n: number; to: string }) =>
     </Link>
   ) : null;
 
+/** How much goes under the name of a tile the person made this high. */
+const inside = (room: Room, but = 0) => 84 * room.h - 84 - but;
+/** How many lines of ``px`` that is, with ``but`` pixels for something else. */
+const holds = (room: Room, px: number, but = 0) => Math.max(1, Math.floor((inside(room, but) + 6) / px));
+
 // ---------------------------------------------------------------- weather
 
 const SKY: Record<string, LucideIcon> = { Sunny: Sun, "Mostly sunny": CloudSun, Cloudy: Cloud, Foggy: CloudFog, Drizzly: CloudRain, Rainy: CloudRain, Snowy: Snowflake, Stormy: CloudLightning, Clear: Moon };
 
-function WeatherTile({ w }: { w: TodayWeather }) {
+function WeatherTile({ w, room }: { w: TodayWeather; room: Room }) {
   const Icon = SKY[w.words] ?? Cloud;
   const later = w.later ? `${w.later.kind === "storm" ? "A storm" : "Rain"} likely from ${hhmm(`${w.later.hour}:00`)}.` : w.high !== null && w.low !== null ? `${w.high}° at most, ${w.low}° tonight.` : "";
   return (
@@ -76,7 +81,7 @@ function WeatherTile({ w }: { w: TodayWeather }) {
           </a>
         </span>
       }>
-      <span className="tl-big">{w.temp}°</span>
+      <span className={room.cells < 3 ? "tl-big !leading-none" : "tl-big"}>{w.temp}°</span>
     </Tile>
   );
 }
@@ -112,10 +117,15 @@ export function agendaOf(data: TodayData, withNext: boolean) {
 }
 
 function CalendarTile({ data, withNext, room }: { data: TodayData; withNext: boolean; room: Room }) {
-  const { left, earlier, next } = agendaOf(data, withNext);
-  const allDay = data.schedule.all_day;
+  const { left, earlier, next: soon } = agendaOf(data, withNext);
+  // In a low tile the next thing goes before what is on all day.
+  const allDay = room.set && room.h < 3 && left.length ? [] : data.schedule.all_day;
   const url = data.sections.events?.url ?? "/calendar";
-  const shown = left.slice(0, allDay.length || next.length ? 4 : 5);
+  const top = allDay.length ? 34 : 0;
+  const lines = holds(room, 46, top);
+  const shown = left.slice(0, room.set ? (left.length > lines ? Math.max(1, lines - 1) : lines) : allDay.length || soon.length ? 4 : 5);
+  // A tile that was made high tells of more days.
+  const next = !room.set ? soon : withNext ? data.coming.slice(0, Math.max(0, Math.floor((inside(room, top + (shown.length * 46 || 34) + 30) + 6) / 46))) : [];
   return (
     <Tile mark={<AppMark app="calendar" />} title="Calendar" aside={new Date(`${data.date}T12:00:00`).toLocaleDateString([], { weekday: "short", day: "numeric", month: room.w > 1 || room.full ? "long" : "short" })} to={url}>
       {allDay.length > 0 && (
@@ -153,7 +163,7 @@ function CalendarTile({ data, withNext, room }: { data: TodayData; withNext: boo
       {next.map((c, i) => (
         <Line key={i} to={c.url} lead={<span className="tl-time">{shortDay(c.date, data.date)}</span>} colour={colourOf(c)} title={c.title} second={[c.time ? hhmm(c.time) : "", c.location].filter(Boolean).join(", ") || undefined} />
       ))}
-      <More n={left.length - shown.length} to={url} />
+      <More n={left.length - shown.length + (data.schedule.all_day.length - allDay.length)} to={url} />
     </Tile>
   );
 }
@@ -180,10 +190,10 @@ function Booking({ b, today }: { b: TodayBooking; today: string }) {
 }
 
 function ComingTile({ coming, bookings, today, room }: { coming: TodayComing[]; bookings: TodayBooking[]; today: string; room: Room }) {
-  const { shown, more } = cut(coming, room, 46);
+  const { shown, more } = cut(coming, room, 46, Math.min(bookings.length, 2) * 56);
   return (
-    <Tile mark={<Mark icon={CalendarClock} colour="#3D7DD6" size={22} />} title="Coming up" aside={plural(coming.length + bookings.length, "thing")} to="/calendar">
-      {bookings.map((b) => (
+    <Tile mark={<Mark icon={CalendarClock} colour="#3D7DD6" size={22} />} title="Coming up" aside={room.cells > 2 ? plural(coming.length + bookings.length, "thing") : undefined} to="/calendar">
+      {(room.set ? bookings.slice(0, 2) : bookings).map((b) => (
         <Booking key={b.id} b={b} today={today} />
       ))}
       <Lines two={room.w > 1}>
@@ -215,7 +225,8 @@ function TasksTile({ tasks, room }: { tasks: Has<"tasks">; room: Room }) {
       if (!ok) setTicked((was) => (done ? was.filter((x) => x.id !== t.id) : [...was, t]));
     });
   };
-  const { shown, more } = cut(rows, room, 44);
+  const add = room.h > 2 || room.full;
+  const { shown, more } = cut(rows, room, 44, add ? 44 : 0);
   const left = due.filter((t) => !isDone(t.id)).length + unseen;
   return (
     <Tile mark={<AppMark app="tasks" />} title="Tasks" label={left ? `Tasks, ${left} due` : "Tasks"} aside={left || undefined} to={tasks.url}>
@@ -240,7 +251,7 @@ function TasksTile({ tasks, room }: { tasks: Has<"tasks">; room: Room }) {
         ))}
       </Lines>
       <More n={more + unseen} to={tasks.url} />
-      {(room.h > 2 || room.full) && (
+      {add && (
         <button type="button" onClick={() => openBox("add task ")} className="tl mt-auto w-[calc(100%+16px)] !text-[var(--text-muted)]">
           <Plus aria-hidden />
           Add a task
@@ -270,7 +281,7 @@ function MedsTile({ health, room }: { health: Has<"health">; room: Room }) {
   const url = `${health.url}?tab=meds`;
   // What is due first, then what comes; what is done last.
   const order = (d: TodayDose) => (d.state === "due" ? 0 : d.state === "upcoming" ? 1 : 2);
-  const { shown, more } = cut([...health.doses].sort((a, b) => order(a) - order(b)), { ...room, w: 1 }, 48);
+  const { shown, more } = cut([...health.doses].sort((a, b) => order(a) - order(b)), { ...room, w: 1 }, 48, due.length > 1 ? 44 : 0);
   const words: Record<string, string> = { late: "Taken late", taken: "Taken", skipped: "Skipped", due: "Due now" };
   return (
     <Tile
@@ -312,7 +323,8 @@ function MedsTile({ health, room }: { health: Has<"health">; room: Room }) {
           </div>
         );
       })}
-      <More n={more} to={url} />
+      {/* In a low tile the button and the number at the top say it. */}
+      <More n={room.set && room.h < 3 && due.length > 1 ? 0 : more} to={url} />
     </Tile>
   );
 }
@@ -331,6 +343,13 @@ function HealthTile({ health, today, hideWater, room }: { health: Has<"health">;
   const numbers = health.numbers.filter((n) => n.value && !["mood", "weight"].includes(n.metric) && !withGoal.has(n.metric) && !(hideWater && n.metric === "water"));
   const next = health.appointments[0];
   const more = room.w > 1;
+  // A tile that was made small keeps the weight, then how you feel, then the rest.
+  let free = room.set ? inside(room, 48) : Infinity;
+  const takes = (px: number) => free >= px && ((free -= px), true);
+  const showMood = !!mood && takes(66);
+  const showNext = !!next && takes(52);
+  const showLine = takes(44);
+  const showRest = more || (room.set ? takes(76) : room.phone || !mood);
   return (
     <Tile mark={<AppMark app="health" />} title="Health" to={health.url}>
       <div className={more ? "grid grid-cols-2 gap-x-7" : "flex min-h-0 flex-1 flex-col"}>
@@ -352,8 +371,8 @@ function HealthTile({ health, today, hideWater, room }: { health: Has<"health">;
               Log
             </Button>
           </form>
-          <Sparkline values={health.weight_series} label="Weight over the last 30 days" className={more || room.phone ? "mt-3" : "mt-3 !h-auto min-h-7 max-h-20 flex-1"} />
-          {mood && (
+          {showLine && <Sparkline values={health.weight_series} label="Weight over the last 30 days" className={more || room.phone ? "mt-3" : "mt-3 !h-auto min-h-7 max-h-28 flex-1"} />}
+          {showMood && mood && (
             <div className="mt-3">
               <p className="tl-second">{MOODS[feel - 1] ? `Mood today: ${MOODS[feel - 1].toLowerCase()}` : "How are you feeling?"}</p>
               <div className="-mx-1.5 flex justify-between">
@@ -366,7 +385,7 @@ function HealthTile({ health, today, hideWater, room }: { health: Has<"health">;
             </div>
           )}
         </div>
-        {(more || room.phone || !mood) && (goals.length > 0 || numbers.length > 0) && (
+        {showRest && (goals.length > 0 || numbers.length > 0) && (
           <div className={more ? "space-y-2.5" : "mt-3 space-y-2.5"}>
             {goals.slice(0, 3).map((g) => (
               <Goal key={g.metric} label={g.label} words={`${g.today} of ${g.target}`} value={g.pct / 100} />
@@ -380,7 +399,7 @@ function HealthTile({ health, today, hideWater, room }: { health: Has<"health">;
           </div>
         )}
       </div>
-      {next && (
+      {showNext && next && (
         <div className="mt-auto pt-2">
           <Line to={health.url} icon={Stethoscope} title={next.title} second={`${dayName(next.date, today)} ${hhmm(next.time)}${next.who ? `, ${next.who}` : ""}`} />
         </div>
@@ -418,7 +437,8 @@ function MacrosTile({ n, room }: { n: Has<"nutrition">; room: Room }) {
     if (ok) toast.success(`${u.name} is in, ${onDay(day, u.day)}`, { action: { label: "Undo", onClick: () => void run("undo", () => itemsApi.action(n.file_id, "delete_entries", { date: day, entry_ids: ids })) } });
   };
   // High and narrow: the ring on top, what it is made of below it.
-  const stacked = room.w === 1 && !room.phone;
+  const stacked = room.w === 1 && !room.phone && (!room.set || room.h > 3 || room.cells < 3);
+  const usual = !room.set || inside(room) >= (stacked ? 268 : 134) + 52 ? n.usual : null;
   const ring = (
     <ProgressRing value={n.kcal_target ? n.kcal / n.kcal_target : 0} size={stacked ? 104 : 88} stroke={8}>
       <span className="text-center leading-tight">
@@ -451,17 +471,17 @@ function MacrosTile({ n, room }: { n: Has<"nutrition">; room: Room }) {
           </div>
         )}
       </div>
-      {n.usual && (
+      {usual && (
         <div className="mt-auto flex items-center gap-3 pt-3">
-          <Plate foods={n.usual.foods.length ? n.usual.foods.map((name) => ({ name })) : [{ name: n.usual.name }]} size={40} className="opacity-60" />
+          <Plate foods={usual.foods.length ? usual.foods.map((name) => ({ name })) : [{ name: usual.name }]} size={40} className="opacity-60" />
           <span className="min-w-0 flex-1">
-            <span className="ui-row-title block truncate">{n.usual.name}</span>
-            <span className="ui-row-second block truncate">{n.usual.why}</span>
+            <span className="ui-row-title block truncate">{usual.name}</span>
+            <span className="ui-row-second block truncate">{usual.why}</span>
           </span>
-          <IconButton label={`I had it: ${n.usual.name}, today`} icon={busy === "usual" ? Loader2 : Plus} disabled={!!busy} onClick={() => void logUsual(n.usual!)} />
+          <IconButton label={`I had it: ${usual.name}, today`} icon={busy === "usual" ? Loader2 : Plus} disabled={!!busy} onClick={() => void logUsual(usual)} />
         </div>
       )}
-      <div className={n.usual ? "flex items-center gap-2 pt-2" : "mt-auto flex items-center gap-2 pt-3"}>
+      <div className={usual ? "flex items-center gap-2 pt-2" : "mt-auto flex items-center gap-2 pt-3"}>
         <Droplets className="h-[18px] w-[18px] shrink-0 text-[var(--text-muted)]" aria-hidden />
         <span className="min-w-0 flex-1 truncate text-[13.5px] tabular-nums">
           <span className="sr-only">Water: </span>
@@ -484,7 +504,8 @@ function MacrosTile({ n, room }: { n: Has<"nutrition">; room: Room }) {
 function BudgetTile({ b, today, room }: { b: Has<"budget">; today: string; room: Room }) {
   const list = [...b.overspent.map((o) => ({ key: o.name, title: o.name, second: `Over its limit by ${o.by}`, end: "" })), ...b.bills.map((x) => ({ key: `${x.name}${x.date}`, title: x.name, second: dayName(x.date, today), end: x.amount }))];
   const low = room.w > 1 && room.h < 3 && !room.phone;
-  const lines = room.h > 2 || room.w > 1 || room.full ? list.slice(0, low ? 2 : 3) : [];
+  const most = room.set ? (low ? 2 : Math.floor(inside(room, 66) / 44)) : low ? 2 : 3;
+  const lines = room.h > 2 || room.w > 1 || room.full ? list.slice(0, Math.max(0, most)) : [];
   if (!b.ok)
     return (
       <Tile mark={<AppMark app="budget" />} title="Budget" to={b.url}>
@@ -519,8 +540,8 @@ function BudgetTile({ b, today, room }: { b: Has<"budget">; today: string; room:
 
 // ------------------------------------------------------- maps, trip, learn
 
-function MapsTile({ m }: { m: Has<"maps"> }) {
-  const arriving = m.arriving ?? [];
+function MapsTile({ m, room }: { m: Has<"maps">; room: Room }) {
+  const arriving = (m.arriving ?? []).slice(0, room.set ? Math.max(m.next ? 0 : 1, Math.floor(inside(room, (m.next ? 84 : 0) + (m.parked ? 46 : 0)) / 46)) : undefined);
   const n = m.next;
   return (
     <Tile mark={<AppMark app="maps" />} title={n ? "Leave by" : arriving.length ? "On the way" : "Your car"} aside={n ? `${n.minutes} min` : undefined} to="/maps">
@@ -549,8 +570,8 @@ function TripTile({ t, room }: { t: Has<"trip">; room: Room }) {
         <span className="tl-num">{during ? `Day ${t.day}` : t.days_to_go}</span>
         <span className="tl-second">{during ? `of ${t.of}` : t.days_to_go === 1 ? "day to go" : "days to go"}</span>
       </p>
-      {big && t.next.slice(0, 2).map((m, i) => <Line key={i} to={t.url} title={m.what} end={`in ${m.in}`} />)}
-      {big && t.packing_total > 0 && (
+      {big && t.next.slice(0, room.set ? Math.max(0, Math.floor(inside(room, 70 + (t.packing_total ? 44 : 0)) / 42)) : 2).map((m, i) => <Line key={i} to={t.url} title={m.what} end={`in ${m.in}`} />)}
+      {big && t.packing_total > 0 && (!room.set || inside(room, 70) > 40) && (
         <div className="mt-2">
           <Goal label="Packed" words={`${t.packed} of ${t.packing_total}`} value={t.packed / t.packing_total} />
         </div>
@@ -559,9 +580,9 @@ function TripTile({ t, room }: { t: Has<"trip">; room: Room }) {
   );
 }
 
-function CardsTile({ s }: { s: Has<"study"> }) {
+function CardsTile({ s, room }: { s: Has<"study">; room: Room }) {
   return (
-    <Tile mark={<AppMark app="flashcards" />} title="Flashcards" aside={s.streak ? `${s.streak} day streak` : undefined} to={s.url} foot={s.due ? `${s.review} to go over, ${s.new} new` : s.done_today ? `${s.done_today} done today` : undefined}>
+    <Tile mark={<AppMark app="flashcards" />} title="Flashcards" aside={s.streak && room.cells > 2 ? `${s.streak} day streak` : undefined} to={s.url} foot={s.due ? `${s.review} to go over, ${s.new} new` : s.done_today ? `${s.done_today} done today` : undefined}>
       {s.due ? (
         <p className="flex items-baseline gap-2">
           <span className="tl-num">{s.due}</span>
@@ -601,7 +622,7 @@ function LearnTile({ l }: { l: Has<"learn"> }) {
 // ------------------------------------------------------- mail, rooms, porch
 
 function MailTile({ m, room }: { m: Has<"mail">; room: Room }) {
-  const { shown, more } = cut(m.items, room, 46);
+  const { shown, more } = cut(m.items, room, 46, m.needs_reply ? 28 : 0);
   // Nothing of it is known yet but how many there are: that is what it says.
   if (!shown.length)
     return (
@@ -643,10 +664,10 @@ function RoomsTile({ rooms: r, room }: { rooms: Has<"rooms">; room: Room }) {
   );
 }
 
-function VoiceTile({ v }: { v: Has<"voice"> }) {
+function VoiceTile({ v, room }: { v: Has<"voice">; room: Room }) {
   return (
     <Tile mark={<Mark icon={Phone} colour="#5B62E0" size={22} />} title="On a call now" to="/rooms/">
-      {v.channels.slice(0, 5).map((c) => (
+      {v.channels.slice(0, room.set ? holds(room, 46) : 5).map((c) => (
         <div key={c.room_id} className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
             <Line to={c.url} title={c.name} strong second={namesList(c.people, 2)} />
@@ -671,7 +692,7 @@ function VoiceTile({ v }: { v: Has<"voice"> }) {
   );
 }
 
-function PorchTile({ p }: { p: Has<"porch"> }) {
+function PorchTile({ p, room }: { p: Has<"porch">; room: Room }) {
   const n = p.new_posts;
   const who = n ? [...n.from, ...(n.more_people ? [`${n.more_people} more`] : [])] : [];
   return (
@@ -689,7 +710,7 @@ function PorchTile({ p }: { p: Has<"porch"> }) {
           </span>
         </div>
       )}
-      {p.birthdays.map((b) => (
+      {p.birthdays.slice(0, room.set ? Math.max(n ? 0 : 1, Math.floor(inside(room, n ? 60 : 0) / 48)) : undefined).map((b) => (
         <div key={b.user.id} className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
             <Line to={b.profile_url} icon={Cake} title={b.user.name} second="Birthday today" />
@@ -741,9 +762,9 @@ function NotesTile({ n, room }: { n: Has<"notes">; room: Room }) {
   );
 }
 
-function JournalTile({ j }: { j: Has<"journal"> }) {
+function JournalTile({ j, room }: { j: Has<"journal">; room: Room }) {
   return (
-    <Tile mark={<AppMark app="journal" />} title="Journal" aside={j.streak ? `${j.streak} day streak` : undefined} to={j.url} foot={j.wrote_today ? `${j.words_today.toLocaleString()} words` : "A line is enough"}>
+    <Tile mark={<AppMark app="journal" />} title="Journal" aside={j.streak && room.cells > 2 ? `${j.streak} day streak` : undefined} to={j.url} foot={j.wrote_today ? `${j.words_today.toLocaleString()} words` : "A line is enough"}>
       <p className="tl-say">{j.wrote_today ? "You wrote today" : "Nothing written yet today"}</p>
     </Tile>
   );
@@ -786,7 +807,7 @@ function WorkTile({ work, today, room }: { work: Has<"work">; today: string; roo
     ...shifts.map(({ s, day }, i) => ({ key: `s${i}`, url: s.url, icon: CalendarDays, title: `${day}${shiftTime(s) ? `, ${shiftTime(s)}` : ""}`, second: [s.roster, s.note].filter(Boolean).join(", "), late: false })),
     ...work.cards.map((c) => ({ key: c.id, url: c.url, icon: ListTodo, title: c.title, second: [due(c), c.workspace].filter(Boolean).join(", "), late: c.overdue })),
   ];
-  const { shown, more } = cut(rows, room, 46);
+  const { shown, more } = cut(rows, room, 46, shifts.length ? 44 : 0);
   return (
     <Tile
       mark={<AppMark app="workspaces" />}
@@ -813,12 +834,12 @@ function WorkTile({ work, today, room }: { work: Has<"work">; today: string; roo
 
 // ----------------------------------------------------- workout, meals, rest
 
-function WorkoutTile({ w }: { w: Has<"workout"> }) {
+function WorkoutTile({ w, room }: { w: Has<"workout">; room: Room }) {
   const one = w.sessions[0];
   const says = (x: typeof one) => (x.status === "done" ? "Done" : [x.time ? hhmm(x.time) : "", x.exercises ? plural(x.exercises, "exercise") : ""].filter(Boolean).join(", ") || "Planned for today");
   return (
     <Tile mark={<AppMark app="workout" />} title="Workout" to={w.url} foot={w.sessions.length === 1 ? says(one) : undefined}>
-      {w.sessions.length === 1 ? <p className="tl-say line-clamp-2">{one.name}</p> : w.sessions.slice(0, 5).map((x) => <Line key={x.id} to={w.url} title={x.name} second={says(x)} done={x.status === "done"} />)}
+      {w.sessions.length === 1 ? <p className="tl-say line-clamp-2">{one.name}</p> : w.sessions.slice(0, room.set ? holds(room, 46) : 5).map((x) => <Line key={x.id} to={w.url} title={x.name} second={says(x)} done={x.status === "done"} />)}
     </Tile>
   );
 }
@@ -882,10 +903,10 @@ function AutomationsTile({ a, room }: { a: Has<"automations">; room: Room }) {
   );
 }
 
-function DiscoverTile({ apps }: { apps: TodayData["discover"] }) {
+function DiscoverTile({ apps, room }: { apps: TodayData["discover"]; room: Room }) {
   return (
     <Tile mark={<Mark icon={Sparkles} colour="#C2613E" size={22} />} title="More for your board" to="/apps/store">
-      {apps.slice(0, 4).map((a) => (
+      {apps.slice(0, room.set ? holds(room, 46) : 4).map((a) => (
         <Line key={a.kind} to="/apps/store" lead={<AppMark app={a.kind} />} title={a.name} second={a.why} />
       ))}
     </Tile>
@@ -960,7 +981,7 @@ function GlanceTile({ numbers, room }: { numbers: ReturnType<typeof glanceOf>; r
   return (
     <Tile title="At a glance">
       <Lines two={room.w > 1}>
-        {numbers.map((n) => (
+        {(room.set ? numbers.slice(0, holds(room, 42) * (room.w > 1 ? 2 : 1)) : numbers).map((n) => (
           <Line key={n.label} to={n.to} title={n.label} end={<b className="text-sm font-semibold text-[var(--text)]">{n.value}</b>} />
         ))}
       </Lines>
@@ -996,10 +1017,10 @@ export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean, at
   return {
     attention: attention.length ? { w: 1, h: listRows(Math.min(attention.length, 5), 46), full: true, body: (r) => <AttentionTile items={attention} room={r} /> } : undefined,
     glance: glance.length ? { w: glance.length > 5 ? 2 : 1, h: listRows(glance.length), full: true, body: (r) => <GlanceTile numbers={glance} room={r} /> } : undefined,
-    weather: data.weather ? { w: 1, h: 2, body: () => <WeatherTile w={data.weather!} /> } : undefined,
+    weather: data.weather ? { w: 1, h: 2, body: (r) => <WeatherTile w={data.weather!} room={r} /> } : undefined,
     events: calendar ? { w: 2, h: rows(calendarPx), full: true, to: s.events?.url ?? "/calendar", body: (r) => <CalendarTile data={data} withNext={!hidden.has("events")} room={r} /> } : undefined,
     // Joining a call from a page nobody sees any more would be a surprise.
-    voice: !start && s.voice?.channels.length ? { w: 1, h: listRows(s.voice.channels.length, 46), full: true, to: "/rooms", body: () => <VoiceTile v={s.voice!} /> } : undefined,
+    voice: !start && s.voice?.channels.length ? { w: 1, h: listRows(s.voice.channels.length, 46), full: true, to: "/rooms", body: (r) => <VoiceTile v={s.voice!} room={r} /> } : undefined,
     tasks: s.tasks ? { w: 1, h: due > 2 ? listRows(Math.min(due, 6), 44, 42) : 2, full: due > 3, to: s.tasks.url, body: (r) => <TasksTile tasks={s.tasks!} room={r} /> } : undefined,
     rooms: s.rooms ? { w: 1, h: listRows(Math.min(s.rooms.rooms.length, 6), 44), full: s.rooms.rooms.length > 1, to: s.rooms.rooms.length === 1 ? s.rooms.rooms[0].url : s.rooms.url, body: (r) => <RoomsTile rooms={s.rooms!} room={r} /> } : undefined,
     mail: s.mail ? { w: 1, h: listRows(Math.min(s.mail.items.length, 4), 46, s.mail.needs_reply ? 28 : 0), full: s.mail.items.length > 0, to: s.mail.url, body: (r) => <MailTile m={s.mail!} room={r} /> } : undefined,
@@ -1008,22 +1029,22 @@ export function tilesOf(data: TodayData, hidden: Set<string>, start: boolean, at
     habits: circles ? { w: circles > 8 ? 2 : 1, h: (w) => rows(tileHeight(circles, w)), full: true, to: s.habits!.url, body: (r) => <HabitsTile habits={s.habits!} room={r} /> } : undefined,
     nutrition: s.nutrition ? { w: 1, h: (w) => (w > 1 ? 3 : 4), full: true, to: s.nutrition.url, body: (r) => <MacrosTile n={s.nutrition!} room={r} /> } : undefined,
     health: s.health ? { w: 1, h: healthRows(s.health), full: true, to: s.health.url, body: (r) => <HealthTile health={s.health!} today={data.date} hideWater={!!s.nutrition} room={r} /> } : undefined,
-    workout: s.workout ? { w: 1, h: rows(s.workout.sessions.length > 2 ? s.workout.sessions.length * 46 : 90), full: s.workout.sessions.length > 1, to: s.workout.url, body: () => <WorkoutTile w={s.workout!} /> } : undefined,
+    workout: s.workout ? { w: 1, h: rows(s.workout.sessions.length > 2 ? s.workout.sessions.length * 46 : 90), full: s.workout.sessions.length > 1, to: s.workout.url, body: (r) => <WorkoutTile w={s.workout!} room={r} /> } : undefined,
     meals: s.meals ? { w: 1, h: listRows(Math.min(5, s.meals.meals.length), 44), full: s.meals.meals.length > 1, to: s.meals.url, body: (r) => <MealsTile m={s.meals!} room={r} /> } : undefined,
     budget: s.budget ? { w: 1, h: (w) => (!s.budget!.ok ? rows(40 + Math.min(3, lines) * 44) : lines ? rows(w > 1 && lines < 3 ? 96 : 96 + Math.min(3, lines) * 44) : 2), full: lines > 0, to: s.budget.url, body: (r) => <BudgetTile b={s.budget!} today={data.date} room={r} /> } : undefined,
     learn: s.learn ? { w: 1, h: 2, to: "/study", body: () => <LearnTile l={s.learn!} /> } : undefined,
-    study: s.study ? { w: 1, h: 2, to: s.study.url, body: () => <CardsTile s={s.study!} /> } : undefined,
+    study: s.study ? { w: 1, h: 2, to: s.study.url, body: (r) => <CardsTile s={s.study!} room={r} /> } : undefined,
     trip: s.trip ? { w: 1, h: rows(66 + Math.min(2, s.trip.next.length) * 42 + (s.trip.packing_total ? 40 : 0)), full: !!(s.trip.next.length || s.trip.packing_total), to: s.trip.url, body: (r) => <TripTile t={s.trip!} room={r} /> } : undefined,
-    maps: s.maps ? { w: 1, h: rows((s.maps.next ? 84 : 0) + ((s.maps.arriving?.length ?? 0) + (s.maps.parked ? 1 : 0)) * 46), full: true, to: "/maps", body: () => <MapsTile m={s.maps!} /> } : undefined,
-    porch: s.porch ? { w: 1, h: rows(s.porch.birthdays.length * 50 + (s.porch.new_posts ? 90 : 0)), full: true, to: s.porch.url, body: () => <PorchTile p={s.porch!} /> } : undefined,
+    maps: s.maps ? { w: 1, h: rows((s.maps.next ? 84 : 0) + ((s.maps.arriving?.length ?? 0) + (s.maps.parked ? 1 : 0)) * 46), full: true, to: "/maps", body: (r) => <MapsTile m={s.maps!} room={r} /> } : undefined,
+    porch: s.porch ? { w: 1, h: rows(s.porch.birthdays.length * 50 + (s.porch.new_posts ? 90 : 0)), full: true, to: s.porch.url, body: (r) => <PorchTile p={s.porch!} room={r} /> } : undefined,
     people: s.people ? { w: 1, h: listRows(Math.min(5, s.people.dates.length + s.people.catchup.length), 46), full: true, to: s.people.url, body: (r) => <PeopleTile p={s.people!} today={data.date} room={r} /> } : undefined,
-    journal: s.journal ? { w: 1, h: 2, to: s.journal.url, body: () => <JournalTile j={s.journal!} /> } : undefined,
+    journal: s.journal ? { w: 1, h: 2, to: s.journal.url, body: (r) => <JournalTile j={s.journal!} room={r} /> } : undefined,
     coming: rest.length + bookings.length > 0 ? { w: 1, h: listRows(Math.min(5, rest.length), 46, bookings.length * 56), full: true, body: (r) => <ComingTile coming={rest} bookings={bookings} today={data.date} room={r} /> } : undefined,
     work: s.work ? { w: 1, h: listRows(Math.min(5, s.work.cards.length + s.work.shifts.length + (s.work.upcoming?.length ?? 0)), 46), full: true, to: s.work.url, body: (r) => <WorkTile work={s.work!} today={data.date} room={r} /> } : undefined,
     forms: s.forms ? { w: 1, h: listRows(Math.min(5, s.forms.forms.length + s.forms.closing.length + (s.forms.to_mark?.length ?? 0))), full: true, to: s.forms.url, body: (r) => <FormsTile f={s.forms!} room={r} /> } : undefined,
     passwords: s.passwords ? { w: 1, h: 2, to: "/passwords", body: () => <PasswordsTile p={s.passwords!} /> } : undefined,
     automations: s.automations ? { w: 1, h: listRows(Math.min(4, s.automations.next.length), 46), full: true, to: s.automations.url, body: (r) => <AutomationsTile a={s.automations!} room={r} /> } : undefined,
     photos: s.photos ? { w: 2, h: 2, full: true, to: s.photos.url, body: () => <PhotosTile p={s.photos!} year={photoYear} /> } : undefined,
-    discover: data.discover.length ? { w: 1, h: listRows(Math.min(4, data.discover.length), 46), full: true, to: "/apps", body: () => <DiscoverTile apps={data.discover} /> } : undefined,
+    discover: data.discover.length ? { w: 1, h: listRows(Math.min(4, data.discover.length), 46), full: true, to: "/apps", body: (r) => <DiscoverTile apps={data.discover} room={r} /> } : undefined,
   };
 }

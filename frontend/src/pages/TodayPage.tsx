@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AudioLines, Check, ChevronRight, Plus, SlidersHorizontal, Square, Volume2 } from "lucide-react";
+import { AudioLines, Check, ChevronRight, Plus, SlidersHorizontal, Square, Undo2, Volume2 } from "lucide-react";
 
 import { authApi } from "@/api/auth";
 import { todayApi, type TodayData } from "@/api/today";
@@ -9,14 +9,17 @@ import { useInFrame } from "@/components/frame/dockState";
 import { BriefSettingsButton, Brief } from "@/components/today/Brief";
 import { Board, type BoardTile } from "@/components/today/Board";
 import { beginTiles, useInstallTile, useJoiningTile, useRecentTile, useSetupTile } from "@/components/today/extras";
+import { inOrder, write, type Grid, type Limits, type Saved, type Screen } from "@/components/today/grid";
 import { merged, ordered } from "@/components/today/layout";
 import { useReadMyDay } from "@/components/today/ReadMyDay";
 import { suggestionsTile } from "@/components/today/Suggestions";
+import { AppMark } from "@/components/today/parts";
 import { tilesOf } from "@/components/today/tiles";
 import { Button } from "@/components/shared/Button";
 import { IconButton } from "@/components/shared/IconButton";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Skeleton } from "@/components/shared/Skeleton";
+import { Tile } from "@/components/shared/Tile";
 import { ToggleRow } from "@/components/shared/Toggle";
 import { Tooltip } from "@/components/shared/Tooltip";
 import { needsYou, useBell } from "@/hooks/useBell";
@@ -150,7 +153,60 @@ const SECTIONS: { key: string; label: string }[] = [
 const KEYS = SECTIONS.map((x) => x.key);
 const labelOf = (key: string) => SECTIONS.find((x) => x.key === key)?.label ?? key;
 
-type Layout = { today_hidden?: string[]; today_order?: string[]; today_wide?: string[] };
+/** How small and how large a tile may be made, in cells (three to a column),
+ *  where that isn't three by two up to twelve by ten. */
+const SMALL: Partial<Limits> = { w: 2, mostW: 6, mostH: 4 };
+const LIST: Partial<Limits> = { w: 2 };
+const LIMITS: Record<string, Partial<Limits>> = {
+  brief: { w: 4 },
+  weather: SMALL,
+  learn: SMALL,
+  study: SMALL,
+  journal: SMALL,
+  passwords: SMALL,
+  tasks: LIST,
+  mail: LIST,
+  notes: LIST,
+  rooms: LIST,
+  recent: LIST,
+  meals: LIST,
+  coming: LIST,
+  people: LIST,
+  forms: LIST,
+  workout: LIST,
+  automations: LIST,
+  glance: LIST,
+  photos: { w: 2 },
+  habits: { w: 2 },
+  budget: { w: 2, mostW: 9, mostH: 6 },
+  trip: { w: 2, mostW: 9, mostH: 6 },
+  health: { h: (w) => (w > 5 ? 3 : 2), mostH: 8 },
+  nutrition: { h: 3, mostH: 7 },
+  suggestions: { mostH: 6 },
+};
+
+/** A tile the person put somewhere stays there when it has nothing to say. The
+ *  ones that come and go (a call, a trip) leave their place free until then. */
+const QUIET: Record<string, { app: string; words: string; to: string }> = {
+  suggestions: { app: "suggestions", words: "Nothing new. What I notice comes here.", to: "" },
+  events: { app: "calendar", words: "A clear day.", to: "/calendar" },
+  tasks: { app: "tasks", words: "Nothing due today.", to: "/apps/tasks" },
+  rooms: { app: "rooms", words: "Nothing new.", to: "/rooms/" },
+  mail: { app: "mail", words: "Nothing new.", to: "/mail" },
+  meds: { app: "health", words: "Nothing to take now.", to: "/apps/health" },
+  notes: { app: "notes", words: "Pin a note and it stays here.", to: "/notes" },
+  habits: { app: "habits", words: "Nothing for today.", to: "/apps/habits" },
+  nutrition: { app: "macros", words: "Nothing logged yet.", to: "/apps/macros" },
+  health: { app: "health", words: "Nothing new.", to: "/apps/health" },
+  workout: { app: "workout", words: "A rest day.", to: "/apps/workout" },
+  meals: { app: "recipes", words: "Nothing planned for today.", to: "/apps/recipes" },
+  budget: { app: "budget", words: "Nothing new.", to: "/apps/budget" },
+  coming: { app: "calendar", words: "Nothing in the next days.", to: "/calendar" },
+  photos: { app: "photos", words: "No photos from this day.", to: "/photos" },
+  recent: { app: "", words: "What you open comes here.", to: "" },
+};
+
+type Layout = { today_hidden?: string[]; today_order?: string[]; today_wide?: string[]; today_grid?: Partial<Record<Screen, Saved[Screen] | null>> };
 let saves = 0;
 
 /** The person's own board: what is taken off, the order, and which tiles are
@@ -164,8 +220,9 @@ function useTodayLayout() {
   const order = ordered(KEYS, settings?.today_order ?? []);
   const wide = (key: string) => (widths.includes(key) ? true : widths.includes(`-${key}`) ? false : undefined);
   const save = async (patch: Layout) => {
-    const before: Layout = { today_hidden: settings?.today_hidden, today_order: settings?.today_order, today_wide: settings?.today_wide };
-    patchSettings(patch);
+    const before = { today_hidden: settings?.today_hidden, today_order: settings?.today_order, today_wide: settings?.today_wide, today_grid: settings?.today_grid };
+    const grids = patch.today_grid && Object.fromEntries(Object.entries({ ...settings?.today_grid, ...patch.today_grid }).filter(([, g]) => g));
+    patchSettings({ ...patch, today_grid: grids ?? settings?.today_grid } as Partial<NonNullable<typeof settings>>);
     const mine = ++saves;
     try {
       const user = await authApi.updatePreferences(patch);
@@ -176,13 +233,19 @@ function useTodayLayout() {
       toast.error(apiErrorMessage(err, "Couldn't save your board."));
     }
   };
-  const setWide = (key: string, on: boolean) => save({ today_wide: [...widths.filter((k) => k !== key && k !== `-${key}`), on ? key : `-${key}`] });
-  return { hidden, order, wide, save, setWide };
+  /** As it is now, to go back to. */
+  const now = (): Layout => ({
+    today_hidden: settings?.today_hidden ?? [],
+    today_order: settings?.today_order ?? [],
+    today_wide: widths,
+    today_grid: { wide: null, narrow: null, phone: null, ...settings?.today_grid },
+  });
+  return { hidden, order, wide, saved: settings?.today_grid, save, now };
 }
 
 /** ``start``: under the search box of a new tab in Promptly for Windows (``StartPage``). */
 export function TodayBody({ data, editing, onEdit, start = false }: { data: TodayData; editing: boolean; onEdit: (on: boolean) => void; start?: boolean }) {
-  const { hidden, order, wide, save, setWide } = useTodayLayout();
+  const { hidden, order, wide, saved, save, now } = useTodayLayout();
   const [first] = useState(() => !shownBefore);
   useEffect(() => void (shownBefore = true), []);
   const day = useReadMyDay();
@@ -199,19 +262,56 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
   const joining = useJoiningTile(!start);
   const install = useInstallTile(!start && !joining);
 
-  const shown = order.filter((k) => !hidden.has(k) && defs[k]);
+  // What a tile was before each change made since Customise was opened.
+  const [steps, setSteps] = useState<Layout[]>([]);
+  const wasEditing = useRef(editing);
+  if (wasEditing.current !== editing) {
+    wasEditing.current = editing;
+    if (steps.length) setSteps([]);
+  }
+  const change = (patch: Layout) => {
+    setSteps((all) => [...all.slice(-30), now()]);
+    return save(patch);
+  };
+  const undo = () => {
+    const last = steps[steps.length - 1];
+    if (!last) return;
+    setSteps(steps.slice(0, -1));
+    void save(last);
+  };
+  const last = useRef(undo);
+  last.current = undo;
+  useEffect(() => {
+    if (!editing) return;
+    const press = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z" || (e.target as HTMLElement).closest("input, textarea")) return;
+      e.preventDefault();
+      last.current();
+    };
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, [editing]);
+
+  const placed = new Set(Object.values(saved ?? {}).flatMap((g) => Object.keys(g ?? {})));
+  const quiet = (k: string) => placed.has(k) && k !== "brief" && (editing || (QUIET[k] && !(k === "suggestions" && !data.suggestions)));
+  const shown = order.filter((k) => !hidden.has(k) && (defs[k] ?? quiet(k)));
   const brief = hidden.has("brief") ? null : (data.brief ?? null);
   const letters = brief?.lines.reduce((n, l) => n + l.parts.reduce((m, [w]) => m + w.length, 1), 0) ?? 0;
   const tiles: BoardTile[] = [
-    { key: "brief", label: "Your day", w: 2, h: letters > 300 || (brief?.gaps.length ?? 0) > 1 ? 4 : 2, full: true, fixed: true, body: () => <Brief data={{ ...data, brief }} fresh={!shown.some((k) => said[k])} /> },
+    { key: "brief", label: "Your day", w: 2, h: letters > 300 || (brief?.gaps.length ?? 0) > 1 ? 4 : 2, full: true, hugs: true, limits: LIMITS.brief, body: () => <Brief data={{ ...data, brief }} fresh={!shown.some((k) => said[k])} /> },
     ...(setup ? [{ key: "setup", label: "Finish setting up", ...setup }] : []),
     ...(joining ? [{ key: "joining", label: "Finish setting up", ...joining }] : []),
-    ...shown.map((key) => ({ key, label: labelOf(key), ...defs[key]! })),
+    ...shown.map((key) => ({ key, label: labelOf(key), limits: LIMITS[key], ...(defs[key] ?? quietTile(key)) })),
     ...(install ? [{ key: "install", label: "As an app", ...install }] : []),
     ...(start ? [] : beginTiles(shown.filter((k) => said[k]))),
   ];
   const p = data.progress;
-  const hide = (key: string) => void save({ today_hidden: [...hidden, key] });
+  const hide = (key: string) => void change({ today_hidden: [...hidden, key] });
+  const arrange = (screen: Screen, grid: Grid) => {
+    const keep = Object.fromEntries(Object.entries(grid).filter(([k]) => KEYS.includes(k) || k === "brief"));
+    // A screen nobody arranged goes by the order of the one somebody did.
+    void change({ today_grid: { [screen]: write(keep) }, today_order: merged(order, inOrder(keep).filter((k) => KEYS.includes(k))) });
+  };
 
   return (
     <div className={cn("w-full", !start && "board-mid")}>
@@ -232,6 +332,7 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
             </span>
           </>
         )}
+        {editing && <IconButton label="Undo" icon={Undo2} disabled={!steps.length} onClick={undo} />}
         {editing ? (
           <Button size="sm" variant="primary" leftIcon={<Check className="h-4 w-4" />} onClick={() => onEdit(false)}>
             Done
@@ -240,16 +341,15 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
           <IconButton label="Customise" icon={SlidersHorizontal} onClick={() => onEdit(true)} />
         )}
       </header>
-      {editing && <Tray data={data} there={(k) => !!defs[k]} hidden={hidden} start={start} save={save} />}
+      {editing && <Tray data={data} there={(k) => !!defs[k]} hidden={hidden} start={start} save={change} />}
       <div className="pt-2.5">
         <Board
           tiles={tiles}
           wide={wide}
+          saved={saved}
           editing={editing}
           first={first}
-          // The ones that have nothing to show now keep their place among the others.
-          onOrder={(keys) => void save({ today_order: merged(order, keys.filter((k) => KEYS.includes(k))) })}
-          onWide={(key, on) => void setWide(key, on)}
+          onGrid={arrange}
           onRemove={hide}
           onMax={setMax}
         />
@@ -260,14 +360,31 @@ export function TodayBody({ data, editing, onEdit, start = false }: { data: Toda
   );
 }
 
+/** In the place of a tile that has nothing to say. */
+function quietTile(key: string): Omit<BoardTile, "key" | "label"> {
+  const q = QUIET[key];
+  return {
+    w: 1,
+    h: 2,
+    body: () => (
+      <Tile mark={q?.app && q.app !== "suggestions" ? <AppMark app={q.app} /> : undefined} title={labelOf(key)} to={q?.to || undefined}>
+        <p className="tl-second">{q?.words ?? "Shows when there is something to say."}</p>
+      </Tile>
+    ),
+  };
+}
+
 /** What isn't on the board, to put back with a press, and how the day is told. */
 function Tray({ data, there, hidden, start, save }: { data: TodayData; there: (key: string) => boolean; hidden: Set<string>; start: boolean; save: (patch: Layout) => Promise<void> }) {
   const off = SECTIONS.filter((x) => hidden.has(x.key) && !(start && x.key === "voice"));
   const waiting = SECTIONS.filter((x) => !hidden.has(x.key) && !there(x.key) && x.key !== "glance" && !(start && x.key === "voice"));
   const toggle = (key: string) => void save({ today_hidden: hidden.has(key) ? [...hidden].filter((k) => k !== key) : [...hidden, key] });
   return (
-    <section aria-label="Customise" className="motion-rise-in mx-auto mb-4 mt-2 w-full max-w-[1158px] rounded-[18px] border border-[var(--border)] bg-[var(--card)] px-4 py-3.5">
-      <p className="text-sm text-[var(--text-muted)]">Drag a tile to move it. The board is yours only, and the same on every device.</p>
+    <section aria-label="Customise" className="motion-rise-in mx-auto mb-5 mt-2 w-full max-w-[1158px] rounded-[18px] border border-[var(--border)] bg-[var(--card)] px-4 py-3.5">
+      <p className="text-sm text-[var(--text-muted)]">
+        <span className="[@media(pointer:coarse)]:hidden">Drag a tile to move it, and a corner to change its size.</span>
+        <span className="hidden [@media(pointer:coarse)]:inline">Hold a tile to move it, and pull a corner to change its size.</span> Phones and computers each keep their own layout.
+      </p>
       {off.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Add a tile">
           {off.map((x) => (
@@ -305,7 +422,7 @@ function Tray({ data, there, hidden, start, save }: { data: TodayData; there: (k
         </div>
         {!start && <Morning data={data} />}
       </div>
-      <Button size="sm" variant="ghost" onClick={() => void save({ today_hidden: [], today_order: [], today_wide: [] })} className="-ml-2 mt-2">
+      <Button size="sm" variant="ghost" onClick={() => void save({ today_hidden: [], today_order: [], today_wide: [], today_grid: { wide: null, narrow: null, phone: null } })} className="-ml-2 mt-2">
         Put it back as it came
       </Button>
     </section>

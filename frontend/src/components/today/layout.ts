@@ -86,16 +86,6 @@ export function shapeOf(pieces: Piece[], width: number, height: number): { cols:
   return { cols, max: Math.round(cols * cell + (cols - 1) * GAP) };
 }
 
-/** Puts `key` where `to` is. */
-export function moved(order: string[], key: string, to: string): string[] {
-  const at = order.indexOf(to);
-  const from = order.indexOf(key);
-  if (at < 0 || from < 0 || at === from) return order;
-  const next = order.filter((k) => k !== key);
-  next.splice(at, 0, key);
-  return next;
-}
-
 /** ``shown`` in its new order, put back into the places it had among all of them. */
 export function merged(all: string[], shown: string[]): string[] {
   const next = [...shown];

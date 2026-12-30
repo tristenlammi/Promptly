@@ -13,10 +13,11 @@ import { Sheet } from "@/items/ui";
 import { useSelectedModel } from "@/store/modelStore";
 import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
+import { cn } from "@/utils/cn";
 
-import { listRows } from "./layout";
+import { rows } from "./layout";
 import type { BoardTile, Room } from "./Board";
-import { dayName, hhmm, Lines } from "./parts";
+import { dayName, hhmm } from "./parts";
 
 /** "Friday, 7:00 pm, from Kate's email": when it is, and how Promptly knows. */
 export function because(s: Suggestion, today: string): string {
@@ -26,20 +27,34 @@ export function because(s: Suggestion, today: string): string {
   return [...when, s.note && s.kind === "task" ? s.note : "", how].filter(Boolean).join(", ");
 }
 
-/** What Promptly noticed: at most three things, each with one button. Off until
- *  you turn it on, which is offered here once. */
+/** With its buttons under it, or beside it where the tile is wide. */
+const UNDER = 82;
+const BESIDE = 50;
+/** Buttons are higher for a finger. */
+const touch = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+/** On a board nobody arranged. The tile can be made to show from one to five. */
+const AT_FIRST = 3;
+const MOST = 5;
+
+/** How many go in a tile of this size. */
+export function suggestionsIn(room: Pick<Room, "h" | "cells" | "set">): number {
+  if (!room.set) return AT_FIRST;
+  return Math.max(1, Math.min(MOST, Math.floor((84 * room.h - (touch() ? 72 : 74)) / ((room.cells > 4 ? BESIDE : UNDER) + (touch() ? 9 : 0)))));
+}
+
+/** What Promptly noticed, each with one button: act on one, and the next comes
+ *  up. Off until you turn it on, which is offered here once. */
 export function suggestionsTile(data: TodayData): Omit<BoardTile, "key" | "label"> | undefined {
   const s = data.suggestions;
   if (!s) return undefined;
   const items = s.items.filter((x) => !x.said);
   if (s.on && !items.length) return undefined;
-  return { w: 1, h: s.on ? listRows(items.length, 84) : 2, full: true, body: (room) => <SuggestionsTile data={s} today={data.date} room={room} /> };
+  return { w: 1, h: s.on ? rows(Math.min(AT_FIRST, items.length) * UNDER) : 2, full: true, body: (room) => <SuggestionsTile data={s} today={data.date} room={room} /> };
 }
 
 function SuggestionsTile({ data, today, room }: { data: TodaySuggestions; today: string; room: Room }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [busy, setBusy] = useState<string | null>(null);
   const [gone, setGone] = useState<string[]>([]);
   const [choosing, setChoosing] = useState(false);
   const again = () => qc.invalidateQueries({ queryKey: ["today"] });
@@ -54,7 +69,8 @@ function SuggestionsTile({ data, today, room }: { data: TodaySuggestions; today:
     }
   };
   const act = async (s: Suggestion, what: "accept" | "dismiss") => {
-    setBusy(s.id);
+    // Gone at once, and the next one is there: it comes back if this didn't work.
+    setGone((g) => [...g, s.id]);
     try {
       const back = { label: "Undo", onClick: () => void undo(s) };
       if (what === "accept") {
@@ -67,12 +83,10 @@ function SuggestionsTile({ data, today, room }: { data: TodaySuggestions; today:
         await suggestionsApi.dismiss(s.id);
         toast.info("Put away.", { action: back });
       }
-      setGone((g) => [...g, s.id]);
       await again();
     } catch (err) {
+      setGone((g) => g.filter((id) => id !== s.id));
       toast.error(apiErrorMessage(err, what === "accept" ? "Couldn't add that." : "Couldn't put that away."));
-    } finally {
-      setBusy(null);
     }
   };
 
@@ -99,27 +113,36 @@ function SuggestionsTile({ data, today, room }: { data: TodaySuggestions; today:
       </Tile>
     );
 
-  const shown = data.items.filter((s) => !s.said && !gone.includes(s.id));
+  const left = data.items.filter((s) => !s.said && !gone.includes(s.id));
+  const shown = left.slice(0, suggestionsIn(room));
+  const more = left.length - shown.length + data.more;
+  const beside = room.cells > 4;
   return (
-    <Tile mark={mark} title="Suggestions" aside={<IconButton label="Suggestion settings" icon={Settings2} onClick={() => setChoosing(true)} className="!-my-2 !-mr-2" />} foot={data.more > 0 ? `${data.more} more after these` : undefined}>
-      <Lines two={room.w > 1}>
+    <Tile mark={mark} title="Suggestions" aside={
+        <span className="flex items-center gap-1">
+          {more > 0 && <span aria-label={`${more} more after ${shown.length === 1 ? "this" : "these"}`}>{more} more</span>}
+          <IconButton label="Suggestion settings" icon={Settings2} onClick={() => setChoosing(true)} className="!-my-2 !-mr-2" />
+        </span>
+      }>
+      {!shown.length && <p className="tl-second">Nothing new. What I notice comes here.</p>}
+      <div>
         {shown.map((s) => (
-          <div key={s.id} className="motion-rise-in py-1">
-            <Link to={s.url} title={s.about === "birthday" ? "Open the contact" : "Open the email"} className="block">
-              <span className="line-clamp-2 text-sm font-medium">{s.title}</span>
+          <div key={s.id} className={cn("motion-rise-in py-1", beside && "flex items-center gap-3")}>
+            <Link to={s.url} title={`${s.title}. ${s.about === "birthday" ? "Open the contact" : "Open the email"}`} className="block min-w-0 flex-1">
+              <span className={cn("block text-sm font-medium", room.set ? "truncate" : "line-clamp-2")}>{s.title}</span>
               <span className="tl-second">{because(s, today)}</span>
             </Link>
-            <span className="mt-1 flex items-center gap-1">
-              <Button size="sm" loading={busy === s.id} aria-label={`${s.kind === "event" ? "Add to calendar" : "Remind me"}: ${s.title}`} onClick={() => void act(s, "accept")}>
+            <span className={cn("flex shrink-0 items-center gap-1", !beside && "mt-1")}>
+              <Button size="sm" aria-label={`${s.kind === "event" ? "Add to calendar" : "Remind me"}: ${s.title}`} onClick={() => void act(s, "accept")}>
                 {s.kind === "event" ? "Add" : "Remind me"}
               </Button>
-              <Button size="sm" variant="ghost" disabled={busy === s.id} aria-label={`Not this one: ${s.title}`} onClick={() => void act(s, "dismiss")}>
+              <Button size="sm" variant="ghost" aria-label={`Not this one: ${s.title}`} onClick={() => void act(s, "dismiss")}>
                 No thanks
               </Button>
             </span>
           </div>
         ))}
-      </Lines>
+      </div>
       {sheet}
     </Tile>
   );

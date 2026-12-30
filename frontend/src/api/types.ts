@@ -78,6 +78,8 @@ export interface UserSettings {
   today_order?: string[];
   /** The Today cards that are two columns wide. */
   today_wide?: string[];
+  /** The board as it was laid out, for each kind of screen: column, row, width and height in cells. */
+  today_grid?: Partial<Record<"wide" | "narrow" | "phone", Record<string, [number, number, number, number]>>>;
   /** One-shot marker: the org admin has finished (or skipped) the
    *  post-signup onboarding wizard. Absent/false = still to onboard. */
   onboarding_completed?: boolean;
@@ -176,6 +178,8 @@ export interface UserPreferencesUpdate {
   today_order?: string[];
   /** The Today cards that are two columns wide. */
   today_wide?: string[];
+  /** Null forgets that one, and the board arranges itself again. */
+  today_grid?: Partial<Record<"wide" | "narrow" | "phone", Record<string, [number, number, number, number]> | null>>;
   /** Mark the post-signup onboarding wizard as finished/skipped. */
   onboarding_completed?: boolean;
   /** Mark the first-sign-in "pick your apps" prompt as answered. */

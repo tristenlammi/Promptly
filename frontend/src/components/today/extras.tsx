@@ -54,7 +54,7 @@ export function useRecentTile(on: boolean): Def | undefined {
     body: (r) => (
       <Tile title="Go on with" aside={<IconButton label="Clear this list" icon={X} onClick={() => void clear()} className="!-my-2 !-mr-2" />}>
         <Lines two={r.w > 1}>
-          {data.slice(0, r.phone ? 5 : fits(r.h, 44) * r.w).map((e) => (
+          {data.slice(0, r.phone ? 5 : fits(r.h, 44) * Math.min(2, r.w)).map((e) => (
             <Line key={`${e.kind}:${e.id}`} to={e.url} lead={<RecentMark e={e} />} title={e.title} second={recentWords(e)} />
           ))}
         </Lines>
