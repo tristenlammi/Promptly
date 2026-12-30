@@ -6,6 +6,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { peopleApi, type ContactRef, type Subject } from "@/api/people";
 import { Button } from "@/components/shared/Button";
 import { itemsApi } from "@/items/api";
+import { appsChanged } from "@/items/hooks";
 import { displayName, fold, homeCountry, sortContacts, telHref, workLine } from "@/items/kinds/contacts/model";
 import { shrinkPhoto } from "@/items/kinds/contacts/photo";
 import { birthdayLabel, contactLinksKey, contactNameScore, contactPath, useContactLinks } from "@/items/kinds/contacts/photosLink";
@@ -273,7 +274,7 @@ function LinkContactSheet({ personId, person, onClose }: { personId: string; per
     setBusy("install");
     try {
       await itemsApi.add("contacts");
-      void qc.invalidateQueries({ queryKey: ["apps-launcher"] });
+      appsChanged(qc);
       await qc.invalidateQueries({ queryKey: ["photos-contacts-app"] });
     } catch (e) {
       toast.error(apiErrorMessage(e, "Couldn't add Contacts."));

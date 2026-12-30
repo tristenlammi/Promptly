@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { itemsApi, type StoreItem } from "./api";
 
@@ -17,6 +17,12 @@ export function useItemCatalog() {
     },
     staleTime: 5 * 60_000,
   });
+}
+
+/** After getting, removing or hiding an app: every list of apps (the dock, All
+ *  apps, the store, New) reads them again, so nothing waits for a reload. */
+export function appsChanged(qc: QueryClient) {
+  for (const key of ["apps-launcher", "installed-items", "item-store", "item-files"]) void qc.invalidateQueries({ queryKey: [key] });
 }
 
 /** The items this person added (what New offers). */

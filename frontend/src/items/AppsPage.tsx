@@ -31,6 +31,7 @@ import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
 import { itemsApi, type LauncherApp } from "./api";
+import { appsChanged } from "./hooks";
 import { useBuiltInApps, useNavApps, type NavApp } from "./navApps";
 import "./ui/items.css";
 import { confirm } from "@/components/shared/ConfirmDialog";
@@ -85,8 +86,7 @@ export function AppsPage() {
     try {
       await itemsApi.remove(app.kind);
       setOrder((o) => o.filter((a) => a.kind !== app.kind));
-      void qc.invalidateQueries({ queryKey: ["installed-items"] });
-      void qc.invalidateQueries({ queryKey: ["item-store"] });
+      appsChanged(qc);
     } catch (err) {
       toast.error(extractError(err));
     }
@@ -427,7 +427,7 @@ export function AppLaunch() {
       .openApp(kind)
       .then(({ file_id, created }) => {
         // It has just been added: the dock and All apps have it from now on.
-        if (created) void qc.invalidateQueries({ queryKey: ["apps-launcher"] });
+        if (created) appsChanged(qc);
         if (live) navigate(`/apps/${kind}/${file_id}${window.location.search}`, { replace: true });
       })
       .catch((err) => {

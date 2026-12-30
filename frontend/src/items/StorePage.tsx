@@ -13,6 +13,7 @@ import { toast } from "@/store/toastStore";
 import { cn } from "@/utils/cn";
 
 import { itemsApi, type StoreItem } from "./api";
+import { appsChanged } from "./hooks";
 import { itemIcon } from "./registry";
 import { fmtAgo } from "./ui/format";
 import { Sheet } from "./ui/Sheet";
@@ -42,11 +43,7 @@ export function StorePage() {
   );
   const byKind = useMemo(() => Object.fromEntries(items.map((i) => [i.kind, i])), [items]);
 
-  const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ["item-store"] });
-    void qc.invalidateQueries({ queryKey: ["item-files"] });
-    void qc.invalidateQueries({ queryKey: ["installed-items"] });
-  };
+  const refresh = () => appsChanged(qc);
 
   const add = useMutation({
     mutationFn: (kind: string) => itemsApi.add(kind),
