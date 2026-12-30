@@ -1,5 +1,5 @@
 import { Check, ChevronRight, LayoutGrid, Plus, Rows3, Search, Sparkles, Star, type LucideIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type { Home, HomeEntity } from "@/api/home";
 import { Dialog } from "@/components/shared/Dialog";
@@ -37,6 +37,7 @@ export function AddWidgetSheet({
   full = false,
   today = false,
   onClose,
+  above,
   onAdd,
   onTakeOff,
   onChange,
@@ -52,6 +53,8 @@ export function AddWidgetSheet({
   full?: boolean;
   /** For Today: one card at a time, not "every other room". */
   today?: boolean;
+  /** Over the cards: which home. */
+  above?: ReactNode;
   onClose: () => void;
   onAdd: (w: Draft) => void;
   onTakeOff: (id: string) => void;
@@ -102,6 +105,7 @@ export function AddWidgetSheet({
       }
     >
       <div className={cn("hm hm-stack pb-2", !picking && "hm-gal")}>
+        {!picking && above}
         {!picking && open && <Gallery home={home} widgets={widgets} tab={tab} onTab={setTab} full={full} today={today} onAdd={onAdd} onTakeOff={onTakeOff} onPick={start} />}
         {picking && <Picker key={step} home={home} what={step} name={name} onName={setName} ticked={ticked} onTicked={setTicked} />}
       </div>
