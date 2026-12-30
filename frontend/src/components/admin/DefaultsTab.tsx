@@ -10,7 +10,7 @@ import { toast } from "@/store/toastStore";
 
 import { EmbeddingConfigCard } from "./CustomModelsPanel";
 
-type Role = "default_chat" | "vision_relay" | "image_gen" | "voice" | "photos_vision" | "research" | "memory" | "study" | "study_mark";
+type Role = "default_chat" | "vision_relay" | "image_gen" | "voice" | "photos_vision" | "research" | "memory" | "study" | "study_mark" | "booking";
 
 interface Job {
   role: Role;
@@ -34,6 +34,7 @@ const JOBS: Job[] = [
   { role: "research", title: "Deep Research", detail: "A strong one. The chat goes on with its own model afterwards.", none: "The chat's own", fits: ready },
   { role: "study", title: "Teaching in Study", detail: "The strongest you have. It plans a course and writes each lesson.", none: "The one for chats" },
   { role: "study_mark", title: "Marking in Study", detail: "Reads what a learner writes and answers their questions. A quick one keeps the wait short. Sums are marked without it.", none: "The one that teaches" },
+  { role: "booking", title: "Booking appointments", detail: "Goes through a place's website and stops before the last button. One in the middle does it well; who has their own Claude connected uses that.", none: "The newest Sonnet, or the one for chats", fits: ready },
   { role: "memory", title: "Remembering", detail: "Finds what is worth keeping after an answer. A small, cheap one will do.", none: "The chat's own", fits: ready },
   { role: "photos_vision", title: "Describing photos", detail: "For who turns it on in Photos, and they see its name first. Photos go small, without their place.", none: "Nothing: photos aren't described" },
 ];

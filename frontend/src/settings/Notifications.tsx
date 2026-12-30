@@ -53,6 +53,7 @@ const KINDS: Kind[] = [
   { id: "mail", app: "mail", name: "Mail", detail: "From people, never newsletters. You choose per mailbox in Mail" },
   { id: "porch", app: "porch", name: "Porch", detail: "You choose which news in Porch" },
   { id: "projects", app: "projects", name: "Projects on your computer", detail: "Only the name of the project and whether it needs you, is done or went wrong. No code, no file names." },
+  { id: "booking", app: "chat", name: "Your bookings", detail: "When one needs you, and when it's booked. Never where or for what." },
   { id: "sent_tab", app: "browser", name: "Pages you send to your phone" },
   { id: "task_complete", app: "automations", name: "AI tasks" },
   { id: "notes", app: "notes", name: "Notes shared with you" },
