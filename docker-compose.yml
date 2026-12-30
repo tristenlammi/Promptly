@@ -691,7 +691,7 @@ services:
   # a switch in Settings > Apps > Rooms). Off unless wanted.
   #
   # This is mautrix-meta, somebody else's program (AGPL-3.0, source at
-  # https://github.com/mautrix/meta), pinned, with one fix no official version
+  # https://github.com/mautrix/meta), pinned, with two fixes no official version
   # has yet: bridges/messenger. Go back to the official image when one does. It keeps people's Messenger sign-ins and keys in
   # ./data/bridge-messenger, which is part of every backup.
   #
