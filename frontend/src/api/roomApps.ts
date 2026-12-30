@@ -147,6 +147,17 @@ export interface ContactCard {
   file_id: string;
 }
 
+/** How to call whoever a chat is with. */
+export interface Reach {
+  name: string;
+  phones: { label: string; value: string }[];
+  country: string;
+  /** Their account here. */
+  account: string | null;
+  /** Somebody in your contacts by the same name: only a question. */
+  maybe: { id: string; name: string } | null;
+}
+
 const at = (app: string) => `/rooms/apps/${encodeURIComponent(app)}`;
 
 export const roomAppsApi = {
@@ -178,6 +189,7 @@ export const roomAppsApi = {
   notSame: async (rooms: [string, string]) => void (await apiClient.post("/rooms/apps/not-same", { rooms })),
 
   contactCard: async (roomId: string, personId?: string | null) => (await apiClient.get<ContactCard>(`/rooms/rooms/${roomId}/contact-card`, { params: personId ? { person_id: personId } : undefined })).data,
+  reach: async (roomId: string) => (await apiClient.get<Reach>(`/rooms/rooms/${roomId}/reach`)).data,
   saveContact: async (roomId: string, body: { person_id?: string; name: string; phones: string[]; link: boolean; picture: boolean; into?: string }) =>
     (await apiClient.post<{ contact_id: string; file_id: string; name: string; added_to: boolean }>(`/rooms/rooms/${roomId}/contact`, body)).data,
 };

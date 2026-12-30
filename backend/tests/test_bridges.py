@@ -1187,6 +1187,70 @@ async def test_details_are_added_to_a_contact_and_their_photo_stays(client, brid
     assert c["photo"] == own and c["first"] == "Sam" and c["notes"] == "plumber" and c["phones"][0]["value"] == "+61491570156"
 
 
+async def test_how_to_call_somebody(client, bridge, chat, people, db):  # noqa: F811
+    """By a name alone it only asks; once it's surely them, their numbers and
+    their account here. Nobody else can ask about your chats."""
+    from sqlalchemy import select
+
+    from app.bridges.models import BridgePerson
+    from app.mail.apps import _run_app_action
+
+    ann, bob, *_ = people
+    _room, rid, _sam = chat
+
+    async def reach(room: str = rid, who=ann) -> dict:  # noqa: ANN001
+        r = await client.get(f"/api/rooms/rooms/{room}/reach", headers=H(who))
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    # Messenger tells no numbers.
+    p = (await db.execute(select(BridgePerson).where(BridgePerson.name == "Sam Whitlock"))).scalar_one()
+    p.idents = []
+    await db.commit()
+    assert (await reach())["phones"] == [] and (await reach())["maybe"] is None
+    await _run_app_action(db, ann, "contacts", "add_contacts", {"contacts": [{"full_name": "Sam Whitlock", "phones": [{"label": "mobile", "value": "0491 570 156"}, {"label": "work fax", "value": "08 5550 1907"}], "emails": [{"value": bob.email}]}]})
+    got = await reach()
+    assert got["phones"] == [] and got["account"] is None and got["maybe"]["name"] == "Sam Whitlock"
+    # "Yes, it's them": their profile goes on the contact, and it's sure from then on.
+    r = await client.post(f"/api/rooms/rooms/{rid}/contact", headers=H(ann), json={"name": "Sam Whitlock", "into": got["maybe"]["id"]})
+    assert r.status_code == 201, r.text
+    got = await reach()
+    assert got["phones"] == [{"label": "mobile", "value": "0491 570 156"}] and got["account"] == str(bob.id) and got["maybe"] is None
+    # A number saved from Messenger's card rings their phone, not Messenger.
+    r = await client.post(f"/api/rooms/rooms/{rid}/contact", headers=H(ann), json={"name": "Sam Whitlock", "phones": ["0491 570 157"], "into": (await client.get(f"/api/rooms/rooms/{rid}/contact-card", headers=H(ann))).json()["already"][0]["id"]})
+    assert r.status_code == 201, r.text
+    assert {"label": "", "value": "0491 570 157"} in (await reach())["phones"]
+    # Your own chat with them says the same; a stranger's chat isn't there.
+    dm = (await client.post("/api/rooms/dms", headers=H(ann), json={"user_ids": [str(bob.id)]})).json()["id"]
+    assert (await reach(dm))["phones"][0]["value"] == "0491 570 156" and (await reach(dm))["account"] == str(bob.id)
+    assert (await reach(dm, bob))["phones"] == []
+    assert (await client.get(f"/api/rooms/rooms/{rid}/reach", headers=H(bob))).status_code == 404
+
+
+async def test_somebody_from_house_is_linked_with_a_contact_of_your_own(client, bridge, chat, people, db):  # noqa: F811
+    from sqlalchemy import select
+
+    from app.bridges.models import BridgePerson
+    from app.people.house import HouseContact
+
+    ann = people[0]
+    _room, rid, _sam = chat
+    p = (await db.execute(select(BridgePerson).where(BridgePerson.name == "Sam Whitlock"))).scalar_one()
+    p.idents = []
+    row = HouseContact(data={"first": "Sam", "last": "Whitlock", "phones": [{"id": "p1", "label": "mobile", "value": "0491 570 156"}]}, added_by=ann.id)
+    db.add(row)
+    await db.commit()
+    # Contacts has been opened once, as in life.
+    card = (await client.get(f"/api/rooms/rooms/{rid}/contact-card", headers=H(ann))).json()
+    assert [x["why"] for x in card["already"]] == ["name"]
+    got = (await client.get(f"/api/rooms/rooms/{rid}/reach", headers=H(ann))).json()
+    assert got["phones"] == [] and got["maybe"]["id"].startswith("house-"), got
+    r = await client.post(f"/api/rooms/rooms/{rid}/contact", headers=H(ann), json={"name": "Sam Whitlock", "into": got["maybe"]["id"]})
+    assert r.status_code == 201, r.text
+    got = (await client.get(f"/api/rooms/rooms/{rid}/reach", headers=H(ann))).json()
+    assert [x["value"] for x in got["phones"]] == ["0491 570 156"] and got["maybe"] is None
+
+
 # ------------------------------------------------------------------ beside the rest
 
 

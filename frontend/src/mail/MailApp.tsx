@@ -611,7 +611,7 @@ export function MailApp() {
             {folded.map((f) => (
               <Bundle
                 key={f.kind} line={f} account={view.account} open={!!folds[f.kind] && !hiding[f.kind]} onToggle={() => setFolds((v) => ({ ...v, [f.kind]: !v[f.kind] }))} onRows={onFoldRows}
-                leaving={leaving} openId={openId} picked={picked} people={people} does={does} hiding={!!hiding[f.kind]}
+                leaving={leaving} openId={openId} picked={picked} dragId={dragId} people={people} does={does} hiding={!!hiding[f.kind]}
                 onStop={(row) => setSheet({ kind: "stop", at: row, from: row.from })} onAway={() => putAllAway(f)}
               />
             ))}

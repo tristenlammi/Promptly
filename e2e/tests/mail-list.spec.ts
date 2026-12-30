@@ -38,6 +38,42 @@ test("people who wait for you come first, and newsletters are one line you open"
   expect(stopped).toHaveLength(1);
 });
 
+test("a receipt is dragged from its line to a label", async ({ alice: page }) => {
+  const receipt = () => row("r", "Your receipt", { kind: "receipt", place: "folded", from: { name: "Corner Shop", addr: "shop@example.org" } });
+  let moved = "";
+  await fakeMail(page, {
+    rows: [row("b", "Photos", { unread: 1 }), receipt()],
+    labels: [label("22222222-2222-4222-8222-222222222222", "Receipts 2027")],
+    folded: [{ kind: "receipt", total: 1, unread: 0, at: "2026-11-05T01:00:00+00:00", names: ["Corner Shop"] }],
+    first: async (r, path, url) => {
+      if (r.request().method() === "PUT" && /\/r\/labels\//.test(path)) {
+        moved = path.split("/").at(-1)!;
+        await r.fulfill({ json: {} });
+        return true;
+      }
+      if (url.searchParams.get("kind") !== "receipt") return false;
+      await r.fulfill({ json: { threads: moved ? [] : [receipt()], next: null } });
+      return true;
+    },
+  });
+  await page.goto("/mail");
+  await page.locator(".em-bh").click();
+  const line = page.locator(".em-bl", { hasText: "Your receipt" });
+  await expect(line).toBeVisible();
+  const from = (await line.boundingBox())!;
+  await page.mouse.move(from.x + 60, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 20, from.y + from.height / 2 + 4, { steps: 4 });
+  const to = (await rail(page).getByText("Receipts 2027").boundingBox())!;
+  await page.mouse.move(to.x + 20, to.y + to.height / 2, { steps: 8 });
+  await expect(line).toHaveAttribute("data-dragged", "true");
+  await page.mouse.up();
+  await expect.poll(() => moved).toBe("22222222-2222-4222-8222-222222222222");
+  await expect(line).toHaveCount(0);
+  // Letting go didn't open it.
+  await expect(reader(page)).toHaveCount(0);
+});
+
 test("an email has quick buttons as you point at it", async ({ alice: page }) => {
   const state = await fakeMail(page, { rows: two() });
   await page.goto("/mail");

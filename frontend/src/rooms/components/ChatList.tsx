@@ -1,35 +1,29 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Bell, BellOff, CalendarDays, CheckCheck, ChevronDown, ChevronRight, EyeOff, Moon, Phone, Pin, PinOff, Split, UserPlus, Users } from "lucide-react";
+import { BarChart3, Bell, BellOff, CalendarDays, ChevronDown, ChevronRight, Phone, Pin, PinOff } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { roomsApi, type Bootstrap, type ComingUp } from "@/api/rooms";
 import { Count } from "@/components/shared/Count";
-import { Menu, useContextMenu, type MenuItem } from "@/components/shared/Menu";
 import { useCallStore } from "@/rtc/call/store";
 
-import { setLevel, splitChat } from "../apps/actions";
 import { AppMark } from "../apps/marks";
-import { appName, connected, isOutside, OWN, several } from "../apps/model";
-import { SameSheet } from "../apps/Same";
-import { SaveContact, type WhoToSave } from "../apps/SaveContact";
+import { appName, connected, OWN, several } from "../apps/model";
 import { shortName } from "../cache";
-import { COMING_KEY, hideChat, markChatRead, setMuted, setPinned } from "../chatActions";
+import { COMING_KEY, setMuted, setPinned } from "../chatActions";
 import { isOpen, previewWords, type Chat } from "../chats";
 import { shortWhen } from "../format";
 import { calm, EASE } from "../motion";
 import { useRoomsStore } from "../store";
 import { planWhen } from "../when";
+import { useChatMenu } from "./chatMenu";
 import { ChatFace } from "./ui";
 
 /** Everybody and every group you talk with: those kept at the top, larger and
  *  with what's coming up, then the rest, whoever wrote last first. */
 export function ChatList({ b, pinned, rest, quiet, openId, search = "", onQuiet }: { b: Bootstrap; pinned: Chat[]; rest: Chat[]; quiet?: Chat[]; openId: string | null; /** Kept in every address: which list this is. */ search?: string; onQuiet?: () => void }) {
-  const qc = useQueryClient();
-  const [saving, setSaving] = useState<WhoToSave | null>(null);
-  const [same, setSame] = useState<Chat | null>(null);
   const [shut, setShut] = useState(readShut);
-  const menu = useContextMenu<Chat>();
+  const menu = useChatMenu(b);
   const { data: next } = useQuery({ queryKey: COMING_KEY, queryFn: roomsApi.comingUp, enabled: pinned.length > 0, staleTime: 60_000 });
   const box = useRef<HTMLDivElement>(null);
   useGlide(box, [...pinned, ...rest].map((c) => c.key).join());
@@ -69,25 +63,9 @@ export function ChatList({ b, pinned, rest, quiet, openId, search = "", onQuiet 
           })
         : rest.length > 0 && <ul aria-label="Chats">{rest.map(row)}</ul>}
       {!!quiet?.length && onQuiet && <QuietRow b={b} chats={quiet} onOpen={onQuiet} />}
-      <Menu
-        {...menu.menuProps}
-        label={menu.target ? `${menu.target.title}: what to do` : undefined}
-        items={menu.target ? (menu.target.rooms.some(isOutside) ? outsideItems(qc, b, menu.target, setSaving, setSame) : [...chatItems(qc, menu.target), ...(several(b) && !menu.target.group ? [{ label: "Same person as…", icon: Users, onSelect: () => setSame(menu.target) }] : [])]) : []}
-      />
-      <SaveContact b={b} who={saving} onClose={() => setSaving(null)} />
-      <SameSheet b={b} chat={same} onClose={() => setSame(null)} />
+      {menu.shown}
     </div>
   );
-}
-
-function chatItems(qc: ReturnType<typeof useQueryClient>, c: Chat): MenuItem[] {
-  return [
-    c.pinned ? { label: "Take down from the top", icon: PinOff, onSelect: () => void setPinned(qc, c, false) } : { label: "Keep at the top", icon: Pin, onSelect: () => void setPinned(qc, c, true) },
-    c.muted ? { label: "Unmute", icon: Bell, onSelect: () => void setMuted(qc, c, false) } : { label: "Mute", icon: BellOff, onSelect: () => void setMuted(qc, c, true) },
-    (c.unread > 0 || c.quiet > 0) && { label: "Mark as read", icon: CheckCheck, onSelect: () => markChatRead(qc, c) },
-    { type: "divider" },
-    { label: "Hide until somebody writes", icon: EyeOff, onSelect: () => void hideChat(qc, c) },
-  ];
 }
 
 const SHUT = "promptly:rooms:shut-apps";
@@ -98,23 +76,6 @@ function readShut(): string[] {
   } catch {
     return [];
   }
-}
-
-/** The same for a chat of another app (or a person who has one there). */
-function outsideItems(qc: ReturnType<typeof useQueryClient>, b: Bootstrap, c: Chat, save: (w: WhoToSave) => void, same: (c: Chat) => void): MenuItem[] {
-  const theirs = c.rooms.find(isOutside)!;
-  const joined = c.rooms.length > 1;
-  return [
-    c.pinned ? { label: "Take down from the top", icon: PinOff, onSelect: () => void setPinned(qc, c, false) } : { label: "Keep at the top", icon: Pin, onSelect: () => void setPinned(qc, c, true) },
-    c.level === "quiet" ? { label: "Take out of Quiet", icon: Bell, onSelect: () => void setLevel(qc, c, "show") } : { label: "Move to Quiet", icon: Moon, onSelect: () => void setLevel(qc, c, "quiet") },
-    (c.unread > 0 || c.quiet > 0) && { label: "Mark as read", icon: CheckCheck, onSelect: () => markChatRead(qc, c) },
-    { type: "divider" },
-    !theirs.group && { label: "Save as contact", icon: UserPlus, onSelect: () => save({ roomId: theirs.id, personId: theirs.person_id, name: c.title }) },
-    !theirs.group && { label: "Same person as…", icon: Users, onSelect: () => same(c) },
-    joined && { label: `Take ${appName(b, theirs.app ?? "")} apart again`, icon: Split, onSelect: () => void splitChat(qc, theirs.id, "They're two chats again") },
-    { type: "divider" },
-    { label: "Hide this chat", icon: EyeOff, onSelect: () => void setLevel(qc, c, "hide") },
-  ];
 }
 
 /** What you put in Quiet, all in one row: how many, and how much is new. */

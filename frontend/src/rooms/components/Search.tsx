@@ -10,6 +10,7 @@ import { shortName } from "../cache";
 import { chatOf, findChats, personMatches, saidWords, whatOf, type FoundChat } from "../chats";
 import { fileSize, plainSnippet, shortWhen } from "../format";
 import { useRoomPeople } from "./PickChats";
+import { useChatMenu } from "./chatMenu";
 import { ChatFace, UserAvatar } from "./ui";
 
 export function useDebounced<T>(value: T, ms = 220): T {
@@ -52,7 +53,12 @@ export function SearchResults({ b, q, roomId = null, onPerson, onChat, onMessage
   // Whoever is called that comes before the groups they're in.
   const called = chats.filter((f) => f.by !== "person").slice(0, 8);
   const inIt = chats.filter((f) => f.by === "person").slice(0, 6);
-  const chatRow = ({ chat: c, words: under }: FoundChat) => <ListRow key={c.id} leading={<ChatFace b={b} chat={c} size={40} />} title={c.title} subtitle={under} onClick={() => onChat(c.id)} />;
+  const menu = useChatMenu(b);
+  const chatRow = ({ chat: c, words: under }: FoundChat) => (
+    <div key={c.id} onContextMenu={(e) => menu.open(e, c)}>
+      <ListRow leading={<ChatFace b={b} chat={c} size={40} />} title={c.title} subtitle={under} onClick={() => onChat(c.id)} />
+    </div>
+  );
   const nothing = r && !found.isPlaceholderData && asked === q.trim() && !chats.length && !people.length && !r.messages.length && !r.photos.length && !r.files.length;
 
   return (
@@ -116,6 +122,7 @@ export function SearchResults({ b, q, roomId = null, onPerson, onChat, onMessage
         </Part>
       )}
       {nothing && <p className="ui-small px-6 py-10 text-center">Nothing with “{q.trim()}”.</p>}
+      {menu.shown}
       {found.isError && <p className="ui-small px-6 py-10 text-center">The search didn't work just now. Try again.</p>}
     </div>
   );

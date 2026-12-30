@@ -17,6 +17,7 @@ import { Head, Part, PhotoGrid, Quick, useMedia, type InfoView } from "../compon
 import { ChatFace, UserAvatar } from "../components/ui";
 import { shortWhen } from "../format";
 import { setLevel, splitChat } from "./actions";
+import { CallThem, reachKey } from "./CallThem";
 import { LevelButton } from "./Level";
 import { appName, appOf, isOutside } from "./model";
 import { SameSheet } from "./Same";
@@ -45,6 +46,7 @@ export function About({ b, chat, room, onView, onClose, onPhoto, onJump }: { b: 
         <p className="ui-small">{chat.apps.map((a) => appName(b, a)).join(" and ")}</p>
       </div>
       <div className="rm-quick">
+        {!theirs.group && <CallThem b={b} room={theirs} title={chat.title} words />}
         <LevelButton chat={chat} words className="rm-quick-b" onHidden={away} />
         <Quick icon={Search} label="Search" onClick={() => onView("search")} />
         {!theirs.group && <Quick icon={UserPlus} label="Contact" onClick={() => setSaving({ roomId: theirs.id, personId: theirs.person_id, name: chat.title })} />}
@@ -92,7 +94,7 @@ export function About({ b, chat, room, onView, onClose, onPhoto, onJump }: { b: 
           className="-mx-3"
         />
       </Part>
-      <SaveContact b={b} who={saving} onClose={() => setSaving(null)} />
+      <SaveContact b={b} who={saving} onClose={() => (setSaving(null), void qc.invalidateQueries({ queryKey: reachKey(theirs.id) }))} />
       <SameSheet b={b} chat={same} onClose={() => setSame(null)} />
     </div>
   );

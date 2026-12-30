@@ -111,7 +111,7 @@
 .em-row[data-on] { background: color-mix(in srgb, var(--text) 7%, var(--sheet)); }
 .em-row[data-on] .em-box { border-color: color-mix(in srgb, var(--text) 7%, var(--sheet)); }
 .em-row[data-was] { background: color-mix(in srgb, var(--text) 3.5%, var(--sheet)); }
-.em-row[data-dragged] { opacity: 0.4; }
+.em-row[data-dragged], .em-bl[data-dragged] { opacity: 0.4; }
 .em-quick { position: absolute; right: 10px; bottom: 9px; display: flex; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: var(--shadow-sm); opacity: 0; pointer-events: none; transition: opacity var(--motion-fast); }
 .em-quick .ui-ib { width: 34px; height: 34px; }
 .em-quick:focus-within { opacity: 1; pointer-events: auto; }

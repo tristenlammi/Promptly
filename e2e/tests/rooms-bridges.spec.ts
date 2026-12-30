@@ -29,7 +29,10 @@ async function signOut(page: Page) {
   await page.request.post("/api/rooms/apps/messenger/disconnect", { headers, data: { forget: true } });
 }
 
-test("signing in: what goes wrong is said plainly, a yes on the phone counts, then the chats come", async ({ alice }) => {
+test("signing in: what goes wrong is said plainly, a yes on the phone counts, then the chats come", async ({ alice, dana }) => {
+  // Off on a new server until an administrator says yes.
+  const on = await dana.request.patch("/api/admin/rooms/settings", { headers: { Authorization: await bearer(dana) }, data: { settings: { other_apps: true } } });
+  expect(on.ok()).toBe(true);
   await signOut(alice);
   await alice.goto("/rooms/?apps=1");
   await apps(alice).getByRole("button", { name: "Connect Messenger" }).click();
@@ -145,6 +148,25 @@ test("search has the person before the groups they are in", async ({ alice }) =>
   await expect(rows.first()).not.toContainText("Harbour walk");
   await expect(rows.nth(1)).toContainText("Harbour walk");
   await expect(rows.nth(1)).toContainText(`${called} is in it`);
+
+  // The same menu as in the list, on what was found.
+  await rows.first().click({ button: "right" });
+  await alice.getByRole("menuitem", { name: "Save as contact" }).click();
+  const card = alice.getByRole("dialog", { name: "Save as contact" });
+  await card.getByLabel("Phone number").fill("0491 570 156");
+  await card.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(alice.getByText(`${called} is in your contacts`)).toBeVisible();
+
+  // And then they can be called, from their chat and its panel.
+  await rows.first().click();
+  await alice.getByRole("button", { name: `Call ${called}` }).click();
+  await expect(alice.getByRole("menuitem", { name: /^Call .*0491 570 156/ })).toBeVisible();
+  await expect(alice.getByRole("menuitem", { name: /^Call their phone/ })).toBeVisible();
+  await expect(alice.getByRole("menuitem", { name: "Copy the number" })).toBeVisible();
+  await alice.keyboard.press("Escape");
+  await alice.getByRole("button", { name: `About ${called}` }).click();
+  await alice.getByRole("complementary", { name: `About ${called}` }).getByRole("button", { name: "Call", exact: true }).click();
+  await expect(alice.getByRole("menuitem", { name: /^Call .*0491 570 156/ })).toBeVisible();
 });
 
 test("a message comes in, an answer goes across, and one that doesn't arrive says so", async ({ alice }) => {

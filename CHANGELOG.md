@@ -21,6 +21,16 @@ The in-app version tag (in the You menu) reads the injected
 
 ## [Unreleased]
 
+### Added
+
+- Rooms: call somebody from their Messenger chat. If they're in your contacts, the phone at the top (and in their panel) offers their number or a call on Promptly, and says which is which. When only the name matches, it asks once whether it's the same person.
+- Rooms: a right click on somebody you searched for has the same menu as in the list, with "Save as contact".
+- Mail: drag a receipt or a newsletter out of its folded line onto a label.
+
+### Fixed
+
+- Rooms: "Save as contact" knows the people in House, instead of making them twice.
+
 ## [0.78.0] - 2026-12-30
 
 ### Added

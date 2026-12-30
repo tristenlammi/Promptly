@@ -30,6 +30,7 @@ import { toast } from "@/store/toastStore";
 import { apiErrorMessage } from "@/utils/apiError";
 
 import { About } from "../apps/About";
+import { CallThem } from "../apps/CallThem";
 import { isOutside } from "../apps/model";
 import { BOOTSTRAP_KEY, patchRoom, shortName, updateBootstrap, upsertRoom, userName } from "../cache";
 import { hideChat, setMuted, setPinned } from "../chatActions";
@@ -205,6 +206,7 @@ function Main({ b, chat, room, onView, onClose, onPhoto, onJump, onPlan, onTopic
   }, [ids, b, group?.member_roles]);
 
   const items = photos.items;
+  const callIt = <Quick icon={Phone} label="Call" onClick={() => void calls.start(chat.id, "audio")} />;
   return (
     <div className="rm-info-in">
       <Head onClose={onClose} />
@@ -224,9 +226,10 @@ function Main({ b, chat, room, onView, onClose, onPhoto, onJump, onPlan, onTopic
       </div>
 
       <div className="rm-quick">
+        {!group && other && !(canCall && canSend) && <CallThem b={b} room={room} title={chat.title} words />}
         {canCall && canSend && (
           <>
-            <Quick icon={Phone} label="Call" onClick={() => void calls.start(chat.id, "audio")} />
+            {group || !other ? callIt : <CallThem b={b} room={room} title={chat.title} words instead={callIt} />}
             <Quick icon={Video} label="Video" onClick={() => void calls.start(chat.id, "video")} />
           </>
         )}

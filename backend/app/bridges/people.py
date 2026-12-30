@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.files.storage import absolute_path
 from app.items.kinds.contacts import logic as L
+from app.people import house
 from app.rooms import core, names
 from app.rooms.models import Room, RoomMember
 
@@ -96,7 +97,7 @@ async def card(db: AsyncSession, user: User, room_id: uuid.UUID, person_id: uuid
     row, doc = await _contacts(db, user)
     country = L.home_country(doc.data, user)
     found = []
-    for c in doc.data.get("contacts", []):
+    for c in house.joined(doc.data.get("contacts", []), await house.cards(db, user)):
         why = _sure(c, p, country)
         if why is None and _same_name(L.display_name(c), p.name):
             why = "name"
@@ -140,11 +141,16 @@ async def save(db: AsyncSession, user: User, room_id: uuid.UUID, person_id: uuid
         spec = get_spec("contacts")
         data = copy.deepcopy(doc.data)
         ctx = items.make_context(db, user, row.id, spec)
-        if into is not None and not any(c["id"] == into for c in data["contacts"]):
+        # Somebody from House you wrote nothing about yet: a contact of your own
+        # that points at their card, as saving anything else about them makes.
+        shared = next((i for i, d in (await house.cards(db, user)).items() if house.virtual(i, d)["id"] == into), None) if into else None
+        if into is not None and shared is None and not any(c["id"] == into for c in data["contacts"]):
             raise core.not_found("Contact")
         got = await items.run_action(ctx, spec, data, "add_contacts", {"contacts": [new], "on_duplicate": "add"})
         cid = got.result["added"][0]["id"]
-        if into is not None:
+        if shared is not None:
+            next(c for c in data["contacts"] if c["id"] == cid)["house_id"] = shared
+        elif into is not None:
             await items.run_action(ctx, spec, data, "merge_contacts", {"keep_id": into, "merge_ids": [cid]})
             cid = into
         await items.save_data(db, user, row, doc, data, base_revision=None)
@@ -153,6 +159,61 @@ async def save(db: AsyncSession, user: User, room_id: uuid.UUID, person_id: uuid
     fid = row.id
     await db.commit()
     return {"contact_id": cid, "file_id": str(fid), "name": next(L.display_name(c) for c in data["contacts"] if c["id"] == cid), "added_to": into is not None}
+
+
+# ------------------------------------------------------------------ calling them
+
+
+_NO_CALLS = ("fax", "pager")
+
+
+async def reach(db: AsyncSession, user: User, room_id: uuid.UUID) -> dict[str, Any]:
+    """The ways to call whoever a chat is with: the numbers you have for them
+    in Contacts, and their account here. By a name alone nobody is called:
+    that contact is only a question (``maybe``)."""
+    from app.people.directory import directory
+
+    nobody: dict[str, Any] = {"name": "", "phones": [], "country": "", "account": None, "maybe": None}
+    room, _ = await core.load_room(db, room_id, user, outside=True)
+    p, account = None, None
+    if room.space_id is not None:
+        return nobody
+    if room.kind == "bridge":
+        chat = await db.get(BridgeChat, room.id)
+        p = await db.get(BridgePerson, chat.person_id) if chat is not None and not chat.is_group and chat.person_id else None
+        if p is None:
+            return nobody
+        # Joined with your own chat with somebody: that's who they are here.
+        joined = await joins(db, user.id)
+        if key := joined.get(str(room.id)):
+            account = next((u for r, u in (await _two_of_us(db, user)).items() if joined.get(str(r)) == key), None)
+    else:
+        account = (await _two_of_us(db, user)).get(room.id)
+        if account is None:
+            return nobody
+    known = [q for q in await directory(db, user) if q.contact]
+    country = L.home_country({"contacts": [q.contact for q in known]}, user)
+    them, maybe = None, None
+    if account is not None:
+        them = next((q for q in sorted(known, key=lambda q: q.match != "linked") if q.user is not None and q.user.id == account), None)
+    if them is None and p is not None:
+        rank = {"link": 0, "number": 1, "email": 2}
+        sure = sorted(((rank[w], i) for i, q in enumerate(known) if (w := _sure(q.contact, p, country))))
+        if sure:
+            them = known[sure[0][1]]
+        elif len(named := [q for q in known if _same_name(L.display_name(q.contact), p.name)]) == 1:
+            maybe = {"id": named[0].contact["id"], "name": L.display_name(named[0].contact)}
+    phones = [{"label": (x.get("label") or "").strip(), "value": x["value"].strip()} for x in (them.contact.get("phones", []) if them else []) if (x.get("value") or "").strip()]
+    # A number saved from another app has that app's name on it: "Call Messenger"
+    # would say the wrong thing, as it's their own phone that rings.
+    kinds = {k.name.casefold() for k in KINDS.values()}
+    phones = [{**x, "label": "" if x["label"].casefold() in kinds else x["label"]} for x in phones]
+    # What the other app itself says their number is.
+    have = {L.phone_key(x["value"], country) for x in phones}
+    phones += [{"label": "", "value": v} for v in (phones_of(p) if p is not None else []) if L.phone_key(v, country) not in have]
+    phones = [x for x in phones if not any(w in x["label"].casefold() for w in _NO_CALLS)]
+    who = account or (them.user.id if them is not None and them.user is not None and them.user.id != user.id else None)
+    return {**nobody, "name": L.display_name(them.contact) if them else p.name if p is not None else "", "phones": phones[:5], "country": country, "account": str(who) if who else None, "maybe": maybe}
 
 
 # ------------------------------------------------------------------ one person, one chat

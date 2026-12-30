@@ -290,6 +290,12 @@ async def contact_card(room_id: uuid.UUID, person_id: uuid.UUID | None = None, d
     return await people.card(db, user, room_id, person_id)
 
 
+@router.get("/rooms/{room_id}/reach")
+async def reach(room_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """How to call whoever this chat is with."""
+    return await people.reach(db, user, room_id)
+
+
 class ContactIn(BaseModel):
     person_id: uuid.UUID | None = None
     name: str = Field(default="", max_length=200)

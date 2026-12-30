@@ -20,7 +20,7 @@ function namesLine(names: string[], total: number): string {
 }
 
 /** Newsletters, or receipts: one line you open. */
-export function Bundle({ line, account, open, onToggle, onRows, leaving, openId, picked, people, does, onStop, onAway, hiding }: {
+export function Bundle({ line, account, open, onToggle, onRows, leaving, openId, picked, dragId, people, does, onStop, onAway, hiding }: {
   line: FoldedLine;
   account?: string;
   open: boolean;
@@ -30,8 +30,10 @@ export function Bundle({ line, account, open, onToggle, onRows, leaving, openId,
   leaving: ReadonlySet<string>;
   openId: string | null;
   picked: ReadonlySet<string>;
+  /** The email being dragged to a label, if any. */
+  dragId: string | null;
   people: People;
-  does: { open: (row: ThreadRow, e?: React.MouseEvent) => void; menu: (row: ThreadRow, e: React.MouseEvent) => void };
+  does: { open: (row: ThreadRow, e?: React.MouseEvent) => void; menu: (row: ThreadRow, e: React.MouseEvent) => void; drag?: (e: React.PointerEvent<HTMLElement>, row: ThreadRow) => void };
   onStop: (row: ThreadRow) => void;
   onAway: () => void;
   hiding: boolean;
@@ -62,13 +64,19 @@ export function Bundle({ line, account, open, onToggle, onRows, leaving, openId,
             return (
               <div key={id} className="em-wrap" data-mail-row={id} data-gone={leaving.has(id) || undefined}>
                 <div>
-                  <div className="em-bl" data-on={openId === id || picked.has(id) || undefined} onContextMenu={(e) => does.menu(row, e)}>
+                  <div
+                    className="em-bl"
+                    data-on={openId === id || picked.has(id) || undefined}
+                    data-dragged={(!!dragId && (dragId === id || (picked.has(dragId) && picked.has(id)))) || undefined}
+                    onContextMenu={(e) => does.menu(row, e)}
+                    onPointerDown={does.drag ? (e) => does.drag!(e, row) : undefined}
+                  >
                     <button type="button" aria-current={openId === id ? "true" : undefined} onClick={(e) => does.open(row, e)}>
                       <b data-unread={row.unread > 0 || undefined}>{shownName(row.from, people)}</b>
                       <span>{subjectOf(row.subject)}</span>
                     </button>
                     {line.kind === "news"
-                      ? <button type="button" className="em-pill" onClick={() => onStop(row)}>Stop these</button>
+                      ? <button type="button" className="em-pill" onPointerDown={(e) => e.stopPropagation()} onClick={() => onStop(row)}>Stop these</button>
                       : row.tag && <em>{row.tag}</em>}
                   </div>
                 </div>

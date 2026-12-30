@@ -17,6 +17,7 @@ import { usePresence } from "@/components/shared/usePresence";
 import { CallHeaderButtons, CallInProgressBar, canCallIn } from "@/rtc/call/ui/RoomCall";
 
 import { LevelButton } from "../apps/Level";
+import { CallThem } from "../apps/CallThem";
 import { appName, appOf, isOutside, rightsIn, several } from "../apps/model";
 import { BOOTSTRAP_KEY, upsertRoom, userName } from "../cache";
 import { groupLineWords, isManager, peopleWords, type Chat as ChatOf } from "../chats";
@@ -226,6 +227,7 @@ export function Chat({ b, chat, roomId, phone }: { b: Bootstrap; chat: ChatOf; r
             end={
               <>
                 {!outside && <CallHeaderButtons b={b} room={chat.room} title={chat.title} />}
+                {outside && !room.group && <CallThem b={b} room={room} title={title} />}
                 {chat.rooms.some(isOutside) && <LevelButton chat={chat} onHidden={() => navigate("/rooms/")} />}
               </>
             }
