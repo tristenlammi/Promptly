@@ -63,6 +63,8 @@ THEIR_MODEL_S = 900.0
 #: Presses one yes covers: the last button, and what the site asks after it.
 MOST_PRESSES = 6
 MOST_GO_ON = 20
+#: How often a button that only shows the summary is pressed before the card.
+MOST_REVIEWS = 3
 #: Older pages are shortened once the talk is this long, the last few never.
 TALK_CHARS = 120_000
 WHOLE_PAGES = 4
@@ -188,6 +190,14 @@ class Booking:
         self.login: dict[str, str] = {}
         self.hidden: set[str] = set()
         self.signed_in = False
+        #: A step got no answer in time, and nobody has looked at the page since.
+        self.unread = False
+        #: Buttons that only showed the summary, pressed without a question.
+        self.reviews = 0
+        #: The page the card was made from, and its buttons but for the pressed one.
+        self.form = ""
+        self.furniture: set[str] = set()
+        self.warned = False
         self.steps = 0
         self.began = time.monotonic()
 
@@ -447,10 +457,20 @@ class Booking:
         return self.live.hands
 
     async def hand(self, tool: str, args: dict[str, Any], *, allowed: str | None = None) -> hands.Said:
-        said = await self.hands.do(tool, args, allowed=allowed)
+        # What took too long may be done by now: nothing else is pressed before
+        # somebody has looked.
+        if self.unread and tool in ("click", "type", "back", "open", "sign_in"):
+            raise hands.Refused("The step before this took too long and may have happened by now. Read the page first.")
+        try:
+            said = await self.hands.do(tool, args, allowed=allowed)
+        except hands.TooLong:
+            self.unread = True
+            raise
+        if tool in ("read", "again", "wait"):
+            self.unread = False
         if self.live.pressed and tool in ("read", "again", "wait", "click", "type", "open") and said.text:
             self.after = said.text
-            if self.proof is None and check.looks_booked(said.text):
+            if self.proof is None and check.looks_booked(said.text, self.furniture):
                 self.proof = said.text
         return said
 
@@ -468,12 +488,16 @@ class Booking:
         return {} if n is None else {"tab": n}
 
     async def after_step(self, said: hands.Said, tool: str, args: dict[str, Any]) -> Result:
+        """What the model hears of a step. One can be done and stop at something at once."""
         if said.ask is None:
             # The page may be another one now.
             if tool in ("click", "open", "back", "type"):
                 self.pending = None
             return Result(self.page(said.text or "Done."))
-        return await self.stopped(said.ask, tool, args)
+        out = await self.stopped(said.ask, tool, args)
+        if said.text and not out.stop:
+            out.text += "\n" + self.page(said.text)
+        return out
 
     # ------------------------------------------------------------ the page tools
 
@@ -574,6 +598,8 @@ class Booking:
                 self.gone_on += 1
                 await self.live.step(f"Chose “{words.line(shown, 60)}”")
                 return await self._let_through(tool, args, label)
+            if tool == "click" and await self.only_shows(ask, args):
+                return await self.to_the_summary(ask, tool, args)
             if self.approval is not None:
                 return await self.approved_press(ask, tool, args)
             return Result(
@@ -603,11 +629,49 @@ class Booking:
         """A button that only goes on: the computer says so, and nothing here says otherwise."""
         return ask["step"] and not self.typed_details and not _STRONG.search(ask["label"]) and self.gone_on < MOST_GO_ON and bool(ask["label"])
 
+    async def only_shows(self, ask: dict[str, Any], args: dict[str, Any]) -> bool:
+        """"Review booking" leads to the summary, where the card is made. That is
+        for this list of names to say and never for the model, and the page
+        mustn't say that the button does more."""
+        if self.reviews >= MOST_REVIEWS or not check.only_reviews(ask["label"], ""):
+            return False
+        now = await self.whole({"tab": ask["tab"]} if ask["tab"] is not None else self.tab(args))
+        n = _int(args.get("target"))
+        # The button the page shows under that number, by the same name.
+        return bool(_HEAD.match(now.text)) and check.label_of(now.text, n or 0).lower() == ask["label"].lower() and check.only_reviews(ask["label"], now.text)
+
+    async def to_the_summary(self, ask: dict[str, Any], tool: str, args: dict[str, Any]) -> Result:
+        self.reviews += 1
+        self.pending = None
+        await self.live.step("Looking at the summary")
+        said = await self.hand(tool, args, allowed=ask["label"])
+        if not self.live.pressed and check.surely_booked(said.text) and not check.still_open(said.text):
+            # Its name was wrong. Nobody said yes, so it's said as it is.
+            self.live.pressed = True
+            await service.end(self.live, "failed", {"why": f"The site says that it's booked already, though its button was only called “{self.safe(ask['label'])[:60]}”. Look for a message from them, and call them if you don't want it.", "url": ask["url"]})
+            raise Over
+        if said.ask is not None and said.ask["why"] == "confirm":
+            self.pending = Pending(tool, args, said.ask["label"], said.ask["host"], "confirm")
+            return Result(f"The page asked \"{self.safe(said.ask['label'])[:200]}\", and that was answered with no. If the form is filled in, call ready with what the pages say.", stop=True)
+        return await self.after_step(said, tool, args)
+
     async def _let_through(self, tool: str, args: dict[str, Any], label: str) -> Result:
         """The same step again, with the name of the button that may be pressed."""
         said = await self.hand(tool, args, allowed=label)
+        # With words of its own the press was done, and the page asked something in
+        # a small window ("Book this time?"), which was answered with no. The yes
+        # to the booking is one to that too, if it's about the same booking.
+        for _ in range(2):
+            ask = said.ask
+            if ask is None or ask["why"] != "confirm" or not said.text or self.approval is None:
+                break
+            if _NEVER.search(ask["label"]) or self.compare(self.approval, ask["label"]):
+                break
+            said = await self.hand(tool, args, allowed=ask["label"])
         if said.ask is not None and said.ask["why"] == "confirm":
             self.pending = Pending(tool, args, said.ask["label"], said.ask["host"], "confirm")
+            if said.text:
+                return Result(f"The page asked \"{self.safe(said.ask['label'])[:200]}\", and that was answered with no. If that is part of the booking, call ready again. If it only leads on, call ask_to_press.")
             return Result("The button has changed. Read the page, then press it again.")
         return await self.after_step(said, tool, args)
 
@@ -625,6 +689,8 @@ class Booking:
         now = await self.whole({"tab": ask["tab"]} if ask["tab"] is not None else self.tab(args))
         if not _HEAD.match(now.text):
             return Result("Not pressed: the page couldn't be read just now. Read it, then press the button again.")
+        if self.live.pressed and self.proof is not None:
+            return Result("Not pressed again: the page says that it's booked. Call booked.\n" + self.page(now.text))
         diff = self.compare(yes, now.text)
         if diff:
             self.approval = None
@@ -638,7 +704,14 @@ class Booking:
         self.after = self.proof = None
         await self.live.put(state="booking", card={**(self.live.card or {}), "pressed": True}, doing="Booking it")
         self.pending = None
-        out = await self._let_through(tool, args, ask["label"])
+        self.furniture = check.buttons_in(now.text) - {" ".join(ask["label"].split()).lower()}
+        try:
+            out = await self._let_through(tool, args, ask["label"])
+        except hands.TooLong:
+            # It may be booked. The yes was for one booking, so it is used up:
+            # another press needs a new card, and that says what happened.
+            self.approval = None
+            raise
         return Result(f"Pressed “{self.safe(ask['label'])[:80]}”. The person had said yes. See whether the page says that it's booked.\n{out.text}", stop=True)
 
     def compare(self, yes: Approval, text: str) -> list[str]:
@@ -680,7 +753,16 @@ class Booking:
         login: str | None = None
         been = False
         for _ in range(4):
-            said = await self.hand("sign_in", {**tab, **({"login": login} if login else {})})
+            try:
+                said = await self.hand("sign_in", {**tab, **({"login": login} if login else {})})
+            except hands.TooLong:
+                raise
+            except hands.Refused:
+                if not been:
+                    raise
+                # No form any more: they signed in themselves instead of unlocking.
+                now = await self.hand("again", tab)
+                return Result("The person has been to that page. " + self.page(now.text), stop=True)
             ask = said.ask
             if ask is None:
                 self.signed_in = True
@@ -709,7 +791,9 @@ class Booking:
                 now = await self.hand("again", tab)
                 return Result("The person has been to that page. " + self.page(now.text), stop=True)
             if ask["why"] == "unlock":
-                got = await self.yours("unlock", "Unlock Passwords on your computer", "Then Promptly signs in by itself. Or sign in there yourself.")
+                # Locked, or a login that Passwords only gives out with the person there.
+                guarded = not ask["label"].lower().startswith("unlock")
+                got = await self.yours("unlock", "Sign in at your computer" if guarded else "Unlock Passwords on your computer", "Passwords wants you there for this login. Sign in there, then it goes on." if guarded else "Then Promptly signs in by itself. Or sign in there yourself.")
             else:
                 got = await self.yours("sign_in", "Sign in at your computer", f"{site or 'The site'} wants an account. Sign in there, then it goes on.", ask["label"])
             if got.get("kind") != "done":
@@ -884,6 +968,9 @@ class Booking:
         if m is None:
             return Result("The page couldn't be read. Read it, then call ready again.")
         host = _site(urlsplit(m[3]).hostname or "")
+        n = _int(args.get("button"))
+        if n is not None and check.only_reviews(check.label_of(said.text, n), said.text) and self.reviews < MOST_REVIEWS:
+            return Result("Not yet: that button only shows the summary. Press it, then call ready on the page that comes.")
         page = check.Page.of(said.text)
         price = words.line(args.get("price"), 60)
         cost = check.price_of(price)
@@ -893,6 +980,7 @@ class Booking:
             say = f"{words.long_day(start.astimezone(recur.zone(tz)))}, {words.clock(start.astimezone(recur.zone(tz)))}{f', {price}' if price else ''}"
             return Result(f"Look again: the page in front of you doesn't say the {' and the '.join(unsure)} you gave ({say}). Correct it. If the page really doesn't show it, call ready again just the same.\n" + self.page(said.text))
         await self.photograph(tab)
+        self.form = said.text
         self.approval = None
         # The press before this one: over and done only when the page said that
         # nothing was booked. Else the card says that it may have worked.
@@ -922,7 +1010,6 @@ class Booking:
             return Result(f"The person said no to this one. Nothing was booked.{more}", stop=True)
         # Theirs, from ``service.press`` and from nowhere else.
         self.approval = Approval(host=host, page=page)
-        n = _int(args.get("button"))
         p = self.pending
         if n is None and p is None:
             return Result("The person said yes. Press the last button now.", stop=True)
@@ -936,7 +1023,7 @@ class Booking:
             # It didn't look like the last one to the computer, and did something.
             self.live.pressed = True
             self.after = said.text
-            self.proof = said.text if check.looks_booked(said.text) else None
+            self.proof = said.text if check.looks_booked(said.text, check.buttons_in(self.form) - {check.label_of(self.form, n or 0).lower()}) else None
             await live.put(card={**(live.card or {}), "pressed": True})
             return Result("The person said yes, and it was pressed. See whether the page says that it's booked.\n" + self.page(said.text), stop=True)
         out = await self.stopped(said.ask, tool, send)
@@ -955,7 +1042,10 @@ class Booking:
         seen = " ".join(f"{self.after} {self.proof or ''}".split()).lower()
         if ref and ref.lower() not in seen:
             return Result(f"The page doesn't say \"{ref}\". Give the reference as it's written there, or leave it out.")
-        if self.proof is None and not ref:
+        if self.proof is None and not self.warned and (left := check.still_open(self.after, self.furniture)):
+            self.warned = True
+            return Result(f"The page still has a button \"{self.safe(left)[:60]}\", so it may not be booked yet. If that finishes the same booking, press it. If it really is booked, call booked again.")
+        if self.proof is None and (not ref or self.warned):
             return await self.unsure()
         await self.success({"reference": ref, "text": text})
         raise Over

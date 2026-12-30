@@ -48,6 +48,7 @@ formula, PDF → Doc → "# Converted" plus the text.
 
 The Study app's teacher gets a small course about tides in the JSON shapes
 it asks for; see ``study.py`` beside this file for how answers are marked.
+Booking an appointment goes by the pages of the pretend clinic: ``booking.py``.
 
 ``prompt_tokens`` is a size estimate of the request (characters / 4), and
 ``GET /last-request`` returns the last chat request body, so tests can
@@ -63,6 +64,7 @@ import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import booking as booker
 import study as study_teacher
 
 MODELS = [
@@ -302,6 +304,8 @@ def _tool_call_for(body: dict) -> tuple[str, str] | None:
     # The one-off "can you call a tool?" check a crew's models are given.
     if any((t.get("function") or {}).get("name") == "promptly_tool_check" for t in body.get("tools") or []):
         return "promptly_tool_check", json.dumps({"word": "ready"})
+    if (step := booker.call(body, _text_of)) is not None:
+        return step
     project = _projects_owner_turn(body)
     system = next((_text_of(m.get("content"))[0] for m in messages if m.get("role") == "system"), "")
     if project is not None and system.startswith((PROJECTS_ORCHESTRATOR, PROJECTS_BUILDER)):

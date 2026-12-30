@@ -26,7 +26,8 @@ def soon(days: int = 8, hour: int = 15, minute: int = 30) -> datetime:
 
 class Site:
     """``pages``: name -> (address, title, text, {number: (label, what it does)}).
-    What it does: a page's name, or ``("ask", why, page after it, more)``."""
+    What it does: a page's name, or ``("ask", why, page after it, more)``; ``more``
+    as words is what the page asks in a window of its own once it is pressed."""
 
     def __init__(self, at: datetime | None = None, *, host: str = "harbour.test", price: str = "$95") -> None:
         self.at = at or soon()
@@ -42,7 +43,7 @@ class Site:
         self.pages: dict[str, tuple[str, str, str, dict[int, tuple[str, Any]]]] = {
             "home": ("/", "Harbour Physio", "Physiotherapy by the water. Phone 02 5550 0142.", {1: ("See times", ("ask", "confirm", "times", {"step": True}))}),
             "times": ("/times", "Choose a time", f"Initial consultation, {price}. Free: {when}.", {2: (when, "details")}),
-            "details": ("/details", "Your details", f"Initial consultation, {when}.", {3: ("Full name", "field"), 4: ("Email", "field"), 5: ("Mobile", "field"), 6: ("Review booking", ("ask", "confirm", "review", {}))}),
+            "details": ("/details", "Your details", f"Initial consultation, {when}.", {3: ("Full name", "field"), 4: ("Email", "field"), 5: ("Mobile", "field"), 6: ("Continue", ("ask", "confirm", "review", {}))}),
             "review": ("/review", "Check your booking", f"Initial consultation, {when}. Price {price}. Free to cancel up to 24 hours before.", {7: ("Confirm booking", ("ask", "confirm", "done", {}))}),
             "done": ("/done", "You're booked in", f"Thank you. We have sent a message. Reference HL-4F2A9C. {when}.", {}),
         }
@@ -81,7 +82,13 @@ class Site:
                 return {"ok": False, "error": "That number isn't on the page."}
             if isinstance(to, tuple):
                 _ask, why, after, more = to
+                if isinstance(more, str) and allowed == label and why == "confirm":
+                    # The page asks in a small window of its own, and nobody is there.
+                    return {"ok": True, "text": f"Done. Still {self.url()}. Nothing on the page changed.", "ask": {"why": "confirm", "label": more, "host": self.host, "url": self.url(), "title": "x", "tab": 1}}
+                if why == "confirm" and isinstance(more, str) and allowed == more:
+                    allowed = label
                 if why != "confirm" or allowed != label:
+                    more = {} if isinstance(more, str) else more
                     return {"ok": True, "text": "", "ask": {"why": why, "label": label, "host": self.host, "url": self.url(), "title": "x", "tab": 1, **more}}
                 to = after
             self.goes(to)

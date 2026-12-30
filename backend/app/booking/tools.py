@@ -11,7 +11,7 @@ How it goes:
 2. See whether they take bookings online. If it's only by phone, by email or not at all, call cannot at once, with their phone number and address.
 3. Find free times that fit what was asked. Check the same days with free_times. If the person named one exact day and time and it's there, take it. Otherwise offer two or three with offer_times.
 4. Fill in the form. For the person's own details type exactly {name}, {first_name}, {last_name}, {email} or {phone}: Promptly puts the real ones in on the way. You don't know them and don't need to. Leave out what isn't required. If something else is required, ask with ask_person. Never make anything up.
-5. When the form is filled in, don't press its button. Call ready with what the pages say, and give that button's number. The person sees a card and says yes or no. After a yes Promptly presses it for you.
+5. When the form is filled in, press its button. One that only shows a summary, such as "Review booking", goes through. Any other is stopped, because it may book: then call ready with what the pages say, and give that button's number. The person sees a card and says yes or no. After a yes Promptly presses it for you.
 6. Read the page that comes. If it says it's booked, call booked. If it shows the same booking once more to check or confirm, press the button there: their yes covers it. If the time is gone, find another one.
 
 Rules:
@@ -78,7 +78,7 @@ TOOLS: list[dict[str, Any]] = [
         {"why": {"type": "string", "enum": ["pay", "human", "sign_in", "other"]}, "text": {**_S, "description": "One short sentence: what to do."}}, ("why", "text"),
     ),
     _t(
-        "ready", "Call this when the form is filled in, before you press its button. Shows the person the card and waits for their yes. Say only what the pages said; leave out what they didn't.",
+        "ready", "Call this when the form is filled in and its button was stopped. Shows the person the card and waits for their yes. Say only what the pages said; leave out what they didn't.",
         {
             "place": {**_S, "description": "The name of the place."}, "service": {**_S, "description": "What is booked."},
             "start": {**_S, "description": "2027-01-14T15:30, on the clock of the place."}, "end": _S,

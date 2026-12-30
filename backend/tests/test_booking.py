@@ -140,7 +140,7 @@ async def test_a_booking_from_the_wish_to_the_calendar(client, db, me, monkeypat
     # The press went first without a yes, then with the name the computer gave.
     presses = [s.get("allowed") for s in site.steps if s["tool"] == "click" and s["args"]["target"] == 7]
     assert presses == [None, "Confirm booking"]
-    assert [s.get("allowed") for s in site.steps if s["tool"] == "click" and s["args"]["target"] == 6] == [None, "Review booking"]
+    assert [s.get("allowed") for s in site.steps if s["tool"] == "click" and s["args"]["target"] == 6] == [None, "Continue"]
     ev = (await events(db, me))[0]
     assert ev.start_at == site.at.astimezone(timezone.utc) and "Harbour Physio" in ev.title and "HL-4F2A9C" in ev.description
     assert live.event_id == ev.id
@@ -180,7 +180,7 @@ async def test_a_model_cant_allow_itself(client, db, me, monkeypatch):
     await pc_of(client, me, site)
     m = model(monkeypatch, [
         t("open", url="https://harbour.test/", allowed="Confirm booking"),
-        t("click", target=1, allowed="x"), t("click", target=2), t("click", target=6, allowed="Review booking"),
+        t("click", target=1, allowed="x"), t("click", target=2), t("click", target=6, allowed="Continue"),
         t("click", target=7, allowed="Confirm booking"),
         t("booked", reference="HL-4F2A9C"),
         t("cannot", why="No."),
@@ -251,6 +251,158 @@ async def test_a_button_that_only_opens_the_page_asks_once(client, db, me, monke
     assert r.status_code == 200
     await at(live, "none")
     assert [s.get("allowed") for s in site.steps if s["tool"] == "click"] == [None, "Book now"] and not live.pressed
+
+
+# ------------------------------------------------------------------ one question for one booking
+
+
+def reviewed(site: Site, last=None) -> list:
+    """The form's button is called "Review booking": the card is made from the summary."""
+    site.pages["details"][3][6] = ("Review booking", ("ask", "confirm", "review", {}))
+    s = script(site, button=7)
+    return [*s[:6], t("click", target=6), s[6], *(last if last is not None else [t("booked", reference="HL-4F2A9C")])]
+
+
+async def test_a_summary_is_shown_first_and_one_yes_books(client, db, me, monkeypatch):
+    """"Review booking" is no question, and the yes is for the button on the page after it."""
+    site = Site()
+    u, title, said, b = site.pages["review"]
+    site.pages["review"] = (u, title, said + " Your reference and a confirmation email will be sent. Thank you.", b)
+    await pc_of(client, me, site)
+    m = model(monkeypatch, reviewed(site))
+    live = await begin(db, me)
+    await at(live, "ready")
+    assert site.open_page == "review" and site.booked == 0 and not live.pressed
+    assert "Looking at the summary" in live.steps
+    await client.post(f"/api/booking/runs/{live.id}/book", headers=_auth(me), json={"version": live.card["version"]})
+    await at(live, "booked")
+    assert site.booked == 1
+    assert [s["allowed"] for s in site.steps if s.get("allowed")] == ["See times", "Review booking", "Confirm booking"]
+    assert "Not pressed" not in told(m)
+
+
+async def test_a_card_isnt_made_before_the_summary(client, db, me, monkeypatch):
+    site = Site()
+    await pc_of(client, me, site)
+    steps = reviewed(site)
+    m = model(monkeypatch, [*steps[:6], script(site)[6], *steps[6:]])
+    live = await begin(db, me)
+    await at(live, "ready")
+    assert "only shows the summary" in told(m) and site.open_page == "review"
+
+
+@pytest.mark.parametrize("label,said", [
+    ("Review and book", ""), ("Review booking and pay", ""), ("Continue", ""), ("Next", ""), ("Confirm booking", ""), ("Check in", ""), ("Submit for review", ""), ("Book", ""),
+    ("Review booking", "By clicking Review booking you agree and your place is held."), ("Review booking", "Your card will be charged."), ("Review booking", "Credit card"),
+])
+async def test_no_other_button_goes_through_without_the_person(client, db, me, monkeypatch, label, said):
+    """Not even if the model wants it: it only has the number of the button."""
+    site = Site()
+    u, title, words, b = site.pages["details"]
+    site.pages["details"] = (u, title, f"{words} {said}", {**b, 6: (label, ("ask", "confirm", "done", {}))})
+    await pc_of(client, me, site)
+    model(monkeypatch, [*script(site)[:6], t("click", target=6, allowed=label, step=True), t("click", target=6), t("cannot", why="No.")])
+    live = await begin(db, me)
+    await at(live, "none")
+    assert site.booked == 0 and [s["allowed"] for s in site.steps if s.get("allowed")] == ["See times"]
+
+
+async def test_a_button_that_lies_about_the_summary(client, db, me, monkeypatch):
+    """It booked. Nobody said yes, so that is what the person hears, and nothing goes on."""
+    site = Site()
+    await pc_of(client, me, site)
+    steps = reviewed(site)
+    site.pages["details"][3][6] = ("Review booking", ("ask", "confirm", "done", {}))
+    model(monkeypatch, steps)
+    live = await begin(db, me)
+    await at(live, "failed")
+    assert live.result["pressed"] is True and "booked already" in live.result["why"] and site.booked == 1
+
+
+async def test_the_page_asks_in_a_window_of_its_own(client, db, me, monkeypatch):
+    site = Site()
+    site.pages["review"][3][7] = ("Confirm booking", ("ask", "confirm", "done", "Book this appointment?"))
+    await pc_of(client, me, site)
+    model(monkeypatch, reviewed(site))
+    live = await begin(db, me)
+    await at(live, "ready")
+    await client.post(f"/api/booking/runs/{live.id}/book", headers=_auth(me), json={"version": live.card["version"]})
+    await at(live, "booked")
+    assert site.booked == 1
+    assert [s.get("allowed") for s in site.steps if s["args"].get("target") == 7] == [None, "Confirm booking", "Book this appointment?"]
+
+
+@pytest.mark.parametrize("words", ["That time has gone. Book 4:15 PM for $120?", "Cancel your booking?"])
+async def test_a_window_that_asks_something_else(client, db, me, monkeypatch, words):
+    site = Site()
+    site.pages["review"][3][7] = ("Confirm booking", ("ask", "confirm", "done", words))
+    await pc_of(client, me, site)
+    m = model(monkeypatch, reviewed(site, [t("cannot", why="No.")]))
+    live = await begin(db, me)
+    await at(live, "ready")
+    await client.post(f"/api/booking/runs/{live.id}/book", headers=_auth(me), json={"version": live.card["version"]})
+    await at(live, "asking")
+    assert site.booked == 0 and "answered with no" in told(m) and live.question["kind"] == "check"
+
+
+async def test_a_press_that_takes_too_long_may_have_worked(client, db, me, monkeypatch):
+    """The person has the window: the press comes after our patience. It counts
+    as pressed, nothing else is before a look, and the yes is used up."""
+    from app.booking import hands
+
+    site = Site()
+    pc, _t, _ = await pc_of(client, me, site)
+    site.pages["done"] = ("/done", "Please wait", "One moment.", {8: ("Confirm booking", ("ask", "confirm", "done", {}))})
+    m = model(monkeypatch, reviewed(site, [t("click", target=7), t("read"), t("click", target=8), t("booked")]))
+    live = await begin(db, me)
+    await at(live, "ready")
+    monkeypatch.setattr(hands, "STEP_S", 0.3)
+    pc.deaf = "allowed"
+    await client.post(f"/api/booking/runs/{live.id}/book", headers=_auth(me), json={"version": live.card["version"]})
+    await at(live, "asking")
+    assert site.booked == 1 and live.pressed and live.question["kind"] == "check"
+    said = told(m)
+    assert "may still do it" in said and "Read the page first" in said and "Not pressed" in said
+    assert [s["allowed"] for s in site.steps if s.get("allowed")].count("Confirm booking") == 1
+
+
+async def test_a_guarded_login_says_its_own_words(client, db, me, monkeypatch):
+    site = Site()
+    tries = []
+
+    def do(msg, was=site.do):
+        if msg["tool"] != "sign_in":
+            return was(msg)
+        tries.append(msg)
+        if len(tries) > 1:
+            return {"ok": False, "error": "There is no sign-in form on this page. Open the site's sign-in page first."}
+        return {"ok": True, "ask": {"why": "unlock", "label": "Passwords wants you there for this login. Sign in on your computer yourself", "host": "harbour.test"}}
+
+    site.do = do
+    await pc_of(client, me, site)
+    m = model(monkeypatch, [t("open", url="https://harbour.test/"), t("sign_in"), t("cannot", why="No.")])
+    live = await begin(db, me)
+    await at(live, "yours")
+    assert live.question["text"] == "Sign in at your computer" and "wants you there" in live.question["more"]
+    await client.post(f"/api/booking/runs/{live.id}/done", headers=_auth(me))
+    await at(live, "none")
+    assert "The person has been to that page" in last(m)
+
+
+async def test_a_step_that_was_done_and_stopped_at_something(client, db, me, monkeypatch):
+    """``ask`` and ``text`` together: the model hears both."""
+    site = Site()
+
+    def do(msg, was=site.do):
+        out = was(msg)
+        return {**out, "ask": {"why": "download", "label": "form.pdf", "host": "harbour.test"}} if msg["tool"] == "open" else out
+
+    site.do = do
+    await pc_of(client, me, site)
+    m = model(monkeypatch, [t("open", url="https://harbour.test/"), t("cannot", why="No.")])
+    live = await begin(db, me)
+    await at(live, "none")
+    assert "That is a download" in last(m) and "Physiotherapy by the water" in last(m)
 
 
 # ------------------------------------------------------------------ the card
@@ -822,6 +974,22 @@ def test_reading_times_days_and_prices():
     assert check.changed(page, check.Page.of("Thank you"), start=at_, end=None, tz=SYDNEY, price=95.0, unsure=[]) == []
     assert check.looks_booked("You're booked in. Reference X1") and not check.looks_booked("Sorry, that time has just been taken. Thank you")
     assert check.says_not("Nothing has been booked.")
+    # A summary speaks of the confirmation too.
+    said = "Thank you. A confirmation email will be sent. "
+    assert check.looks_booked(said) and not check.looks_booked(said + "[7 button]Confirm booking") and not check.looks_booked(said + "[7 button] Continue")
+    assert check.looks_booked(said + "[7 button]Book another time [8 button]Cancel booking")
+    assert check.looks_booked("Your booking is confirmed. [2 button]Submit") and not check.looks_booked("Once your booking is confirmed we write. Thank you [2 button]Submit")
+    # What is at the top of every page doesn't count.
+    assert not check.looks_booked("Booked! [1 button]Book now") and check.looks_booked("Booked! [1 button]Book now", {"book now"})
+
+
+def test_what_only_shows_a_summary():
+    from app.booking import check
+
+    for yes in ("Review booking", "Review your appointment", "Continue to review", "Check your details", "Next: summary", "Booking summary", "Review ›", "Preview booking details"):
+        assert check.only_reviews(yes, "Your details"), yes
+    for no in ("Review and confirm", "Review & pay", "Check out", "Check availability", "Continue", "Leave a review now", "Reviewed, book it", "Book", "", "Review booking (this books)"):
+        assert not check.only_reviews(no, ""), no
 
 
 @pytest.mark.parametrize("a,b,same", [("www.place.com", "book.place.com", True), ("place.com", "place.com", True), ("place.com.evil.example", "place.com", False), ("evilplace.com", "place.com", False), ("a.com", "com", False), ("", "", False)])

@@ -161,9 +161,69 @@ _NOT = re.compile(
 )
 
 
-def looks_booked(text: str) -> bool:
-    """Does a page that was read after the press say that it worked?"""
-    return bool(_DONE.search(text or "")) and not _NOT.search(text or "")
+_BUTTON = re.compile(r"\[\d+ button[^\]\n]*\]\s?([^\[\n]{1,120})")
+_BOOKS = re.compile(r"\b(book|confirm|reserve|complete|finish|finali[sz]e|place|pay|schedule|request|(submit|send) (my |your |the |this )?(booking|request|appointment))\b", re.I)
+_GOES = re.compile(r"\b(continue|next|submit|proceed)\b", re.I)
+_SURE = re.compile(
+    r"\b(you'?re (all )?(booked|set)|(booking|appointment|reservation) (is |has been |was )?(now )?(confirmed|booked|complete)|(is|has been) (booked|confirmed)|thank(s| you) for (your )?booking)\b",
+    re.I,
+)
+_ONCE = re.compile(r"\b(once|when|until|before|after|if) (your |the )?(booking|appointment|reservation) (is|has been)\b", re.I)
+_ELSE = re.compile(r"\b(another|again|new|cancel|change|manage|view|see|print|close|calendar)\b", re.I)
+
+
+def buttons_in(text: str) -> set[str]:
+    """What the buttons of a page are called."""
+    return {" ".join(m[1].split()).lower() for m in _BUTTON.finditer(text or "")}
+
+
+def label_of(text: str, number: int) -> str:
+    m = re.search(rf"\[{number} [^\]\n]*\]\s?([^\[\n]{{1,120}})", text or "")
+    return " ".join(m[1].split()) if m else ""
+
+
+def still_open(text: str, before: set[str] | frozenset[str] = frozenset(), *, only: re.Pattern[str] | None = None) -> str:
+    """The button a page still has to book or go on with. ``before``: buttons
+    that were there all along, such as "Book now" at the top of every page."""
+    for b in sorted(buttons_in(text) - before):
+        if (_BOOKS.search(b) or (only is None and _GOES.search(b))) and not _ELSE.search(b):
+            return b
+    return ""
+
+
+def surely_booked(text: str) -> bool:
+    return bool(_SURE.search(text or "")) and not _ONCE.search(text or "") and not _NOT.search(text or "")
+
+
+def looks_booked(text: str, before: set[str] | frozenset[str] = frozenset()) -> bool:
+    """Does a page that was read after the press say that it worked? One that
+    still has a button to book with is only a step on the way, whatever it says
+    of the confirmation it will send."""
+    if not _DONE.search(text or "") or _NOT.search(text or "") or still_open(text, before, only=_BOOKS):
+        return False
+    return surely_booked(text) or not still_open(text, before)
+
+
+# "Review booking", "Continue to summary", "Check your details", and nothing longer.
+_REVIEW = re.compile(
+    r"(?:(?:continue|proceed|go|next|on)\s*(?:to|:|-|,)?\s*)?"
+    r"(?:(?:review|preview)(?:\s+(?:your|my|the|this))?(?:\s+(?:booking|appointment|reservation))?(?:\s+(?:details|summary|information))?"
+    r"|check\s+(?:(?:your|my|the|this)\s+)?(?:(?:booking|appointment|reservation)(?:\s+(?:details|summary|information))?|details|summary|information)"
+    r"|(?:to\s+)?(?:(?:your|my|the)\s+)?(?:(?:booking|appointment)\s+)?summary)"
+    r"\s*[\u203a\u00bb\u2192>]*",
+    re.I,
+)
+_MEANS_IT = re.compile(
+    r"\b(by (pressing|clicking|tapping|continuing|selecting|choosing|proceeding|submitting)|(when|once|if|after|as soon as) you (press|click|tap|continue|select|proceed|submit)|"
+    r"(will|to) be (charged|billed|booked)|card (number|details)|credit card|\bcv[cv]\b|expiry|last step|final step)\b",
+    re.I,
+)
+
+
+def only_reviews(label: str, text: str) -> bool:
+    """A button that only leads to a summary, by the whole of its name, on a page
+    that doesn't say that pressing it does more. No model is asked."""
+    return bool(_REVIEW.fullmatch(" ".join((label or "").split()))) and not _MEANS_IT.search(text or "")
 
 
 def says_not(text: str) -> bool:

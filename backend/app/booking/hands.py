@@ -56,6 +56,11 @@ class Refused(Exception):
     """The computer couldn't do that, in its own plain words."""
 
 
+class TooLong(Refused):
+    """No answer in time. The step may still be done: it waits for as long as the
+    person has the window. So it never counts as not done."""
+
+
 @dataclass
 class Said:
     text: str = ""
@@ -224,7 +229,7 @@ class Computer(Hands):
                 if self._there() is not None:
                     left -= loop.time() - began
                     if left <= 0:
-                        raise Refused("The computer took too long over that. Read the page to see where it is.")
+                        raise TooLong("The computer took too long over that, and may still do it. Read the page to see where it is.")
         finally:
             _open.pop(msg["id"], None)
 
