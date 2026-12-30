@@ -82,6 +82,7 @@ export function PastSection({ e, large }: { e: HomeEntity; /** It is what was op
   const short = past ? shortWords(past) : "";
   return (
     <section aria-label="Before now" className="hm-before">
+      {!large && kind === "line" && <h3>Temperature inside</h3>}
       <Segmented label="How far back" size={large ? "md" : "sm"} value={range} onChange={setRange} options={spans.map((s) => ({ value: s, label: SPAN_WORDS[s] }))} className={cn(!large && "w-full")} />
       <PastGraph e={e} range={range} size={large && kind !== "steps" ? "full" : "card"} className={cn("!flex-none", kind === "steps" ? (range === "week" ? "h-[214px]" : "h-[92px]") : large ? "h-[clamp(200px,38vh,320px)]" : "h-[170px]")} />
       <div className="flex min-h-[42px] flex-wrap items-end gap-x-7 gap-y-2">

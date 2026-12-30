@@ -71,7 +71,9 @@ function Card({ home, id, name, list, px, h }: Props) {
         <div className="hm-cap">
           <b className="hm-cut">{name}</b>
           {marks}
-          <span className="ml-auto !text-[15px] !font-medium !text-[var(--text)]">{choose ? "Choose a sensor" : numbers}</span>
+          {says.missing && !choose && lines.length > 0
+            ? <span className="ml-auto flex-none">{px < 226 ? "No answer" : says.missing}</span>
+            : <span className="ml-auto !text-[15px] !font-medium !text-[var(--text)]">{choose ? "Choose a sensor" : numbers}</span>}
         </div>
         {lines.length > 0 ? <Lines home={home} room={name} list={lines} px={px} high={insideOf(h) - 22 - 6} /> : <p className="hm-muted text-[13px]">{says.missing || (numbers ? "" : says.words)}</p>}
       </Shell>

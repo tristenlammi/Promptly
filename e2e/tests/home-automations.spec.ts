@@ -21,6 +21,8 @@ test.describe.configure({ mode: "serial" });
 const shots = process.env.E2E_SHOTS_DIR;
 const composer = (page: Page) => page.getByPlaceholder(/^Message Promptly/);
 const lastReply = (page: Page) => page.locator(".promptly-message:not(.flex-row-reverse)").last();
+/** The automations' card on the Home page. */
+const tile = (page: Page) => page.getByTestId("home-board").locator('[data-tile="automations"]');
 const panel = (page: Page) => page.getByRole("complementary", { name: "Talk to Promptly" }).or(page.getByRole("dialog", { name: "Talk to Promptly" }));
 
 async function ask(page: Page, text: string): Promise<void> {
@@ -64,7 +66,7 @@ test("a home automation: made in the flow editor, run by its button, its phrase 
     await alice.setViewportSize({ width: 1440, height: 900 });
     await alice.goto("/home");
     await ready(alice);
-    await alice.getByRole("region", { name: "Automations" }).getByRole("button", { name: "Make one" }).click();
+    await tile(alice).getByRole("button", { name: "Make one" }).click();
     const section = alice.getByRole("dialog");
     await expect(section).toBeVisible();
     if (shots) await alice.screenshot({ path: `${shots}/hauto-01-home-no-automations.png` });
@@ -158,7 +160,7 @@ test("a home automation: made in the flow editor, run by its button, its phrase 
     // ---- on the Home page: the list, and its Run button.
     await alice.goto("/home");
     await ready(alice);
-    const row = alice.getByRole("region", { name: "Automations" }).getByRole("listitem").filter({ hasText: "Movie time" });
+    const row = tile(alice).locator(".hm-line").filter({ hasText: "Movie time" });
     await expect(row).toContainText("Say “It's movie time”");
     if (shots) await alice.screenshot({ path: `${shots}/hauto-05-home-list.png` });
     const n = ha.did.length;
@@ -169,9 +171,9 @@ test("a home automation: made in the flow editor, run by its button, its phrase 
     await bob.setViewportSize({ width: 1440, height: 900 });
     await bob.goto("/home");
     await ready(bob);
-    const theirs = bob.getByRole("region", { name: "Automations" });
-    await expect(theirs.getByRole("listitem").filter({ hasText: "Movie time" })).toBeVisible();
-    await theirs.getByRole("button", { name: "See all" }).click();
+    const theirs = tile(bob);
+    await expect(theirs.locator(".hm-line").filter({ hasText: "Movie time" })).toBeVisible();
+    await theirs.getByRole("button", { name: /^Automations.*Open$/ }).click({ position: { x: 24, y: 14 } });
     await expect(bob.getByRole("dialog").getByRole("button", { name: "New automation" })).toHaveCount(0);
     await expect(bob.getByRole("dialog").getByRole("button", { name: "Change Movie time" })).toHaveCount(0);
     await bob.keyboard.press("Escape");
@@ -199,7 +201,7 @@ test("a home automation: made in the flow editor, run by its button, its phrase 
     expect(again.ok(), await again.text()).toBe(true);
     await alice.goto("/home");
     await ready(alice);
-    const kept = alice.getByRole("region", { name: "Automations" }).getByRole("listitem").filter({ hasText: "Movie time" });
+    const kept = tile(alice).locator(".hm-line").filter({ hasText: "Movie time" });
     await expect(kept).toContainText("Lounge and Kitchen speaker aren't in this home any more", { timeout: 30_000 });
     await expect(kept.getByRole("button", { name: "Run Movie time" })).toBeDisabled();
     await shot(alice, "30-automation-missing");

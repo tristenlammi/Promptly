@@ -219,6 +219,7 @@ html.dark .hm-slide.blind { background: linear-gradient(#33475A, #6A5847); }
 .hm-stack { display: flex; flex-direction: column; gap: 18px; padding-top: 6px; }
 .hm-stack > * { flex: none; }
 .hm-stack h3 { font-size: 14px; font-weight: 600; margin-bottom: 9px; }
+.hm-before h3 { margin: 0 0 -5px; font-size: 14px; font-weight: 600; }
 .hm-muted { color: var(--text-muted); }
 .hm-list { border: 1px solid var(--border); border-radius: 18px; overflow: hidden; background: var(--surface); }
 .hm-li { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 12px; width: 100%; position: relative; text-align: left; }
