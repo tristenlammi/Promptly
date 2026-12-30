@@ -69,7 +69,8 @@ test("a tile goes where it is put, grows by its corner, and stays so", async ({ 
   await settled(page);
   /** By its middle or its corner, so far from where it is. */
   const pull = async (key: string, by: "middle" | "corner", dx: number, dy: number) => {
-    await tile(key).scrollIntoViewIfNeeded();
+    // In the middle: near the edge the board scrolls along with what is in hand.
+    await tile(key).evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
     const b = await boxOf(tile(key));
     const from = by === "middle" ? middle(b) : { x: b.x + b.width - 2, y: b.y + b.height - 2 };
     const saved = kept(page);
