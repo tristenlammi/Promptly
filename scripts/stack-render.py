@@ -47,6 +47,9 @@ EXTRAS = {
     # Calls (voice channels): the bridged LiveKit variant. Its media ports
     # aren't published (only nginx is); a browser on this PC still connects.
     "calls": ["livekit-desktop"],
+    # Other chat apps in Rooms: the real Messenger bridge, cut off from the
+    # internet (its network is made internal below), so it can never sign in.
+    "bridges": ["bridge-messenger"],
     # Promptly Home: the bundled Home Assistant and its connector, bridged
     # (the image is about 3.5 GB; pulled once).
 }
@@ -283,6 +286,7 @@ def transform(cfg: dict, opts, env: dict[str, str]) -> dict:
                 "STT_BACKEND": "local",
                 "WYOMING_ENABLED": "false",
                 "SINGLE_USER_MODE": "false",
+                "PROMPTLY_PROFILES": "bridges" if "bridges" in extras else "",
                 # A real house may be connected here to try things on: nothing
                 # in it can be switched but what `stack.sh up` was told
                 # (docs/guide-home-testing.md).
@@ -335,6 +339,8 @@ def transform(cfg: dict, opts, env: dict[str, str]) -> dict:
     networks = {}
     for key, net in cfg.get("networks", {}).items():
         net = {k: v for k, v in net.items() if k != "name"}
+        if key == "bridges-net":
+            net["internal"] = True  # a test stack never contacts a chat company
         networks[key] = net
 
     volumes = {}

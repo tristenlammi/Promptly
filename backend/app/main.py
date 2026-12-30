@@ -87,6 +87,10 @@ async def lifespan(_: FastAPI):
     from app.booking.service import close_interrupted as close_bookings
 
     await close_bookings()
+    # The settings of the bridges to other chat apps, before they start.
+    from app.bridges.setup import write_config as write_bridge_config
+
+    write_bridge_config()
     # The Home Assistant each home is connected to (app/home/connection.py).
     from app.home import connection as home_connection
 
@@ -899,6 +903,13 @@ app.include_router(exports_router, prefix="/api/files/exports", tags=["files"])
 from app.files.tus_hooks import router as tus_hooks_router  # noqa: E402
 
 app.include_router(tus_hooks_router, prefix="/api/internal", tags=["internal"])
+# Other chat apps in Rooms: the Matrix calls their bridges make to us. Internal
+# too, and each needs its own bridge's token.
+from app.bridges.homeserver import MatrixError, matrix_error  # noqa: E402
+from app.bridges.homeserver import router as bridges_matrix_router  # noqa: E402
+
+app.include_router(bridges_matrix_router, prefix="/api/internal/bridges", tags=["internal"])
+app.add_exception_handler(MatrixError, matrix_error)
 app.include_router(office_router, prefix="/api/files", tags=["files"])
 # The Files shell: workspace drives, details pane, storage meter (WP-3.5).
 app.include_router(files_shell_router, prefix="/api/files", tags=["files"])

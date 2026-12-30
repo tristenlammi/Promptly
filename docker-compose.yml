@@ -271,6 +271,9 @@ services:
       # Left out of every backup on purpose: a stolen backup then has nothing to
       # guess a vault password against. Lost, the devices make up for it.
       - ./data/pw-join:/app/pw-join
+      # Rooms: the settings and the store of the Messenger bridge below (its
+      # own folder; the backend writes the settings and backs the store up).
+      - ./data/bridge-messenger:/app/bridges/messenger
       # Off-site backup "folder" target — point OFFSITE_BACKUP_DIR at a
       # USB disk or NAS mount on the host (Admin → Backups, WP-2.3).
       - ${OFFSITE_BACKUP_DIR:-./data/offsite}:/app/offsite
@@ -320,6 +323,7 @@ services:
       # and ``convert-net`` for the optional Office converter.
       - promptly
       - convert-net
+      - bridges-net
     extra_hosts:
       # Lets the backend reach a *native* host Ollama via
       # ``OLLAMA_URL=http://host.docker.internal:11434`` (the default when
@@ -681,6 +685,44 @@ services:
     networks:
       - promptly
 
+  # Messenger inside Rooms (docs/rooms-bridges.md; profile "bridges", and then
+  # a switch in Settings > Apps > Rooms). Off unless wanted.
+  #
+  # This is mautrix-meta, somebody else's program, run as it is: AGPL-3.0,
+  # source at https://github.com/mautrix/meta. Pinned by digest, bumped on
+  # purpose. It keeps people's Messenger sign-ins and keys in
+  # ./data/bridge-messenger, which is part of every backup.
+  #
+  # It is on a network with the backend alone: it can't reach the database, and
+  # only the backend can reach it. The backend writes its settings there on
+  # start (no secrets to fill in), and it waits for them.
+  # ------------------------------------------------------------
+  bridge-messenger:
+    profiles: ["bridges"]
+    image: dock.mau.dev/mautrix/meta:v26.12@sha256:5a996399df188c6e5cf3a1c9c9636e488d1191f13b5eb12ed443d217bb360432
+    container_name: Promptly-BridgeMessenger
+    logging: *default-logging
+    user: "1337:1337"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    working_dir: /data
+    entrypoint:
+      - /bin/sh
+      - -c
+      - "umask 077; until [ -r /data/config.yaml ]; do sleep 2; done; exec /usr/bin/mautrix-meta -n -c /data/config.yaml"
+    volumes:
+      - ./data/bridge-messenger:/data
+    mem_limit: ${BRIDGE_MEM_LIMIT:-512m}
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - bridges-net
+
+  # ------------------------------------------------------------
   # Optional GPU override for the Ollama runtime.
   #
   # Enabled with ``COMPOSE_PROFILES=gpu``:
@@ -1150,3 +1192,8 @@ networks:
     name: promptly-convert
     driver: bridge
     internal: true
+  # The bridges to other chat apps and the backend, nobody else. Not internal:
+  # a bridge has to reach its own app on the internet.
+  bridges-net:
+    name: promptly-bridges
+    driver: bridge
