@@ -38,6 +38,7 @@ The in-app version tag (in the You menu) reads the injected
 
 ### Fixed
 
+- Android: the clock is called P Clock on the home screen, like the other apps.
 - Rooms: "Save as contact" knows the people in House, instead of making them twice.
 - Health: a reading that came through Google's app says "From Google Health", not "From Health".
 - Health: in an Android app that can't read a watch yet it says to update the app, instead of to open the app you're already in.

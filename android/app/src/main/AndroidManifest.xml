@@ -469,7 +469,7 @@
              for the Choose apps list. -->
         <activity
             android:name=".clock.ClockActivity"
-            android:label="Clock"
+            android:label="P Clock"
             android:icon="@mipmap/ic_clock"
             android:roundIcon="@mipmap/ic_clock"
             android:exported="true"
@@ -482,7 +482,7 @@
         <activity-alias
             android:name="org.promptly.app.ClockLauncher"
             android:targetActivity=".clock.ClockActivity"
-            android:label="Clock"
+            android:label="P Clock"
             android:icon="@mipmap/ic_clock"
             android:roundIcon="@mipmap/ic_clock"
             android:enabled="true"
@@ -499,7 +499,7 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:icon="@mipmap/ic_clock"
-            android:label="Clock"
+            android:label="P Clock"
             android:noHistory="true"
             android:permission="com.android.alarm.permission.SET_ALARM"
             android:taskAffinity=""

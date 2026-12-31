@@ -30,6 +30,6 @@ public final class Apps {
         {"study", "P Study", "org.promptly.app.StudyLauncher"},
         {"passwords", "P Passwords", "org.promptly.app.PasswordsLauncher"},
         {"browser", "P Browser", "org.promptly.app.BrowserLauncher"},
-        {"clock", "Clock", "org.promptly.app.ClockLauncher"},
+        {"clock", "P Clock", "org.promptly.app.ClockLauncher"},
     };
 }
