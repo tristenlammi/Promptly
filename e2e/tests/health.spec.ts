@@ -27,7 +27,7 @@ test("type it, see it, undo it, and find it in Records", async ({ alice: page })
   await expect(log).toHaveCount(0);
   await expect(page.getByText("Saved: 75.4 kg. 128/82")).toBeVisible();
 
-  await page.getByRole("tab", { name: "Records" }).click();
+  await page.getByRole("button", { name: "Records", exact: true }).click();
   await page.getByRole("button", { name: /Everything written down/ }).click();
   await expect(page.getByRole("heading", { name: "Everything written down" })).toBeVisible();
   const lines = page.getByText("128/82", { exact: true });
@@ -54,4 +54,32 @@ test("the ruler works with the keyboard, and an older address still opens", asyn
 
   await page.goto(`${new URL(page.url()).pathname}?tab=meds`);
   await expect(page.getByRole("heading", { name: "Medicines" })).toBeVisible();
+});
+
+test("a tile opens its history, and the week lines everything up", async ({ alice: page }) => {
+  await openHealth(page);
+  await page.getByRole("button", { name: "Log", exact: true }).first().click();
+  const log = page.getByRole("dialog", { name: "Log" });
+  await log.getByRole("textbox").first().fill("75.4, 128/82");
+  await page.keyboard.press("Enter");
+  await expect(log).toHaveCount(0);
+  await expect(page.getByText(/needs? \d+ more days?/i)).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^Blood pressure/ }).click();
+  await expect(page.getByRole("region", { name: "Blood pressure" })).toBeVisible();
+  await page.getByRole("button", { name: "Your week" }).click();
+  const week = page.getByRole("region", { name: "Your week" });
+  await expect(week.getByText("128/82")).toBeVisible();
+
+  // On a phone it's a page of its own, and going back closes it.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(new URL(page.url()).pathname);
+  const pressure = page.getByRole("button", { name: /^Blood pressure/ });
+  const more = page.getByRole("button", { name: /more, now and then/ }); // only the first five are always there
+  await expect(pressure.or(more).first()).toBeVisible();
+  if (!(await pressure.isVisible())) await more.click();
+  await pressure.click();
+  await expect(page.getByRole("heading", { name: "Blood pressure" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Health" })).toBeVisible();
 });

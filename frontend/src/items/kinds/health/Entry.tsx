@@ -9,7 +9,7 @@ import { addDays, uid } from "@/items/ui/format";
 
 import { blankReading, insertReading, parseNum, round, tell, type Item } from "./edit";
 import { Faces } from "./Faces";
-import { Grow } from "./Now";
+import { Grow } from "./Grow";
 import { bpCategory, displayDecimals, displayStep, fmtHours, fmtNumber, fromDisplay, GLUCOSE_CONTEXTS, glucoseBand, metricDef, spo2Band, toDisplay, unitLabel, type MetricDef } from "./metrics";
 import { night } from "./parse";
 import { Ruler } from "./Ruler";

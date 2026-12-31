@@ -16,7 +16,7 @@ import { countryFor, lineFor } from "./lines";
 import { adherenceBetween, doseRowsBetween } from "./reportData";
 import { ageYears, allMetrics, bpCategory, dailySeries, fmtMetric, glucoseShown, MEASURED, metricDef, toDisplay, unitLabel, type MetricDef } from "./metrics";
 import { isActiveOn, isAsNeededOn, scheduleText, slotDose } from "./meds";
-import { Grow } from "./Now";
+import { Grow } from "./Grow";
 import { howBad } from "./parse";
 import { dayWords } from "./say";
 import type { HealthData, Reading } from "./types";

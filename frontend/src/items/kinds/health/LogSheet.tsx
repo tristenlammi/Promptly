@@ -9,7 +9,7 @@ import { uid } from "@/items/ui/format";
 
 import { insertReading, tell, type Item } from "./edit";
 import { Entry } from "./Entry";
-import { Grow } from "./Now";
+import { Grow } from "./Grow";
 import { isAsNeededOn, isCurrent } from "./meds";
 import { takeOne } from "./Medicines";
 import { allMetrics, metricDef } from "./metrics";

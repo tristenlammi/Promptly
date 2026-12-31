@@ -8,23 +8,6 @@ const L = 4;
 const T = 24;
 const B = 26;
 
-/** A small line in a row: how the last two months went. */
-export function Spark({ values, w = 64, h = 28 }: { values: number[]; w?: number; h?: number }) {
-  // More points than this and the line is only a scribble.
-  const v = values.length > 24 ? Array.from({ length: 24 }, (_, i) => values[Math.round((i * (values.length - 1)) / 23)]) : values;
-  if (v.length < 2) return <span style={{ width: w }} />;
-  const min = Math.min(...v);
-  const span = Math.max(...v) - min;
-  const x = (i: number) => 3 + (i / (v.length - 1)) * (w - 8);
-  const y = (n: number) => (span ? h - 5 - ((n - min) / span) * (h - 10) : h / 2);
-  return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="he-spark">
-      <polyline points={v.map((n, i) => `${x(i).toFixed(1)},${y(n).toFixed(1)}`).join(" ")} fill="none" stroke="var(--highlight)" strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={x(v.length - 1)} cy={y(v[v.length - 1])} r={3} fill="var(--accent)" />
-    </svg>
-  );
-}
-
 /**
  * One chart for everything: a smoothed line with its readings as small dots,
  * bars from nought, a bar from low to high (blood pressure), or dots. It
@@ -138,13 +121,13 @@ export function Chart({ data, height, label }: { data: ChartData; height: number
             {P.map((p, i) => {
               const on = i === last;
               if (kind === "line") return <circle key={i} className="he-fade" cx={x(p.day)} cy={y(p.v)} r={days > 100 ? 1.4 : 2.2} fill="var(--highlight)" />;
-              if (kind === "dots") return <circle key={i} className="he-fade" cx={x(p.day)} cy={y(p.v)} r={days > 100 ? 2 : 3.6} fill={on ? "var(--accent)" : "var(--he-ink)"} />;
+              if (kind === "dots") return <circle key={i} className="he-fade" cx={x(p.day)} cy={y(p.v)} r={days > 100 ? 2 : 3.6} fill="var(--he-c)" opacity={on ? 1 : 0.55} />;
               if (kind === "bars")
-                return <rect key={i} className="he-up" style={{ animationDelay: `${Math.min(400, i * 8)}ms` }} x={x(p.day) - bw / 2} y={y(p.v)} width={bw} height={Math.max(0, height - B - y(p.v))} rx={Math.min(4, bw / 2)} fill={on ? "var(--accent)" : "var(--he-bar)"} />;
-              return <line key={i} className="he-up" x1={x(p.day)} x2={x(p.day)} y1={y(p.v)} y2={y(p.lo ?? p.v)} stroke={on ? "var(--accent)" : "var(--he-bar)"} strokeWidth={Math.min(7, Math.max(2.4, bw * 1.6))} strokeLinecap="round" />;
+                return <rect key={i} className="he-up" style={{ animationDelay: `${Math.min(400, i * 8)}ms` }} x={x(p.day) - bw / 2} y={y(p.v)} width={bw} height={Math.max(0, height - B - y(p.v))} rx={Math.min(4, bw / 2)} fill={on ? "var(--he-c)" : "color-mix(in srgb, var(--he-c) 45%, transparent)"} />;
+              return <line key={i} className="he-up" x1={x(p.day)} x2={x(p.day)} y1={y(p.v)} y2={y(p.lo ?? p.v)} stroke={on ? "var(--he-c)" : "color-mix(in srgb, var(--he-c) 45%, transparent)"} strokeWidth={Math.min(7, Math.max(2.4, bw * 1.6))} strokeLinecap="round" />;
             })}
-            {trend.length > 1 && <path className="he-draw" pathLength={1} d={`M${trend.map((p) => `${x(p.day).toFixed(1)} ${y(p.v).toFixed(1)}`).join("L")}`} fill="none" stroke="var(--he-ink)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />}
-            {trend.length > 0 && <circle className="he-fade" cx={x(trend[trend.length - 1].day)} cy={y(trend[trend.length - 1].v)} r={5} fill="var(--accent)" stroke="var(--he-on)" strokeWidth={2} />}
+            {trend.length > 1 && <path className="he-draw" pathLength={1} d={`M${trend.map((p) => `${x(p.day).toFixed(1)} ${y(p.v).toFixed(1)}`).join("L")}`} fill="none" stroke="var(--he-c)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />}
+            {trend.length > 0 && <circle className="he-fade" cx={x(trend[trend.length - 1].day)} cy={y(trend[trend.length - 1].v)} r={5} fill="var(--he-c)" stroke="var(--he-on)" strokeWidth={2} />}
             {at && <line x1={x(at.day)} x2={x(at.day)} y1={T - 6} y2={height - B} stroke="var(--highlight)" />}
             <text x={L} y={height - 5}>
               {short(data.start)}

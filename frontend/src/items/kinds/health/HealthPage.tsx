@@ -1,7 +1,7 @@
-import { BellPlus, ChartLine, Eye, FileText, MessageCircleQuestion, Settings2, Sparkles } from "lucide-react";
+import { BellPlus, ChartLine, Eye, FileText, Folder, MessageCircleQuestion, Settings2, Sparkles } from "lucide-react";
 import { midName } from "./say";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useAnswerActs } from "@/components/ask/acts";
 import { useAskPage } from "@/components/ask/context";
@@ -19,6 +19,7 @@ import { EditEntry, EntriesSheet } from "./Entries";
 import { FollowSheet, Welcome } from "./Follow";
 import { SymptomForm, VisitForm } from "./forms";
 import { LogSheet } from "./LogSheet";
+import { metricDef } from "./metrics";
 import { Now, type Tools } from "./Now";
 import "./page.css";
 import { Records } from "./Records";
@@ -31,7 +32,7 @@ import { urgent } from "./how";
 type Part = "now" | "records";
 
 /**
- * Health: how am I, in one sentence, with what to take and what's coming up;
+ * Health: the last night, then today, with what to take and what's coming up;
  * and everything that's kept, in Records. What is open is in the address, also
  * for the older addresses in reminders and on the board (``?tab=meds``).
  */
@@ -48,35 +49,33 @@ export function HealthPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Hea
   // ``?tab=medicines``, ``visits``, ``records`` … and ``&id=`` for one thing in it.
   const asked = params.get("tab");
   const pane = paneOf(asked, data);
+  const asks = params.get("look");
+  const look = asks === "week" || (asks && metricDef(data, asks)) ? asks : null;
   const part: Part = pane !== null || asked === "records" ? "records" : "now";
-  // On a phone a part of Records lies over the list, so going back closes it.
+  // On a phone each of these is a page over the one before, so going back closes it.
   const nav = useNavigate();
-  const over = useRef(false);
-  const go = (tab: string | null, id?: string) => {
-    if (over.current && tab === "records") {
-      over.current = false;
-      return nav(-1);
-    }
-    const deeper = isPhone && pane === null && tab !== null && tab !== "records";
-    if (deeper) over.current = true;
+  const inside = !!(useLocation().state as { inside?: boolean } | null)?.inside;
+  const show = (set: Record<string, string | null>) =>
     setParams(
       (p) => {
         const next = new URLSearchParams(p);
-        if (tab) next.set("tab", tab);
-        else next.delete("tab");
-        if (id) next.set("id", id);
-        else next.delete("id");
+        for (const k of ["tab", "id", "look"]) next.delete(k);
+        for (const [k, v] of Object.entries(set)) if (v) next.set(k, v);
         return next;
       },
-      { replace: !deeper },
+      isPhone ? { state: { inside: true } } : { replace: true },
     );
+  const go = (tab: string | null, id?: string) => {
+    const up = tab === null || (tab === "records" && pane !== null);
+    if (!isPhone || !up) return show({ tab, id: id ?? null });
+    if (inside) return nav(-1);
+    setParams(tab ? { tab } : {}, { replace: true });
   };
-  useEffect(() => {
-    if (pane === null) over.current = false;
-  }, [pane]);
+  /** One thing with its history, or the week. */
+  const open = (metric: string) => show({ look: metric });
   useEffect(() => {
     scroll.current?.scrollTo({ top: 0 });
-  }, [part]);
+  }, [part, isPhone && look]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [log, setLog] = useState<{ open: boolean; at: string | null; n: number }>({ open: false, at: null, n: 0 });
   const [entries, setEntries] = useState<string | null>(null);
@@ -85,7 +84,6 @@ export function HealthPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Hea
   const [newVisit, setNewVisit] = useState<string | null>(null);
   const [following, setFollowing] = useState(false);
   const [report, setReport] = useState(false);
-  const [shown, setShown] = useState<{ metric: string; n: number } | null>(null);
 
   const page = useMemo(() => askHealth(item.fileId, data, own ? undefined : doc.title), [item.fileId, data, own, doc.title]);
   useAskPage(page);
@@ -111,6 +109,7 @@ export function HealthPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Hea
     attach: () => ask("Read this report and write the results down.", { send: false }),
     go: (p, id) => go(p, id),
     follow: () => setFollowing(true),
+    open,
     question: (text) => {
       if (!next) return setNewVisit(text);
       if (next.questions.includes(text)) return tell("It's already on your list");
@@ -140,8 +139,7 @@ export function HealthPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Hea
     const q = item.canEdit ? doctorQuestion(data, s, today, lineFor(data, countryFor(data), today)) : null;
     const show = () => {
       if (s.lab) return go("results", s.lab.id);
-      go(null);
-      setShown((x) => ({ metric: s.metric, n: (x?.n ?? 0) + 1 }));
+      open(s.metric);
     };
     return [
       { label: `Show ${what}`, icon: ChartLine, run: show },
@@ -154,17 +152,17 @@ export function HealthPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Hea
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader<Part>
-        title={own ? "Health" : doc.title}
-        sections={[
-          { value: "now", label: "Now" },
-          { value: "records", label: "Records" },
-        ]}
-        section={part}
-        onSection={(p) => go(p === "now" ? null : "records")}
-        end={shell && <IconButton label="Ask about your health" icon={Sparkles} active={shell.asking} onClick={shell.toggleAsk} />}
+      <PageHeader
+        title={part === "records" ? "Records" : isPhone && look ? (look === "week" ? "Your week" : metricDef(data, look)?.label) : own ? "Health" : doc.title}
+        onBack={part === "records" ? () => (isPhone && pane !== null ? go("records") : go(null)) : isPhone && look ? () => go(null) : undefined}
+        end={
+          <>
+            {part === "now" && !(isPhone && look) && <IconButton label="Records" icon={Folder} onClick={() => go("records")} />}
+            {shell && <IconButton label="Ask about your health" icon={Sparkles} active={shell.asking} onClick={shell.toggleAsk} />}
+          </>
+        }
         more={menu}
-        action={item.canEdit && !(fresh && part === "now") ? { label: "Log", onClick: () => openLog() } : undefined}
+        action={item.canEdit && !(fresh && part === "now") && !(isPhone && look) ? { label: "Log", onClick: () => openLog() } : undefined}
       />
       <div className="min-h-0 flex-1 overflow-y-auto" ref={scroll}>
         <div ref={measure}>
@@ -173,8 +171,8 @@ export function HealthPage({ item, isPhone, ask, doc, shell }: ItemViewProps<Hea
               <Welcome item={item} go={go} />
             ) : (
               width > 0 && (
-                <div key={part} className="he-in">
-                  {part === "now" ? <Now item={item} now={now} wide={wide} around={around} tools={tools} asked={shown} /> : <Records item={item} now={now} wide={wide} own={own} pane={pane as Pane | null} id={params.get("id")} around={around} go={go} tools={tools} onEditEntry={setEditing} onReport={() => setReport(true)} />}
+                <div key={part} className="he-in" data-look={look ?? undefined}>
+                  {part === "now" ? <Now item={item} own={own} now={now} wide={wide} around={around} tools={tools} look={look} /> : <Records item={item} now={now} wide={wide} own={own} pane={pane as Pane | null} id={params.get("id")} around={around} go={go} tools={tools} onEditEntry={setEditing} onReport={() => setReport(true)} />}
                 </div>
               )
             )}

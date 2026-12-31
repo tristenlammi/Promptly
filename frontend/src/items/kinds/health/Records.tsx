@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronLeft, ChevronRight, FlaskConical, Flower2, List as ListIcon, Pill, Plus, Settings2, Stethoscope, Syringe, UserRound, type LucideIcon } from "lucide-react";
+import { CalendarDays, ChevronRight, FlaskConical, Flower2, List as ListIcon, Pill, Plus, Settings2, Stethoscope, Syringe, UserRound, type LucideIcon } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/shared/Button";
@@ -127,12 +127,6 @@ export function Records({ item, now, wide, own, pane, id, around, go, tools, onE
       {(wide || !cur) && side}
       {cur && (
         <div key={`${cur} ${cur === "visits" || cur === "results" ? (id ?? "") : ""}`} className="he-pane">
-          {!wide && (
-            <button type="button" className="he-back" onClick={() => go("records")}>
-              <ChevronLeft aria-hidden />
-              Records
-            </button>
-          )}
           {body}
         </div>
       )}

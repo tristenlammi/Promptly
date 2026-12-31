@@ -9,7 +9,7 @@ import { addDays, parseDay } from "@/items/ui/format";
 import type { Item } from "./edit";
 import { tell } from "./edit";
 import { cycleForecast } from "./metrics";
-import { Grow } from "./Now";
+import { Grow } from "./Grow";
 import { dayWords } from "./say";
 import type { Flow, PeriodDay } from "./types";
 import { todayISO } from "./zone";

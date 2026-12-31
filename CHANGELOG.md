@@ -27,10 +27,11 @@ The in-app version tag (in the You menu) reads the injected
 - Rooms: a right click on somebody you searched for has the same menu as in the list, with "Save as contact".
 - Mail: drag a receipt or a newsletter out of its folded line onto a label.
 - Give any app the colour you like: right-click it in the dock or under All apps (hold it on a phone), then Colour. Pick one of fourteen, any other colour, or go back to the usual. All of them together are in Settings, Look, and it's the same on every device.
-- Android 1.25.0: the app from Google Play can connect a watch too. Until now only the one from your own server could.
+- Android 1.25.0 and 1.25.1: the app from Google Play can connect a watch too. Until now only the one from your own server could.
 
 ### Changed
 
+- Health opens with your last night, large: how long, from when to when, and how much was deep, REM and light. Under it today, in tiles with a small picture of the week: steps, resting heart, weight, mood and whatever else you follow. Tap one for its history (nights hang on the clock, so you see when you went to bed), or "Your week" to see all of it lined up day by day. It no longer says how many more days it needs, and things you never wrote down take no room. Records moved to the folder at the top.
 - The apps' colours say what belongs together: terracotta for Promptly itself, blue to purple for people, blue for your day, teal for what you keep, red and pink for body and food, green for going out, purple and pink to learn and play, amber for the house. Each app has its own shade.
 - Rooms: voice rooms are back. A group can have places to talk that are always there: one click and you're in, nobody's phone rings, and everybody sees who's in it, who's talking, who's muted and who shares a screen. Whoever looks after the group makes the first one behind the group's name; voice rooms from before the new Rooms are there again.
 - Rooms: a group with topics or voice rooms has them listed in a column beside the chat, in place of the tabs. On a phone the group opens with that list. A group with only its one chat stays as it was.

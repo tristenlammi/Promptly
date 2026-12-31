@@ -1,25 +1,24 @@
-import { ChevronDown, ChevronRight, Dumbbell, GlassWater, Utensils } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronRight, Dumbbell, GlassWater, Utensils } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { Button } from "@/components/shared/Button";
 import { Callout } from "@/components/shared/Callout";
 import { promptText } from "@/components/shared/PromptDialog";
-import { Segmented } from "@/components/shared/Segmented";
 import { Tick } from "@/components/shared/CheckRow";
-import { prefersReducedMotion, usePresence } from "@/components/shared/usePresence";
+import { prefersReducedMotion } from "@/components/shared/usePresence";
 import { addDays, uid } from "@/items/ui/format";
 
-import { NO_QUESTION, questionOf } from "./acts";
 import type { Around } from "./api";
-import { Chart, Spark } from "./Chart";
 import { ConnectWatch } from "./Connect";
 import { tell, type Item } from "./edit";
 import { how, type How } from "./how";
-import { countryFor, lineFor } from "./lines";
+import { lastNight } from "./glance";
+import { LastNight, Opened, Tiles, Week } from "./Tiles";
+import { countryFor } from "./lines";
 import { doseIndex, FOOD_LABEL, isCurrent, markDose, slotDose, slotsFor, supply, type Slot } from "./meds";
-import { cycleForecast, fmtMetric, metricDef } from "./metrics";
-import { ago, chartOf, dayWords, explain, rowWords, whereFrom, type RowWords } from "./say";
+import { cycleForecast, fmtHours, fmtMetric, metricDef } from "./metrics";
+import { ago, dayWords } from "./say";
 import type { HealthData } from "./types";
 import { warnings } from "./warnings";
 import { allRows } from "./watch";
@@ -36,17 +35,8 @@ export interface Tools {
   /** The Ask panel, ready for a report to be attached. */
   attach: () => void;
   follow: () => void;
-}
-
-/** Opens and closes by its height; what's inside is there only while it is open. */
-export function Grow({ open, children }: { open: boolean; children: ReactNode }) {
-  const { mounted, closing } = usePresence(open, 360);
-  if (!mounted) return null;
-  return (
-    <div className="he-grow" data-closing={closing || undefined}>
-      <div>{children}</div>
-    </div>
-  );
+  /** One thing with its history, or "week". */
+  open: (metric: string) => void;
 }
 
 // ---------------------------------------------------------------- the sentence
@@ -155,108 +145,6 @@ function Doses({ item, now, tools }: { item: Item; now: string; tools: Tools }) 
     </div>
   );
 }
-
-// ---------------------------------------------------------- what they follow
-
-const RANGES = [
-  { value: "30", label: "Month" },
-  { value: "90", label: "3 months" },
-  { value: "365", label: "Year" },
-];
-
-function Body({ data, mid, w, today, wide, canEdit, doctor, tools }: { data: HealthData; mid: string; w: RowWords; today: string; wide: boolean; canEdit: boolean; doctor: string; tools: Tools }) {
-  const [range, setRange] = useState("30");
-  const line = useMemo(() => lineFor(data, countryFor(data), today), [data, today]);
-  const days = Number(range);
-  const chart = useMemo(() => chartOf(data, mid, days, today, line), [data, mid, days, today, line]);
-  const has = !!w.value;
-  const where = has ? whereFrom(data, mid) : "";
-  const typed = !["exercise", "heart"].includes(mid);
-  return (
-    <div className="he-body">
-      <p>{explain(data, mid, today, line) || (has ? "" : "Write the first one down, and it starts here.")}</p>
-      {has && (
-        <>
-          <Segmented label="How far back" value={range} onChange={setRange} options={RANGES} className="mb-1 mt-3" />
-          {chart && <Chart data={chart} height={wide ? 220 : 180} label={`${w.name}, the last ${days} days`} />}
-          {where && <p className="he-from">{where}</p>}
-        </>
-      )}
-      <div className="mt-3 flex flex-wrap gap-2">
-        {canEdit && typed && <Button onClick={() => tools.log(mid)}>Log</Button>}
-        {has && <Button onClick={() => tools.entries(mid)}>All entries</Button>}
-        {has && canEdit && !NO_QUESTION.has(mid) && <Button onClick={() => tools.question(questionOf(mid, w))}>{doctor ? `Question for ${doctor}` : "Question for a doctor"}</Button>}
-        {has && <Button onClick={() => tools.ask(`What changed with my ${w.name.toLowerCase()} lately?`)}>What changed?</Button>}
-      </div>
-    </div>
-  );
-}
-
-function Watching({ item, own, today, wide, open, setOpen, macros, doctor, tools }: { item: Item; own: boolean; today: string; wide: boolean; open: string | null; setOpen: (m: string | null) => void; macros: boolean; doctor: string; tools: Tools }) {
-  const { data } = item;
-  const [more, setMore] = useState(false);
-  const line = useMemo(() => lineFor(data, countryFor(data), today), [data, today]);
-  const { main, rest } = useMemo(() => {
-    const tiles = data.settings.today_tiles.filter((m) => metricDef(data, m) && !(m === "water" && macros));
-    const rows = allRows(data);
-    const since = addDays(today, -400);
-    const others = Object.keys(rows).filter((m) => !tiles.includes(m) && metricDef(data, m) && !(m === "water" && macros) && rows[m][rows[m].length - 1].at.slice(0, 10) >= since);
-    return { main: tiles.slice(0, 5), rest: [...tiles.slice(5), ...others] };
-  }, [data, today, macros]);
-  const words = useMemo(() => new Map([...main, ...rest].map((m) => [m, rowWords(data, m, today, line)])), [data, main, rest, today, line]);
-  const showing = more || (open !== null && rest.includes(open));
-
-  const row = (mid: string) => {
-    const w = words.get(mid);
-    if (!w) return null;
-    const on = open === mid;
-    return (
-      <div key={mid} className="he-m" id={`he-${mid}`} data-open={on || undefined}>
-        <button type="button" className="he-row" aria-expanded={on} onClick={() => setOpen(on ? null : mid)}>
-          <span className="he-t">
-            <b>{w.name}</b>
-            <span>{w.second}</span>
-          </span>
-          <Spark values={w.spark} />
-          <span className="he-val">{w.value}</span>
-        </button>
-        <Grow open={on}>
-          <Body data={data} mid={mid} w={w} today={today} wide={wide} canEdit={item.canEdit} doctor={doctor} tools={tools} />
-        </Grow>
-      </div>
-    );
-  };
-  const names = rest.map((m) => (words.get(m)?.name ?? "").toLowerCase()).filter(Boolean);
-  if (!main.length && !rest.length)
-    return (
-      <section>
-        <h3 className="he-h">What you keep an eye on</h3>
-        <p className="mt-1 text-[15px] text-[var(--text-muted)]">Nothing yet. Pick two or three things that matter to you.</p>
-        {item.canEdit && (
-          <Button className="mt-3" onClick={tools.follow}>
-            Choose
-          </Button>
-        )}
-        {own && item.canEdit && !item.data.sources?.length && <ConnectWatch />}
-      </section>
-    );
-  return (
-    <section>
-      <h3 className="he-h">What you keep an eye on</h3>
-      <div className="ui-list">
-        {main.map(row)}
-        {showing && rest.map(row)}
-      </div>
-      {rest.length > 0 && (
-        <button type="button" className="he-more" aria-expanded={showing} onClick={() => (showing ? (setMore(false), open && rest.includes(open) && setOpen(null)) : setMore(true))}>
-          {showing ? "Less" : names.length > 2 ? `${names.length} more, now and then` : `${cap(listOf(names))}, now and then`}
-          <ChevronDown aria-hidden data-up={showing || undefined} />
-        </button>
-      )}
-    </section>
-  );
-}
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // ------------------------------------------------------------------- coming up
 
@@ -384,53 +272,93 @@ function Others({ data, around, wide }: { data: HealthData; around: Around | und
 
 // ------------------------------------------------------------------------ now
 
-export function Now({ item, now, wide, around, tools, asked }: { item: Item; now: string; wide: boolean; around: Around | undefined; tools: Tools; asked: { metric: string; n: number } | null }) {
+/** What stands on the page: the first five they follow, then what else there is. */
+export function followed(data: HealthData, today: string, macros: boolean): { main: string[]; rest: string[] } {
+  const tiles = data.settings.today_tiles.filter((m) => metricDef(data, m) && !(m === "water" && macros));
+  const rows = allRows(data);
+  const since = addDays(today, -400);
+  const others = Object.keys(rows).filter((m) => !tiles.includes(m) && metricDef(data, m) && !(m === "water" && macros) && rows[m][rows[m].length - 1].at.slice(0, 10) >= since);
+  return { main: tiles.slice(0, 5), rest: [...tiles.slice(5), ...others] };
+}
+
+/**
+ * The last night, then today: what they slept, what to take, and a tile for
+ * each thing they keep an eye on. ``look`` is the one that's open ("week" is
+ * all of them on one week): a page of its own on a phone, the left side on a
+ * computer.
+ */
+export function Now({ item, own, now, wide, around, tools, look }: { item: Item; own: boolean; now: string; wide: boolean; around: Around | undefined; tools: Tools; look: string | null }) {
   const { data } = item;
   const today = now.slice(0, 10);
   const said = useMemo(() => how(data, now, countryFor(data)), [data, now]);
   const warn = useMemo(() => warnings(data, now), [data, now]);
   const macros = !!around?.macros;
-  const [open, setOpen] = useState<string | null>(null);
-  // On a computer there's room for the first one from the start.
-  const greeted = useRef(false);
-  useEffect(() => {
-    if (!wide || greeted.current) return;
-    greeted.current = true;
-    setOpen((o) => o ?? data.settings.today_tiles.find((m) => (allRows(data)[m]?.length ?? 0) > 1) ?? null);
-  }, [wide, data]);
-
-  const show = (m: string) => {
-    setOpen(m);
-    // Once it has begun to open, bring it where it can be read.
-    window.setTimeout(() => document.getElementById(`he-${m}`)?.scrollIntoView({ block: wide ? "nearest" : "start", behavior: prefersReducedMotion() ? "auto" : "smooth" }), 60);
-  };
-  // From an answer in the Ask panel: "Show weight".
-  useEffect(() => {
-    if (asked) show(asked.metric);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asked]);
+  const { main, rest } = useMemo(() => followed(data, today, macros), [data, today, macros]);
+  const night = useMemo(() => (main.includes("sleep") ? lastNight(data, today) : null), [data, main, today]);
+  const everything = useMemo(() => [...main, ...rest].filter((m) => allRows(data)[m]?.length), [data, main, rest]);
   const next = data.appointments.find((a) => !a.done && a.at.slice(0, 10) >= today);
   const doctor = next ? next.who || "your visit" : "";
-  const watching = <Watching own={!!around} item={item} today={today} wide={wide} open={open} setOpen={setOpen} macros={macros} doctor={doctor} tools={tools} />;
 
+  // On a computer something is always open: the last night, else the first that has anything.
+  const rows = allRows(data);
+  const open = look ?? (wide ? (night ? "sleep" : ([...main, ...rest].find((m) => rows[m]?.length) ?? null)) : null);
+  const opened = open === "week" ? <Week item={item} mids={everything} today={today} tools={tools} /> : open ? <Opened key={open} item={item} mid={open} today={today} wide={wide} macros={macros} doctor={doctor} tools={tools} /> : null;
+  if (!wide && opened) return <div className="he-side-in">{opened}</div>;
+
+  const alerts = warn.map((w) => (
+    <div key={w.key} role="alert" className="mt-3">
+      <Callout tone="danger">
+        <p className="text-[15px] font-semibold">{w.title}</p>
+        {w.text && <p className="mt-1 text-[15px] leading-relaxed text-[var(--text)]">{w.text}</p>}
+      </Callout>
+    </div>
+  ));
+  // Without enough to go by there's nothing to say about it, so nothing is said.
+  const sentence = said.tone !== "little" && <Sentence said={said} onWord={tools.open} />;
+  const nothing = ![...main, ...rest].some((m) => rows[m]?.length);
+  const today_ = (
+    <>
+      <Doses item={item} now={now} tools={tools} />
+      <div className="he-top">
+        <h2 className="he-h">Today</h2>
+        {!nothing && (
+          <button type="button" aria-pressed={open === "week" || undefined} onClick={() => tools.open("week")}>
+            Your week
+            <ChevronRight aria-hidden />
+          </button>
+        )}
+      </div>
+      {nothing && <p className="mb-2 text-[15px] text-[var(--text-muted)]">Nothing written down yet. Begin with one of these.</p>}
+      <Tiles item={item} mids={main.filter((m) => wide || m !== "sleep" || !night)} more={rest} today={today} open={wide ? open : null} onOpen={tools.open} tools={tools} />
+      {own && item.canEdit && nothing && !data.sources?.length && <ConnectWatch />}
+      <ComingUp item={item} now={now} tools={tools} />
+      <Others data={data} around={around} wide={wide} />
+    </>
+  );
+
+  if (wide)
+    return (
+      <div className="he-now">
+        <div className="min-w-0">
+          {alerts}
+          {opened ?? sentence}
+        </div>
+        <div className="min-w-0">
+          {opened && sentence}
+          {today_}
+        </div>
+      </div>
+    );
   return (
     <div className="he-now">
-      <div className="min-w-0">
-        {warn.map((w) => (
-          <div key={w.key} role="alert" className="mt-3">
-            <Callout tone="danger">
-              <p className="text-[15px] font-semibold">{w.title}</p>
-              {w.text && <p className="mt-1 text-[15px] leading-relaxed text-[var(--text)]">{w.text}</p>}
-            </Callout>
-          </div>
-        ))}
-        <Sentence said={said} onWord={show} />
-        <Doses item={item} now={now} tools={tools} />
-        {!wide && watching}
-        <ComingUp item={item} now={now} tools={tools} />
-        <Others data={data} around={around} wide={wide} />
-      </div>
-      {wide && <div className="min-w-0">{watching}</div>}
+      {alerts}
+      {night && (
+        <button type="button" className="he-night-open" aria-label={`${night.name}: ${fmtHours(night.h)}. Open sleep`} onClick={() => tools.open("sleep")}>
+          <LastNight data={data} night={night} today={today} />
+        </button>
+      )}
+      {sentence}
+      {today_}
     </div>
   );
 }

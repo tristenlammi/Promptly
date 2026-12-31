@@ -109,13 +109,13 @@ export function explain(data: HealthData, mid: string, today: string, line: OwnL
     say.push(
       mid === "bp"
         ? `The last was ${valueOf(data, def, last)}. ${l.more} more day${l.more === 1 ? "" : "s"} with a reading, and this can say what's usual for you.`
-        : `${l.more} more day${l.more === 1 ? "" : "s"}, and this can say how it's going.`,
+        : "",
     );
   } else if (l.state === "old") say.push(`The last was ${dayWords(l.last, today)}.`);
 
   if (mid === "weight" || mid === "body_fat") {
     if (l.state === "ok") {
-      say.push(mid === "weight" ? `This is the smoothed line, because one morning can be ${s.weight_unit === "lb" ? "a pound" : "half a kilo"} out either way.` : "This is the smoothed line, because one reading can be a percent or two out.");
+      say.push(mid === "weight" ? `The line is smoothed, because one morning can be ${s.weight_unit === "lb" ? "a pound" : "half a kilo"} out either way.` : "The line is smoothed, because one reading can be a percent or two out.");
       if (l.level === 2) say.push("That's quicker than usual. If you didn't mean it to be, tell your doctor.");
     }
   } else if (mid === "bp") {
@@ -126,15 +126,14 @@ export function explain(data: HealthData, mid: string, today: string, line: OwnL
       say.push(l.over ? "It's worth showing your doctor." : l.say === "has been on the low side" ? "If you get dizzy or faint, tell your doctor." : "The average matters more than any one reading.");
     } else say.push(`${cap(line.words)} is under ${line.sys}/${line.dia}, for readings taken at home.`);
   } else if (mid === "sleep") {
-    if (l.state === "ok") say.push(`A typical night this past week.${month.length >= 10 ? ` Over the last month it's ${fmtHours(mean(month.map((p) => p.v)))}.` : ""}`);
     const band = sleepBand(data, today);
-    if (band) say.push(`Most adults do well on seven to ${band[1] === 8 ? "eight" : "nine"} hours, the soft band.`);
+    if (band) say.push(`Most adults do well on seven to ${band[1] === 8 ? "eight" : "nine"} hours.`);
   } else if (mid === "mood") say.push("One tap a day, shared with your Journal, so you only say it once.");
   else if (mid === "steps") {
-    if (l.state === "ok") say.push(`Your usual day this past week.${month.length >= 10 ? ` Over the last month it's ${show(mean(month.map((p) => p.v)))}.` : ""}`);
+    if (l.state === "ok") say.push(`Usually ${show(l.avg ?? 0)} a day this past week.${month.length >= 10 ? ` Over the last month it's ${show(mean(month.map((p) => p.v)))}.` : ""}`);
   } else if (mid === "resting_hr") {
-    if (l.state === "ok") say.push("Your usual this past week.");
-    say.push("For most adults at rest it's between 60 and 100, and lower for who is fit.");
+    if (l.state === "ok") say.push(`Usually ${show(l.avg ?? 0)} this past week.`);
+    say.push("For most adults at rest it's between 60 and 100, and lower if you're fit.");
   } else if (mid === "spo2") {
     say.push("95% or more is usual for most people. A finger or a watch can be a few points out.");
   } else if (mid === "glucose") {
@@ -165,7 +164,7 @@ export function explain(data: HealthData, mid: string, today: string, line: OwnL
       say.push(left <= 0 || by === "0" ? `You've reached your goal of ${to}.` : `About ${by} ${unitLabel(def, s)} to your goal of ${to}.`);
     }
   }
-  return say.join(" ");
+  return say.filter(Boolean).join(" ");
 }
 
 /** What most adults do well on, for whoever it holds. */
